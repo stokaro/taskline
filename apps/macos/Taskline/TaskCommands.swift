@@ -37,6 +37,16 @@ struct TaskCommands: Commands {
                 model.moveSelection(to: group)
             }
             ReorderButtons(model: model)
+            Divider()
+            // Reminders: a snooze never moves the deadline (docs/ux.md §1).
+            Button("Remind Tomorrow") { model.remindSelectionTomorrow() }
+                .disabled(model.selectedTask == nil)
+            ForEach(SnoozePreset.allCases, id: \.self) { preset in
+                Button(AppModel.notificationTexts.snooze(preset)) { model.snoozeSelection(preset) }
+                    .disabled(model.selectedTask == nil)
+            }
+            Button("End Snooze") { model.endSnoozeOfSelection() }
+                .disabled(model.selectedTask.map { model.store.snoozedUntil($0.id) == nil } ?? true)
         }
         CommandGroup(after: .help) {
             Button("Show Welcome Window") { model.showWelcome() }
