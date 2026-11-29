@@ -274,9 +274,12 @@ func keyRoutingRules() []Rule {
 // interface of its own either. The router's package and its tests are
 // allowed as well.
 //
-// A source is read only inside the connector packages: the collector,
-// the adapters, which may wrap one another, and the contract suite that
-// tests them.
+// A source is read only by the collector, which calls an adapter with the
+// profile that acquisition routing granted, by the contract suite that
+// tests adapters and by the fake adapter's own tests. The collector must
+// also ask for the routing decision; the two test packages read fixtures
+// without a store and are exempt. A new adapter that wraps another, or a
+// new reader of a source, is a reviewed change to this rule.
 func MethodRules() []MethodRule {
 	return []MethodRule{
 		{
@@ -290,9 +293,13 @@ func MethodRules() []MethodRule {
 			Name: "sources-read-by-the-collector",
 			Reason: "an adapter reads a source, and an installed CLI runs a model to do it; only the collector calls " +
 				"one, after acquisition routing selected the access profile (application.Service.RouteAcquisition), " +
-				"so no command, transport or inference adapter reaches a source around that decision",
-			Method:  "Acquire",
-			AllowIn: []string{m("internal/connectors")},
+				"so no command, transport, inference adapter or other adapter reaches a source around that decision",
+			Method: "Acquire",
+			AllowIn: []string{
+				m("internal/connectors/collector"), m("internal/connectors/contract/contracttest"), m("internal/connectors/fake"),
+			},
+			Requires:       "RouteAcquisition",
+			RequiresExempt: []string{m("internal/connectors/contract/contracttest"), m("internal/connectors/fake")},
 		},
 		{
 			Name: "channel-updates-from-the-runner",

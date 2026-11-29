@@ -77,6 +77,7 @@ func (tx *memTx) purgeTask(t domain.Task) error {
 			tx.s.receipts[k] = r
 		}
 	}
+	tx.forgetTask(t.ID())
 	delete(tx.s.tasks, t.ID())
 	tx.s.purged[t.ID()] = t.Revision() + 1
 	return nil

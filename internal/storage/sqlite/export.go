@@ -42,10 +42,14 @@ type exportRule struct{ omit []string }
 // are in the secret store alone, so its tables hold nothing to leave out
 // beyond that hash. A credential
 // eligibility names the credential and where it may be used, never the
-// key, so the routing records go out whole.
+// key, so the routing records go out whole. Collected evidence, the
+// versions seen, the positions and the proposals go out whole too: an
+// export is the owner's copy of the store, and a restore that lost them
+// would read every source again and propose again what was dismissed.
 func exportRules() map[string]exportRule {
 	return map[string]exportRule{
 		"audit_records":                      {},
+		"capture_proposals":                  {},
 		"change_records":                     {},
 		"channel_organizations":              {},
 		"channel_refusals":                   {},
@@ -74,7 +78,10 @@ func exportRules() map[string]exportRule {
 		"source_access_profiles":             {},
 		"source_connection_resources":        {},
 		"source_connections":                 {},
+		"source_evidence":                    {},
+		"source_evidence_versions":           {},
 		"source_origins":                     {},
+		"source_progress":                    {},
 		"store_metadata":                     {omit: []string{"restore_generation"}},
 		"task_contacts":                      {},
 		"task_links":                         {},

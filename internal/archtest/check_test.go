@@ -644,3 +644,39 @@ func TestFuncRules(t *testing.T) {
 		"services-built-by-the-core: " + p("connectors/liar") + " -> " + newService,
 	})
 }
+
+// Only the collector reads a source outside the test suites, and only a
+// package that also asks acquisition routing for the profile; an adapter
+// that reads another adapter is refused like any other reader.
+func TestSourceReadMethodRule(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	p := func(rel string) string { return archtest.Module + "/internal/" + rel }
+	calls := archtest.Calls{
+		p("connectors/collector"):                   {"Acquire", "RouteAcquisition"},
+		p("connectors/collector/_test"):             {"Scan"},
+		p("connectors/contract/contracttest"):       {"Acquire"},
+		p("connectors/contract/contracttest/_test"): {"Acquire"},
+		p("connectors/fake/_test"):                  {"Acquire"},
+		p("connectors/github"):                      {"Acquire"},
+		p("application/_test"):                      {"Acquire", "RouteAcquisition"},
+		p("core"):                                   {"RouteAcquisition"},
+	}
+	var got []string
+	for _, v := range archtest.CheckMethods(archtest.Module, calls, archtest.MethodRules()) {
+		got = append(got, v.String())
+	}
+	const rule = "sources-read-by-the-collector: "
+	c.Assert(got, qt.DeepEquals, []string{
+		rule + p("application/_test") + " -> Acquire",
+		rule + p("connectors/github") + " -> Acquire",
+	})
+
+	// The collector without the routing decision is refused.
+	calls[p("connectors/collector")] = []string{"Acquire"}
+	got = got[:0]
+	for _, v := range archtest.CheckMethods(archtest.Module, calls, archtest.MethodRules()) {
+		got = append(got, v.String())
+	}
+	c.Assert(got, qt.Contains, rule+p("connectors/collector")+" -> Acquire without RouteAcquisition")
+}
