@@ -118,6 +118,9 @@ func receiptResults() map[string]func([]byte) (Entity, error) {
 		CommandSnoozeTask:          decodeTaskEntity,
 		CommandEndSnooze:           decodeTaskEntity,
 		CommandAcknowledgeReminder: decodeTaskEntity,
+		CommandCreateReminder:      decodeTaskEntity,
+		CommandUpdateReminder:      decodeTaskEntity,
+		CommandDeleteReminder:      decodeTaskEntity,
 
 		CommandCreateOrganization: decodeOrganizationEntity,
 		CommandRenameOrganization: decodeOrganizationEntity,

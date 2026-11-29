@@ -24,11 +24,11 @@ func (t txn) SourceProgress(
 	ctx context.Context, ws domain.WorkspaceID, c domain.SourceConnectionID, resource string,
 ) (contract.Progress, error) {
 	var (
-		p                                  contract.Progress
-		cursor                             string
-		through, since, until              sql.NullString
-		scanning, full, truncated          int64
-		pages, holes                       int64
+		p                         contract.Progress
+		cursor                    string
+		through, since, until     sql.NullString
+		scanning, full, truncated int64
+		pages, holes              int64
 	)
 	err := t.tx.QueryRowContext(ctx, `SELECT cursor, through, scanning, since, until, full_scan, generation, pages, truncated, holes,
 		       expirations
@@ -169,12 +169,12 @@ func (t txn) UnlistedEvidence(
 
 func scanEvidence(row scanner) (application.Evidence, error) {
 	var (
-		e                                                                         application.Evidence
-		id, ws, conn, state, engine, scope, participants, attributes, updatedAt   string
-		firstSeen, observed, changed                                              string
-		thread, url, status, dueDate, dueAt, authorName, authorHandle, createdAt  sql.NullString
-		org, removed                                                              sql.NullString
-		revision, truncated                                                       int64
+		e                                                                        application.Evidence
+		id, ws, conn, state, engine, scope, participants, attributes, updatedAt  string
+		firstSeen, observed, changed                                             string
+		thread, url, status, dueDate, dueAt, authorName, authorHandle, createdAt sql.NullString
+		org, removed                                                             sql.NullString
+		revision, truncated                                                      int64
 	)
 	err := row.Scan(&id, &ws, &conn, &e.ExternalID, &e.Resource, &revision, &e.Version, &e.Fingerprint, &e.Kind, &thread, &url,
 		&e.Title, &e.Body, &truncated, &status, &dueDate, &dueAt, &authorName, &authorHandle, &participants, &attributes,
@@ -215,7 +215,7 @@ func scanEvidence(row scanner) (application.Evidence, error) {
 
 // evidenceTimes are the stored instants of a piece of evidence.
 type evidenceTimes struct {
-	dueAt, createdAt, removed                sql.NullString
+	dueAt, createdAt, removed               sql.NullString
 	updatedAt, firstSeen, observed, changed string
 }
 
@@ -355,8 +355,8 @@ func (t txn) Proposals(
 func scanProposal(row scanner) (domain.CaptureProposal, error) {
 	var (
 		id, ws, kind, evidence, state, key, createdAt, updatedAt string
-		superseded, task, decidedAt, decidedBy                    sql.NullString
-		revision, evidenceRevision                                int64
+		superseded, task, decidedAt, decidedBy                   sql.NullString
+		revision, evidenceRevision                               int64
 	)
 	err := row.Scan(&id, &ws, &revision, &kind, &evidence, &evidenceRevision, &state, &superseded, &task, &key, &createdAt,
 		&updatedAt, &decidedAt, &decidedBy)

@@ -481,6 +481,74 @@ func TestContextCardLinksAndPeople(t *testing.T) {
 	c.Assert([]int{len(card.Links), len(card.DeletedTargets), len(card.Contacts)}, qt.DeepEquals, []int{0, 0, 0})
 }
 
+// TestRecentContexts: the recent contexts are the targets the principal
+// resumed, the latest resume first, each once, at most five. A resume of
+// the current context again does not count, a deleted target is left out
+// and a completed one stays, and only the current context is marked so.
+func TestRecentContexts(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newEnv(c)
+	tasks := map[string]domain.Task{}
+	for _, title := range []string{"F", "A", "B", "C", "D", "E"} {
+		tasks[title] = e.create(title).Task()
+	}
+	g := e.root("G")
+	recent := func() []string {
+		c.Helper()
+		list, err := e.svc.RecentContexts(t.Context(), e.actor, e.ws)
+		c.Assert(err, qt.IsNil)
+		var out []string
+		for i := range list {
+			var name string
+			if task, isTask := list[i].Entity.(application.TaskEntity); isTask {
+				name = "task " + task.Task.Record().Title
+			} else {
+				name = "group " + groupOf(c, application.MutationResult{Entity: list[i].Entity}).Group.Record().Name
+			}
+			if list[i].Current {
+				name += " current"
+			}
+			if i > 0 {
+				c.Assert(list[i].ResumedAt.Before(list[i-1].ResumedAt), qt.IsTrue, qt.Commentf("%s", name))
+			}
+			out = append(out, name)
+		}
+		return out
+	}
+	c.Assert(recent(), qt.HasLen, 0)
+
+	for _, target := range []domain.ContextTarget{
+		domain.TaskContext(tasks["F"].ID()), domain.TaskContext(tasks["A"].ID()), domain.TaskContext(tasks["B"].ID()),
+		domain.GroupContext(g.ID()), domain.TaskContext(tasks["A"].ID()), domain.TaskContext(tasks["C"].ID()),
+		domain.TaskContext(tasks["D"].ID()), domain.TaskContext(tasks["E"].ID()),
+	} {
+		_, err := e.resume(target)
+		c.Assert(err, qt.IsNil)
+	}
+	c.Assert(recent(), qt.DeepEquals, []string{"task E current", "task D", "task C", "task A", "group G"})
+
+	res, err := e.resume(domain.TaskContext(tasks["D"].ID()))
+	c.Assert(err, qt.IsNil)
+	_, err = e.resume(domain.TaskContext(tasks["D"].ID()))
+	c.Assert(err, qt.IsNil)
+	e.deleteTask(res.Task())
+	_, err = e.transition(tasks["C"].ID(), 1, domain.Transition{Action: domain.ActionComplete})
+	c.Assert(err, qt.IsNil)
+	c.Assert(recent(), qt.DeepEquals, []string{"task E", "task C", "task A", "group G", "task B"},
+		qt.Commentf("the deleted D, the current context until its delete, is left out, and B comes back"))
+
+	_, err = e.resume(domain.GroupContext(g.ID()))
+	c.Assert(err, qt.IsNil)
+	list, err := e.svc.RecentContexts(t.Context(), e.actor, e.ws)
+	c.Assert(err, qt.IsNil)
+	card, _ := e.card(domain.ContextTarget{})
+	c.Assert([]any{list[0].Current, list[0].ResumedAt}, qt.DeepEquals, []any{true, card.ResumedAt})
+
+	_, err = e.svc.RecentContexts(t.Context(), e.actor, domain.WorkspaceID{})
+	c.Assert(err, qt.ErrorIs, domain.ErrValidation)
+}
+
 // TestContextCardActivity: a card lists the latest commands applied to its
 // target, the latest first, up to ten; for a group, those on its subgroups
 // and its tasks too. Unchanged commands, denials and the system's own

@@ -110,15 +110,18 @@ type urlScope struct{ prefixes []scopePrefix }
 type scopePrefix struct{ scheme, host, path string }
 
 // newScope reads an adapter's URL prefixes. Each is an http or https URL
-// with a host and a path, without user information, query or fragment.
+// with a host and a path that ends with a slash, without user
+// information, query or fragment. The slash makes the match stop at a
+// segment: the prefix /acme/site/ does not admit /acme/site-other/x, as
+// /acme/site would.
 func newScope(prefixes []string) (urlScope, error) {
 	var out urlScope
 	for _, p := range prefixes {
 		u, err := url.Parse(p)
-		if err != nil || domain.CheckWebURL(p, "url") != nil || u.RawQuery != "" || u.Fragment != "" || u.EscapedPath() == "" ||
+		if err != nil || domain.CheckWebURL(p, "url") != nil || u.RawQuery != "" || u.Fragment != "" || !strings.HasSuffix(u.EscapedPath(), "/") ||
 			hasDotSegment(u) {
 			return urlScope{}, errors.New("the adapter's URL prefix " + strconv.Quote(p) +
-				" is not a web URL with a host and a path, without a query or a fragment")
+				" is not a web URL with a host and a path that ends with a slash, without a query or a fragment")
 		}
 		out.prefixes = append(out.prefixes, scopePrefix{
 			scheme: strings.ToLower(u.Scheme), host: strings.ToLower(u.Host), path: u.EscapedPath(),

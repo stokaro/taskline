@@ -16,7 +16,10 @@ struct TasklineApp: App {
         }
         .defaultSize(WindowSize.current)
         .defaultLaunchBehavior(model.store.welcomeShown ? .presented : .suppressed)
-        .commands { TaskCommands(model: model) }
+        .commands {
+            TaskCommands(model: model)
+            ContextCommands(model: model)
+        }
 
         Window("Welcome to Taskline", id: AppModel.welcomeWindow) {
             WelcomeView()
@@ -45,17 +48,28 @@ struct TasklineApp: App {
     }
 }
 
-/// The menu bar item. It also hands the window actions to the model: the
-/// item exists from launch on, before any window.
+/// The menu bar item, with the current context's title when Settings asks
+/// for it, cut to a fixed width (docs/ux.md §2). It also hands the window
+/// actions to the model: the item exists from launch on, before any window.
 private struct MenuBarLabel: View {
     let model: AppModel
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismissWindow) private var dismissWindow
 
     var body: some View {
-        Image(systemName: "checklist")
-            .accessibilityLabel(Text("Taskline"))
-            .onAppear { model.adopt(openWindow: openWindow, dismissWindow: dismissWindow) }
+        HStack(spacing: 4) {
+            Image(systemName: "checklist")
+                .accessibilityLabel(Text("Taskline"))
+            if model.context.showsInMenuBar, let current = model.store.currentContext {
+                Text(MenuBarText.truncated(current.displayTitle, width: Self.width))
+            }
+        }
+        .onAppear { model.adopt(openWindow: openWindow, dismissWindow: dismissWindow) }
+    }
+
+    /// The width of text in the menu bar's font.
+    private static func width(_ text: String) -> Double {
+        NSAttributedString(string: text, attributes: [.font: NSFont.menuBarFont(ofSize: 0)]).size().width
     }
 }
 
@@ -87,6 +101,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         model.store.start()
         model.shortcut.start { [model] in model.capturePanel.toggle() }
+        model.context.shortcut.start { [model] in model.context.switcher.toggle() }
         NSApp.servicesProvider = services
         NSUpdateDynamicServices()
     }

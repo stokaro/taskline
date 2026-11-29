@@ -793,6 +793,9 @@ CREATE INDEX audit_denials_by_client ON audit_records (client_id, created_at) WH
 CREATE INDEX audit_records_by_entity ON audit_records (workspace_id, json_extract(affected, '$[0].id'), created_at)
     WHERE outcome = 'applied';
 
+CREATE INDEX audit_resumes_by_actor ON audit_records (workspace_id, actor_id, seq)
+    WHERE command_type = 'context.resume' AND outcome = 'applied';
+
 CREATE INDEX capture_proposals_by_evidence ON capture_proposals (workspace_id, evidence_id);
 
 CREATE INDEX capture_proposals_by_state ON capture_proposals (workspace_id, state, created_at DESC, id DESC);

@@ -309,6 +309,7 @@ func TestReceiptsDecodeByCommandType(t *testing.T) {
 	tasks := []string{
 		application.CommandCreateTask, application.CommandUpdateTask,
 		application.CommandSnoozeTask, application.CommandEndSnooze, application.CommandAcknowledgeReminder,
+		application.CommandCreateReminder, application.CommandUpdateReminder, application.CommandDeleteReminder,
 	}
 	for _, a := range domain.Actions() {
 		tasks = append(tasks, "tasks."+string(a))
@@ -331,10 +332,10 @@ func TestReceiptsDecodeByCommandType(t *testing.T) {
 		stored.CommandType = command
 		c.Assert(application.CheckReceipt(stored), qt.IsNil, qt.Commentf("%s", command))
 	}
-	stored.CommandType = "reminders.create"
+	stored.CommandType = "reviews.resolve"
 	err := application.CheckReceipt(stored)
 	c.Assert(err, qt.ErrorIs, domain.ErrCorruptRecord)
-	c.Assert(err, qt.ErrorMatches, `decode the receipt result: no result is stored for command type "reminders.create"`)
+	c.Assert(err, qt.ErrorMatches, `decode the receipt result: no result is stored for command type "reviews.resolve"`)
 	stored.Result = nil
 	c.Assert(application.CheckReceipt(stored), qt.IsNil, qt.Commentf("a pruned result is not decoded"))
 }
@@ -348,7 +349,7 @@ func TestAReceiptOfAnUnknownCommandDoesNotReplay(t *testing.T) {
 	c.Assert(err, qt.IsNil)
 	e.store.mu.Lock()
 	for k, r := range e.store.state.receipts {
-		r.CommandType = "reminders.create"
+		r.CommandType = "reviews.resolve"
 		e.store.state.receipts[k] = r
 	}
 	e.store.mu.Unlock()

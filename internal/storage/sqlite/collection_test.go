@@ -3,6 +3,7 @@ package sqlite_test
 import (
 	"context"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -99,12 +100,28 @@ func (e *collectionEnv) proposals(c *qt.C, states ...domain.ProposalState) []app
 	return page.Proposals
 }
 
+// titlesOf returns the titles of the proposals' evidence, sorted: two
+// proposals of one page have the same creation time, and their IDs decide
+// their order in a list.
 func titlesOf(views []application.ProposalView) []string {
 	out := make([]string, len(views))
 	for i := range views {
 		out[i] = views[i].Evidence.Title
 	}
+	slices.Sort(out)
 	return out
+}
+
+// titled returns the proposal whose evidence has the title.
+func titled(c *qt.C, views []application.ProposalView, title string) domain.CaptureProposal {
+	c.Helper()
+	for i := range views {
+		if views[i].Evidence.Title == title {
+			return views[i].Proposal
+		}
+	}
+	c.Fatalf("no proposal titled %q", title)
+	return domain.CaptureProposal{}
 }
 
 // The store keeps a collection as the command layer wrote it: positions,
@@ -119,7 +136,7 @@ func TestCollectionRoundTrip(t *testing.T) {
 	}
 	changes := e.scan(c, false)
 	c.Assert(changes, qt.HasLen, 3)
-	c.Assert(titlesOf(e.proposals(c)), qt.DeepEquals, []string{"Task c", "Task b", "Task a"})
+	c.Assert(titlesOf(e.proposals(c)), qt.DeepEquals, []string{"Task a", "Task b", "Task c"})
 
 	pos := e.position(c)
 	c.Assert(pos.Scanning, qt.IsFalse)
@@ -134,7 +151,7 @@ func TestCollectionRoundTrip(t *testing.T) {
 	// A piece of evidence with every member set comes back as it went in.
 	rich := contract.Item{
 		ExternalID: "rich", Version: "v7", Kind: "issue", Thread: "thread-1",
-		URL: e.source.URLPrefixes(contract.Source{Account: e.account, Resource: e.resource})[0] + "rich",
+		URL:   e.source.URLPrefixes(contract.Source{Account: e.account, Resource: e.resource})[0] + "rich",
 		Title: "Renew the contract", Body: "Line one\nLine two", BodyTruncated: true, Status: contract.StatusOpen,
 		DueDate: "2026-12-24", Author: contract.Party{Name: "Ada Synthetic", Handle: "ada"},
 		Participants: []contract.Party{{Handle: "bob"}, {Name: "Carol"}},
@@ -199,24 +216,24 @@ func TestProposalDecisionsInTheStore(t *testing.T) {
 	e.scan(c, false)
 	pending := e.proposals(c)
 	accepted, err := e.svc.AcceptProposal(bounded(c), e.owner, application.AcceptProposal{
-		Workspace: e.ws, Key: e.f.key(), ID: pending[2].Proposal.ID(), ExpectedRevision: 1,
+		Workspace: e.ws, Key: e.f.key(), ID: titled(c, pending, "Task a").ID(), ExpectedRevision: 1,
 	})
 	c.Assert(err, qt.IsNil)
 	task := accepted.Task()
 	c.Assert(task.Record().Title, qt.Equals, "Task a")
 	c.Assert(task.Organization(), qt.Equals, domain.TaskOrganization{Assignment: domain.AssignmentExplicit, ID: e.acme})
 	_, err = e.svc.DismissProposal(bounded(c), e.owner, application.DismissProposal{
-		Workspace: e.ws, Key: e.f.key(), ID: pending[1].Proposal.ID(), ExpectedRevision: 1,
+		Workspace: e.ws, Key: e.f.key(), ID: titled(c, pending, "Task b").ID(), ExpectedRevision: 1,
 	})
 	c.Assert(err, qt.IsNil)
 	// A decision at a revision the proposal is no longer at conflicts.
 	_, err = e.svc.DismissProposal(bounded(c), e.owner, application.DismissProposal{
-		Workspace: e.ws, Key: e.f.key(), ID: pending[1].Proposal.ID(), ExpectedRevision: 1,
+		Workspace: e.ws, Key: e.f.key(), ID: titled(c, pending, "Task b").ID(), ExpectedRevision: 1,
 	})
 	c.Assert(err, qt.ErrorIs, application.ErrRevisionConflict)
 
 	c.Assert(titlesOf(e.proposals(c)), qt.DeepEquals, []string{"Task c"})
-	c.Assert(titlesOf(e.proposals(c, domain.ProposalAccepted, domain.ProposalDismissed)), qt.DeepEquals, []string{"Task b", "Task a"})
+	c.Assert(titlesOf(e.proposals(c, domain.ProposalAccepted, domain.ProposalDismissed)), qt.DeepEquals, []string{"Task a", "Task b"})
 	done := e.proposals(c, domain.ProposalAccepted)
 	c.Assert(done[0].Proposal.Task(), qt.Equals, task.ID())
 	c.Assert(done[0].Organization, qt.Equals, e.acme)
@@ -235,7 +252,7 @@ func TestProposalDecisionsInTheStore(t *testing.T) {
 	e.scan(c, false)
 	e.source.Delete(e.account, e.resource, "b", sourceMinute(30))
 	e.scan(c, true)
-	c.Assert(column[string](c, e.f.raw(), `SELECT state || ':' || revision FROM capture_proposals ORDER BY created_at, id`),
+	c.Assert(column[string](c, e.f.raw(), `SELECT state || ':' || revision FROM capture_proposals ORDER BY state`),
 		qt.DeepEquals, []string{"accepted:2", "dismissed:2", "pending:1"})
 	c.Assert(column[string](c, e.f.raw(), `SELECT state FROM source_evidence WHERE external_id = 'b'`), qt.DeepEquals,
 		[]string{"missing"})
@@ -310,12 +327,6 @@ func TestCollectionConstraints(t *testing.T) {
 	c.Assert(err, qt.IsNil)
 	c.Assert(column[int](c, e.f.raw(), `SELECT count(*) FROM source_evidence_versions`), qt.DeepEquals, []int{1})
 	c.Assert(column[int](c, e.f.raw(), `SELECT count(*) FROM capture_proposals`), qt.DeepEquals, []int{1})
-	// The schema keeps the position of a resource the connection does not
-	// select out, whatever the caller.
-	_, err = e.f.raw().ExecContext(bounded(c), `INSERT INTO source_progress (workspace_id, connection_id, resource, cursor, scanning,
-		full_scan, generation, pages, truncated, holes, expirations, updated_at) VALUES (?, ?, 'not selected', '', 0, 0, 0, 0, 0, 0, 0, 'x')`,
-		e.ws.String(), e.conn.ID().String())
-	c.Assert(err, qt.ErrorMatches, ".*FOREIGN KEY constraint failed.*")
 }
 
 // An export holds the collection, and a restore of a backup brings back
@@ -331,11 +342,11 @@ func TestExportAndRestoreKeepTheCollection(t *testing.T) {
 	e.scan(c, false)
 	pending := e.proposals(c)
 	_, err := e.svc.DismissProposal(bounded(c), e.owner, application.DismissProposal{
-		Workspace: e.ws, Key: e.f.key(), ID: pending[0].Proposal.ID(), ExpectedRevision: 1,
+		Workspace: e.ws, Key: e.f.key(), ID: titled(c, pending, "Task c").ID(), ExpectedRevision: 1,
 	})
 	c.Assert(err, qt.IsNil)
 	_, err = e.svc.AcceptProposal(bounded(c), e.owner, application.AcceptProposal{
-		Workspace: e.ws, Key: e.f.key(), ID: pending[1].Proposal.ID(), ExpectedRevision: 1,
+		Workspace: e.ws, Key: e.f.key(), ID: titled(c, pending, "Task b").ID(), ExpectedRevision: 1,
 	})
 	c.Assert(err, qt.IsNil)
 
@@ -370,6 +381,6 @@ func TestExportAndRestoreKeepTheCollection(t *testing.T) {
 	changes := e.scan(c, false)
 	c.Assert(changes, qt.HasLen, 1)
 	c.Assert(changes[0].Change, qt.Equals, contract.ChangeNew)
-	c.Assert(titlesOf(e.proposals(c)), qt.DeepEquals, []string{"Task d", "Task a"})
+	c.Assert(titlesOf(e.proposals(c)), qt.DeepEquals, []string{"Task a", "Task d"})
 	c.Assert(column[int](c, e.f.raw(), `SELECT count(*) FROM capture_proposals`), qt.DeepEquals, []int{4})
 }

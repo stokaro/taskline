@@ -50,8 +50,10 @@ type Adapter interface {
 	Manifest() Manifest
 	// URLPrefixes returns the prefixes that the canonical URL of every
 	// object of the source starts with, such as
-	// https://github.com/acme/site/ for a repository. The adapter derives
-	// them from the source alone, never from a response. No prefix means
+	// https://github.com/acme/site/ for a repository. Each ends with a
+	// slash, so it names whole path segments and a sibling whose name
+	// only starts the same way is outside it. The adapter derives them
+	// from the source alone, never from a response. No prefix means
 	// that the source's objects have no canonical URL, and then an item
 	// must carry none.
 	URLPrefixes(src Source) []string

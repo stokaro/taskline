@@ -17,6 +17,9 @@ const (
 	// MethodContextGet reads the context card of a task, a group or the
 	// current context.
 	MethodContextGet = "context.get"
+	// MethodContextRecent lists the tasks and the groups the principal
+	// resumed last.
+	MethodContextRecent = "context.recent"
 )
 
 // ContextKind is the kind of entity a context card shows.
@@ -128,6 +131,55 @@ type ContextCard struct {
 	// has none, and on a group's card.
 	Links    []TaskLink    `json:"links,omitzero" jsonschema:"maxItems=3"`
 	Contacts []TaskContact `json:"contacts,omitzero" jsonschema:"maxItems=50"`
+}
+
+// RecentContextsParams asks for the tasks and the groups the principal
+// resumed last in the workspace.
+type RecentContextsParams struct {
+	WorkspaceID string `json:"workspace_id" jsonschema:"format=uuid"`
+}
+
+// RecentContextsResult lists up to 5 tasks and groups the principal made
+// its current context with context.resume, the latest resume first, each
+// once. A resume of the current context again does not move it up, and a
+// deleted target is left out.
+type RecentContextsResult struct {
+	Contexts []RecentContext `json:"contexts" jsonschema:"maxItems=5"`
+}
+
+// RecentContext is a task or a group the principal resumed. It names the
+// target as a card does: Title and Status for a task, Name for a group,
+// and ArchivedAt while it is archived.
+type RecentContext struct {
+	Kind       ContextKind `json:"kind"`
+	ID         string      `json:"id" jsonschema:"format=uuid"`
+	Title      string      `json:"title,omitzero" jsonschema:"maxLength=200"`
+	Name       string      `json:"name,omitzero" jsonschema:"maxLength=200"`
+	Status     Status      `json:"status,omitzero"`
+	ArchivedAt time.Time   `json:"archived_at,omitzero"`
+	// ResumedAt is when the principal last resumed it, and Current is
+	// true while it is still the current context.
+	ResumedAt time.Time `json:"resumed_at"`
+	Current   bool      `json:"current"`
+}
+
+// RecentContextOf renders a recent context.
+func RecentContextOf(r application.RecentContext) RecentContext {
+	out := RecentContext{ResumedAt: r.ResumedAt, Current: r.Current}
+	// The entity is a task or a group; the pointer types map to nothing,
+	// as in [MutationOf].
+	switch e := r.Entity.(type) {
+	case application.TaskEntity:
+		t := e.Task.Record()
+		out.Kind, out.ID, out.Title, out.Status, out.ArchivedAt = domain.ContextKindTask, t.ID.String(), t.Title, Status(t.Status),
+			t.ArchivedAt
+	case application.GroupEntity:
+		g := e.Group.Record()
+		out.Kind, out.ID, out.Name, out.ArchivedAt = domain.ContextKindGroup, g.ID.String(), g.Name, g.ArchivedAt
+	case application.OrganizationEntity, application.ContactEntity,
+		*application.TaskEntity, *application.GroupEntity, *application.OrganizationEntity, *application.ContactEntity:
+	}
+	return out
 }
 
 // ContextActivity is one command in the recent activity of a card.

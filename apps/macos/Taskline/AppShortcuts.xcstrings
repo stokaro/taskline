@@ -38,6 +38,55 @@
           }
         }
       }
+    },
+    "Park my context in ${applicationName}" : {
+      "localizations" : {
+        "ru" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Оставь заметку к контексту в ${applicationName}",
+              "Запомни, где я остановился, в ${applicationName}"
+            ]
+          }
+        }
+      }
+    },
+    "Park the current context in ${applicationName}" : {
+      "localizations" : {
+        "ru" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Оставь заметку к текущему контексту в ${applicationName}"
+            ]
+          }
+        }
+      }
+    },
+    "Resume a context in ${applicationName}" : {
+      "localizations" : {
+        "ru" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Продолжи контекст в ${applicationName}"
+            ]
+          }
+        }
+      }
+    },
+    "Switch context in ${applicationName}" : {
+      "localizations" : {
+        "ru" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Переключи контекст в ${applicationName}"
+            ]
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

@@ -337,14 +337,16 @@ func TestCheckReducesATombstone(t *testing.T) {
 // and under its path; nothing the item says can lead out of it.
 func TestCheckKeepsURLsInsideTheSource(t *testing.T) {
 	t.Parallel()
-	prefixes := []string{prefix, "http://intranet.example:8080/browse/SITE-"}
+	prefixes := []string{prefix, "http://intranet.example:8080/browse/SITE/"}
 	for raw, want := range map[string]bool{
 		prefix + "issues/1": true,
 		prefix:              true,
-		"HTTPS://Tracker.Example/acme/site/issues/1":  true,
-		prefix + "issues/1?tab=comments#note-2":       true,
-		"http://intranet.example:8080/browse/SITE-12": true,
-		"http://intranet.example:8080/browse/SITE-":   true,
+		"HTTPS://Tracker.Example/acme/site/issues/1":    true,
+		prefix + "issues/1?tab=comments#note-2":         true,
+		"http://intranet.example:8080/browse/SITE/12":   true,
+		"http://intranet.example:8080/browse/SITE-2/12": false,
+		"http://intranet.example:8080/browse/SITE":      false,
+		"http://intranet.example:8080/browse/SITE/":     true,
 		"":                                  false,
 		"https://tracker.example/acme/site": false,
 		"https://tracker.example/acme/other/issues/1":         false,
@@ -375,8 +377,8 @@ func TestCheckKeepsURLsInsideTheSource(t *testing.T) {
 		"https://tracker.example/acme/site/a b":                 false,
 		"//tracker.example/acme/site/x":                         false,
 		"javascript:alert(1)":                                   false,
-		"http://intranet.example/browse/SITE-12":                false,
-		"http://intranet.example:8080/browse/OTHER-12":          false,
+		"http://intranet.example/browse/SITE/12":                false,
+		"http://intranet.example:8080/browse/OTHER/12":          false,
 		prefix + strings.Repeat("x", domain.MaxSourceURLLength): false,
 	} {
 		it := item("a")
@@ -414,9 +416,12 @@ func TestCheckRefusesABadPrefix(t *testing.T) {
 		"https://", "tracker.example/acme/", "ftp://tracker.example/acme/", "https://tracker.example", "https://tracker.example/a?x=1",
 		"https://tracker.example/a#frag", "https://ada@tracker.example/a/", "https://tracker.example/a/../", "https://tracker.example/a b/",
 		"https://tracker.example/%2e%2e/", "://x",
+		// Without the closing slash a prefix would admit a sibling whose
+		// name starts the same way, such as /acme/site-attacker/.
+		"https://tracker.example/acme/site", "https://tracker.example/browse/SITE-",
 	} {
 		_, err := contract.Check([]string{prefix, bad}, request(t), contract.Page{Items: []contract.Item{item("a")}})
-		qt.Assert(t, err, qt.ErrorMatches, `the adapter's URL prefix .* is not a web URL with a host and a path.*`, qt.Commentf("%q", bad))
+		qt.Assert(t, err, qt.ErrorMatches, `the adapter's URL prefix .* is not a web URL with a host and a path that ends with a slash.*`, qt.Commentf("%q", bad))
 		qt.Assert(t, contract.ClassOf(err), qt.Equals, contract.ClassMalformed, qt.Commentf("%q", bad))
 	}
 	_, err := contract.Check([]string{"https://tracker.example/"}, request(t), contract.Page{Items: []contract.Item{item("a")}})
