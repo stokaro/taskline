@@ -4,7 +4,7 @@
 
 ## How it was verified
 
-<!-- Commands that ran and their results: make ci, make native-check, native-ui if requested. -->
+<!-- What ran and its results: make ci or the parts that apply, and a link to the ci workflow run on the head commit, which runs the native lanes on macOS runners. -->
 
 ## Migration and compatibility
 

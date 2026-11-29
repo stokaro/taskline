@@ -80,8 +80,10 @@ final class AccessibilityAuditTests: XCTestCase {
     /// own pixels show #242424 on #DCDCDC (11:1), and "Due", black on
     /// #F0F0F0. There the test measures every static text's contrast
     /// finding from its screenshot at 1x. Most of a stroke is antialiased
-    /// at 1x, a mix of the text and background colors, so the measured
-    /// ratio is at most the real one and a pass holds.
+    /// at 1x, a mix of the text and background colors. Between grays the
+    /// measured ratio is then at most the real one, and a pass holds; when
+    /// the text or the background is colored, a mix can read higher, so
+    /// such text needs 5.5:1 (RenderedContrast.chromaticMinimum).
     ///
     /// A popover can cover text of the window below, as the time zone list
     /// covers the inspector on a 1024x768 screen. The audit then reads the
@@ -104,7 +106,9 @@ final class AccessibilityAuditTests: XCTestCase {
         private let editing: Bool
         /// The title and toolbar frame of each window that has a toolbar.
         private let titles: [(String, CGRect)]
-        private let popovers: [XCUIElement]
+        /// The frame of each popover and the frames of its texts, from one
+        /// snapshot each rather than a query per text.
+        private let popovers: [(frame: CGRect, texts: [CGRect])]
         private var fieldEditorSkipped = false
 
         init(_ app: XCUIApplication) {
@@ -113,7 +117,17 @@ final class AccessibilityAuditTests: XCTestCase {
                 let toolbar = window.toolbars.firstMatch
                 return toolbar.exists ? (window.title, toolbar.frame) : nil
             }
-            popovers = app.popovers.allElementsBoundByIndex
+            popovers = app.popovers.allElementsBoundByIndex.compactMap { popover in
+                // A popover without a snapshot covers nothing: its findings fail.
+                guard let snapshot = try? popover.snapshot() else { return nil }
+                return (snapshot.frame, Self.textFrames(in: snapshot))
+            }
+        }
+
+        private static func textFrames(in snapshot: any XCUIElementSnapshot) -> [CGRect] {
+            snapshot.children.flatMap { child in
+                (child.elementType == .staticText ? [child.frame] : []) + textFrames(in: child)
+            }
         }
 
         func verdict(on issue: XCUIAccessibilityAuditIssue) -> Verdict {
@@ -144,7 +158,8 @@ final class AccessibilityAuditTests: XCTestCase {
                 guard misread, abs(Double(shot.width) - scale * frame.width) <= 2,
                     let measurement = RenderedContrast.measure(shot)
                 else { return .fails(nil) }
-                return measurement.ratio >= RenderedContrast.textMinimum ? .measured(measurement) : .fails(measurement)
+                let minimum = RenderedContrast.minimum(for: measurement, scale: scale)
+                return measurement.ratio >= minimum ? .measured(measurement) : .fails(measurement)
             default:
                 return .fails(nil)
             }
@@ -152,13 +167,12 @@ final class AccessibilityAuditTests: XCTestCase {
 
         /// Whether a popover covers the text at frame: the text cannot be
         /// hit, lies within the popover and is none of the popover's texts.
+        /// A text of the popover is recognized by its frame alone, so a
+        /// covered text never passes for one by having the same words.
         private func covered(_ element: XCUIElement, _ frame: CGRect) -> Bool {
             guard !popovers.isEmpty, !element.isHittable else { return false }
-            let value = (element.value as? String) ?? ""
             return popovers.contains { popover in
-                guard popover.frame.contains(frame) else { return false }
-                let own = popover.staticTexts.matching(NSPredicate(format: "value == %@", value))
-                return !own.allElementsBoundByIndex.contains { $0.frame == frame }
+                popover.frame.contains(frame) && !popover.texts.contains(frame)
             }
         }
     }
