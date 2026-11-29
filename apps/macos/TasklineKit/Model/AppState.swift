@@ -19,6 +19,9 @@ public struct PendingMutation: Codable, Hashable, Sendable, Identifiable {
         case move(IPC.MoveTaskParams)
         /// A change of a group.
         case group(GroupMutation)
+        /// A task's organization: inherited from its group, or its own
+        /// (TaskStore+Organizations.swift).
+        case assign(IPC.AssignTaskOrganizationParams)
     }
 
     public enum LifecycleCommand: String, Codable, Hashable, Sendable {
@@ -66,6 +69,7 @@ public struct PendingMutation: Codable, Hashable, Sendable, Identifiable {
         case .setStatus(let params): params.expectedRevision
         case .change(_, let params): params.expectedRevision
         case .move(let params): params.expectedRevision
+        case .assign(let params): params.expectedRevision
         case .group(let mutation): mutation.expectedRevision
         }
     }
@@ -93,6 +97,9 @@ public struct PendingMutation: Codable, Hashable, Sendable, Identifiable {
         case .move(var params):
             params.expectedRevision = revision
             copy.kind = .move(params)
+        case .assign(var params):
+            params.expectedRevision = revision
+            copy.kind = .assign(params)
         case .group(let mutation):
             copy.kind = .group(mutation.expecting(revision))
         }
@@ -109,6 +116,7 @@ public struct PendingMutation: Codable, Hashable, Sendable, Identifiable {
         case .setStatus(let params): params.id
         case .change(_, let params): params.id
         case .move(let params): params.id
+        case .assign(let params): params.id
         case .group(let mutation): mutation.groupID
         }
     }
@@ -140,6 +148,9 @@ public struct PendingMutation: Codable, Hashable, Sendable, Identifiable {
         case .move(var params):
             params.workspaceID = workspace
             return .move(params)
+        case .assign(var params):
+            params.workspaceID = workspace
+            return .assign(params)
         case .group(let mutation):
             return .group(mutation.withWorkspace(workspace))
         }
@@ -338,15 +349,23 @@ public struct WindowState: Codable, Hashable, Sendable {
     /// The group the window shows in place of the filter. Absent in files
     /// of earlier builds and while a filter shows.
     public var group: String?
+    /// Completed, Archived or Recently Deleted, which the window shows in
+    /// place of the filter. Absent in files of earlier builds and while a
+    /// filter or a group shows.
+    public var shelf: Shelf?
 
-    public init(filter: TaskFilter = .next, selection: String? = nil, group: String? = nil) {
+    public init(filter: TaskFilter = .next, selection: String? = nil, group: String? = nil, shelf: Shelf? = nil) {
         self.filter = filter
         self.selection = selection
         self.group = group
+        self.shelf = shelf
     }
 
     /// The list the window shows.
-    public var list: TaskList { group.map(TaskList.group) ?? .filter(filter) }
+    public var list: TaskList {
+        if let shelf { return .shelf(shelf) }
+        return group.map(TaskList.group) ?? .filter(filter)
+    }
 }
 
 /// What the app keeps between runs. It is the app's own state, separate from
@@ -363,13 +382,16 @@ public struct AppState: Codable, Hashable, Sendable {
     public var drafts: [String: Draft] = [:]
     public var outbox: [PendingMutation] = []
     public var window = WindowState()
+    /// The list the menu popover shows; its selection is not used. Absent
+    /// in files of earlier builds and while it shows Next.
+    public var menu = WindowState()
     /// How many queued changes in the file could not be read. Not written.
     public var unreadableChanges = 0
 
     public init() {}
 
     public enum CodingKeys: String, CodingKey {
-        case version, welcomeShown, drafts, outbox, window
+        case version, welcomeShown, drafts, outbox, window, menu
     }
 
     public init(from decoder: any Decoder) throws {
@@ -378,6 +400,7 @@ public struct AppState: Codable, Hashable, Sendable {
         welcomeShown = (try? container.decodeIfPresent(Bool.self, forKey: .welcomeShown)) ?? false
         drafts = (try? container.decodeIfPresent([String: Draft].self, forKey: .drafts)) ?? [:]
         window = (try? container.decodeIfPresent(WindowState.self, forKey: .window)) ?? WindowState()
+        menu = (try? container.decodeIfPresent(WindowState.self, forKey: .menu)) ?? WindowState()
         let entries = try container.decodeIfPresent([Readable<PendingMutation>].self, forKey: .outbox) ?? []
         outbox = entries.compactMap(\.value)
         unreadableChanges = entries.count - outbox.count
@@ -392,6 +415,7 @@ public struct AppState: Codable, Hashable, Sendable {
         // Written only once it differs from the default, so a file of a
         // version without it reads and writes back unchanged.
         if window != WindowState() { try container.encode(window, forKey: .window) }
+        if menu != WindowState() { try container.encode(menu, forKey: .menu) }
     }
 }
 

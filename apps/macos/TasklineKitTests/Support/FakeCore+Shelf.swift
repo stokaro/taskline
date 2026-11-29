@@ -1,0 +1,81 @@
+import Foundation
+import Synchronization
+
+@testable import TasklineKit
+
+// The lists of tasks that left the working lists, and the commands that
+// bring them back and assign organizations, in the fake core.
+extension FakeCore {
+    /// Whether tasks.list with params lists task: by its scope, working
+    /// when absent, and its statuses, every status when absent.
+    static func lists(_ task: IPC.TaskSummary, _ params: IPC.ListTasksParams) -> Bool {
+        let inScope =
+            switch params.scope ?? .working {
+            case .working: task.archivedAt == nil && task.deletedAt == nil
+            case .archived: task.archivedAt != nil && task.deletedAt == nil
+            case .deleted: task.deletedAt != nil
+            }
+        return inScope && (params.statuses.map { $0.contains(task.status) } ?? true)
+    }
+
+    /// Lists methods among those a new session's hello names.
+    func offers(_ methods: IPC.Method...) {
+        state.withLock { state in
+            for method in methods where !state.hello.methods.contains(method.rawValue) {
+                state.hello.methods.append(method.rawValue)
+            }
+        }
+    }
+
+    /// Adds an organization, as another client does.
+    @discardableResult
+    func externalOrganization(_ name: String) -> String {
+        state.withLock { state in
+            let now = Timestamp(Date())
+            let id = UUID().uuidString.lowercased()
+            state.organizations.append(
+                IPC.Organization(
+                    id: id, workspaceID: Self.workspace, revision: 1, name: name, personalSourcesAllowed: false,
+                    createdAt: now, createdBy: "owner", updatedAt: now, updatedBy: "owner"))
+            state.seq += 1
+            state.changes.append(IPC.Change(seq: state.seq, kind: "organization", id: id, revision: 1, op: .changed))
+            return id
+        }
+    }
+
+    static func shelfMethod(
+        _ method: String, _ params: Data, _ decoder: JSONDecoder, _ state: inout State
+    ) throws
+        -> Data?
+    {
+        switch method {
+        case IPC.Method.tasksUnarchive.rawValue, IPC.Method.tasksRestore.rawValue:
+            let params = try decoder.decode(IPC.ChangeTaskParams.self, from: params)
+            return try Self.mutate(&state, method, params.idempotencyKey) { state in
+                var task = try Self.task(state, method, params.id, params.expectedRevision)
+                if method == IPC.Method.tasksUnarchive.rawValue { task.archivedAt = nil } else { task.deletedAt = nil }
+                Self.commit(&state, &task)
+                return task
+            }
+        case IPC.Method.tasksAssignOrganization.rawValue:
+            let params = try decoder.decode(IPC.AssignTaskOrganizationParams.self, from: params)
+            return try Self.mutate(&state, method, params.idempotencyKey) { state in
+                var task = try Self.task(state, method, params.id, params.expectedRevision)
+                task.organizationAssignment = params.organizationAssignment
+                task.organizationID = params.organizationAssignment == .explicit ? params.organizationID : nil
+                task.effectiveOrganizationID =
+                    params.organizationAssignment == .explicit
+                    ? params.organizationID
+                    : task.groupID.flatMap { state.groups[$0]?.effectiveOrganizationID }
+                Self.commit(&state, &task)
+                return task
+            }
+        case IPC.Method.organizationsList.rawValue:
+            state.calls.append(Call(method: method))
+            let sorted = state.organizations.sorted { $0.name < $1.name }
+            return try JSONEncoder.ipc.encode(IPC.ListOrganizationsResult(organizations: sorted))
+        default:
+            return nil
+        }
+    }
+}

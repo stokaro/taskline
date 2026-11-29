@@ -52,6 +52,9 @@ private struct TaskFields: View {
             }
             Section {
                 GroupField(task: task)
+                if task.organizationAssignment != nil {
+                    OrganizationField(task: task)
+                }
                 choice(
                     "Status",
                     PopUpChoice(
@@ -77,6 +80,7 @@ private struct TaskFields: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
+            TaskReferencesSection(task: task)
         }
         .formStyle(.grouped)
         // While a completion or a cancel waits, the task is on its way out.
@@ -394,6 +398,7 @@ extension TaskField {
         case .status: String(localized: "the status")
         case .deadline: String(localized: "the deadline")
         case .group: String(localized: "the group")
+        case .organization: String(localized: "the organization")
         }
     }
 }

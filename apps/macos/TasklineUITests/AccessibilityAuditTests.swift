@@ -443,4 +443,34 @@ final class AccessibilityAuditTests: XCTestCase {
         app.typeKey(.escape, modifierFlags: [])
         taskline.quit()
     }
+
+    /// Completed with a task and its Reopen button, the menu popover with
+    /// its list choice and search field, and the inspector's organization
+    /// with the line that says where it comes from.
+    @MainActor
+    func testTheShelvesAndTheOrganization() throws {
+        let taskline = try TestApp("audit-shelves", welcomeShown: true, seed: .states)
+        addTeardownBlock { @MainActor in taskline.finish() }
+        let app = taskline.app
+        app.launch()
+        XCTAssert(taskline.windowCapture.waitForExistence(timeout: 15))
+        taskline.showAllTasks()
+        let plants = taskline.rows("Water the plants").firstMatch
+        XCTAssert(plants.waitForExistence(timeout: 30), "the store did not load")
+        plants.click()
+        app.typeKey("i", modifierFlags: [.option, .command])
+        XCTAssert(app.popUpButtons["inspector.organization"].waitForExistence(timeout: 10), "no organization")
+        try audit(app, "inspector with the organization")
+        app.typeKey(.return, modifierFlags: .command)
+        XCTAssert(plants.waitForNonExistence(timeout: 15), "the task was not completed")
+        app.descendants(matching: .any)["sidebar.completed"].click()
+        XCTAssert(app.buttons["shelf.bringBack"].firstMatch.waitForExistence(timeout: 10), "Completed is empty")
+        try audit(app, "Completed")
+        app.typeKey("w", modifierFlags: .command)
+        taskline.openMenu()
+        XCTAssert(app.textFields["menu.search"].waitForExistence(timeout: 5))
+        try audit(app, "menu popover with search")
+        taskline.closeMenu()
+        taskline.quit()
+    }
 }

@@ -128,6 +128,7 @@ extension TaskStore {
             cursor = page.nextCursor
         } while cursor != nil
         try await loadGroups(session)
+        try await loadOrganizations(session)
         // Another epoch is another history, for example a store restored
         // from a backup: revisions seen before may be ahead of the store's.
         if let feed, feed.epoch != head.epoch {
@@ -154,6 +155,7 @@ extension TaskStore {
         hasLoaded = true
         lastSynced = now()
         refreshCoreSearch()
+        refreshShelf()
     }
 
     /// Reads the commits after the last position and the tasks they changed,
@@ -206,13 +208,21 @@ extension TaskStore {
             }
             // A group change of any kind, a derived one included, reads
             // every group again: there are at most 500.
-            if page.changes.contains(where: { $0.kind == "group" }) { groupsChanged = true }
+            if page.changes.contains(where: { $0.kind == "group" || $0.kind == "organization" }) {
+                groupsChanged = true
+            }
             position = FeedPosition(epoch: page.epoch, next: page.nextSeq, index: page.nextIndex ?? 0)
             feed = position
             if !page.more { break }
         }
-        if groupsChanged { try await loadGroups(session) }
-        if tasksChanged { refreshCoreSearch() }
+        if groupsChanged {
+            try await loadGroups(session)
+            try await loadOrganizations(session)
+        }
+        if tasksChanged {
+            refreshCoreSearch()
+            refreshShelf()
+        }
         lastSynced = now()
         return true
     }
@@ -225,11 +235,12 @@ extension TaskStore {
 
     func reload(_ id: String, session: any CoreCalling, workspace: String) async throws {
         do {
-            let task = try await session.call(
-                .tasksGet, IPC.GetTaskParams(workspaceID: workspace, id: id), as: IPC.Task.self,
+            let detail = try await session.call(
+                .tasksGet, IPC.GetTaskParams(workspaceID: workspace, id: id), as: IPC.TaskDetail.self,
                 timeout: IPC.defaultTimeout)
-            upsert(task.summary)
-            storeDetails(task)
+            upsert(detail.task.summary)
+            storeDetails(detail.task)
+            references[id] = TaskReferences(detail)
         } catch let error as CallError where error.code == .notFound {
             leave(id, title: tasks[id]?.title, deleted: true)
         }

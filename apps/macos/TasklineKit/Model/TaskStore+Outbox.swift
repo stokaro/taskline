@@ -125,6 +125,9 @@ extension TaskStore {
             return try await session.call(command.method, params, as: IPC.MutationResult.self, timeout: timeout)
         case .move(let params):
             return try await session.call(.tasksMove, params, as: IPC.MutationResult.self, timeout: timeout)
+        case .assign(let params):
+            return try await session.call(
+                .tasksAssignOrganization, params, as: IPC.MutationResult.self, timeout: timeout)
         case .group(.create(let params)):
             return try await session.call(.groupsCreate, params, as: IPC.MutationResult.self, timeout: timeout)
         case .group(.update(let params)):
@@ -142,6 +145,7 @@ extension TaskStore {
         if let task = result.task {
             upsert(task.summary)
             storeDetails(task)
+            refreshShelf()
         }
         if let group = result.group { upsertGroup(group) }
         for ref in result.refetch ?? [] where ref.kind == "task" {
@@ -193,7 +197,7 @@ extension TaskStore {
             let count = draft.details.unicodeScalars.count
             if count > BodyCheck.detailsLimit { problems[origin] = .detailsTooLong(count: count) }
             kind = .captureRefused(title: params.title)
-        case .complete, .reopen, .update, .setStatus, .change, .move, .group:
+        case .complete, .reopen, .update, .setStatus, .change, .move, .group, .assign:
             let isUndo = entry.origin == Self.undoOrigin
             switch refusal.code {
             case .revisionConflict?:

@@ -9,7 +9,26 @@ extension TaskStore {
         get { state.window }
         set {
             guard state.window != newValue else { return }
+            let turned = state.window.list != newValue.list
             state.window = newValue
+            persist()
+            if turned { refreshShelf() }
+        }
+    }
+
+    /// The list the menu popover shows, kept between runs like the
+    /// window's.
+    public var menuList: TaskList {
+        get { state.menu.list }
+        set {
+            let menu =
+                switch newValue {
+                case .filter(let filter): WindowState(filter: filter)
+                case .group(let id): WindowState(group: id)
+                case .shelf: WindowState()
+                }
+            guard state.menu != menu else { return }
+            state.menu = menu
             persist()
         }
     }
