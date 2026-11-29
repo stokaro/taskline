@@ -74,10 +74,20 @@ extension IPC {
             Set(TaskSummary.CodingKeys.allCases.map(\.rawValue) + CodingKeys.allCases.map(\.rawValue))
         }
 
+        /// Decodes a hit as the schema describes it. Unlike a task in a
+        /// list, a hit requires organization_assignment: only a core older
+        /// than organizations leaves it out, and such a core has no search.
         public init(from decoder: any Decoder) throws {
             summary = try TaskSummary(from: decoder)
             matchedField = try decoder.container(keyedBy: CodingKeys.self).decode(
                 SearchField.self, forKey: .matchedField)
+            guard summary.organizationAssignment != nil else {
+                throw DecodingError.keyNotFound(
+                    TaskSummary.CodingKeys.organizationAssignment,
+                    .init(
+                        codingPath: decoder.codingPath,
+                        debugDescription: "a search hit has no organization assignment"))
+            }
         }
 
         public func encode(to encoder: any Encoder) throws {
