@@ -102,11 +102,11 @@ func insertLatencyTasks(ctx context.Context, tx application.Tx, info sqlite.Info
 
 // TestSearchLatency: over 10,000 tasks with long details, a client of the
 // running core gets the answer to tasks.search within 200 ms at the 95th
-// percentile (issue #74). Each query runs five times and counts with its
-// fastest run, so another process that holds the CPU for a moment does not
-// fail the test; the slowest runs are logged. The test does not run in
-// parallel with the other tests of the package, and the race detector,
-// which slows the store about tenfold, skips it.
+// percentile (issue #74). One round of every query warms the core's page
+// cache and connection first and is not counted; the next five rounds
+// are, every run of them. The test does not run in parallel with the
+// other tests of the package, and the race detector, which slows the
+// store about tenfold, skips it.
 func TestSearchLatency(t *testing.T) {
 	if testlimit.Scale > 1 {
 		t.Skip("the race detector slows the store about tenfold; the latency is measured without it")
@@ -121,27 +121,24 @@ func TestSearchLatency(t *testing.T) {
 		"invoice7", "встреча12", "schuzka3", "отчет99", "faktura1", "budget149 travel3", "i", "in", "inv",
 		"invoice", "в", "вс", "встр", "s", "sm", "re", "report5 r", "contract", "договор4 поездка", "nothing",
 	}
-	best := make([]time.Duration, len(queries))
-	var all []time.Duration
-	for round := range 5 {
-		for i, q := range queries {
+	const warmup, rounds = 1, 5
+	var took []time.Duration
+	for round := range warmup + rounds {
+		for _, q := range queries {
 			var out ipc.SearchTasksResult
 			at := clock.Real{}.Now()
 			c.Assert(cl.Call(c.Context(), ipc.MethodTasksSearch, ipc.SearchTasksParams{WorkspaceID: ws, Query: q}, &out), qt.IsNil)
-			took := clock.Real{}.Now().Sub(at)
-			all = append(all, took)
-			if round == 0 || took < best[i] {
-				best[i] = took
+			if round >= warmup {
+				took = append(took, clock.Real{}.Now().Sub(at))
 			}
 			if q != "nothing" {
 				c.Assert(out.Tasks, qt.Not(qt.HasLen), 0, qt.Commentf("%q found nothing", q))
 			}
 		}
 	}
-	slices.Sort(best)
-	slices.Sort(all)
-	p95 := best[len(best)*95/100]
-	c.Logf("fastest runs: p50 %v, p95 %v; all runs: p50 %v, p95 %v, max %v", best[len(best)/2], p95,
-		all[len(all)/2], all[len(all)*95/100], all[len(all)-1])
+	slices.Sort(took)
+	p95 := took[len(took)*95/100]
+	c.Logf("%d runs after %d warm-up round(s): p50 %v, p90 %v, p95 %v, p99 %v, max %v", len(took), warmup,
+		took[len(took)/2], took[len(took)*90/100], p95, took[len(took)*99/100], took[len(took)-1])
 	c.Assert(p95 < 200*time.Millisecond, qt.IsTrue, qt.Commentf("p95 %v", p95))
 }
