@@ -120,12 +120,12 @@ git rm -q -r internal/b
 echo '// changed' >>internal/a/a.go
 git commit -q -am 'delete internal/b'
 check "a deleted package loses its entry" 0 "internal/a internal/c" \
-	"drop  internal/b: in the baseline but HEAD no longer has its directory" --changed --update
+	"drop  internal/b: in the baseline but go list ./... lists no package in its directory at HEAD" --changed --update
 
 git rm -q internal/c/c.go
 git commit -q -m 'delete the code of internal/c'
-check "a directory left without a package keeps its entry" 1 "internal/a internal/b internal/c" \
-	"FAIL  internal/c: in the baseline but has no scored mutants now" --changed --update
+check "a directory left without a package loses its entry" 0 "internal/a internal/b" \
+	"drop  internal/c: in the baseline but go list ./... lists no package in its directory at HEAD" --changed --update
 
 rm "$tmp/scores/internal_c"
 echo '// changed' >>internal/c/c.go

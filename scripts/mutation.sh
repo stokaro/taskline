@@ -58,8 +58,9 @@
 #                 changed packages, --allow-drop or not, so no entry of a
 #                 partial run disappears unnamed, with one exception: a
 #                 --changed run removes, and prints, every entry whose
-#                 directory HEAD no longer has, since nothing of that
-#                 package is left to score. Repeat it for each entry.
+#                 directory holds no package that go list ./... lists at
+#                 HEAD, since this system can never score it again. Repeat
+#                 it for each entry.
 #   PACKAGE       a package directory relative to the module root, such as
 #                 internal/cli. With packages named, the run sweeps, compares
 #                 and updates only those and every package that encloses one
@@ -80,9 +81,10 @@
 #                 no importer, since other packages' tests cannot use it. A
 #                 change to go.mod or go.sum selects every package. Baseline
 #                 entries that are or enclose such a directory are compared
-#                 too: the entry of a package whose directory HEAD no longer
-#                 has is removed, and one whose directory is still there
-#                 but holds no scored package fails as missing. It fetches
+#                 too: an entry whose directory holds no package of go list
+#                 ./... at HEAD, because its code was deleted or moved or
+#                 builds only on other systems, is removed, and the entry
+#                 of a package without a score fails as missing. It fetches
 #                 nothing, uses the origin/master this clone has and prints
 #                 the merge base. Uncommitted changes select nothing. With
 #                 nothing selected it exits 0.
@@ -518,8 +520,8 @@ if [[ -z $merge ]]; then
 			fi
 		fi
 		# A package that moved or was deleted has no directory in go list ./...
-		# any more, but its baseline entry must still be compared, so that it
-		# fails as missing: every baseline entry that is or encloses the
+		# any more, but its baseline entry must still be compared, so that the
+		# run removes it: every baseline entry that is or encloses the
 		# directory of a changed path joins the compare set.
 		while read -r dir; do
 			awk -v d="$dir" 'NF && (tolower($0) == tolower(d) || index(tolower(d), tolower($0) "/") == 1)' "$results/keys"
@@ -554,15 +556,14 @@ if [[ -z $merge ]]; then
 			if [[ -n $gone ]]; then
 				echo "mutation: comparing baseline entries without a package now: $(paste -s -d ' ' - <<<"$gone")"
 			fi
-			# An entry whose directory HEAD no longer has belongs to a package
-			# that was deleted or moved: nothing of it is left to score, so the
-			# run removes the entry. One whose directory is still there keeps
-			# failing as missing until --drop names it.
-			while IFS= read -r rel; do
-				if [[ -n $rel && $(git cat-file -t "HEAD:$rel" 2>/dev/null) != tree ]]; then
-					echo "$rel"
-				fi
-			done <<<"$gone" >"$results/removed"
+			# Such an entry has no package of go list ./... in its directory
+			# at HEAD: the package was deleted or moved, or builds only on
+			# other systems. This system can never score it again, and the
+			# ci workflow cannot pass --drop, so the run removes the entry and
+			# prints it; scripts/merge-pr.sh lists every removal for
+			# --accept-baseline-drop. The entry of a package without a score
+			# is swept, and fails as missing until --drop names it.
+			sed '/^$/d' <<<"$gone" >"$results/removed"
 			sort -u "$results/swept" "$results/entries" >"$results/selected"
 		else
 			cp "$results/swept" "$results/selected"
@@ -804,8 +805,8 @@ for line in open(index_path, encoding="utf-8"):
 
 # A package with timed-out mutants has no numbers in this run; it is
 # reported above, not as missing. An entry without a score is removed when
-# --drop names it, when a --changed run finds that HEAD no longer has its
-# directory, or by a full sweep with --update --allow-drop, which records
+# --drop names it, when a --changed run finds no package in its directory
+# at HEAD, or by a full sweep with --update --allow-drop, which records
 # the whole baseline again and has no list of packages to name it in. Such
 # a sweep comes with a ratchet change, which commits both baselines, so
 # every removed entry is in the reviewed diff, and scripts/merge-pr.sh
@@ -816,7 +817,8 @@ for pkg in missing:
     if pkg in dropping:
         print(f"drop  {pkg}: in the baseline but has no scored mutants now; --drop removes its entry")
     elif pkg in removed:
-        print(f"drop  {pkg}: in the baseline but HEAD no longer has its directory; --changed removes its entry")
+        print(f"drop  {pkg}: in the baseline but go list ./... lists no package in its directory at HEAD; "
+              "--changed removes its entry")
     elif rerecord:
         print(f"drop  {pkg}: in the baseline but has no scored mutants now; the full sweep with "
               f"--update --allow-drop records the baseline again without it")
