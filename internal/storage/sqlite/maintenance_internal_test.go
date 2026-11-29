@@ -160,3 +160,123 @@ func TestPublishFallsBackToACopy(t *testing.T) {
 	_, err = os.Stat(filepath.Join(dir, "other"))
 	c.Assert(err, qt.ErrorIs, fs.ErrNotExist, qt.Commentf("no copy after another failure"))
 }
+
+// TestSearchFindingIsNarrow is a white-box test: a damaged index can be
+// made to produce only some of the forms FTS5 reports, and none of the
+// findings of other checks next to them. A finding is about the search
+// index only in a form FTS5 writes, naming task_search; findings are all
+// about it only when there is at least one and every one is.
+func TestSearchFindingIsNarrow(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	about := []string{
+		`fts5: corrupt structure record for table "task_search"`,
+		`fts5: corruption found reading blob 2336462209025 from table "task_search"`,
+		`fts5: corruption on page 3, segment 7, table "task_search"`,
+		`fts5: corruption in table "task_search"`,
+		`fts5: checksum mismatch for table "task_search"`,
+		`malformed inverted index for FTS5 table main.task_search`,
+	}
+	for _, f := range about {
+		c.Check(searchFinding.MatchString(f), qt.IsTrue, qt.Commentf("%s", f))
+	}
+	notAbout := []string{
+		"ok",
+		"",
+		`Tree 17 page 23 cell 4: invalid page number 999`,
+		`row 3 missing from index sqlite_autoindex_task_search_idx_1`,
+		`wrong # of entries in index sqlite_autoindex_task_search_idx_1`,
+		`NULL value in task_search_data.id`,
+		`non-unique entry in index tasks_working`,
+		`fts5: corruption in table "task_search_other"`,
+		`fts5: corruption in table "other_search"`,
+		`malformed inverted index for FTS5 table main.task_search_other`,
+		`malformed inverted index for FTS5 table temp.task_search`,
+		`unable to validate the inverted index for FTS5 table main.task_search: disk I/O error`,
+		`fts5: missing row 4 from content table 'main'.'task_search_text'`,
+		`fts5: corruption in table "task_search"; Tree 17 page 23 cell 4: invalid page number 999`,
+		`Tree 17 page 23: fts5: corruption in table "task_search"`,
+		`FTS5: CORRUPTION IN TABLE "TASK_SEARCH"`,
+	}
+	for _, f := range notAbout {
+		c.Check(searchFinding.MatchString(f), qt.IsFalse, qt.Commentf("%s", f))
+	}
+	other := notAbout[2]
+	c.Assert(aboutSearchIndex(nil), qt.IsFalse)
+	c.Assert(aboutSearchIndex(about), qt.IsTrue)
+	c.Assert(aboutSearchIndex([]string{about[0], other}), qt.IsFalse)
+	c.Assert(aboutSearchIndex([]string{other, about[0]}), qt.IsFalse)
+}
+
+// searchIndexDB creates at path a database with a table of tasks and a
+// search index over it, like the store's, and returns it.
+func searchIndexDB(c *qt.C, path string) *sql.DB {
+	c.Helper()
+	db, err := sql.Open("sqlite", fileURI(path, nil))
+	c.Assert(err, qt.IsNil)
+	c.Cleanup(func() { c.Check(db.Close(), qt.IsNil) })
+	stmts := []string{
+		`CREATE TABLE tasks (title TEXT NOT NULL) STRICT`,
+		`CREATE VIEW task_search_text (task_rowid, title) AS SELECT rowid, title FROM tasks`,
+		`CREATE VIRTUAL TABLE task_search USING fts5 (title, content = 'task_search_text', content_rowid = 'task_rowid')`,
+		`INSERT INTO tasks (title) VALUES ('Renew the lease'), ('Call the plumber')`,
+		`INSERT INTO task_search (task_search) VALUES ('rebuild')`,
+	}
+	for _, q := range stmts {
+		_, err := db.ExecContext(boundedPlan(c), q)
+		c.Assert(err, qt.IsNil, qt.Commentf("%s", q))
+	}
+	return db
+}
+
+// damagedSearchIndexDB is [searchIndexDB] with the index's newest block
+// overwritten, which FTS5's integrity check reports.
+func damagedSearchIndexDB(c *qt.C, path string) *sql.DB {
+	c.Helper()
+	db := searchIndexDB(c, path)
+	_, err := db.ExecContext(boundedPlan(c), `UPDATE task_search_data SET block = x'0000000000000000'
+		WHERE id = (SELECT max(id) FROM task_search_data)`)
+	c.Assert(err, qt.IsNil)
+	return db
+}
+
+// TestAFindingThatSurvivesTheRebuildIsCorrupt is a white-box test: a
+// rebuild makes every damaged index whole that the tests can make, so
+// only a rebuild through another database leaves the finding in place.
+// A finding about the search index that is still there after the rebuild
+// classifies the database as corrupt, and nothing counts as repaired.
+func TestAFindingThatSurvivesTheRebuildIsCorrupt(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	dir := c.TempDir()
+	damaged := damagedSearchIndexDB(c, filepath.Join(dir, "damaged.sqlite"))
+	elsewhere := searchIndexDB(c, filepath.Join(dir, "elsewhere.sqlite"))
+
+	repaired, err := checkDB(boundedPlan(c), damaged, elsewhere)
+	c.Assert(err, qt.ErrorIs, ErrCorrupt)
+	c.Assert(err, qt.ErrorMatches, `integrity check failed: fts5: corruption found reading blob \d+ from table "task_search"`)
+	c.Assert(repaired, qt.Equals, "")
+
+	repaired, err = checkDB(boundedPlan(c), damaged, damaged)
+	c.Assert(err, qt.IsNil)
+	c.Assert(repaired, qt.Matches, `the integrity check found: fts5: corruption found reading blob \d+ from table "task_search"`)
+}
+
+// TestAFailedRebuildIsReported is a white-box test: the store rebuilds
+// through a connection that can write, so only a read-only one passed
+// directly makes the rebuild fail. The failure is reported, and the
+// damaged index is not let through.
+func TestAFailedRebuildIsReported(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	path := filepath.Join(c.TempDir(), "damaged.sqlite")
+	damaged := damagedSearchIndexDB(c, path)
+	readOnly, err := sql.Open("sqlite", readOnlyURI(path))
+	c.Assert(err, qt.IsNil)
+	c.Cleanup(func() { c.Check(readOnly.Close(), qt.IsNil) })
+
+	repaired, err := checkDB(boundedPlan(c), damaged, readOnly)
+	c.Assert(sqliteCode(err), qt.Equals, sqlite3.SQLITE_READONLY, qt.Commentf("%v", err))
+	c.Assert(err, qt.ErrorMatches, `check integrity: rebuild the search index: .*`)
+	c.Assert(repaired, qt.Equals, "")
+}

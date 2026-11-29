@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"errors"
+	"regexp"
 	"strings"
 
 	"github.com/go-extras/errx"
@@ -137,15 +138,67 @@ func appendIDs(args []any, groups []domain.GroupID) []any {
 	return args
 }
 
-// checkSearchIndex compares the search index with the tasks it was made
-// from and rebuilds it when they differ. A restore runs it: the index is
-// derived, so a copy whose index does not match its tasks, as one whose
-// rows a VACUUM renumbered, gets it made again instead of being refused.
-func (s *Store) checkSearchIndex(ctx context.Context) error {
-	_, err := s.writer.ExecContext(ctx, `INSERT INTO task_search (task_search, rank) VALUES ('integrity-check', 1)`)
-	if err == nil {
-		return nil
+// searchFinding matches a finding of PRAGMA integrity_check or quick_check
+// about the search index. Both checks run the integrity method of every
+// FTS5 table, and in SQLite 3.54 that method reports a damaged index in
+// one of these forms, each naming the table: "fts5: corrupt structure
+// record for table "task_search"", "fts5: corruption found reading blob
+// <id> from table "task_search"", "fts5: corruption on page <n>, segment
+// <n>, table "task_search"" or "fts5: corruption in table "task_search""
+// (fts5_index.c); "fts5: checksum mismatch for table "task_search"", which
+// these checks do not compute for an external-content table; or "malformed
+// inverted index for FTS5 table main.task_search" (fts5_main.c). Only FTS5
+// writes a finding that starts with "fts5: ". A damaged page of a shadow
+// table such as task_search_data is reported by the b-tree checks, in the
+// words they use for any table, and does not match: that is damage to the
+// file, not to the index alone.
+var searchFinding = regexp.MustCompile(
+	`^(?:malformed inverted index for FTS5 table main\.task_search|fts5: (?:corrupt[^"]*|checksum mismatch for) table "task_search")$`)
+
+// aboutSearchIndex reports whether there are findings and every one of
+// them is about the search index ([searchFinding]).
+func aboutSearchIndex(findings []string) bool {
+	for _, f := range findings {
+		if !searchFinding.MatchString(f) {
+			return false
+		}
 	}
-	_, err = s.writer.ExecContext(ctx, `INSERT INTO task_search (task_search) VALUES ('rebuild')`)
+	return len(findings) > 0
+}
+
+// rebuildSearchIndex makes the search index again from the tasks. It
+// deletes what the index held without reading it, so it works over an
+// index that is damaged.
+func rebuildSearchIndex(ctx context.Context, db execer) error {
+	_, err := db.ExecContext(ctx, `INSERT INTO task_search (task_search) VALUES ('rebuild')`)
 	return errx.Wrap("rebuild the search index", err)
+}
+
+// matchSearchIndex compares the search index with the tasks it is made
+// from, with the FTS5 integrity-check command at rank 1, and rebuilds the
+// index when they differ. It returns why it rebuilt the index, or "". The
+// integrity check of SQLite does not compare an external-content index
+// with its content, so it misses an index whose entries name the wrong
+// rows: one left by a migration that rebuilt tasks without keeping the
+// rowids (migration 0011), or by a VACUUM. A store without the index,
+// which only a test's migrations make, has nothing to compare.
+func matchSearchIndex(ctx context.Context, db database) (string, error) {
+	var indexes int
+	err := db.QueryRowContext(ctx, `SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name = 'task_search'`).
+		Scan(&indexes)
+	if err != nil {
+		return "", errx.Wrap("look for the search index", err)
+	}
+	if indexes == 0 {
+		return "", nil
+	}
+	_, err = db.ExecContext(ctx, `INSERT INTO task_search (task_search, rank) VALUES ('integrity-check', 1)`)
+	if err == nil {
+		return "", nil
+	}
+	differs := "the index did not match the tasks: " + err.Error()
+	if err := rebuildSearchIndex(ctx, db); err != nil {
+		return "", err
+	}
+	return differs, nil
 }

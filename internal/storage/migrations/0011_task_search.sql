@@ -21,9 +21,16 @@
 -- later migration that changes the view must rebuild the index.
 --
 -- The index is keyed by the rowid of tasks. The table has no INTEGER
--- PRIMARY KEY, so a VACUUM could renumber its rows. The store never
--- vacuums, and a backup copies pages and keeps the rowids; a restore
--- checks the index against the tasks and rebuilds it when they differ.
+-- PRIMARY KEY, so a VACUUM, or a copy of its rows into a new table, can
+-- renumber them. After a gap that a purge left, the index then names the
+-- wrong tasks, and no integrity check of SQLite reports it. The store
+-- never vacuums, and a backup copies pages and keeps the rowids. A later
+-- migration that rebuilds tasks must copy the rowid with the other
+-- columns, create the four triggers below again, and end with
+-- INSERT INTO task_search (task_search) VALUES ('rebuild'). As a guard,
+-- every upgrade, after its migrations, and every restore compare the
+-- index with the tasks and rebuild it when they differ
+-- (docs/migrations-and-sync.md §3).
 CREATE VIEW task_search_text (task_rowid, title, excerpt, details) AS
 SELECT rowid,
        replace(replace(title, 'ё', 'е'), 'Ё', 'Е'),

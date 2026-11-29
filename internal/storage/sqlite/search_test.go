@@ -336,8 +336,9 @@ func slicesIndex(c *qt.C, migs []migrations.Migration, suffix string) int {
 }
 
 // TestRestoreRebuildsTheSearchIndex: a backup whose index does not match
-// its tasks is restored with the index made again, and a restored store
-// finds its tasks.
+// its tasks, which the integrity check does not notice, is restored with
+// the index made again, the restore says so, and a restored store finds
+// its tasks.
 func TestRestoreRebuildsTheSearchIndex(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)
@@ -345,13 +346,15 @@ func TestRestoreRebuildsTheSearchIndex(t *testing.T) {
 	s := f.open()
 	commitTask(c, f, s, "Renew the lease")
 	backup := filepath.Join(c.TempDir(), "backup.sqlite")
-	c.Assert(s.Backup(bounded(t), backup), qt.IsNil)
+	backUp(c, s, backup)
 	c.Assert(s.Close(), qt.IsNil)
 	broken := &fixture{c: c, path: backup}
 	broken.exec(`INSERT INTO task_search (task_search) VALUES ('delete-all')`)
+	c.Assert(column[string](c, broken.raw(), `PRAGMA integrity_check`), qt.DeepEquals, []string{"ok"})
 
-	_, err := sqlite.Restore(bounded(t), backup, f.options(nil), keepAll)
+	r, err := sqlite.Restore(bounded(t), backup, f.options(nil), keepAll)
 	c.Assert(err, qt.IsNil)
+	c.Assert(r.Info.SearchRebuilt, qt.Matches, differentIdx)
 	checkIndex(c, f)
 	restored := f.open()
 	hits, err := f.service(restored).SearchTasks(bounded(c), application.Actor{Principal: restored.Info().Owner, LocalClient: "taskline-cli"},

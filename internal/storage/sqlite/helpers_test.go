@@ -201,6 +201,15 @@ func (f *fixture) open() *sqlite.Store {
 	return s
 }
 
+// backUp writes a backup of s to path and checks that the backup had
+// nothing to rebuild.
+func backUp(c *qt.C, s *sqlite.Store, path string) {
+	c.Helper()
+	b, err := s.Backup(bounded(c), path)
+	c.Assert(err, qt.IsNil)
+	c.Assert(b, qt.Equals, sqlite.BackedUp{})
+}
+
 // setMode changes the mode of path. The tests use it to create files the
 // store must refuse.
 func setMode(c *qt.C, path string, mode fs.FileMode) {

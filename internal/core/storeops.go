@@ -30,7 +30,7 @@ func (o storeOps) Backup(ctx context.Context, actor application.Actor, path stri
 		return ipc.BackupResult{}, err
 	}
 	defer end()
-	if err := o.store.Backup(ctx, path); err != nil {
+	if _, err := o.store.Backup(ctx, path); err != nil {
 		return ipc.BackupResult{}, err
 	}
 	return ipc.BackupResult{Path: path, SchemaVersion: o.store.Info().SchemaVersion}, nil

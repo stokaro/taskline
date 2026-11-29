@@ -9,6 +9,7 @@
 package sqlite
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -114,6 +115,13 @@ type Info struct {
 	Workspace domain.WorkspaceID
 	// Backup is the pre-migration backup Open made, or "".
 	Backup string
+	// SearchRebuilt says why Open rebuilt the search index from the
+	// tasks, or is "" when it did not: the findings of an integrity check
+	// that were all about the index, or the difference between the index
+	// and the tasks that the comparison after an upgrade, or of a restored
+	// copy, found. The index holds nothing the tasks do not, so a damaged
+	// one does not stop the store.
+	SearchRebuilt string
 }
 
 // Store is an open SQLite store.
@@ -190,11 +198,11 @@ func Open(ctx context.Context, opts Options) (*Store, error) {
 }
 
 func (s *Store) init(ctx context.Context, opts Options, migs []migrations.Migration) error {
-	backup, err := s.migrate(ctx, opts, migs)
+	mig, err := s.migrate(ctx, opts, migs)
 	if err != nil {
 		return err
 	}
-	err = s.Check(ctx)
+	rebuilt, err := s.checkOnOpen(ctx, opts, mig)
 	if err != nil {
 		return err
 	}
@@ -206,9 +214,29 @@ func (s *Store) init(ctx context.Context, opts Options, migs []migrations.Migrat
 		return err
 	}
 	info.SchemaVersion = len(migs)
-	info.Backup = backup
+	info.Backup = mig.backup
+	info.SearchRebuilt = cmp.Or(mig.searchRebuilt, rebuilt)
 	s.info = info
 	return nil
+}
+
+// checkOnOpen runs the integrity and foreign key checks that every open
+// runs after migrating, which rebuild a damaged search index
+// ([inconsistency]). For a staged copy that mig did not upgrade, and so
+// did not compare already, it then compares the search index with the
+// tasks ([matchSearchIndex]): the copy may come from a store whose index
+// fell out of step with its tasks. It returns why it rebuilt the index, or
+// "".
+func (s *Store) checkOnOpen(ctx context.Context, opts Options, mig migrated) (string, error) {
+	repaired, err := checkDB(ctx, s.writer, s.writer)
+	if err != nil {
+		return "", err
+	}
+	if !opts.staged || mig.upgraded {
+		return repaired, nil
+	}
+	differs, err := matchSearchIndex(ctx, s.writer)
+	return cmp.Or(repaired, differs), err
 }
 
 // Info describes the store.

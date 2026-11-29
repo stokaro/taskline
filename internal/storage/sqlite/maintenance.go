@@ -41,35 +41,67 @@ type queryer interface {
 	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
 }
 
-// Check runs PRAGMA integrity_check and PRAGMA foreign_key_check and reports
-// any finding as [ErrCorrupt].
-func (s *Store) Check(ctx context.Context) error {
-	return checkDB(ctx, s.writer)
+// execer runs a statement; *sql.DB and *sql.Tx both do.
+type execer interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
 }
 
-func checkDB(ctx context.Context, db queryer) error {
-	problem, err := inconsistency(ctx, db, integrityCheck)
+// database runs statements and queries; *sql.DB and *sql.Tx both do.
+type database interface {
+	queryer
+	execer
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+// Check runs PRAGMA integrity_check and PRAGMA foreign_key_check and reports
+// any finding as [ErrCorrupt]. It repairs nothing; opening a store rebuilds
+// a damaged search index ([Info.SearchRebuilt]).
+func (s *Store) Check(ctx context.Context) error {
+	_, err := checkDB(ctx, s.writer, nil)
+	return err
+}
+
+// checkDB runs the full integrity check and the foreign key check through
+// db and reports a problem as [ErrCorrupt]. With rebuild set, a damaged
+// search index is rebuilt through it first ([inconsistency]), and checkDB
+// returns the findings that the rebuild cleared, or "".
+func checkDB(ctx context.Context, db queryer, rebuild execer) (string, error) {
+	problem, repaired, err := inconsistency(ctx, db, integrityCheck, rebuild)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if problem != "" {
-		return errx.ClassifyNew(problem, ErrCorrupt)
+		return "", errx.ClassifyNew(problem, ErrCorrupt)
 	}
-	return nil
+	return repaired, nil
 }
 
 // inconsistency runs check, the full or the quick integrity check, and then
 // foreign_key_check, and describes the first problem it finds, or returns
 // "" when there is none.
-func inconsistency(ctx context.Context, q queryer, check string) (string, error) {
+//
+// The search index holds nothing that the tasks do not, so with rebuild
+// set, findings that are all about the index ([aboutSearchIndex]) are no
+// problem when a rebuild through rebuild clears them: the index is rebuilt
+// and check runs again, and repaired names the findings. Any other
+// finding, or one that is still there after the rebuild, is a problem.
+func inconsistency(ctx context.Context, q queryer, check string, rebuild execer) (problem, repaired string, err error) {
 	findings, err := integrityFindings(ctx, q, check)
+	if err == nil && rebuild != nil && aboutSearchIndex(findings) {
+		repaired = "the integrity check found: " + strings.Join(findings, "; ")
+		err = rebuildSearchIndex(ctx, rebuild)
+		if err == nil {
+			findings, err = integrityFindings(ctx, q, check)
+		}
+	}
 	if err != nil {
-		return "", errx.Wrap("check integrity", err)
+		return "", "", errx.Wrap("check integrity", err)
 	}
 	if len(findings) > 0 {
-		return "integrity check failed: " + strings.Join(findings, "; "), nil
+		return "integrity check failed: " + strings.Join(findings, "; "), "", nil
 	}
-	return foreignKeyProblem(ctx, q)
+	problem, err = foreignKeyProblem(ctx, q)
+	return problem, repaired, err
 }
 
 func integrityFindings(ctx context.Context, q queryer, check string) (findings []string, err error) {
@@ -134,6 +166,15 @@ func (s *Store) PruneReceiptResults(ctx context.Context, before time.Time) (int6
 // written to.
 const backupTempPrefix = ".backup-"
 
+// BackedUp reports what [Store.Backup] did.
+type BackedUp struct {
+	// SearchRebuilt names the findings of the integrity check for which
+	// the copy has its search index rebuilt from its tasks, or is "". The
+	// copy holds the pages of the store, so the store's own index is
+	// damaged as well; the next [Open] rebuilds it.
+	SearchRebuilt string
+}
+
 type backuper interface {
 	NewBackup(dstURI string) (*msqlite.Backup, error)
 }
@@ -141,37 +182,40 @@ type backuper interface {
 // Backup writes a consistent copy of the store to dst with SQLite's online
 // backup API, through the driver connection that database/sql exposes with
 // Conn.Raw. The copy is written to a temporary file next to dst, switched to
-// a single file, synced and checked with integrity_check and
-// foreign_key_check. Only then is it linked to dst; a link fails when dst
-// exists, so Backup never replaces a file, and dst is either absent or
-// complete. The directory of dst is created when it is missing, but its
-// parent must exist. Each new directory entry is synced.
+// a single file, checked with integrity_check and foreign_key_check and
+// synced. A search index that the check finds damaged, and nothing else, is
+// rebuilt in the copy, which must then pass the check
+// ([BackedUp.SearchRebuilt]). Only then is the copy linked to dst; a link
+// fails when dst exists, so Backup never replaces a file, and dst is either
+// absent or complete. The directory of dst is created when it is missing,
+// but its parent must exist. Each new directory entry is synced.
 //
 // The copy runs on the writer connection: read transactions go on, and
 // write transactions wait until the backup is done.
-func (s *Store) Backup(ctx context.Context, dst string) error {
+func (s *Store) Backup(ctx context.Context, dst string) (BackedUp, error) {
 	dst = filepath.Clean(dst)
 	dir := filepath.Dir(dst)
 	if err := ensureDir(dir); err != nil {
-		return err
+		return BackedUp{}, err
 	}
 	tmp, err := os.CreateTemp(dir, backupTempPrefix+"*.sqlite")
 	if err != nil {
-		return errx.Wrap("create the backup file", err)
+		return BackedUp{}, errx.Wrap("create the backup file", err)
 	}
 	tmpPath := tmp.Name()
 	if err = tmp.Close(); err != nil {
-		return errors.Join(errx.Wrap("create the backup file", err), os.Remove(tmpPath))
+		return BackedUp{}, errors.Join(errx.Wrap("create the backup file", err), os.Remove(tmpPath))
 	}
-	if err = s.copyTo(ctx, tmpPath); err != nil {
-		return errors.Join(err, removeStore(tmpPath))
+	rebuilt, err := s.copyTo(ctx, tmpPath)
+	if err != nil {
+		return BackedUp{}, errors.Join(err, removeStore(tmpPath))
 	}
 	err = errors.Join(errx.Wrap("publish the backup", publish(tmpPath, dst, os.Link)),
 		errx.Wrap("remove the temporary backup file", os.Remove(tmpPath)))
 	if err != nil {
-		return err
+		return BackedUp{}, err
 	}
-	return syncPath(dir)
+	return BackedUp{SearchRebuilt: rebuilt}, syncPath(dir)
 }
 
 // ensureDir creates the backup directory dir when it is missing, and then
@@ -257,29 +301,32 @@ type backupFile struct {
 	at   string // the creation time, as the name spells it
 }
 
-func (s *Store) copyTo(ctx context.Context, path string) error {
+// copyTo copies the store to the file at path, checks the copy, which may
+// rebuild its search index, and syncs it. It returns the findings that the
+// rebuild cleared, or "".
+func (s *Store) copyTo(ctx context.Context, path string) (string, error) {
 	conn, err := s.writer.Conn(ctx)
 	if err != nil {
-		return errx.Wrap("reserve a connection for the backup", err)
+		return "", errx.Wrap("reserve a connection for the backup", err)
 	}
 	err = conn.Raw(func(dc any) error { return onlineBackup(ctx, dc, fileURI(path, nil)) })
 	err = errors.Join(err, conn.Close())
 	if err != nil {
-		return errx.Wrap("copy the database", err)
+		return "", errx.Wrap("copy the database", err)
 	}
 	err = toSingleFile(ctx, path)
 	if err != nil {
-		return err
+		return "", err
 	}
 	err = unopened(ctx, path)
 	if err != nil {
-		return err
+		return "", err
 	}
-	err = syncPath(path)
+	rebuilt, err := verifyBackup(ctx, path)
 	if err != nil {
-		return err
+		return "", err
 	}
-	return verifyBackup(ctx, path)
+	return rebuilt, syncPath(path)
 }
 
 // backupPages is how many pages one step of the online backup copies.
@@ -344,14 +391,18 @@ func unopened(ctx context.Context, path string) error {
 	return errors.Join(errx.Wrap("reset the restore generation of the backup", err), db.Close())
 }
 
-// verifyBackup opens the copy read-only and runs the full integrity and
-// foreign key checks on it.
-func verifyBackup(ctx context.Context, path string) error {
-	db, err := sql.Open("sqlite", readOnlyURI(path))
+// verifyBackup runs the full integrity and foreign key checks on the copy
+// at path. A search index that the integrity check finds damaged, and
+// nothing else, is rebuilt in the copy first ([inconsistency]); then the
+// copy is written, so the caller syncs it afterwards. It returns the
+// findings that the rebuild cleared, or "".
+func verifyBackup(ctx context.Context, path string) (string, error) {
+	db, err := sql.Open("sqlite", fileURI(path, nil))
 	if err != nil {
-		return errx.Wrap("open the backup", err)
+		return "", errx.Wrap("open the backup", err)
 	}
-	return errors.Join(checkDB(ctx, db), db.Close())
+	rebuilt, err := checkDB(ctx, db, db)
+	return rebuilt, errors.Join(err, db.Close())
 }
 
 // readOnlyURI is the file URI that opens the database at path read-only.

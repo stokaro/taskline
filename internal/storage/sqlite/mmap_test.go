@@ -66,9 +66,9 @@ func mmapSizeOf(conn msqlite.ExecQuerierContext) string {
 
 // TestEveryConnectionMapsTheFile: every connection the store opens maps
 // up to 256 MiB of the database file (ADR 0002). Those are the store's
-// writer and readers, the backup's connections to the copy it makes,
-// read-write and read-only, and the restore's connections to the backup,
-// to the staged copy and to the store it replaces.
+// writer and readers, the backup's connections to the copy it makes, and
+// the restore's connections to the backup, to the staged copy and to the
+// store it replaces.
 func TestEveryConnectionMapsTheFile(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)
@@ -76,7 +76,7 @@ func TestEveryConnectionMapsTheFile(t *testing.T) {
 	s := f.open()
 	seed(c, f, s)
 	backup := filepath.Join(c.TempDir(), "backup.sqlite")
-	c.Assert(s.Backup(bounded(t), backup), qt.IsNil)
+	backUp(c, s, backup)
 	c.Assert(s.Close(), qt.IsNil)
 	_, err := sqlite.Restore(bounded(t), backup, f.options(nil), keepAll)
 	c.Assert(err, qt.IsNil)
@@ -95,8 +95,8 @@ func TestEveryConnectionMapsTheFile(t *testing.T) {
 		c.Check(sizes, qt.DeepEquals, []string{"268435456"}, qt.Commentf("%s: %s", kind, dsn))
 	}
 	c.Assert(seen, qt.DeepEquals, map[string]bool{
-		"writer": true, "readers": true, "store read-only": true, "backup copy": true, "backup copy read-only": true,
-		"backup read-only": true, "staging": true,
+		"writer": true, "readers": true, "store read-only": true, "backup copy": true, "backup read-only": true,
+		"staging": true,
 	})
 }
 
@@ -109,8 +109,6 @@ func connectionKind(u *url.URL, store, backup string) string {
 		return "staging"
 	case u.Path == backup:
 		return "backup read-only"
-	case filepath.Dir(u.Path) == filepath.Dir(backup) && q.Get("mode") == "ro":
-		return "backup copy read-only"
 	case filepath.Dir(u.Path) == filepath.Dir(backup):
 		return "backup copy"
 	case u.Path != store:
