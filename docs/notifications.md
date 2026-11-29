@@ -22,9 +22,41 @@ Swift owns UNUserNotificationCenter permission, category registration, schedulin
 
 A finite scheduling horizon is reconciled after launch, wake, timezone changes, server updates and task edits. The horizon is bounded by a count across all reminders, not per task: Apple's current reference does not document a per-app limit of pending local notifications, so the adapter measures the effective limit on the supported runtime and keeps a margin below it. Occurrences beyond the horizon are scheduled as earlier ones fire or are canceled. An OS-queued local notification may arrive after the UI exits; fresh scans and new scheduling need a running app/helper. Sleeping/shutdown and Focus settings are not bypassed. On wake, coalesce missed reminders rather than replaying hundreds of historical alerts. Closing the window leaves the menu bar app running; explicit Quit behavior follows the lifecycle contract in architecture.md.
 
+## Notification channels: increment 1C
+
+A notification channel is a record of its own, apart from the adapter that carries its messages (P1-31). It has a name, a kind (a Telegram bot first; email or a webhook can follow), a direction and its settings; its secrets live in the secret store under references derived from the channel's ID, never in the record. Any number of channels can exist, several of one kind included, such as two Telegram bots with different tokens and chats. Each has its own pairing, update consumer, update offset and health. The record and its states are in the [data model](data-model.md#notification-channels).
+
+The direction says what a channel is used for:
+
+| Direction | Notifications (reminders, digests, the test message) | Updates from the peer | Actions on a notification |
+| --- | --- | --- | --- |
+| `inbound` | Never sent | A message becomes a task and is answered | None |
+| `outbound` | Sent | Ignored once the channel is paired; while a pairing challenge is open, only its answer is taken | None |
+| `both` | Sent | A message becomes a task and is answered | Offered and taken |
+
+The answer to a captured message, with what was created and an Undo, is part of the capture, so an inbound channel sends it. Nothing else is sent through an inbound channel.
+
+One package, `internal/channelrouting`, decides what leaves through a channel and builds every message an adapter sends. An adapter takes only its messages, so no text reaches a provider around these rules. A reminder is refused for the first of these that applies: the channel is paused, its direction is inbound only, it has no peer, the reminder is for another principal than the channel's owner, the audience (below) does not allow the task, or the task is less urgent than the channel's threshold. Otherwise it waits until the channel's grace after the alert has passed, so the native alert comes first and an occurrence acted on in the meantime is not sent, and until the channel's quiet hours are over. A digest is routed item by item: the message lists the tasks the audience allows and leaves out the others; the urgency threshold and the grace are for reminders and do not apply to it, the quiet hours do. A queued delivery is decided again immediately before it is sent, so a change to the channel, to an organization or to the task applies to it.
+
+| Setting | Values | Default |
+| --- | --- | --- |
+| Content level | `full` (title and excerpt; the details on Open), `title`, `generic` (no text of any task) | `title` |
+| Urgency threshold | The least urgency of a task whose reminders the channel carries | `urgent` |
+| Grace | 0 to 24 hours after the alert | 5 minutes |
+| Quiet hours | A daily window of wall-clock time in the channel's IANA zone, which may run over midnight | None |
+| Audience | `personal`, `organizations` (named ones, with or without personal tasks) or `bound` (one organization) | `personal` |
+
+Quiet hours follow the wall clock of the channel's zone: when a clock change repeats an hour of the window, the repeated hour is quiet too, and when it skips the end of the window, the window ends with the change. A notification held by quiet hours is sent when they end, unless its occurrence was snoozed, acknowledged or canceled by then.
+
+The audience is the channel's organization policy ([security and policy](security-and-policy.md#1-three-independent-decisions)). A task leaves through a channel only when the audience allows its current effective organization, or personal for none, and every origin of its content; a task with content of unknown origin leaves through no channel. A message never shows more than the content level, and a task the audience does not allow is not named in any message, also not in the answer to its own capture. A task captured through a channel is personal by default; a channel bound to one organization gives its tasks that organization at once, as a CLI or MCP client may.
+
+Actions on a notification are those of a native notification, Complete, Acknowledge and Snooze (15 minutes, 1 hour, tomorrow), and name the same occurrence ID and generation; Open sends the task at the channel's content level and is offered where that shows more than the reminder did, at `full`. An action travels through the provider as a reference: 46 bytes written as 62 URL-safe base64 characters, with the action, the occurrence or task ID, the generation or revision, the channel's pairing generation, an expiry and a 16-byte HMAC-SHA-256 tag under a key that belongs to the channel alone. A reference carries no text of a task and no secret, verifies only for the channel it was made for, and stops working when its action expires (7 days for a reminder's actions, 24 hours for Undo), when the channel is paired again or when the channel is removed.
+
+Per-group opt-in is not part of this increment.
+
 ## Telegram: increment 1C
 
-The user configures a bot and explicitly pairs their chat. Bind the chat by a short-lived pairing challenge and verify callback sender/chat; do not route by an ambiguous display name. Store the bot token in the secret store. Default to urgent, unacknowledged items after a configurable native-alert grace interval; allow per-group opt-in and quiet hours. Do not message task contacts automatically.
+Telegram is the first channel adapter (P1-19). The user configures a bot and explicitly pairs their chat. Bind the chat by a short-lived pairing challenge and verify callback sender/chat; do not route by an ambiguous display name. Store the bot token in the secret store. Do not message task contacts automatically.
 
 Use a short title/excerpt and a source/app link, with Acknowledge, Complete and Snooze buttons. Callback payloads carry opaque, bounded, authenticated references rather than secrets or full task data. Deduplicate update IDs and callbacks. Long polling works for the desktop; server mode may use verified HTTPS webhooks. Only one designated poller/webhook consumer owns a bot's updates at a time.
 

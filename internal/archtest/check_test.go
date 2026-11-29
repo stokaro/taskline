@@ -411,6 +411,55 @@ func TestRulesKeepInferenceOnTheKeyRouter(t *testing.T) {
 		"the transport that uses the command layer is not"))
 }
 
+// TestChannelRules checks the channel rules on synthetic graphs: a router
+// that reaches the store or the file system is reported, and so is an
+// adapter or the channel runtime that makes a message by calling a
+// decision; the command layer and the router's own tests are not.
+func TestChannelRules(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	p := func(rel string) string { return archtest.Module + "/internal/" + rel }
+	decision := func(name string) string { return p("channelrouting") + "." + name }
+
+	graph := archtest.Graph{
+		p("channelrouting"):       {p("domain"), "crypto/hmac", "github.com/go-extras/errx"},
+		p("channelrouting/cache"): {p("storage/sqlite"), "os"},
+		p("channelrouting/_test"): {p("channelrouting"), p("domain"), "pgregory.net/rapid"},
+		p("storage/sqlite"):       {"database/sql"},
+		p("domain"):               {"errors"},
+	}
+	var got []string
+	for _, v := range archtest.Check(archtest.Module, graph, archtest.ForTests(archtest.Rules())) {
+		if v.Rule == "channelrouting-is-pure" {
+			got = append(got, v.String())
+		}
+	}
+	c.Assert(got, qt.DeepEquals, []string{
+		"channelrouting-is-pure: " + p("channelrouting/cache") + " -> " + p("storage/sqlite"),
+		"channelrouting-is-pure: " + p("channelrouting/cache") + " -> os",
+	})
+
+	uses := archtest.Uses{
+		p("application"):             {decision("Reminder"), decision("DecideDigest"), decision("Captured")},
+		p("channelrouting/_test"):    {decision("Reminder"), decision("Test")},
+		p("channels"):                {decision("Answered"), decision("Seal"), decision("Open")},
+		p("channels/telegram"):       {decision("Test")},
+		p("channels/telegram/_test"): {decision("Paired")},
+		p("transport/local"):         {decision("Opened")},
+	}
+	got = nil
+	for _, v := range archtest.CheckFuncs(archtest.Module, uses, archtest.FuncRules()) {
+		got = append(got, v.String())
+	}
+	const rule = "channel-messages-from-one-read: "
+	c.Assert(got, qt.DeepEquals, []string{
+		rule + p("channels") + " -> " + decision("Answered"),
+		rule + p("channels/telegram") + " -> " + decision("Test"),
+		rule + p("channels/telegram/_test") + " -> " + decision("Paired"),
+		rule + p("transport/local") + " -> " + decision("Opened"),
+	}, qt.Commentf("sealing and opening a reference is the runtime's, which holds the key"))
+}
+
 // TestCredentialMethodRule checks the method rules on a synthetic set of
 // calls: an adapter that declares its own port with a credential method,
 // or holds a read transaction, is reported, and so is one that redeems a
