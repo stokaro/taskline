@@ -171,10 +171,11 @@ func keyRoutingRules() []Rule {
 		},
 		{
 			Name: "inference-adapters-do-not-reflect",
-			Reason: "reflection could read the unexported fields of a grant or a redeemed credential; an inference " +
-				"adapter uses only their methods",
+			Reason: "reflection could read the unexported fields of a grant or a redeemed credential, and reflection or " +
+				"a template could call Redeem by name, out of reach of the method rule; an inference adapter uses only " +
+				"the methods of the values it holds",
 			Scope: []string{m("internal/ai")},
-			Deny:  []string{"reflect"},
+			Deny:  []string{"reflect", "text/template", "html/template"},
 		},
 		{
 			Name: "credentials-stay-in-the-core",
@@ -229,10 +230,23 @@ func MethodRules() []MethodRule {
 // calls the decisions, and only the domain, the command layer and the
 // store build credential records. The router's package and its tests are
 // allowed as well; its tests build candidates of their own.
+//
+// The command layer in turn trusts its store, so only the core's wiring
+// and the command that starts it build a service: a package that built
+// one over a store of its own could report a personal task as Acme's and
+// be granted Acme's key. Tests build services over test stores.
 func FuncRules() []FuncRule {
 	router := func(name string) string { return m("internal/keyrouting") + "." + name }
 	dom := func(name string) string { return m("internal/domain") + "." + name }
 	return []FuncRule{
+		{
+			Name: "services-built-by-the-core",
+			Reason: "the command layer routes keys and sources from what its store reports; only the core's wiring, " +
+				"which opens the store, builds a service",
+			Funcs:      []string{m("internal/application") + ".New"},
+			AllowIn:    []string{m("internal/core"), m("cmd/taskline")},
+			AllowTests: true,
+		},
 		{
 			Name: "key-decisions-from-one-read",
 			Reason: "Decide trusts the candidates and the notes' origins it is given; only the command layer reads both " +

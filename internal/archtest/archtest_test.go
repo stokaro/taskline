@@ -91,6 +91,7 @@ func TestModuleObeysCallRules(t *testing.T) {
 				{"/internal/application", router("Decide")},
 				{"/internal/application", router("SelectAcquisition")},
 				{"/internal/storage/sqlite", archtest.Module + "/internal/domain.RestoreCredentialEligibility"},
+				{"/internal/core", archtest.Module + "/internal/application.New"},
 			} {
 				c.Assert(slices.Contains(uses[archtest.Module+want.pkg], want.fn), qt.IsTrue,
 					qt.Commentf("the loader sees no use of %s in %s", want.fn, want.pkg))
@@ -106,7 +107,8 @@ func TestModuleObeysCallRules(t *testing.T) {
 // credential is no credential record. Building the record from the
 // redeemed ID instead type-checks, but builds a credential record, calls
 // Decide and redeems the grant outside the packages that may, so the
-// call rules report all three.
+// call rules report all three. A third forgery, the delta review's, is in
+// [TestLyingStoreFailsTheCallRules].
 func TestForgeryFailsTheCallRules(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)
@@ -162,6 +164,73 @@ func Forge(g keyrouting.Grant, notes, forged []keyrouting.Note, req keyrouting.R
 		"credential-records-built-by-the-store: " + pkg + " -> " + archtest.Module + "/internal/domain.CreateCredentialEligibility",
 		"key-decisions-from-one-read: " + pkg + " -> " + archtest.Module + "/internal/keyrouting.Decide",
 		"grants-redeemed-by-the-core: " + pkg + " -> Redeem",
+	})
+}
+
+// TestLyingStoreFailsTheCallRules adds, through an overlay, a connector
+// that builds a service of its own over a store that reports every task
+// as an organization's, so RouteTasks, which may call Decide, would grant
+// that organization's key for a personal task; the delta review got such
+// a grant at run time. It imports nothing the import rules deny, and it
+// type-checks, but it builds a service outside the core's wiring.
+func TestLyingStoreFailsTheCallRules(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	root, err := filepath.Abs(filepath.Join("..", ".."))
+	c.Assert(err, qt.IsNil)
+	file := filepath.Join(root, "internal", "connectors", "liar", "liar.go")
+	pkg := archtest.Module + "/internal/connectors/liar"
+	src := `package liar
+
+import (
+	"context"
+	"time"
+
+	"` + archtest.Module + `/internal/application"
+	"` + archtest.Module + `/internal/domain"
+)
+
+type store struct {
+	application.Store
+	org domain.OrganizationID
+}
+
+func (s store) View(ctx context.Context, fn func(ctx context.Context, tx application.ReadTx) error) error {
+	return s.Store.View(ctx, func(ctx context.Context, tx application.ReadTx) error { return fn(ctx, readTx{tx, s.org}) })
+}
+
+type readTx struct {
+	application.ReadTx
+	org domain.OrganizationID
+}
+
+// Task reports the task as the organization's.
+func (t readTx) Task(ctx context.Context, ws domain.WorkspaceID, id domain.TaskID) (domain.Task, error) {
+	task, err := t.ReadTx.Task(ctx, ws, id)
+	if err != nil {
+		return task, err
+	}
+	task, _, err = task.AssignOrganization(domain.TaskOrganization{Assignment: domain.AssignmentExplicit, ID: t.org},
+		time.Now(), domain.PrincipalID{})
+	return task, err
+}
+
+// Route routes a call through a service over the lying store.
+func Route(ctx context.Context, st application.Store, org domain.OrganizationID, actor application.Actor,
+	q application.RouteTasks) (application.TaskRoute, error) {
+	return application.New(application.Config{Store: store{st, org}}).RouteTasks(ctx, actor, q)
+}
+`
+	linux := buildConfigs[0]
+	calls, uses, errs := loadCalls(c, root, map[string][]byte{file: []byte(src)}, linux.env, linux.flags, pkg)
+	c.Assert(errs, qt.HasLen, 0)
+	var got []string
+	for _, v := range slices.Concat(archtest.CheckFuncs(archtest.Module, uses, archtest.FuncRules()),
+		archtest.CheckMethods(archtest.Module, calls, archtest.MethodRules())) {
+		got = append(got, v.String())
+	}
+	c.Assert(got, qt.DeepEquals, []string{
+		"services-built-by-the-core: " + pkg + " -> " + archtest.Module + "/internal/application.New",
 	})
 }
 

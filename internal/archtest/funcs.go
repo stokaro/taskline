@@ -3,6 +3,7 @@ package archtest
 import (
 	"cmp"
 	"slices"
+	"strings"
 )
 
 // Uses maps a package import path to the full names of the functions of
@@ -24,6 +25,10 @@ type FuncRule struct {
 	Funcs []string
 	// AllowIn lists the package path prefixes that may use them.
 	AllowIn []string
+	// AllowTests lets the tests of every package use them: the graph node
+	// of a package's tests, which ends in "/_test", is no part of the
+	// product and no other package can import it.
+	AllowTests bool
 }
 
 // CheckFuncs evaluates rules over the packages of module in uses and
@@ -37,7 +42,7 @@ func CheckFuncs(module string, uses Uses, rules []FuncRule) []Violation {
 		}
 		for i := range rules {
 			r := &rules[i]
-			if matchesAny(pkg, r.AllowIn) {
+			if matchesAny(pkg, r.AllowIn) || r.AllowTests && strings.HasSuffix(pkg, "/_test") {
 				continue
 			}
 			for _, fn := range r.Funcs {

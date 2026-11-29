@@ -228,11 +228,18 @@ func TestRoutersReadTheStoreAtEveryCall(t *testing.T) {
 }
 
 // hookStore is the store with a hook that runs in each read transaction
-// just before the credentials are read.
+// just before the credentials or a source connection are read, with the
+// read it precedes.
 type hookStore struct {
 	*sqlite.Store
-	hook func()
+	hook func(read string)
 }
+
+// The reads a hook of [hookStore] precedes.
+const (
+	readCredentials = "credentials"
+	readConnection  = "connection"
+)
 
 func (h hookStore) View(ctx context.Context, fn func(ctx context.Context, tx application.ReadTx) error) error {
 	return h.Store.View(ctx, func(ctx context.Context, tx application.ReadTx) error {
@@ -242,12 +249,30 @@ func (h hookStore) View(ctx context.Context, fn func(ctx context.Context, tx app
 
 type hookTx struct {
 	application.ReadTx
-	hook func()
+	hook func(read string)
 }
 
 func (t hookTx) CredentialEligibilities(ctx context.Context, ws domain.WorkspaceID) ([]domain.CredentialEligibility, error) {
-	t.hook()
+	t.hook(readCredentials)
 	return t.ReadTx.CredentialEligibilities(ctx, ws)
+}
+
+func (t hookTx) SourceConnection(
+	ctx context.Context, ws domain.WorkspaceID, id domain.SourceConnectionID,
+) (domain.SourceConnection, error) {
+	t.hook(readConnection)
+	return t.ReadTx.SourceConnection(ctx, ws, id)
+}
+
+// hookedService is a service over the store with hook.
+func (e *provenanceEnv) hookedService(c *qt.C, hook func(read string)) *application.Service {
+	c.Helper()
+	svc := application.New(application.Config{
+		Store: hookStore{Store: e.s, hook: hook},
+		Clock: e.f.clock, IDs: e.f.ids, Lineage: e.s.Info().AuthorityLineage, Zones: tz.Database{},
+	})
+	c.Cleanup(svc.Close)
+	return svc
 }
 
 // TestRouteTasksReadsOneSnapshot commits a new Acme key from inside
@@ -269,19 +294,15 @@ func TestRouteTasksReadsOneSnapshot(t *testing.T) {
 
 	late := e.credential(c, e.acme, e.owner.Principal)
 	committed := false
-	hooked := application.New(application.Config{
-		Store: hookStore{Store: e.s, hook: func() {
-			if committed {
-				return
-			}
-			committed = true
-			c.Assert(e.s.Update(bounded(c), func(ctx context.Context, tx application.Tx) error {
-				return tx.InsertCredentialEligibility(ctx, late)
-			}), qt.IsNil)
-		}},
-		Clock: e.f.clock, IDs: e.f.ids, Lineage: e.s.Info().AuthorityLineage, Zones: tz.Database{},
+	hooked := e.hookedService(c, func(read string) {
+		if read != readCredentials || committed {
+			return
+		}
+		committed = true
+		c.Assert(e.s.Update(bounded(c), func(ctx context.Context, tx application.Tx) error {
+			return tx.InsertCredentialEligibility(ctx, late)
+		}), qt.IsNil)
 	})
-	c.Cleanup(hooked.Close)
 
 	route := e.routeAcme(c, hooked, id)
 	c.Assert(committed, qt.IsTrue)
@@ -291,6 +312,55 @@ func TestRouteTasksReadsOneSnapshot(t *testing.T) {
 	next := e.routeAcme(c, hooked, id)
 	c.Assert(slices.Equal(grantedIDs(next.Decision), byID(r.general.ID(), r.acmeKey.ID(), late.ID())), qt.IsTrue,
 		qt.Commentf("the next call reads the key: granted %v", grantedIDs(next.Decision)))
+}
+
+// TestRouteAcquisitionReadsOneSnapshot lets Acme allow personal sources
+// from inside RouteAcquisition, after it read the task's origins and
+// before it reads the connection. In one read transaction the personal
+// connection is still refused the Acme task, while a RouteAcquisition that
+// read the sources in a transaction of their own would see the setting
+// and grant the personal profile. The next call grants it. A
+// reassignment of the task at that point would not tell the two apart:
+// the second transaction reads no task.
+func TestRouteAcquisitionReadsOneSnapshot(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newProvenanceEnv(c)
+	r := e.routingRecords(c)
+	e.insertRouting(c, r)
+	id := e.f.taskID()
+	_, err := e.svc.CreateTask(bounded(c), e.owner, application.CreateTask{
+		Workspace: e.ws, Key: e.f.key(), ID: id, Title: "Find the contract", Group: e.work,
+	})
+	c.Assert(err, qt.IsNil)
+
+	allowed := false
+	hooked := e.hookedService(c, func(read string) {
+		if read != readConnection || allowed {
+			return
+		}
+		allowed = true
+		_, updateErr := e.svc.UpdateOrganization(bounded(c), e.owner, application.UpdateOrganization{
+			Workspace: e.ws, Key: e.f.key(), ID: e.acme, ExpectedRevision: 1,
+			Patch: domain.OrganizationPatch{PersonalSourcesAllowed: domain.Set(true)},
+		})
+		c.Assert(updateErr, qt.IsNil)
+	})
+	acquire := func() (keyrouting.AcquisitionGrant, error) {
+		return hooked.RouteAcquisition(bounded(c), e.owner, application.RouteAcquisition{
+			Workspace: e.ws, Connection: r.personalConn.ID(), Resource: "C042", Capability: domain.CapabilitySearch,
+			Tasks: []domain.TaskID{id},
+		})
+	}
+	_, err = acquire()
+	c.Assert(allowed, qt.IsTrue)
+	c.Assert(err, qt.ErrorIs, keyrouting.ErrAcquisitionRefused,
+		qt.Commentf("a setting committed after the snapshot began does not apply"))
+	g, err := acquire()
+	c.Assert(err, qt.IsNil, qt.Commentf("the next call reads the setting"))
+	p, err := g.Profile()
+	c.Assert(err, qt.IsNil)
+	c.Assert(p.ID(), qt.Equals, r.personalProfile.ID())
 }
 
 func TestSourceConnectionNotFound(t *testing.T) {

@@ -20,9 +20,11 @@
 // [SelectAcquisition] calls [SelectProfile]; only the domain,
 // the command layer and the store build credential records; and only the
 // core's wiring calls [Grant.Redeem], where secret resolution (P1-14 and
-// P1-15) will take the grant and the notes the dispatch sends. The import
-// rules keep every other package away from the credential records,
-// storage and the secret store, so there is no other way to pick a key.
+// P1-15) will take the grant and the notes the dispatch sends. Only the
+// core's wiring builds the command layer's service, over the store it
+// opens. The import rules keep every other package away from the
+// credential records, storage and the secret store, so there is no other
+// way to pick a key.
 //
 // Neither decision keeps state. Each call decides from the records and
 // origins it is given, so a change to a credential, a profile, a

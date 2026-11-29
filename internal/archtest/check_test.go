@@ -352,7 +352,8 @@ func TestRulesKeepInferenceOnTheKeyRouter(t *testing.T) {
 		p("core"):                {p("storage/sqlite")},
 		p("secrets"):             {},
 		p("domain"):              {"errors"},
-		p("ai/provider/mirror"):  {p("keyrouting"), "reflect"},
+		p("ai/provider/mirror"):  {p("keyrouting"), "reflect", "text/template"},
+		p("ai/provider/page"):    {p("keyrouting"), "html/template"},
 		cmd("keytool"):           {p("storage/sqlite")},
 		cmd("taskline"):          {p("core"), p("storage/sqlite")},
 	}
@@ -366,6 +367,8 @@ func TestRulesKeepInferenceOnTheKeyRouter(t *testing.T) {
 	}
 	c.Assert(got["inference-adapters-do-not-reflect"], qt.DeepEquals, []string{
 		"inference-adapters-do-not-reflect: " + p("ai/provider/mirror") + " -> reflect",
+		"inference-adapters-do-not-reflect: " + p("ai/provider/mirror") + " -> text/template",
+		"inference-adapters-do-not-reflect: " + p("ai/provider/page") + " -> html/template",
 	})
 	const inference = "inference-keys-through-keyrouting: "
 	c.Assert(got["inference-keys-through-keyrouting"], qt.DeepEquals, []string{
@@ -443,7 +446,9 @@ func TestCredentialMethodRule(t *testing.T) {
 // build credential records are reported, and so is a package whose path
 // only begins like the router's, the router's own code that builds a
 // record and a test of another package that restores one; the command
-// layer, the store and the router's tests are not.
+// layer, the store and the router's tests are not. A connector and a
+// command that build a service are reported; the core, cmd/taskline and
+// the tests of any package are not.
 func TestFuncRules(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)
@@ -451,7 +456,16 @@ func TestFuncRules(t *testing.T) {
 	router := func(name string) string { return p("keyrouting") + "." + name }
 	dom := func(name string) string { return p("domain") + "." + name }
 	create, restore := dom("CreateCredentialEligibility"), dom("RestoreCredentialEligibility")
+	newService := p("application") + ".New"
+	cmd := func(rel string) string { return archtest.Module + "/cmd/" + rel }
 	uses := archtest.Uses{
+		p("connectors/liar"):       {newService},
+		cmd("keytool"):             {newService},
+		cmd("taskline"):            {newService},
+		cmd("taskline/_test"):      {newService},
+		p("core"):                  {newService},
+		p("core/_test"):            {newService},
+		p("storage/sqlite/_test"):  {newService},
 		p("ai/provider/forger"):    {create, router("Decide")},
 		p("connectors/scan"):       {router("SelectAcquisition"), router("SelectProfile")},
 		p("application"):           {router("Decide"), router("SelectAcquisition")},
@@ -476,5 +490,7 @@ func TestFuncRules(t *testing.T) {
 		"credential-records-built-by-the-store: " + p("transport/local/_test") + " -> " + restore,
 		"key-decisions-from-one-read: " + p("ai/provider/forger") + " -> " + router("Decide"),
 		"key-decisions-from-one-read: " + p("keyroutingx") + " -> " + router("Decide"),
+		"services-built-by-the-core: " + cmd("keytool") + " -> " + newService,
+		"services-built-by-the-core: " + p("connectors/liar") + " -> " + newService,
 	})
 }
