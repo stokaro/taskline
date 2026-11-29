@@ -23,7 +23,11 @@
 #     itself (scripts/mutation.sh, scripts/mutation-shim.sh, tools/go.mod,
 #     tools/go.sum or a gremlins configuration file .gremlins or
 #     .gremlins.<ext> at the root),
-#     since the run would then use its own copy of the ratchet;
+#     since the run would then use its own copy of the ratchet, and its head
+#     must hold the base branch's scripts/mutation.sh,
+#     scripts/mutation-shim.sh, tools/go.mod and tools/go.sum, since the job
+#     runs the head's copies: a branch that forked before a ratchet change
+#     would otherwise pass under the old ratchet;
 #   - `mutation-darwin`, and changes to both quality/mutation-baseline-linux.json
 #     and quality/mutation-baseline-darwin.json, when the pull request
 #     changes the ratchet: scripts/mutation.sh, scripts/mutation-shim.sh,
@@ -178,6 +182,16 @@ if [[ $mutation_required == mutation=true ]]; then
 	if grep -qiE '^(scripts/mutation(-shim)?\.sh|tools/go\.(mod|sum)|\.gremlins(\.[a-z]+)?)$' <<<"$files"; then
 		fail "#$pr changes the mutation ratchet (scripts/mutation.sh, scripts/mutation-shim.sh, tools/go.mod or go.sum, or a root .gremlins file) together with files that need the macOS mutation run, which would then use the pull request's own ratchet; split the pull request and merge the ratchet change first"
 	fi
+	# The job ran the head's copy of the ratchet, which must be the base
+	# branch's current one. A branch that forked before a ratchet change
+	# merged changes none of these files and still holds the old copies.
+	git fetch --quiet --no-tags origin "$sha" || fail "could not fetch the head commit $sha"
+	for ratchet in scripts/mutation.sh scripts/mutation-shim.sh tools/go.mod tools/go.sum; do
+		want=$(base_blob "$ratchet")
+		have=$(git rev-parse --verify --quiet "$sha:$ratchet") || have=none
+		[[ $have == "$want" ]] ||
+			fail "the head's $ratchet differs from $base's ($base_commit), so its mutation-darwin run used another ratchet; merge $base into the branch"
+	done
 	require_check mutation-darwin "commit the darwin baseline from the job's mutation-baseline-darwin artifact if it asks for one"
 fi
 
