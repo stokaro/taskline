@@ -21,6 +21,8 @@ import (
 	"github.com/stokaro/taskline/internal/application"
 	"github.com/stokaro/taskline/internal/channels"
 	"github.com/stokaro/taskline/internal/config"
+	"github.com/stokaro/taskline/internal/connectors/collector"
+	"github.com/stokaro/taskline/internal/connectors/contract"
 	"github.com/stokaro/taskline/internal/domain"
 	"github.com/stokaro/taskline/internal/platform/buildinfo"
 	"github.com/stokaro/taskline/internal/platform/clock"
@@ -88,6 +90,10 @@ type Options struct {
 	// the purge removes it ([application.Service.PurgeDeleted]). Zero
 	// means [application.DefaultRetention], 30 days.
 	Retention time.Duration
+	// Adapters are the source adapters the scheduler collects with; nil
+	// means none, and every scheduled run then fails as blocked with no
+	// adapter, which its run records show.
+	Adapters collector.Adapters
 	// ChannelSecrets keeps the secrets of the notification channels. With
 	// it the core runs the channels: it sends what is due and takes their
 	// updates. Nil runs none, and the channel commands that need a secret
@@ -322,6 +328,12 @@ func serve(ctx context.Context, opts Options, ep *runtime.Endpoint) (target stri
 		opts.Ready(ep.Socket)
 	}
 	stopPurging := every(ctx, opts.Clock, purgeMinutes*time.Minute, pass)
+	stopSources, err := startSources(ctx, opts, svc, info.Owner, boot)
+	if err != nil {
+		stopPurging()
+		svc.Close()
+		return "", nil, err
+	}
 	stopChannels := func() {}
 	if opts.ChannelSecrets != nil {
 		stopChannels = runChannels(ctx, channelRunner(opts, svc, info.Owner), log)
@@ -333,6 +345,7 @@ func serve(ctx context.Context, opts Options, ep *runtime.Endpoint) (target stri
 	// first. The denials that the service still counts in memory are
 	// written before the store closes, and before a handoff replaces the
 	// process.
+	stopSources()
 	stopPurging()
 	svc.Close()
 	log.InfoContext(ctx, "stopped")
@@ -649,4 +662,27 @@ func subscribeOn(hub *application.Hub) local.SubscribeFunc {
 		}
 		return sub, nil
 	}
+}
+
+// startSources starts the source scheduler under the request ID
+// boot-0-sources, which no request takes, with the adapters of opts.
+func startSources(
+	ctx context.Context, opts Options, svc *application.Service, owner domain.PrincipalID, boot string,
+) (stop func(), err error) {
+	adapters := opts.Adapters
+	if adapters == nil {
+		adapters = noAdapters{}
+	}
+	sources, err := newSourceScheduler(svc, adapters, owner, opts.Clock, opts.Logger)
+	if err != nil {
+		return nil, err
+	}
+	return runSources(application.WithRequestID(ctx, boot+"-0-sources"), sources), nil
+}
+
+// noAdapters is the adapter registry of a build that has none.
+type noAdapters struct{}
+
+func (noAdapters) Adapter(domain.AcquisitionEngine, string) (contract.Adapter, bool) {
+	return nil, false
 }
