@@ -10,6 +10,7 @@ const (
 	pkgSQL    = "database/sql"
 	pkgSQLite = "modernc.org/sqlite"
 	pkgExec   = "os/exec"
+	pkgUnsafe = "unsafe"
 )
 
 func m(rel string) string { return Module + "/" + rel }
@@ -42,14 +43,14 @@ func ForTests(rules []Rule) []Rule {
 // layering is fixed before the code arrives. The layers are described in
 // docs/architecture.md.
 func Rules() []Rule {
-	return []Rule{
+	return append([]Rule{
 		{
 			Name:      "domain-is-pure",
 			Reason:    "domain rules must be deterministic and testable without I/O",
 			Scope:     []string{m("internal/domain")},
 			AllowOnly: []string{m("internal/domain"), m("internal/invariant"), "github.com/go-extras/errx"},
 			AllowStd:  true,
-			Deny:      []string{pkgSQL, "net", "os", pkgExec, "syscall", "unsafe", "log"},
+			Deny:      []string{pkgSQL, "net", "os", pkgExec, "syscall", pkgUnsafe, "log"},
 		},
 		{
 			Name:   "application-has-no-drivers",
@@ -109,7 +110,7 @@ func Rules() []Rule {
 			Name:   "cgo-only-in-secrets",
 			Reason: "cgo is limited to the Keychain wrapper (ADR 0001)",
 			Exempt: []string{m("internal/secrets")},
-			Deny:   []string{"C", "runtime/cgo", "unsafe"},
+			Deny:   []string{"C", "runtime/cgo", pkgUnsafe},
 		},
 		{
 			Name:   "internal-does-not-import-cmd",
@@ -136,6 +137,31 @@ func Rules() []Rule {
 			Reason: "golang.org/x/tools is a test dependency of archtest only",
 			Exempt: []string{m("internal/archtest")},
 			Deny:   []string{"golang.org/x/tools"},
+		},
+	}, keyRoutingRules()...)
+}
+
+// keyRoutingRules keep the choice of an inference credential in
+// internal/keyrouting (docs/security-and-policy.md §1): the router stays
+// pure, and an inference adapter cannot reach credentials around it.
+func keyRoutingRules() []Rule {
+	return []Rule{
+		{
+			Name: "keyrouting-is-pure",
+			Reason: "key and acquisition routing decide only from the records and origins they are given or read " +
+				"through their own ports, so property tests check them without a store",
+			Scope:     []string{m("internal/keyrouting")},
+			AllowOnly: []string{m("internal/keyrouting"), m("internal/domain"), m("internal/invariant"), "github.com/go-extras/errx"},
+			AllowStd:  true,
+			Deny:      []string{pkgSQL, "net", "os", pkgExec, "syscall", pkgUnsafe, "log"},
+		},
+		{
+			Name: "inference-keys-through-keyrouting",
+			Reason: "an inference adapter uses only the credential of a grant the key router built; it never reads " +
+				"credentials or secrets from storage, the secret store or the core's wiring",
+			Scope:      []string{m("internal/ai")},
+			Deny:       []string{m("internal/storage"), m("internal/secrets"), m("internal/core"), pkgSQL, pkgSQLite},
+			Transitive: true,
 		},
 	}
 }

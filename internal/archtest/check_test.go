@@ -324,3 +324,49 @@ func imports(vs []archtest.Violation) []string {
 	slices.Sort(out)
 	return out
 }
+
+// TestRulesKeepInferenceOnTheKeyRouter checks, on a synthetic graph of
+// the module, the two rules that keep key choice in internal/keyrouting:
+// an inference adapter may use the router but not reach storage, the
+// secret store or the wiring, directly or through a helper of its own;
+// and the router itself stays pure.
+func TestRulesKeepInferenceOnTheKeyRouter(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+
+	p := func(rel string) string { return archtest.Module + "/internal/" + rel }
+	graph := archtest.Graph{
+		p("ai/provider/claude"):  {p("keyrouting"), p("domain"), "net/http"},
+		p("ai/provider/rogue"):   {p("ai/cache")},
+		p("ai/cache"):            {p("storage/sqlite")},
+		p("ai/provider/secrets"): {p("secrets")},
+		p("ai/provider/wired"):   {p("core")},
+		p("keyrouting"):          {p("domain"), "context", "github.com/go-extras/errx"},
+		p("keyrouting/cache"):    {p("storage/sqlite"), "os"},
+		p("storage/sqlite"):      {"database/sql"},
+		p("core"):                {p("storage/sqlite")},
+		p("secrets"):             {},
+		p("domain"):              {"errors"},
+	}
+	got := map[string][]string{}
+	for _, v := range archtest.Check(archtest.Module, graph, archtest.Rules()) {
+		if v.Rule == "inference-keys-through-keyrouting" || v.Rule == "keyrouting-is-pure" {
+			got[v.Rule] = append(got[v.Rule], v.String())
+		}
+	}
+	const inference = "inference-keys-through-keyrouting: "
+	c.Assert(got["inference-keys-through-keyrouting"], qt.DeepEquals, []string{
+		inference + p("ai/cache") + " -> " + p("storage/sqlite") + " -> database/sql",
+		inference + p("ai/cache") + " -> " + p("storage/sqlite"),
+		inference + p("ai/provider/rogue") + " -> " + p("ai/cache") + " -> " + p("storage/sqlite") + " -> database/sql",
+		inference + p("ai/provider/rogue") + " -> " + p("ai/cache") + " -> " + p("storage/sqlite"),
+		inference + p("ai/provider/secrets") + " -> " + p("secrets"),
+		inference + p("ai/provider/wired") + " -> " + p("core") + " -> " + p("storage/sqlite") + " -> database/sql",
+		inference + p("ai/provider/wired") + " -> " + p("core"),
+		inference + p("ai/provider/wired") + " -> " + p("core") + " -> " + p("storage/sqlite"),
+	}, qt.Commentf("the adapter that takes only the router's grant is not reported"))
+	c.Assert(got["keyrouting-is-pure"], qt.DeepEquals, []string{
+		"keyrouting-is-pure: " + p("keyrouting/cache") + " -> " + p("storage/sqlite"),
+		"keyrouting-is-pure: " + p("keyrouting/cache") + " -> os",
+	})
+}

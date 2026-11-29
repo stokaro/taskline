@@ -82,7 +82,8 @@ Proposed directories are responsibilities, not an instruction to create all pack
 | `internal/sync` | P2 replica command queue, authoritative cursor, reconciliation and conflicts | Last-write-wins policy hidden from the person |
 | `internal/jobs` | The durable outbox/event queue, interval/cron occurrences, refresh eligibility, dirty-work dispatch, leases, retry and cancellation | Provider calls inside state transactions or a second polling authority |
 | `internal/connectors` | Selected-source acquisition, capability/coverage manifests, checkpoints, evidence and exact event deduplication | AI prose treated as a trusted command or semantic identity inferred from matching titles |
-| `internal/ai` | Eligible key selection, shared budget/health, interpretation cache/versioning, model adapters and validated proposals | Source access gained through an unrelated fallback key |
+| `internal/keyrouting` | The only decision of which inference credentials may serve a request and which source access profile may acquire a resource; grants that only it builds | State of its own, or I/O beyond the ports it reads through (enforced by the `keyrouting-is-pure` archtest rule) |
+| `internal/ai` | Shared budget/health over the eligible keys, interpretation cache/versioning, model adapters that take a key router grant, and validated proposals | Source access gained through an unrelated fallback key; credentials read from storage or the secret store (enforced by the `inference-keys-through-keyrouting` archtest rule) |
 | `internal/flows` | Typed versioned deterministic steps and bounded replay | Arbitrary model-generated code executed as a default |
 | `internal/transport/worker` | P2 bidirectional gRPC, token/epoch validation, worker session flow control | Canonical task mutations outside commands |
 | `cmd/taskline-worker` | Outbound worker connection, host profiles, isolated run execution and result spool | Independent canonical task database |
