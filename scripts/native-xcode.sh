@@ -1016,17 +1016,19 @@ run() {
 #
 # The test bundle uses Swift Testing of the Xcode that built it, and the
 # older Xcode's Testing.framework lacks symbols it needs, so the build's
-# Testing.framework and its lib_TestingInterop.dylib travel in Debug/, which
-# the .xctestrun puts first on the test process's framework and library
-# paths. Both support macOS 14 and later. The test runner and XCTest stay
-# the older Xcode's.
+# Testing.framework, its cross-import overlays such as _Testing_Foundation
+# (loaded at run time, and the older ones need the older Testing) and its
+# lib_TestingInterop.dylib travel in Debug/, which the .xctestrun puts first
+# on the test process's framework and library paths. All support macOS 14
+# and later. The test runner and XCTest stay the older Xcode's.
 min_os_build() {
 	build_helper
 	build_helper_next
 	generate
-	local dd=$derived/min-os log=$results/min-os-build.log developer testing interop
+	local dd=$derived/min-os log=$results/min-os-build.log developer shared testing interop overlay
 	developer=${DEVELOPER_DIR:-$(xcode-select -p)}
-	testing=$developer/../SharedFrameworks/Testing.framework
+	shared=$developer/../SharedFrameworks
+	testing=$shared/Testing.framework
 	interop=$developer/Platforms/MacOSX.platform/Developer/usr/lib/lib_TestingInterop.dylib
 	[[ -d $testing && -f $interop ]] || die "no Testing.framework or lib_TestingInterop.dylib in $developer"
 	rm -rf "$dd" "$min_os_dir"
@@ -1037,6 +1039,9 @@ min_os_build() {
 	cp -R "$dd/Build/Products/." "$min_os_dir/"
 	cp "$helper_next" "$min_os_dir/taskline-next"
 	cp -R "$testing" "$min_os_dir/Debug/"
+	for overlay in "$shared"/_Testing_*.framework; do
+		[[ ! -d $overlay ]] || cp -R "$overlay" "$min_os_dir/Debug/"
+	done
 	cp "$interop" "$min_os_dir/Debug/"
 	note "products: $min_os_dir, with Swift Testing from $developer"
 }
