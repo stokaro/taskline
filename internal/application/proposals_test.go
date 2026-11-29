@@ -3,6 +3,7 @@ package application_test
 import (
 	"errors"
 	"testing"
+	"testing/synctest"
 
 	qt "github.com/frankban/quicktest"
 
@@ -362,4 +363,54 @@ func TestListProposals(t *testing.T) {
 	c.Assert(err, qt.ErrorIs, application.ErrNotFound)
 	_, err = e.svc.ListProposals(t.Context(), application.Actor{Principal: e.principal()}, application.ListProposals{Workspace: e.ws})
 	c.Assert(err, qt.ErrorIs, application.ErrNotFound, qt.Commentf("a principal who is no member sees no workspace"))
+}
+
+// An MCP client decides proposals with its scopes: an admin client reads
+// no proposal, a read-only client lists them but neither accepts nor
+// dismisses one, each denial is audited once and changes nothing, and a
+// client with the write scope accepts one. The accepted task belongs to
+// the source's organization at once, as an explicit assignment that
+// needs no approval.
+func TestProposalsByAnMCPClient(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := qt.New(t)
+		e := newClientEnv(c)
+		acme := e.createOrg("Acme").ID()
+		k := e.collected(acme)
+		p := k.pending("a")
+		login := func(name string, scopes domain.Scopes) application.Actor {
+			_, tok := e.register(name, scopes)
+			return e.login(name, tok)
+		}
+		admin, reader, writer := login("admin", domain.ScopeAdmin), login("reader", domain.ScopeRead), login("writer", 0)
+
+		_, err := e.svc.ListProposals(t.Context(), admin, application.ListProposals{Workspace: e.ws})
+		c.Assert(err, qt.ErrorIs, application.ErrForbidden)
+		page, err := e.svc.ListProposals(t.Context(), reader, application.ListProposals{Workspace: e.ws})
+		c.Assert(err, qt.IsNil)
+		c.Assert(page.Proposals, qt.HasLen, 3)
+
+		before := e.store.snapshot()
+		_, err = e.svc.AcceptProposal(t.Context(), reader, application.AcceptProposal{
+			Workspace: e.ws, Key: e.key(), ID: p.ID(), ExpectedRevision: p.Revision(),
+		})
+		c.Assert(err, qt.ErrorIs, application.ErrForbidden)
+		synctest.Wait()
+		c.Assert(deniedOnce(before, e.store.snapshot(), application.CommandAcceptProposal, application.ReasonMissingScope), qt.IsTrue)
+		before = e.store.snapshot()
+		_, err = e.svc.DismissProposal(t.Context(), reader, application.DismissProposal{
+			Workspace: e.ws, Key: e.key(), ID: p.ID(), ExpectedRevision: p.Revision(),
+		})
+		c.Assert(err, qt.ErrorIs, application.ErrForbidden)
+		synctest.Wait()
+		c.Assert(deniedOnce(before, e.store.snapshot(), application.CommandDismissProposal, application.ReasonMissingScope), qt.IsTrue)
+
+		res, err := e.svc.AcceptProposal(t.Context(), writer, application.AcceptProposal{
+			Workspace: e.ws, Key: e.key(), ID: p.ID(), ExpectedRevision: p.Revision(),
+		})
+		c.Assert(err, qt.IsNil)
+		c.Assert(res.Task().Organization(), qt.Equals, domain.TaskOrganization{Assignment: domain.AssignmentExplicit, ID: acme})
+		got, _ := k.proposal("a")
+		c.Assert(got.State(), qt.Equals, domain.ProposalAccepted)
+	})
 }

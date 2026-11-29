@@ -159,6 +159,17 @@ func (t txn) UnlistedEvidence(
 		  ORDER BY id LIMIT ?`, ws.String(), c.String(), resource, generation, limit)
 }
 
+func (t txn) ExpiredEvidence(
+	ctx context.Context, ws domain.WorkspaceID, before time.Time, limit int,
+) ([]application.Evidence, error) {
+	return queryAll(ctx, t.tx, "list expired evidence", scanEvidence,
+		`SELECT `+evidenceColumns+` FROM source_evidence e
+		  WHERE workspace_id = ?1 AND content_removed_at IS NULL AND changed_at < ?2
+		    AND NOT EXISTS (SELECT 1 FROM capture_proposals p
+		                     WHERE p.workspace_id = e.workspace_id AND p.evidence_id = e.id AND p.state = 'pending')
+		  ORDER BY id LIMIT ?3`, ws.String(), formatTime(before), limit)
+}
+
 func scanEvidence(row scanner) (application.Evidence, error) {
 	var (
 		e                                                                        application.Evidence

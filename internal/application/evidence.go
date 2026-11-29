@@ -1,6 +1,8 @@
 package application
 
 import (
+	"cmp"
+	"context"
 	"errors"
 	"slices"
 	"strconv"
@@ -168,4 +170,81 @@ func sourceKind(e domain.AcquisitionEngine) domain.SourceKind {
 		return domain.SourceMCPConnection
 	}
 	return domain.SourceConnector
+}
+
+// DefaultEvidenceRetention is how long the cached content of a piece of
+// evidence stays after it last changed: long enough for the person to
+// decide its proposal, short enough that a source's text is not mirrored
+// for good.
+const DefaultEvidenceRetention = 90 * 24 * time.Hour
+
+// MaxEvidencePerPrune is the most pieces of evidence one pass of
+// [Service.PruneEvidence] clears.
+const MaxEvidencePerPrune = 500
+
+// PruneEvidence asks to remove the cached content of expired evidence.
+type PruneEvidence struct {
+	Workspace domain.WorkspaceID
+	// Retention is how long content stays after it last changed; zero is
+	// [DefaultEvidenceRetention].
+	Retention time.Duration
+	// Limit is the most pieces of evidence the pass clears; zero is
+	// [MaxEvidencePerPrune].
+	Limit int
+}
+
+// PruneEvidence removes the cached content of evidence that last changed
+// longer than the retention ago and that no pending proposal rests on:
+// the body, the author, the participants and the attributes. The
+// identity, the version, the fingerprint, the title, the state and the
+// origin stay, so the object is still deduplicated, a decided proposal
+// still names it, and an unchanged object read again stores nothing. A
+// pending proposal keeps its evidence whole, since accepting it copies
+// the text. Evidence that changes at the source later is stored whole
+// again. Retention is apart from tasks and provenance, which it never
+// touches.
+//
+// The core runs it as the system for the owner, in bounded passes; it
+// returns how many pieces of evidence the pass cleared.
+func (s *Service) PruneEvidence(ctx context.Context, owner domain.PrincipalID, cmd PruneEvidence) (int, error) {
+	retention, limit := cmp.Or(cmd.Retention, DefaultEvidenceRetention), cmp.Or(cmd.Limit, MaxEvidencePerPrune)
+	switch {
+	case cmd.Workspace.IsZero():
+		return 0, domain.Invalid("workspace_id", domain.ReasonRequired, "the workspace ID is missing")
+	case retention < 0:
+		return 0, domain.Invalid("retention", domain.ReasonInvalidValue, "the retention is negative")
+	case limit < 1 || limit > MaxEvidencePerPrune:
+		return 0, domain.Invalid("limit", domain.ReasonInvalidValue,
+			"the limit must be from 1 to "+strconv.Itoa(MaxEvidencePerPrune))
+	}
+	var cleared int
+	err := s.store.Update(ctx, func(ctx context.Context, tx Tx) error {
+		cleared = 0
+		ok, err := tx.IsMember(ctx, cmd.Workspace, owner)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return errNotFound("workspace")
+		}
+		now := s.now()
+		expired, err := tx.ExpiredEvidence(ctx, cmd.Workspace, now.Add(-retention), limit)
+		if err != nil {
+			return err
+		}
+		for i := range expired {
+			e := expired[i]
+			e.Body, e.BodyTruncated, e.Author, e.Participants, e.Attributes = "", false, contract.Party{}, nil, nil
+			e.ContentRemovedAt = now
+			if serr := tx.SaveEvidence(ctx, e); serr != nil {
+				return serr
+			}
+			cleared++
+		}
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	return cleared, nil
 }

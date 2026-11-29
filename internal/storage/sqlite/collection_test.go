@@ -400,3 +400,44 @@ func TestExportAndRestoreKeepTheCollection(t *testing.T) {
 	c.Assert(titlesOf(e.proposals(c)), qt.DeepEquals, []string{"Task a", "Task d"})
 	c.Assert(column[int](c, e.f.raw(), `SELECT count(*) FROM capture_proposals`), qt.DeepEquals, []int{4})
 }
+
+// The store's retention query skips the evidence of a pending proposal
+// and evidence it cleared before, and a cleared piece reads back with its
+// identity and fingerprint.
+func TestPruneEvidenceInTheStore(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newCollectionEnv(c, fake.Config{Mode: fake.ModeWindow})
+	for i, id := range []string{"a", "b"} {
+		e.put(id, "Task "+id, i+1)
+	}
+	e.scan(c)
+	_, err := e.svc.DismissProposal(bounded(c), e.owner, application.DismissProposal{
+		Workspace: e.ws, Key: e.f.key(), ID: titled(c, e.proposals(c), "Task b").ID(), ExpectedRevision: 1,
+	})
+	c.Assert(err, qt.IsNil)
+	held := func(id string) application.Evidence {
+		var out application.Evidence
+		err := e.s.View(bounded(c), func(ctx context.Context, tx application.ReadTx) error {
+			ev, found, rerr := tx.EvidenceOf(ctx, e.ws, e.conn.ID(), id)
+			c.Assert(found, qt.IsTrue)
+			out = ev
+			return rerr
+		})
+		c.Assert(err, qt.IsNil)
+		return out
+	}
+	before := held("b")
+	e.f.clock.advance(application.DefaultEvidenceRetention + time.Hour)
+	for _, want := range []int{1, 0} {
+		n, err := e.svc.PruneEvidence(bounded(c), e.owner.Principal, application.PruneEvidence{Workspace: e.ws})
+		c.Assert(err, qt.IsNil)
+		c.Assert(n, qt.Equals, want)
+	}
+	b := held("b")
+	c.Assert(b.Body, qt.Equals, "")
+	c.Assert(b.ContentRemovedAt.IsZero(), qt.IsFalse)
+	c.Assert(b.ID, qt.Equals, before.ID)
+	c.Assert(b.Fingerprint, qt.Equals, before.Fingerprint)
+	c.Assert(held("a").Body, qt.Equals, "Body of Task a")
+}

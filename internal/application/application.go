@@ -187,6 +187,10 @@ type ReadTx interface {
 	UnlistedEvidence(
 		ctx context.Context, ws domain.WorkspaceID, c domain.SourceConnectionID, resource string, generation int64, limit int,
 	) ([]Evidence, error)
+	// ExpiredEvidence returns up to limit pieces of evidence of the
+	// workspace whose content is still cached, that last changed before
+	// the time and that no pending proposal rests on, by ID.
+	ExpiredEvidence(ctx context.Context, ws domain.WorkspaceID, before time.Time, limit int) ([]Evidence, error)
 	// Proposal returns the capture proposal, or an error classified
 	// [ErrNotFound].
 	Proposal(ctx context.Context, ws domain.WorkspaceID, id domain.ProposalID) (domain.CaptureProposal, error)

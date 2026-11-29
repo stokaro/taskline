@@ -155,6 +155,26 @@ func (tx *memTx) UnlistedEvidence(
 	return out[:min(len(out), limit)], nil
 }
 
+func (tx *memTx) ExpiredEvidence(
+	_ context.Context, ws domain.WorkspaceID, before time.Time, limit int,
+) ([]application.Evidence, error) {
+	pending := map[domain.EvidenceID]bool{}
+	for id := range tx.s.collection.proposals {
+		if p := tx.s.collection.proposals[id]; p.State() == domain.ProposalPending {
+			pending[p.Evidence()] = true
+		}
+	}
+	var out []application.Evidence
+	for id := range tx.s.collection.evidence {
+		e := tx.s.collection.evidence[id]
+		if e.Workspace == ws && e.ContentRemovedAt.IsZero() && e.ChangedAt.Before(before) && !pending[e.ID] {
+			out = append(out, e)
+		}
+	}
+	slices.SortFunc(out, func(a, b application.Evidence) int { return cmp.Compare(a.ID.String(), b.ID.String()) })
+	return out[:min(len(out), limit)], nil
+}
+
 func (tx *memTx) InsertSourceOrigin(_ context.Context, o domain.SourceOrigin) error {
 	if _, taken := tx.s.origins[o.ID()]; taken {
 		return application.ErrDuplicate

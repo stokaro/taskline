@@ -179,14 +179,23 @@ func (k *collection) ok(r run) scanned {
 // evidence returns the evidence the store holds of the object.
 func (k *collection) evidence(id string) application.Evidence {
 	k.e.c.Helper()
+	ev, ok := k.heldEvidence(id)
+	if !ok {
+		k.e.c.Fatalf("no evidence of %s", id)
+	}
+	return ev
+}
+
+// heldEvidence returns the evidence the store holds of the object, and
+// whether it holds any.
+func (k *collection) heldEvidence(id string) (application.Evidence, bool) {
 	held := k.e.store.snapshot().collection.evidence
 	for evID := range held {
 		if ev := held[evID]; ev.Connection == k.conn.ID() && ev.ExternalID == id {
-			return ev
+			return ev, true
 		}
 	}
-	k.e.c.Fatalf("no evidence of %s", id)
-	return application.Evidence{}
+	return application.Evidence{}, false
 }
 
 // proposal returns the proposal of the object, and whether it has one.
@@ -686,4 +695,81 @@ func TestExpiredCursorRebuildsWithoutDuplicates(t *testing.T) {
 	snap := e.store.snapshot()
 	c.Assert(snap.collection.evidence, qt.HasLen, 4)
 	c.Assert(snap.collection.proposals, qt.HasLen, 4)
+}
+
+// Retention removes the cached content of evidence whose proposal was
+// decided once it is old enough, and keeps the evidence of a pending
+// proposal whole. What stays still deduplicates: an unchanged object read
+// again stores nothing, and one that changed at the source is stored
+// whole again. The accepted task keeps its text.
+func TestPruneEvidenceRemovesOldContent(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newEnv(c)
+	k := e.collected(e.createOrg("Acme").ID())
+	_, err := e.dismiss(k.pending("b"))
+	c.Assert(err, qt.IsNil)
+	accepted, err := e.accept(k.pending("c"))
+	c.Assert(err, qt.IsNil)
+	prune := func(cmd application.PruneEvidence) (int, error) {
+		cmd.Workspace = e.ws
+		return e.svc.PruneEvidence(t.Context(), e.actor.Principal, cmd)
+	}
+
+	// Nothing is old enough yet.
+	n, err := prune(application.PruneEvidence{})
+	c.Assert(err, qt.IsNil)
+	c.Assert(n, qt.Equals, 0)
+
+	e.clock.advance(application.DefaultEvidenceRetention + time.Hour)
+	before := e.store.snapshot()
+	n, err = prune(application.PruneEvidence{Limit: 1})
+	c.Assert(err, qt.IsNil)
+	c.Assert(n, qt.Equals, 1)
+	n, err = prune(application.PruneEvidence{})
+	c.Assert(err, qt.IsNil)
+	c.Assert(n, qt.Equals, 1)
+	for _, id := range []string{"b", "c"} {
+		ev := k.evidence(id)
+		c.Assert(ev.Body, qt.Equals, "", qt.Commentf(id))
+		c.Assert(ev.Attributes, qt.HasLen, 0, qt.Commentf(id))
+		c.Assert(ev.ContentRemovedAt.IsZero(), qt.IsFalse, qt.Commentf(id))
+		c.Assert(ev.Title, qt.Equals, "Task "+id)
+		c.Assert(ev.Fingerprint, qt.Equals, before.collection.evidence[ev.ID].Fingerprint)
+		c.Assert(ev.Revision, qt.Equals, before.collection.evidence[ev.ID].Revision)
+	}
+	c.Assert(k.evidence("a").Body, qt.Equals, "Body of Task a")
+	n, err = prune(application.PruneEvidence{})
+	c.Assert(err, qt.IsNil)
+	c.Assert(n, qt.Equals, 0)
+	// Tasks and provenance are untouched.
+	after := e.store.snapshot()
+	c.Assert(after.tasks, qt.CmpEquals(cmpDomain), before.tasks)
+	c.Assert(after.edges, qt.CmpEquals(cmpDomain), before.edges)
+	c.Assert(after.tasks[accepted.Task().ID()].Record().Details, qt.Equals, "Body of Task c")
+
+	// Read again: c is unchanged and stays cleared; b changed and is
+	// stored whole, and its dismissal holds.
+	k.put("b", "Task b, edited", 40)
+	got := k.ok(run{resync: true})
+	c.Assert(got.material(), qt.DeepEquals, []contract.Change{contract.ChangeChanged})
+	c.Assert(k.evidence("c").Body, qt.Equals, "")
+	b := k.evidence("b")
+	c.Assert(b.Body, qt.Equals, "Body of Task b, edited")
+	c.Assert(b.ContentRemovedAt.IsZero(), qt.IsTrue)
+	dismissed, _ := k.proposal("b")
+	c.Assert(dismissed.State(), qt.Equals, domain.ProposalDismissed)
+
+	for name, cmd := range map[string]application.PruneEvidence{
+		"negative retention": {Retention: -time.Hour},
+		"negative limit":     {Limit: -1},
+		"limit too large":    {Limit: application.MaxEvidencePerPrune + 1},
+	} {
+		_, err = prune(cmd)
+		c.Assert(err, qt.ErrorIs, domain.ErrValidation, qt.Commentf(name))
+	}
+	_, err = e.svc.PruneEvidence(t.Context(), e.actor.Principal, application.PruneEvidence{})
+	c.Assert(err, qt.ErrorIs, domain.ErrValidation)
+	_, err = e.svc.PruneEvidence(t.Context(), e.principal(), application.PruneEvidence{Workspace: e.ws})
+	c.Assert(err, qt.ErrorIs, application.ErrNotFound)
 }
