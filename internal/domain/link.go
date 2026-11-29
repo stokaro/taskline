@@ -130,7 +130,10 @@ func setOptionalLabel(dst *string, s string) error {
 // than the linking task itself. A source reference may be any reference a
 // connector understands, but one that is an http or https URL is checked
 // as a web URL too, so it carries no user name, password or credential
-// parameter either.
+// parameter either, and one of another scheme written as
+// scheme://authority carries no user information and no credential
+// parameter ([checkReferenceURL]): a link target reaches a model as part
+// of the task's content.
 func CheckLinkTarget(kind LinkKind, target string, task TaskID) (string, error) {
 	if !kind.Valid() {
 		return "", Invalid("kind", ReasonInvalidValue, "the link kind must be external_url, source_reference or task_reference")
@@ -153,10 +156,12 @@ func CheckLinkTarget(kind LinkKind, target string, task TaskID) (string, error) 
 			return "", Invalid(fieldTarget, ReasonInvalidValue, "a task cannot link to itself")
 		}
 	case LinkSourceReference:
+		check := checkReferenceURL
 		if isWebURL(t) {
-			if err := CheckWebURL(t, fieldTarget); err != nil {
-				return "", err
-			}
+			check = CheckWebURL
+		}
+		if err := check(t, fieldTarget); err != nil {
+			return "", err
 		}
 	}
 	return t, nil

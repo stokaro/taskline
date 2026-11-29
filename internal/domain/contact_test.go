@@ -211,6 +211,7 @@ func TestCheckWebURL(t *testing.T) {
 		"https://example.test/?token_type=bearer", "https://example.test:8443/a@b", "https://[2001:db8::1]:8443/",
 		"https://b\u00fccher.test/", "https://example.test/?q=a+b&r=%41", "https://example.test?", "https://example.test/#section-2",
 		"https://example.test/#/route?tab=1", "https://example.test/#token_type=bearer&state=s", "https://example.test/#%zz=1",
+		"https://example.test/a?path=/b/c", "https://example.test/#!/inbox/42",
 	} {
 		c.Assert(domain.CheckWebURL(ok, "url"), qt.IsNil, qt.Commentf("%s", ok))
 	}
@@ -224,6 +225,9 @@ func TestCheckWebURL(t *testing.T) {
 		"https://example.test/?token=abc", "https://example.test/cb#access_token=abc&token_type=bearer",
 		"https://example.test/cb#id_token=eyJ", "https://example.test/#/callback?id_token=x", "https://example.test/#?password=x",
 		"https://example.test/#a=1;refresh_token=2", "https://example.test/#pass%77ord=1", "https://example.test/#x=1&TOKEN=2",
+		"https://example.test/#/access_token=x", "https://example.test/#!/callback?refresh_token=x",
+		"https://example.test/?AUTH_TOKEN=x", "https://example.test/?oauth_token=x",
+		"https://example.test/?X-Amz-Signature=a&X-Amz-Security-Token=b", "https://example.test/?next=/cb/token=x",
 	} {
 		c.Assert(domain.CheckWebURL(bad, "url"), qt.ErrorIs, domain.ErrValidation, qt.Commentf("%q", bad))
 	}

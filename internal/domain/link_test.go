@@ -205,3 +205,32 @@ func TestTouchRelations(t *testing.T) {
 	_, err = task.TouchRelations(later, domain.PrincipalID{})
 	c.Assert(err, qt.ErrorIs, domain.ErrValidation)
 }
+
+// TestSourceReferenceOfAnyScheme checks that a source reference written as
+// scheme://authority, whatever its scheme, carries no user information
+// and no credential parameter, since a link target reaches a model with
+// the task's content, while references of other forms pass as given.
+func TestSourceReferenceOfAnyScheme(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	for _, ok := range []string{
+		"git+https://git.example.test/acme/web", "ssh://git.example.test/acme/web.git", "notes:7", "mail:message/42",
+		"custom://host/x?page=2#section", "not a scheme://user@host", "1x://user@host",
+	} {
+		_, err := newLink(c, domain.LinkSourceReference, ok)
+		c.Assert(err, qt.IsNil, qt.Commentf("%q", ok))
+	}
+	for _, bad := range []string{
+		"git+https://" + "user" + ":" + "tok" + "@git.example.test/acme/web",
+		"ssh://" + "git" + ":" + "tok" + "@git.example.test/acme/web.git",
+		"ssh://git@git.example.test/acme/web.git",
+		"git+https://git.example.test/acme/web?private_token=x",
+		"custom://host/x#/access_token=y",
+		"s3://bucket/key?X-Amz-Security-Token=z",
+	} {
+		_, err := newLink(c, domain.LinkSourceReference, bad)
+		field, ok := errors.AsType[*domain.FieldError](err)
+		c.Assert(ok, qt.IsTrue, qt.Commentf("%q: %v", bad, err))
+		c.Assert([]string{field.Field, field.Reason}, qt.DeepEquals, []string{"target", domain.ReasonInvalidValue}, qt.Commentf("%q", bad))
+	}
+}

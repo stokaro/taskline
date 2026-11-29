@@ -239,8 +239,8 @@ func notPhone(r rune) bool { return !isASCIIDigit(r) && !strings.ContainsRune("+
 // (docs/data-model.md §6). Names compare without case.
 func secretParam(name string) bool {
 	switch strings.ToLower(name) {
-	case "access_token", "api_key", "apikey", "client_secret", "id_token", "passwd", "password", "private_token",
-		"refresh_token", "secret", "token":
+	case "access_token", "api_key", "apikey", "auth_token", "client_secret", "id_token", "oauth_token", "passwd",
+		"password", "private_token", "refresh_token", "secret", "token", "x-amz-security-token":
 		return true
 	}
 	return false
@@ -274,10 +274,54 @@ func CheckWebURL(s, field string) error {
 			return secretIn(field, name)
 		}
 	}
+	if name, ok := fragmentSecret(u.query); ok {
+		return secretIn(field, name)
+	}
 	if name, ok := fragmentSecret(u.fragment); ok {
 		return secretIn(field, name)
 	}
 	return nil
+}
+
+// checkReferenceURL checks a reference of any scheme written as
+// scheme://authority, such as git+https://host/repo or ssh://host/repo:
+// its authority holds no user information, where a token would sit, as in
+// git+https://user:token@host, and its query and fragment no parameter
+// that carries a credential. A reference of another form is left alone.
+func checkReferenceURL(s, field string) error {
+	scheme, rest, found := strings.Cut(s, "://")
+	if !found || !validScheme(scheme) {
+		return nil
+	}
+	end := strings.IndexAny(rest, "/?#")
+	if end < 0 {
+		end = len(rest)
+	}
+	if strings.Contains(rest[:end], "@") {
+		return Invalid(field, ReasonInvalidValue, "the reference must not contain a user name, a password or a token before its host")
+	}
+	rest, fragment, _ := strings.Cut(rest[end:], "#")
+	_, query, _ := strings.Cut(rest, "?")
+	for _, part := range []string{query, fragment} {
+		if name, ok := fragmentSecret(part); ok {
+			return secretIn(field, name)
+		}
+	}
+	return nil
+}
+
+// validScheme reports whether s is a URI scheme: a letter, then letters,
+// digits, "+", "-" or "." (RFC 3986 §3.1).
+func validScheme(s string) bool {
+	for i, r := range s {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z':
+		case i > 0 && (isASCIIDigit(r) || r == '+' || r == '-' || r == '.'):
+		default:
+			return false
+		}
+	}
+	return s != ""
 }
 
 func secretIn(field, name string) error {
@@ -287,10 +331,12 @@ func secretIn(field, name string) error {
 // fragmentSecret returns the name of a parameter of the fragment that
 // carries a credential. A fragment has no fixed syntax, so it reads every
 // name=value pair between the separators that fragments use for
-// parameters, such as "#access_token=x&token_type=bearer" and
-// "#/callback?id_token=x", and leaves other fragments alone.
+// parameters and routes, such as "#access_token=x&token_type=bearer",
+// "#/access_token=x", "#!/callback?id_token=x" and "#/callback?id_token=x",
+// and leaves other fragments alone. The query of a reference is read the
+// same way.
 func fragmentSecret(fragment string) (string, bool) {
-	for pair := range strings.FieldsFuncSeq(fragment, func(r rune) bool { return r == '&' || r == '?' || r == ';' }) {
+	for pair := range strings.FieldsFuncSeq(fragment, func(r rune) bool { return strings.ContainsRune("&?;/!#", r) }) {
 		raw, _, found := strings.Cut(pair, "=")
 		if !found {
 			continue
