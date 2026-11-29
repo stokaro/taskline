@@ -1,11 +1,13 @@
 import XCTest
 
 /// The main window's columns keep their minimum sizes while the inspector
-/// opens and closes (#78). A minimum size that changed with a column's width
+/// opens and closes (#78). A minimum height that followed a column's width
 /// made the split view lay the window out again and again, until AppKit
 /// raised an exception and the app ended. Each test toggles the inspector in
-/// one state of the window, at its default size of 720x520 and filling the
-/// screen, and fails as soon as the app is gone.
+/// one state of the window, at its default size of 720x520 and zoomed to
+/// fill the screen, and fails as soon as the app is gone. A test zooms the
+/// window back before it quits, since the app keeps the window's frame for
+/// the next launch.
 final class InspectorLayoutTests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
@@ -21,7 +23,8 @@ final class InspectorLayoutTests: XCTestCase {
         row.click()
         toggle(taskline, "a task, 720x520")
         zoom(taskline)
-        toggle(taskline, "a task, full screen")
+        toggle(taskline, "a task, zoomed")
+        zoom(taskline, back: true)
         taskline.quit()
     }
 
@@ -32,7 +35,8 @@ final class InspectorLayoutTests: XCTestCase {
         XCTAssert(taskline.rows("Renew the passport").firstMatch.waitForExistence(timeout: 30))
         toggle(taskline, "no selection, 720x520")
         zoom(taskline)
-        toggle(taskline, "no selection, full screen")
+        toggle(taskline, "no selection, zoomed")
+        zoom(taskline, back: true)
         taskline.quit()
     }
 
@@ -42,12 +46,15 @@ final class InspectorLayoutTests: XCTestCase {
         let taskline = try launched("layout-empty", seed: nil)
         toggle(taskline, "an empty list, 720x520")
         zoom(taskline)
-        toggle(taskline, "an empty list, full screen")
+        toggle(taskline, "an empty list, zoomed")
+        zoom(taskline, back: true)
         taskline.quit()
     }
 
     /// The core dies with the inspector open, so the status shows above the
-    /// list while it restarts.
+    /// list, in the narrow list column, while the core restarts. Before the
+    /// columns took their height from the split view, this ended the app in
+    /// the first round (#78).
     @MainActor
     func testTheCoreDyingWithTheInspectorOpen() throws {
         let taskline = try launched("layout-core", seed: .states)
@@ -57,12 +64,14 @@ final class InspectorLayoutTests: XCTestCase {
         taskline.app.typeKey("i", modifierFlags: [.option, .command])
         XCTAssert(taskline.app.textFields["inspector.title"].waitForExistence(timeout: 10))
         for round in 1...3 {
+            if round == 3 { zoom(taskline) }
             for pid in taskline.helperProcesses() { kill(pid, SIGKILL) }
             pause(0.3)
             assertRunning(taskline, "the core died, round \(round)")
             toggle(taskline, "the core restarting, round \(round)", times: 2)
             XCTAssert(row.waitForExistence(timeout: 30), "the list did not come back, round \(round)")
         }
+        zoom(taskline, back: true)
         taskline.quit()
     }
 
@@ -109,16 +118,21 @@ final class InspectorLayoutTests: XCTestCase {
         pause(0.6)
     }
 
-    /// Window > Zoom: the window fills the screen.
+    /// Window > Zoom: the window fills the screen, or with back it returns
+    /// to the size it had.
     @MainActor
-    private func zoom(_ taskline: TestApp) {
-        let window = taskline.app.windows.containing(.textField, identifier: "capture.window").firstMatch
-        let before = window.frame
+    private func zoom(_ taskline: TestApp, back: Bool = false) {
+        let window = taskline.app.windows["main"]
+        let before = window.frame.width
         taskline.app.menuBars.menuBarItems["Window"].click()
         taskline.app.menuBars.menuItems["Zoom"].click()
         pause(1)
-        assertRunning(taskline, "zooming the window")
-        XCTAssertGreaterThan(window.frame.width, before.width, "Zoom did not widen the window")
+        assertRunning(taskline, back ? "zooming the window back" : "zooming the window")
+        if back {
+            XCTAssertLessThan(window.frame.width, before, "Zoom did not return the window to its size")
+        } else {
+            XCTAssertGreaterThan(window.frame.width, before, "Zoom did not widen the window")
+        }
     }
 
     @MainActor
