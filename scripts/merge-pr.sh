@@ -1,41 +1,37 @@
 #!/usr/bin/env bash
 # Merge a pull request only when every required signal is green on its head
 # commit. A repository ruleset on master requires only the `ci` check; this
-# script also requires the native statuses below, adds what the ruleset
+# script also requires the native jobs by name, adds what the ruleset
 # cannot express and pins the merge to the checked commit
 # (docs/quality-and-testing.md §10).
 #
 # Usage: scripts/merge-pr.sh <pr-number> [--dry-run]
 #
-# Required on the head commit:
-#   - every latest check run named `ci` from GitHub Actions concluded success,
-#     and there is at least one;
-#   - the newest `native-check` status is success. When the change touches
-#     native paths, as decided by master's copy of scripts/ci-changes.sh over
-#     the full file list (old names of renamed files included), that status
-#     must come from a native run: not from the Actions bot and not "not
-#     required". The pull request's own copy of the rule is not trusted;
-#   - the newest `native-ui` status is success from a native run when the
-#     change touches apps/macos/ (the owner runs `make native-ui` on request);
-#   - the newest `mutation-darwin` status is success from a native run when
-#     the file list holds a file under cmd/ or internal/, or go.mod or
-#     go.sum, as decided by the same master copy of scripts/ci-changes.sh.
-#     The weekly CI ratchet runs on Linux only, so `scripts/mutation.sh
-#     --changed --update --publish` publishes this status from macOS, before
-#     the baseline it writes is committed. The status may therefore sit on
-#     an earlier commit of the pull request when every change from that
-#     commit to the head is in quality/mutation-baseline-darwin.json or
-#     -linux.json: the code is the same, so that run is evidence for the
-#     head. The status names the blob of the darwin baseline after the run,
-#     and the head must hold it. Such a pull request must not change the
-#     ratchet itself (scripts/mutation.sh, tools/go.mod, tools/go.sum or a
+# Required on the head commit, each as check runs from GitHub Actions in
+# the ci workflow (.github/workflows/ci.yml) whose latest attempts all
+# concluded success, at least one per name:
+#   - `ci`, always;
+#   - `native-check`, `native-ui` and `native-min-os` when the change touches
+#     native paths, as decided by master's copy of scripts/ci-changes.sh
+#     over the full file list (old names of renamed files included). The
+#     pull request's own copy of the rule is not trusted;
+#   - `mutation-darwin` when the file list holds a file under cmd/ or
+#     internal/, or go.mod or go.sum, as decided by the same master copy of
+#     scripts/ci-changes.sh. That job fails until the darwin baseline its
+#     run wrote is committed, so its success on the head means the head
+#     holds that baseline. Such a pull request must not change the ratchet
+#     itself (scripts/mutation.sh, tools/go.mod, tools/go.sum or a
 #     gremlins configuration file .gremlins or .gremlins.<ext> at the root),
-#     since the status would then come from its own copy of the ratchet.
-# The newest status of a context is the one the combined status names. The
-# file list must be complete: GitHub's count of changed files must equal the
-# entries listed and stay below the 3000 files the API lists. The pull
-# request must be open, not a draft, and mergeable. The merge is a squash
-# with the PR title as subject, pinned to the checked head commit.
+#     since the run would then use its own copy of the ratchet.
+# A job that was skipped, failed, cancelled or is still running counts as
+# missing, and so does a run on another commit. The ci workflow runs from
+# the pull request's own copy, like every pull_request workflow, so a
+# change to it needs review like any other code. The pull request must be
+# open, not a draft, mergeable and close at least one open issue of this
+# repository. The file list must be complete: GitHub's count of changed
+# files must equal the entries listed and stay below the 3000 files the API
+# lists. The merge is a squash with the PR title as subject, pinned to the
+# checked head commit.
 set -euo pipefail
 
 pr=${1:?usage: scripts/merge-pr.sh <pr-number> [--dry-run]}
@@ -65,11 +61,49 @@ branch=$(field .headRefName)
 base=$(field .baseRefName)
 title=$(field .title)
 
-# Every check run named ci from GitHub Actions, latest attempt of each.
-ci=$(gh api "repos/$repo/commits/$sha/check-runs?check_name=ci&per_page=100" \
-	--jq '[.check_runs[] | select(.app.slug == "github-actions") | .conclusion // "pending"]')
-[[ $(jq 'length' <<<"$ci") -gt 0 ]] || fail "no ci check run from GitHub Actions on $sha"
-[[ $(jq 'all(. == "success")' <<<"$ci") == true ]] || fail "ci check runs on $sha are $(jq -c . <<<"$ci")"
+# The check suites of the ci workflow's runs on the head. A check run counts
+# only from one of them, so another workflow cannot stand in for a lane by
+# naming a job after it.
+suites=$(gh api --paginate "repos/$repo/actions/runs?head_sha=$sha&per_page=100" \
+	--jq '.workflow_runs[] | select(.path == ".github/workflows/ci.yml" or (.path | startswith(".github/workflows/ci.yml@"))) | .check_suite_id') ||
+	fail "could not list the workflow runs on $sha"
+suites=$(jq -s -c . <<<"$suites") || fail "could not read the workflow runs on $sha"
+
+# require_check NAME HINT requires check runs named NAME from GitHub Actions
+# in the ci workflow on the head, at least one, whose latest attempts all
+# concluded success. A skipped, cancelled or running job does not count.
+require_check() {
+	local name=$1 hint=$2 runs
+	runs=$(gh api --paginate "repos/$repo/commits/$sha/check-runs?check_name=$name&filter=latest&per_page=100" \
+		--jq '.check_runs[]') || fail "could not list the $name check runs on $sha"
+	runs=$(jq -s -c --arg sha "$sha" --argjson suites "$suites" '[.[]
+		| select(.app.slug == "github-actions" and .head_sha == $sha)
+		| select(.check_suite.id as $id | $suites | index($id) != null)
+		| .conclusion // "pending"]' <<<"$runs") || fail "could not read the $name check runs on $sha"
+	[[ $(jq 'length' <<<"$runs") -gt 0 ]] || fail "no $name check run from the ci workflow on $sha; $hint"
+	[[ $(jq 'all(. == "success")' <<<"$runs") == true ]] || fail "$name check runs on $sha are $(jq -c . <<<"$runs"); $hint"
+}
+
+require_check ci "see the ci workflow's run on this commit"
+
+# At least one open issue of this repository that the merge closes.
+owner=${repo%%/*}
+repo_name=${repo#*/}
+query=$(
+	cat <<'GRAPHQL'
+query($owner: String!, $name: String!, $number: Int!) {
+	repository(owner: $owner, name: $name) {
+		pullRequest(number: $number) {
+			closingIssuesReferences(first: 50) { nodes { number state repository { nameWithOwner } } }
+		}
+	}
+}
+GRAPHQL
+)
+closing=$(gh api graphql -F owner="$owner" -F name="$repo_name" -F number="$pr" -f query="$query" --jq "[.data.repository.pullRequest.closingIssuesReferences.nodes[]
+		| select(.state == \"OPEN\" and (.repository.nameWithOwner | ascii_downcase) == (\"$repo\" | ascii_downcase))
+		| .number]") || fail "could not read the issues #$pr closes"
+[[ $(jq 'length' <<<"$closing") -gt 0 ]] || fail "it closes no open issue of $repo; name one with Closes #N in its description"
 
 # The full file list; `gh pr view --json files` stops at 100 files and the
 # files API at 3000. A file past the end of the list would escape the rules
@@ -125,115 +159,21 @@ mutation_required=$(bash "$tmp/ci-changes.sh" --mutation-files <<<"$files")
 [[ $mutation_required == mutation=true || $mutation_required == mutation=false ]] ||
 	fail "could not decide with $rule whether the change needs the macOS mutation run"
 
-# newest_status CONTEXT [COMMIT] prints the newest status of CONTEXT on
-# COMMIT, the head by default, as state, creator and description separated
-# by the unit separator, which unlike a tab is not IFS whitespace, so an
-# empty field survives `read`. It prints nothing when there is none. The
-# combined status names the newest status of each context but not who set
-# it, so the creator comes from the full list of statuses, by the id. It
-# runs in a command substitution, where errexit is off, so every failure
-# returns explicitly.
-newest_status() {
-	local commit=${2:-$sha} newest id creator
-	newest=$(gh api --paginate "repos/$repo/commits/$commit/status?per_page=100" --jq '.statuses[]') || return 1
-	newest=$(jq -c -s --arg ctx "$1" '[.[] | select(.context == $ctx)] | first // empty' <<<"$newest") || return 1
-	if [[ -z $newest ]]; then
-		return 0
-	fi
-	id=$(jq -r .id <<<"$newest") || return 1
-	[[ $id =~ ^[0-9]+$ ]] || return 1
-	creator=$(gh api --paginate "repos/$repo/commits/$commit/statuses?per_page=100" \
-		--jq ".[] | select(.id == $id) | .creator.login // \"\"") || return 1
-	jq -r --arg creator "${creator%%$'\n'*}" '"\(.state)\u001f\($creator)\u001f\(.description // "")"' <<<"$newest"
-}
-
-# require_native_run CONTEXT HINT [COMMIT] requires the newest CONTEXT status
-# on COMMIT, the head by default, to be success from a native run, and keeps
-# its description in checked_description.
-require_native_run() {
-	local context=$1 hint=$2 commit=${3:-$sha} state creator description
-	IFS=$'\x1f' read -r state creator description <<<"$(newest_status "$context" "$commit")" || true
-	[[ ${state:-missing} == success ]] || fail "status $context on $commit is ${state:-missing}; $hint"
-	[[ -n $creator && $creator != github-actions* && $description != "not required"* ]] ||
-		fail "status $context on $commit is \"${description}\" from $creator, but this change needs a native run; $hint"
-	checked_description=$description
-}
-
-# mutation_commit prints the commit whose mutation-darwin status stands for
-# the head. It walks the pull request's commits from the head to the oldest
-# and prints the first one that has a mutation-darwin status, but stops at
-# the first commit that the head does not descend from or whose diff to the
-# head (the compare API, old names included) names a file other than the two
-# mutation baselines. It prints nothing when no commit qualifies. It runs in
-# a command substitution, where errexit is off, so every failure is explicit.
-mutation_commit() {
-	local commits commit compare others status
-	commits=$(gh api --paginate "repos/$repo/pulls/$pr/commits?per_page=100" --jq '.[].sha') ||
-		fail "could not list the commits of #$pr"
-	# The head, then the commits before it, newest first.
-	commits=$(awk -v head="$sha" '$0 == head { found = 1; exit } { c[++n] = $0 }
-		END { print head; if (found) for (i = n; i > 0; i--) print c[i] }' <<<"$commits") ||
-		fail "could not order the commits of #$pr"
-	while read -r commit; do
-		if [[ $commit != "$sha" ]]; then
-			compare=$(gh api "repos/$repo/compare/$commit...$sha" \
-				--jq '"\(.status) \(.behind_by)", (.files[] | .filename, (.previous_filename // empty))') ||
-				fail "could not compare $commit with $sha"
-			if [[ ${compare%%$'\n'*} != "ahead 0" ]]; then
-				return 0
-			fi
-			others=$(awk 'NR > 1 && $0 != "quality/mutation-baseline-darwin.json" && $0 != "quality/mutation-baseline-linux.json"' <<<"$compare") ||
-				fail "could not read the comparison of $commit with $sha"
-			if [[ -n $others ]]; then
-				return 0
-			fi
-		fi
-		status=$(newest_status mutation-darwin "$commit") || fail "could not read the statuses of $commit"
-		if [[ -n $status ]]; then
-			echo "$commit"
-			return 0
-		fi
-	done <<<"$commits"
-}
-
 if [[ $native_required == native=true ]]; then
-	require_native_run native-check "run make native-check"
-else
-	IFS=$'\x1f' read -r state _ _ <<<"$(newest_status native-check)" || true
-	[[ ${state:-missing} == success ]] || fail "status native-check on $sha is ${state:-missing}"
-fi
-
-if grep -qi '^apps/macos/' <<<"$files"; then
-	require_native_run native-ui "this change touches apps/macos; ask the owner to run make native-ui"
+	for lane in native-check native-ui native-min-os; do
+		require_check "$lane" "this change touches native paths; see the ci workflow's $lane job"
+	done
 fi
 
 if [[ $mutation_required == mutation=true ]]; then
 	if grep -qiE '^(scripts/mutation\.sh|tools/go\.(mod|sum)|\.gremlins(\.[a-z]+)?)$' <<<"$files"; then
-		fail "#$pr changes the mutation ratchet (scripts/mutation.sh, tools/go.mod or go.sum, or a root .gremlins file) together with files that need the macOS mutation run, whose status would then come from the pull request's own ratchet; split the pull request and merge the ratchet change first"
+		fail "#$pr changes the mutation ratchet (scripts/mutation.sh, tools/go.mod or go.sum, or a root .gremlins file) together with files that need the macOS mutation run, which would then use the pull request's own ratchet; split the pull request and merge the ratchet change first"
 	fi
-	hint="run scripts/mutation.sh --changed --update --publish on macOS, then commit the baseline it writes"
-	evidence=$(mutation_commit)
-	[[ -n $evidence ]] ||
-		fail "status mutation-darwin is missing on $sha and on every earlier commit after which only the mutation baselines change; $hint"
-	if [[ $evidence != "$sha" ]]; then
-		echo "merge-pr: taking mutation-darwin from $evidence; the commits after it change only the mutation baselines"
-	fi
-	require_native_run mutation-darwin "$hint" "$evidence"
-	# The status names the blob of the darwin baseline the run compared
-	# against or wrote. The head must hold that blob, so a baseline edited
-	# after the run cannot pass as the one the run checked.
-	blob_re='(^|[^[:alnum:]])baseline ([0-9a-f]{12})([^0-9a-f]|$)'
-	[[ $checked_description =~ $blob_re ]] ||
-		fail "status mutation-darwin on $evidence (\"$checked_description\") names no darwin baseline; $hint"
-	run_blob=${BASH_REMATCH[2]}
-	head_blob=$(gh api "repos/$repo/contents/quality/mutation-baseline-darwin.json?ref=$sha" --jq .sha) ||
-		fail "could not read quality/mutation-baseline-darwin.json at $sha"
-	[[ $head_blob =~ ^[0-9a-f]{40}$ && ${head_blob:0:12} == "$run_blob" ]] ||
-		fail "the darwin baseline at head is not the one the mutation run wrote (${head_blob:0:12} at $sha, $run_blob in the status on $evidence); $hint"
+	require_check mutation-darwin "commit the darwin baseline from the job's mutation-baseline-darwin artifact if it asks for one"
 fi
 
 if [[ $dry_run == true ]]; then
-	echo "merge-pr: #$pr ($sha) passes every check ($native_required, $mutation_required by $rule); --dry-run, not merging"
+	echo "merge-pr: #$pr ($sha) passes every check ($native_required, $mutation_required by $rule; closes #$(jq -r 'join(", #")' <<<"$closing")); --dry-run, not merging"
 	exit 0
 fi
 
