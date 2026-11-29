@@ -71,6 +71,7 @@ private struct TaskListPane: View {
     let search: TaskSearch
     @Environment(AppModel.self) private var model
     @Environment(TaskStore.self) private var store
+    @State private var dropTargeted = false
 
     var body: some View {
         @Bindable var model = model
@@ -99,6 +100,7 @@ private struct TaskListPane: View {
                     List(selection: $model.selection) {
                         ForEach(rows) { row in
                             TaskRowView(row: row).tag(row.id)
+                                .itemProvider { TaskDrag.provider(for: row) }
                         }
                     }
                     .animation(.default, value: rows)
@@ -107,6 +109,15 @@ private struct TaskListPane: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .onDrop(of: [.url, .plainText], delegate: ListDrop(model: model, targeted: $dropTargeted))
+            .overlay {
+                if dropTargeted {
+                    RoundedRectangle(cornerRadius: 8)
+                        .strokeBorder(.tint, lineWidth: 2)
+                        .padding(4)
+                        .accessibilityHidden(true)
+                }
+            }
         }
         .hostingViewLabel(String(localized: "Tasks"))
     }

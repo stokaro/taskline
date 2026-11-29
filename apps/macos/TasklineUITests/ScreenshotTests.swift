@@ -10,8 +10,8 @@ import XCTest
 ///
 /// Each test shows the demo store of one language (scripts/seed-store.py
 /// demo), with the app's clock pinned to the instant the store's deadlines
-/// are laid around, on a 2x virtual display whose desktop picture is a plain
-/// gradient (VirtualDisplay). It writes PNG files to screenshots/ in the UI
+/// are laid around, on a 2x virtual display whose desktop a plain gradient
+/// covers (VirtualDisplay). It writes PNG files to screenshots/ in the UI
 /// scratch tree; the lane optimizes them, turns each frame sequence into an
 /// animated PNG and copies them to docs/screenshots.
 final class ScreenshotTests: XCTestCase {
@@ -29,10 +29,11 @@ final class ScreenshotTests: XCTestCase {
         try shootSurfaces(.russian)
     }
 
-    /// Quick capture over the Finder, typed: a frame before the shortcut,
-    /// one with the empty panel, one after each key and one after Return.
-    /// XCTest waits about ten seconds after each key typed through the
-    /// Finder (TestApp.type), so the text is short.
+    /// Quick capture over the Finder, with the main window in the
+    /// background: a frame before the shortcut, one with the empty panel,
+    /// one after each key and one after Return, when the task has appeared
+    /// in the window's list. XCTest waits about ten seconds after each key
+    /// typed through the Finder (TestApp.type), so the text is short.
     @MainActor
     func testQuickCaptureAnimation() throws {
         let stage = try Stage.prepare()
@@ -41,10 +42,15 @@ final class ScreenshotTests: XCTestCase {
         addTeardownBlock { @MainActor in taskline.finish() }
         taskline.show(demo)
         taskline.useQuickCaptureShortcut()
-        taskline.app.launch()
+        let app = taskline.app
+        app.launch()
         XCTAssert(taskline.windowCapture.waitForExistence(timeout: 15))
-        taskline.app.typeKey("w", modifierFlags: .command)
+        let window = app.windows.containing(.textField, identifier: "capture.window").firstMatch
+        Stage.resize(window, to: Stage.windowSize)
+        taskline.showAllTasks()
+        XCTAssert(taskline.rows(demo.selected).firstMatch.waitForExistence(timeout: 30), "the demo store did not load")
         let finder = Stage.finderWithoutWindows(taskline)
+        Stage.moveThePointerAway(from: window)
 
         var frames: [(image: CGImage, milliseconds: Int)] = []
         func frame(_ milliseconds: Int) throws {
@@ -53,7 +59,7 @@ final class ScreenshotTests: XCTestCase {
         }
         try frame(900)
         taskline.openPanel(from: finder)
-        let panel = try Stage.container(of: taskline.panelCapture, in: taskline.app)
+        let panel = try Stage.container(of: taskline.panelCapture, in: app)
         try frame(600)
         let text = Demo.typed
         for (index, character) in text.enumerated() {
@@ -62,9 +68,10 @@ final class ScreenshotTests: XCTestCase {
         }
         taskline.type("\r", in: finder)
         XCTAssert(taskline.panelCapture.waitForNonExistence(timeout: 10), "Return did not close the panel")
-        try frame(1_400)
+        XCTAssert(taskline.rows(text).firstMatch.waitForExistence(timeout: 10), "the task did not appear in the list")
+        try frame(2_400)
 
-        let crop = Stage.around(panel, horizontal: 120, top: 60, bottom: 90)
+        let crop = Stage.around(window.frame.union(panel))
         let directory = stage.output.appending(path: "quick-capture-\(demo.language)-\(stage.appearance).frames")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         for (index, frame) in frames.enumerated() {
@@ -94,7 +101,7 @@ final class ScreenshotTests: XCTestCase {
         }
 
         let window = app.windows.containing(.textField, identifier: "capture.window").firstMatch
-        XCTAssertEqual(window.frame.size, CGSize(width: 720, height: 520), "the main window has another size")
+        Stage.resize(window, to: Stage.windowSize)
         taskline.showAllTasks()
         let selected = taskline.rows(demo.selected).firstMatch
         XCTAssert(selected.waitForExistence(timeout: 30), "the demo store did not load")
@@ -108,7 +115,6 @@ final class ScreenshotTests: XCTestCase {
         XCTAssert(app.textViews["inspector.details"].waitForExistence(timeout: 10), "the details did not load")
         Stage.moveThePointerAway(from: window)
         try save("inspector", Stage.around(window.frame))
-        // Hidden again, so the next launch opens the window at its size.
         app.typeKey("i", modifierFlags: [.option, .command])
 
         app.typeKey("w", modifierFlags: .command)
@@ -162,11 +168,13 @@ extension TestApp {
     /// domain name" is overdue, the others are not (DisplayClock).
     static let demoNow = "2026-12-10T09:30:00Z"
 
-    /// Shows the app in the demo's language with the clock pinned.
+    /// Shows the app in the demo's language with the clock pinned and a
+    /// caret that stays on, so that a commit gives the same images.
     func show(_ demo: Demo) {
         var arguments = app.launchArguments
         if let index = arguments.firstIndex(of: "-AppleLanguages") { arguments[index + 1] = "(\(demo.language))" }
         if let index = arguments.firstIndex(of: "-AppleLocale") { arguments[index + 1] = demo.locale }
+        arguments += ["-NSTextInsertionPointBlinkPeriodOn", "3600000", "-NSTextInsertionPointBlinkPeriodOff", "1"]
         app.launchArguments = arguments
         app.launchEnvironment["TASKLINE_PINNED_NOW"] = Self.demoNow
     }
@@ -186,9 +194,13 @@ extension TestApp {
 @MainActor
 enum Stage {
     private static var display: VirtualDisplay?
+    private static var backdrop: NSWindow?
     /// The size of the virtual display in points; at 2x it has the pixels
     /// of a 13-inch MacBook Air.
     static let size = CGSize(width: 1440, height: 900)
+    /// The main window's size in the screenshots, larger than its default
+    /// so that the list keeps room next to the inspector in Russian too.
+    static let windowSize = CGSize(width: 1000, height: 620)
 
     struct Run {
         let appearance: String
@@ -196,8 +208,8 @@ enum Stage {
     }
 
     /// Skips the test outside `make screenshots`. Otherwise makes the
-    /// virtual display the main one and sets its desktop picture, once per
-    /// run, and returns where the PNG files go.
+    /// virtual display the main one and covers its desktop, once per run,
+    /// and returns where the PNG files go.
     static func prepare() throws -> Run {
         let environment = ProcessInfo.processInfo.environment
         guard let appearance = environment["TASKLINE_SCREENSHOTS"], ["light", "dark"].contains(appearance) else {
@@ -217,7 +229,7 @@ enum Stage {
             }
             XCTAssertEqual(main.frame.size, size, "the main screen is not the virtual display")
             XCTAssertEqual(main.backingScaleFactor, 2, "the main screen is not at 2x")
-            try setDesktop(appearance: appearance, in: URL(fileURLWithPath: scratch))
+            coverDesktop(appearance: appearance)
         }
         return Run(appearance: appearance, output: output)
     }
@@ -225,9 +237,11 @@ enum Stage {
     /// The screen with the menu bar.
     static var main: NSScreen { NSScreen.screens[0] }
 
-    /// Draws a soft gradient for the appearance and makes it the desktop
-    /// picture of every screen.
-    private static func setDesktop(appearance: String, in scratch: URL) throws {
+    /// Covers the main screen's desktop with a soft gradient for the
+    /// appearance: a window of the test runner just below the windows of
+    /// apps. Desktop icons, widgets and the desktop picture stay out of the
+    /// screenshots, and the desktop picture is left as it was.
+    private static func coverDesktop(appearance: String) {
         let dark = appearance == "dark"
         let bottom =
             dark
@@ -237,20 +251,35 @@ enum Stage {
             dark
             ? NSColor(srgbRed: 0.20, green: 0.15, blue: 0.27, alpha: 1)
             : NSColor(srgbRed: 0.93, green: 0.88, blue: 0.95, alpha: 1)
-        let image = NSImage(size: NSSize(width: 160, height: 100), flipped: false) { rect in
+        let image = NSImage(size: main.frame.size, flipped: false) { rect in
             NSGradient(starting: bottom, ending: top)?.draw(in: rect, angle: 90)
             return true
         }
-        let bitmap = image.tiffRepresentation.flatMap(NSBitmapImageRep.init(data:))
-        let png = try XCTUnwrap(bitmap?.representation(using: .png, properties: [:]))
-        let url = scratch.appending(path: "desktop-\(appearance).png")
-        try png.write(to: url)
-        for screen in NSScreen.screens {
-            try NSWorkspace.shared.setDesktopImageURL(
-                url, for: screen,
-                options: [.imageScaling: NSImageScaling.scaleAxesIndependently.rawValue, .allowClipping: true])
-        }
-        RunLoop.current.run(until: Date.now.addingTimeInterval(3))
+        let window = NSWindow(contentRect: main.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.level = NSWindow.Level(rawValue: NSWindow.Level.normal.rawValue - 1)
+        window.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
+        window.ignoresMouseEvents = true
+        window.hasShadow = false
+        window.contentView = NSImageView(image: image)
+        window.setFrame(main.frame, display: true)
+        window.orderFrontRegardless()
+        backdrop = window
+        RunLoop.current.run(until: Date.now.addingTimeInterval(1))
+    }
+
+    /// Drags the bottom right corner of window until it has size, unless it
+    /// has it already.
+    static func resize(_ window: XCUIElement, to size: CGSize) {
+        XCTAssert(window.waitForExistence(timeout: 10), "no main window")
+        let frame = window.frame
+        guard abs(frame.width - size.width) > 1 || abs(frame.height - size.height) > 1 else { return }
+        let corner = window.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 1))
+            .withOffset(CGVector(dx: -2, dy: -2))
+        let target = corner.withOffset(CGVector(dx: size.width - frame.width, dy: size.height - frame.height))
+        corner.press(forDuration: 0.3, thenDragTo: target)
+        XCTAssertEqual(window.frame.width, size.width, accuracy: 2, "the main window did not take the width")
+        XCTAssertEqual(window.frame.height, size.height, accuracy: 2, "the main window did not take the height")
     }
 
     /// Activates the Finder with all its windows closed, so the capture

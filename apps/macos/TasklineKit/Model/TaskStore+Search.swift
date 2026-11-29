@@ -1,7 +1,7 @@
 import Foundation
 
 /// Search over the loaded tasks, the window state the next launch restores,
-/// and the task an App Intent adds.
+/// and what the App Intents add, wait for and pick from.
 extension TaskStore {
     /// What the main window showed last, which the next launch shows again
     /// (docs/ux.md §10, "Window and state restoration").
@@ -63,5 +63,33 @@ extension TaskStore {
             poke()
             return .queued(taskID: id)
         }
+    }
+
+    /// Waits until the first list arrived, as an App Intent that launched
+    /// the app must before it can name a task; returns whether it did
+    /// within timeout.
+    public func waitUntilLoaded(timeout: Duration = .seconds(10)) async -> Bool {
+        let clock = ContinuousClock()
+        let deadline = clock.now + timeout
+        while !hasLoaded, clock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        return hasLoaded
+    }
+
+    /// The open tasks an App Intent offers to pick, at most limit: those
+    /// whose title or summary matches query, or with no query those of Next
+    /// and then the others, each in display order. A task being saved or
+    /// completed is left out, since it cannot be completed yet or again.
+    public func intentCandidates(matching query: String? = nil, limit: Int = 50) -> [Row] {
+        let rows: [Row]
+        if let query {
+            rows = self.rows(.all, matching: TaskSearch(query))
+        } else {
+            let next = self.rows(.next)
+            let shown = Set(next.map(\.id))
+            rows = next + self.rows(.all).filter { !shown.contains($0.id) }
+        }
+        return Array(rows.lazy.filter { $0.state == .saved }.prefix(limit))
     }
 }

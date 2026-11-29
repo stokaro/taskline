@@ -102,6 +102,30 @@ struct TaskStoreSearchTests {
         await store.prepareForQuit()
     }
 
+    /// Complete Task offers the open tasks, Next first, and finds them by
+    /// the words the main window's search matches.
+    @Test func intentsPickOpenTasks() async {
+        core.external(title: "Water the plants")
+        let pinned = core.external(title: "Renew the passport", pinned: true)
+        core.external(title: "Call the office")
+        let store = await started()
+        #expect(await store.waitUntilLoaded(timeout: .seconds(1)))
+        let suggested = store.intentCandidates().map(\.title)
+        #expect(suggested.first == "Renew the passport")
+        #expect(Set(suggested) == ["Water the plants", "Renew the passport", "Call the office"])
+        #expect(store.intentCandidates(matching: "PASSPORT").map(\.id) == [pinned])
+        #expect(store.intentCandidates(limit: 2).count == 2)
+        // A task being completed is no longer offered.
+        #expect(store.complete(pinned))
+        #expect(!store.intentCandidates().map(\.id).contains(pinned))
+        await store.prepareForQuit()
+    }
+
+    @Test func waitingForTheListEndsWithoutACore() async {
+        let store = TaskStore(provider: FakeProvider(core: core), stateStore: stateStore)
+        #expect(await !store.waitUntilLoaded(timeout: .milliseconds(100)))
+    }
+
     @Test func windowStateSurvivesARestart() async {
         let store = await started()
         store.windowState = WindowState(filter: .all, selection: "t-1", showsInspector: true)

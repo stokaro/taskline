@@ -17,6 +17,7 @@ Read README.md, docs/roadmap.md and the acceptance criteria of the issue before 
 | `make fmt` | Apply Go and shell formatting |
 | `make native-check` | macOS lanes that do not take over the keyboard; CI runs them as the `native-check` job, and run on a Mac they publish a `native-check` status that a merge does not need |
 | `make native-ui` | UI tests and accessibility audits, which take over the keyboard and mouse; CI runs them as the `native-ui` job |
+| `make screenshots` | The README's screenshots in `docs/screenshots`, which also take over the keyboard and mouse; CI's `screenshots` job uploads them as an artifact to commit unedited (docs/quality-and-testing.md §5.3) |
 | `make mutation` | Mutation-testing ratchet against `quality/mutation-baseline-<GOOS>.json`, every package |
 | `scripts/mutation.sh --update PACKAGE...` | The ratchet for the named package directories and the packages that enclose them, such as `internal/cli`; a pull request records its packages' Linux numbers this way |
 | `scripts/mutation.sh --changed --update` | The ratchet for the packages whose files the branch changes since its merge base with `origin/master`. CI's `mutation-darwin` job runs it on macOS for a change under `cmd/` or `internal/` or to `go.mod` or `go.sum`; when the darwin baseline changes, commit the file from the job's `mutation-baseline-darwin` artifact unedited and push. A change to `scripts/mutation.sh`, `tools/go.mod` or `tools/go.sum` makes the job sweep every package; such a pull request commits both baselines again |

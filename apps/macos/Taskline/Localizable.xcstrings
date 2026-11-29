@@ -1,6 +1,18 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%@" : {
+      "comment" : "A task title as Shortcuts lists it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@"
+          }
+        }
+      }
+    },
     "%@ Does Not Exist" : {
       "localizations" : {
         "ru" : {
@@ -116,6 +128,18 @@
         }
       }
     },
+    "Adds a task to Taskline." : {
+      "comment" : "What the Capture Task intent does, in Shortcuts.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавляет задачу в Taskline."
+          }
+        }
+      }
+    },
     "All Tasks" : {
       "localizations" : {
         "ru" : {
@@ -199,6 +223,30 @@
         }
       }
     },
+    "Capture ${title}" : {
+      "comment" : "The summary of Capture Task in Shortcuts; ${title} is the title parameter.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавить ${title}"
+          }
+        }
+      }
+    },
+    "Capture Task" : {
+      "comment" : "An App Intent and App Shortcut.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавить задачу"
+          }
+        }
+      }
+    },
     "Capture a Task" : {
       "localizations" : {
         "ru" : {
@@ -226,6 +274,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Записывайте задачи из любого приложения сочетанием клавиш."
+          }
+        }
+      }
+    },
+    "Captured “%@”" : {
+      "comment" : "What Siri or Shortcuts says after Capture Task; the title of the task.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Задача «%@» добавлена"
           }
         }
       }
@@ -268,6 +328,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Выполнить"
+          }
+        }
+      }
+    },
+    "Complete ${task}" : {
+      "comment" : "The summary of Complete Task in Shortcuts; ${task} is the task parameter.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выполнить ${task}"
           }
         }
       }
@@ -320,6 +392,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Задача «%@» выполнена"
+          }
+        }
+      }
+    },
+    "Completes a task in Taskline." : {
+      "comment" : "What the Complete Task intent does, in Shortcuts.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отмечает задачу в Taskline выполненной."
           }
         }
       }
@@ -900,7 +984,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Закреплена в «Далее»"
+            "value" : "Закреплена в списке «На очереди»"
           }
         }
       }
@@ -1263,6 +1347,18 @@
         }
       }
     },
+    "Taskline cannot reach its store right now." : {
+      "comment" : "An intent ran while no core serves the store.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Taskline сейчас не может обратиться к своему хранилищу."
+          }
+        }
+      }
+    },
     "Taskline cannot save tasks right now" : {
       "comment" : "The prompt of a capture field that cannot save.",
       "localizations" : {
@@ -1388,6 +1484,18 @@
         }
       }
     },
+    "That task is not open in Taskline." : {
+      "comment" : "Complete Task named a task that is completed or gone.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Этой задачи нет среди открытых в Taskline."
+          }
+        }
+      }
+    },
     "The Taskline core did not start in time" : {
       "localizations" : {
         "ru" : {
@@ -1438,6 +1546,18 @@
         }
       }
     },
+    "The details are longer than Taskline keeps." : {
+      "comment" : "Capture Task got details past the limit.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подробности длиннее, чем может сохранить Taskline."
+          }
+        }
+      }
+    },
     "The details are too long to save: %lld of %lld characters." : {
       "comment" : "The length of the details, and the limit.",
       "localizations" : {
@@ -1480,6 +1600,29 @@
         }
       }
     },
+    "The selection holds no text or link." : {
+      "comment" : "New Task from Selection in the Services menu got nothing it can capture.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В выделенном нет ни текста, ни ссылки."
+          }
+        }
+      }
+    },
+    "The task needs a title." : {
+      "comment" : "Capture Task got no title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У задачи должно быть название."
+          }
+        }
+      }
+    },
     "The text has a control character that cannot be saved." : {
       "localizations" : {
         "ru" : {
@@ -1496,6 +1639,30 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "В названии есть символ, который нельзя сохранить, например табуляция."
+          }
+        }
+      }
+    },
+    "The title holds a tab or another control character." : {
+      "comment" : "Capture Task got a title the core refuses.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В названии есть табуляция или другой управляющий символ."
+          }
+        }
+      }
+    },
+    "The title is longer than 200 characters." : {
+      "comment" : "Capture Task got a title past the limit.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Название длиннее 200 символов."
           }
         }
       }
@@ -1731,6 +1898,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Добро пожаловать в Taskline"
+          }
+        }
+      }
+    },
+    "What is the task?" : {
+      "comment" : "Siri or Shortcuts asks for the title of a task to capture.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Какая задача?"
           }
         }
       }

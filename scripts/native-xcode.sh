@@ -306,6 +306,32 @@ build() {
 	done
 	check_warnings "$log"
 	check_private_display "$dd/Build/Products/Debug/Taskline.app"
+	check_intents "$dd/Build/Products/Debug/Taskline.app"
+}
+
+# check_intents APP fails unless the build wrote the App Intents metadata
+# that Shortcuts, Spotlight and Siri read from the bundle: the Capture Task
+# and Complete Task intents, the task entity and an App Shortcut for each
+# intent (Taskline/Intents/TaskIntents.swift).
+check_intents() {
+	local metadata=$1/Contents/Resources/Metadata.appintents/extract.actionsdata
+	[[ -f $metadata ]] || die "the app has no App Intents metadata at $metadata"
+	python3 -I - "$metadata" <<'PY' || die "the App Intents metadata of the app is incomplete ($metadata)"
+import json, sys
+
+with open(sys.argv[1], encoding="utf-8") as f:
+    data = json.load(f)
+text = json.dumps(data)
+wanted = ["CaptureTaskIntent", "CompleteTaskIntent", "TaskEntity", "TaskEntityQuery"]
+missing = [name for name in wanted if name not in text]
+shortcuts = data.get("autoShortcuts") or []
+intents = {s.get("actionIdentifier") for s in shortcuts if isinstance(s, dict)}
+if missing or not {"CaptureTaskIntent", "CompleteTaskIntent"} <= intents:
+    print(f"native-xcode: missing {missing}; App Shortcuts for {sorted(i for i in intents if i)}; "
+          f"top-level keys {sorted(data)}", file=sys.stderr)
+    sys.exit(1)
+PY
+	note "App Intents: Capture Task and Complete Task with their App Shortcuts"
 }
 
 # check_private_display APP fails unless CGVirtualDisplay, a private API that
