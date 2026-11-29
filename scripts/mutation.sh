@@ -36,7 +36,6 @@
 #
 # Usage: scripts/mutation.sh [--update [--allow-drop] [--drop PACKAGE]...] [PACKAGE...]
 #        scripts/mutation.sh --changed [--update [--allow-drop] [--drop PACKAGE]...]
-#        scripts/mutation.sh --changed [--update [--drop PACKAGE]...] --publish
 #   --update      rewrite the baseline from this run to lock in an improvement;
 #                 refused if any number would go down, any mutant timed out,
 #                 the wrapper recorded a run it could not judge, or an entry
@@ -74,43 +73,23 @@
 #                 origin/master this clone has and prints the merge base.
 #                 Uncommitted changes select nothing. With nothing selected
 #                 it exits 0.
-#   --publish     with --changed, publish the result as the commit status
-#                 mutation-darwin on HEAD: success when the run passes,
-#                 failure when it fails. It runs only on macOS, with HEAD
-#                 pushed, a clean working tree, no ignored files under cmd/
-#                 or internal/ but .DS_Store, no go.work or mise.local.toml,
-#                 GOWORK=off and GOFLAGS=-count=1, and only when
-#                 scripts/mutation.sh, scripts/mutation-shim.sh, tools/go.mod
-#                 and tools/go.sum are as on origin/master, not only as on the
-#                 merge base, so a branch that forked before a ratchet change
-#                 cannot publish under the old ratchet. It compares against a
-#                 private copy of the committed baseline. With --update,
-#                 success means the update went through, so no number went
-#                 down and no mutant timed out; the darwin baseline is then
-#                 the only file the run may change, and the status says
-#                 whether it changed and must be committed. The status names
-#                 the blob of the darwin baseline after the run, which the
-#                 head must hold when the pull request merges. Never with
-#                 --allow-drop.
 #
 # A pull request that changes a package's code, or test code that other
 # packages' tests use, runs --changed --update on Linux, or --update with
-# those package directories, and commits the Linux baseline. On macOS,
-# --changed --update --publish runs on the clean, pushed head, and the darwin
-# baseline it writes is committed and pushed after it. scripts/merge-pr.sh
-# requires mutation-darwin when the change holds a file under cmd/ or
-# internal/, or go.mod or go.sum, accepts it from a commit after which only
-# the baselines changed, and only when that commit holds the base branch's
-# ratchet. The weekly CI run sweeps every package on Linux only.
+# those package directories, and commits the Linux baseline. The ci
+# workflow's mutation-darwin job runs --changed --update on the head on a
+# macOS runner; when the darwin baseline changes, it uploads the file as an
+# artifact and fails until that file is committed. scripts/merge-pr.sh
+# requires that job's check run on the head commit when the change holds a
+# file under cmd/ or internal/, or go.mod or go.sum
+# (docs/quality-and-testing.md).
 set -euo pipefail
 
 usage="usage: scripts/mutation.sh [--update [--allow-drop] [--drop PACKAGE]...] [PACKAGE...]
-       scripts/mutation.sh --changed [--update [--allow-drop] [--drop PACKAGE]...]
-       scripts/mutation.sh --changed [--update [--drop PACKAGE]...] --publish"
+       scripts/mutation.sh --changed [--update [--allow-drop] [--drop PACKAGE]...]"
 update=false
 allow_drop=false
 changed=false
-publish=false
 selected=()
 drops=()
 while (($# > 0)); do
@@ -118,7 +97,6 @@ while (($# > 0)); do
 	--update) update=true ;;
 	--allow-drop) allow_drop=true ;;
 	--changed) changed=true ;;
-	--publish) publish=true ;;
 	--drop)
 		if (($# < 2)) || [[ -z $2 || $2 == -* ]]; then
 			echo "mutation: --drop takes the package directory of a baseline entry, such as internal/invariant" >&2
@@ -153,22 +131,7 @@ if [[ $changed == true ]] && ((${#selected[@]} > 0)); then
 	echo "$usage" >&2
 	exit 2
 fi
-if [[ $publish == true && $changed != true ]]; then
-	echo "mutation: --publish only works with --changed, so the status covers the packages of the change" >&2
-	echo "$usage" >&2
-	exit 2
-fi
-if [[ $publish == true && $allow_drop == true ]]; then
-	echo "mutation: --publish never combines with --allow-drop: a lower number must not publish success; record it with --update --allow-drop, commit the baseline, then run --changed --publish" >&2
-	echo "$usage" >&2
-	exit 2
-fi
 
-if [[ $publish == true ]]; then
-	# Published evidence comes from the module alone and the flags this
-	# script sets, never from a workspace file or flags of the caller.
-	export GOWORK=off GOFLAGS=-count=1
-fi
 # gremlins reads every GREMLINS_* variable as a setting, ahead of any file.
 # No run takes one from its environment, such as the [env] of a mise.toml
 # that mise exec applies, since every baseline comes from gremlins' defaults
@@ -181,6 +144,7 @@ module=$(go list -m)
 goos=$(go env GOOS)
 baseline=quality/mutation-baseline-$goos.json
 results=$(mktemp -d)
+trap 'rm -rf "$results"' EXIT
 # gremlins reads its settings from the first .gremlins file it finds in
 # /etc/gremlins, the user's configuration directories, the module root or
 # the current directory. Every run names an empty file instead, so that only
@@ -188,156 +152,17 @@ results=$(mktemp -d)
 gremlins_config=$results/gremlins.yaml
 : >"$gremlins_config"
 
-# With --publish, a run that ends early once the sweep has begun, for example
-# because gremlins fails, publishes failure; an interrupted run publishes
-# nothing. The messages go to stderr, since the exit may come from inside a
-# loop whose output goes to a file.
-publish_armed=false
-finish() {
-	local rc=$?
-	if [[ $publish_armed == true ]] && ((rc != 0)); then
-		publish_armed=false
-		publish failure "$(describe "$(ending "")")" >&2 || true
-	fi
-	rm -rf "$results"
-	exit "$rc"
-}
-trap finish EXIT
-
-if [[ $publish == true ]]; then
-	# Every refusal comes before the sweep and publishes nothing.
-	if [[ $goos != darwin || $(uname -s) != Darwin ]]; then
-		echo "mutation: --publish publishes mutation-darwin, so it runs on macOS with GOOS darwin; this is GOOS $goos on $(uname -s)" >&2
-		exit 1
-	fi
-	dirty=$(git status --porcelain --untracked-files=all)
-	if [[ -n $dirty ]]; then
-		echo "mutation: --publish needs a clean working tree, so the run describes HEAD and compares against the committed baseline; commit or remove these first:" >&2
-		echo "$dirty" >&2
-		exit 1
-	fi
-	# Ignored files can change what the tests see, such as a rapid failure
-	# file in testdata, or which tools mise selects. Finder's .DS_Store
-	# files change neither.
-	dirty=$(git status --porcelain --ignored --untracked-files=all -- cmd internal go.work mise.local.toml |
-		awk '!/(^.. |\/)\.DS_Store"?$/')
-	if [[ -n $dirty ]]; then
-		echo "mutation: --publish refuses ignored files that can change the result; remove these first:" >&2
-		echo "$dirty" >&2
-		exit 1
-	fi
-	head=$(git rev-parse HEAD)
-	# The run compares against a private copy of the committed baseline, so
-	# an edit of the file while the run goes on cannot lower the bar.
-	if ! head_blob=$(git rev-parse --verify --quiet "HEAD:$baseline"); then
-		echo "mutation: HEAD has no $baseline; record it with --update and commit it first" >&2
-		exit 1
-	fi
-	git cat-file blob "$head_blob" >"$results/stored.json"
-	repo=$(gh repo view --json nameWithOwner --jq .nameWithOwner)
-	if ! gh api "repos/$repo/commits/$head" --silent 2>/dev/null; then
-		echo "mutation: commit $head is not on GitHub ($repo) yet; push it, then run again" >&2
-		exit 1
-	fi
-	model=$(sysctl -n hw.model)
-	macos=$(sw_vers -productVersion)
-	go_version=$(go env GOVERSION)
-	host=" on $model, macOS $macos, $go_version"
-	trap 'publish_armed=false; echo "mutation: interrupted; publishing nothing" >&2; exit 130' INT TERM HUP
-elif [[ $changed == true && -n $(git status --porcelain --untracked-files=all -- cmd internal go.mod go.sum) ]]; then
+if [[ $changed == true && -n $(git status --porcelain --untracked-files=all -- cmd internal go.mod go.sum) ]]; then
 	echo "mutation: uncommitted changes select no package; --changed reads the commits up to HEAD" >&2
 fi
-# The baseline the run compares against: the private copy of the committed
-# file with --publish, the working file otherwise, so that runs over
-# different packages can add up before a commit.
-stored=$baseline
-if [[ $publish == true ]]; then
-	stored=$results/stored.json
-fi
-# written becomes true once the run has copied its rewrite of the baseline,
-# $results/new.json, into the working tree.
-written=false
-
-# publish STATE DESCRIPTION publishes the commit status mutation-darwin on
-# HEAD with the gh api call scripts/native-check.sh uses for native-check.
-# A run during which HEAD moved or the working tree changed describes no
-# commit, so it publishes nothing. The baseline in the working tree must be
-# the run's own rewrite, or the committed file when the run wrote none, and
-# no other file may differ. Callers use it in a condition, where errexit is
-# off, so every failure returns explicitly.
-publish() {
-	local state=$1 description=$2 now dirty want have allowed=""
-	now=$(git rev-parse HEAD) || return 1
-	dirty=$(git status --porcelain --untracked-files=all) || return 1
-	want=$(expected_blob) || return 1
-	have=$(git hash-object -- "$baseline") || return 1
-	if [[ $want != "$head_blob" ]]; then
-		allowed=" M $baseline"
-	fi
-	if [[ $now != "$head" || $have != "$want" ]] || [[ -n $dirty && $dirty != "$allowed" ]]; then
-		echo "mutation: HEAD, the baseline or another file changed during the run, so it describes no commit; publishing nothing" >&2
-		return 1
-	fi
-	if ! gh api "repos/$repo/statuses/$head" --silent \
-		-f state="$state" -f context=mutation-darwin -f description="${description:0:140}"; then
-		echo "mutation: could not publish mutation-darwin=$state on $head" >&2
-		return 1
-	fi
-	echo "mutation: published mutation-darwin=$state on $head ($description)"
-}
-
-# expected_blob prints the git blob hash the darwin baseline must have after
-# the run: that of the run's rewrite once it is written, hashed with the
-# attributes of the baseline's path, else that of the committed file.
-expected_blob() {
-	if [[ $written == true ]]; then
-		git hash-object --path="$baseline" -- "$results/new.json"
-	else
-		echo "$head_blob"
-	fi
-}
-
-# ending NOTE prints the end of a status description: the host, then the
-# first 12 hex digits of expected_blob and NOTE. merge-pr.sh requires the
-# pull request's head to hold that blob, so a baseline edited after the run
-# does not pass as the one the run checked.
-ending() {
-	local blob
-	blob=$(expected_blob) || blob=none
-	echo "$host; baseline ${blob:0:12}$1"
-}
-
-# describe SUFFIX prints the status description: the packages of the run,
-# shortened to fit with SUFFIX in the 140 characters GitHub keeps, then
-# SUFFIX.
-describe() {
-	python3 -I - "$1" "$results/selected" <<'PY'
-import sys
-suffix = sys.argv[1]
-budget = 140 - len(suffix)
-with open(sys.argv[2], encoding="utf-8") as f:
-    packages = [line.strip() for line in f if line.strip()]
-shown = len(packages)
-text = ", ".join(packages)
-while len(text) > budget and shown > 1:
-    shown -= 1
-    text = ", ".join(packages[:shown]) + f" and {len(packages) - shown} more"
-if len(text) > budget:
-    text = f"{len(packages)} packages"
-print(text + suffix)
-PY
-}
 
 # Timeout budgets, as multiples of a package's coverage run (gremlins'
 # --timeout-coefficient). Every package runs at the first with two workers;
 # each later one is a rerun with one worker.
 budgets=(10 30 60)
 # gremlins times each mutant against its coverage run; a cached run takes
-# almost no time and would shrink the budget, above all on a rerun. With
-# --publish, GOFLAGS is already exactly -count=1.
-if [[ $publish != true ]]; then
-	export GOFLAGS="${GOFLAGS:+$GOFLAGS }-count=1"
-fi
+# almost no time and would shrink the budget, above all on a rerun.
+export GOFLAGS="${GOFLAGS:+$GOFLAGS }-count=1"
 
 # write_shim lays out the `go` wrapper that gremlins finds first on PATH:
 # scripts/mutation-shim.sh as $shim/go, and the absolute path of the
@@ -395,7 +220,7 @@ print(sum(1 for f in report.get("files", []) for m in f.get("mutations", []) if 
 }
 
 # The entries of the baseline the run compares against, one per line.
-python3 -I - "$stored" >"$results/keys" <<'PY'
+python3 -I - "$baseline" >"$results/keys" <<'PY'
 import json, sys
 try:
     with open(sys.argv[1], encoding="utf-8") as f:
@@ -425,18 +250,6 @@ if [[ $changed == true ]]; then
 		exit 2
 	fi
 	echo "mutation: --changed compares HEAD ($(git rev-parse --short=12 HEAD)) with $base, its merge base with origin/master (${master:0:12})"
-	# The evidence must come from master's ratchet and gremlins version, so
-	# the ratchet must be as on origin/master itself: a branch that forked
-	# before a ratchet change has the merge base's copy, the old one.
-	# merge-pr.sh requires the same of the commit that holds the status,
-	# against the base branch it merges into.
-	if [[ $publish == true ]]; then
-		ratchet=$(git diff --name-only "$master" HEAD -- scripts/mutation.sh scripts/mutation-shim.sh tools/go.mod tools/go.sum)
-		if [[ -n $ratchet ]]; then
-			echo "mutation: --publish runs master's ratchet, and HEAD's $(paste -s -d ' ' - <<<"$ratchet") differ from origin/master (${master:0:12}); rebase onto origin/master, or merge a ratchet change on its own first" >&2
-			exit 1
-		fi
-	fi
 	# Old and new names of renamed files, and deleted files too: a deleted
 	# test lowers the score of the package whose code it tested. Any file
 	# selects the packages that enclose it, a .go file or testdata alike;
@@ -513,9 +326,6 @@ if [[ $changed == true ]]; then
 	done <"$results/dirs" | sort -u >"$results/entries"
 	if [[ ! -s $results/packages && ! -s $results/entries ]]; then
 		echo "mutation: no Go package changed"
-		if [[ $publish == true ]]; then
-			publish success "no Go package changed$(ending "")"
-		fi
 		exit 0
 	fi
 elif ((${#selected[@]} == 0)); then
@@ -566,7 +376,6 @@ fi
 
 go build -modfile=tools/go.mod -o "$gremlins" github.com/go-gremlins/gremlins/cmd/gremlins
 write_shim
-publish_armed=$publish
 while read -r pkg; do
 	rel=${pkg#"$module"/}
 	name=$(tr / _ <<<"$rel")
@@ -605,7 +414,7 @@ while read -r pkg; do
 done <"$results/packages" >"$results/index"
 
 rc=0
-python3 -I - "$stored" "$results/index" "$update" "$allow_drop" "$results/selected" "$results/new.json" \
+python3 -I - "$baseline" "$results/index" "$update" "$allow_drop" "$results/selected" "$results/new.json" \
 	"$results/drops" "$shim/broken.log" <<'PY' || rc=$?
 import json, sys
 baseline_path, index_path = sys.argv[1], sys.argv[2]
@@ -733,23 +542,7 @@ sys.exit(1 if failed else 0)
 PY
 if [[ $update == true ]] && ((rc == 0)); then
 	cp "$results/new.json" "$baseline"
-	written=true
 	echo "updated $baseline"
-fi
-if [[ $publish == true ]]; then
-	publish_armed=false
-	state=success note=""
-	if ((rc != 0)); then
-		state=failure
-	elif [[ $update == true ]]; then
-		# merge-pr.sh accepts this status for a later commit that changes
-		# only the baselines, so it tells the author to commit the new ones.
-		note=" (unchanged)"
-		if [[ $(expected_blob) != "$head_blob" ]]; then
-			note=" (updated: commit it)"
-		fi
-	fi
-	publish "$state" "$(describe "$(ending "$note")")" || exit 1
 fi
 if ((rc != 0)); then
 	exit "$rc"
