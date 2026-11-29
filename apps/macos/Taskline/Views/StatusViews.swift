@@ -5,10 +5,10 @@ import TasklineKit
 /// tinted line, not glass (docs/ux.md §2).
 ///
 /// Its text, and a notice's, wraps without fixedSize. Above the list it is
-/// outside any scroll view, and while the banner appeared the split view
-/// changed the list column's minimum size on every layout pass, until AppKit
-/// raised an exception and the app ended (#68, #78). The column therefore
-/// has fixed sizes that do not come from this view (View.column).
+/// outside any scroll view, and a line of it wider than the list made
+/// SwiftUI's split view lay the window out on every pass until AppKit
+/// raised an exception and the app ended (#68, #78). MainWindow keeps the
+/// list column's sizes from following this view.
 struct StatusBanner: View {
     let status: CoreStatus
 
