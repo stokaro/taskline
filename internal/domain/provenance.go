@@ -23,15 +23,34 @@ const (
 	// ClientSystem is the core acting on its own, at start or in a
 	// scheduled job, never for a request.
 	ClientSystem ClientKind = "system"
+	// ClientChannel is a notification channel: a task captured through it
+	// and an action its peer took are its owner's, with the channel as
+	// the client. The core builds this kind itself, from a channel whose
+	// peer it verified.
+	ClientChannel ClientKind = "channel"
 )
 
+// ClientKinds returns every client kind.
+func ClientKinds() []ClientKind {
+	return []ClientKind{ClientLocal, ClientMCP, ClientSystem, ClientChannel}
+}
+
 // Valid reports whether k is one of the defined client kinds.
-func (k ClientKind) Valid() bool { return k == ClientLocal || k == ClientMCP || k == ClientSystem }
+func (k ClientKind) Valid() bool { return slices.Contains(ClientKinds(), k) }
+
+// Identified reports whether a record of the kind names its client by ID
+// and by name: a registered MCP client and a channel are, a local program
+// and the core are not.
+func (k ClientKind) Identified() bool { return k == ClientMCP || k == ClientChannel }
+
+// ChannelClient returns the client ID that records name a channel by: the
+// channel's own ID.
+func ChannelClient(id ChannelID) ClientID { return ClientID(id) }
 
 // Author is who wrote a piece of a note or set one of its fields: the
 // principal, and the client it acted through. A local program's name
-// proves nothing; an MCP client's ID identifies it, and its name is kept
-// after the client is revoked.
+// proves nothing; an MCP client's or a channel's ID identifies it, and
+// its name is kept after the client is revoked or the channel removed.
 type Author struct {
 	Principal  PrincipalID
 	Kind       ClientKind
@@ -48,12 +67,15 @@ func (a Author) check() error {
 	if !a.Kind.Valid() {
 		return errors.New("unknown client kind " + strconv.Quote(string(a.Kind)))
 	}
-	if (a.Kind == ClientMCP) == a.Client.IsZero() {
+	if a.Kind.Identified() == a.Client.IsZero() {
 		return errors.New("the client kind " + string(a.Kind) + " does not go with the client ID " + strconv.Quote(a.Client.String()))
 	}
 	if a.ClientName == "" {
 		if a.Kind == ClientMCP {
 			return errors.New("the MCP client's name is missing")
+		}
+		if a.Kind == ClientChannel {
+			return errors.New("the channel's name is missing")
 		}
 		return nil
 	}

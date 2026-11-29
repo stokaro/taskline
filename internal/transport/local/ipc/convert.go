@@ -165,7 +165,18 @@ func MutationOf(res application.MutationResult, now time.Time) MutationResult {
 	case application.ContactEntity:
 		contact := ContactOf(e.Contact)
 		out.Contact = &contact
-	case *application.TaskEntity, *application.GroupEntity, *application.OrganizationEntity, *application.ContactEntity:
+	case application.ProposalEntity:
+		// The protocol has no proposal member yet: the proposal methods
+		// come with the IPC of source collection, and until then the
+		// affected set names the proposal and its revision.
+	case application.ChannelEntity:
+		// No method of this protocol returns a channel yet: the channel
+		// methods arrive with their own results.
+	case application.CredentialEntity:
+		// No method of this protocol returns a credential yet: the
+		// credential methods arrive with their own results.
+	case *application.TaskEntity, *application.GroupEntity, *application.OrganizationEntity, *application.ContactEntity,
+		*application.ProposalEntity, *application.ChannelEntity, *application.CredentialEntity:
 	}
 	for _, r := range res.Refetch {
 		out.Refetch = append(out.Refetch, Ref(r))

@@ -156,3 +156,25 @@ func TestLoadSecret(t *testing.T) {
 	qt.Assert(t, contract.ClassOf(err), qt.Equals, contract.ClassCanceled)
 	qt.Assert(t, errors.Is(err, contract.ErrUnavailable), qt.IsFalse)
 }
+
+// TestSecretInAnUnexportedFieldDoesNotPrint checks a secret held in an
+// unexported field of another struct, where fmt and slog print by
+// reflection and never call the secret's own methods.
+func TestSecretInAnUnexportedFieldDoesNotPrint(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	holder := struct {
+		name   string
+		secret contract.Secret
+	}{"token", contract.NewSecret([]byte(token))}
+	for _, verb := range []string{"%v", "%+v", "%#v", "%s", "%q", "%x"} {
+		c.Check(strings.Contains(fmt.Sprintf(verb, holder), token), qt.IsFalse, qt.Commentf("verb %s", verb))
+		c.Check(strings.Contains(fmt.Sprintf(verb, &holder), token), qt.IsFalse, qt.Commentf("verb %s through a pointer", verb))
+	}
+	var buf bytes.Buffer
+	for _, h := range []slog.Handler{slog.NewTextHandler(&buf, nil), slog.NewJSONHandler(&buf, nil)} {
+		slog.New(h).Info("holder", slog.Any("h", holder), slog.Any("p", &holder))
+	}
+	c.Assert(strings.Contains(buf.String(), token), qt.IsFalse, qt.Commentf("%s", buf.String()))
+	c.Assert(string(holder.secret.Reveal()), qt.Equals, token)
+}

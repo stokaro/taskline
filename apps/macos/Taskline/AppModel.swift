@@ -20,8 +20,8 @@ final class AppModel {
     let notifications: TaskNotifications
     /// The delegate of the notification center, which holds it weakly.
     let notificationDelegate: TaskNotificationDelegate
-    /// The observers of the system's time events (AppModel+Reminders.swift).
-    @ObservationIgnored var timeObservers: [any NSObjectProtocol] = []
+    /// The observer of the system's time events (AppModel+Reminders.swift).
+    @ObservationIgnored var timeEvents: SystemEvents?
     /// Whether the app shows a Dock icon now.
     private(set) var dock = DockIconPolicy(defaults: .standard)
 

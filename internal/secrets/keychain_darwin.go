@@ -4,6 +4,7 @@ package secrets
 
 /*
 #cgo LDFLAGS: -framework Security -framework CoreFoundation
+#define __STDC_WANT_LIB_EXT1__ 1
 #include <Security/Security.h>
 #include <stdlib.h>
 #include <string.h>
@@ -37,23 +38,37 @@ static CFMutableDictionaryRef tl_query(const char *service, const char *account,
 	return q;
 }
 
+// tl_put deletes every item with the service and account, then adds the
+// new one. It never updates an item in place: over the default search
+// list an update would write the value into whichever keychain holds a
+// matching item, one another program placed there included. The add
+// writes to kc, or to the default keychain.
 static OSStatus tl_put(const char *service, const char *account, SecKeychainRef kc, const void *data, long n) {
-	CFDataRef d = CFDataCreate(kCFAllocatorDefault, data, n);
 	CFMutableDictionaryRef q = tl_query(service, account, kc, 0);
-	CFMutableDictionaryRef change = CFDictionaryCreateMutable(kCFAllocatorDefault, 0,
-		&kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
-	CFDictionarySetValue(change, kSecValueData, d);
-	OSStatus st = SecItemUpdate(q, change);
-	CFRelease(change);
+	OSStatus st = SecItemDelete(q);
 	CFRelease(q);
-	if (st == errSecItemNotFound) {
-		CFMutableDictionaryRef add = tl_query(service, account, kc, 1);
-		CFDictionarySetValue(add, kSecValueData, d);
-		st = SecItemAdd(add, NULL);
-		CFRelease(add);
+	if (st != errSecSuccess && st != errSecItemNotFound) {
+		return st;
 	}
+	CFDataRef d = CFDataCreate(kCFAllocatorDefault, data, n);
+	CFMutableDictionaryRef add = tl_query(service, account, kc, 1);
+	CFDictionarySetValue(add, kSecValueData, d);
+	st = SecItemAdd(add, NULL);
+	CFRelease(add);
 	CFRelease(d);
 	return st;
+}
+
+// tl_free_zeroed clears n bytes at p before it frees them, so a secret
+// does not stay in freed memory.
+static void tl_free_zeroed(void *p, long n) {
+	if (p == NULL) {
+		return;
+	}
+	if (n > 0) {
+		memset_s(p, (rsize_t)n, 0, (rsize_t)n);
+	}
+	free(p);
 }
 
 // tl_get copies the item's data to a malloc'd buffer the caller frees.
@@ -82,6 +97,66 @@ static OSStatus tl_get(const char *service, const char *account, SecKeychainRef 
 	}
 	memcpy(*out, CFDataGetBytePtr(d), *n);
 	CFRelease(d);
+	return errSecSuccess;
+}
+
+// tl_list writes the accounts of every generic password item of the
+// service in kc, or the default search list, to a malloc'd buffer the
+// caller frees, each followed by a newline. A reference never holds one.
+static OSStatus tl_list(const char *service, SecKeychainRef kc, char **out, long *n) {
+	CFMutableDictionaryRef q = CFDictionaryCreateMutable(kCFAllocatorDefault, 0,
+		&kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+	CFDictionarySetValue(q, kSecClass, kSecClassGenericPassword);
+	CFStringRef s = tl_string(service);
+	CFDictionarySetValue(q, kSecAttrService, s);
+	CFRelease(s);
+	if (kc != NULL) {
+		CFArrayRef list = CFArrayCreate(kCFAllocatorDefault, (const void **)&kc, 1, &kCFTypeArrayCallBacks);
+		CFDictionarySetValue(q, kSecMatchSearchList, list);
+		CFRelease(list);
+	}
+	CFDictionarySetValue(q, kSecReturnAttributes, kCFBooleanTrue);
+	CFDictionarySetValue(q, kSecMatchLimit, kSecMatchLimitAll);
+	CFTypeRef r = NULL;
+	OSStatus st = SecItemCopyMatching(q, &r);
+	CFRelease(q);
+	*out = NULL;
+	*n = 0;
+	if (st == errSecItemNotFound) {
+		return errSecSuccess;
+	}
+	if (st != errSecSuccess) {
+		return st;
+	}
+	if (r == NULL || CFGetTypeID(r) != CFArrayGetTypeID()) {
+		if (r != NULL) {
+			CFRelease(r);
+		}
+		return errSecInternalError;
+	}
+	CFArrayRef items = (CFArrayRef)r;
+	CFIndex count = CFArrayGetCount(items);
+	// A reference is at most 128 bytes; one more for the newline.
+	char *buf = malloc((size_t)(count > 0 ? count : 1) * 130);
+	if (buf == NULL) {
+		CFRelease(items);
+		return errSecAllocate;
+	}
+	long used = 0;
+	for (CFIndex i = 0; i < count; i++) {
+		CFDictionaryRef item = CFArrayGetValueAtIndex(items, i);
+		CFStringRef account = CFDictionaryGetValue(item, kSecAttrAccount);
+		if (account == NULL || CFGetTypeID(account) != CFStringGetTypeID()) {
+			continue;
+		}
+		if (CFStringGetCString(account, buf + used, 129, kCFStringEncodingUTF8)) {
+			used += (long)strlen(buf + used);
+			buf[used++] = '\n';
+		}
+	}
+	CFRelease(items);
+	*out = buf;
+	*n = used;
 	return errSecSuccess;
 }
 
@@ -115,17 +190,28 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"unsafe"
 )
 
 // Keychain is a [Store] in a macOS keychain: each value is a generic
 // password item whose service is the store's service and whose account is
-// the reference. It is safe for concurrent use.
+// the reference. It is safe for concurrent use, and operations run
+// concurrently.
+//
+// The Security framework calls take no context. A check before each call
+// honors a canceled context, but a call that waits, for example on a
+// keychain unlock prompt, holds its goroutine until the prompt ends; the
+// caller bounds the wait it can afford around the store.
 type Keychain struct {
 	service string
-	mu      sync.Mutex
+	// mu guards kc against its removal: operations hold it for reading,
+	// the removal of a keychain file for writing. A store of the default
+	// keychain is never removed, so its operations never wait on it.
+	mu sync.RWMutex
 	// kc is the keychain file of [CreateKeychainFile]; nil is the user's
 	// default keychain search list.
 	kc C.SecKeychainRef
@@ -191,11 +277,14 @@ func (k *Keychain) Put(ctx context.Context, ref Ref, v Value) error {
 	service, account := C.CString(k.service), C.CString(string(ref))
 	defer C.free(unsafe.Pointer(service))
 	defer C.free(unsafe.Pointer(account))
-	data := C.CBytes(v.b)
-	defer C.free(data)
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	if st := C.tl_put(service, account, k.kc, data, C.long(len(v.b))); st != C.errSecSuccess {
+	b := v.Reveal()
+	data := C.CBytes(b)
+	n := C.long(len(b))
+	clear(b)
+	defer C.tl_free_zeroed(data, n)
+	k.mu.RLock()
+	defer k.mu.RUnlock()
+	if st := C.tl_put(service, account, k.kc, data, n); st != C.errSecSuccess {
 		return statusError("store the value", st)
 	}
 	return nil
@@ -214,14 +303,17 @@ func (k *Keychain) Get(ctx context.Context, ref Ref) (Value, error) {
 	defer C.free(unsafe.Pointer(account))
 	var out unsafe.Pointer
 	var n C.long
-	k.mu.Lock()
+	k.mu.RLock()
 	st := C.tl_get(service, account, k.kc, &out, &n)
-	k.mu.Unlock()
+	k.mu.RUnlock()
 	if st != C.errSecSuccess {
 		return Value{}, statusError("read the value", st)
 	}
-	defer C.free(out)
-	return Value{b: C.GoBytes(out, C.int(n))}, nil
+	defer C.tl_free_zeroed(out, n)
+	b := C.GoBytes(out, C.int(n))
+	v := NewValue(b)
+	clear(b)
+	return v, nil
 }
 
 // Delete removes the value under ref.
@@ -235,14 +327,44 @@ func (k *Keychain) Delete(ctx context.Context, ref Ref) error {
 	service, account := C.CString(k.service), C.CString(string(ref))
 	defer C.free(unsafe.Pointer(service))
 	defer C.free(unsafe.Pointer(account))
-	k.mu.Lock()
-	defer k.mu.Unlock()
+	k.mu.RLock()
+	defer k.mu.RUnlock()
 	switch st := C.tl_delete(service, account, k.kc); st {
 	case C.errSecSuccess, C.errSecItemNotFound:
 		return nil
 	default:
 		return statusError("delete the value", st)
 	}
+}
+
+// List returns the references of the store's service that begin with
+// prefix, sorted. An account that is no valid reference is left out.
+func (k *Keychain) List(ctx context.Context, prefix string) ([]Ref, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	service := C.CString(k.service)
+	defer C.free(unsafe.Pointer(service))
+	var out *C.char
+	var n C.long
+	k.mu.RLock()
+	st := C.tl_list(service, k.kc, &out, &n)
+	k.mu.RUnlock()
+	if st != C.errSecSuccess {
+		return nil, statusError("list the values", st)
+	}
+	if out == nil {
+		return nil, nil
+	}
+	defer C.free(unsafe.Pointer(out))
+	var refs []Ref
+	for _, line := range strings.Split(C.GoStringN(out, C.int(n)), "\n") {
+		if r := Ref(line); r.Valid() && strings.HasPrefix(line, prefix) {
+			refs = append(refs, r)
+		}
+	}
+	slices.Sort(refs)
+	return slices.Compact(refs), nil
 }
 
 // statusError maps a Security framework status to the store's errors. It

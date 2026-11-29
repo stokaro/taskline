@@ -277,7 +277,8 @@ func jsonList[S ~string](s string) ([]S, error) {
 }
 
 // restoreRouting reads every source access profile, source connection
-// and credential eligibility, each with its lists.
+// and credential eligibility, each with its lists, and every managed
+// credential with its health.
 func restoreRouting(ctx context.Context, tx *sql.Tx) error {
 	err := eachRecord(ctx, tx, "source access profile",
 		`SELECT p.id, `+profileColumns+` FROM source_access_profiles p`, restoreProfile)
@@ -289,8 +290,12 @@ func restoreRouting(ctx context.Context, tx *sql.Tx) error {
 	if err != nil {
 		return err
 	}
-	return eachRecord(ctx, tx, "credential eligibility",
+	err = eachRecord(ctx, tx, "credential eligibility",
 		`SELECT e.id, `+eligibilityColumns+` FROM credential_eligibilities e`, restoreCredential)
+	if err != nil {
+		return err
+	}
+	return eachRecord(ctx, tx, "managed credential", `SELECT c.credential_id, `+managedColumns+managedFrom, restoreManaged)
 }
 
 func restoreProfile(row scanner) error {
