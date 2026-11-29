@@ -2246,6 +2246,74 @@
       ],
       "type": "object"
     },
+    "RecentContext": {
+      "properties": {
+        "archived_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "current": {
+          "type": "boolean"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/ContextKind"
+        },
+        "name": {
+          "maxLength": 200,
+          "type": "string"
+        },
+        "resumed_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/Status"
+        },
+        "title": {
+          "maxLength": 200,
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "id",
+        "resumed_at",
+        "current"
+      ],
+      "type": "object"
+    },
+    "RecentContextsParams": {
+      "additionalProperties": false,
+      "properties": {
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id"
+      ],
+      "type": "object"
+    },
+    "RecentContextsResult": {
+      "properties": {
+        "contexts": {
+          "items": {
+            "$ref": "#/$defs/RecentContext"
+          },
+          "maxItems": 5,
+          "type": "array"
+        }
+      },
+      "required": [
+        "contexts"
+      ],
+      "type": "object"
+    },
     "Ref": {
       "properties": {
         "id": {
@@ -3907,6 +3975,10 @@
       "context.park": {
         "params": "#/$defs/ParkContextParams",
         "result": "#/$defs/MutationResult"
+      },
+      "context.recent": {
+        "params": "#/$defs/RecentContextsParams",
+        "result": "#/$defs/RecentContextsResult"
       },
       "context.resume": {
         "params": "#/$defs/ResumeContextParams",

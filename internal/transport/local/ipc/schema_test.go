@@ -82,6 +82,7 @@ func methods() []method {
 		{ipc.MethodContextPark, reflect.TypeFor[ipc.ParkContextParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodContextResume, reflect.TypeFor[ipc.ResumeContextParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodContextGet, reflect.TypeFor[ipc.GetContextParams](), reflect.TypeFor[ipc.GetContextResult]()},
+		{ipc.MethodContextRecent, reflect.TypeFor[ipc.RecentContextsParams](), reflect.TypeFor[ipc.RecentContextsResult]()},
 		{ipc.MethodTasksSnooze, reflect.TypeFor[ipc.SnoozeTaskParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodTasksEndSnooze, reflect.TypeFor[ipc.EndSnoozeParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodRemindersAcknowledge, reflect.TypeFor[ipc.AcknowledgeReminderParams](), reflect.TypeFor[ipc.MutationResult]()},

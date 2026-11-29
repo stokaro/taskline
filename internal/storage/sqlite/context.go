@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 
 	"github.com/go-extras/errx"
 
@@ -146,4 +147,69 @@ func scanActivity(row scanner) (application.Activity, error) {
 	a.ClientKind, a.ClientName = application.ClientKind(clientKind), client
 	a.Target = application.Affected{Kind: kind, ID: id, Revision: domain.Revision(revision)}
 	return a, nil
+}
+
+func (t txn) RecentContexts(
+	ctx context.Context, ws domain.WorkspaceID, p domain.PrincipalID, limit int,
+) (out []application.ResumedTarget, err error) {
+	const what = "read the recent contexts"
+	rows, err := t.tx.QueryContext(ctx, recentContextsQuery, ws.String(), p.String())
+	if err != nil {
+		return nil, errx.Wrap(what, err)
+	}
+	defer func() { err = errors.Join(err, rows.Close()) }()
+	// The rows come newest first, one per resume; the first of a target is
+	// its latest resume, and the walk stops at the limit, so it reads only
+	// as many resumes as it takes to find that many targets.
+	for len(out) < limit && rows.Next() {
+		r, err := scanResumed(rows)
+		if err != nil {
+			return nil, err
+		}
+		if !slices.ContainsFunc(out, func(seen application.ResumedTarget) bool { return seen.Target == r.Target }) {
+			out = append(out, r)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, errx.Wrap(what, err)
+	}
+	return out, nil
+}
+
+// recentContextsQuery reads the resumes a principal applied, the newest
+// first, through the partial index audit_resumes_by_actor (migration
+// 0018), in the index order with no sort. It repeats the condition of the
+// index word for word, with the command type as a literal, so that the
+// index applies whatever the planner makes of a bound value. The first
+// entity of a resume's affected set is its target, and a resume of a
+// target that is now deleted or purged is left out.
+const recentContextsQuery = `SELECT json_extract(affected, '$[0].kind'), json_extract(affected, '$[0].id'), created_at
+	  FROM audit_records AS a
+	 WHERE workspace_id = ? AND actor_id = ? AND command_type = 'context.resume' AND outcome = 'applied'
+	   AND CASE json_extract(affected, '$[0].kind')
+	         WHEN 'task' THEN EXISTS (SELECT 1 FROM tasks AS t
+	                 WHERE t.workspace_id = a.workspace_id AND t.id = json_extract(a.affected, '$[0].id')
+	                   AND t.deleted_at IS NULL)
+	         WHEN 'group' THEN EXISTS (SELECT 1 FROM groups AS g
+	                 WHERE g.workspace_id = a.workspace_id AND g.id = json_extract(a.affected, '$[0].id')
+	                   AND g.deleted_at IS NULL)
+	       END
+	 ORDER BY seq DESC`
+
+func scanResumed(row scanner) (application.ResumedTarget, error) {
+	var kind, id, at string
+	if err := row.Scan(&kind, &id, &at); err != nil {
+		return application.ResumedTarget{}, errx.Wrap("read the recent contexts", err)
+	}
+	var (
+		r   application.ResumedTarget
+		err error
+	)
+	if r.Target, err = domain.ParseContextTarget(kind, id); err != nil {
+		return application.ResumedTarget{}, corrupt("read the recent contexts", err)
+	}
+	if r.At, err = parseTime(at); err != nil {
+		return application.ResumedTarget{}, err
+	}
+	return r, nil
 }
