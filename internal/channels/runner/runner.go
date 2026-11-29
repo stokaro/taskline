@@ -5,7 +5,8 @@
 // right before each adapter call, seals and opens the references of
 // actions with the channel's key, and reports how each call went.
 //
-// Each channel has one consumer at a time: a round takes the channel's
+// Sending and taking updates run side by side, so a reminder never waits
+// behind a long poll. Each channel has one consumer at a time: a round takes the channel's
 // consumer lease before it asks the provider for updates, and a round
 // that does not get it does nothing. A secret is read for one call and
 // never logged, stored or returned.
@@ -16,6 +17,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"sync"
 	"time"
 
 	"github.com/stokaro/taskline/internal/application"
@@ -32,6 +34,7 @@ type Commands interface {
 	LeaseChannel(ctx context.Context, ws domain.WorkspaceID, id domain.ChannelID, holder string, ttl time.Duration) (bool, error)
 	ReleaseChannel(ctx context.Context, ws domain.WorkspaceID, id domain.ChannelID, holder string) error
 	RecordChannelReceive(ctx context.Context, ws domain.WorkspaceID, id domain.ChannelID, fault domain.ChannelFault, retryAt time.Time) error
+	RecordChannelSend(ctx context.Context, ws domain.WorkspaceID, id domain.ChannelID, fault domain.ChannelFault, retryAt time.Time) error
 	ReceiveChannelUpdate(ctx context.Context, in application.ChannelInbound) (application.Received, error)
 	PlanChannelDeliveries(ctx context.Context, owner domain.PrincipalID) (int, error)
 	ClaimChannelDelivery(ctx context.Context, owner domain.PrincipalID) (application.ClaimedDelivery, bool, error)
@@ -46,9 +49,14 @@ const (
 	LeaseTTL = 2 * time.Minute
 	// DefaultWait is how long a round waits for a channel's updates.
 	DefaultWait = 25 * time.Second
-	// DefaultInterval is the pause between rounds of sending and of
-	// looking for channels to consume.
+	// DefaultInterval is how often the runner looks for channels that
+	// began to take updates.
 	DefaultInterval = 15 * time.Second
+	// SendInterval is the pause between two passes of the sender: the
+	// longest a delivery waits past its time.
+	SendInterval = 5 * time.Second
+	// ConsumePause is the pause before a channel's consumer starts again.
+	ConsumePause = time.Second
 	// The most deliveries one round sends, so a backlog does not starve
 	// the consumers.
 	maxSends = 50
@@ -102,20 +110,93 @@ func New(cfg Config) *Runner {
 	return r
 }
 
-// Run serves the channels until ctx ends: it settles the deliveries a
-// core that stopped during a send left in flight, then sends what is due
-// and takes each consuming channel's updates, round after round. A failed
-// round is logged and the next one runs after the interval.
+// Run serves the channels until ctx ends. It settles the deliveries a
+// core that stopped during a send left in flight, and then runs two things
+// side by side, so that neither waits for the other: a sender, which
+// sends what is due every [SendInterval], and one consumer for each
+// channel that takes updates, which waits for that channel's updates and
+// starts again when the wait ends. A reminder therefore never waits
+// behind a long poll, nor one channel behind another. A failed step is
+// logged and tried again; Run returns the context's error once every
+// consumer and the sender have stopped.
 func (r *Runner) Run(ctx context.Context) error {
 	if _, err := r.cfg.Commands.RecoverChannelDeliveries(ctx, r.cfg.Owner); err != nil {
 		r.log.LogAttrs(ctx, slog.LevelWarn, "channel deliveries not recovered", slog.String("error", err.Error()))
 	}
-	for {
-		if err := r.Round(ctx, r.cfg.Wait); err != nil && ctx.Err() == nil {
-			r.log.LogAttrs(ctx, slog.LevelWarn, "channel round failed", slog.String("error", err.Error()))
+	r.log.LogAttrs(ctx, slog.LevelInfo, "channel runner started")
+	var wg sync.WaitGroup
+	wg.Go(func() { r.sendLoop(ctx) })
+	// busy holds the channels whose consumer runs; done names a consumer
+	// that ended.
+	busy := map[domain.ChannelID]bool{}
+	done := make(chan domain.ChannelID)
+	for ctx.Err() == nil {
+		consumed, err := r.cfg.Commands.ConsumedChannels(ctx, r.cfg.Owner)
+		if err != nil && ctx.Err() == nil {
+			r.log.LogAttrs(ctx, slog.LevelWarn, "channels not listed", slog.String("error", err.Error()))
 		}
-		if err := clock.Sleep(ctx, r.cfg.Clock, DefaultInterval); err != nil {
-			return ctx.Err()
+		for i := range consumed {
+			c := consumed[i]
+			if id := c.Channel.ID(); !busy[id] {
+				busy[id] = true
+				wg.Go(func() { r.consumeOnce(ctx, c, done) })
+			}
+		}
+		r.await(ctx, busy, done)
+	}
+	wg.Wait()
+	r.log.LogAttrs(ctx, slog.LevelInfo, "channel runner stopped")
+	return ctx.Err()
+}
+
+// sendLoop sends what is due, again and again, until ctx ends.
+func (r *Runner) sendLoop(ctx context.Context) {
+	for ctx.Err() == nil {
+		if err := r.SendDue(ctx); err != nil && ctx.Err() == nil {
+			r.log.LogAttrs(ctx, slog.LevelWarn, "channel deliveries not sent", slog.String("error", err.Error()))
+		}
+		if clock.Sleep(ctx, r.cfg.Clock, SendInterval) != nil {
+			return
+		}
+	}
+}
+
+// consumeOnce takes the channel's updates once and reports on done that
+// it ended, unless the runner stops first.
+func (r *Runner) consumeOnce(ctx context.Context, c application.StoredChannel, done chan<- domain.ChannelID) {
+	if err := r.Consume(ctx, c, r.cfg.Wait); err != nil && ctx.Err() == nil {
+		r.log.LogAttrs(ctx, slog.LevelWarn, "channel updates not taken",
+			slog.String("channel_id", c.Channel.ID().String()), slog.String("error", err.Error()))
+	}
+	select {
+	case done <- c.Channel.ID():
+	case <-ctx.Done():
+	}
+}
+
+// await waits until a consumer ended, the interval passed or ctx ended.
+// After a consumer ended it pauses for [ConsumePause], so a channel whose
+// call returns at once, as one without its lease does, is not asked in a
+// tight loop.
+func (r *Runner) await(ctx context.Context, busy map[domain.ChannelID]bool, done <-chan domain.ChannelID) {
+	timer := r.cfg.Clock.NewTimer(DefaultInterval)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+	case <-timer.C():
+	case id := <-done:
+		delete(busy, id)
+		pause := r.cfg.Clock.NewTimer(ConsumePause)
+		defer pause.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case other := <-done:
+				delete(busy, other)
+			case <-pause.C():
+				return
+			}
 		}
 	}
 }
@@ -287,10 +368,16 @@ func (r *Runner) handle(ctx context.Context, adapter channels.Adapter, c applica
 	if err != nil || got.Reply.IsZero() {
 		return err
 	}
+	// An answer that could not be sent shows in the channel's send health,
+	// like a failed delivery; one that was sent clears it.
+	var fault domain.ChannelFault
+	var retryAt time.Time
 	if _, sendErr := r.send(ctx, rec.Kind, rec.WorkspaceID, rec.ID, got.Peer, got.Pairing, got.Reply); sendErr != nil {
-		r.failed(ctx, rec.ID, faultOf(sendErr))
+		f := faultOf(sendErr)
+		r.failed(ctx, rec.ID, f)
+		fault, retryAt = f.Code, r.cfg.Clock.Now().Add(max(f.RetryAfter, receiveBackoff))
 	}
-	return nil
+	return r.cfg.Commands.RecordChannelSend(ctx, rec.WorkspaceID, rec.ID, fault, retryAt)
 }
 
 // open verifies the reference of an action under the channel's key and
