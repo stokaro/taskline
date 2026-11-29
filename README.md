@@ -1,10 +1,75 @@
 # Taskline
 
+<p align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/quick-capture-en-dark.png">
+  <img src="docs/screenshots/quick-capture-en-light.png" width="800" alt="Quick capture: with the Finder in front, a shortcut opens a small panel over the Taskline window, Buy stamps is typed, Return closes the panel, and Buy stamps appears in the All Tasks list.">
+</picture>
+</p>
+
+**Write a task down from any app in a second, and keep what is next in the menu bar until it is done.**
+
 A native macOS task companion that keeps commitments visible, collects actionable work from the tools you already use, and maintains current project context as evidence changes.
 
-**Status: architecture and implementation backlog. No application binary or implemented product features yet.**
+**Status: Phase 1A is in development. The macOS app builds from source ([CONTRIBUTING.md](CONTRIBUTING.md)); there is no released binary yet. Source collection, AI and the server are planned.**
 
 **Taskline is source-available, not open source.** You may read the code and use Taskline for free for personal and other noncommercial purposes. Selling it, sharing copies, changing it, reusing any part of it and any commercial use are prohibited without written permission from the author. See [License](#license). Taskline is a working name.
+
+## A short tour
+
+The screenshots come from a demo store with invented tasks; `make screenshots` takes them again (docs/quality-and-testing.md §5.3).
+
+### Quick capture
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/capture-en-dark.png">
+  <img src="docs/screenshots/capture-en-light.png" width="720" alt="The Quick Capture panel over an empty desktop, its title field holding the draft Book a table for Friday.">
+</picture>
+
+A global shortcut, which you choose in Settings, opens a small panel over any app without switching to Taskline. Type a title and press Return. An unfinished draft stays when the panel closes, also across a relaunch. Text or a link dropped on the panel becomes part of the draft, and so does a selection sent with Services > New Task from Selection.
+
+### The menu bar
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/menu-en-dark.png">
+  <img src="docs/screenshots/menu-en-light.png" width="448" alt="The menu bar popover: a capture field, the Next list with Send the venue deposit, Prepare slides for the Thursday review and the overdue Renew the domain name, and buttons for Quick Capture, Open Taskline, Settings and Quit.">
+</picture>
+
+The popover opens over the app you work in. It shows the capture field and Next, the pinned and urgent tasks; one click on a circle completes a task, with Undo.
+
+### The main window
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/main-en-dark.png">
+  <img src="docs/screenshots/main-en-light.png" width="720" alt="The main window with All Tasks selected in the sidebar: a capture field and nine tasks, some with deadlines, urgency marks and pins; Renew the domain name shows its passed deadline in red.">
+</picture>
+
+Every open task, with its deadline, urgency and pin. Cmd+F searches titles and summaries, ignoring case and accents. The window opens again with the list and the selection it had.
+
+### The inspector
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/inspector-en-dark.png">
+  <img src="docs/screenshots/inspector-en-light.png" width="720" alt="The main window with the inspector open for Prepare slides for the Thursday review: title, summary, status In Progress, urgency High, pinned to Next, and a deadline of December 17, 2026 at 3:00 PM in Europe/Berlin with the time in the viewer's zone below.">
+</picture>
+
+Every field of the selected task: title, summary, status, urgency, pin, details, and a deadline as a date or as a time in a time zone of its own.
+
+### Settings
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/settings-en-dark.png">
+  <img src="docs/screenshots/settings-en-light.png" width="560" alt="The Settings window: the quick capture shortcut with a note that no other app uses it, Show Dock Icon, Open at Login, and the notification permission.">
+</picture>
+
+### In Russian
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/main-ru-dark.png">
+  <img src="docs/screenshots/main-ru-light.png" width="720" alt="The main window in Russian with the list Все задачи: the same nine tasks with Russian titles and dates in the Russian format.">
+</picture>
+
+The whole app is translated into Russian. Capture Task and Complete Task are App Intents, so Shortcuts and Spotlight can run them.
 
 ## Product contract
 
