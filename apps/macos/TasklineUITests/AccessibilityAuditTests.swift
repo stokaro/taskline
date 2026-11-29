@@ -106,7 +106,9 @@ final class AccessibilityAuditTests: XCTestCase {
         private let editing: Bool
         /// The title and toolbar frame of each window that has a toolbar.
         private let titles: [(String, CGRect)]
-        private let popovers: [XCUIElement]
+        /// The frame of each popover and the frames of its texts, from one
+        /// snapshot each rather than a query per text.
+        private let popovers: [(frame: CGRect, texts: [CGRect])]
         private var fieldEditorSkipped = false
 
         init(_ app: XCUIApplication) {
@@ -115,7 +117,17 @@ final class AccessibilityAuditTests: XCTestCase {
                 let toolbar = window.toolbars.firstMatch
                 return toolbar.exists ? (window.title, toolbar.frame) : nil
             }
-            popovers = app.popovers.allElementsBoundByIndex
+            popovers = app.popovers.allElementsBoundByIndex.compactMap { popover in
+                // A popover without a snapshot covers nothing: its findings fail.
+                guard let snapshot = try? popover.snapshot() else { return nil }
+                return (snapshot.frame, Self.textFrames(in: snapshot))
+            }
+        }
+
+        private static func textFrames(in snapshot: any XCUIElementSnapshot) -> [CGRect] {
+            snapshot.children.flatMap { child in
+                (child.elementType == .staticText ? [child.frame] : []) + textFrames(in: child)
+            }
         }
 
         func verdict(on issue: XCUIAccessibilityAuditIssue) -> Verdict {
@@ -160,8 +172,7 @@ final class AccessibilityAuditTests: XCTestCase {
         private func covered(_ element: XCUIElement, _ frame: CGRect) -> Bool {
             guard !popovers.isEmpty, !element.isHittable else { return false }
             return popovers.contains { popover in
-                popover.frame.contains(frame)
-                    && !popover.staticTexts.allElementsBoundByIndex.contains { $0.frame == frame }
+                popover.frame.contains(frame) && !popover.texts.contains(frame)
             }
         }
     }

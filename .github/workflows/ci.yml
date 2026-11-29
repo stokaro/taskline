@@ -221,16 +221,18 @@ jobs:
   # The mutation ratchet of the changed packages, on the pull request's
   # head, once on a macOS runner against the darwin baseline and once on
   # Linux against the Linux one; each leg's check run is named after its
-  # system, mutation-darwin and mutation-linux. A leg that changes its
-  # baseline, because a number went up or a package is new, uploads the
-  # baseline it wrote and fails until that file is committed, so nobody
-  # edits it by hand or runs the ratchet on a machine of their own. A change
-  # to the ratchet itself sweeps every package and records the whole
-  # baseline again, lower numbers included: each leg passes only when the
-  # committed baseline equals its sweep, and the merge guard lists every
-  # lowered number. The check reads the file as committed in HEAD and
-  # refuses any difference, an untracked file included, so a pull request
-  # that deletes a baseline cannot pass. A push to master has no change
+  # system, mutation-darwin and mutation-linux. Each leg compares what its
+  # run recorded with the baseline as committed in HEAD: it passes when the
+  # run has the same packages and no number below the committed one. A run
+  # that differs in any way uploads the baseline it wrote. A new or removed
+  # package or a lower number fails the leg until that file is committed,
+  # so nobody edits it by hand or runs the ratchet on a machine of their
+  # own; a higher number alone passes, so one flaky mutant cannot demand a
+  # commit on every push, and committing the higher numbers is optional. A
+  # change to the ratchet itself sweeps every package and records the whole
+  # baseline again, lower numbers included, and the merge guard lists every
+  # lowered number. A baseline that HEAD lacks fails the leg, so a pull
+  # request that deletes one cannot pass. A push to master has no change
   # against master, so only pull requests run it.
   mutation:
     name: mutation-${{ matrix.system }}
@@ -276,22 +278,57 @@ jobs:
           BASELINE: quality/mutation-baseline-${{ matrix.system }}.json
           ARTIFACT: mutation-baseline-${{ matrix.system }}
         run: |
-          # The baseline must be committed in HEAD, and the run must leave it
-          # exactly as committed: git status also reports a file that HEAD
-          # lacks and the run wrote, which git diff would not.
           if ! git cat-file -e "HEAD:$BASELINE" 2>/dev/null; then
             echo "::error file=$BASELINE::HEAD has no $BASELINE; a pull request must not delete a mutation baseline."
             exit 1
           fi
-          changed=$(git status --porcelain --untracked-files=all -- "$BASELINE")
-          if [ -n "$changed" ]; then
-            echo "$changed"
-            git diff --stat -- "$BASELINE"
-            echo "::error file=$BASELINE::This run changed $BASELINE. Commit the file from this run's $ARTIFACT artifact as $BASELINE and push."
+          git show "HEAD:$BASELINE" >"$RUNNER_TEMP/committed.json"
+          # Exit status 0: the same as committed; 3: only higher numbers;
+          # anything else: the committed baseline is behind this run.
+          status=0
+          python3 -I - "$RUNNER_TEMP/committed.json" "$BASELINE" <<'PY' || status=$?
+          import json, sys
+
+          def load(path):
+              with open(path, encoding="utf-8") as f:
+                  data = json.load(f)
+              if not isinstance(data, dict) or not all(isinstance(e, dict) for e in data.values()):
+                  sys.exit(f"{path} is not an object of package entries")
+              return data
+
+          committed, recorded = load(sys.argv[1]), load(sys.argv[2])
+          behind, higher = [], []
+          for pkg in sorted(set(committed) | set(recorded)):
+              if pkg not in committed:
+                  behind.append(f"{pkg}: new, not in the committed baseline")
+              elif pkg not in recorded:
+                  behind.append(f"{pkg}: in the committed baseline, not recorded by this run")
+              else:
+                  old, new = committed[pkg], recorded[pkg]
+                  for key in sorted(set(old) | set(new)):
+                      a, b = old.get(key), new.get(key)
+                      numbers = all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in (a, b))
+                      if numbers and b > a:
+                          higher.append(f"{pkg} {key}: {a} -> {b}")
+                      elif a != b:
+                          behind.append(f"{pkg} {key}: {json.dumps(a)} committed, {json.dumps(b)} recorded")
+          for line in higher:
+              print(f"higher than committed: {line}")
+          for line in behind:
+              print(f"::error::{line}")
+          sys.exit(1 if behind else 3 if higher else 0)
+          PY
+          if [ "$status" -ne 0 ]; then
+            echo "differs=true" >>"$GITHUB_OUTPUT"
+          fi
+          if [ "$status" -eq 3 ]; then
+            echo "::notice file=$BASELINE::This run recorded higher numbers than $BASELINE holds. Committing the file from its $ARTIFACT artifact locks them in; it is optional."
+          elif [ "$status" -ne 0 ]; then
+            echo "::error file=$BASELINE::$BASELINE is behind this run. Commit the file from this run's $ARTIFACT artifact as $BASELINE and push."
             exit 1
           fi
       - name: Keep the new baseline
-        if: failure() && steps.baseline.outcome == 'failure'
+        if: always() && steps.baseline.outputs.differs == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mutation-baseline-${{ matrix.system }}

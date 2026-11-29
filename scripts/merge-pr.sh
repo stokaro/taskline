@@ -19,9 +19,9 @@
 #     pull request's own copy of the rule is not trusted;
 #   - `mutation-darwin` and `mutation-linux` when the file list holds a file
 #     under cmd/ or internal/, or go.mod or go.sum, as decided by the same
-#     master copy of scripts/ci-changes.sh. Each job fails until the
-#     baseline of its system that its run wrote is committed, so their
-#     success on the head means the head holds both baselines. Such a pull
+#     master copy of scripts/ci-changes.sh. Each job fails until the head's
+#     baseline of its system has the packages its run recorded and no number
+#     above the run's. Such a pull
 #     request must not change the ratchet itself (scripts/mutation.sh,
 #     tools/go.mod, tools/go.sum or a gremlins configuration file .gremlins
 #     or .gremlins.<ext> at the root), since the runs would then use its own
@@ -29,28 +29,38 @@
 #   - `mutation-darwin` and `mutation-linux` when the pull request changes
 #     the ratchet: scripts/mutation.sh, tools/go.mod or tools/go.sum. Each
 #     job then sweeps every package and passes only when the committed
-#     baseline of its system equals what the sweep recorded. The guard
+#     baseline of its system has the packages the sweep recorded and no
+#     number above the sweep's. The guard
 #     decides this with the pattern below, the ratchet paths of
 #     scripts/ci-changes.sh.
 # A job that was skipped, failed, cancelled or is still running counts as
-# missing, and so does a run on another commit or from another event.
+# missing, and so does a run on another commit, from another event or for
+# another pull request.
 #
 # The guard also refuses, unless the merger overrides it for the head
 # commit after a review:
 #   - a pull request that lowers or removes an entry of
 #     quality/mutation-baseline-linux.json or
-#     quality/mutation-baseline-darwin.json against the base branch, a
-#     ratchet change, an edit by hand or a baseline-only change alike. It
+#     quality/mutation-baseline-darwin.json, a ratchet change, an edit by
+#     hand or a baseline-only change alike. The baselines of the base
+#     branch's tip are compared with those of the tree the merge would land,
+#     so a branch that is behind the base is judged on its own change. It
 #     lists every such entry; --accept-baseline-drop <head sha> accepts them;
-#   - a pull request that changes CI: a workflow or action under .github/,
-#     scripts/ci-changes.sh, ci-xcode.sh, native-check.sh, native-xcode.sh,
-#     mutation.sh or merge-pr.sh, the Makefile, or mise.toml or mise.lock.
-#     The ci workflow runs from the pull request's own copy, like every
-#     pull_request workflow, so its result proves nothing about a change to
-#     it. It lists those files; --reviewed-ci-change <head sha> passes them
-#     once an independent review has covered the CI change.
-# Neither override helps a pull request that deletes or renames away a
-# mutation baseline; that is always refused.
+#   - a pull request that changes CI or what CI runs with: anything under
+#     .github/, scripts/ or tools/, the Makefile, go.work, .xcode-version,
+#     .tool-versions, a mise configuration at any depth, .config/, the
+#     golangci-lint, gitleaks and typos configurations, and gremlins
+#     configuration files. The ci workflow runs from the pull request's own
+#     copy, like every pull_request workflow, so its result proves nothing
+#     about such a change: a new .mise.toml could set GOFLAGS so that the go
+#     job runs no test. The list errs on the side of asking. It lists those
+#     files; --reviewed-ci-change <head sha> passes them once an independent
+#     review has covered the change.
+# Only the merger passes an override, after an independent review; the
+# author of a pull request never passes one for it. Neither override helps
+# a pull request that deletes or renames away a mutation baseline or whose
+# baselines are not what scripts/mutation.sh reads; those are always
+# refused.
 #
 # The pull request must be open, not a draft, mergeable and close at least
 # one open issue of this repository. The file list must be complete:
@@ -125,15 +135,17 @@ suites=$(gh api --paginate "repos/$repo/actions/runs?head_sha=$sha&event=pull_re
 suites=$(jq -s -c . <<<"$suites") || fail "could not read the workflow runs on $sha"
 
 # require_check NAME HINT requires check runs named NAME from GitHub Actions
-# in the ci workflow on the head, at least one, whose latest attempts all
-# concluded success. A skipped, cancelled or running job does not count.
+# in the ci workflow on the head for this pull request and base branch, at
+# least one, whose latest attempts all concluded success. A skipped,
+# cancelled or running job does not count.
 require_check() {
 	local name=$1 hint=$2 runs
 	runs=$(gh api --paginate "repos/$repo/commits/$sha/check-runs?check_name=$name&filter=latest&per_page=100" \
 		--jq '.check_runs[]') || fail "could not list the $name check runs on $sha"
-	runs=$(jq -s -c --arg sha "$sha" --argjson suites "$suites" '[.[]
+	runs=$(jq -s -c --arg sha "$sha" --argjson suites "$suites" --argjson pr "$pr" --arg base "$base" '[.[]
 		| select(.app.slug == "github-actions" and .head_sha == $sha)
 		| select(.check_suite.id as $id | $suites | index($id) != null)
+		| select(any(.pull_requests[]; .number == $pr and .base.ref == $base))
 		| .conclusion // "pending"]' <<<"$runs") || fail "could not read the $name check runs on $sha"
 	[[ $(jq 'length' <<<"$runs") -gt 0 ]] || fail "no $name check run from the ci workflow on $sha; $hint"
 	[[ $(jq 'all(. == "success")' <<<"$runs") == true ]] || fail "$name check runs on $sha are $(jq -c . <<<"$runs"); $hint"
@@ -174,8 +186,9 @@ changed_files=$(gh api "repos/$repo/pulls/$pr" --jq .changed_files) ||
 	fail "#$pr changes $changed_files files by GitHub's count and its file list has $listed; the list stops at 3000 files, so split the pull request"
 # Old names of renamed files are part of the list.
 files=$(jq -r '.filename, (.previous_filename // empty)' <<<"$entries") || fail "could not read the files of #$pr"
-# Files the head no longer has: removed ones and the old names of renamed ones.
-gone=$(jq -r 'if .status == "removed" then .filename else (.previous_filename // empty) end' <<<"$entries") ||
+# Files the head no longer has: removed ones and the old names of renamed
+# ones. A copied file keeps its source.
+gone=$(jq -r 'if .status == "removed" then .filename elif .status == "renamed" then .previous_filename else empty end' <<<"$entries") ||
 	fail "could not read the files of #$pr"
 
 baselines=(quality/mutation-baseline-linux.json quality/mutation-baseline-darwin.json)
@@ -243,27 +256,65 @@ if grep -qiE '^(scripts/mutation\.sh|tools/go\.(mod|sum))$' <<<"$files"; then
 	require_check mutation-linux "the ratchet changed, so the job sweeps every package; commit the Linux baseline from its mutation-baseline-linux artifact"
 fi
 
-# Every baseline entry the head lowers or removes against the base branch,
-# whatever changed it. The head commit is fetched as git objects, like the
-# base.
+# Every baseline entry the merge would lower or remove, whatever changed it.
+# The head commit is fetched as git objects, like the base, and merged into
+# the base's tip without touching the working tree: the tree the squash
+# merge lands. A branch that is behind the base then shows no drop for
+# numbers the base raised since.
 git fetch --quiet --no-tags origin "$sha" || fail "could not fetch the head commit $sha"
 git cat-file -e "$sha^{commit}" || fail "could not read the head commit $sha"
+merged_tree=$(git merge-tree --write-tree --no-messages "$base_commit" "$sha") ||
+	fail "the head ($sha) does not merge cleanly into $base ($base_commit)"
+[[ $merged_tree =~ ^[0-9a-f]{40}$ ]] || fail "could not read the tree of the merge of $sha into $base"
+
+# check_baseline FILE NAME fails unless FILE holds what scripts/mutation.sh
+# reads with json.load: one JSON document, an object whose every entry is an
+# object of numbers, with no repeated key and no NaN or Infinity.
+check_baseline() {
+	python3 -I - "$1" <<'PY' || fail "$2 is not one JSON object of package entries that hold numbers"
+import json, sys
+
+
+def pairs(items):
+    keys = [k for k, _ in items]
+    if len(keys) != len(set(keys)):
+        raise ValueError("a repeated key")
+    return dict(items)
+
+
+def constant(name):
+    raise ValueError(f"{name} is not a number")
+
+
+try:
+    with open(sys.argv[1], encoding="utf-8") as f:
+        data = json.load(f, object_pairs_hook=pairs, parse_constant=constant)
+except ValueError as error:
+    print(f"merge-pr: {error}", file=sys.stderr)
+    sys.exit(1)
+number = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
+ok = isinstance(data, dict) and all(isinstance(e, dict) and all(map(number, e.values())) for e in data.values())
+sys.exit(0 if ok else 1)
+PY
+}
+
 # shellcheck disable=SC2016 # the $ names are jq variables
-drops_filter='$b[0] as $base | $h[0] as $head
-	| if ($base | type) != "object" or ($head | type) != "object" then error("a baseline is not a JSON object") else . end
+drops_filter='if ($b | length) != 1 or ($h | length) != 1 then error("a baseline is not one JSON document") else . end
+	| $b[0] as $base | $h[0] as $head
 	| $base | keys[] as $pkg
 	| $base[$pkg] as $old | $head[$pkg] as $new
 	| if $new == null then "\($path): \($pkg) removed"
 	else ($old | keys[]) as $k
-		| select(($old[$k] | type) == "number")
-		| select(($new[$k] | type) != "number" or $new[$k] < $old[$k])
-		| "\($path): \($pkg) \($k) \($old[$k]) -> \($new[$k] // "missing")"
+		| select(($new | has($k) | not) or $new[$k] < $old[$k])
+		| "\($path): \($pkg) \($k) \($old[$k] | tojson) -> \(if $new | has($k) then $new[$k] | tojson else "missing" end)"
 	end'
 : >"$tmp/drops"
 for baseline in "${baselines[@]}"; do
 	git cat-file blob "$(base_blob "$baseline")" >"$tmp/base.json"
-	head_baseline=$(git rev-parse --verify --quiet "$sha:$baseline") || fail "the head has no $baseline"
-	git cat-file blob "$head_baseline" >"$tmp/head.json"
+	merged_baseline=$(git rev-parse --verify --quiet "$merged_tree:$baseline") || fail "the merge would leave no $baseline"
+	git cat-file blob "$merged_baseline" >"$tmp/head.json"
+	check_baseline "$tmp/base.json" "$base's $baseline"
+	check_baseline "$tmp/head.json" "the merged $baseline"
 	jq -r -n --arg path "$baseline" --slurpfile b "$tmp/base.json" --slurpfile h "$tmp/head.json" "$drops_filter" >>"$tmp/drops" ||
 		fail "could not compare $baseline with $base's"
 done
@@ -275,12 +326,15 @@ if [[ -s $tmp/drops ]]; then
 	echo "merge-pr: the baseline drops are accepted for $sha"
 fi
 
-# A change to CI is proven by nothing CI reports, since the ci workflow runs
-# the pull request's own copy: an independent review must cover it.
-ci_paths='^(\.github/(workflows|actions)/|scripts/(ci-changes|ci-xcode|native-check|native-xcode|mutation|merge-pr)\.sh$|Makefile$|mise\.(toml|lock)$)'
+# A change to CI, or to what CI runs with, is proven by nothing CI reports,
+# since the ci workflow runs the pull request's own copy: an independent
+# review must cover it. Every ratchet path is a CI path too. mise reads its
+# configuration from every directory above the one it runs in, so a mise
+# file counts at any depth; so does a path that merely starts like one.
+ci_paths='^(\.github/|scripts/|tools/|Makefile$|go\.work(\.sum)?$|\.xcode-version$|\.tool-versions$|\.config/|\.golangci\.ya?ml$|\.gitleaks\.toml$|typos\.toml$|\.gremlins)|(^|/)\.?mise|(^|/)\.tool-versions$'
 grep -iE "$ci_paths" <<<"$files" >"$tmp/ci-files" || true
 if [[ -s $tmp/ci-files ]]; then
-	echo "merge-pr: #$pr changes CI:" >&2
+	echo "merge-pr: #$pr changes CI or what it runs with:" >&2
 	sed 's/^/  /' "$tmp/ci-files" >&2
 	[[ $reviewed_ci == "$sha" ]] ||
 		fail "it changes CI; once an independent review has covered the CI change, run again with --reviewed-ci-change $sha"
