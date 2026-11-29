@@ -88,6 +88,39 @@ struct RenderedContrastTests {
         }
     }
 
+    /// Violet text on green is 4.49:1, below the minimum. The mixes of its
+    /// antialiased edges at 1x lie outside the two colors and can read
+    /// higher than the text itself, so a measurement at 1x of colors that
+    /// are not gray must reach the higher minimum, which this text misses.
+    @Test("At 1x colored text on a tinted background needs the margin")
+    func coloredTextOnTintNeedsTheMargin() throws {
+        let (ink, background): (UInt32, UInt32) = (0x8300FF, 0x03FF01)
+        let own = RenderedContrast.contrast(RenderedContrast.luminance(ink), RenderedContrast.luminance(background))
+        #expect(own < RenderedContrast.textMinimum)
+        let image = try #require(Self.thinText(ink, on: background))
+        let measurement = try #require(RenderedContrast.measure(image))
+        #expect(measurement.background == background)
+        // It reads 5.20:1, which the text minimum alone would pass.
+        #expect(measurement.ratio > RenderedContrast.textMinimum)
+        #expect(RenderedContrast.minimum(for: measurement, scale: 1) == RenderedContrast.chromaticMinimum)
+        #expect(measurement.ratio < RenderedContrast.chromaticMinimum)
+        #expect(RenderedContrast.minimum(for: measurement, scale: 2) == RenderedContrast.textMinimum)
+    }
+
+    @Test("At 1x grays need the text minimum and a tint the margin")
+    func grayTolerance() {
+        let gray = RenderedContrast.Measurement(background: 0xF0F0F0, text: 0x242424, ratio: 11)
+        #expect(RenderedContrast.minimum(for: gray, scale: 1) == RenderedContrast.textMinimum)
+        // A tint of 8 between channels is still gray, 9 is not.
+        let faint = RenderedContrast.Measurement(background: 0xF0F0F8, text: 0x242424, ratio: 11)
+        #expect(RenderedContrast.minimum(for: faint, scale: 1) == RenderedContrast.textMinimum)
+        let tinted = RenderedContrast.Measurement(background: 0xF0F0F9, text: 0x242424, ratio: 11)
+        #expect(RenderedContrast.minimum(for: tinted, scale: 1) == RenderedContrast.chromaticMinimum)
+        let colored = RenderedContrast.Measurement(background: 0xFFFFFF, text: 0xC4001A, ratio: 6)
+        #expect(RenderedContrast.minimum(for: colored, scale: 1) == RenderedContrast.chromaticMinimum)
+        #expect(RenderedContrast.minimum(for: colored, scale: 2) == RenderedContrast.textMinimum)
+    }
+
     @Test("Light text on a dark background passes")
     func lightTextOnDarkPasses() throws {
         let image = try #require(Self.text(0xE0E0E0, on: 0x1E1E1E))
