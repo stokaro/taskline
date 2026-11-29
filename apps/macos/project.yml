@@ -146,7 +146,7 @@ targets:
       - target: TasklineNotificationsDenied
         link: false
 
-  # The XCUITest workflows; only the owner runs them (`make native-ui`).
+  # The XCUITest workflows; the ci workflow's native-ui job runs them (`make native-ui`).
   TasklineUITests:
     type: bundle.ui-testing
     platform: macOS

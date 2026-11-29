@@ -13,8 +13,8 @@ enum RenderedContrast {
         /// Of the pixels that differ from the background, the one at the
         /// edge of the tenth that differs most: glyph strokes, which at 2x
         /// are drawn in the text's own color, not their antialiased edges.
-        /// At 1x most stroke pixels are antialiased, so the ratio comes out
-        /// lower than the text's own.
+        /// At 1x most stroke pixels are antialiased, so between grays the
+        /// ratio comes out lower than the text's own (chromaticMinimum).
         let text: UInt32
         /// Their WCAG 2 contrast ratio.
         let ratio: Double
@@ -27,9 +27,36 @@ enum RenderedContrast {
     /// The least ratio text needs (docs/ux.md §6).
     static let textMinimum = 4.5
 
+    /// The least ratio a measurement at 1x needs when its text or its
+    /// background is not gray. An antialiased pixel mixes the two colors
+    /// channel by channel. Between two grays its luminance lies between
+    /// theirs, so the ratio at 1x is at most the text's own. Between colors
+    /// whose channels move apart it can lie beyond: a search over sRGB
+    /// pairs found violet text on green of 4.49:1 whose mixes read 5.19:1.
+    /// This keeps a margin above that.
+    static let chromaticMinimum = 5.5
+
+    /// How far apart the channels of a gray may be. Mixes of two such
+    /// colors never read 4.5:1 for text below it.
+    static let grayTolerance: UInt32 = 8
+
     /// A pixel that differs from the background by less than this ratio is
     /// background, such as the faint edge of an antialiased stroke.
     static let inkThreshold = 1.25
+
+    /// Whether color is gray within grayTolerance.
+    static func isGray(_ color: UInt32) -> Bool {
+        let (red, green, blue) = (color >> 16 & 0xFF, color >> 8 & 0xFF, color & 0xFF)
+        return max(red, green, blue) - min(red, green, blue) <= grayTolerance
+    }
+
+    /// The ratio a measurement from a screenshot at scale needs: the text
+    /// minimum, or at 1x chromaticMinimum unless text and background are
+    /// both gray.
+    static func minimum(for measurement: Measurement, scale: Double) -> Double {
+        scale < 2 && !(isGray(measurement.text) && isGray(measurement.background))
+            ? chromaticMinimum : textMinimum
+    }
 
     /// Whether the text in image reaches the text minimum. Without an image,
     /// or without text on one background in it, it does not.
