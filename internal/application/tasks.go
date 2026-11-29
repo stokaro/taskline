@@ -216,6 +216,10 @@ func (s *Service) createTask(ctx context.Context, tx Tx, actor Actor, cmd Create
 		return applied{}, err
 	}
 	if err = tx.InsertTask(ctx, task); err != nil {
+		if errors.Is(err, ErrPurged) {
+			return applied{}, domain.Invalid("id", domain.ReasonDuplicate,
+				"the task ID belonged to a task that was deleted and purged, and is never used again")
+		}
 		if errors.Is(err, ErrDuplicate) {
 			// The message does not say where the ID is used: it may belong
 			// to a workspace the actor cannot see.

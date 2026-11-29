@@ -109,6 +109,7 @@ func TestLimitsAndMethods(t *testing.T) {
 		"organizations.create", "organizations.rename", "organizations.list",
 		"groups.create", "groups.update", "groups.move", "groups.archive", "groups.unarchive", "groups.list", "groups.delete",
 		"tasks.snooze", "tasks.end_snooze", "reminders.acknowledge",
+		"store.backup", "store.export",
 	})
 	c.Assert(ipc.Notifications(), qt.DeepEquals, []string{"changes.committed", "changes.resync"})
 	c.Assert(ipc.Code("").Enum(), qt.DeepEquals, []string{

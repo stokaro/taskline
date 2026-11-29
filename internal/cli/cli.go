@@ -1,7 +1,8 @@
 // Package cli is the taskline command line. Its commands are clients of the
-// local core: they talk to the socket and never open the database. The one
-// exception, `core serve-local`, runs the function that main supplies in
-// [Env.Serve], so this package does not depend on the store at all.
+// local core: they talk to the socket and never open the database. The
+// exceptions, `core serve-local` and `store restore`, run the functions
+// that main supplies in [Env.Serve] and [Env.Restore], so this package
+// does not depend on the store at all.
 package cli
 
 import (
@@ -51,6 +52,10 @@ type Env struct {
 	// stdout once it accepts connections, and logs to stderr. Nil means
 	// this build cannot serve.
 	Serve func(ctx context.Context, paths config.Paths, stdout, stderr io.Writer) error
+	// Restore replaces the store with the backup at the absolute path
+	// backup for `taskline store restore`, while no core runs. Nil means
+	// this build cannot restore.
+	Restore func(ctx context.Context, paths config.Paths, backup string) (ipc.RestoreReport, error)
 	// Version describes this build for `taskline version`. Nil means this
 	// build cannot describe itself.
 	Version func() (ipc.VersionReport, error)
@@ -123,7 +128,8 @@ func newRoot(env Env) *cobra.Command {
 	}
 	core := &cobra.Command{Use: "core", Short: "Run the local core"}
 	core.AddCommand(serveLocalCmd(env))
-	root.AddCommand(core, statusCmd(env), taskCmd(env), orgCmd(env), groupCmd(env), changesCmd(env), mcpCmd(env), versionCmd(env))
+	root.AddCommand(core, statusCmd(env), taskCmd(env), orgCmd(env), groupCmd(env), changesCmd(env), mcpCmd(env), storeCmd(env),
+		versionCmd(env))
 	return root
 }
 

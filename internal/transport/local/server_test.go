@@ -40,8 +40,11 @@ func TestHello(t *testing.T) {
 		Actor:     ipc.Actor{Kind: ipc.ActorOwner, Scopes: []ipc.Scope{"read", "write"}},
 		// A server without Config.Subscribe does not offer the
 		// notifications (TestHelloOffersTheNotifications), and always the
-		// feed index.
-		Methods:    slices.DeleteFunc(ipc.Methods(), func(m string) bool { return m == ipc.MethodChangesSubscribe }),
+		// feed index; one without Config.StoreOps does not offer the store
+		// methods (TestStoreMethods).
+		Methods: slices.DeleteFunc(ipc.Methods(), func(m string) bool {
+			return m == ipc.MethodChangesSubscribe || m == ipc.MethodStoreBackup || m == ipc.MethodStoreExport
+		}),
 		Features:   []string{ipc.FeatureFeedIndex},
 		Workspaces: []ipc.Workspace{{ID: wsID, Kind: ipc.WorkspaceLocal}},
 		Limits: ipc.Limits{

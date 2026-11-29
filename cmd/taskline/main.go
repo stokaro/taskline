@@ -36,6 +36,7 @@ func Main(ctx context.Context, args []string, serve func(context.Context, config
 	env.KeepPipe = keepPipe
 	env.Hangup = func(ctx context.Context) error { return hangup.Wait(ctx, os.Stdout) }
 	env.Version = core.Version
+	env.Restore = core.Restore
 	return cli.Main(ctx, args, env)
 }
 

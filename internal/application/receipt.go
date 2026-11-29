@@ -237,7 +237,7 @@ type taskDoc struct {
 	EffectiveOrganizationID string `json:"effective_organization_id,omitzero"`
 	// Reminders are the caller's live reminders of the task, which every
 	// task result carries ([withReminders]). They are absent from results
-	// stored before schema 10 and when the task has none.
+	// stored before schema 11 and when the task has none.
 	Reminders []reminderDoc `json:"reminders,omitzero"`
 	// StaleAction is set in the result of a notification action that no
 	// longer applied ([OutcomeStaleAction]): the receipt's outcome is

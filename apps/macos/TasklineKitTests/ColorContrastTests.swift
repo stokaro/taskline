@@ -53,6 +53,9 @@ struct ColorContrastTests {
         CheckedColor(
             name: "DoneTitle", color: { NSColor(resource: .doneTitle) }, minimum: 4.5, backgrounds: [.window]),
         CheckedColor(
+            name: "SecondaryText", color: { NSColor(resource: .secondaryText) }, minimum: 4.5,
+            backgrounds: [.window, .groupedSection]),
+        CheckedColor(
             name: "HighUrgencyIcon", color: { NSColor(resource: .highUrgencyIcon) }, minimum: 3,
             backgrounds: [.window]),
     ]

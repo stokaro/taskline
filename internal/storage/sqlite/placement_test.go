@@ -24,7 +24,7 @@ const referencesToTasks = `SELECT DISTINCT m.name FROM sqlite_schema m, pragma_f
 // TestNoTableReferencesTasks pins the precondition of migration 0008,
 // which rebuilds the tasks table: at schema 7 no table has a foreign key
 // to it, so dropping the old table breaks no reference. Migration 0009
-// adds the provenance tables and 0010 the reminders, which reference it;
+// adds the provenance tables and 0011 the reminders, which reference it;
 // a later rebuild of tasks must handle exactly those.
 func TestNoTableReferencesTasks(t *testing.T) {
 	t.Parallel()

@@ -55,7 +55,7 @@ func (s *Store) migrate(ctx context.Context, opts Options, migs []migrations.Mig
 		return "", nil
 	}
 	var backup string
-	if len(applied) > 0 {
+	if len(applied) > 0 && !opts.staged {
 		path, err := s.backUpForMigration(ctx, opts.Path, len(applied), len(migs))
 		if err != nil {
 			return "", err
@@ -441,8 +441,14 @@ func (s *Store) bootstrap(ctx context.Context, opts Options) (Info, error) {
 		default:
 			err = loadOwner(ctx, tx, &info)
 		}
-		if err != nil || generation != 0 {
+		if err != nil {
 			return err
+		}
+		if generation != 0 {
+			behind, err := s.markBehind(ctx, tx, info.StoreID, generation)
+			if err != nil || !behind {
+				return err
+			}
 		}
 		return drawGeneration(ctx, tx, opts.IDs)
 	})
@@ -453,9 +459,10 @@ func (s *Store) bootstrap(ctx context.Context, opts Options) (Info, error) {
 }
 
 // drawGeneration gives a store that opens for the first time as itself,
-// a new one or a copy a backup made ([unopened]), a restore generation of
-// its own: 62 random bits from the ID source, never 0. Its change feed has
-// a new epoch, which no client has seen.
+// a new one or a copy a backup made ([unopened]), or that opens behind its
+// high-water mark ([markFile.behind]), a restore generation of its own: 62
+// random bits from the ID source, never 0. Its change feed has a new
+// epoch, which no client has seen.
 func drawGeneration(ctx context.Context, tx *sql.Tx, ids IDSource) error {
 	u, err := ids.NewUUID()
 	if err != nil {

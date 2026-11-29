@@ -60,6 +60,12 @@ const (
 	MethodClientsSetScopes = "clients.set_scopes"
 	MethodClientsRotate    = "clients.rotate"
 	MethodClientsRevoke    = "clients.revoke"
+
+	// The owner's store operations; they hold every record of the store,
+	// so an MCP client session cannot send them.
+	MethodStoreBackup = "store.backup"
+	MethodStoreExport = "store.export"
+
 	// The reminder methods of docs/data-model.md §7. Snooze and end
 	// snooze change the caller's reminders of a task and never the task;
 	// acknowledge comes from a notification.
@@ -78,8 +84,8 @@ func Methods() []string {
 		MethodChangesList, MethodChangesSubscribe,
 		MethodOrganizationsCreate, MethodOrganizationsRename, MethodOrganizationsList,
 		MethodGroupsCreate, MethodGroupsUpdate, MethodGroupsMove, MethodGroupsArchive, MethodGroupsUnarchive, MethodGroupsList,
-		MethodGroupsDelete,
-		MethodTasksSnooze, MethodTasksEndSnooze, MethodRemindersAcknowledge,
+		MethodGroupsDelete, MethodTasksSnooze, MethodTasksEndSnooze, MethodRemindersAcknowledge,
+		MethodStoreBackup, MethodStoreExport,
 	}
 }
 

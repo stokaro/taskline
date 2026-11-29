@@ -61,6 +61,9 @@ private struct HostingViewLabel: NSViewRepresentable {
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
-        override func isAccessibilityElement() -> Bool { false }
+        // AppKit answers an accessibility request made inside the process
+        // on the requesting thread, which need not be the main one. The
+        // answer is a constant, so it needs no main actor.
+        override nonisolated func isAccessibilityElement() -> Bool { false }
     }
 }

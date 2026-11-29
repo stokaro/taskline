@@ -82,6 +82,9 @@ type memState struct {
 	edges     []domain.ProvenanceEdge
 	overrides map[overrideKey]domain.FieldOverride
 	origins   map[domain.SourceOriginID]domain.SourceOrigin
+	// purged is the deleted-ID ledger: the revision each purged task
+	// had after its purge.
+	purged map[domain.TaskID]domain.Revision
 	// reminders hold each reminder as last written, and occurrences every
 	// occurrence any of them had.
 	reminders   map[domain.ReminderID]domain.Reminder
@@ -102,6 +105,7 @@ func newMemStore() *memStore {
 		groups:    map[domain.GroupID]domain.Group{},
 		overrides: map[overrideKey]domain.FieldOverride{},
 		origins:   map[domain.SourceOriginID]domain.SourceOrigin{},
+		purged:    map[domain.TaskID]domain.Revision{},
 		epoch:     "epoch-1",
 
 		reminders:   map[domain.ReminderID]domain.Reminder{},
@@ -127,6 +131,7 @@ func (s memState) clone() memState {
 		edges:     slices.Clone(s.edges),
 		overrides: maps.Clone(s.overrides),
 		origins:   maps.Clone(s.origins),
+		purged:    maps.Clone(s.purged),
 		epoch:     s.epoch,
 
 		reminders:   maps.Clone(s.reminders),
@@ -523,6 +528,9 @@ func (tx *memTx) EnqueueEffect(_ context.Context, e application.Effect) (bool, e
 }
 
 func (tx *memTx) InsertTask(_ context.Context, t domain.Task) error {
+	if _, ok := tx.s.purged[t.ID()]; ok {
+		return application.ErrPurged
+	}
 	if _, ok := tx.s.tasks[t.ID()]; ok {
 		return application.ErrDuplicate
 	}

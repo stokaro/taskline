@@ -175,10 +175,10 @@ func (c *session) pump(sub Subscription) {
 
 // offered returns methods without those this server does not serve.
 func (s *Server) offered(methods []string) []string {
-	if s.cfg.Subscribe != nil {
-		return methods
-	}
-	return slices.DeleteFunc(slices.Clone(methods), func(m string) bool { return m == ipc.MethodChangesSubscribe })
+	return slices.DeleteFunc(slices.Clone(methods), func(m string) bool {
+		return m == ipc.MethodChangesSubscribe && s.cfg.Subscribe == nil ||
+			(m == ipc.MethodStoreBackup || m == ipc.MethodStoreExport) && s.cfg.StoreOps == nil
+	})
 }
 
 // features returns the features of hello: the feed index always, and the

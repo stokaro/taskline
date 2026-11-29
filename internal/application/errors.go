@@ -22,6 +22,10 @@ var (
 	ErrIdempotencyConflict = errx.NewSentinel("idempotency conflict")
 	// ErrDuplicate is what a store reports when an inserted ID is taken.
 	ErrDuplicate = errx.NewSentinel("duplicate")
+	// ErrPurged is what a store reports when an inserted ID belonged to a
+	// task that was deleted and purged ([Service.PurgeDeleted]); the
+	// deleted-ID ledger keeps such IDs from ever naming a task again.
+	ErrPurged = errx.NewSentinel("purged", ErrDuplicate)
 	// ErrUnauthenticated reports an MCP client whose name or token is not
 	// valid: unknown, revoked, or replaced by a rotation.
 	ErrUnauthenticated = errx.NewSentinel("unauthenticated")

@@ -36,6 +36,22 @@ import (
 // StoreFile is the name of the database in the data directory.
 const StoreFile = "taskline.sqlite"
 
+// HighWaterFile is the name of the file in the data directory that keeps
+// the store's high-water mark, outside the database file
+// (docs/migrations-and-sync.md §2). Its name does not start with the
+// database's, so a copy of the database files does not take it along.
+const HighWaterFile = "store-high-water-mark.json"
+
+// BackupsDir is the directory in the data directory that keeps the
+// automatic backups: the daily ones, the pre-migration ones and the
+// recovery copies of restores (docs/migrations-and-sync.md §4).
+const BackupsDir = "backups"
+
+// purgeMinutes is how often a serving core runs its hourly pass: it
+// purges the deleted tasks whose retention window has passed, after the
+// purge at start, and makes the daily backup when it is due.
+const purgeMinutes = 60
+
 // dataDirMode keeps the data directory private to its owner.
 const dataDirMode = 0o700
 
@@ -67,6 +83,10 @@ type Options struct {
 	// before the core abandons them ([local.Config.DrainGrace]). Zero
 	// means [local.DefaultDrainGrace].
 	DrainGrace time.Duration
+	// Retention is how long Recently Deleted keeps a deleted task before
+	// the purge removes it ([application.Service.PurgeDeleted]). Zero
+	// means [application.DefaultRetention], 30 days.
+	Retention time.Duration
 
 	// wrapStore, when set, wraps the store that the command layer uses.
 	// Only the tests set it (export_internal_test.go), to watch what the
@@ -208,9 +228,11 @@ func serve(ctx context.Context, opts Options, ep *runtime.Endpoint) (target stri
 		return "", nil, err
 	}
 	starting := local.AnswerStarting(ctx, ep.Listener(), local.StartingConfig{Clock: opts.Clock, Logger: log, Boot: boot})
-	store, err := sqlite.Open(ctx, sqlite.Options{
+	storeOpts := sqlite.Options{
 		Path: filepath.Join(opts.Paths.DataDir, StoreFile), BuildID: opts.BuildID, Clock: opts.Clock, IDs: opts.IDs,
-	})
+		HighWaterMark: filepath.Join(opts.Paths.DataDir, HighWaterFile),
+	}
+	store, err := sqlite.Open(ctx, storeOpts)
 	if err != nil {
 		return "", nil, errors.Join(err, starting.Stop())
 	}
@@ -234,9 +256,20 @@ func serve(ctx context.Context, opts Options, ep *runtime.Endpoint) (target stri
 		Logger: log, Version: opts.Version, BuildID: opts.BuildID, Zones: zones, Publisher: hub,
 	})
 	// The rules of a zone may have changed since the last start; while the
-	// pass runs, connections still get the starting answer.
+	// pass runs, connections still get the starting answer. So do they
+	// while the first purge of deleted tasks runs.
 	reconcileDeadlines(ctx, svc, info.Owner, boot, log)
 	reconcileReminders(ctx, svc, info.Owner, boot, log)
+	purgeDeleted(ctx, svc, info.Owner, boot+"-0", retention(opts), log)
+	// Each hourly pass has a request ID of its own, boot-0.n, which no
+	// request takes either. One goroutine runs the passes, one at a time.
+	passes := 0
+	pass := func(ctx context.Context) {
+		passes++
+		request := boot + "-0." + strconv.Itoa(passes)
+		purgeDeleted(ctx, svc, info.Owner, request, retention(opts), log)
+		backUpDaily(ctx, store, storeOpts, filepath.Join(opts.Paths.DataDir, BackupsDir), request, log)
+	}
 	// Clients wait in the listen backlog from here on, so none sees the
 	// starting answer once the marker is gone.
 	if serr := starting.Stop(); serr != nil {
@@ -272,16 +305,20 @@ func serve(ctx context.Context, opts Options, ep *runtime.Endpoint) (target stri
 		Drainer:    d,
 		DrainGrace: opts.DrainGrace,
 		Subscribe:  subscribeOn(hub),
+		StoreOps:   storeOps{store: store, svc: svc, maint: opts.Maintenance},
 	})
 	log.InfoContext(ctx, "serving", slog.String("socket", ep.Socket), slog.String("store_id", info.StoreID))
 	if opts.Ready != nil {
 		opts.Ready(ep.Socket)
 	}
+	stopPurging := every(ctx, opts.Clock, purgeMinutes*time.Minute, pass)
 	err = srv.Serve(ctx, ep.Listener())
 	// The server has drained, so no command runs any more, except those
-	// it abandoned, whose contexts are canceled. The denials that the
-	// service still counts in memory are written before the store closes,
-	// and before a handoff replaces the process.
+	// it abandoned, whose contexts are canceled; a purge that runs ends
+	// first. The denials that the service still counts in memory are
+	// written before the store closes, and before a handoff replaces the
+	// process.
+	stopPurging()
 	svc.Close()
 	log.InfoContext(ctx, "stopped")
 	return srv.Target(), srv.Abandoned(), err
@@ -304,6 +341,67 @@ func reconcileDeadlines(ctx context.Context, svc *application.Service, owner dom
 	}
 	if r.Moved > 0 || r.Skipped > 0 {
 		log.LogAttrs(ctx, slog.LevelInfo, "reconciled the overdue times of date deadlines", attrs...)
+	}
+}
+
+// retention is the retention window of Recently Deleted that opts set.
+func retention(opts Options) time.Duration {
+	if opts.Retention == 0 {
+		return application.DefaultRetention()
+	}
+	return opts.Retention
+}
+
+// purgeDeleted purges the deleted tasks whose retention window has passed
+// ([application.Service.PurgeDeleted]) under the request ID request. A
+// failure of the store ends the pass: the core logs it and serves on, and
+// the next pass tries again.
+func purgeDeleted(ctx context.Context, svc *application.Service, owner domain.PrincipalID, request string, keep time.Duration,
+	log *slog.Logger,
+) {
+	ctx = application.WithRequestID(ctx, request)
+	r, err := svc.PurgeDeleted(ctx, owner, keep)
+	attrs := application.RequestAttrs(ctx, slog.Int("purged", r.Tasks))
+	if err != nil {
+		log.LogAttrs(ctx, slog.LevelError, "stopped purging deleted tasks", append(attrs, slog.String("error", err.Error()))...)
+		return
+	}
+	if r.Tasks > 0 {
+		log.LogAttrs(ctx, slog.LevelInfo, "purged deleted tasks whose retention window passed", attrs...)
+	}
+}
+
+// backUpDaily makes the daily automatic backup in dir when it is due
+// ([sqlite.Store.DailyBackup]), under the request ID request. A failure
+// is logged, and the next hourly pass tries again; the latest verified
+// backup stays.
+func backUpDaily(ctx context.Context, store *sqlite.Store, opts sqlite.Options, dir, request string, log *slog.Logger) {
+	ctx = application.WithRequestID(ctx, request)
+	r, err := store.DailyBackup(ctx, dir, opts)
+	if err != nil {
+		log.LogAttrs(ctx, slog.LevelError, "the daily backup failed", application.RequestAttrs(ctx, slog.String("error", err.Error()))...)
+		return
+	}
+	if r.Path != "" {
+		log.LogAttrs(ctx, slog.LevelInfo, "made the daily backup, which a restore check passed",
+			application.RequestAttrs(ctx, slog.String("backup", r.Path), slog.Int("pruned", len(r.Pruned)))...)
+	}
+}
+
+// every runs run each time interval has passed on clk, until ctx is done
+// or the returned function is called, which waits for a run in progress.
+func every(ctx context.Context, clk clock.Clock, interval time.Duration, run func(context.Context)) (stop func()) {
+	ctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for clock.Sleep(ctx, clk, interval) == nil {
+			run(ctx)
+		}
+	}()
+	return func() {
+		cancel()
+		<-done
 	}
 }
 

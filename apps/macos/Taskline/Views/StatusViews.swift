@@ -3,6 +3,12 @@ import TasklineKit
 
 /// The connection status above a list. It sits in the content layer: a
 /// tinted line, not glass (docs/ux.md §2).
+///
+/// Its text, and a notice's, wraps without fixedSize: above the list it is
+/// outside any scroll view, so a height that follows the width would become
+/// the detail column's minimum height. On a 1024x768 screen (macOS 27.0.1)
+/// the split view then changed that minimum on every layout pass while the
+/// banner appeared, until AppKit raised an exception and the app ended.
 struct StatusBanner: View {
     let status: CoreStatus
 
@@ -19,7 +25,6 @@ struct StatusBanner: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(status.title).font(.callout.weight(.semibold))
                 Text(status.detail).font(.callout)
-                    .fixedSize(horizontal: false, vertical: true)
             }
             .help(status.reason ?? "")
             Spacer(minLength: 8)
@@ -71,7 +76,6 @@ struct NoticeList: View {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Image(systemName: "info.circle").foregroundStyle(.secondary).accessibilityHidden(true)
                 Text(notice.kind.message).font(.callout)
-                    .fixedSize(horizontal: false, vertical: true)
                     .help(notice.kind.reason ?? "")
                 Spacer(minLength: 8)
                 Button {

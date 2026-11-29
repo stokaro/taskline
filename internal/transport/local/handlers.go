@@ -46,11 +46,10 @@ func (s *Server) handler(method string) handlerFunc {
 	case ipc.MethodClientsRevoke:
 		return s.revokeClient
 	default:
-		if h := s.groupHandler(method); h != nil {
-			return h
-		}
-		if h := s.reminderHandler(method); h != nil {
-			return h
+		for _, family := range []func(string) handlerFunc{s.groupHandler, s.storeHandler, s.reminderHandler} {
+			if h := family(method); h != nil {
+				return h
+			}
 		}
 		return s.lifecycleHandler(method)
 	}
