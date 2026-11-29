@@ -52,10 +52,13 @@
 #     so a branch that is behind the base is judged on its own change. It
 #     lists every such entry; --accept-baseline-drop <head sha> accepts them;
 #   - a pull request that changes CI or what CI runs with: anything under
-#     .github/, scripts/ or tools/, the Makefile, go.work, .xcode-version,
-#     .tool-versions, a mise configuration at any depth, .config/, the
-#     golangci-lint, gitleaks and typos configurations, and gremlins
-#     configuration files. The ci workflow runs from the pull request's own
+#     .github/, scripts/ or tools/, go.work, .xcode-version, .config/, the
+#     golangci-lint and zizmor configurations, the gitleaks configuration
+#     and ignore file, gremlins configuration files, apps/macos/project.yml
+#     and any .xcconfig file, and at any depth a Makefile, GNUmakefile,
+#     makefile or .mk file, a mise configuration, .tool-versions,
+#     .shellcheckrc, a typos configuration and the SwiftLint and
+#     swift-format configurations. The ci workflow runs from the pull request's own
 #     copy, like every pull_request workflow, so its result proves nothing
 #     about such a change: a new .mise.toml could set GOFLAGS so that the go
 #     job runs no test. The list errs on the side of asking. It lists those
@@ -347,7 +350,13 @@ fi
 # review must cover it. Every ratchet path is a CI path too. mise reads its
 # configuration from every directory above the one it runs in, so a mise
 # file counts at any depth; so does a path that merely starts like one.
-ci_paths='^(\.github/|scripts/|tools/|Makefile$|go\.work(\.sum)?$|\.xcode-version$|\.tool-versions$|\.config/|\.golangci\.ya?ml$|\.gitleaks\.toml$|typos\.toml$|\.gremlins)|(^|/)\.?mise|(^|/)\.tool-versions$'
+# make prefers a GNUmakefile or makefile to the Makefile and includes .mk
+# files, so one at the root could make every CI target exit 0; shellcheck,
+# typos, SwiftLint and swift-format read a configuration from the
+# directories above the file they check, so a .shellcheckrc with
+# disable=all silences make shell. All of these count at any depth. The
+# match ignores case.
+ci_paths='^(\.github/|scripts/|tools/|go\.work(\.sum)?$|\.xcode-version$|\.config/|\.golangci\.ya?ml$|\.gitleaks\.toml$|\.gitleaksignore$|zizmor\.ya?ml$|\.gremlins|apps/macos/project\.yml$)|(^|/)\.?mise|(^|/)\.tool-versions$|(^|/)(gnu)?makefile$|\.mk$|(^|/)\.shellcheckrc$|(^|/)[._]?typos\.toml$|(^|/)\.swiftlint\.ya?ml$|(^|/)\.swift-format$|\.xcconfig$'
 grep -iE "$ci_paths" <<<"$files" >"$tmp/ci-files" || true
 if [[ -s $tmp/ci-files ]]; then
 	echo "merge-pr: #$pr changes CI or what it runs with:" >&2
