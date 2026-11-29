@@ -324,6 +324,7 @@ func TestReceiptsDecodeByCommandType(t *testing.T) {
 		application.CommandCreateContact, application.CommandUpdateContact, application.CommandDeleteContact,
 		application.CommandAddTaskLink, application.CommandUpdateTaskLink, application.CommandRemoveTaskLink,
 		application.CommandAddTaskContact, application.CommandRemoveTaskContact,
+		application.CommandAcceptProposal, application.CommandDismissProposal,
 		application.CommandAddChannel, application.CommandUpdateChannel, application.CommandPauseChannel,
 		application.CommandResumeChannel, application.CommandRemoveChannel, application.CommandUnpairChannel,
 	})
