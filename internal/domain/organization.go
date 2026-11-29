@@ -16,11 +16,15 @@ type OrganizationRecord struct {
 	Name        string
 	// NameKey is the key the name is unique by, computed when the name
 	// was set ([NameKey]).
-	NameKey   string
-	CreatedAt time.Time
-	CreatedBy PrincipalID
-	UpdatedAt time.Time
-	UpdatedBy PrincipalID
+	NameKey string
+	// PersonalSourcesAllowed says whether personal channels may receive
+	// the organization's content ([OriginSet.PersonalChannelEligible]);
+	// false for a new organization. It decides no key eligibility.
+	PersonalSourcesAllowed bool
+	CreatedAt              time.Time
+	CreatedBy              PrincipalID
+	UpdatedAt              time.Time
+	UpdatedBy              PrincipalID
 }
 
 // Organization is a workspace-scoped organization that groups, explicit
@@ -132,14 +136,66 @@ func (o Organization) Rename(name string, at time.Time, by PrincipalID) (next Or
 	return next, []string{nameField}, nil
 }
 
+// OrganizationPatch is a change of an organization's settings:
+// [Organization.Update]. The name has a command of its own
+// ([Organization.Rename]).
+type OrganizationPatch struct {
+	// PersonalSourcesAllowed widens the channels the organization's
+	// content may reach, never the keys that may process it
+	// (docs/security-and-policy.md §1). It cannot be cleared.
+	PersonalSourcesAllowed Patch[bool]
+}
+
+// Check reports the invalid members of the patch, as [Organization.Update]
+// would.
+func (p OrganizationPatch) Check() error {
+	if p.PersonalSourcesAllowed.Cleared() {
+		return Invalid(personalSourcesField, ReasonRequired,
+			"personal_sources_allowed cannot be cleared: set it to true or false, or leave it out to keep it")
+	}
+	return nil
+}
+
+// Update returns the organization with the settings of the patch set, and
+// the wire names of the fields that changed ([Organization.ChangedFields]).
+// A patch that changes nothing returns the organization as it is with no
+// fields. Only the owner changes the settings (docs/security-and-policy.md
+// §1).
+func (o Organization) Update(p OrganizationPatch, at time.Time, by PrincipalID) (Organization, []string, error) {
+	if err := p.Check(); err != nil {
+		return Organization{}, nil, err
+	}
+	if by.IsZero() {
+		return Organization{}, nil, Invalid("actor", ReasonRequired, "the acting principal is missing")
+	}
+	next := o
+	if v, ok := p.PersonalSourcesAllowed.Value(); ok {
+		next.r.PersonalSourcesAllowed = v
+	}
+	changed := o.ChangedFields(next)
+	if len(changed) == 0 {
+		return o, nil, nil
+	}
+	next.r.Revision++
+	next.r.UpdatedAt, next.r.UpdatedBy = Instant(at), by
+	return next, changed, nil
+}
+
+// personalSourcesField is the wire name of personal_sources_allowed.
+const personalSourcesField = "personal_sources_allowed"
+
 // ChangedFields returns the wire names of the fields whose values differ
 // between o and next; compared with the zero Organization, a new one gives
 // name. The identity, the revision and the stamps are left out.
 func (o Organization) ChangedFields(next Organization) []string {
+	var out []string
 	if o.r.Name != next.r.Name {
-		return []string{nameField}
+		out = append(out, nameField)
 	}
-	return nil
+	if o.r.PersonalSourcesAllowed != next.r.PersonalSourcesAllowed {
+		out = append(out, personalSourcesField)
+	}
+	return out
 }
 
 // Record returns the organization's state as plain fields.
@@ -156,6 +212,10 @@ func (o Organization) Revision() Revision { return o.r.Revision }
 
 // Name returns the organization's name.
 func (o Organization) Name() string { return o.r.Name }
+
+// PersonalSourcesAllowed reports whether personal channels may receive the
+// organization's content.
+func (o Organization) PersonalSourcesAllowed() bool { return o.r.PersonalSourcesAllowed }
 
 // NameKey returns the key its name is unique by: the stored one, or for a
 // new name the one [NameKey] computed.

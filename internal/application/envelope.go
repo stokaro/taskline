@@ -69,21 +69,22 @@ type Feed struct {
 	Seq int64
 }
 
-// ClientKind says how a principal reached the core when it ran a command.
-type ClientKind string
+// ClientKind says how a principal reached the core when it ran a command
+// ([domain.ClientKind]); provenance records it too.
+type ClientKind = domain.ClientKind
 
 // Client kinds.
 const (
 	// ClientLocal is a local program acting for the principal directly,
 	// such as the CLI or the app.
-	ClientLocal ClientKind = "local"
+	ClientLocal = domain.ClientLocal
 	// ClientMCP is a registered MCP client.
-	ClientMCP ClientKind = "mcp_client"
+	ClientMCP = domain.ClientMCP
 	// ClientSystem is the core acting on its own, at start or in a
 	// scheduled job, never for a request: its records name the principal
 	// the changed state belongs to, no client and no idempotency key, and
 	// give the reason of the change.
-	ClientSystem ClientKind = "system"
+	ClientSystem = domain.ClientSystem
 )
 
 // AuditReason is the machine code of why a command did not apply as
@@ -238,26 +239,35 @@ func touchTask(before, after domain.Task) AuditEntry {
 // commit writes the envelope of an accepted command in its transaction
 // (docs/architecture.md §4): a change record for each entity the command
 // changed and each derived invalidation, under the next change sequence;
-// the receipt; and the audit record, all at the time now of the command. A
+// the provenance its rule names ([provenanceRules]); the receipt; and the
+// audit record, all at the time now of the command. A command type
+// without a provenance rule fails before anything is written. A
 // command that changed nothing advances no sequence and records no
 // change, but it is audited as unchanged. It returns the change records it
 // wrote, which the command publishes once the transaction has committed.
 func (s *Service) commit(
 	ctx context.Context, tx Tx, key ReceiptKey, who auditActor, m mutation, a applied, now time.Time,
 ) (MutationResult, []ChangeRecord, error) {
+	rule, err := provenanceRuleOf(m.command)
+	if err != nil {
+		return MutationResult{}, nil, err
+	}
 	changes := changesOf(m.workspace, a, now)
 	res := MutationResult{Outcome: OutcomeUnchanged, CommandType: m.command, Entity: a.entity}
 	for _, t := range a.touched[:min(len(a.touched), MaxAffected)] {
 		res.Affected = append(res.Affected, Affected{Kind: t.Kind, ID: t.ID, Revision: t.After})
 	}
 	res.AffectedTruncated = len(a.touched) > MaxAffected
-	var err error
 	if len(changes) == 0 {
 		res.CommitSeq, err = tx.CommitSeq(ctx, m.workspace)
 	} else {
 		res.Outcome = OutcomeApplied
 		res.CommitSeq, err = recordChanges(ctx, tx, m.workspace, changes)
 	}
+	if err != nil {
+		return MutationResult{}, nil, err
+	}
+	err = s.recordProvenance(ctx, tx, who, rule, a, now)
 	if err != nil {
 		return MutationResult{}, nil, err
 	}

@@ -131,6 +131,58 @@ func TestRenameOrganization(t *testing.T) {
 	assertFieldError(c, err, "actor", domain.ReasonRequired)
 }
 
+func allowPersonal(v bool) domain.OrganizationPatch {
+	return domain.OrganizationPatch{PersonalSourcesAllowed: domain.Set(v)}
+}
+
+func TestUpdateOrganizationSettings(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+
+	f := fixed(c)
+	o := newOrganization(c)
+	c.Assert(o.PersonalSourcesAllowed(), qt.IsFalse, qt.Commentf("off for a new organization"))
+	later := created.Add(time.Hour)
+	on, changed, err := o.Update(allowPersonal(true), later, f.other)
+	c.Assert(err, qt.IsNil)
+	c.Assert(changed, qt.DeepEquals, []string{"personal_sources_allowed"})
+	c.Assert(on.PersonalSourcesAllowed(), qt.IsTrue)
+	c.Assert(on.Revision(), qt.Equals, domain.Revision(2))
+	c.Assert(on.Record().UpdatedAt, qt.Equals, domain.Instant(later))
+	c.Assert(on.Record().UpdatedBy, qt.Equals, f.other)
+	c.Assert(on.Name(), qt.Equals, o.Name())
+	c.Assert(o.ChangedFields(on), qt.DeepEquals, []string{"personal_sources_allowed"})
+
+	for _, p := range []domain.OrganizationPatch{allowPersonal(true), {}} {
+		var same domain.Organization
+		same, changed, err = on.Update(p, later.Add(time.Hour), f.owner)
+		c.Assert(err, qt.IsNil)
+		c.Assert(changed, qt.IsNil)
+		c.Assert(same, qt.Equals, on, qt.Commentf("the same value, or none, changes nothing"))
+	}
+
+	renamed, _, err := on.Rename("Beta Synthetic", later, f.owner)
+	c.Assert(err, qt.IsNil)
+	c.Assert(renamed.PersonalSourcesAllowed(), qt.IsTrue, qt.Commentf("a rename keeps the setting"))
+	c.Assert(o.ChangedFields(renamed), qt.DeepEquals, []string{"name", "personal_sources_allowed"})
+
+	off, changed, err := renamed.Update(allowPersonal(false), later, f.owner)
+	c.Assert(err, qt.IsNil)
+	c.Assert(changed, qt.DeepEquals, []string{"personal_sources_allowed"})
+	c.Assert(off.PersonalSourcesAllowed(), qt.IsFalse)
+	back, err := domain.RestoreOrganization(on.Record())
+	c.Assert(err, qt.IsNil)
+	c.Assert(back, qt.Equals, on)
+
+	_, _, err = o.Update(allowPersonal(true), later, domain.PrincipalID{})
+	assertFieldError(c, err, "actor", domain.ReasonRequired)
+	cleared := domain.OrganizationPatch{PersonalSourcesAllowed: domain.Clear[bool]()}
+	_, _, err = on.Update(cleared, later, f.owner)
+	assertFieldError(c, err, "personal_sources_allowed", domain.ReasonRequired)
+	assertFieldError(c, cleared.Check(), "personal_sources_allowed", domain.ReasonRequired)
+	c.Assert(allowPersonal(false).Check(), qt.IsNil)
+}
+
 func TestRestoreOrganization(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)

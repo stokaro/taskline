@@ -136,8 +136,8 @@ func TestServeLocalServesUntilStopped(t *testing.T) {
 	h := cl.Hello()
 	c.Assert(h.Server, qt.Equals, ipc.ServerInfo{BuildID: buildID, PID: os.Getpid()})
 	c.Assert(h.State, qt.Equals, ipc.StateRunning)
-	c.Assert(h.Store.SchemaVersion, qt.Equals, 8)
-	c.Assert([]int{h.Store.MinSchema, h.Store.MaxSchema}, qt.DeepEquals, []int{1, 8})
+	c.Assert(h.Store.SchemaVersion, qt.Equals, 9)
+	c.Assert([]int{h.Store.MinSchema, h.Store.MaxSchema}, qt.DeepEquals, []int{1, 9})
 	c.Assert(h.Store.StoreID, qt.Not(qt.Equals), "")
 	c.Assert(h.Workspaces, qt.HasLen, 1)
 

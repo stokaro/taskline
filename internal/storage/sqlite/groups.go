@@ -11,7 +11,8 @@ import (
 	"github.com/stokaro/taskline/internal/domain"
 )
 
-const organizationColumns = `id, workspace_id, revision, name, name_key, created_at, created_by, updated_at, updated_by`
+const organizationColumns = `id, workspace_id, revision, name, name_key, personal_sources_allowed, created_at, created_by, updated_at,
+       updated_by`
 
 func (t txn) Organization(ctx context.Context, ws domain.WorkspaceID, id domain.OrganizationID) (domain.Organization, error) {
 	o, err := scanOrganization(t.tx.QueryRowContext(ctx,
@@ -29,8 +30,8 @@ func (t txn) Organizations(ctx context.Context, ws domain.WorkspaceID) ([]domain
 
 func (t txn) InsertOrganization(ctx context.Context, o domain.Organization) error {
 	r := o.Record()
-	_, err := t.tx.ExecContext(ctx, `INSERT INTO organizations (`+organizationColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		r.ID.String(), r.WorkspaceID.String(), int64(r.Revision), r.Name, o.NameKey(),
+	_, err := t.tx.ExecContext(ctx, `INSERT INTO organizations (`+organizationColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		r.ID.String(), r.WorkspaceID.String(), int64(r.Revision), r.Name, o.NameKey(), r.PersonalSourcesAllowed,
 		formatTime(r.CreatedAt), r.CreatedBy.String(), formatTime(r.UpdatedAt), r.UpdatedBy.String())
 	return insertError("insert organization "+r.ID.String(), err)
 }
@@ -38,9 +39,10 @@ func (t txn) InsertOrganization(ctx context.Context, o domain.Organization) erro
 func (t txn) UpdateOrganization(ctx context.Context, o domain.Organization, expected domain.Revision) error {
 	r := o.Record()
 	res, err := t.tx.ExecContext(ctx,
-		`UPDATE organizations SET revision = ?, name = ?, name_key = ?, updated_at = ?, updated_by = ?
+		`UPDATE organizations SET revision = ?, name = ?, name_key = ?, personal_sources_allowed = ?, updated_at = ?,
+		        updated_by = ?
 		  WHERE workspace_id = ? AND id = ? AND revision = ?`,
-		int64(r.Revision), r.Name, o.NameKey(), formatTime(r.UpdatedAt), r.UpdatedBy.String(),
+		int64(r.Revision), r.Name, o.NameKey(), r.PersonalSourcesAllowed, formatTime(r.UpdatedAt), r.UpdatedBy.String(),
 		r.WorkspaceID.String(), r.ID.String(), int64(expected))
 	return updated("organization "+r.ID.String(), expected, res, err)
 }
@@ -49,14 +51,15 @@ func scanOrganization(row scanner) (domain.Organization, error) {
 	var (
 		id, ws, name, key, createdAt, createdBy, updatedAt, updatedBy string
 		revision                                                      int64
+		personalSources                                               bool
 	)
-	if err := row.Scan(&id, &ws, &revision, &name, &key, &createdAt, &createdBy, &updatedAt, &updatedBy); err != nil {
+	if err := row.Scan(&id, &ws, &revision, &name, &key, &personalSources, &createdAt, &createdBy, &updatedAt, &updatedBy); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return domain.Organization{}, err
 		}
 		return domain.Organization{}, errx.Wrap("read an organization", err)
 	}
-	r := domain.OrganizationRecord{Revision: domain.Revision(revision), Name: name, NameKey: key}
+	r := domain.OrganizationRecord{Revision: domain.Revision(revision), Name: name, NameKey: key, PersonalSourcesAllowed: personalSources}
 	var errs []error
 	var err error
 	r.ID, err = domain.ParseOrganizationID(id)

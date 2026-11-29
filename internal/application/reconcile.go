@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"time"
 
@@ -161,13 +162,21 @@ func (s *Service) reconcileBatch(
 // commitSystem writes the envelope of a change the core made on its own:
 // the change records of a under the workspace's next sequence and the
 // audit record of owner as the system, with the reason. It stores no
-// receipt, since no request asked for the change and none can repeat it.
-// It returns the commit, which the caller publishes once the transaction
-// has committed.
+// receipt, since no request asked for the change and none can repeat it,
+// and it writes no provenance, so the command type must have a rule that
+// records none ([provenanceRules]). It returns the commit, which the
+// caller publishes once the transaction has committed.
 func (s *Service) commitSystem(
 	ctx context.Context, tx Tx, owner domain.PrincipalID, ws domain.WorkspaceID, command string, reason AuditReason, a applied,
 	now time.Time,
 ) (Commit, error) {
+	rule, err := provenanceRuleOf(command)
+	if err != nil {
+		return Commit{}, err
+	}
+	if rule.kind != provenanceNone {
+		return Commit{}, errors.New("the system change " + command + " has a provenance rule that it does not write")
+	}
 	changes := changesOf(ws, a, now)
 	seq, err := recordChanges(ctx, tx, ws, changes)
 	if err != nil {

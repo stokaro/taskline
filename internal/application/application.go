@@ -98,6 +98,14 @@ type ReadTx interface {
 	// the group whose organization is inherited, every visibility
 	// included, in ID order.
 	InheritingTasks(ctx context.Context, ws domain.WorkspaceID, group domain.GroupID) ([]Affected, error)
+	// ProvenanceEdges returns the provenance edges of the task in the
+	// order they were written.
+	ProvenanceEdges(ctx context.Context, ws domain.WorkspaceID, task domain.TaskID) ([]domain.ProvenanceEdge, error)
+	// FieldOverrides returns the field overrides of the task by field.
+	FieldOverrides(ctx context.Context, ws domain.WorkspaceID, task domain.TaskID) ([]domain.FieldOverride, error)
+	// EvidenceOrigins returns the source origins that the task's
+	// provenance edges name, each once, by ID.
+	EvidenceOrigins(ctx context.Context, ws domain.WorkspaceID, task domain.TaskID) ([]domain.SourceOrigin, error)
 }
 
 // Tx reads and writes within a transaction.
@@ -168,6 +176,15 @@ type Tx interface {
 	// UpdateGroup replaces the stored group when its revision is still
 	// expected, and reports [ErrRevisionConflict] otherwise.
 	UpdateGroup(ctx context.Context, g domain.Group, expected domain.Revision) error
+	// InsertProvenanceEdge stores a new provenance edge. The store never
+	// changes or removes one.
+	InsertProvenanceEdge(ctx context.Context, e domain.ProvenanceEdge) error
+	// SaveFieldOverride stores the override, replacing the one the task
+	// has for the field.
+	SaveFieldOverride(ctx context.Context, o domain.FieldOverride) error
+	// DeleteFieldOverride removes the task's override of the field, if it
+	// has one.
+	DeleteFieldOverride(ctx context.Context, ws domain.WorkspaceID, task domain.TaskID, field string) error
 }
 
 // Clock reads the current time and makes the timers that end the bursts

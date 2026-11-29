@@ -27,6 +27,8 @@ type (
 	effectTag    struct{}
 	orgTag       struct{}
 	groupTag     struct{}
+	originTag    struct{}
+	edgeTag      struct{}
 )
 
 // Identifier kinds. A distinct type per kind keeps a task ID from being
@@ -51,6 +53,10 @@ type (
 	OrganizationID = ID[orgTag]
 	// GroupID identifies a group.
 	GroupID = ID[groupTag]
+	// SourceOriginID identifies an immutable source origin.
+	SourceOriginID = ID[originTag]
+	// ProvenanceEdgeID identifies a provenance edge.
+	ProvenanceEdgeID = ID[edgeTag]
 )
 
 // String returns the lowercase canonical form, or "" for the zero ID.
@@ -113,6 +119,20 @@ func ParseGroupID(s string) (GroupID, error) { return parseID[groupTag](s) }
 
 // GroupIDFrom checks that u is a UUIDv4 and returns it as a group ID.
 func GroupIDFrom(u uuid.UUID) (GroupID, error) { return idFrom[groupTag](u) }
+
+// ParseSourceOriginID parses a lowercase canonical UUIDv4 string.
+func ParseSourceOriginID(s string) (SourceOriginID, error) { return parseID[originTag](s) }
+
+// SourceOriginIDFrom checks that u is a UUIDv4 and returns it as a source
+// origin ID.
+func SourceOriginIDFrom(u uuid.UUID) (SourceOriginID, error) { return idFrom[originTag](u) }
+
+// ParseProvenanceEdgeID parses a lowercase canonical UUIDv4 string.
+func ParseProvenanceEdgeID(s string) (ProvenanceEdgeID, error) { return parseID[edgeTag](s) }
+
+// ProvenanceEdgeIDFrom checks that u is a UUIDv4 and returns it as a
+// provenance edge ID.
+func ProvenanceEdgeIDFrom(u uuid.UUID) (ProvenanceEdgeID, error) { return idFrom[edgeTag](u) }
 
 func parseID[K any](s string) (ID[K], error) {
 	u, err := parseCanonical(s)

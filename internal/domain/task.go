@@ -144,13 +144,17 @@ type NewTask struct {
 	// SortKey places the task among the tasks of its group ([OrderKey]);
 	// empty gives the key of the first task of an empty list.
 	SortKey SortKey
-	At      time.Time
-	By      PrincipalID
+	// Organization is the task's organization assignment; the zero
+	// value is [Inherited]. The caller checks that an explicit
+	// organization exists in the workspace.
+	Organization TaskOrganization
+	At           time.Time
+	By           PrincipalID
 }
 
-// CreateTask returns a new open task at revision 1, with the inherited
-// organization of its group. The title is trimmed; the excerpt and
-// details are kept as given.
+// CreateTask returns a new open task at revision 1, with the organization
+// assignment of in, inherited by default. The title is trimmed; the
+// excerpt and details are kept as given.
 func CreateTask(in NewTask) (Task, error) {
 	if err := requireIDs(in.ID, in.WorkspaceID, in.By); err != nil {
 		return Task{}, err
@@ -178,7 +182,11 @@ func CreateTask(in NewTask) (Task, error) {
 	if !urgency.Valid() {
 		urgencyErr = invalidUrgency()
 	}
-	if err := JoinInvalid(titleErr, CheckExcerpt(in.Excerpt), CheckDetails(in.Details), urgencyErr, groupErr); err != nil {
+	org := in.Organization
+	if org == (TaskOrganization{}) {
+		org = Inherited()
+	}
+	if err := JoinInvalid(titleErr, CheckExcerpt(in.Excerpt), CheckDetails(in.Details), urgencyErr, groupErr, org.Check()); err != nil {
 		return Task{}, err
 	}
 	at := Instant(in.At)
@@ -201,7 +209,7 @@ func CreateTask(in NewTask) (Task, error) {
 		ActivationSeq: 1,
 		GroupID:       in.Group.ID(),
 		SortKey:       key,
-		Organization:  Inherited(),
+		Organization:  org,
 	}}, nil
 }
 
@@ -316,7 +324,7 @@ func (t Task) ChangedFields(next Task) []string {
 		{"title", a.Title != b.Title},
 		{"excerpt", a.Excerpt != b.Excerpt},
 		{"details", a.Details != b.Details},
-		{"status", a.Status != b.Status},
+		{fieldStatus, a.Status != b.Status},
 		{"urgency", a.Urgency != b.Urgency},
 		{"pinned", a.Pinned != b.Pinned},
 		{"deadline", a.Deadline != b.Deadline},

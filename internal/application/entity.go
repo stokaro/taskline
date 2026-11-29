@@ -93,8 +93,11 @@ func receiptResults() map[string]func([]byte) (Entity, error) {
 		CommandRestoreTask:   decodeTaskEntity,
 		CommandMoveTask:      decodeTaskEntity,
 
+		CommandAssignTaskOrganization: decodeTaskEntity,
+
 		CommandCreateOrganization: decodeOrganizationEntity,
 		CommandRenameOrganization: decodeOrganizationEntity,
+		CommandUpdateOrganization: decodeOrganizationEntity,
 		CommandCreateGroup:        decodeGroupEntity,
 		CommandUpdateGroup:        decodeGroupEntity,
 		CommandMoveGroup:          decodeGroupEntity,
