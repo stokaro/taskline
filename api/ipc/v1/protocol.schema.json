@@ -56,6 +56,42 @@
       ],
       "type": "object"
     },
+    "AssignTaskOrganizationParams": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "organization_assignment": {
+          "$ref": "#/$defs/OrganizationAssignment"
+        },
+        "organization_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "idempotency_key",
+        "id",
+        "expected_revision",
+        "organization_assignment"
+      ],
+      "type": "object"
+    },
     "Change": {
       "properties": {
         "id": {
@@ -461,6 +497,13 @@
           "format": "uuid",
           "type": "string"
         },
+        "organization_assignment": {
+          "$ref": "#/$defs/OrganizationAssignment"
+        },
+        "organization_id": {
+          "format": "uuid",
+          "type": "string"
+        },
         "pinned": {
           "type": "boolean"
         },
@@ -666,6 +709,12 @@
       "properties": {
         "code": {
           "$ref": "#/$defs/Code"
+        },
+        "conflicting_fields": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
         },
         "current": {
           "$ref": "#/$defs/Task"
@@ -1347,6 +1396,9 @@
           "minLength": 1,
           "type": "string"
         },
+        "personal_sources_allowed": {
+          "type": "boolean"
+        },
         "revision": {
           "minimum": 1,
           "type": "integer"
@@ -1369,6 +1421,7 @@
         "workspace_id",
         "revision",
         "name",
+        "personal_sources_allowed",
         "created_at",
         "created_by",
         "updated_at",
@@ -2020,6 +2073,44 @@
       ],
       "type": "object"
     },
+    "UpdateOrganizationParams": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "personal_sources_allowed": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "boolean"
+            }
+          ]
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "idempotency_key",
+        "id",
+        "expected_revision"
+      ],
+      "type": "object"
+    },
     "UpdateTaskParams": {
       "additionalProperties": false,
       "properties": {
@@ -2298,8 +2389,16 @@
         "params": "#/$defs/RenameOrganizationParams",
         "result": "#/$defs/MutationResult"
       },
+      "organizations.update": {
+        "params": "#/$defs/UpdateOrganizationParams",
+        "result": "#/$defs/MutationResult"
+      },
       "tasks.archive": {
         "params": "#/$defs/ChangeTaskParams",
+        "result": "#/$defs/MutationResult"
+      },
+      "tasks.assign_organization": {
+        "params": "#/$defs/AssignTaskOrganizationParams",
         "result": "#/$defs/MutationResult"
       },
       "tasks.cancel": {

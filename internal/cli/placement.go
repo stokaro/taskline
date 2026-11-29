@@ -68,6 +68,67 @@ func taskMoveCmd(env Env) *cobra.Command {
 	return cmd
 }
 
+// The organization assignments a request names (docs/data-model.md §5).
+const (
+	assignmentExplicit  ipc.OrganizationAssignment = "explicit"
+	assignmentInherited ipc.OrganizationAssignment = "inherited"
+)
+
+// organizationFlags set a task's own organization: --org names one and
+// --personal makes the task personal.
+type organizationFlags struct {
+	org      string
+	personal bool
+}
+
+func taskOrgCmd(env Env) *cobra.Command {
+	var (
+		own     organizationFlags
+		inherit bool
+	)
+	cmd := revisionedCmd(env, revisioned{
+		use:   "org ID (--org ORG | --personal | --inherit)",
+		short: "Set a task's organization, make the task personal, or let it take its group's organization again",
+		noun:  taskNoun, verb: "changes the organization of", method: ipc.MethodTasksAssignOrganization, args: cobra.ExactArgs(1),
+		id: firstArg, current: (*session).currentRevision,
+		check: func(cmd *cobra.Command, _ []string) error {
+			if err := requireIDs(cmd, "org"); err != nil {
+				return err
+			}
+			if own.org == "" && !own.personal && !inherit {
+				return errors.New("pass --org ORG, --personal or --inherit: the task's organization after the change")
+			}
+			return nil
+		},
+		params: func(ch changeMembers, _ []string) any {
+			p := ipc.AssignTaskOrganizationParams{ChangeTaskParams: ch.task(), OrganizationAssignment: assignmentExplicit, OrganizationID: own.org}
+			if inherit {
+				p.OrganizationAssignment = assignmentInherited
+			}
+			return p
+		},
+	})
+	cmd.Long += " The change applies at once, with no approval step, and is recorded with who made it. An organization " +
+		"set on the task stays when the task moves; an inherited one follows its group."
+	cmd.Flags().StringVar(&own.org, "org", "", "the organization of the task, whatever its group's is")
+	cmd.Flags().BoolVar(&own.personal, "personal", false, "make the task personal, whatever its group's organization")
+	cmd.Flags().BoolVar(&inherit, "inherit", false, "let the task take its group's organization again")
+	cmd.MarkFlagsMutuallyExclusive("org", "personal", "inherit")
+	return cmd
+}
+
+// taskOrganizationText names an organization set on the task itself, or
+// returns "" for one it takes from its group.
+func taskOrganizationText(t *ipc.Task) string {
+	if t.OrganizationAssignment != assignmentExplicit {
+		return ""
+	}
+	if t.OrganizationID == "" {
+		return personal
+	}
+	return "organization " + t.OrganizationID
+}
+
 func groupDeleteCmd(env Env) *cobra.Command {
 	var to listFlags
 	cmd := revisionedCmd(env, groupCommand(revisioned{

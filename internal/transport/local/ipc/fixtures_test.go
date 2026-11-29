@@ -149,6 +149,15 @@ func fixtures(c *qt.C) []fixture {
 	conflict := failure(ipc.CodeRevisionConflict, false, "the task changed since revision 1")
 	conflictTask := ipc.Task{TaskSummary: pinned}
 	conflict.Data.Current = &conflictTask
+	// An edit after the expected revision changed fields the request
+	// sets: the conflict names them.
+	edited := failure(ipc.CodeRevisionConflict, false, "the task changed since revision 1")
+	edited.Data.Current = &conflictTask
+	edited.Data.ConflictingFields = []string{"title", "urgency"}
+	acme := ipc.Organization{
+		ID: fxOrg, WorkspaceID: fxWorkspace, Revision: 2, Name: "Acme", PersonalSourcesAllowed: true,
+		CreatedAt: fxTime(1), CreatedBy: fxOwner, UpdatedAt: fxTime(2), UpdatedBy: fxOwner,
+	}
 	busy := failure(ipc.CodeTemporarilyUnavailable, true, "the core is opening its store")
 	client := ipc.Actor{
 		Kind: ipc.ActorClient, Client: &ipc.ClientRef{ID: fxClient, Name: "claude-personal"}, Scopes: []ipc.Scope{"read"},
@@ -166,6 +175,7 @@ func fixtures(c *qt.C) []fixture {
 		{"Response/validation-failed", ipc.Response{JSONRPC: ipc.JSONRPCVersion, ID: jsontext.Value("2"), Error: invalid}},
 		{"Response/ambiguous-time", ipc.Response{JSONRPC: ipc.JSONRPCVersion, ID: jsontext.Value("4"), Error: ambiguous}},
 		{"Response/revision-conflict", ipc.Response{JSONRPC: ipc.JSONRPCVersion, ID: jsontext.Value("3"), Error: conflict}},
+		{"Response/revision-conflict-fields", ipc.Response{JSONRPC: ipc.JSONRPCVersion, ID: jsontext.Value("5"), Error: edited}},
 		{"Response/incompatible-version", ipc.Response{JSONRPC: ipc.JSONRPCVersion, ID: jsontext.Value("1"), Error: notReplaced}},
 		{"Response/temporarily-unavailable", ipc.Response{JSONRPC: ipc.JSONRPCVersion, ID: jsontext.Value("null"), Error: busy}},
 		{"Response/no-data", ipc.Response{
@@ -194,6 +204,29 @@ func fixtures(c *qt.C) []fixture {
 		}},
 		{"CreateTaskParams/after", ipc.CreateTaskParams{
 			WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, Title: "Renew the passport", AfterID: ipc.Set(fxTaskB),
+		}},
+		{"CreateTaskParams/organization", ipc.CreateTaskParams{
+			WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, Title: "Renew the passport", GroupID: fxGroup,
+			OrganizationAssignment: "explicit", OrganizationID: fxOrg,
+		}},
+		{"AssignTaskOrganizationParams/organization", ipc.AssignTaskOrganizationParams{
+			WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, ID: fxTaskA, ExpectedRevision: 3,
+			OrganizationAssignment: "explicit", OrganizationID: fxOrg,
+		}},
+		{"AssignTaskOrganizationParams/personal", ipc.AssignTaskOrganizationParams{
+			WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, ID: fxTaskA, ExpectedRevision: 3,
+			OrganizationAssignment: "explicit",
+		}},
+		{"AssignTaskOrganizationParams/inherit", ipc.AssignTaskOrganizationParams{
+			WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, ID: fxTaskA, ExpectedRevision: 3,
+			OrganizationAssignment: "inherited",
+		}},
+		{"UpdateOrganizationParams/allow", ipc.UpdateOrganizationParams{
+			WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, ID: fxOrg, ExpectedRevision: 2,
+			PersonalSourcesAllowed: ipc.Set(true),
+		}},
+		{"UpdateOrganizationParams/keep", ipc.UpdateOrganizationParams{
+			WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, ID: fxOrg, ExpectedRevision: 2,
 		}},
 		{"MoveTaskParams/group-after", ipc.MoveTaskParams{
 			WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, ID: fxTaskA, ExpectedRevision: 3,
@@ -267,6 +300,10 @@ func fixtures(c *qt.C) []fixture {
 			Affected: []ipc.Affected{{Kind: "task", ID: fxTaskB, Revision: 3}, {Kind: "task", ID: fxTaskA, Revision: 2}},
 
 			AffectedTruncated: true,
+		}},
+		{"MutationResult/organization", ipc.MutationResult{
+			Outcome: "applied", Command: ipc.MethodOrganizationsUpdate, CommitSeq: 15, Organization: &acme,
+			Affected: []ipc.Affected{{Kind: "organization", ID: fxOrg, Revision: 2}},
 		}},
 		{"MutationResult/already-applied", ipc.MutationResult{
 			Outcome: "already_applied", Command: ipc.MethodTasksCreate, CommitSeq: 12,

@@ -14,6 +14,7 @@ import (
 	"os"
 	"runtime"
 	"runtime/debug"
+	"strings"
 	"time"
 
 	"github.com/go-extras/errx"
@@ -135,9 +136,23 @@ const listUse = "list"
 // server error so scripts and bug reports can name it.
 func describe(err error) string {
 	if ce, ok := errors.AsType[*local.CallError](err); ok && ce.Code() != "" {
-		return err.Error() + " (" + string(ce.Code()) + ")" + dueHint(ce)
+		return err.Error() + " (" + string(ce.Code()) + ")" + dueHint(ce) + conflictHint(ce)
 	}
 	return err.Error()
+}
+
+// conflictHint names the fields of a revision conflict that an edit
+// changed after the revision the command expected and that the command
+// sets too: the ones to look at before repeating it.
+func conflictHint(ce *local.CallError) string {
+	if ce.Err.Data == nil || len(ce.Err.Data.ConflictingFields) == 0 {
+		return ""
+	}
+	fields := make([]string, 0, len(ce.Err.Data.ConflictingFields))
+	for _, f := range ce.Err.Data.ConflictingFields {
+		fields = append(fields, display(f))
+	}
+	return "\nchanged since that revision: " + strings.Join(fields, ", ")
 }
 
 // write writes the whole output of a command at once, so a command

@@ -34,6 +34,7 @@ type fakeGroups struct {
 
 	orgCreates []application.CreateOrganization
 	renames    []application.RenameOrganization
+	orgUpdates []application.UpdateOrganization
 	creates    []application.CreateGroup
 	updates    []application.UpdateGroup
 	moves      []application.MoveGroup
@@ -111,6 +112,29 @@ func (g *fakeGroups) RenameOrganization(
 	}
 	g.orgs[i] = next
 	return outcome(ipc.MethodOrganizationsRename, application.OrganizationEntity{Organization: next}, changed), nil
+}
+
+func (g *fakeGroups) UpdateOrganization(
+	_ context.Context, _ application.Actor, cmd application.UpdateOrganization,
+) (application.MutationResult, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.orgUpdates = append(g.orgUpdates, cmd)
+	i := slices.IndexFunc(g.orgs, func(o domain.Organization) bool { return o.ID() == cmd.ID })
+	if i < 0 {
+		return application.MutationResult{}, application.ErrNotFound
+	}
+	if g.orgs[i].Revision() != cmd.ExpectedRevision {
+		return application.MutationResult{}, &application.RevisionConflictError{
+			Expected: cmd.ExpectedRevision, Current: application.OrganizationEntity{Organization: g.orgs[i]},
+		}
+	}
+	next, changed, err := g.orgs[i].Update(cmd.Patch, g.now(), g.by)
+	if err != nil {
+		return application.MutationResult{}, err
+	}
+	g.orgs[i] = next
+	return outcome(ipc.MethodOrganizationsUpdate, application.OrganizationEntity{Organization: next}, changed), nil
 }
 
 func (g *fakeGroups) ListOrganizations(context.Context, application.Actor, domain.WorkspaceID) ([]domain.Organization, error) {

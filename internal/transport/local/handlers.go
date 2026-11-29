@@ -33,6 +33,8 @@ func (s *Server) handler(method string) handlerFunc {
 		return s.getTask
 	case ipc.MethodTasksMove:
 		return s.moveTask
+	case ipc.MethodTasksAssignOrganization:
+		return s.assignTaskOrganization
 	case ipc.MethodChangesList:
 		return s.listChanges
 	case ipc.MethodClientsRegister:
@@ -64,12 +66,14 @@ func clientMethods(scopes domain.Scopes) []string {
 			ipc.MethodOrganizationsList, ipc.MethodGroupsList)
 	}
 	// Creating and renaming organizations, creating, editing and moving
-	// groups and moving tasks are ordinary categorization, part of the
-	// write scope (docs/security-and-policy.md); archiving and deleting a
-	// group are the owner's.
+	// groups, and moving tasks and assigning their organizations are
+	// ordinary categorization, part of the write scope
+	// (docs/security-and-policy.md); archiving and deleting a group and
+	// changing an organization's settings are the owner's.
 	if scopes.Has(domain.ScopeWrite) {
 		out = append(out, ipc.MethodTasksCreate, ipc.MethodTasksUpdate, ipc.MethodTasksComplete,
 			ipc.MethodTasksCancel, ipc.MethodTasksReopen, ipc.MethodTasksSetStatus, ipc.MethodTasksMove,
+			ipc.MethodTasksAssignOrganization,
 			ipc.MethodOrganizationsCreate, ipc.MethodOrganizationsRename,
 			ipc.MethodGroupsCreate, ipc.MethodGroupsUpdate, ipc.MethodGroupsMove)
 	}
@@ -222,17 +226,28 @@ func (s *Server) createTask(ctx context.Context, actor application.Actor, params
 	}
 	cmd.Group, errs = parseOptional(errs, "group_id", p.GroupID, domain.ParseGroupID)
 	cmd.After, errs = parsePatch(errs, "after_id", p.AfterID, domain.ParseTaskID)
+	cmd.Organization.Assignment = domain.OrganizationAssignment(p.OrganizationAssignment)
+	cmd.Organization.ID, errs = parseOptional(errs, "organization_id", p.OrganizationID, domain.ParseOrganizationID)
 	if len(errs) > 0 {
 		// As for an edit, the command layer never sees this request, so
 		// its other invalid members are reported here, with the
 		// identifiers (docs/api-and-mcp.md).
-		return nil, domain.JoinInvalid(append(errs, createPatch(cmd).Check(s.cfg.Zones))...)
+		return nil, domain.JoinInvalid(append(errs, createPatch(cmd).Check(s.cfg.Zones), checkNewOrganization(cmd.Organization))...)
 	}
 	res, err := s.cfg.Service.CreateTask(ctx, actor, cmd)
 	if err != nil {
 		return nil, err
 	}
 	return ipc.MutationOf(res), nil
+}
+
+// checkNewOrganization checks a new task's organization as
+// [domain.CreateTask] does: the zero assignment inherits the group's.
+func checkNewOrganization(o domain.TaskOrganization) error {
+	if o == (domain.TaskOrganization{}) {
+		return nil
+	}
+	return o.Check()
 }
 
 // createPatch is the patch that sets the members of a create, so that
@@ -290,6 +305,28 @@ func (s *Server) moveTask(ctx context.Context, actor application.Actor, params j
 		return nil, err
 	}
 	return mutated(s.cfg.Service.MoveTask(ctx, actor, cmd))
+}
+
+func (s *Server) assignTaskOrganization(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error) {
+	var p ipc.AssignTaskOrganizationParams
+	if err := decodeParams(params, &p); err != nil {
+		return nil, invalidParams(err)
+	}
+	cmd := application.AssignTaskOrganization{
+		ExpectedRevision: domain.Revision(p.ExpectedRevision),
+		Organization:     domain.TaskOrganization{Assignment: domain.OrganizationAssignment(p.OrganizationAssignment)},
+	}
+	var errs []error
+	cmd.Workspace, errs = parse(errs, "workspace_id", p.WorkspaceID, domain.ParseWorkspaceID)
+	cmd.Key, errs = parse(errs, "idempotency_key", p.IdempotencyKey, domain.ParseIdempotencyKey)
+	cmd.ID, errs = parse(errs, "id", p.ID, domain.ParseTaskID)
+	cmd.Organization.ID, errs = parseOptional(errs, "organization_id", p.OrganizationID, domain.ParseOrganizationID)
+	if len(errs) > 0 {
+		// The command layer never sees this request, so the assignment is
+		// checked here with the identifiers.
+		return nil, domain.JoinInvalid(append(errs, cmd.Organization.Check())...)
+	}
+	return mutated(s.cfg.Service.AssignTaskOrganization(ctx, actor, cmd))
 }
 
 func (s *Server) getTask(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error) {
@@ -416,6 +453,7 @@ func (s *Server) failed(ctx context.Context, req ipc.Request, rid string, err er
 		data.Code = ipc.CodeRevisionConflict
 		current := ipc.MutationOf(application.MutationResult{Entity: rc.Current})
 		data.Current, data.CurrentGroup, data.CurrentOrganization = current.Task, current.Group, current.Organization
+		data.ConflictingFields = rc.ConflictingFields
 	case errors.Is(err, application.ErrIdempotencyConflict):
 		data.Code = ipc.CodeIdempotencyConflict
 	case errors.Is(err, application.ErrUnauthenticated):

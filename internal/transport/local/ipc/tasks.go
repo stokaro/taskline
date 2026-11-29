@@ -173,6 +173,23 @@ type CreateTaskParams struct {
 	// AfterID places the task in its list: absent places it last, null
 	// first, and an ID right after that task of the same list.
 	AfterID Patch[string] `json:"after_id,omitzero" jsonschema:"format=uuid"`
+	// OrganizationAssignment and OrganizationID set the task's
+	// organization as [AssignTaskOrganizationParams] does; absent inherits
+	// the group's.
+	OrganizationAssignment OrganizationAssignment `json:"organization_assignment,omitzero"`
+	OrganizationID         string                 `json:"organization_id,omitzero" jsonschema:"format=uuid"`
+}
+
+// AssignTaskOrganizationParams sets a task's organization at the revision
+// the client last saw: explicit with an organization_id assigns that
+// organization of the workspace, explicit without one makes the task
+// explicitly personal, and inherited makes it follow its group again. The
+// embedded members are inlined.
+type AssignTaskOrganizationParams struct {
+	ChangeTaskParams
+
+	OrganizationAssignment OrganizationAssignment `json:"organization_assignment"`
+	OrganizationID         string                 `json:"organization_id,omitzero" jsonschema:"format=uuid"`
 }
 
 // MoveTaskParams moves a task to a group or to Inbox, or reorders it in

@@ -14,6 +14,7 @@ import (
 type GroupService interface {
 	CreateOrganization(ctx context.Context, actor application.Actor, cmd application.CreateOrganization) (application.MutationResult, error)
 	RenameOrganization(ctx context.Context, actor application.Actor, cmd application.RenameOrganization) (application.MutationResult, error)
+	UpdateOrganization(ctx context.Context, actor application.Actor, cmd application.UpdateOrganization) (application.MutationResult, error)
 	ListOrganizations(ctx context.Context, actor application.Actor, ws domain.WorkspaceID) ([]domain.Organization, error)
 	CreateGroup(ctx context.Context, actor application.Actor, cmd application.CreateGroup) (application.MutationResult, error)
 	UpdateGroup(ctx context.Context, actor application.Actor, cmd application.UpdateGroup) (application.MutationResult, error)
@@ -32,6 +33,8 @@ func (s *Server) groupHandler(method string) handlerFunc {
 		return s.createOrganization
 	case ipc.MethodOrganizationsRename:
 		return s.renameOrganization
+	case ipc.MethodOrganizationsUpdate:
+		return s.updateOrganization
 	case ipc.MethodOrganizationsList:
 		return s.listOrganizations
 	case ipc.MethodGroupsCreate:
@@ -85,6 +88,25 @@ func (s *Server) renameOrganization(ctx context.Context, actor application.Actor
 		return nil, withName(errs, p.Name)
 	}
 	return mutated(s.cfg.Service.RenameOrganization(ctx, actor, cmd))
+}
+
+func (s *Server) updateOrganization(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error) {
+	var p ipc.UpdateOrganizationParams
+	if err := decodeParams(params, &p); err != nil {
+		return nil, invalidParams(err)
+	}
+	cmd := application.UpdateOrganization{ExpectedRevision: domain.Revision(p.ExpectedRevision)}
+	var errs []error
+	cmd.Workspace, errs = parse(errs, "workspace_id", p.WorkspaceID, domain.ParseWorkspaceID)
+	cmd.Key, errs = parse(errs, "idempotency_key", p.IdempotencyKey, domain.ParseIdempotencyKey)
+	cmd.ID, errs = parse(errs, "id", p.ID, domain.ParseOrganizationID)
+	cmd.Patch = domain.OrganizationPatch{PersonalSourcesAllowed: patchOf(p.PersonalSourcesAllowed, same[bool])}
+	if len(errs) > 0 {
+		// The command layer never sees this request, so the invalid
+		// members of its patch are reported here, with the identifiers.
+		return nil, domain.JoinInvalid(append(errs, cmd.Patch.Check())...)
+	}
+	return mutated(s.cfg.Service.UpdateOrganization(ctx, actor, cmd))
 }
 
 func (s *Server) listOrganizations(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error) {

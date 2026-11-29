@@ -73,7 +73,8 @@ func TestHelloAsClient(t *testing.T) {
 			ipc.MethodHello, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodChangesList, ipc.MethodOrganizationsList, ipc.MethodGroupsList,
 			ipc.MethodTasksCreate, ipc.MethodTasksUpdate, ipc.MethodTasksComplete,
 			ipc.MethodTasksCancel, ipc.MethodTasksReopen, ipc.MethodTasksSetStatus, ipc.MethodTasksMove,
-			ipc.MethodOrganizationsCreate, ipc.MethodOrganizationsRename, ipc.MethodGroupsCreate, ipc.MethodGroupsUpdate, ipc.MethodGroupsMove,
+			ipc.MethodTasksAssignOrganization, ipc.MethodOrganizationsCreate, ipc.MethodOrganizationsRename,
+			ipc.MethodGroupsCreate, ipc.MethodGroupsUpdate, ipc.MethodGroupsMove,
 		}},
 	}
 	for _, tc := range tests {

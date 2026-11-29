@@ -123,6 +123,41 @@ func (f *fakeCore) MoveTask(_ context.Context, _ application.Actor, cmd applicat
 	})
 }
 
+// AssignTaskOrganization sets the task's organization at once, refusing
+// an organization the fake group service lacks, as the command layer does.
+func (f *fakeCore) AssignTaskOrganization(
+	_ context.Context, _ application.Actor, cmd application.AssignTaskOrganization,
+) (application.MutationResult, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.assigns = append(f.assigns, cmd)
+	req := request{method: ipc.MethodTasksAssignOrganization, id: cmd.ID, rev: cmd.ExpectedRevision, org: cmd.Organization}
+	return f.keyed(cmd.Key, req, func() (application.MutationResult, error) {
+		if err := f.requireOrganization(cmd.Organization.ID); err != nil {
+			return application.MutationResult{}, err
+		}
+		return f.change(cmd.ID, cmd.ExpectedRevision, ipc.MethodTasksAssignOrganization, func(t domain.Task) (domain.Task, bool, error) {
+			next, changed, err := t.AssignOrganization(cmd.Organization, epoch.Add(time.Hour), f.owner())
+			return next, len(changed) > 0, err
+		})
+	})
+}
+
+// requireOrganization refuses an organization the fake group service
+// lacks; the zero ID is none. The caller holds the lock.
+func (f *fakeCore) requireOrganization(id domain.OrganizationID) error {
+	if id.IsZero() {
+		return nil
+	}
+	g := f.groupsOf()
+	if g == nil {
+		return noSuch("organization_id", "organization")
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.requireOrganization(id)
+}
+
 // DeleteGroup deletes the group through the fake group service, then
 // moves the group's tasks to the end of the destination, as the command
 // layer does in one transaction.

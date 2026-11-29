@@ -83,6 +83,8 @@ private let codecs: [String: @Sendable (Data) throws -> Data] = [
     "SetTaskStatusParams": roundTrip(IPC.SetTaskStatusParams.self),
     "UpdateTaskParams": roundTrip(IPC.UpdateTaskParams.self),
     "MoveTaskParams": roundTrip(IPC.MoveTaskParams.self),
+    "AssignTaskOrganizationParams": roundTrip(IPC.AssignTaskOrganizationParams.self),
+    "UpdateOrganizationParams": roundTrip(IPC.UpdateOrganizationParams.self),
     "ListTasksParams": roundTrip(IPC.ListTasksParams.self),
     "ListTasksResult": roundTrip(IPC.ListTasksResult.self),
     "GetTaskParams": roundTrip(IPC.GetTaskParams.self),
@@ -369,7 +371,7 @@ struct FixtureTests {
     }
 
     /// Decodes a fixture after edit changed its JSON object.
-    private static func decode<T: Decodable>(
+    static func decode<T: Decodable>(
         _: T.Type, from data: Data, editing edit: (inout [String: Any]) -> Void
     ) throws -> T {
         var object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
@@ -441,6 +443,8 @@ struct SchemaTests {
             ("SetTaskStatusParams", Self.keys(IPC.SetTaskStatusParams.CodingKeys.self)),
             ("UpdateTaskParams", Self.keys(IPC.UpdateTaskParams.CodingKeys.self)),
             ("MoveTaskParams", Self.keys(IPC.MoveTaskParams.CodingKeys.self)),
+            ("AssignTaskOrganizationParams", Self.keys(IPC.AssignTaskOrganizationParams.CodingKeys.self)),
+            ("UpdateOrganizationParams", Self.keys(IPC.UpdateOrganizationParams.CodingKeys.self)),
             ("GetTaskParams", Self.keys(IPC.GetTaskParams.CodingKeys.self)),
             ("ListTasksParams", Self.keys(IPC.ListTasksParams.CodingKeys.self)),
             ("ListTasksResult", Self.keys(IPC.ListTasksResult.CodingKeys.self)),
@@ -499,12 +503,13 @@ struct SchemaTests {
 
     /// Members the schema requires that the app reads as optional on
     /// purpose: during a handoff it can meet an older core, whose hello
-    /// has neither of the first two (FixtureTests.anOlderHelloDecodes) and
+    /// has neither of the first two (FixtureTests.anOlderHelloDecodes),
     /// whose tasks have no organization assignment
-    /// (FixtureTests.tasksCarryTheirPlace).
+    /// (FixtureTests.tasksCarryTheirPlace) and whose organizations have no
+    /// settings (OrganizationFixtureTests.organizationsCarryTheirSettings).
     private static let readAsOptional: Set<String> = [
         "HelloResult.features", "Limits.max_notification_changes", "Task.organization_assignment",
-        "TaskSummary.organization_assignment",
+        "TaskSummary.organization_assignment", "Organization.personal_sources_allowed",
     ]
 
     /// An object in a fixture, where it is and the schema type it has.

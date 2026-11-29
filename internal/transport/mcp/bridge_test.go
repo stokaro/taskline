@@ -165,6 +165,10 @@ func TestToolsListSnapshot(t *testing.T) {
 		mcp.ToolTasksMove: {
 			"workspace_id": wsID, "idempotency_key": wsID, "id": wsID, "expected_revision": 3, "group_id": nil, "after_id": wsID,
 		},
+		mcp.ToolTasksAssignOrganization: {
+			"workspace_id": wsID, "idempotency_key": wsID, "id": wsID, "expected_revision": 3, "organization_assignment": "explicit",
+			"organization_id": wsID,
+		},
 		mcp.ToolTasksUpdate: {
 			"workspace_id": wsID, "idempotency_key": wsID, "id": wsID, "expected_revision": 3, "title": "t", "excerpt": nil,
 			"details": "d", "urgency": "low", "pinned": false,

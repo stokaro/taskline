@@ -48,6 +48,11 @@ extension IPC {
         public var workspaceID: String
         public var revision: Int64
         public var name: String
+        /// Whether personal channels may receive the organization's
+        /// content. It makes no task eligible for the organization's keys.
+        /// Absent from an older core, which has no such setting: read it
+        /// as false.
+        public var personalSourcesAllowed: Bool?
         public var createdAt: Timestamp
         public var createdBy: String
         public var updatedAt: Timestamp
@@ -57,10 +62,61 @@ extension IPC {
             case id
             case workspaceID = "workspace_id"
             case revision, name
+            case personalSourcesAllowed = "personal_sources_allowed"
             case createdAt = "created_at"
             case createdBy = "created_by"
             case updatedAt = "updated_at"
             case updatedBy = "updated_by"
+        }
+    }
+
+    /// Changes an organization's settings at the revision the client last
+    /// saw. An absent member keeps its setting. Only the owner may send
+    /// it.
+    public struct UpdateOrganizationParams: Codable, Hashable, Sendable {
+        public var workspaceID: String
+        public var idempotencyKey: String
+        public var id: String
+        public var expectedRevision: Int64
+        /// Whether personal channels may receive the organization's
+        /// content; the core refuses null.
+        public var personalSourcesAllowed: Patch<Bool> = .absent
+
+        public init(
+            workspaceID: String, idempotencyKey: String, id: String, expectedRevision: Int64,
+            personalSourcesAllowed: Patch<Bool> = .absent
+        ) {
+            self.workspaceID = workspaceID
+            self.idempotencyKey = idempotencyKey
+            self.id = id
+            self.expectedRevision = expectedRevision
+            self.personalSourcesAllowed = personalSourcesAllowed
+        }
+
+        public enum CodingKeys: String, CodingKey, CaseIterable {
+            case workspaceID = "workspace_id"
+            case idempotencyKey = "idempotency_key"
+            case id
+            case expectedRevision = "expected_revision"
+            case personalSourcesAllowed = "personal_sources_allowed"
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            workspaceID = try container.decode(String.self, forKey: .workspaceID)
+            idempotencyKey = try container.decode(String.self, forKey: .idempotencyKey)
+            id = try container.decode(String.self, forKey: .id)
+            expectedRevision = try container.decode(Int64.self, forKey: .expectedRevision)
+            personalSourcesAllowed = try container.decodePatch(forKey: .personalSourcesAllowed)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(workspaceID, forKey: .workspaceID)
+            try container.encode(idempotencyKey, forKey: .idempotencyKey)
+            try container.encode(id, forKey: .id)
+            try container.encode(expectedRevision, forKey: .expectedRevision)
+            try container.encodePatch(personalSourcesAllowed, forKey: .personalSourcesAllowed)
         }
     }
 }

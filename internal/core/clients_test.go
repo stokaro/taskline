@@ -157,7 +157,8 @@ func TestClientsCoexist(t *testing.T) {
 			ipc.MethodHello, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodChangesList, ipc.MethodChangesSubscribe,
 			ipc.MethodOrganizationsList, ipc.MethodGroupsList,
 			ipc.MethodTasksCreate, ipc.MethodTasksUpdate, ipc.MethodTasksComplete, ipc.MethodTasksCancel, ipc.MethodTasksReopen,
-			ipc.MethodTasksSetStatus, ipc.MethodTasksMove, ipc.MethodOrganizationsCreate, ipc.MethodOrganizationsRename,
+			ipc.MethodTasksSetStatus, ipc.MethodTasksMove, ipc.MethodTasksAssignOrganization, ipc.MethodOrganizationsCreate,
+			ipc.MethodOrganizationsRename,
 			ipc.MethodGroupsCreate, ipc.MethodGroupsUpdate, ipc.MethodGroupsMove,
 		})
 	}

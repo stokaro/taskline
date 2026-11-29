@@ -8,11 +8,12 @@ import (
 )
 
 // The organizations and groups methods (docs/data-model.md §3 and §5).
-// Archive, unarchive and delete are the owner's: an MCP client session
-// gets forbidden.
+// The organizations.update method and the archive, unarchive and delete
+// of a group are the owner's: an MCP client session gets forbidden.
 const (
 	MethodOrganizationsCreate = "organizations.create"
 	MethodOrganizationsRename = "organizations.rename"
+	MethodOrganizationsUpdate = "organizations.update"
 	MethodOrganizationsList   = "organizations.list"
 	MethodGroupsCreate        = "groups.create"
 	MethodGroupsUpdate        = "groups.update"
@@ -27,14 +28,19 @@ const (
 // is its identity: a rename keeps it, and no other organization ever has
 // it.
 type Organization struct {
-	ID          string    `json:"id" jsonschema:"format=uuid"`
-	WorkspaceID string    `json:"workspace_id" jsonschema:"format=uuid"`
-	Revision    int64     `json:"revision" jsonschema:"minimum=1"`
-	Name        string    `json:"name" jsonschema:"minLength=1,maxLength=200"`
-	CreatedAt   time.Time `json:"created_at"`
-	CreatedBy   string    `json:"created_by" jsonschema:"format=uuid"`
-	UpdatedAt   time.Time `json:"updated_at"`
-	UpdatedBy   string    `json:"updated_by" jsonschema:"format=uuid"`
+	ID          string `json:"id" jsonschema:"format=uuid"`
+	WorkspaceID string `json:"workspace_id" jsonschema:"format=uuid"`
+	Revision    int64  `json:"revision" jsonschema:"minimum=1"`
+	Name        string `json:"name" jsonschema:"minLength=1,maxLength=200"`
+	// PersonalSourcesAllowed says whether personal channels may receive
+	// the organization's content; false unless the owner allows it. It
+	// makes no task eligible for the organization's keys
+	// (docs/security-and-policy.md §1).
+	PersonalSourcesAllowed bool      `json:"personal_sources_allowed"`
+	CreatedAt              time.Time `json:"created_at"`
+	CreatedBy              string    `json:"created_by" jsonschema:"format=uuid"`
+	UpdatedAt              time.Time `json:"updated_at"`
+	UpdatedBy              string    `json:"updated_by" jsonschema:"format=uuid"`
 }
 
 // Group is a root group or a subgroup as reads and results carry it.
@@ -85,6 +91,17 @@ type RenameOrganizationParams struct {
 	ID               string `json:"id" jsonschema:"format=uuid"`
 	ExpectedRevision int64  `json:"expected_revision" jsonschema:"minimum=1"`
 	Name             string `json:"name" jsonschema:"minLength=1,maxLength=200"`
+}
+
+// UpdateOrganizationParams changes the settings of an organization at
+// the revision the client last saw. An absent member keeps its setting,
+// and null fails with reason required. Only the owner may call it.
+type UpdateOrganizationParams struct {
+	WorkspaceID            string      `json:"workspace_id" jsonschema:"format=uuid"`
+	IdempotencyKey         string      `json:"idempotency_key" jsonschema:"format=uuid"`
+	ID                     string      `json:"id" jsonschema:"format=uuid"`
+	ExpectedRevision       int64       `json:"expected_revision" jsonschema:"minimum=1"`
+	PersonalSourcesAllowed Patch[bool] `json:"personal_sources_allowed,omitzero"`
 }
 
 // ListOrganizationsParams asks for the organizations of a workspace.
@@ -174,7 +191,8 @@ func OrganizationOf(o domain.Organization) Organization {
 	r := o.Record()
 	return Organization{
 		ID: r.ID.String(), WorkspaceID: r.WorkspaceID.String(), Revision: int64(r.Revision), Name: r.Name,
-		CreatedAt: r.CreatedAt, CreatedBy: r.CreatedBy.String(), UpdatedAt: r.UpdatedAt, UpdatedBy: r.UpdatedBy.String(),
+		PersonalSourcesAllowed: r.PersonalSourcesAllowed,
+		CreatedAt:              r.CreatedAt, CreatedBy: r.CreatedBy.String(), UpdatedAt: r.UpdatedAt, UpdatedBy: r.UpdatedBy.String(),
 	}
 }
 

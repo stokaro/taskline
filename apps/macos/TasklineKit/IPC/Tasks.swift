@@ -225,11 +225,16 @@ extension IPC {
         /// Where the task goes in the manual order: absent puts it last,
         /// null first, and a task ID right after that task.
         public var afterID: Patch<String> = .absent
+        /// The task's own organization, as AssignTaskOrganizationParams
+        /// sets it; absent takes the group's.
+        public var organizationAssignment: OrganizationAssignment?
+        public var organizationID: String?
 
         public init(
             workspaceID: String, idempotencyKey: String, id: String?, title: String, excerpt: String? = nil,
             details: String? = nil, urgency: Urgency? = nil, pinned: Bool? = nil, deadline: DeadlineSpec? = nil,
-            groupID: String? = nil, afterID: Patch<String> = .absent
+            groupID: String? = nil, afterID: Patch<String> = .absent,
+            organizationAssignment: OrganizationAssignment? = nil, organizationID: String? = nil
         ) {
             self.workspaceID = workspaceID
             self.idempotencyKey = idempotencyKey
@@ -242,6 +247,8 @@ extension IPC {
             self.deadline = deadline
             self.groupID = groupID
             self.afterID = afterID
+            self.organizationAssignment = organizationAssignment
+            self.organizationID = organizationID
         }
 
         public enum CodingKeys: String, CodingKey, CaseIterable {
@@ -250,6 +257,8 @@ extension IPC {
             case id, title, excerpt, details, urgency, pinned, deadline
             case groupID = "group_id"
             case afterID = "after_id"
+            case organizationAssignment = "organization_assignment"
+            case organizationID = "organization_id"
         }
 
         public init(from decoder: any Decoder) throws {
@@ -265,6 +274,9 @@ extension IPC {
             deadline = try container.decodeIfPresent(DeadlineSpec.self, forKey: .deadline)
             groupID = try container.decodeIfPresent(String.self, forKey: .groupID)
             afterID = try container.decodePatch(forKey: .afterID)
+            organizationAssignment = try container.decodeIfPresent(
+                OrganizationAssignment.self, forKey: .organizationAssignment)
+            organizationID = try container.decodeIfPresent(String.self, forKey: .organizationID)
         }
 
         public func encode(to encoder: any Encoder) throws {
@@ -280,6 +292,8 @@ extension IPC {
             try container.encodeIfPresent(deadline, forKey: .deadline)
             try container.encodeIfPresent(groupID, forKey: .groupID)
             try container.encodePatch(afterID, forKey: .afterID)
+            try container.encodeIfPresent(organizationAssignment, forKey: .organizationAssignment)
+            try container.encodeIfPresent(organizationID, forKey: .organizationID)
         }
     }
 

@@ -35,6 +35,9 @@ const (
 	memberName      = "name"
 	memberGroup     = "group_id"
 	memberAfter     = "after_id"
+	// The organization members of a task.
+	memberAssignment   = "organization_assignment"
+	memberOrganization = "organization_id"
 )
 
 // withStamps adds to props the creation and update stamps every entity
@@ -116,7 +119,8 @@ func summaryProps() schema {
 		"id":            uuidString(),
 		memberWorkspace: uuidString(),
 		memberRevision: described(integer(1),
-			"Goes up with every change; tasks_update, tasks_move, tasks_complete, tasks_cancel and tasks_reopen need the current one."),
+			"Goes up with every change; tasks_update, tasks_move, tasks_assign_organization, tasks_complete, tasks_cancel and "+
+				"tasks_reopen need the current one."),
 		memberTitle:   text(200),
 		memberExcerpt: text(500),
 		"status":      enum(ipc.Status("").Enum()),
@@ -137,9 +141,9 @@ func summaryProps() schema {
 			"When the task becomes overdue: the end of the due date in its zone, or the due instant. "+
 				"Present when the task has a deadline. It is derived; you cannot set it."),
 		memberGroup: described(uuidString(), "The group the task is in; absent when it is in Inbox."),
-		"organization_assignment": described(enum(ipc.OrganizationAssignment("").Enum()),
+		memberAssignment: described(enum(ipc.OrganizationAssignment("").Enum()),
 			"inherited: the task takes the organization of its group. explicit: the task has its own organization, or none."),
-		"organization_id": described(uuidString(),
+		memberOrganization: described(uuidString(),
 			"The task's own organization, present only when the assignment is explicit; explicit without it is personal."),
 		"effective_organization_id": described(uuidString(),
 			"The organization the task belongs to: its own when explicit, else its group's effective organization. "+
@@ -250,7 +254,7 @@ func groupSchema() schema {
 		"id":        uuidString(),
 		memberName:  text(200),
 		"parent_id": described(uuidString(), "The root group of a subgroup; absent for a root group. Groups have two levels."),
-		"organization_id": described(uuidString(),
+		memberOrganization: described(uuidString(),
 			"The group's own organization; absent when it has none."),
 		"effective_organization_id": described(uuidString(),
 			"The organization of the tasks in the group: its own, else its root group's. "+
@@ -444,6 +448,26 @@ func moveTool() *mcpsdk.Tool {
 			"deadline. An organization of its own stays; otherwise the task takes the organization of its new group, and in " +
 			"Inbox it is personal. A deleted task cannot move, and an archived group takes no task. " + revisionRule(),
 		InputSchema:  input(args, "id", "expected_revision", memberGroup),
+		OutputSchema: mutationSchema(),
+		Annotations:  changeAnnotations(),
+	}
+}
+
+func assignTool() *mcpsdk.Tool {
+	args := changeArgs()
+	args[memberAssignment] = described(enum(ipc.OrganizationAssignment("").Enum()),
+		"explicit: the task gets an organization of its own, the one organization_id names, or none, which makes it personal. "+
+			"inherited: the task takes the organization of its group again.")
+	args[memberOrganization] = described(nonEmpty(uuidString()),
+		"With explicit, the organization from groups_list that the task belongs to; leave it out to make the task personal. "+
+			"Not allowed with inherited.")
+	return &mcpsdk.Tool{
+		Name:  ToolTasksAssignOrganization,
+		Title: "Set a task's organization",
+		Description: "Sets the organization a task belongs to, makes it personal, or lets it take its group's organization " +
+			"again. The change applies at once, with no approval step, and is recorded with the name of your client and the " +
+			"time. An organization of its own stays when the task moves; an inherited one follows its group. " + revisionRule(),
+		InputSchema:  input(args, "id", "expected_revision", memberAssignment),
 		OutputSchema: mutationSchema(),
 		Annotations:  changeAnnotations(),
 	}

@@ -57,6 +57,7 @@ type fakeService struct {
 	list     func(ctx context.Context, q application.ListTasks) (application.TaskPage, error)
 	get      func(ctx context.Context, q application.GetTask) (application.TaskEntity, error)
 	move     func(ctx context.Context, cmd application.MoveTask) (application.MutationResult, error)
+	assign   func(ctx context.Context, cmd application.AssignTaskOrganization) (application.MutationResult, error)
 	changes  func(ctx context.Context, q application.ListChanges) (application.ChangePage, error)
 	auth     func(ctx context.Context, name, token string) (application.Actor, application.Client, error)
 	register func(ctx context.Context, cmd application.RegisterClient) (application.IssuedClient, error)
@@ -84,6 +85,16 @@ func (f *fakeService) MoveTask(ctx context.Context, a application.Actor, cmd app
 		return application.MutationResult{}, f.unexpected(ipc.MethodTasksMove)
 	}
 	return f.move(ctx, cmd)
+}
+
+func (f *fakeService) AssignTaskOrganization(
+	ctx context.Context, a application.Actor, cmd application.AssignTaskOrganization,
+) (application.MutationResult, error) {
+	f.record(a)
+	if f.assign == nil {
+		return application.MutationResult{}, f.unexpected(ipc.MethodTasksAssignOrganization)
+	}
+	return f.assign(ctx, cmd)
 }
 
 func (f *fakeService) AuthenticateClient(ctx context.Context, name, token string) (application.Actor, application.Client, error) {
@@ -475,7 +486,7 @@ func (r *logRecorder) find(msg string) []logEntry {
 // cmpDomain compares domain values, which keep their fields unexported.
 var cmpDomain = cmpopts.EquateComparable(domain.Task{}, domain.TaskID{}, domain.WorkspaceID{}, domain.PrincipalID{},
 	domain.IdempotencyKey{}, domain.ClientID{}, domain.GroupID{}, domain.OrganizationID{}, domain.Patch[domain.TaskID]{},
-	application.Actor{})
+	domain.Patch[bool]{}, application.Actor{})
 
 func jsonSize(v any) (int, error) {
 	b, err := json.Marshal(v)
