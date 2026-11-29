@@ -1,5 +1,6 @@
 import SwiftUI
 import TasklineKit
+import UniformTypeIdentifiers
 
 /// The main window: the lists in the sidebar, the capture field and the
 /// selected list in the content, and the selected task in the inspector.
