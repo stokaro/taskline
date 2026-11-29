@@ -40,8 +40,16 @@ func (w world) profileWith(
 	c *qt.C, n int, org domain.OrganizationID, identity string, caps ...domain.AcquisitionCapability,
 ) domain.SourceAccessProfile {
 	c.Helper()
+	return w.profileOn(c, n, domain.EngineAPI, org, identity, caps...)
+}
+
+// profileOn is a profile of the engine.
+func (w world) profileOn(
+	c *qt.C, n int, engine domain.AcquisitionEngine, org domain.OrganizationID, identity string, caps ...domain.AcquisitionCapability,
+) domain.SourceAccessProfile {
+	c.Helper()
 	p, err := domain.CreateSourceAccessProfile(domain.NewSourceAccessProfile{
-		ID: profileID(c, n), WorkspaceID: w.ws, Engine: domain.EngineAPI, Host: "work-laptop", SourceIdentity: identity,
+		ID: profileID(c, n), WorkspaceID: w.ws, Engine: engine, Host: "work-laptop", SourceIdentity: identity,
 		Organization: org, Capabilities: caps, At: created, By: w.alice,
 	})
 	c.Assert(err, qt.IsNil)
@@ -396,9 +404,9 @@ func TestSelectProfileProperties(t *testing.T) {
 // from the router: the connection's own profile is present, of its owner,
 // authorized as its account and allowed the capability, and the source may
 // receive every note: an organization's source only content wholly its
-// own, and for a model-assisted job only notes that belong to it now; a
-// personal source no unknown content and no content of an organization
-// that does not allow personal sources.
+// own, and for a model-assisted job or an agent CLI profile only notes
+// that belong to it now; a personal source no unknown content and no
+// content of an organization that does not allow personal sources.
 func acquisitionAllowed(
 	conn domain.SourceConnection, present []domain.SourceAccessProfile, req keyrouting.AcquisitionRequest,
 	allowed map[domain.OrganizationID]bool,
@@ -412,7 +420,8 @@ func acquisitionAllowed(
 		return false
 	}
 	for _, n := range req.Content {
-		if !org.IsZero() && req.Capability == domain.CapabilityModelAssisted && n.Effective != org {
+		modelRuns := req.Capability == domain.CapabilityModelAssisted || p.Engine() == domain.EngineAgentCLI
+		if !org.IsZero() && modelRuns && n.Effective != org {
 			return false
 		}
 		origins := n.Origins.Origins()
@@ -438,32 +447,41 @@ func originReaches(o domain.Origin, org domain.OrganizationID, allowed map[domai
 	}
 }
 
-// TestModelAssistedAcquisitionFollowsTheNote checks rule 5 for
-// model-assisted acquisition: a note captured from Acme and then assigned
-// to Beta belongs to Beta, so Acme's model-assisted profile does not
-// receive it, while a search that only sends Acme's own content to Acme's
+// TestModelAcquisitionFollowsTheNote checks rule 5 where a model on the
+// organization's credentials processes what the source receives: a
+// model-assisted job, and any job of an installed agent CLI profile,
+// which runs a model for every job. A note captured from Acme and then
+// assigned to Beta belongs to Beta, so neither receives it, while a
+// search of an API profile that only sends Acme's own content to Acme's
 // source still runs.
-func TestModelAssistedAcquisitionFollowsTheNote(t *testing.T) {
+func TestModelAcquisitionFollowsTheNote(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)
 	w := newWorld(c)
-	p := w.profileWith(c, 9, w.acme, acmeAccount, domain.CapabilityModelAssisted, domain.CapabilitySearch)
-	conn := w.connection(c, 9, w.acme, acmeAccount, p.ID())
-	state := keyrouting.AcquisitionState{Connection: conn, Profiles: []domain.SourceAccessProfile{p}}
+	caps := []domain.AcquisitionCapability{domain.CapabilityModelAssisted, domain.CapabilitySearch, domain.CapabilityDelta}
+	api := w.profileWith(c, 9, w.acme, acmeAccount, caps...)
+	cli := w.profileOn(c, 10, domain.EngineAgentCLI, w.acme, acmeAccount, caps...)
 	acme := domain.NewOriginSet(domain.OrganizationOrigin(w.acme))
 
 	for _, tc := range []struct {
 		name       string
+		profile    domain.SourceAccessProfile
 		capability domain.AcquisitionCapability
 		effective  domain.OrganizationID
 		ok         bool
 	}{
-		{"model-assisted, the note is Acme's", domain.CapabilityModelAssisted, w.acme, true},
-		{"model-assisted, the note moved to Beta", domain.CapabilityModelAssisted, w.beta, false},
-		{"model-assisted, the note moved to Inbox", domain.CapabilityModelAssisted, domain.OrganizationID{}, false},
-		{"search, the note moved to Beta", domain.CapabilitySearch, w.beta, true},
+		{"model-assisted, the note is Acme's", api, domain.CapabilityModelAssisted, w.acme, true},
+		{"model-assisted, the note moved to Beta", api, domain.CapabilityModelAssisted, w.beta, false},
+		{"model-assisted, the note moved to Inbox", api, domain.CapabilityModelAssisted, domain.OrganizationID{}, false},
+		{"API search, the note moved to Beta", api, domain.CapabilitySearch, w.beta, true},
+		{"agent CLI search, the note is Acme's", cli, domain.CapabilitySearch, w.acme, true},
+		{"agent CLI search, the note moved to Beta", cli, domain.CapabilitySearch, w.beta, false},
+		{"agent CLI search, the note moved to Inbox", cli, domain.CapabilitySearch, domain.OrganizationID{}, false},
+		{"agent CLI delta, the note moved to Beta", cli, domain.CapabilityDelta, w.beta, false},
 	} {
 		c.Run(tc.name, func(c *qt.C) {
+			conn := w.connection(c, 9, w.acme, acmeAccount, tc.profile.ID())
+			state := keyrouting.AcquisitionState{Connection: conn, Profiles: []domain.SourceAccessProfile{tc.profile}}
 			req := w.acquire(conn)
 			req.Capability = tc.capability
 			req.Content = []domain.NoteOrigins{{Effective: w.acme, Origins: acme}, {Effective: tc.effective, Origins: acme}}
@@ -484,11 +502,14 @@ func TestModelAssistedAcquisitionFollowsTheNote(t *testing.T) {
 func propertySources(c *qt.C, w world) ([]domain.SourceAccessProfile, []domain.SourceConnection) {
 	owners := []domain.OrganizationID{{}, w.acme, w.beta}
 	accounts := []string{acmeAccount, personalAccount}
-	profiles := make([]domain.SourceAccessProfile, 0, len(owners)*len(accounts))
+	engines := []domain.AcquisitionEngine{domain.EngineAPI, domain.EngineAgentCLI}
+	profiles := make([]domain.SourceAccessProfile, 0, len(owners)*len(accounts)*len(engines))
 	for _, org := range owners {
 		for _, acc := range accounts {
-			profiles = append(profiles, w.profileWith(c, len(profiles)+1, org, acc,
-				domain.CapabilityDelta, domain.CapabilitySearch, domain.CapabilityModelAssisted))
+			for _, engine := range engines {
+				profiles = append(profiles, w.profileOn(c, len(profiles)+1, engine, org, acc,
+					domain.CapabilityDelta, domain.CapabilitySearch, domain.CapabilityModelAssisted))
+			}
 		}
 	}
 	conns := make([]domain.SourceConnection, 0, len(owners)*len(profiles))

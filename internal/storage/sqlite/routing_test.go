@@ -207,24 +207,24 @@ func TestRoutersReadTheStoreAtEveryCall(t *testing.T) {
 	c.Assert(slices.Equal(grantedIDs(route.Decision), []domain.CredentialID{r.general.ID()}), qt.IsTrue,
 		qt.Commentf("a task assigned to Beta loses Acme's key at the next call"))
 
-	err = e.s.View(bounded(c), func(ctx context.Context, tx application.ReadTx) error {
-		g, selectErr := keyrouting.SelectAcquisition(ctx, tx, keyrouting.AcquisitionRequest{
-			Workspace: e.ws, Connection: r.acmeConn.ID(), Resource: "C042", Capability: domain.CapabilitySearch,
-			Content: []domain.NoteOrigins{domain.TaskOrigins(e.acme, domain.TaskContent{Typed: true})},
-		})
-		c.Assert(selectErr, qt.IsNil)
-		p, profileErr := g.Profile()
-		c.Assert(profileErr, qt.IsNil)
-		c.Assert(p.ID(), qt.Equals, r.acmeProfile.ID())
-
-		_, selectErr = keyrouting.SelectAcquisition(ctx, tx, keyrouting.AcquisitionRequest{
-			Workspace: e.ws, Connection: r.personalConn.ID(), Resource: "C042", Capability: domain.CapabilitySearch,
-			Content: []domain.NoteOrigins{domain.TaskOrigins(e.acme, domain.TaskContent{Typed: true})},
-		})
-		c.Assert(selectErr, qt.ErrorIs, keyrouting.ErrAcquisitionRefused, qt.Commentf("Acme does not allow personal sources"))
-		return nil
+	acmeTask := e.f.taskID()
+	_, err = e.svc.CreateTask(bounded(c), e.owner, application.CreateTask{
+		Workspace: e.ws, Key: e.f.key(), ID: acmeTask, Title: "Find the contract",
+		Organization: domain.TaskOrganization{Assignment: domain.AssignmentExplicit, ID: e.acme},
 	})
 	c.Assert(err, qt.IsNil)
+	acquire := func(conn domain.SourceConnectionID) (keyrouting.AcquisitionGrant, error) {
+		return e.svc.RouteAcquisition(bounded(c), e.owner, application.RouteAcquisition{
+			Workspace: e.ws, Connection: conn, Resource: "C042", Capability: domain.CapabilitySearch, Tasks: []domain.TaskID{acmeTask},
+		})
+	}
+	g, err := acquire(r.acmeConn.ID())
+	c.Assert(err, qt.IsNil)
+	p, err := g.Profile()
+	c.Assert(err, qt.IsNil)
+	c.Assert(p.ID(), qt.Equals, r.acmeProfile.ID())
+	_, err = acquire(r.personalConn.ID())
+	c.Assert(err, qt.ErrorIs, keyrouting.ErrAcquisitionRefused, qt.Commentf("Acme does not allow personal sources"))
 }
 
 // hookStore is the store with a hook that runs in each read transaction
@@ -250,12 +250,11 @@ func (t hookTx) CredentialEligibilities(ctx context.Context, ws domain.Workspace
 	return t.ReadTx.CredentialEligibilities(ctx, ws)
 }
 
-// TestRouteTasksReadsOneSnapshot reassigns a real task from Acme to
-// personal while RouteTasks runs, after it read the task's origins and
-// before it reads the credentials. The decision is the one of the state
-// before the change, wholly: the task is Acme's and Acme's key is
-// granted. A note read after the change does not redeem that grant, and
-// the next call refuses Acme's key.
+// TestRouteTasksReadsOneSnapshot commits a new Acme key from inside
+// RouteTasks, after it read the task and before it reads the credentials.
+// In one read transaction the decision cannot include that key, while a
+// RouteTasks that read the credentials in a transaction of their own
+// would see it. The next call grants it.
 func TestRouteTasksReadsOneSnapshot(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)
@@ -268,34 +267,30 @@ func TestRouteTasksReadsOneSnapshot(t *testing.T) {
 	})
 	c.Assert(err, qt.IsNil)
 
-	reassigned := false
+	late := e.credential(c, e.acme, e.owner.Principal)
+	committed := false
 	hooked := application.New(application.Config{
 		Store: hookStore{Store: e.s, hook: func() {
-			if !reassigned {
-				reassigned = true
-				e.assign(c, id, 1, domain.TaskOrganization{Assignment: domain.AssignmentExplicit})
+			if committed {
+				return
 			}
+			committed = true
+			c.Assert(e.s.Update(bounded(c), func(ctx context.Context, tx application.Tx) error {
+				return tx.InsertCredentialEligibility(ctx, late)
+			}), qt.IsNil)
 		}},
 		Clock: e.f.clock, IDs: e.f.ids, Lineage: e.s.Info().AuthorityLineage, Zones: tz.Database{},
 	})
 	c.Cleanup(hooked.Close)
 
-	before := e.routeAcme(c, hooked, id)
-	c.Assert(reassigned, qt.IsTrue)
-	c.Assert(before.Notes[0].Origins.Effective, qt.Equals, e.acme, qt.Commentf("the origins are read before the change"))
-	c.Assert(slices.Equal(grantedIDs(before.Decision), byID(r.general.ID(), r.acmeKey.ID())), qt.IsTrue,
-		qt.Commentf("granted %v", grantedIDs(before.Decision)))
-	c.Assert(e.origins(c, id).Effective.IsZero(), qt.IsTrue, qt.Commentf("the change committed during the read"))
-
-	after := e.routeAcme(c, hooked, id)
-	c.Assert(slices.Equal(grantedIDs(after.Decision), []domain.CredentialID{r.general.ID()}), qt.IsTrue,
-		qt.Commentf("the personal task is refused Acme's key"))
-	acmeGrant := before.Decision.Grants()[0]
-	if acmeGrant.CredentialID() != r.acmeKey.ID() {
-		acmeGrant = before.Decision.Grants()[1]
-	}
-	_, err = acmeGrant.Redeem(after.Notes)
-	c.Assert(err, qt.ErrorIs, keyrouting.ErrGrantMismatch, qt.Commentf("the stale grant does not take the note as it is now"))
+	route := e.routeAcme(c, hooked, id)
+	c.Assert(committed, qt.IsTrue)
+	c.Assert(route.Notes[0].Origins.Effective, qt.Equals, e.acme)
+	c.Assert(slices.Equal(grantedIDs(route.Decision), byID(r.general.ID(), r.acmeKey.ID())), qt.IsTrue,
+		qt.Commentf("a key committed after the snapshot began is no candidate: granted %v", grantedIDs(route.Decision)))
+	next := e.routeAcme(c, hooked, id)
+	c.Assert(slices.Equal(grantedIDs(next.Decision), byID(r.general.ID(), r.acmeKey.ID(), late.ID())), qt.IsTrue,
+		qt.Commentf("the next call reads the key: granted %v", grantedIDs(next.Decision)))
 }
 
 func TestSourceConnectionNotFound(t *testing.T) {

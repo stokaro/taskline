@@ -146,7 +146,9 @@ type AcquisitionState struct {
 // profile has the connection's organization (or is personal for a
 // personal connection), is authorized as the connection's account and may
 // use the capability, and the source may receive the content the job
-// sends. It never looks at another profile: an organization's resource is
+// sends. It trusts the state it is given, so only this package calls it,
+// from [SelectAcquisition] (internal/archtest). It never looks at another
+// profile: an organization's resource is
 // acquired only through that organization's profile, and a refusal is an
 // error classified [ErrAcquisitionRefused] rather than a general profile,
 // another organization's profile or an inference key in its place. An
@@ -177,7 +179,7 @@ func SelectProfile(state AcquisitionState, req AcquisitionRequest) (AcquisitionG
 		return AcquisitionGrant{}, refuseAcquisition(req, RefusedIdentity)
 	case !profile.Allows(req.Capability):
 		return AcquisitionGrant{}, refuseAcquisition(req, RefusedCapability)
-	case !receives(conn, req, state.PersonalSourcesAllowed):
+	case !receives(conn, profile, req, state.PersonalSourcesAllowed):
 		return AcquisitionGrant{}, refuseAcquisition(req, RefusedContent)
 	}
 	return AcquisitionGrant{connection: conn, profile: profile, resource: req.Resource, capability: req.Capability}, nil
@@ -186,15 +188,19 @@ func SelectProfile(state AcquisitionState, req AcquisitionRequest) (AcquisitionG
 // receives reports whether the connection's source may receive the
 // request's content (docs/security-and-policy.md §1): any source when
 // there is none; an organization's source only notes whose content is
-// wholly of that organization, and, for a model-assisted job, whose
-// current effective organization is that organization too, since the
-// organization's model then processes them (rule 5); a personal source
-// only content that personal channels may receive.
-func receives(conn domain.SourceConnection, req AcquisitionRequest, allows func(domain.OrganizationID) bool) bool {
+// wholly of that organization, and, for a model-assisted job or a profile
+// whose engine is an installed agent CLI, whose current effective
+// organization is that organization too, since a model on the
+// organization's credentials then processes them (rule 5); a personal
+// source only content that personal channels may receive.
+func receives(
+	conn domain.SourceConnection, profile domain.SourceAccessProfile, req AcquisitionRequest, allows func(domain.OrganizationID) bool,
+) bool {
 	if allows == nil {
 		allows = func(domain.OrganizationID) bool { return false }
 	}
 	org := conn.Organization()
+	modelRuns := req.Capability == domain.CapabilityModelAssisted || profile.Engine() == domain.EngineAgentCLI
 	for i := range req.Content {
 		n := &req.Content[i]
 		switch {
@@ -204,7 +210,7 @@ func receives(conn domain.SourceConnection, req AcquisitionRequest, allows func(
 			}
 		case !n.Origins.OrganizationChannelEligible(org):
 			return false
-		case req.Capability == domain.CapabilityModelAssisted && n.Effective != org:
+		case modelRuns && n.Effective != org:
 			return false
 		}
 	}
@@ -221,7 +227,10 @@ type Sources interface {
 
 // SelectAcquisition reads the connection, the profiles of its workspace
 // and the personal sources setting of each organization from src, and
-// selects as [SelectProfile] does. It reads them at every call, so a
+// selects as [SelectProfile] does. It trusts the origins of the request's
+// content, so only the command layer calls it, after it read them in the
+// read transaction that src is (application.Service.RouteAcquisition,
+// internal/archtest). It reads them at every call, so a
 // profile removed, a resource deselected or a setting turned off since the
 // previous call is refused at once.
 func SelectAcquisition(ctx context.Context, src Sources, req AcquisitionRequest) (AcquisitionGrant, error) {

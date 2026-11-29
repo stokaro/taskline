@@ -3,6 +3,7 @@ package keyrouting_test
 import (
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strconv"
 	"testing"
@@ -292,6 +293,10 @@ func TestGrantIsBoundToItsNotes(t *testing.T) {
 	cred, err := g.Redeem(req.Notes)
 	c.Assert(err, qt.IsNil, qt.Commentf("a mismatch leaves the grant unspent"))
 	c.Assert(cred.ID(), qt.Equals, acmeKey.ID())
+	c.Assert(cred.Workspace() == req.Workspace && cred.Principal() == req.Principal, qt.IsTrue,
+		qt.Commentf("the credential names the call it was granted for"))
+	c.Assert([]string{cred.Model(), cred.Endpoint()}, qt.DeepEquals, []string{req.Model, req.Endpoint})
+	c.Assert(cred.IsZero(), qt.IsFalse)
 	_, err = g.Redeem(req.Notes)
 	c.Assert(err, qt.ErrorIs, keyrouting.ErrGrantSpent)
 	_, err = copied.Redeem(req.Notes)
@@ -310,17 +315,29 @@ type call struct {
 	notes      []domain.NoteOrigins
 }
 
-// fakeAdapter is an inference adapter: it takes only a grant and the
-// notes it sends, as every adapter must, redeems the grant with them and
-// records each call.
-type fakeAdapter struct{ calls []call }
+// fakeAdapter is an inference dispatch: it takes only a grant and the
+// notes it sends, redeems the grant with them, looks the redeemed
+// credential up by its ID, as secret resolution does, and records each
+// call.
+type fakeAdapter struct {
+	keys  map[domain.CredentialID]domain.CredentialEligibility
+	calls []call
+}
+
+func newFakeAdapter(keys ...domain.CredentialEligibility) *fakeAdapter {
+	a := &fakeAdapter{keys: map[domain.CredentialID]domain.CredentialEligibility{}}
+	for i := range keys {
+		a.keys[keys[i].ID()] = keys[i]
+	}
+	return a
+}
 
 func (a *fakeAdapter) Complete(g keyrouting.Grant, notes []keyrouting.Note) error {
 	cred, err := g.Redeem(notes)
 	if err != nil {
 		return err
 	}
-	a.calls = append(a.calls, call{credential: cred, notes: originsOf(notes)})
+	a.calls = append(a.calls, call{credential: a.keys[cred.ID()], notes: originsOf(notes)})
 	return nil
 }
 
@@ -370,7 +387,7 @@ func TestMixedBatchMakesNoForbiddenOrganizationKeyCall(t *testing.T) {
 		}
 	}
 
-	adapter := &fakeAdapter{}
+	adapter := newFakeAdapter(candidates...)
 	var acmeGrant keyrouting.Grant
 	for _, origins := range requests {
 		req := w.request(origins...)
@@ -421,4 +438,34 @@ func TestGrantCarriesTheRequest(t *testing.T) {
 	c.Assert(g.Model(), qt.Equals, "m")
 	c.Assert(g.Endpoint(), qt.Equals, "e")
 	c.Assert(slices.Equal(g.Notes(), []string{"note-0"}), qt.IsTrue)
+}
+
+// TestRedeemedCredentialIsNoCandidate is the forgery the second review
+// probed: a dispatch redeems an Acme grant and feeds the credential back
+// into Decide with a personal note that claims to be Acme's. The redeemed
+// credential is a keyrouting.Credential, which is no
+// domain.CredentialEligibility and converts to none, so that program does
+// not compile; building a candidate with the real ID instead calls
+// domain.CreateCredentialEligibility, and calling Decide outside the
+// command layer, both of which the archtest call rules refuse
+// (TestForgeryFailsTheCallRules).
+func TestRedeemedCredentialIsNoCandidate(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	w := newWorld(c)
+	req := w.request(typed(w.acme))
+	d, err := keyrouting.Decide([]domain.CredentialEligibility{w.key(c, 1, w.acme)}, req)
+	c.Assert(err, qt.IsNil)
+	cred, err := d.Grants()[0].Redeem(req.Notes)
+	c.Assert(err, qt.IsNil)
+
+	redeemed, candidate := reflect.TypeOf(cred), reflect.TypeFor[domain.CredentialEligibility]()
+	c.Assert(redeemed.ConvertibleTo(candidate), qt.IsFalse)
+	c.Assert(redeemed.AssignableTo(candidate), qt.IsFalse)
+	for f := range redeemed.Fields() {
+		c.Assert(f.IsExported(), qt.IsFalse, qt.Commentf("field %s", f.Name))
+		c.Assert(f.Type, qt.Not(qt.Equals), candidate, qt.Commentf("field %s", f.Name))
+	}
+	var zero keyrouting.Credential
+	c.Assert(zero.IsZero(), qt.IsTrue)
 }

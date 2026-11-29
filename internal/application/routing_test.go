@@ -56,8 +56,8 @@ func routeGrants(d keyrouting.Decision) []domain.CredentialID {
 
 // TestRouteTasks routes calls over real tasks: each note carries the
 // task's ID, its origins and everything the call may send of it, links
-// and contacts included; Acme's key takes Acme's task only, and a grant
-// redeems with the notes of the route.
+// and contacts included; Acme's key takes Acme's task only, and each grant is
+// bound to the notes of the route.
 func TestRouteTasks(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)
@@ -93,9 +93,10 @@ func TestRouteTasks(t *testing.T) {
 	c.Assert(n.Origins.Effective, qt.Equals, acme)
 	c.Assert(n.Content, qt.Equals, "Renew the contract\nBefore May\n\n"+
 		"link external_url https://acme.example/contract \ncontact requester Ada Lovelace\n")
-	cred, err := route.Decision.Grants()[0].Redeem(route.Notes)
-	c.Assert(err, qt.IsNil)
-	c.Assert(cred.ID(), qt.Equals, wantBoth[0])
+	for _, g := range route.Decision.Grants() {
+		c.Assert(g.Notes(), qt.DeepEquals, []string{acmeTask.String()})
+		c.Assert(g.Principal() == e.actor.Principal && g.Workspace() == e.ws, qt.IsTrue)
+	}
 
 	route, err = e.route(acmeTask, personal)
 	c.Assert(err, qt.IsNil)
@@ -161,4 +162,115 @@ func TestRouteTasksTakesTheMostTasks(t *testing.T) {
 	c.Assert(err, qt.IsNil)
 	c.Assert(route.Notes, qt.HasLen, application.MaxRoutedTasks)
 	c.Assert(slices.Equal(routeGrants(route.Decision), []domain.CredentialID{general.ID()}), qt.IsTrue)
+}
+
+// TestRouteTasksForAnotherPrincipal checks who may name the execution
+// principal: an MCP client routes only calls that run for its own
+// principal, while the owner may route a call for another, whose
+// credentials the router then refuses for this one's.
+func TestRouteTasksForAnotherPrincipal(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newClientEnv(c)
+	general := e.addCredential(domain.OrganizationID{})
+	task := e.create("Plan").Task().ID()
+	_, token := e.register("claude-personal", domain.ScopeRead)
+	agent := e.login("claude-personal", token)
+	other, err := domain.PrincipalIDFrom(e.uuid())
+	c.Assert(err, qt.IsNil)
+	call := func(actor application.Actor, principal domain.PrincipalID) (application.TaskRoute, error) {
+		return e.svc.RouteTasks(t.Context(), actor, application.RouteTasks{
+			Workspace: e.ws, Tasks: []domain.TaskID{task}, Principal: principal, Model: "m", Endpoint: "e",
+		})
+	}
+
+	_, err = call(agent, other)
+	c.Assert(err, qt.ErrorIs, application.ErrForbidden)
+	route, err := call(agent, agent.Principal)
+	c.Assert(err, qt.IsNil)
+	c.Assert(slices.Equal(routeGrants(route.Decision), []domain.CredentialID{general.ID()}), qt.IsTrue)
+
+	route, err = call(e.actor, other)
+	c.Assert(err, qt.IsNil, qt.Commentf("the owner may name another execution principal"))
+	c.Assert(route.Decision.Grants(), qt.HasLen, 0)
+	c.Assert(slices.Equal(route.Decision.Refusals(), []keyrouting.KeyRefusal{{Credential: general.ID(), Reason: keyrouting.KeyPrincipal}}),
+		qt.IsTrue, qt.Commentf("%v", route.Decision.Refusals()))
+}
+
+// addSource stores a profile of the engine for the organization, allowed
+// to search, and a connection through it that selects acme/web.
+func (e *env) addSource(org domain.OrganizationID, engine domain.AcquisitionEngine) domain.SourceConnection {
+	e.c.Helper()
+	at := time.Date(2026, 11, 26, 8, 0, 0, 0, time.UTC)
+	pid, err := domain.SourceAccessProfileIDFrom(e.uuid())
+	e.c.Assert(err, qt.IsNil)
+	p, err := domain.CreateSourceAccessProfile(domain.NewSourceAccessProfile{
+		ID: pid, WorkspaceID: e.ws, Engine: engine, Host: "work-laptop", SourceIdentity: "dev@acme.example",
+		Organization: org, Capabilities: []domain.AcquisitionCapability{domain.CapabilitySearch}, At: at, By: e.actor.Principal,
+	})
+	e.c.Assert(err, qt.IsNil)
+	cid, err := domain.SourceConnectionIDFrom(e.uuid())
+	e.c.Assert(err, qt.IsNil)
+	conn, err := domain.CreateSourceConnection(domain.NewSourceConnection{
+		ID: cid, WorkspaceID: e.ws, Provider: "github", Account: "dev@acme.example", Organization: org,
+		Resources: []string{"acme/web"}, AccessProfile: pid, At: at, By: e.actor.Principal,
+	})
+	e.c.Assert(err, qt.IsNil)
+	err = e.store.Update(e.c.Context(), func(ctx context.Context, tx application.Tx) error {
+		if insertErr := tx.InsertSourceAccessProfile(ctx, p); insertErr != nil {
+			return insertErr
+		}
+		return tx.InsertSourceConnection(ctx, conn)
+	})
+	e.c.Assert(err, qt.IsNil)
+	return conn
+}
+
+// TestRouteAcquisition selects a profile for real tasks: Acme's agent
+// CLI receives a search built from Acme's task, and a scan that sends no
+// content; once the task is Beta's it no longer receives it. An unknown
+// task and an invalid query select nothing.
+func TestRouteAcquisition(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newEnv(c)
+	acme, beta := e.createOrg("Acme").ID(), e.createOrg("Beta").ID()
+	conn := e.addSource(acme, domain.EngineAgentCLI)
+	task := e.taskID()
+	_, err := e.svc.CreateTask(t.Context(), e.actor, application.CreateTask{
+		Workspace: e.ws, Key: e.key(), ID: task, Title: "Find the contract",
+		Organization: domain.TaskOrganization{Assignment: domain.AssignmentExplicit, ID: acme},
+	})
+	c.Assert(err, qt.IsNil)
+	route := func(tasks ...domain.TaskID) (keyrouting.AcquisitionGrant, error) {
+		return e.svc.RouteAcquisition(t.Context(), e.actor, application.RouteAcquisition{
+			Workspace: e.ws, Connection: conn.ID(), Resource: "acme/web", Capability: domain.CapabilitySearch, Tasks: tasks,
+		})
+	}
+
+	g, err := route(task)
+	c.Assert(err, qt.IsNil)
+	c.Assert(g.Connection().ID(), qt.Equals, conn.ID())
+	c.Assert(g.Origin(), qt.Equals, domain.OrganizationOrigin(acme))
+	g, err = route()
+	c.Assert(err, qt.IsNil, qt.Commentf("a scan sends no content"))
+	c.Assert(g.IsZero(), qt.IsFalse)
+
+	_, err = e.assignOrg(e.actor, task, 1, domain.TaskOrganization{Assignment: domain.AssignmentExplicit, ID: beta})
+	c.Assert(err, qt.IsNil)
+	g, err = route(task)
+	c.Assert(err, qt.ErrorIs, keyrouting.ErrAcquisitionRefused)
+	refusal, ok := errors.AsType[*keyrouting.AcquisitionRefusedError](err)
+	c.Assert(ok, qt.IsTrue)
+	c.Assert(refusal.Reason, qt.Equals, keyrouting.RefusedContent)
+	c.Assert(g.IsZero(), qt.IsTrue)
+
+	_, err = route(e.taskID())
+	c.Assert(err, qt.ErrorIs, application.ErrNotFound)
+	_, err = route(task, task)
+	fe, ok := errors.AsType[*domain.FieldError](err)
+	c.Assert(ok, qt.IsTrue, qt.Commentf("%v", err))
+	c.Assert(fe.Field, qt.Equals, "tasks[1]")
+	_, err = e.svc.RouteAcquisition(t.Context(), e.actor, application.RouteAcquisition{Connection: conn.ID()})
+	c.Assert(err, qt.ErrorIs, domain.ErrValidation, qt.Commentf("no workspace"))
 }

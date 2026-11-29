@@ -1,20 +1,28 @@
 // Package keyrouting makes the two routing decisions of
 // docs/security-and-policy.md §1 that depend on whose content is
 // involved: which inference credentials may process a request
-// ([Decide], [Route]) and which source access profile may acquire a
+// ([Decide]) and which source access profile may acquire a
 // resource ([SelectProfile], [SelectAcquisition]).
 //
 // It is the only place either decision is made. An inference adapter
 // takes a [Grant] and an acquisition job takes an [AcquisitionGrant]; both
 // have unexported fields, so only this package builds them, and their zero
 // values grant nothing. A Grant is bound to the notes it was decided for
-// and serves one dispatch: the adapter gets its credential only from
-// [Grant.Redeem], with those same notes, once. Secret resolution (P1-14)
-// takes a redeemed grant's credential and nothing else. The core reads the
-// candidates and the notes' origins in one read transaction
-// (application.Service.RouteTasks), and the internal/archtest rules keep
-// every other package away from the credential records, storage and the
-// secret store, so there is no other way to pick a key.
+// and serves one dispatch: [Grant.Redeem], with those same notes, once,
+// returns a [Credential], which names the key but is not a credential
+// record, so it cannot be fed back to [Decide] as a candidate.
+//
+// The decisions trust their inputs, so the internal/archtest call rules
+// fix who may call them: only the command layer calls [Decide] and
+// [SelectAcquisition], each after it read the candidates or the sources
+// and the notes' origins in one read transaction
+// (application.Service.RouteTasks and RouteAcquisition), and only
+// [SelectAcquisition] calls [SelectProfile]; only the domain,
+// the command layer and the store build credential records; and only the
+// core's wiring calls [Grant.Redeem], where secret resolution (P1-14 and
+// P1-15) will take the grant and the notes the dispatch sends. The import
+// rules keep every other package away from the credential records,
+// storage and the secret store, so there is no other way to pick a key.
 //
 // Neither decision keeps state. Each call decides from the records and
 // origins it is given, so a change to a credential, a profile, a
@@ -194,23 +202,57 @@ var (
 
 // Redeem returns the credential the grant lets a dispatch of notes use.
 // The notes must be the ones the grant was decided for: the same IDs in
-// the same order, with the same origins and content. The first call that passes that
-// check spends the grant, for every copy of it, so a later call fails.
-// It returns an error classified [ErrNoGrant] for the zero Grant,
-// [ErrGrantMismatch] for other notes, which leaves the grant unspent, and
-// [ErrGrantSpent] for a spent grant. An adapter calls it with exactly
-// the notes it sends, before it resolves any secret.
-func (g Grant) Redeem(notes []Note) (domain.CredentialEligibility, error) {
+// the same order, with the same origins and content. The first call that
+// passes that check spends the grant, for every copy of it, so a later
+// call fails. It returns an error classified [ErrNoGrant] for the zero
+// Grant, [ErrGrantMismatch] for other notes, which leaves the grant
+// unspent, and [ErrGrantSpent] for a spent grant. The core's wiring calls
+// it with exactly the notes the dispatch sends, before it resolves any
+// secret; no other package may (internal/archtest).
+func (g Grant) Redeem(notes []Note) (Credential, error) {
 	switch {
 	case g.IsZero():
-		return domain.CredentialEligibility{}, errx.ClassifyNew("the grant names no credential", ErrNoGrant)
+		return Credential{}, errx.ClassifyNew("the grant names no credential", ErrNoGrant)
 	case !slices.Equal(noteIDs(notes), g.notes) || noteDigest(notes) != g.digest:
-		return domain.CredentialEligibility{}, errx.ClassifyNew("the notes are not the ones the grant was decided for", ErrGrantMismatch)
+		return Credential{}, errx.ClassifyNew("the notes are not the ones the grant was decided for", ErrGrantMismatch)
 	case !g.spent.CompareAndSwap(false, true):
-		return domain.CredentialEligibility{}, errx.ClassifyNew("the grant was redeemed before", ErrGrantSpent)
+		return Credential{}, errx.ClassifyNew("the grant was redeemed before", ErrGrantSpent)
 	}
-	return g.credential, nil
+	return Credential{
+		id: g.credential.ID(), workspace: g.workspace, principal: g.principal, model: g.model, endpoint: g.endpoint,
+	}, nil
 }
+
+// Credential is what a redeemed [Grant] lets one dispatch use: the ID of
+// the credential, by which secret resolution finds its secret, and the
+// call it was granted for. It is not a [domain.CredentialEligibility] and
+// converts to none, so a holder cannot give it back to [Decide] as a
+// candidate. Only Redeem builds one; the zero Credential names no key.
+type Credential struct {
+	id        domain.CredentialID
+	workspace domain.WorkspaceID
+	principal domain.PrincipalID
+	model     string
+	endpoint  string
+}
+
+// ID returns the ID of the credential.
+func (c Credential) ID() domain.CredentialID { return c.id }
+
+// IsZero reports whether c is the zero Credential.
+func (c Credential) IsZero() bool { return c.id.IsZero() }
+
+// Workspace returns the workspace of the call.
+func (c Credential) Workspace() domain.WorkspaceID { return c.workspace }
+
+// Principal returns the execution principal of the call.
+func (c Credential) Principal() domain.PrincipalID { return c.principal }
+
+// Model returns the model the call may use.
+func (c Credential) Model() string { return c.model }
+
+// Endpoint returns the endpoint the call may use.
+func (c Credential) Endpoint() string { return c.endpoint }
 
 // IsZero reports whether g is the zero Grant, which grants nothing.
 func (g Grant) IsZero() bool { return g.credential.ID().IsZero() || g.spent == nil }
@@ -259,10 +301,11 @@ func (d Decision) Refusals() []KeyRefusal { return slices.Clone(d.refusals) }
 // credential admits every note; an organization credential only a note
 // whose current effective organization is its organization and whose
 // every origin is that organization's. So a mixed, personal or unknown
-// note in a batch leaves only general credentials. The candidates and the
-// notes' origins must come from one read of the store, as
-// application.Service.RouteTasks reads them. An invalid request is
-// refused with an error classified [domain.ErrValidation].
+// note in a batch leaves only general credentials. It trusts the
+// candidates and the origins it is given, so they must come from one read
+// of the store: only the command layer calls it, from
+// application.Service.RouteTasks (internal/archtest). An invalid request
+// is refused with an error classified [domain.ErrValidation].
 func Decide(candidates []domain.CredentialEligibility, req Request) (Decision, error) {
 	if err := req.check(); err != nil {
 		return Decision{}, err

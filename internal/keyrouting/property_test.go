@@ -142,16 +142,22 @@ func checkGrants(
 	order := make([]domain.CredentialID, 0, len(grants))
 	notes := originsOf(req.Notes)
 	for i := range grants {
-		cred, err := grants[i].Redeem(req.Notes)
+		redeemed, err := grants[i].Redeem(req.Notes)
 		if err != nil {
 			t.Fatalf("a grant does not serve the notes it was decided for: %v", err)
 		}
 		if _, err := grants[i].Redeem(req.Notes); !errors.Is(err, keyrouting.ErrGrantSpent) {
 			t.Fatalf("a grant serves a second dispatch: %v", err)
 		}
-		if !slices.ContainsFunc(candidates, func(cand domain.CredentialEligibility) bool { return cand.ID() == cred.ID() }) {
-			t.Fatalf("credential %v is granted but was no candidate", cred.ID())
+		k := slices.IndexFunc(candidates, func(cand domain.CredentialEligibility) bool { return cand.ID() == redeemed.ID() })
+		if k < 0 {
+			t.Fatalf("credential %v is granted but was no candidate", redeemed.ID())
 		}
+		if redeemed.Workspace() != req.Workspace || redeemed.Principal() != req.Principal ||
+			redeemed.Model() != req.Model || redeemed.Endpoint() != req.Endpoint {
+			t.Fatalf("credential %v is redeemed for another call: %+v", redeemed.ID(), redeemed)
+		}
+		cred := candidates[k]
 		order = append(order, cred.ID())
 		if !inBinding(cred, req) {
 			t.Fatalf("credential %v is granted outside its binding, model or endpoint", cred.ID())
