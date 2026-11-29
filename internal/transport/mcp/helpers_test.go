@@ -44,7 +44,13 @@ var (
 	}
 	// The tools of a client with the read scope alone.
 	readOnlyTools = []string{mcp.ToolContextGet, mcp.ToolGroupsList, mcp.ToolTasksGet, mcp.ToolTasksList, mcp.ToolTasksSearch}
-	readWrite     = []string{
+	// The tools of a client with the read and write scopes, sorted.
+	readWriteTools = []string{
+		mcp.ToolContextGet, mcp.ToolContextPark, mcp.ToolContextResume, mcp.ToolGroupsList, mcp.ToolTasksAssignOrganization,
+		mcp.ToolTasksCancel, mcp.ToolTasksComplete, mcp.ToolTasksCreate, mcp.ToolTasksGet, mcp.ToolTasksList,
+		mcp.ToolTasksMove, mcp.ToolTasksReopen, mcp.ToolTasksSearch, mcp.ToolTasksSnooze, mcp.ToolTasksUpdate,
+	}
+	readWrite = []string{
 		ipc.MethodHello, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodTasksSearch, ipc.MethodOrganizationsList,
 		ipc.MethodGroupsList, ipc.MethodContextGet,
 		ipc.MethodTasksCreate, ipc.MethodTasksUpdate, ipc.MethodTasksComplete, ipc.MethodTasksCancel, ipc.MethodTasksReopen,

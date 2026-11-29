@@ -525,6 +525,8 @@ func TestUpgradeFromSchema8(t *testing.T) {
 // TestUpgradeFromSchema9 upgrades a store that schema 9 holds: a task the
 // core made since 0009 keeps its own creation edge alone, and a task that
 // came through 0009 without one gets the creation edge of migration 0011.
+// Both tasks are written with the columns of schema 9, since the current
+// core reads columns that later migrations add.
 func TestUpgradeFromSchema9(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)
@@ -534,21 +536,29 @@ func TestUpgradeFromSchema9(t *testing.T) {
 	c.Assert(err, qt.IsNil)
 	info := v9.Info()
 	c.Assert(info.SchemaVersion, qt.Equals, 9)
-	typed := f.taskID()
-	actor := application.Actor{Principal: info.Owner, LocalClient: "taskline-cli"}
-	_, err = f.service(v9).CreateTask(bounded(t), actor, application.CreateTask{
-		Workspace: info.Workspace, Key: f.key(), ID: typed, Title: "Typed",
-	})
-	c.Assert(err, qt.IsNil)
 	c.Assert(v9.Close(), qt.IsNil)
 
 	ws, owner, at := info.Workspace.String(), info.Owner.String(), "2026-11-26T08:00:00.000000Z"
-	old := f.taskID()
-	_, err = f.raw().ExecContext(bounded(t), `INSERT INTO tasks (workspace_id, id, revision, title, status, urgency, created_at,
-		created_by, updated_at, updated_by, activation_seq, pinned, deadline_kind, sort_key, organization_assignment)
-		VALUES (?, ?, 1, 'Old', 'open', 'normal', ?, ?, ?, ?, 1, 0, 'none', 'k', 'inherited')`,
-		ws, old.String(), at, owner, at, owner)
+	db := foreignKeys(c, f)
+	insertTask := func(id domain.TaskID, title string) {
+		c.Helper()
+		_, err := db.ExecContext(bounded(t), `INSERT INTO tasks (workspace_id, id, revision, title, status, urgency, created_at,
+			created_by, updated_at, updated_by, activation_seq, pinned, deadline_kind, sort_key, organization_assignment)
+			VALUES (?, ?, 1, ?, 'open', 'normal', ?, ?, ?, ?, 1, 0, 'none', 'k', 'inherited')`,
+			ws, id.String(), title, at, owner, at, owner)
+		c.Assert(err, qt.IsNil)
+	}
+	// The core of schema 9 writes a task with the manual edge of its
+	// creation, which records the assignment it was created with.
+	typed := f.taskID()
+	insertTask(typed, "Typed")
+	_, err = db.ExecContext(bounded(t), `INSERT INTO provenance_edges (workspace_id, id, task_id, field, relation, actor_id,
+		client_kind, input_revision, output_revision, organization_assignment, created_at)
+		VALUES (?, '0b8c4e2a-6d1f-4a3b-9c5e-7f2a1d0e9b84', ?, NULL, 'manual', ?, 'local', 0, 1, 'inherited', ?)`,
+		ws, typed.String(), owner, at)
 	c.Assert(err, qt.IsNil)
+	old := f.taskID()
+	insertTask(old, "Old")
 
 	upgraded, err := sqlite.Open(bounded(t), f.options(builtIn(c)))
 	c.Assert(err, qt.IsNil)
