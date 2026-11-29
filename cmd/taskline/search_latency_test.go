@@ -2,6 +2,7 @@ package main_test
 
 import (
 	"context"
+	"flag"
 	"os"
 	"path/filepath"
 	"slices"
@@ -100,14 +101,25 @@ func insertLatencyTasks(ctx context.Context, tx application.Tx, info sqlite.Info
 	return nil
 }
 
+// latency turns on TestSearchLatency. The native-check job runs it in a
+// step of its own, with nothing else on the runner:
+//
+//	go test -count=1 -p 1 -run '^TestSearchLatency$' -v ./cmd/taskline -args -latency
+//
+// Measured inside go test ./..., beside the other packages' tests, it would
+// measure the runner instead of the search.
+var latency = flag.Bool("latency", false, "measure tasks.search over 10,000 tasks (TestSearchLatency)")
+
 // TestSearchLatency: over 10,000 tasks with long details, a client of the
 // running core gets the answer to tasks.search within 200 ms at the 95th
 // percentile (issue #74). One round of every query warms the core's page
 // cache and connection first and is not counted; the next five rounds
-// are, every run of them. The test does not run in parallel with the
-// other tests of the package, and the race detector, which slows the
-// store about tenfold, skips it.
+// are, every run of them, and the percentiles are nearest-rank ones. The
+// race detector, which slows the store about tenfold, skips it.
 func TestSearchLatency(t *testing.T) {
+	if !*latency {
+		t.Skip("measured only with -latency, in a step of its own")
+	}
 	if testlimit.Scale > 1 {
 		t.Skip("the race detector slows the store about tenfold; the latency is measured without it")
 	}
@@ -137,8 +149,9 @@ func TestSearchLatency(t *testing.T) {
 		}
 	}
 	slices.Sort(took)
-	p95 := took[len(took)*95/100]
+	// rank returns the nearest-rank percentile p of the runs.
+	rank := func(p int) time.Duration { return took[(len(took)*p+99)/100-1] }
 	c.Logf("%d runs after %d warm-up round(s): p50 %v, p90 %v, p95 %v, p99 %v, max %v", len(took), warmup,
-		took[len(took)/2], took[len(took)*90/100], p95, took[len(took)*99/100], took[len(took)-1])
-	c.Assert(p95 < 200*time.Millisecond, qt.IsTrue, qt.Commentf("p95 %v", p95))
+		rank(50), rank(90), rank(95), rank(99), took[len(took)-1])
+	c.Assert(rank(95) < 200*time.Millisecond, qt.IsTrue, qt.Commentf("p95 %v", rank(95)))
 }

@@ -109,6 +109,11 @@ jobs:
           install_args: go xcodegen swiftlint
       - name: Build, lint and unit tests
         run: scripts/native-check.sh fast --no-post
+      # The search budget (docs/product.md): p95 under 200 ms over 10,000
+      # tasks on macOS, measured alone, so that the other packages' tests do
+      # not share the runner with it.
+      - name: Search latency
+        run: go test -count=1 -p 1 -run '^TestSearchLatency$' -v ./cmd/taskline -args -latency
       - name: Keep the logs
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
