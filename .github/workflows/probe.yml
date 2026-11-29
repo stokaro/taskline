@@ -8,11 +8,7 @@ permissions: {}
 
 jobs:
   render:
-    name: render-${{ matrix.display }}
-    strategy:
-      fail-fast: false
-      matrix:
-        display: [off, origin, mirror]
+    name: render-runner
     runs-on: xcode-27
     timeout-minutes: 45
     permissions:
@@ -26,25 +22,18 @@ jobs:
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
           version: 2026.11.11
-          install_args: go xcodegen
-      - name: Virtual display
-        env:
-          DISPLAY_MODE: ${{ matrix.display }}
+          install_args: go xcodegen oxipng
+      - name: Appearance
         run: |
           mkdir -p build/probe
-          clang -fobjc-arc -framework AppKit -framework CoreGraphics probe/vdisplay.m -o build/vdisplay
-          if [ "$DISPLAY_MODE" != off ]; then
-            nohup build/vdisplay "$DISPLAY_MODE" > build/probe/vdisplay.log 2>&1 &
-            sleep 12
-            cat build/probe/vdisplay.log
-          fi
-          swift probe/env.swift
-          screencapture -x build/probe/main.png || true
-          open "$HOME"
-          sleep 4
-          screencapture -x build/probe/finder.png || true
-          for f in build/probe/*.png; do sips -g pixelWidth -g pixelHeight "$f"; done
-          which ffmpeg oxipng apngasm || true
+          osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true' && echo "osascript dark: ok" || echo "osascript dark: failed"
+          sleep 2
+          defaults read -g AppleInterfaceStyle || true
+          screencapture -x build/probe/dark.png || true
+          osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to false' && echo "osascript light: ok" || echo "osascript light: failed"
+          sleep 2
+          defaults read -g AppleInterfaceStyle || true
+          mise exec -- oxipng --version || echo "no oxipng from mise"
       - name: Render probe
         env:
           NATIVE_UI_ONLY: RenderProbeTests
@@ -58,7 +47,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: render-${{ matrix.display }}
+          name: render-runner
           path: build/probe
           if-no-files-found: ignore
           retention-days: 3
