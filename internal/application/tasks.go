@@ -127,12 +127,21 @@ type mutation struct {
 	// a denial keeps when it exists ([Service.refuse]).
 	target target
 	// scope is the scope an MCP client needs for the command; zero means
-	// [domain.ScopeWrite].
+	// the write scope. A command on the administrative controls names
+	// [domain.ScopeAdmin].
 	scope domain.Scopes
 	// apply performs the command's own writes at the time now of the
 	// command and says what they did; mutate writes the rest of the
 	// envelope.
 	apply func(ctx context.Context, tx Tx, now time.Time) (applied, error)
+}
+
+// need is the scope an MCP client needs for the command.
+func (m mutation) need() domain.Scopes {
+	if m.scope == 0 {
+		return domain.ScopeWrite
+	}
+	return m.scope
 }
 
 // CreateTask creates a task. A request repeated with the same idempotency key
@@ -508,7 +517,7 @@ func changeTask(
 // receipt and the audit record carry the same time.
 func (s *Service) mutate(ctx context.Context, actor Actor, m mutation) (MutationResult, error) {
 	key := ReceiptKey{Lineage: s.lineage, Actor: actor.Principal, Client: actor.Client, Key: m.key}
-	if err := s.checkWriteScope(ctx, actor, m.scopeNeeded()); err != nil {
+	if err := s.checkScope(ctx, actor, m.need()); err != nil {
 		return MutationResult{}, s.refuse(ctx, actor, m.command, m.target, err)
 	}
 	var (
@@ -517,7 +526,7 @@ func (s *Service) mutate(ctx context.Context, actor Actor, m mutation) (Mutation
 	)
 	err := s.store.Update(ctx, func(ctx context.Context, tx Tx) error {
 		now := s.now()
-		client, err := authorizeScoped(ctx, tx, m.workspace, actor, m.scopeNeeded(), now)
+		client, err := authorizeChange(ctx, tx, m.workspace, actor, m.need(), now)
 		if err != nil {
 			return err
 		}
@@ -548,13 +557,13 @@ func (s *Service) mutate(ctx context.Context, actor Actor, m mutation) (Mutation
 	return out, nil
 }
 
-// checkWriteScope refuses a command to an MCP client without the write
-// scope in a read transaction, before the command's write transaction
+// checkScope refuses a command to an MCP client without the scope it
+// needs in a read transaction, before the command's write transaction
 // begins: a client with only the read scope that sends commands over and
 // over then never holds the store's single writer, which the owner's
 // commands wait for. The command's transaction checks again
 // ([authorizeChange]), since the scopes can change in between.
-func (s *Service) checkWriteScope(ctx context.Context, actor Actor, need domain.Scopes) error {
+func (s *Service) checkScope(ctx context.Context, actor Actor, need domain.Scopes) error {
 	if actor.Client.IsZero() {
 		return nil
 	}
@@ -564,23 +573,10 @@ func (s *Service) checkWriteScope(ctx context.Context, actor Actor, need domain.
 	})
 }
 
-// scopeNeeded returns the scope an MCP client needs for the mutation.
-func (m mutation) scopeNeeded() domain.Scopes {
-	if m.scope == 0 {
-		return domain.ScopeWrite
-	}
-	return m.scope
-}
-
-// authorizeChange authorizes a change in the workspace and records it as
-// the last use of the MCP client the actor acts through, which it returns.
-func authorizeChange(ctx context.Context, tx Tx, ws domain.WorkspaceID, actor Actor, now time.Time) (Client, error) {
-	return authorizeScoped(ctx, tx, ws, actor, domain.ScopeWrite, now)
-}
-
-// authorizeScoped is [authorizeChange] for a command that needs the scope
-// need of an MCP client.
-func authorizeScoped(ctx context.Context, tx Tx, ws domain.WorkspaceID, actor Actor, need domain.Scopes, now time.Time) (Client, error) {
+// authorizeChange authorizes a change in the workspace that needs the
+// scope, and records it as the last use of the MCP client the actor acts
+// through, which it returns.
+func authorizeChange(ctx context.Context, tx Tx, ws domain.WorkspaceID, actor Actor, need domain.Scopes, now time.Time) (Client, error) {
 	client, err := authorize(ctx, tx, ws, actor, need)
 	if err != nil || client.ID.IsZero() {
 		return client, err

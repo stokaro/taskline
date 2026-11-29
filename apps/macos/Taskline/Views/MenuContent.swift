@@ -3,7 +3,8 @@ import SwiftUI
 import TasklineKit
 
 /// The menu bar popover. Its primary action is capture; below the field it
-/// shows Next, where one click completes a task (docs/ux.md §1).
+/// shows Next, or the list picked above it, where one click completes a
+/// task (docs/ux.md §1).
 struct MenuContent: View {
     @Environment(AppModel.self) private var model
     @Environment(TaskStore.self) private var store
@@ -11,21 +12,20 @@ struct MenuContent: View {
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
-        let rows = store.rows(.next)
+        let rows = store.rows(in: model.menuList)
         VStack(alignment: .leading, spacing: 10) {
             CaptureField(surface: .menu)
             if let status = store.coreStatus {
                 StatusBanner(status: status)
             }
             NoticeList()
+            ReminderBanner()
             if let current = store.currentContext {
                 CurrentContextRow(current: current).id(current.ref)
                 Divider()
             }
 
-            Text(TaskFilter.next.title)
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
+            MenuListChoice()
             if rows.isEmpty {
                 emptyState
             } else {
@@ -43,7 +43,7 @@ struct MenuContent: View {
                 .scrollBounceBehavior(.basedOnSize)
                 .frame(maxHeight: 320)
                 .fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("menu.next")
+                .accessibilityIdentifier("menu.list")
             }
 
             Divider()
@@ -145,7 +145,7 @@ struct MenuContent: View {
             }
             .accessibilityElement(children: .combine)
         } else if store.hasLoaded {
-            Text(TaskFilter.next.emptyMessage)
+            Text(model.menuList.emptyMessage)
                 .accessibilityIdentifier("menu.empty")
         }
     }

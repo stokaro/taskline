@@ -461,3 +461,59 @@ func (c Channel) Takes(s ChannelState, now time.Time) bool {
 	pending := s.Pairing.Status == PairingPending && now.Before(s.Pairing.ExpiresAt)
 	return pending || c.r.Direction.Inbound() && s.Pairing.Status == PairingDone
 }
+
+// UpdateKind says what an update a channel received is.
+type UpdateKind string
+
+// Update kinds.
+const (
+	// UpdateMessage is text a person sent, which becomes a task.
+	UpdateMessage UpdateKind = "message"
+	// UpdatePairing is an answer to a pairing challenge, such as a bot's
+	// /start command with the code.
+	UpdatePairing UpdateKind = "pairing"
+	// UpdateAction is a pressed action of a message the channel sent.
+	UpdateAction UpdateKind = "action"
+	// UpdateOther is anything a channel has no use for, such as an edit,
+	// a sticker or a command it does not know.
+	UpdateOther UpdateKind = "other"
+)
+
+// UpdateKinds returns every update kind.
+func UpdateKinds() []UpdateKind {
+	return []UpdateKind{UpdateMessage, UpdatePairing, UpdateAction, UpdateOther}
+}
+
+// MaxUpdateText is the most code points of text an update carries. An
+// adapter cuts longer text before it hands the update on.
+const MaxUpdateText = 4096
+
+// ChannelUpdate is one update a channel's adapter received from its
+// provider, in the adapter-neutral form the command layer judges. Every
+// member comes from outside and proves nothing by itself: the command
+// layer checks the peer against the pairing, the ID against the offset and
+// an action's reference against the channel's key.
+type ChannelUpdate struct {
+	// ID is the provider's sequence number of the update, which grows
+	// within a channel. An update at or below the channel's offset is a
+	// duplicate.
+	ID   int64
+	Kind UpdateKind
+	// Peer is the conversation the update came from and its sender.
+	Peer ChannelPeer
+	// Private reports that the conversation holds only the sender and
+	// the channel, such as a private chat with a bot. A channel pairs
+	// with, and takes updates from, no other kind of conversation.
+	Private bool
+	// SentAt is when the provider says a message was sent; zero when it
+	// does not say, as for an action.
+	SentAt time.Time
+	// Text is the text of an [UpdateMessage].
+	Text string
+	// Code is the code of an [UpdatePairing], as the peer sent it.
+	Code string
+	// Reference is the sealed reference of an [UpdateAction], and
+	// ActionID the provider's handle for answering it.
+	Reference string
+	ActionID  string
+}

@@ -118,7 +118,7 @@ func (s *Service) AddCredential(ctx context.Context, actor Actor, cmd AddCredent
 	if err != nil {
 		return MutationResult{}, err
 	}
-	if err := s.checkWriteScope(ctx, actor, domain.ScopeAdmin); err != nil {
+	if err := s.checkScope(ctx, actor, domain.ScopeAdmin); err != nil {
 		return MutationResult{}, s.refuse(ctx, actor, CommandAddCredential, target{}, err)
 	}
 	id, err := newID(s.ids, cmd.ID, domain.CredentialIDFrom, "a credential")
@@ -221,7 +221,7 @@ func (s *Service) ReplaceCredentialSecret(ctx context.Context, actor Actor, cmd 
 	if err != nil {
 		return MutationResult{}, err
 	}
-	if err := s.checkWriteScope(ctx, actor, domain.ScopeAdmin); err != nil {
+	if err := s.checkScope(ctx, actor, domain.ScopeAdmin); err != nil {
 		return MutationResult{}, s.refuse(ctx, actor, CommandReplaceCredentialSecret, credentialTarget(cmd.ID), err)
 	}
 	ref, err := s.putSecret(ctx, cmd.ID, cmd.Secret)

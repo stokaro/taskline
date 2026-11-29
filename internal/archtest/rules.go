@@ -151,8 +151,9 @@ func Rules() []Rule {
 
 // channelRules keep the choice of what leaves through a notification
 // channel in internal/channelrouting (docs/security-and-policy.md §1): the
-// router stays pure, so property tests check it without a store, and
-// [FuncRules] keeps its decisions in the command layer.
+// router stays pure, so property tests check it without a store, an
+// adapter only carries what it is handed, and [FuncRules] keeps the
+// router's decisions in the command layer.
 func channelRules() []Rule {
 	return []Rule{
 		{
@@ -163,6 +164,17 @@ func channelRules() []Rule {
 			AllowOnly: []string{m("internal/channelrouting"), m("internal/domain"), m("internal/invariant"), pkgErrx},
 			AllowStd:  true,
 			Deny:      impure(),
+		},
+		{
+			Name: "channel-adapters-only-carry",
+			Reason: "a channel adapter takes its credentials and its messages as arguments of each call; it reaches " +
+				"neither the command layer nor the store, the secret store or the core's wiring, so it cannot read a " +
+				"task or a secret it was not handed",
+			Scope: []string{m("internal/channels/telegram")},
+			Deny: []string{
+				m("internal/application"), m("internal/storage"), m("internal/secrets"), m("internal/core"), pkgSQL, pkgSQLite,
+			},
+			Transitive: true,
 		},
 	}
 }
@@ -331,6 +343,9 @@ func FuncRules() []FuncRule {
 				channel("Paired"), channel("Test"),
 			},
 			AllowIn: []string{m("internal/application"), m("internal/channelrouting")},
+			// An adapter's and the runner's tests need a message to
+			// carry, and a test node is no part of the product.
+			AllowTests: true,
 		},
 		{
 			Name: "services-built-by-the-core",

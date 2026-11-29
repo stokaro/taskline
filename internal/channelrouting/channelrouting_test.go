@@ -210,7 +210,7 @@ func TestReminderRefusalsInOrder(t *testing.T) {
 		c.Assert(d.Message.IsZero(), qt.IsTrue, qt.Commentf("%s: a refusal carries no message", tc.name))
 		c.Assert(d.Until.IsZero(), qt.IsTrue)
 	}
-	c.Assert(channelrouting.Refusals(), qt.HasLen, 7)
+	c.Assert(channelrouting.Refusals(), qt.HasLen, 8)
 }
 
 // TestReminderDirectionMatrix is the outbound side of the direction
@@ -335,8 +335,15 @@ func TestReminderGraceAndQuietHours(t *testing.T) {
 
 	noZone := w.target(c, night())
 	noZone.Zone = nil
-	c.Assert(channelrouting.Reminder(noZone, a, at(30, 23, 0)).Verdict, qt.Equals, channelrouting.VerdictSend,
-		qt.Commentf("without its zone the window cannot be placed"))
+	for _, d := range []channelrouting.Decision{
+		channelrouting.Reminder(noZone, a, at(30, 12, 0)), channelrouting.Test(noZone),
+		channelrouting.DecideDigest(noZone, channelrouting.Digest{Recipient: w.alice, Items: []channelrouting.Subject{a.Subject}},
+			created).Decision,
+	} {
+		c.Assert(d.Verdict, qt.Equals, channelrouting.VerdictRefuse)
+		c.Assert(d.Refusal, qt.Equals, channelrouting.RefusedZone,
+			qt.Commentf("quiet hours whose zone is not loaded cannot be placed, so nothing is sent, by day either"))
+	}
 }
 
 func TestDecideDigest(t *testing.T) {

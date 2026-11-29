@@ -2,6 +2,10 @@ package archtest_test
 
 import (
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -445,9 +449,10 @@ func TestSecretStoreExemptsOnlyItsOwnTests(t *testing.T) {
 }
 
 // TestChannelRules checks the channel rules on synthetic graphs: a router
-// that reaches the store or the file system is reported, and so is an
-// adapter or the channel runtime that makes a message by calling a
-// decision; the command layer and the router's own tests are not.
+// that reaches the store or the file system is reported, and so are an
+// adapter that reaches the command layer through the runner, and an
+// adapter or the runner that makes a message by calling a decision; the
+// command layer and the router's own tests are not.
 func TestChannelRules(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)
@@ -458,19 +463,27 @@ func TestChannelRules(t *testing.T) {
 		p("channelrouting"):       {p("domain"), "crypto/hmac", "github.com/go-extras/errx"},
 		p("channelrouting/cache"): {p("storage/sqlite"), "os"},
 		p("channelrouting/_test"): {p("channelrouting"), p("domain"), "pgregory.net/rapid"},
+		p("channels"):             {p("channelrouting"), p("domain")},
+		p("channels/runner"):      {p("application"), p("channels"), p("domain")},
+		p("channels/telegram"):    {p("channels"), p("channelrouting"), p("domain"), "net/http"},
+		p("channels/telegram/x"):  {p("channels/runner")},
+		p("application"):          {p("domain"), p("channelrouting")},
 		p("storage/sqlite"):       {"database/sql"},
 		p("domain"):               {"errors"},
 	}
-	var got []string
+	got := map[string][]string{}
 	for _, v := range archtest.Check(archtest.Module, graph, archtest.ForTests(archtest.Rules())) {
-		if v.Rule == "channelrouting-is-pure" {
-			got = append(got, v.String())
+		if v.Rule == "channelrouting-is-pure" || v.Rule == "channel-adapters-only-carry" {
+			got[v.Rule] = append(got[v.Rule], v.String())
 		}
 	}
-	c.Assert(got, qt.DeepEquals, []string{
+	c.Assert(got["channelrouting-is-pure"], qt.DeepEquals, []string{
 		"channelrouting-is-pure: " + p("channelrouting/cache") + " -> " + p("storage/sqlite"),
 		"channelrouting-is-pure: " + p("channelrouting/cache") + " -> os",
 	})
+	c.Assert(got["channel-adapters-only-carry"], qt.DeepEquals, []string{
+		"channel-adapters-only-carry: " + p("channels/telegram/x") + " -> " + p("channels/runner") + " -> " + p("application"),
+	}, qt.Commentf("an adapter uses the ports; through the runner it would reach the command layer"))
 
 	uses := archtest.Uses{
 		p("application"):             {decision("Reminder"), decision("DecideDigest"), decision("Captured")},
@@ -480,17 +493,65 @@ func TestChannelRules(t *testing.T) {
 		p("channels/telegram/_test"): {decision("Paired")},
 		p("transport/local"):         {decision("Opened")},
 	}
-	got = nil
+	var calls []string
 	for _, v := range archtest.CheckFuncs(archtest.Module, uses, archtest.FuncRules()) {
-		got = append(got, v.String())
+		calls = append(calls, v.String())
 	}
 	const rule = "channel-messages-from-one-read: "
-	c.Assert(got, qt.DeepEquals, []string{
+	c.Assert(calls, qt.DeepEquals, []string{
 		rule + p("channels") + " -> " + decision("Answered"),
 		rule + p("channels/telegram") + " -> " + decision("Test"),
-		rule + p("channels/telegram/_test") + " -> " + decision("Paired"),
 		rule + p("transport/local") + " -> " + decision("Opened"),
 	}, qt.Commentf("sealing and opening a reference is the runtime's, which holds the key"))
+}
+
+// TestEveryChannelDecisionIsRuled reads the source of
+// internal/channelrouting and requires each exported function that
+// returns a decision or a message to be named by the call rule, so a new
+// way to make a message cannot be added without restricting who calls it.
+func TestEveryChannelDecisionIsRuled(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	var ruled []string
+	for _, r := range archtest.FuncRules() {
+		if r.Name == "channel-messages-from-one-read" {
+			ruled = r.Funcs
+		}
+	}
+	names, err := filepath.Glob("../channelrouting/*.go")
+	c.Assert(err, qt.IsNil)
+	var makers []string
+	for _, name := range names {
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		file, err := parser.ParseFile(token.NewFileSet(), name, nil, 0)
+		c.Assert(err, qt.IsNil)
+		for _, decl := range file.Decls {
+			if fn, ok := decl.(*ast.FuncDecl); ok && fn.Recv == nil && fn.Name.IsExported() && makesMessage(fn) {
+				makers = append(makers, archtest.Module+"/internal/channelrouting."+fn.Name.Name)
+			}
+		}
+	}
+	slices.Sort(makers)
+	want := slices.Clone(ruled)
+	slices.Sort(want)
+	c.Assert(len(makers) >= 7, qt.IsTrue, qt.Commentf("the parser found %v", makers))
+	c.Assert(makers, qt.DeepEquals, want)
+}
+
+// makesMessage reports whether a function of internal/channelrouting
+// returns a decision or a message.
+func makesMessage(fn *ast.FuncDecl) bool {
+	if fn.Type.Results == nil {
+		return false
+	}
+	for _, res := range fn.Type.Results.List {
+		if id, ok := res.Type.(*ast.Ident); ok && slices.Contains([]string{"Decision", "DigestDecision", "Message"}, id.Name) {
+			return true
+		}
+	}
+	return false
 }
 
 // TestCredentialMethodRule checks the method rules on a synthetic set of

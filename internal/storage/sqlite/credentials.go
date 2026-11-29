@@ -55,7 +55,7 @@ func (t txn) InsertManagedCredential(ctx context.Context, m application.ManagedC
 		    state, consecutive_failures, backoff_attempt, last_attempt_at, last_success_at, last_failure_at,
 		    last_failure_class, last_failure_reason, next_retry_at, retry_after_until, probe_until, updated_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		append([]any{h.WorkspaceID.String(), h.Credential.String()}, healthArgs(h)...)...)
+		append([]any{h.WorkspaceID.String(), h.Credential.String()}, credentialHealthArgs(h)...)...)
 	return insertError("insert credential health "+c.ID.String(), err)
 }
 
@@ -67,9 +67,9 @@ func controlArgs(c domain.CredentialControlRecord) []any {
 	}
 }
 
-// healthArgs returns the columns of a health after its keys, from the
+// credentialHealthArgs returns the columns of a health after its keys, from the
 // revision to the update time.
-func healthArgs(h domain.CredentialHealthRecord) []any {
+func credentialHealthArgs(h domain.CredentialHealthRecord) []any {
 	return []any{
 		int64(h.Revision), h.Generation, string(h.State), h.ConsecutiveFailures, h.BackoffAttempt,
 		nullableTime(h.LastAttemptAt), nullableTime(h.LastSuccessAt), nullableTime(h.LastFailureAt),
@@ -98,7 +98,7 @@ func (t txn) UpdateCredentialHealth(ctx context.Context, health domain.Credentia
 		        last_failure_class = ?, last_failure_reason = ?, next_retry_at = ?, retry_after_until = ?,
 		        probe_until = ?, updated_at = ?
 		  WHERE workspace_id = ? AND credential_id = ? AND revision = ?`,
-		append(healthArgs(h), h.WorkspaceID.String(), h.Credential.String(), int64(expected))...)
+		append(credentialHealthArgs(h), h.WorkspaceID.String(), h.Credential.String(), int64(expected))...)
 	return updated("credential health "+h.Credential.String(), expected, res, err)
 }
 

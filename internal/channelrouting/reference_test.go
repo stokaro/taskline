@@ -40,12 +40,12 @@ func TestReferenceRoundTrip(t *testing.T) {
 		c.Assert(len(sealed) <= 64, qt.IsTrue, qt.Commentf("a Telegram callback button carries 1 to 64 bytes"))
 		c.Assert(sealed, qt.Matches, `[A-Za-z0-9_-]+`)
 
-		got, err := channelrouting.Open(key, channel, sealed, expires.Add(-time.Nanosecond))
+		got, err := channelrouting.Open(key, channel, 5, sealed, expires.Add(-time.Nanosecond))
 		c.Assert(err, qt.IsNil, qt.Commentf("%s", kind))
 		a.Label = ""
 		c.Assert(got, qt.Equals, channelrouting.Reference{Action: a, Pairing: 5}, qt.Commentf("%s", kind))
 
-		_, err = channelrouting.Open(key, channel, sealed, expires)
+		_, err = channelrouting.Open(key, channel, 5, sealed, expires)
 		c.Assert(errors.Is(err, channelrouting.ErrExpiredReference), qt.IsTrue, qt.Commentf("%s at its expiry: %v", kind, err))
 	}
 	c.Assert(channelrouting.ActionUndo.Alert(), qt.IsFalse)
@@ -69,7 +69,7 @@ func TestReferenceRefusesForgeries(t *testing.T) {
 	c.Assert(err, qt.IsNil)
 	forged := func(what string, key []byte, channel domain.ChannelID, sealed string) {
 		c.Helper()
-		_, openErr := channelrouting.Open(key, channel, sealed, created)
+		_, openErr := channelrouting.Open(key, channel, 5, sealed, created)
 		c.Assert(errors.Is(openErr, channelrouting.ErrForgedReference), qt.IsTrue, qt.Commentf("%s: %v", what, openErr))
 		c.Assert(openErr, qt.ErrorMatches, "the reference does not verify", qt.Commentf("%s: the error says nothing more", what))
 	}
@@ -79,6 +79,23 @@ func TestReferenceRefusesForgeries(t *testing.T) {
 	forged("a short key", key[:31], channel, sealed)
 	forged("nothing", key, channel, "")
 	forged("a cut reference", key, channel, sealed[:len(sealed)-1])
+	// A reference has one spelling: a line break the decoder would skip
+	// and set padding bits in the last character are refused.
+	forged("a line break inside", key, channel, sealed[:10]+"\n"+sealed[10:])
+	forged("a carriage return after", key, channel, sealed+"\r")
+	last := strings.IndexByte("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"[:64], sealed[len(sealed)-1])
+	c.Assert(last%16, qt.Equals, 0, qt.Commentf("the last character of a sealed reference has no padding bit set"))
+	const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+	forged("padding bits set", key, channel, sealed[:len(sealed)-1]+alphabet[last+1:last+2])
+
+	// A reference made under another pairing verifies but is stale, also
+	// before its expiry; a forged one is forged whatever the pairing.
+	for _, pairing := range []int64{4, 6, 0} {
+		_, staleErr := channelrouting.Open(key, channel, pairing, sealed, created)
+		c.Assert(errors.Is(staleErr, channelrouting.ErrStaleReference), qt.IsTrue, qt.Commentf("pairing %d: %v", pairing, staleErr))
+	}
+	_, forgedErr := channelrouting.Open(referenceKey(2), channel, 4, sealed, created)
+	c.Assert(errors.Is(forgedErr, channelrouting.ErrForgedReference), qt.IsTrue)
 	forged("a longer reference", key, channel, sealed+"A")
 	forged("no base64", key, channel, strings.Repeat("!", len(sealed)))
 	forged("padded base64", key, channel, sealed+"==")
@@ -134,7 +151,7 @@ func TestSealRefusesWhatDoesNotFit(t *testing.T) {
 	top.Generation = math.MaxUint32
 	sealed, err := channelrouting.Seal(key, channel, math.MaxUint32, top)
 	c.Assert(err, qt.IsNil, qt.Commentf("the largest numbers fit"))
-	got, err := channelrouting.Open(key, channel, sealed, created.Add(-time.Minute))
+	got, err := channelrouting.Open(key, channel, math.MaxUint32, sealed, created.Add(-time.Minute))
 	c.Assert(err, qt.IsNil)
 	c.Assert(got.Pairing, qt.Equals, int64(math.MaxUint32))
 	c.Assert(got.Action.Generation, qt.Equals, int64(math.MaxUint32))
@@ -194,18 +211,21 @@ func TestReferenceProperties(t *testing.T) {
 		if err != nil {
 			t.Fatalf("seal %+v: %v", a, err)
 		}
-		got, err := channelrouting.Open(key, channel, sealed, a.Expires.Add(-time.Second))
+		got, err := channelrouting.Open(key, channel, pairing, sealed, a.Expires.Add(-time.Second))
 		if err != nil || got != (channelrouting.Reference{Action: a, Pairing: pairing}) {
 			t.Fatalf("opened %+v, %v; sealed %+v under pairing %d", got, err, a, pairing)
 		}
 		otherKey := bytes.Clone(key)
 		otherKey[rapid.IntRange(0, len(key)-1).Draw(t, "changed key byte")] ^= 0x80
 		before := a.Expires.Add(-time.Second)
-		if _, err := channelrouting.Open(otherKey, channel, sealed, before); !errors.Is(err, channelrouting.ErrForgedReference) {
+		if _, err := channelrouting.Open(key, channel, pairing+1, sealed, before); !errors.Is(err, channelrouting.ErrStaleReference) {
+			t.Fatalf("another pairing opened the reference: %v", err)
+		}
+		if _, err := channelrouting.Open(otherKey, channel, pairing, sealed, before); !errors.Is(err, channelrouting.ErrForgedReference) {
 			t.Fatalf("another key opened the reference: %v", err)
 		}
 		other := channels[(slices.Index(channels, channel)+1)%len(channels)]
-		if _, err := channelrouting.Open(key, other, sealed, before); !errors.Is(err, channelrouting.ErrForgedReference) {
+		if _, err := channelrouting.Open(key, other, pairing, sealed, before); !errors.Is(err, channelrouting.ErrForgedReference) {
 			t.Fatalf("another channel opened the reference: %v", err)
 		}
 	})

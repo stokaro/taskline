@@ -11,10 +11,9 @@ struct OpenQuicklyView: View {
     @Environment(TaskStore.self) private var store
 
     var body: some View {
-        @Bindable var list = controller.list
         VStack(alignment: .leading, spacing: 8) {
             CaptureTextField(
-                text: $list.query, placeholder: String(localized: "Search groups, tasks and commands"),
+                text: query, placeholder: String(localized: "Search groups, tasks and commands"),
                 label: String(localized: "Open Quickly"), identifier: "openQuickly.field",
                 focusRequest: controller.focusRequest, onSubmit: controller.activate, onPasteRest: { _ in },
                 onMove: controller.move)
@@ -30,12 +29,14 @@ struct OpenQuicklyView: View {
         .frame(width: 560)
         .fixedSize(horizontal: false, vertical: true)
         .hostingViewLabel(String(localized: "Open Quickly"))
-        .onChange(of: list.query) {
-            controller.queryChanged()
-            Metrics.openQuicklyChanged(list.query) { controller.list.items.count }
-        }
         .onChange(of: store.recentContexts) { controller.refresh(queryChanged: false) }
         .onChange(of: store.groupRows) { controller.refresh(queryChanged: false) }
+    }
+
+    /// The search field's text. The field sets it while it handles the key,
+    /// so the rows and the timing of the search start from that key.
+    private var query: Binding<String> {
+        Binding(get: { controller.list.query }, set: { controller.setQuery($0) })
     }
 
     @ViewBuilder private var cardArea: some View {

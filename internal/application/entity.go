@@ -152,6 +152,13 @@ func receiptResults() map[string]func([]byte) (Entity, error) {
 		CommandEnableCredential:        decodeCredentialEntity,
 		CommandRetryCredential:         decodeCredentialEntity,
 		CommandDeleteCredential:        decodeCredentialEntity,
+
+		CommandAddChannel:    decodeChannelEntity,
+		CommandUpdateChannel: decodeChannelEntity,
+		CommandPauseChannel:  decodeChannelEntity,
+		CommandResumeChannel: decodeChannelEntity,
+		CommandRemoveChannel: decodeChannelEntity,
+		CommandUnpairChannel: decodeChannelEntity,
 	}
 }
 

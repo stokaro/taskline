@@ -87,6 +87,20 @@ struct ContextStoreTests {
         await store.prepareForQuit()
     }
 
+    @Test func recentContextsAreTheLatestResumesFirst() async {
+        let ids = (1...7).map { core.external(title: "Errand \($0)") }
+        let store = await started()
+        for id in ids {
+            #expect(await store.resume(.task(id)) == nil)
+        }
+        #expect(await store.resume(.task(ids[2])) == nil)
+        #expect(store.recentContexts.map(\.ref.id) == [ids[2], ids[6], ids[5], ids[4], ids[3]])
+        core.delete(ids[6])
+        await store.refreshContextLists()
+        #expect(store.recentContexts.map(\.ref.id) == [ids[2], ids[5], ids[4], ids[3], ids[1]])
+        await store.prepareForQuit()
+    }
+
     @Test func deletingTheCurrentTaskClearsTheCurrentContext() async {
         let id = core.external(title: "Printer ink")
         let store = await started()

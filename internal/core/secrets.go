@@ -7,6 +7,7 @@ import (
 
 	"github.com/go-extras/errx"
 
+	"github.com/stokaro/taskline/internal/channels"
 	"github.com/stokaro/taskline/internal/connectors/contract"
 	"github.com/stokaro/taskline/internal/secrets"
 )
@@ -14,7 +15,8 @@ import (
 // KeychainService is the service of every item the core keeps in the
 // macOS keychain (docs/adr/0003-secret-storage.md). The account of an item
 // is its reference, which names its owner: credential/<id>/<n> for an
-// inference key, connector/<connection>[/<part>] for a source credential.
+// inference key, connector/<connection>[/<part>] for a source credential,
+// channel/<kind>/<id>/<part> for a notification channel's secrets.
 const KeychainService = "com.stokaro.taskline.core"
 
 // The reference prefixes of the secret store's owners. Each adapter below
@@ -24,6 +26,7 @@ const KeychainService = "com.stokaro.taskline.core"
 const (
 	credentialRefPrefix = "credential/"
 	connectorRefPrefix  = "connector/"
+	channelRefPrefix    = "channel/"
 )
 
 // errForeignRef refuses a reference outside an adapter's prefix.
@@ -48,47 +51,71 @@ func (c credentialSecrets) Delete(ctx context.Context, ref string) error {
 	return c.store.Delete(ctx, secrets.Ref(ref))
 }
 
-// connectorSecrets adapts the secret store to the connector contract's
-// port ([contract.SecretStore]), limited to connector references, with
-// the store's errors classified as the contract names them.
-type connectorSecrets struct{ store secrets.Store }
-
-var _ contract.SecretStore = connectorSecrets{}
-
-func (c connectorSecrets) Put(ctx context.Context, ref string, value []byte) error {
-	if !strings.HasPrefix(ref, connectorRefPrefix) {
-		return errForeignRef
-	}
-	return connectorError(c.store.Put(ctx, secrets.Ref(ref), secrets.NewValue(value)))
+// ownedSecrets adapts the secret store to the port of one owner that
+// reads its own secrets back, such as the connector contract's
+// ([contract.SecretStore]) or the channels' ([channels.SecretStore]): it
+// reaches only references under prefix, and classifies the store's
+// errors with that port's sentinels.
+type ownedSecrets struct {
+	store                 secrets.Store
+	prefix                string
+	notFound, unavailable errx.Classified
 }
 
-func (c connectorSecrets) Get(ctx context.Context, ref string) ([]byte, error) {
-	if !strings.HasPrefix(ref, connectorRefPrefix) {
+var (
+	_ contract.SecretStore = ownedSecrets{}
+	_ channels.SecretStore = ownedSecrets{}
+)
+
+// connectorSecrets returns the store a connector gets.
+func connectorSecrets(store secrets.Store) ownedSecrets {
+	return ownedSecrets{
+		store: store, prefix: connectorRefPrefix, notFound: contract.ErrSecretNotFound, unavailable: contract.ErrSecretUnavailable,
+	}
+}
+
+// channelSecrets returns the store a notification channel gets.
+func channelSecrets(store secrets.Store) ownedSecrets {
+	return ownedSecrets{
+		store: store, prefix: channelRefPrefix, notFound: channels.ErrSecretNotFound, unavailable: channels.ErrSecretUnavailable,
+	}
+}
+
+func (o ownedSecrets) Put(ctx context.Context, ref string, value []byte) error {
+	if !strings.HasPrefix(ref, o.prefix) {
+		return errForeignRef
+	}
+	return o.classify(o.store.Put(ctx, secrets.Ref(ref), secrets.NewValue(value)))
+}
+
+func (o ownedSecrets) Get(ctx context.Context, ref string) ([]byte, error) {
+	if !strings.HasPrefix(ref, o.prefix) {
 		return nil, errForeignRef
 	}
-	v, err := c.store.Get(ctx, secrets.Ref(ref))
+	v, err := o.store.Get(ctx, secrets.Ref(ref))
 	if err != nil {
-		return nil, connectorError(err)
+		return nil, o.classify(err)
 	}
 	return v.Reveal(), nil
 }
 
-func (c connectorSecrets) Delete(ctx context.Context, ref string) error {
-	if !strings.HasPrefix(ref, connectorRefPrefix) {
+func (o ownedSecrets) Delete(ctx context.Context, ref string) error {
+	if !strings.HasPrefix(ref, o.prefix) {
 		return errForeignRef
 	}
-	return connectorError(c.store.Delete(ctx, secrets.Ref(ref)))
+	return o.classify(o.store.Delete(ctx, secrets.Ref(ref)))
 }
 
-// connectorError classifies an error of the secret store for a connector.
-func connectorError(err error) error {
+// classify classifies an error of the secret store with the owner's
+// sentinels.
+func (o ownedSecrets) classify(err error) error {
 	switch {
 	case err == nil:
 		return nil
 	case errors.Is(err, secrets.ErrNotFound):
-		return errx.Wrap("read the connector secret", err, contract.ErrSecretNotFound)
+		return errx.Wrap("read the secret", err, o.notFound)
 	case errors.Is(err, secrets.ErrUnavailable):
-		return errx.Wrap("reach the secret store", err, contract.ErrSecretUnavailable)
+		return errx.Wrap("reach the secret store", err, o.unavailable)
 	default:
 		return err
 	}

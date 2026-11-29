@@ -52,7 +52,9 @@ func export(c *qt.C, s *sqlite.Store) (exportDoc, sqlite.Manifest) {
 	return doc, m
 }
 
-// seed writes a task, an organization, a group and an MCP client.
+// seed writes an organization, a group and a task in it, each of the
+// two with a resume note, the task as the owner's current context, and an
+// MCP client.
 func seed(c *qt.C, f *fixture, s *sqlite.Store) {
 	c.Helper()
 	svc := application.New(application.Config{
@@ -72,9 +74,13 @@ func seed(c *qt.C, f *fixture, s *sqlite.Store) {
 	_, err = svc.CreateTask(bounded(c), owner,
 		application.CreateTask{Workspace: ws, Key: f.key(), ID: task, Title: "Exported", Group: group})
 	c.Assert(err, qt.IsNil)
-	// A resume note and a current context.
+	// Resume notes and a current context.
 	_, err = svc.ParkContext(bounded(c), owner, application.ParkContext{
 		Workspace: ws, Key: f.key(), Target: domain.TaskContext(task), ExpectedRevision: 1, Note: "Check the totals",
+	})
+	c.Assert(err, qt.IsNil)
+	_, err = svc.ParkContext(bounded(c), owner, application.ParkContext{
+		Workspace: ws, Key: f.key(), Target: domain.GroupContext(group), ExpectedRevision: 1, Note: "Plan the quarter\nthen the budget",
 	})
 	c.Assert(err, qt.IsNil)
 	_, err = svc.ResumeContext(bounded(c), owner,
@@ -104,7 +110,7 @@ func TestExportHoldsEveryTable(t *testing.T) {
 	c.Assert(doc.Header.ExportedAt, qt.Not(qt.Equals), "")
 	c.Assert(doc.Manifest, qt.DeepEquals, m)
 	c.Assert([]any{m.StoreID, m.SchemaVersion, m.ChangeSeqs}, qt.DeepEquals,
-		[]any{info.StoreID, newest(c), map[string]int64{info.Workspace.String(): 5}})
+		[]any{info.StoreID, newest(c), map[string]int64{info.Workspace.String(): 6}})
 
 	tables := column[string](c, f.raw(), `SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite%' ORDER BY name`)
 	// The search index and the tables FTS5 keeps it in are derived: the
@@ -120,7 +126,9 @@ func TestExportHoldsEveryTable(t *testing.T) {
 		var cols []string
 		c.Assert(json.Unmarshal(table.Columns, &cols), qt.IsNil)
 		want := column[string](c, f.raw(), `SELECT name FROM pragma_table_info(?) ORDER BY cid`, table.Name)
-		want = slices.DeleteFunc(want, func(col string) bool { return col == "token_hash" || col == "restore_generation" })
+		want = slices.DeleteFunc(want, func(col string) bool {
+			return col == "token_hash" || col == "restore_generation" || col == "pairing_code_hash"
+		})
 		c.Assert(cols, qt.DeepEquals, want, qt.Commentf("%s", table.Name))
 		count := column[int](c, f.raw(), `SELECT count(*) FROM "`+table.Name+`"`)
 		c.Assert(table.Rows, qt.HasLen, count[0], qt.Commentf("%s", table.Name))

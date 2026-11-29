@@ -35,9 +35,12 @@ type exportRule struct{ omit []string }
 // tables. A table that is neither fails the export, so a migration that
 // adds a table must decide which it is.
 //
-// No plain secret is ever stored; the hash of an MCP client's token is left
-// out as well, and the restore generation is a fact of the open store, not
-// of its data, so the export header carries it instead. A credential
+// No plain secret is ever stored; the hash of an MCP client's token and
+// the hash of a channel's open pairing code are left out as well, and the
+// restore generation is a fact of the open store, not of its data, so the
+// export header carries it instead. A channel's token and reference key
+// are in the secret store alone, so its tables hold nothing to leave out
+// beyond that hash. A credential
 // eligibility names the credential and where it may be used, never the
 // key, so the routing records go out whole. A credential control holds
 // the reference of its key in the secret store, never the key, so it and
@@ -47,6 +50,10 @@ func exportRules() map[string]exportRule {
 	return map[string]exportRule{
 		"audit_records":                      {},
 		"change_records":                     {},
+		"channel_organizations":              {},
+		"channel_refusals":                   {},
+		"channel_states":                     {omit: []string{"pairing_code_hash"}},
+		"channels":                           {},
 		"command_receipts":                   {},
 		"contact_methods":                    {},
 		"contacts":                           {},

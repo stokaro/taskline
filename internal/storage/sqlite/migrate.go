@@ -350,6 +350,9 @@ func restoreAll(ctx context.Context, tx *sql.Tx) error {
 	if err := restoreRouting(ctx, tx); err != nil {
 		return err
 	}
+	if err := restoreChannels(ctx, tx); err != nil {
+		return err
+	}
 	return eachRecord(ctx, tx, "audit record",
 		`SELECT id, client_kind, outcome, ifnull(reason, '') FROM audit_records`, restoreAudit)
 }
@@ -377,6 +380,31 @@ func restoreReminders(ctx context.Context, tx *sql.Tx) error {
 		return err
 	}
 	return eachRecord(ctx, tx, "occurrence", `SELECT o.id, `+occurrenceColumns+occurrenceFrom, restoreOccurrence)
+}
+
+// restoreChannels reads every channel with its state and the
+// organizations of its audience, as a later read would.
+func restoreChannels(ctx context.Context, tx *sql.Tx) error {
+	t := txn{tx: tx}
+	keys, err := queryAll(ctx, tx, "read the migrated records", func(row scanner) ([2]string, error) {
+		var k [2]string
+		return k, row.Scan(&k[0], &k[1])
+	}, `SELECT workspace_id, id FROM channels ORDER BY workspace_id, id`)
+	if err != nil {
+		return err
+	}
+	for _, k := range keys {
+		ws, wsErr := domain.ParseWorkspaceID(k[0])
+		id, idErr := domain.ParseChannelID(k[1])
+		err := errors.Join(wsErr, idErr)
+		if err == nil {
+			_, err = t.Channel(ctx, ws, id)
+		}
+		if err != nil {
+			return &refusal{kind: "channel", id: k[1], rule: err.Error()}
+		}
+	}
+	return nil
 }
 
 func restoreReminder(row scanner) error {
