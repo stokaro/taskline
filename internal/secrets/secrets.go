@@ -68,20 +68,43 @@ func checkRef(r Ref) error {
 // Value is a secret value. Its zero value is empty. It formats as
 // "[redacted]" with every fmt verb, logs as "[redacted]" and refuses to be
 // encoded as JSON or text; [Value.Reveal] is the only way to its bytes.
+//
+// The bytes sit behind a pointer. A Value held in an unexported field of
+// another struct is printed by fmt and slog through reflection, without
+// its methods; they then show the pointer's address, never the bytes.
 type Value struct {
-	b []byte
+	p *valueBytes
 }
+
+type valueBytes struct{ b []byte }
 
 const redacted = "[redacted]"
 
 // NewValue returns a value that holds a copy of b.
-func NewValue(b []byte) Value { return Value{b: append([]byte(nil), b...)} }
+func NewValue(b []byte) Value {
+	if len(b) == 0 {
+		return Value{}
+	}
+	return Value{p: &valueBytes{b: append([]byte(nil), b...)}}
+}
 
 // Reveal returns a copy of the value's bytes.
-func (v Value) Reveal() []byte { return append([]byte(nil), v.b...) }
+func (v Value) Reveal() []byte {
+	if v.p == nil {
+		return nil
+	}
+	return append([]byte(nil), v.p.b...)
+}
 
 // IsZero reports whether the value is empty.
-func (v Value) IsZero() bool { return len(v.b) == 0 }
+func (v Value) IsZero() bool { return v.p == nil || len(v.p.b) == 0 }
+
+func (v Value) size() int {
+	if v.p == nil {
+		return 0
+	}
+	return len(v.p.b)
+}
 
 // String returns "[redacted]".
 func (Value) String() string { return redacted }
@@ -121,7 +144,7 @@ func checkPut(ref Ref, v Value) error {
 	if err := checkRef(ref); err != nil {
 		return err
 	}
-	if v.IsZero() || len(v.b) > MaxValueLength {
+	if v.IsZero() || v.size() > MaxValueLength {
 		return fmt.Errorf("secrets: a value holds 1 to %d bytes", MaxValueLength)
 	}
 	return nil

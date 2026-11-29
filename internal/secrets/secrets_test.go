@@ -136,3 +136,25 @@ func checkStore(c *qt.C, s secrets.Store) {
 	}
 	wg.Wait()
 }
+
+// TestValueInAnUnexportedFieldDoesNotPrint checks a value held in an
+// unexported field of another struct, where fmt and slog print by
+// reflection and never call the value's own methods.
+func TestValueInAnUnexportedFieldDoesNotPrint(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	holder := struct {
+		name  string
+		value secrets.Value
+	}{"key", secrets.NewValue([]byte(plain))}
+	for _, verb := range []string{"%v", "%+v", "%#v", "%s", "%q", "%x"} {
+		c.Check(strings.Contains(fmt.Sprintf(verb, holder), plain), qt.IsFalse, qt.Commentf("verb %s", verb))
+		c.Check(strings.Contains(fmt.Sprintf(verb, &holder), plain), qt.IsFalse, qt.Commentf("verb %s through a pointer", verb))
+	}
+	var buf bytes.Buffer
+	for _, h := range []slog.Handler{slog.NewTextHandler(&buf, nil), slog.NewJSONHandler(&buf, nil)} {
+		slog.New(h).Info("holder", "h", holder, "p", &holder)
+	}
+	c.Assert(strings.Contains(buf.String(), plain), qt.IsFalse, qt.Commentf("%s", buf.String()))
+	c.Assert(string(holder.value.Reveal()), qt.Equals, plain)
+}

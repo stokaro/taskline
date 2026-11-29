@@ -305,6 +305,14 @@ func MethodRules() []MethodRule {
 // the command layer calls them, after it read the channel, the task and
 // its origins in one transaction.
 //
+// An inference key is built only by the core's wiring, from the secret of
+// the credential a grant redeemed to, and by the inference packages
+// themselves, whose live probe takes a key from its configuration. The
+// adapters refuse a call without a key before they send a byte, so a
+// package that cannot build one cannot send note content to a model. A
+// rule on the adapters' method would name Complete, which the command
+// layer calls on tasks, so the key is the gate.
+//
 // The command layer in turn trusts its store, so only the core's wiring
 // and the command that starts it build a service: a package that built
 // one over a store of its own could report a personal task as Acme's and
@@ -359,6 +367,15 @@ func FuncRules() []FuncRule {
 				"only the domain, the command layer and the store build them",
 			Funcs:   []string{dom("CreateCredentialEligibility"), dom("RestoreCredentialEligibility")},
 			AllowIn: []string{m("internal/domain"), m("internal/application"), m("internal/storage"), m("internal/keyrouting/_test")},
+		},
+		{
+			Name: "inference-keys-built-by-the-core",
+			Reason: "an inference key is the secret of a redeemed grant's credential; only the core's wiring reads it " +
+				"from the secret store, so an adapter, which refuses a call without a key before it sends anything, " +
+				"reaches a model only through key routing",
+			Funcs:      []string{m("internal/ai/inference") + ".NewKey"},
+			AllowIn:    []string{m("internal/core"), m("internal/ai/inference")},
+			AllowTests: true,
 		},
 	}
 }

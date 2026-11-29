@@ -187,3 +187,66 @@ func TestDecode(t *testing.T) {
 	c.Assert(e.Usage, qt.Equals, usage, qt.Commentf("a decode failure keeps the attempt's usage"))
 	c.Assert(e.RequestID, qt.Equals, "r")
 }
+
+// TestKeyInAnUnexportedFieldDoesNotPrint checks a key held in an
+// unexported field of another struct, where fmt and slog print by
+// reflection and never call the key's own methods.
+func TestKeyInAnUnexportedFieldDoesNotPrint(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	holder := struct {
+		name string
+		key  inference.Key
+	}{"call", inference.NewKey([]byte(plain))}
+	for _, verb := range []string{"%v", "%+v", "%#v", "%s", "%q", "%x"} {
+		c.Check(strings.Contains(fmt.Sprintf(verb, holder), plain), qt.IsFalse, qt.Commentf("verb %s", verb))
+		c.Check(strings.Contains(fmt.Sprintf(verb, &holder), plain), qt.IsFalse, qt.Commentf("verb %s through a pointer", verb))
+	}
+	var buf bytes.Buffer
+	for _, h := range []slog.Handler{slog.NewTextHandler(&buf, nil), slog.NewJSONHandler(&buf, nil)} {
+		slog.New(h).Info("holder", "h", holder, "p", &holder)
+	}
+	c.Assert(strings.Contains(buf.String(), plain), qt.IsFalse, qt.Commentf("%s", buf.String()))
+	c.Assert(holder.key.Reveal(), qt.Equals, plain)
+	c.Assert(inference.NewKey(nil).IsZero(), qt.IsTrue)
+	c.Assert(inference.Key{}.Reveal(), qt.Equals, "")
+}
+
+// TestOutputNeverReachesAnError checks that no failure of a structured
+// answer carries the answer's text: a model may echo anything the
+// request held.
+func TestOutputNeverReachesAnError(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	const leak = "SECRETNOTE"
+	for name, tc := range map[string]struct{ raw, want string }{
+		"not JSON":      {`{"title":"` + leak, "the output is not JSON"},
+		"bad character": {`{"title":` + leak + `}`, "the output is not JSON"},
+		"extra field":   {`{"title":"Ship","` + leak + `":1}`, "the output does not match the schema: additionalProperties"},
+		"wrong type":    {`{"title":"Ship","rank":"` + leak + `"}`, "the output does not match the schema: type at /properties/rank"},
+		"below minimum": {`{"title":"","rank":1}`, "the output does not match the schema: minLength at /properties/title"},
+		"missing field": {`{"rank":1,"x":"` + leak + `"}`, "the output does not match the schema: .*"},
+	} {
+		err := inference.CheckOutput(titleSchema, json.RawMessage(tc.raw))
+		c.Assert(err, qt.IsNotNil, qt.Commentf("%s", name))
+		c.Check(strings.Contains(err.Error(), leak), qt.IsFalse, qt.Commentf("%s: %s", name, err))
+		c.Check(err, qt.ErrorMatches, tc.want, qt.Commentf("%s", name))
+	}
+	type title struct {
+		Title string `json:"title"`
+	}
+	_, err := inference.Decode[title](inference.Response{Output: json.RawMessage(`{"title":"Ship","` + leak + `":1}`)})
+	c.Assert(err, qt.IsNotNil)
+	c.Assert(strings.Contains(err.Error(), leak), qt.IsFalse, qt.Commentf("%s", err))
+}
+
+func TestVendorToken(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	c.Assert(inference.VendorToken("req_011CXyz-9.a:b/c"), qt.Equals, "req_011CXyz-9.a:b/c")
+	for _, bad := range []string{"", "has space", "line\nbreak", "quote\"", "ü", strings.Repeat("a", inference.MaxVendorToken+1)} {
+		c.Check(inference.VendorToken(bad), qt.Equals, "", qt.Commentf("%q", bad))
+	}
+	e := &inference.Error{Class: inference.ClassRequest, Code: "bad code: with the request text"}
+	c.Assert(e.Error(), qt.Equals, "inference: request", qt.Commentf("a code that is no plain token is left out"))
+}
