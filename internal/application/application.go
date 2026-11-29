@@ -104,8 +104,20 @@ type ReadTx interface {
 	// FieldOverrides returns the field overrides of the task by field.
 	FieldOverrides(ctx context.Context, ws domain.WorkspaceID, task domain.TaskID) ([]domain.FieldOverride, error)
 	// EvidenceOrigins returns the source origins that the task's
-	// provenance edges name, each once, by ID.
+	// provenance edges and links name, each once, by ID.
 	EvidenceOrigins(ctx context.Context, ws domain.WorkspaceID, task domain.TaskID) ([]domain.SourceOrigin, error)
+	// SourceOrigin returns a source origin of the workspace, or
+	// [ErrNotFound].
+	SourceOrigin(ctx context.Context, ws domain.WorkspaceID, id domain.SourceOriginID) (domain.SourceOrigin, error)
+	// Contact returns a contact of the workspace with its methods in
+	// their order, or [ErrNotFound].
+	Contact(ctx context.Context, ws domain.WorkspaceID, id domain.ContactID) (domain.Contact, error)
+	// Contacts returns every contact of the workspace, in no order.
+	Contacts(ctx context.Context, ws domain.WorkspaceID) ([]domain.Contact, error)
+	// TaskContacts returns the contacts of the task by sort key, then ID.
+	TaskContacts(ctx context.Context, ws domain.WorkspaceID, task domain.TaskID) ([]domain.TaskContact, error)
+	// TaskLinks returns the links of the task by sort key, then ID.
+	TaskLinks(ctx context.Context, ws domain.WorkspaceID, task domain.TaskID) ([]domain.TaskLink, error)
 }
 
 // Tx reads and writes within a transaction.
@@ -185,6 +197,29 @@ type Tx interface {
 	// DeleteFieldOverride removes the task's override of the field, if it
 	// has one.
 	DeleteFieldOverride(ctx context.Context, ws domain.WorkspaceID, task domain.TaskID, field string) error
+	// InsertContact stores a new contact and its methods. A contact ID
+	// or a method ID that is taken is reported with [ErrDuplicate].
+	InsertContact(ctx context.Context, c domain.Contact) error
+	// UpdateContact replaces a contact and its methods if it is still at
+	// the expected revision, or reports [ErrRevisionConflict].
+	UpdateContact(ctx context.Context, c domain.Contact, expected domain.Revision) error
+	// InsertTaskContact stores a new relation of a contact to a task. A
+	// taken ID, or a contact the task already has in the role, is
+	// reported with [ErrDuplicate].
+	InsertTaskContact(ctx context.Context, c domain.TaskContact) error
+	// PlaceTaskContact saves the sort key of a stored relation.
+	PlaceTaskContact(ctx context.Context, c domain.TaskContact) error
+	// DeleteTaskContact removes a relation of a contact to the task, or
+	// reports [ErrNotFound].
+	DeleteTaskContact(ctx context.Context, ws domain.WorkspaceID, task domain.TaskID, id domain.TaskContactID) error
+	// InsertTaskLink stores a new link. A taken ID is reported with
+	// [ErrDuplicate].
+	InsertTaskLink(ctx context.Context, l domain.TaskLink) error
+	// UpdateTaskLink saves the label, the sort key and the update time of
+	// a stored link.
+	UpdateTaskLink(ctx context.Context, l domain.TaskLink) error
+	// DeleteTaskLink removes a link of the task, or reports [ErrNotFound].
+	DeleteTaskLink(ctx context.Context, ws domain.WorkspaceID, task domain.TaskID, id domain.TaskLinkID) error
 }
 
 // Clock reads the current time and makes the timers that end the bursts

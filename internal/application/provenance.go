@@ -56,6 +56,8 @@ func provenanceRules() map[string]provenanceRule {
 	status := provenanceRule{kind: provenanceOverrides, fields: []string{"status"}}
 	visibility := none("archiving, deleting and restoring change which lists show a task, not what it says or whose it is")
 	noTask := none("the command changes no task")
+	relations := none("each contact and link of a task records its own author; a task that has any counts as typed content " +
+		"when its origins are read")
 	follows := none("the effective organization of an inherited task follows its group and is computed when it is read; " +
 		"each such task gets a derived change record")
 	return map[string]provenanceRule{
@@ -85,7 +87,16 @@ func provenanceRules() map[string]provenanceRule {
 		// The owner picks the group, of any organization or Inbox, that
 		// takes the tasks of a deleted group: each move is the owner's, so
 		// automatic filing does not move the task back.
-		CommandDeleteGroup:        {kind: provenanceMoves},
+		CommandDeleteGroup: {kind: provenanceMoves},
+
+		CommandCreateContact:     noTask,
+		CommandUpdateContact:     noTask,
+		CommandAddTaskLink:       relations,
+		CommandUpdateTaskLink:    relations,
+		CommandRemoveTaskLink:    relations,
+		CommandAddTaskContact:    relations,
+		CommandRemoveTaskContact: relations,
+
 		CommandReconcileDeadlines: none("the overdue time is derived from the time zone rules; no one edited the deadline"),
 	}
 }
@@ -254,14 +265,27 @@ func saveOverride(
 	return tx.SaveFieldOverride(ctx, o)
 }
 
-// TaskDetail is a task with its effective organization and what key
-// routing knows about it, read in one transaction. It is a query's answer,
-// not an [Entity].
+// TaskDetail is a task with its effective organization, its contacts and
+// links, and what key routing knows about it, read in one transaction. It
+// is a query's answer, not an [Entity].
 type TaskDetail struct {
 	Task TaskEntity
 	// Origins are the task's current effective organization and the
 	// origins of its content ([domain.NoteOrigins]).
 	Origins domain.NoteOrigins
+	// Contacts are the task's contacts in their order, each with the
+	// contact's current display name.
+	Contacts []TaskContactSummary
+	// Links are the task's links in their order.
+	Links []domain.TaskLink
+}
+
+// TaskContactSummary is a contact of a task as a task read shows it: the
+// relation and the contact's display name. The full contact is a read of
+// its own ([Service.GetContact]).
+type TaskContactSummary struct {
+	Relation    domain.TaskContact
+	DisplayName string
 }
 
 // GetTaskDetail returns one task as [Service.GetTask] does, with the
@@ -284,7 +308,13 @@ func (s *Service) GetTaskDetail(ctx context.Context, actor Actor, q GetTask) (Ta
 		if err != nil {
 			return err
 		}
-		out.Origins, err = noteOrigins(ctx, tx, out.Task)
+		if out.Links, err = tx.TaskLinks(ctx, q.Workspace, q.ID); err != nil {
+			return err
+		}
+		if out.Contacts, err = contactSummaries(ctx, tx, q.Workspace, q.ID); err != nil {
+			return err
+		}
+		out.Origins, err = noteOrigins(ctx, tx, out.Task, len(out.Links)+len(out.Contacts) > 0)
 		return err
 	})
 	if err != nil {
@@ -306,11 +336,32 @@ func (s *Service) NoteOrigins(ctx context.Context, actor Actor, q GetTask) (doma
 	return d.Origins, nil
 }
 
+// contactSummaries returns the contacts of the task in their order, each
+// with the contact's display name.
+func contactSummaries(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, task domain.TaskID) ([]TaskContactSummary, error) {
+	relations, err := tx.TaskContacts(ctx, ws, task)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]TaskContactSummary, 0, len(relations))
+	for i := range relations {
+		c, err := tx.Contact(ctx, ws, relations[i].Record().ContactID)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, TaskContactSummary{Relation: relations[i], DisplayName: c.DisplayName()})
+	}
+	return out, nil
+}
+
 // noteOrigins reads the provenance of the task e names and returns its
-// origins: the origin of each piece of evidence, its effective
-// organization when it has typed content, and the unknown origin when
-// some of its content is not attributed ([domain.ContentOf]).
-func noteOrigins(ctx context.Context, tx ReadTx, e TaskEntity) (domain.NoteOrigins, error) {
+// origins: the origin of each piece of evidence, its links' source
+// origins among them, its effective organization when it has typed
+// content, and the unknown origin when some of its content is not
+// attributed ([domain.ContentOf]). Contacts and links are written by the
+// owner or an MCP client acting for them, so a task that has any has
+// typed content.
+func noteOrigins(ctx context.Context, tx ReadTx, e TaskEntity, related bool) (domain.NoteOrigins, error) {
 	ws, id := e.Task.WorkspaceID(), e.Task.ID()
 	edges, err := tx.ProvenanceEdges(ctx, ws, id)
 	if err != nil {
@@ -328,7 +379,9 @@ func noteOrigins(ctx context.Context, tx ReadTx, e TaskEntity) (domain.NoteOrigi
 	for i := range evidence {
 		origins = append(origins, evidence[i].Origin())
 	}
-	return domain.TaskOrigins(e.Organization, domain.ContentOf(edges, overrides, origins)), nil
+	content := domain.ContentOf(edges, overrides, origins)
+	content.Typed = content.Typed || related
+	return domain.TaskOrigins(e.Organization, content), nil
 }
 
 // taskConflict returns the revision conflict of a command that expected

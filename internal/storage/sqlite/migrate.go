@@ -258,7 +258,8 @@ func (r *refusal) Error() string {
 
 // restoreAll reads every record that has a domain restore through it:
 // each task, MCP client, receipt, organization, group, change record,
-// source origin, provenance edge and field override, as a later read
+// source origin, provenance edge, field override, contact, contact method,
+// task contact and task link, as a later read
 // would, and the client kind, outcome and reason of each audit record
 // ([application.CheckAuditRecord]). The first record the domain refuses
 // ends the scan with a [refusal]. Each query selects the
@@ -293,6 +294,9 @@ func restoreAll(ctx context.Context, tx *sql.Tx) error {
 	if err := restoreProvenance(ctx, tx); err != nil {
 		return err
 	}
+	if err := restoreContacts(ctx, tx); err != nil {
+		return err
+	}
 	return eachRecord(ctx, tx, "audit record",
 		`SELECT id, client_kind, outcome, ifnull(reason, '') FROM audit_records`, restoreAudit)
 }
@@ -310,6 +314,57 @@ func restoreProvenance(ctx context.Context, tx *sql.Tx) error {
 	}
 	return eachRecord(ctx, tx, "field override",
 		`SELECT task_id || '/' || field, `+overrideColumns+` FROM field_overrides`, restoreOverride)
+}
+
+// restoreContacts reads every contact with its methods, and every
+// contact and link of a task. The methods are read first, so no query is
+// open while another runs.
+func restoreContacts(ctx context.Context, tx *sql.Tx) error {
+	err := eachRecord(ctx, tx, "contact method", `SELECT id, `+methodColumns+` FROM contact_methods`, restoreMethod)
+	if err != nil {
+		return err
+	}
+	methods, err := queryAll(ctx, tx, "read the migrated records", scanMethod,
+		`SELECT `+methodColumns+` FROM contact_methods ORDER BY contact_id, position`)
+	if err != nil {
+		return err
+	}
+	byContact := map[domain.ContactID][]domain.ContactMethod{}
+	for _, m := range methods {
+		byContact[m.contact] = append(byContact[m.contact], m.method)
+	}
+	err = eachRecord(ctx, tx, "contact", `SELECT id, `+contactColumns+` FROM contacts`, func(row scanner) error {
+		r, scanErr := scanContactRecord(row)
+		if scanErr != nil {
+			return scanErr
+		}
+		r.Methods = byContact[r.ID]
+		_, scanErr = restoreContactRecord(r)
+		return scanErr
+	})
+	if err != nil {
+		return err
+	}
+	err = eachRecord(ctx, tx, "task contact", `SELECT id, `+taskContactColumns+` FROM task_contacts`, restoreTaskContact)
+	if err != nil {
+		return err
+	}
+	return eachRecord(ctx, tx, "task link", `SELECT id, `+linkColumns+` FROM task_links`, restoreLink)
+}
+
+func restoreMethod(row scanner) error {
+	_, err := scanMethod(row)
+	return err
+}
+
+func restoreTaskContact(row scanner) error {
+	_, err := scanTaskContact(row)
+	return err
+}
+
+func restoreLink(row scanner) error {
+	_, err := scanLink(row)
+	return err
 }
 
 func restoreOrigin(row scanner) error {
