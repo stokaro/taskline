@@ -329,7 +329,12 @@ func (s *Service) transition(
 		return applied{}, err
 	}
 	a.touched = append(a.touched, touched...)
-	return a, nil
+	// Deleting a task clears the current contexts that point at it;
+	// completing or archiving it keeps them (docs/ux.md §4).
+	if command != CommandDeleteTask {
+		return a, nil
+	}
+	return clearContexts(ctx, tx, ws, domain.TaskContext(id), a)
 }
 
 // completeAlerted runs a notification's Complete action.
@@ -746,20 +751,28 @@ func filterOf(q ListTasks) (TaskFilter, error) {
 	if !f.Visibility.Valid() {
 		return TaskFilter{}, domain.Invalid("scope", domain.ReasonInvalidValue, "the scope must be working, archived or deleted")
 	}
-	all := domain.Statuses()
-	if len(f.Statuses) > len(all) {
-		return TaskFilter{}, domain.Invalid("statuses", domain.ReasonInvalidValue,
-			"at most "+strconv.Itoa(len(all))+" statuses can be listed")
-	}
-	for i, st := range f.Statuses {
-		if !st.Valid() {
-			return TaskFilter{}, domain.Invalid("statuses", domain.ReasonInvalidValue, "unknown status "+strconv.Quote(string(st)))
-		}
-		if slices.Contains(f.Statuses[:i], st) {
-			return TaskFilter{}, domain.Invalid("statuses", domain.ReasonInvalidValue, "the status "+string(st)+" is listed twice")
-		}
+	if err := checkStatuses(f.Statuses); err != nil {
+		return TaskFilter{}, err
 	}
 	return f, nil
+}
+
+// checkStatuses checks the statuses a list or a search keeps: known ones,
+// each at most once.
+func checkStatuses(statuses []domain.Status) error {
+	all := domain.Statuses()
+	if len(statuses) > len(all) {
+		return domain.Invalid("statuses", domain.ReasonInvalidValue, "at most "+strconv.Itoa(len(all))+" statuses can be listed")
+	}
+	for i, st := range statuses {
+		if !st.Valid() {
+			return domain.Invalid("statuses", domain.ReasonInvalidValue, "unknown status "+strconv.Quote(string(st)))
+		}
+		if slices.Contains(statuses[:i], st) {
+			return domain.Invalid("statuses", domain.ReasonInvalidValue, "the status "+string(st)+" is listed twice")
+		}
+	}
+	return nil
 }
 
 // GetTask asks for one task.

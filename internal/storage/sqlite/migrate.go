@@ -1,6 +1,7 @@
 package sqlite
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/binary"
@@ -31,44 +32,55 @@ type appliedMigration struct {
 	sum     string
 }
 
+// migrated is what [Store.migrate] did.
+type migrated struct {
+	// upgraded is set when pending migrations ran.
+	upgraded bool
+	// backup is the pre-migration backup, or "" when none was needed.
+	backup string
+	// searchRebuilt is why the upgrade rebuilt the search index, or "".
+	searchRebuilt string
+}
+
 // migrate applies the pending migrations and their history rows in one
 // transaction, so an upgrade either completes or leaves the store at the
 // version it had, which the previous build can still open. It reads the
 // compatibility header first: the store's data format and its migration
 // history. A store that already has a schema is backed up before the
 // upgrade, and older pre-migration backups beyond the retention limit are
-// removed. It returns the backup path, or "" when no backup was needed; an
-// upgrade refused for a stored record names the backup in its error.
-func (s *Store) migrate(ctx context.Context, opts Options, migs []migrations.Migration) (string, error) {
+// removed. An upgrade refused for a stored record names the backup in its
+// error.
+func (s *Store) migrate(ctx context.Context, opts Options, migs []migrations.Migration) (migrated, error) {
 	if _, err := s.writer.ExecContext(ctx, historyTable); err != nil {
-		return "", errx.Wrap("create the migration history", err)
+		return migrated{}, errx.Wrap("create the migration history", err)
 	}
 	applied, err := s.history(ctx)
 	if err != nil {
-		return "", err
+		return migrated{}, err
 	}
-	if err := s.checkCompatible(ctx, applied, migs); err != nil {
-		return "", err
+	err = s.checkCompatible(ctx, applied, migs)
+	if err != nil {
+		return migrated{}, err
 	}
 	pending := migs[len(applied):]
 	if len(pending) == 0 {
-		return "", nil
+		return migrated{}, nil
 	}
 	var backup string
 	if len(applied) > 0 && !opts.staged {
-		path, err := s.backUpForMigration(ctx, opts.Path, len(applied), len(migs))
+		backup, err = s.backUpForMigration(ctx, opts.Path, len(applied), len(migs))
 		if err != nil {
-			return "", err
+			return migrated{}, err
 		}
-		backup = path
 	}
-	if err := s.upgrade(ctx, pending, opts.BuildID); err != nil {
+	rebuilt, err := s.upgrade(ctx, pending, opts.BuildID)
+	if err != nil {
 		if r, ok := errors.AsType[*refusal](err); ok {
-			return "", refusedUpgrade(r, len(applied), len(migs), backup)
+			return migrated{}, refusedUpgrade(r, len(applied), len(migs), backup)
 		}
-		return "", err
+		return migrated{}, err
 	}
-	return backup, nil
+	return migrated{upgraded: true, backup: backup, searchRebuilt: rebuilt}, nil
 }
 
 // scansRecords reports whether an upgrade that ends with migration m reads
@@ -85,28 +97,46 @@ func scansRecords(m migrations.Migration) (bool, error) {
 	return m.Version == newest.Version && m.Sum == newest.Sum, nil
 }
 
-// upgrade applies the pending migrations in one transaction and then, when
-// they end with the newest built-in one, reads every record back through
-// the domain. The migrations are small schema steps, and the foreign key
-// setting cannot change inside a transaction anyway, so one transaction
-// costs nothing a migration could use, and any failure rolls the whole
-// upgrade back.
-func (s *Store) upgrade(ctx context.Context, pending []migrations.Migration, build string) error {
+// upgrade applies the pending migrations in one transaction, compares the
+// search index with the tasks and then, when the migrations end with the
+// newest built-in one, reads every record back through the domain. The
+// migrations are small schema steps, and the foreign key setting cannot
+// change inside a transaction anyway, so one transaction costs nothing a
+// migration could use, and any failure rolls the whole upgrade back.
+//
+// A migration that rebuilds tasks without keeping the rowids leaves a
+// search index whose entries name the wrong tasks, which no integrity
+// check of SQLite reports (migration 0016). The comparison after the
+// migrations finds it, and the index is rebuilt in the same transaction,
+// so the upgrade never commits without it. It returns why it rebuilt the
+// index, or "".
+func (s *Store) upgrade(ctx context.Context, pending []migrations.Migration, build string) (string, error) {
 	scan, err := scansRecords(pending[len(pending)-1])
 	if err != nil {
-		return err
+		return "", err
 	}
-	return s.update(ctx, func(tx *sql.Tx) error {
+	var rebuilt string
+	if err := s.update(ctx, func(tx *sql.Tx) error {
 		for _, m := range pending {
-			if err := s.apply(ctx, tx, m, build); err != nil {
+			repaired, err := s.apply(ctx, tx, m, build)
+			if err != nil {
 				return err
 			}
+			rebuilt = cmp.Or(rebuilt, repaired)
 		}
+		differs, err := matchSearchIndex(ctx, tx)
+		if err != nil {
+			return err
+		}
+		rebuilt = cmp.Or(rebuilt, differs)
 		if !scan {
 			return nil
 		}
 		return restoreAll(ctx, tx)
-	})
+	}); err != nil {
+		return "", err
+	}
+	return rebuilt, nil
 }
 
 // refusedUpgrade describes an upgrade that a stored record stopped, with
@@ -162,7 +192,10 @@ func (s *Store) backUpForMigration(ctx context.Context, path string, from, to in
 	dir := filepath.Join(filepath.Dir(path), "backups")
 	name := migrationBackupName(from, to, s.clock.Now())
 	backup := filepath.Join(dir, name)
-	if err := s.Backup(ctx, backup); err != nil {
+	// A copy whose search index was rebuilt holds the pages of the store,
+	// so the upgrade finds the same damage in the store and rebuilds and
+	// reports it there.
+	if _, err := s.Backup(ctx, backup); err != nil {
 		return "", errx.Wrap("back up before migrating", err)
 	}
 	if err := pruneBackups(dir, name, from); err != nil {
@@ -217,33 +250,36 @@ func checkHistory(applied []appliedMigration, migs []migrations.Migration) error
 // upgrade commits only after the domain scan, so a migration that breaks a
 // constraint or a domain rule is never recorded as complete
 // (docs/migrations-and-sync.md §3). The full integrity check runs on every
-// open after migrating.
-func (s *Store) apply(ctx context.Context, tx *sql.Tx, m migrations.Migration, build string) error {
+// open after migrating. A search index that the quick check finds damaged,
+// and nothing else, is rebuilt in the transaction ([inconsistency]): a
+// damaged index, which the tasks make again, must not stop an upgrade.
+// It returns the findings that the rebuild cleared, or "".
+func (s *Store) apply(ctx context.Context, tx *sql.Tx, m migrations.Migration, build string) (string, error) {
 	if _, err := tx.ExecContext(ctx, m.SQL); err != nil {
-		return errx.Wrap("apply migration "+m.File, err)
+		return "", errx.Wrap("apply migration "+m.File, err)
 	}
 	// The store is rolled back and stays intact, so the problem is the
 	// migration's, not corruption: the errors carry no class.
-	problem, err := inconsistency(ctx, tx, quickCheck)
+	problem, repaired, err := inconsistency(ctx, tx, quickCheck, tx)
 	if err != nil {
-		return errx.Wrap("check migration "+m.File, err)
+		return "", errx.Wrap("check migration "+m.File, err)
 	}
 	if problem != "" {
-		return errors.New("migration " + m.File + " leaves the store inconsistent: " + problem)
+		return "", errors.New("migration " + m.File + " leaves the store inconsistent: " + problem)
 	}
 	_, err = tx.ExecContext(ctx,
 		`INSERT INTO schema_migrations (version, name, sha256, applied_at, applied_by_build) VALUES (?, ?, ?, ?, ?)`,
 		m.Version, m.Name, m.Sum, formatTime(s.clock.Now()), build)
 	if err != nil {
-		return errx.Wrap("record migration "+m.File, err)
+		return "", errx.Wrap("record migration "+m.File, err)
 	}
 	// The first run creates the metadata row after migrating, in
 	// bootstrap; on later runs this records the upgrading build.
 	_, err = tx.ExecContext(ctx, `UPDATE store_metadata SET last_migrated_build = ? WHERE singleton = 1`, build)
 	if err != nil {
-		return errx.Wrap("record the migrating build", err)
+		return "", errx.Wrap("record the migrating build", err)
 	}
-	return nil
+	return repaired, nil
 }
 
 // refusal is a stored record the domain refuses after an upgrade: its kind
@@ -260,8 +296,9 @@ func (r *refusal) Error() string {
 // each task, MCP client, receipt, organization, group, change record,
 // source origin, provenance edge, field override, contact, contact method,
 // task contact, task link, source access profile, source connection,
-// credential eligibility, reminder and occurrence, as a later read would,
-// and the client kind, outcome and reason of each audit record
+// credential eligibility, current context, reminder and occurrence, as a
+// later read would, and the client kind, outcome and reason of each audit
+// record
 // ([application.CheckAuditRecord]). The first record the domain refuses
 // ends the scan with a [refusal]. Each query selects the
 // record's key first, so the refusal can name the record even when
@@ -292,7 +329,13 @@ func restoreAll(ctx context.Context, tx *sql.Tx) error {
 	if err != nil {
 		return err
 	}
-	if err := restoreProvenance(ctx, tx); err != nil {
+	err = restoreProvenance(ctx, tx)
+	if err != nil {
+		return err
+	}
+	err = eachRecord(ctx, tx, "current context",
+		`SELECT workspace_id || '/' || principal_id, `+contextColumns+` FROM current_contexts`, restoreContext)
+	if err != nil {
 		return err
 	}
 	if err := restoreReminders(ctx, tx); err != nil {
@@ -436,6 +479,11 @@ func restoreOrganization(row scanner) error {
 
 func restoreGroup(row scanner) error {
 	_, err := scanGroup(row)
+	return err
+}
+
+func restoreContext(row scanner) error {
+	_, err := scanContext(row)
 	return err
 }
 

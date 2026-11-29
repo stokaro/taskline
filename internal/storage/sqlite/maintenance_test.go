@@ -23,7 +23,7 @@ func TestBackupIsACompleteStore(t *testing.T) {
 	task := f.newTask(s, "Backed up")
 	f.insert(s, task)
 	dst := filepath.Join(c.TempDir(), "nested", "copy.sqlite")
-	c.Assert(s.Backup(bounded(t), dst), qt.IsNil)
+	backUp(c, s, dst)
 
 	fi, err := os.Stat(dst)
 	c.Assert(err, qt.IsNil)
@@ -59,7 +59,7 @@ func TestBackupRefusesToReplace(t *testing.T) {
 
 	dst := filepath.Join(c.TempDir(), "copy.sqlite")
 	c.Assert(os.WriteFile(dst, []byte("keep me"), 0o600), qt.IsNil)
-	err := s.Backup(bounded(t), dst)
+	_, err := s.Backup(bounded(t), dst)
 	c.Assert(err, qt.ErrorIs, fs.ErrExist)
 	content, err := os.ReadFile(filepath.Clean(dst))
 	c.Assert(err, qt.IsNil)
@@ -76,7 +76,7 @@ func TestBackupFailureLeavesNothing(t *testing.T) {
 	c.Assert(os.Mkdir(dir, 0o700), qt.IsNil)
 	setMode(c, dir, 0o500)
 	c.Cleanup(func() { setMode(c, dir, 0o700) })
-	err := s.Backup(bounded(t), filepath.Join(dir, "copy.sqlite"))
+	_, err := s.Backup(bounded(t), filepath.Join(dir, "copy.sqlite"))
 	c.Assert(err, qt.ErrorMatches, "create the backup file: .*")
 	entries, err := os.ReadDir(dir)
 	c.Assert(err, qt.IsNil)
@@ -94,7 +94,7 @@ func TestBackupRefusesAnInconsistentCopy(t *testing.T) {
 	// A plain connection has foreign keys off, as any tool would.
 	f.exec(`UPDATE workspace_members SET principal_id = 'ffffffff-ffff-4fff-bfff-ffffffffffff'`)
 	dir := filepath.Join(c.TempDir(), "backups")
-	err := s.Backup(bounded(t), filepath.Join(dir, "copy.sqlite"))
+	_, err := s.Backup(bounded(t), filepath.Join(dir, "copy.sqlite"))
 	c.Assert(err, qt.ErrorIs, sqlite.ErrCorrupt)
 	c.Assert(err, qt.ErrorMatches, "foreign key check failed: a row of workspace_members references a missing principals")
 	entries, err := os.ReadDir(dir)
@@ -108,7 +108,7 @@ func TestBackupNeedsTheParentDirectory(t *testing.T) {
 	f := newFixture(c)
 	s := f.open()
 
-	err := s.Backup(bounded(t), filepath.Join(c.TempDir(), "missing", "backups", "copy.sqlite"))
+	_, err := s.Backup(bounded(t), filepath.Join(c.TempDir(), "missing", "backups", "copy.sqlite"))
 	c.Assert(err, qt.ErrorIs, fs.ErrNotExist)
 	c.Assert(err, qt.ErrorMatches, "create the backup directory: .*")
 }

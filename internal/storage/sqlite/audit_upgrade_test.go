@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"maps"
+	"slices"
 	"testing"
 	"time"
 
@@ -109,7 +111,15 @@ func TestUpgradeFromSchema5KeepsTheAuditRecords(t *testing.T) {
 	c.Assert(err, qt.IsNil)
 	c.Cleanup(func() { c.Check(upgraded.Close(), qt.IsNil) })
 	c.Assert(upgraded.Info().SchemaVersion, qt.Equals, newest(c))
-	c.Assert(auditShape(c, db), qt.DeepEquals, before)
+	// Migration 0017 adds the index that the recent activity of a context
+	// card reads; everything of schema 5 stays.
+	want := maps.Clone(before)
+	want["indexes"] = slices.Sorted(slices.Values(append(slices.Clone(before["indexes"]),
+		"audit_records_by_entity: CREATE INDEX audit_records_by_entity ON audit_records "+
+			"(workspace_id, json_extract(affected, '$[0].id'), created_at)\n    WHERE outcome = 'applied'")))
+	want["index columns"] = slices.Sorted(slices.Values(append(slices.Clone(before["index columns"]),
+		"audit_records_by_entity: workspace_id, created_at")))
+	c.Assert(auditShape(c, db), qt.DeepEquals, want)
 	c.Assert(column[int](c, db, `SELECT count(*) FROM sqlite_schema WHERE name = 'audit_records_schema5'`), qt.DeepEquals, []int{0})
 	c.Assert(column[int](c, db, `SELECT count(*) FROM pragma_foreign_key_check('audit_records')`), qt.DeepEquals, []int{0})
 

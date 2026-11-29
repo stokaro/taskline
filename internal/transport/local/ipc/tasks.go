@@ -167,6 +167,11 @@ type Task struct {
 	TaskSummary
 
 	Details string `json:"details,omitzero" jsonschema:"maxLength=10000"`
+	// ResumeNote is where the work stopped and the next step, as
+	// context.park saved it, and ResumeUpdatedAt when; both are absent
+	// without a note. Only context.park changes them.
+	ResumeNote      string    `json:"resume_note,omitzero" jsonschema:"maxLength=1000"`
+	ResumeUpdatedAt time.Time `json:"resume_updated_at,omitzero"`
 	// SnoozedUntil is the earliest end of a snooze among the caller's
 	// open occurrences: when the next snoozed alert of the task fires.
 	// It is derived, absent when none is snoozed, and list pages leave it

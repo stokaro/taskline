@@ -51,6 +51,7 @@ const (
 	fxReminderB   = "1a2b3c4d-5e6f-4a1b-9c2d-3e4f5a6b7c8d"
 	fxOccurrence  = "c3d4e5f6-a7b8-4c9d-8e0f-1a2b3c4d5e6f"
 	fxOccurrenceB = "d4e5f6a7-b8c9-4d0e-9f1a-2b3c4d5e6f7a"
+	fxRootGroup   = "8b7a6958-4a3b-4c2d-9e1f-0a1b2c3d4e5f"
 	fxContact     = "8c7b6a59-4837-4261-a5f4-e3d2c1b0a998"
 	fxMethod      = "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5e"
 	fxRelation    = "9e8d7c6b-5a49-4382-b716-05f4e3d2c1b0"
@@ -157,6 +158,11 @@ func fixtures(c *qt.C) []fixture {
 			},
 		},
 	}
+	// A resume note holds line breaks; parking bumps only the revision
+	// and the update stamps.
+	parked := ipc.Task{TaskSummary: fxTask(fxTaskA, "Renew the passport")}
+	parked.Revision, parked.UpdatedAt = 2, fxTime(9)
+	parked.ResumeNote, parked.ResumeUpdatedAt = "Stopped at the photo booth.\nNext: book the appointment.", fxTime(9)
 	notReplaced := failure(ipc.CodeIncompatibleVersion, false, "the client and the server have no protocol version in common")
 	supported := ipc.VersionRange{Min: ipc.Version{Major: 2, Minor: 0}, Max: ipc.Version{Major: 2, Minor: 3}}
 	notReplaced.Data.Supported = &supported
@@ -341,7 +347,18 @@ func fixtures(c *qt.C) []fixture {
 		}},
 		{"ListTasksResult/last", ipc.ListTasksResult{Tasks: []ipc.TaskSummary{}}},
 		{"GetTaskParams/basic", ipc.GetTaskParams{WorkspaceID: fxWorkspace, ID: fxTaskB}},
+		{"SearchTasksParams/plain", ipc.SearchTasksParams{WorkspaceID: fxWorkspace, Query: "plants"}},
+		{"SearchTasksParams/filtered", ipc.SearchTasksParams{
+			WorkspaceID: fxWorkspace, Query: "насчёт dvořák", Statuses: []ipc.Status{"open", "waiting"}, GroupID: fxGroup,
+			IncludeSubgroups: true, OrganizationID: fxOrg, IncludeArchived: true, Limit: 100,
+		}},
+		{"SearchTasksResult/hits", ipc.SearchTasksResult{Tasks: []ipc.SearchHit{
+			{TaskSummary: fxTask(fxTaskB, "Water the plants"), MatchedField: "title"},
+			{TaskSummary: pinned, MatchedField: "details"},
+		}}},
+		{"SearchTasksResult/none", ipc.SearchTasksResult{Tasks: []ipc.SearchHit{}}},
 		{"Task/completed", done},
+		{"Task/parked", parked},
 		{"Task/canceled-archived-deleted", archived},
 		{"Task/legacy-replay", legacy},
 		{"Task/with-reminders", reminded},
@@ -395,6 +412,44 @@ func fixtures(c *qt.C) []fixture {
 			Outcome: "already_applied", Command: ipc.MethodTasksCreate, CommitSeq: 12,
 			Affected: []ipc.Affected{{Kind: "task", ID: fxTaskA, Revision: 1}}, Refetch: []ipc.Ref{{Kind: "task", ID: fxTaskA}},
 		}},
+		{"MutationResult/resumed", ipc.MutationResult{
+			Outcome: "applied", Command: ipc.MethodContextResume, CommitSeq: 15, Task: &parked,
+			Affected: []ipc.Affected{{Kind: "task", ID: fxTaskA, Revision: 2}, {Kind: "current_context", ID: fxOwner, Revision: 3}},
+		}},
+		{"ParkContextParams/task", ipc.ParkContextParams{
+			WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, TaskID: fxTaskA, ExpectedRevision: 1,
+			ResumeNote: "Stopped at the photo booth.\nNext: book the appointment.",
+		}},
+		{"ParkContextParams/clear-group", ipc.ParkContextParams{
+			WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, GroupID: fxGroup, ExpectedRevision: 4,
+		}},
+		{"ResumeContextParams/task", ipc.ResumeContextParams{WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, TaskID: fxTaskA}},
+		{"ResumeContextParams/group", ipc.ResumeContextParams{WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, GroupID: fxGroup}},
+		{"GetContextParams/current", ipc.GetContextParams{WorkspaceID: fxWorkspace}},
+		{"GetContextParams/task", ipc.GetContextParams{WorkspaceID: fxWorkspace, TaskID: fxTaskA}},
+		{"GetContextParams/group", ipc.GetContextParams{WorkspaceID: fxWorkspace, GroupID: fxGroup}},
+		{"GetContextResult/current-task", ipc.GetContextResult{Card: &ipc.ContextCard{
+			Kind: "task", ID: fxTaskA, Title: "Renew the passport", Status: "open", Revision: 2,
+			ResumeNote: parked.ResumeNote, ResumeUpdatedAt: fxTime(9), Current: true, ResumedAt: fxTime(10),
+			NextTasks: []ipc.TaskSummary{fxTask(fxTaskB, "Water the plants")},
+			Recent: []ipc.ContextActivity{
+				{
+					At: fxTime(10), Command: ipc.MethodContextResume, ClientKind: "mcp_client", ClientName: "codex-personal",
+					Target: ipc.Affected{Kind: "task", ID: fxTaskA, Revision: 2},
+				},
+				{
+					At: fxTime(9), Command: ipc.MethodContextPark, ClientKind: "local", ClientName: "taskline-cli",
+					Target: ipc.Affected{Kind: "task", ID: fxTaskA, Revision: 2},
+				},
+				{At: fxTime(1), Command: ipc.MethodTasksCreate, ClientKind: "local", Target: ipc.Affected{Kind: "task", ID: fxTaskA, Revision: 1}},
+			},
+		}}},
+		// A subgroup that is archived and not current, without a note.
+		{"GetContextResult/archived-group", ipc.GetContextResult{Card: &ipc.ContextCard{
+			Kind: "group", ID: fxGroup, Name: "Paperwork", ParentID: fxRootGroup, Revision: 4, ArchivedAt: fxTime(11),
+			NextTasks: []ipc.TaskSummary{}, Recent: []ipc.ContextActivity{},
+		}}},
+		{"GetContextResult/none", ipc.GetContextResult{}},
 		{"ListChangesParams/start", ipc.ListChangesParams{WorkspaceID: fxWorkspace}},
 		{"ListChangesParams/position", ipc.ListChangesParams{WorkspaceID: fxWorkspace, Epoch: fxEpoch, AfterSeq: 12, Limit: 100}},
 		{"ListChangesParams/inside-a-commit", ipc.ListChangesParams{

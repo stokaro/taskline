@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 
 	"github.com/go-extras/errx"
 
@@ -87,7 +88,7 @@ func scanOrganization(row scanner) (domain.Organization, error) {
 }
 
 const groupColumns = `id, workspace_id, revision, parent_id, depth, parent_depth, name, name_key, sort_key, organization_id,
-       created_at, created_by, updated_at, updated_by, archived_at, deleted_at`
+       created_at, created_by, updated_at, updated_by, archived_at, deleted_at, resume_note, resume_updated_at`
 
 func (t txn) Group(ctx context.Context, ws domain.WorkspaceID, id domain.GroupID) (domain.Group, error) {
 	g, err := scanGroup(t.tx.QueryRowContext(ctx, `SELECT `+groupColumns+` FROM groups WHERE workspace_id = ? AND id = ?`,
@@ -122,11 +123,13 @@ func (t txn) InsertGroup(ctx context.Context, g domain.Group) error {
 	r := g.Record()
 	depth, parentDepth := depthArgs(g)
 	_, err := t.tx.ExecContext(ctx,
-		`INSERT INTO groups (`+groupColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		r.ID.String(), r.WorkspaceID.String(), int64(r.Revision), nullable(r.ParentID.String()), depth, parentDepth,
-		r.Name, g.NameKey(), string(r.SortKey), nullable(r.OrganizationID.String()),
-		formatTime(r.CreatedAt), r.CreatedBy.String(), formatTime(r.UpdatedAt), r.UpdatedBy.String(),
-		nullableTime(r.ArchivedAt), nullableTime(r.DeletedAt))
+		`INSERT INTO groups (`+groupColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		slices.Concat([]any{
+			r.ID.String(), r.WorkspaceID.String(), int64(r.Revision), nullable(r.ParentID.String()), depth, parentDepth,
+			r.Name, g.NameKey(), string(r.SortKey), nullable(r.OrganizationID.String()),
+			formatTime(r.CreatedAt), r.CreatedBy.String(), formatTime(r.UpdatedAt), r.UpdatedBy.String(),
+			nullableTime(r.ArchivedAt), nullableTime(r.DeletedAt),
+		}, resumeArgs(r.Resume))...)
 	return insertError("insert group "+r.ID.String(), err)
 }
 
@@ -135,11 +138,14 @@ func (t txn) UpdateGroup(ctx context.Context, g domain.Group, expected domain.Re
 	depth, parentDepth := depthArgs(g)
 	res, err := t.tx.ExecContext(ctx,
 		`UPDATE groups SET revision = ?, parent_id = ?, depth = ?, parent_depth = ?, name = ?, name_key = ?, sort_key = ?,
-		        organization_id = ?, updated_at = ?, updated_by = ?, archived_at = ?, deleted_at = ?
+		        organization_id = ?, updated_at = ?, updated_by = ?, archived_at = ?, deleted_at = ?,
+		        resume_note = ?, resume_updated_at = ?
 		  WHERE workspace_id = ? AND id = ? AND revision = ?`,
-		int64(r.Revision), nullable(r.ParentID.String()), depth, parentDepth, r.Name, g.NameKey(), string(r.SortKey),
-		nullable(r.OrganizationID.String()), formatTime(r.UpdatedAt), r.UpdatedBy.String(),
-		nullableTime(r.ArchivedAt), nullableTime(r.DeletedAt), r.WorkspaceID.String(), r.ID.String(), int64(expected))
+		slices.Concat([]any{
+			int64(r.Revision), nullable(r.ParentID.String()), depth, parentDepth, r.Name, g.NameKey(), string(r.SortKey),
+			nullable(r.OrganizationID.String()), formatTime(r.UpdatedAt), r.UpdatedBy.String(),
+			nullableTime(r.ArchivedAt), nullableTime(r.DeletedAt),
+		}, resumeArgs(r.Resume), []any{r.WorkspaceID.String(), r.ID.String(), int64(expected)})...)
 	return updated("group "+r.ID.String(), expected, res, err)
 }
 
@@ -149,12 +155,13 @@ func scanGroup(row scanner) (domain.Group, error) {
 		createdAt, createdBy, updatedAt, updatedBy string
 		parent, org, archivedAt, deletedAt         sql.NullString
 		revision                                   int64
+		resume                                     storedResume
 	)
 	// The constraints tie depth and parent_depth to parent_id, so the
 	// group does not need them.
 	var depth, parentDepth any
 	if err := row.Scan(&id, &ws, &revision, &parent, &depth, &parentDepth, &name, &key, &sortKey, &org,
-		&createdAt, &createdBy, &updatedAt, &updatedBy, &archivedAt, &deletedAt); err != nil {
+		&createdAt, &createdBy, &updatedAt, &updatedBy, &archivedAt, &deletedAt, &resume.note, &resume.at); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return domain.Group{}, err
 		}
@@ -191,6 +198,8 @@ func scanGroup(row scanner) (domain.Group, error) {
 		r.DeletedAt, err = parseTime(deletedAt.String)
 		errs = append(errs, err)
 	}
+	r.Resume, err = resume.restore()
+	errs = append(errs, err)
 	if joined := errors.Join(errs...); joined != nil {
 		return domain.Group{}, corrupt("read group "+id, joined)
 	}

@@ -108,7 +108,7 @@ func checkStore(t *testing.T, check func(ctx context.Context, rt *rapid.T)) {
 // fields unexported, with ==.
 var cmpDomain = cmpopts.EquateComparable(domain.Task{}, domain.TaskID{}, domain.WorkspaceID{}, domain.PrincipalID{},
 	domain.IdempotencyKey{}, domain.ClientID{}, domain.ClientName{}, domain.ClientTokenHash{}, domain.Group{}, domain.GroupID{},
-	domain.Organization{}, domain.OrganizationID{})
+	domain.Organization{}, domain.OrganizationID{}, domain.CurrentContext{})
 
 // assertCorrupt checks that err reports corrupt stored data and carries
 // nothing a transport would take for invalid input.
@@ -199,6 +199,15 @@ func (f *fixture) open() *sqlite.Store {
 	f.c.Assert(err, qt.IsNil)
 	f.c.Cleanup(func() { f.c.Check(s.Close(), qt.IsNil) })
 	return s
+}
+
+// backUp writes a backup of s to path and checks that the backup had
+// nothing to rebuild.
+func backUp(c *qt.C, s *sqlite.Store, path string) {
+	c.Helper()
+	b, err := s.Backup(bounded(c), path)
+	c.Assert(err, qt.IsNil)
+	c.Assert(b, qt.Equals, sqlite.BackedUp{})
 }
 
 // setMode changes the mode of path. The tests use it to create files the

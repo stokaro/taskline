@@ -31,6 +31,8 @@ func (s *Server) handler(method string) handlerFunc {
 		return s.listTasks
 	case ipc.MethodTasksGet:
 		return s.getTask
+	case ipc.MethodTasksSearch:
+		return s.searchTasks
 	case ipc.MethodTasksMove:
 		return s.moveTask
 	case ipc.MethodTasksAssignOrganization:
@@ -38,30 +40,15 @@ func (s *Server) handler(method string) handlerFunc {
 	case ipc.MethodChangesList:
 		return s.listChanges
 	default:
-		for _, of := range []func(string) handlerFunc{s.clientHandler, s.groupHandler, s.storeHandler, s.contactHandler, s.reminderHandler} {
+		for _, of := range []func(string) handlerFunc{
+			s.clientHandler, s.groupHandler, s.contextHandler, s.storeHandler, s.contactHandler, s.reminderHandler,
+		} {
 			if h := of(method); h != nil {
 				return h
 			}
 		}
 		return s.lifecycleHandler(method)
 	}
-}
-
-// clientHandler returns the handler of a clients.* method, or nil.
-func (s *Server) clientHandler(method string) handlerFunc {
-	switch method {
-	case ipc.MethodClientsRegister:
-		return s.registerClient
-	case ipc.MethodClientsList:
-		return s.listClients
-	case ipc.MethodClientsSetScopes:
-		return s.setClientScopes
-	case ipc.MethodClientsRotate:
-		return s.rotateClient
-	case ipc.MethodClientsRevoke:
-		return s.revokeClient
-	}
-	return nil
 }
 
 // clientMethods returns the methods an MCP client session with scopes may
@@ -71,8 +58,9 @@ func (s *Server) clientHandler(method string) handlerFunc {
 func clientMethods(scopes domain.Scopes) []string {
 	out := []string{ipc.MethodHello}
 	if scopes.Has(domain.ScopeRead) {
-		out = append(out, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodChangesList, ipc.MethodChangesSubscribe,
-			ipc.MethodOrganizationsList, ipc.MethodGroupsList, ipc.MethodContactsList, ipc.MethodContactsGet)
+		out = append(out, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodTasksSearch, ipc.MethodChangesList,
+			ipc.MethodChangesSubscribe, ipc.MethodOrganizationsList, ipc.MethodGroupsList, ipc.MethodContactsList,
+			ipc.MethodContactsGet, ipc.MethodContextGet)
 	}
 	// Creating and renaming organizations, creating, editing and moving
 	// groups, and moving tasks and assigning their organizations are
@@ -81,7 +69,8 @@ func clientMethods(scopes domain.Scopes) []string {
 	// changing an organization's settings are the owner's. Contacts and a
 	// task's contacts and links are task content: relating a contact sends
 	// nothing to anyone, and a link is never fetched. Deleting a contact
-	// cannot be undone and is the owner's. Snoozing and acknowledging
+	// cannot be undone and is the owner's. Parking and resuming are
+	// ordinary work, part of the write scope. Snoozing and acknowledging
 	// change only the client's own reminders, and are part of the write
 	// scope too.
 	if scopes.Has(domain.ScopeWrite) {
@@ -93,6 +82,7 @@ func clientMethods(scopes domain.Scopes) []string {
 			ipc.MethodContactsCreate, ipc.MethodContactsUpdate,
 			ipc.MethodTasksAddLink, ipc.MethodTasksUpdateLink, ipc.MethodTasksRemoveLink,
 			ipc.MethodTasksAddContact, ipc.MethodTasksRemoveContact,
+			ipc.MethodContextPark, ipc.MethodContextResume,
 			ipc.MethodTasksSnooze, ipc.MethodTasksEndSnooze, ipc.MethodRemindersAcknowledge)
 	}
 	return out
@@ -409,6 +399,29 @@ func (s *Server) listTasks(ctx context.Context, actor application.Actor, params 
 		return nil, err
 	}
 	return pageOf(page, q, ipc.PageBudget)
+}
+
+func (s *Server) searchTasks(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error) {
+	var p ipc.SearchTasksParams
+	if err := decodeParams(params, &p); err != nil {
+		return nil, invalidParams(err)
+	}
+	q := application.SearchTasks{
+		Query: p.Query, Statuses: statusesOf(p.Statuses), Subgroups: p.IncludeSubgroups, Archived: p.IncludeArchived,
+		Limit: p.Limit,
+	}
+	var errs []error
+	q.Workspace, errs = parse(errs, "workspace_id", p.WorkspaceID, domain.ParseWorkspaceID)
+	q.Group, errs = parseOptional(errs, "group_id", p.GroupID, domain.ParseGroupID)
+	q.Organization, errs = parseOptional(errs, "organization_id", p.OrganizationID, domain.ParseOrganizationID)
+	if err := errors.Join(errs...); err != nil {
+		return nil, err
+	}
+	hits, err := s.cfg.Service.SearchTasks(ctx, actor, q)
+	if err != nil {
+		return nil, err
+	}
+	return ipc.SearchResultOf(hits), nil
 }
 
 // pageOf renders a page of the list q and ends it early at the byte budget.

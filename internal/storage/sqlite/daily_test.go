@@ -119,7 +119,7 @@ func TestVerifyRestoreLeavesNothing(t *testing.T) {
 	f := newFixture(c)
 	s := f.open()
 	backup := filepath.Join(c.TempDir(), "backup.sqlite")
-	c.Assert(s.Backup(bounded(t), backup), qt.IsNil)
+	backUp(c, s, backup)
 	c.Assert(s.Close(), qt.IsNil)
 	dir := c.TempDir()
 	c.Assert(os.MkdirAll(filepath.Join(dir, ".verify-1", "inside"), 0o700), qt.IsNil)

@@ -185,20 +185,28 @@ extension IPC {
     public struct Task: Codable, Hashable, Sendable {
         public var summary: TaskSummary
         public var details: String?
+        /// Where the work stopped and the next step; only context.park sets it.
+        public var resumeNote: String?
+        public var resumeUpdatedAt: Timestamp?
         public var snoozedUntil: Timestamp?
         public var reminders: [Reminder]?
 
         public init(
-            summary: TaskSummary, details: String? = nil, snoozedUntil: Timestamp? = nil, reminders: [Reminder]? = nil
+            summary: TaskSummary, details: String? = nil, resumeNote: String? = nil, resumeUpdatedAt: Timestamp? = nil,
+            snoozedUntil: Timestamp? = nil, reminders: [Reminder]? = nil
         ) {
             self.summary = summary
             self.details = details
+            self.resumeNote = resumeNote
+            self.resumeUpdatedAt = resumeUpdatedAt
             self.snoozedUntil = snoozedUntil
             self.reminders = reminders
         }
 
         public enum CodingKeys: String, CodingKey, CaseIterable {
             case details
+            case resumeNote = "resume_note"
+            case resumeUpdatedAt = "resume_updated_at"
             case snoozedUntil = "snoozed_until"
             case reminders
         }
@@ -212,6 +220,8 @@ extension IPC {
             summary = try TaskSummary(from: decoder)
             let container = try decoder.container(keyedBy: CodingKeys.self)
             details = try container.decodeIfPresent(String.self, forKey: .details)
+            resumeNote = try container.decodeIfPresent(String.self, forKey: .resumeNote)
+            resumeUpdatedAt = try container.decodeIfPresent(Timestamp.self, forKey: .resumeUpdatedAt)
             snoozedUntil = try container.decodeIfPresent(Timestamp.self, forKey: .snoozedUntil)
             reminders = try container.decodeIfPresent([Reminder].self, forKey: .reminders)
         }
@@ -220,6 +230,8 @@ extension IPC {
             try summary.encode(to: encoder)
             var container = encoder.container(keyedBy: CodingKeys.self)
             try container.encodeIfPresent(details, forKey: .details)
+            try container.encodeIfPresent(resumeNote, forKey: .resumeNote)
+            try container.encodeIfPresent(resumeUpdatedAt, forKey: .resumeUpdatedAt)
             try container.encodeIfPresent(snoozedUntil, forKey: .snoozedUntil)
             try container.encodeIfPresent(reminders, forKey: .reminders)
         }

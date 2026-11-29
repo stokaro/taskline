@@ -11,6 +11,25 @@ import (
 	"github.com/stokaro/taskline/internal/transport/local/ipc"
 )
 
+// clientHandler returns the handler of a clients method, or nil for
+// another method.
+func (s *Server) clientHandler(method string) handlerFunc {
+	switch method {
+	case ipc.MethodClientsRegister:
+		return s.registerClient
+	case ipc.MethodClientsList:
+		return s.listClients
+	case ipc.MethodClientsSetScopes:
+		return s.setClientScopes
+	case ipc.MethodClientsRotate:
+		return s.rotateClient
+	case ipc.MethodClientsRevoke:
+		return s.revokeClient
+	default:
+		return nil
+	}
+}
+
 func (s *Server) registerClient(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error) {
 	var p ipc.RegisterClientParams
 	if err := decodeParams(params, &p); err != nil {

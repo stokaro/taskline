@@ -98,6 +98,10 @@ func provenanceRules() map[string]provenanceRule {
 		CommandAddTaskContact:    relations,
 		CommandRemoveTaskContact: relations,
 
+		CommandParkContext: none("a resume note is the user's own note, never extracted from a source, and is not among " +
+			"the fields a source assigns"),
+		CommandResumeContext: none("resuming changes the actor's current context, not the task or the group"),
+
 		CommandReconcileDeadlines: none("the overdue time is derived from the time zone rules; no one edited the deadline"),
 		CommandPurgeDeleted:       none("the purge removes the task's provenance with the task"),
 

@@ -158,6 +158,10 @@ func TestToolsListSnapshot(t *testing.T) {
 	full := map[string]map[string]any{
 		mcp.ToolTasksList: {"workspace_id": wsID, "statuses": []any{"open", "canceled"}, "cursor": "c", "limit": 50},
 		mcp.ToolTasksGet:  {"workspace_id": wsID, "id": wsID},
+		mcp.ToolTasksSearch: {
+			"workspace_id": wsID, "query": "passport", "statuses": []any{"open"}, "group_id": wsID, "include_subgroups": true,
+			"organization_id": wsID, "include_archived": true, "limit": 50,
+		},
 		mcp.ToolTasksCreate: {
 			"workspace_id": wsID, "idempotency_key": wsID, "title": "t", "excerpt": "e", "details": "d", "urgency": "urgent",
 			"pinned": true, "group_id": wsID, "after_id": nil,
@@ -178,6 +182,12 @@ func TestToolsListSnapshot(t *testing.T) {
 		mcp.ToolTasksReopen:   {"workspace_id": wsID, "idempotency_key": wsID, "id": wsID, "expected_revision": 3, "status": "waiting"},
 		mcp.ToolTasksSnooze:   {"workspace_id": wsID, "idempotency_key": wsID, "id": wsID, "for": "9999d"},
 		mcp.ToolGroupsList:    {"workspace_id": wsID},
+		mcp.ToolContextGet:    {"workspace_id": wsID, "task_id": wsID, "group_id": wsID},
+		mcp.ToolContextPark: {
+			"workspace_id": wsID, "idempotency_key": wsID, "task_id": wsID, "group_id": wsID, "expected_revision": 3,
+			"resume_note": "Stopped at the totals.\nNext: March.",
+		},
+		mcp.ToolContextResume: {"workspace_id": wsID, "idempotency_key": wsID, "task_id": wsID, "group_id": wsID},
 	}
 	c.Assert(res.Tools, qt.HasLen, len(full))
 	for _, tool := range res.Tools {

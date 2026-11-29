@@ -233,6 +233,9 @@
         "schema_version": {
           "minimum": 1,
           "type": "integer"
+        },
+        "search_index_rebuilt": {
+          "type": "string"
         }
       },
       "required": [
@@ -460,6 +463,13 @@
         "name"
       ],
       "type": "object"
+    },
+    "ClientKind": {
+      "enum": [
+        "local",
+        "mcp_client"
+      ],
+      "type": "string"
     },
     "ClientParams": {
       "additionalProperties": false,
@@ -690,6 +700,120 @@
         "display_name"
       ],
       "type": "object"
+    },
+    "ContextActivity": {
+      "properties": {
+        "at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "client_kind": {
+          "$ref": "#/$defs/ClientKind"
+        },
+        "client_name": {
+          "type": "string"
+        },
+        "command": {
+          "type": "string"
+        },
+        "target": {
+          "$ref": "#/$defs/Affected"
+        }
+      },
+      "required": [
+        "at",
+        "command",
+        "client_kind",
+        "target"
+      ],
+      "type": "object"
+    },
+    "ContextCard": {
+      "properties": {
+        "archived_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "current": {
+          "type": "boolean"
+        },
+        "deleted_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "group_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/ContextKind"
+        },
+        "name": {
+          "maxLength": 200,
+          "type": "string"
+        },
+        "next_tasks": {
+          "items": {
+            "$ref": "#/$defs/TaskSummary"
+          },
+          "maxItems": 5,
+          "type": "array"
+        },
+        "parent_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "recent": {
+          "items": {
+            "$ref": "#/$defs/ContextActivity"
+          },
+          "maxItems": 10,
+          "type": "array"
+        },
+        "resume_note": {
+          "maxLength": 1000,
+          "type": "string"
+        },
+        "resume_updated_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "resumed_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "status": {
+          "$ref": "#/$defs/Status"
+        },
+        "title": {
+          "maxLength": 200,
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "id",
+        "revision",
+        "current",
+        "next_tasks",
+        "recent"
+      ],
+      "type": "object"
+    },
+    "ContextKind": {
+      "enum": [
+        "task",
+        "group"
+      ],
+      "type": "string"
     },
     "CreateContactParams": {
       "additionalProperties": false,
@@ -1239,6 +1363,35 @@
         "workspace_id",
         "id"
       ],
+      "type": "object"
+    },
+    "GetContextParams": {
+      "additionalProperties": false,
+      "properties": {
+        "group_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "task_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id"
+      ],
+      "type": "object"
+    },
+    "GetContextResult": {
+      "properties": {
+        "card": {
+          "$ref": "#/$defs/ContextCard"
+        }
+      },
       "type": "object"
     },
     "GetTaskParams": {
@@ -2043,6 +2196,41 @@
       ],
       "type": "string"
     },
+    "ParkContextParams": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "group_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "resume_note": {
+          "maxLength": 1000,
+          "type": "string"
+        },
+        "task_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "idempotency_key",
+        "expected_revision"
+      ],
+      "type": "object"
+    },
     "Ref": {
       "properties": {
         "id": {
@@ -2284,6 +2472,32 @@
       ],
       "type": "object"
     },
+    "ResumeContextParams": {
+      "additionalProperties": false,
+      "properties": {
+        "group_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "task_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "idempotency_key"
+      ],
+      "type": "object"
+    },
     "RevokedClient": {
       "properties": {
         "client": {
@@ -2322,6 +2536,192 @@
         "admin"
       ],
       "type": "string"
+    },
+    "SearchField": {
+      "enum": [
+        "title",
+        "excerpt",
+        "details"
+      ],
+      "type": "string"
+    },
+    "SearchHit": {
+      "properties": {
+        "activation_seq": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "archived_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "canceled_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "completed_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "created_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "created_by": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "deadline": {
+          "$ref": "#/$defs/Deadline"
+        },
+        "deleted_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "effective_organization_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "excerpt": {
+          "maxLength": 500,
+          "type": "string"
+        },
+        "group_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "matched_field": {
+          "$ref": "#/$defs/SearchField"
+        },
+        "organization_assignment": {
+          "$ref": "#/$defs/OrganizationAssignment"
+        },
+        "organization_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "overdue_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "pinned": {
+          "type": "boolean"
+        },
+        "revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "sort_key": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/Status"
+        },
+        "title": {
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "updated_by": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "urgency": {
+          "$ref": "#/$defs/Urgency"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "workspace_id",
+        "revision",
+        "title",
+        "status",
+        "urgency",
+        "pinned",
+        "deadline",
+        "created_at",
+        "created_by",
+        "updated_at",
+        "updated_by",
+        "activation_seq",
+        "organization_assignment",
+        "matched_field"
+      ],
+      "type": "object"
+    },
+    "SearchTasksParams": {
+      "additionalProperties": false,
+      "properties": {
+        "group_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "include_archived": {
+          "type": "boolean"
+        },
+        "include_subgroups": {
+          "type": "boolean"
+        },
+        "limit": {
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "organization_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "query": {
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "statuses": {
+          "items": {
+            "$ref": "#/$defs/Status"
+          },
+          "maxItems": 5,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "query"
+      ],
+      "type": "object"
+    },
+    "SearchTasksResult": {
+      "properties": {
+        "tasks": {
+          "items": {
+            "$ref": "#/$defs/SearchHit"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "tasks"
+      ],
+      "type": "object"
     },
     "ServerInfo": {
       "properties": {
@@ -2618,6 +3018,14 @@
           "maxItems": 10,
           "type": "array"
         },
+        "resume_note": {
+          "maxLength": 1000,
+          "type": "string"
+        },
+        "resume_updated_at": {
+          "format": "date-time",
+          "type": "string"
+        },
         "revision": {
           "minimum": 1,
           "type": "integer"
@@ -2790,6 +3198,14 @@
           },
           "maxItems": 10,
           "type": "array"
+        },
+        "resume_note": {
+          "maxLength": 1000,
+          "type": "string"
+        },
+        "resume_updated_at": {
+          "format": "date-time",
+          "type": "string"
         },
         "revision": {
           "minimum": 1,
@@ -3469,6 +3885,18 @@
         "params": "#/$defs/UpdateContactParams",
         "result": "#/$defs/MutationResult"
       },
+      "context.get": {
+        "params": "#/$defs/GetContextParams",
+        "result": "#/$defs/GetContextResult"
+      },
+      "context.park": {
+        "params": "#/$defs/ParkContextParams",
+        "result": "#/$defs/MutationResult"
+      },
+      "context.resume": {
+        "params": "#/$defs/ResumeContextParams",
+        "result": "#/$defs/MutationResult"
+      },
       "drain": {
         "params": "#/$defs/DrainParams",
         "result": "#/$defs/DrainResult"
@@ -3596,6 +4024,10 @@
       "tasks.restore": {
         "params": "#/$defs/ChangeTaskParams",
         "result": "#/$defs/MutationResult"
+      },
+      "tasks.search": {
+        "params": "#/$defs/SearchTasksParams",
+        "result": "#/$defs/SearchTasksResult"
       },
       "tasks.set_status": {
         "params": "#/$defs/SetTaskStatusParams",

@@ -73,11 +73,14 @@ func InputOf(s DeadlineSpec) domain.DeadlineInput {
 // TaskOf renders a complete task with the caller's reminders that it
 // carries, and the end of a snooze when it is after now.
 func TaskOf(e application.TaskEntity, now time.Time) Task {
+	r := e.Task.Record()
 	return Task{
-		TaskSummary:  SummaryOf(e),
-		Details:      e.Task.Record().Details,
-		SnoozedUntil: e.SnoozedUntil(now),
-		Reminders:    RemindersOf(e.Reminders),
+		TaskSummary:     SummaryOf(e),
+		Details:         r.Details,
+		ResumeNote:      r.Resume.Text,
+		ResumeUpdatedAt: r.Resume.UpdatedAt,
+		SnoozedUntil:    e.SnoozedUntil(now),
+		Reminders:       RemindersOf(e.Reminders),
 	}
 }
 

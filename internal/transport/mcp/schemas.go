@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"maps"
 	"strconv"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -35,6 +36,11 @@ const (
 	memberName      = "name"
 	memberGroup     = "group_id"
 	memberAfter     = "after_id"
+	memberLimit     = "limit"
+	memberStatus    = "status"
+	memberTask      = "task_id"
+	memberNote      = "resume_note"
+	memberNoteAt    = "resume_updated_at"
 	// The organization members of a task.
 	memberAssignment   = "organization_assignment"
 	memberOrganization = "organization_id"
@@ -119,11 +125,11 @@ func summaryProps() schema {
 		"id":            uuidString(),
 		memberWorkspace: uuidString(),
 		memberRevision: described(integer(1),
-			"Goes up with every change; tasks_update, tasks_move, tasks_assign_organization, tasks_complete, tasks_cancel and "+
-				"tasks_reopen need the current one."),
+			"Goes up with every change; tasks_update, tasks_move, tasks_assign_organization, tasks_complete, tasks_cancel, "+
+				"tasks_reopen and context_park need the current one."),
 		memberTitle:   text(200),
 		memberExcerpt: text(500),
-		"status":      enum(ipc.Status("").Enum()),
+		memberStatus:  enum(ipc.Status("").Enum()),
 		memberUrgency: enum(ipc.Urgency("").Enum()),
 		memberPinned: described(typed("boolean"),
 			"A pinned task shows in Next while it is active and neither archived nor deleted. "+
@@ -193,7 +199,7 @@ func deadlineVariants() []any {
 
 func summaryRequired() []string {
 	return append([]string{
-		"id", memberWorkspace, memberRevision, memberTitle, "status", memberUrgency, memberPinned, memberDeadline,
+		"id", memberWorkspace, memberRevision, memberTitle, memberStatus, memberUrgency, memberPinned, memberDeadline,
 	}, stampMembers()...)
 }
 
@@ -202,6 +208,9 @@ func summarySchema() schema { return object(summaryProps(), summaryRequired()...
 func taskProps() schema {
 	props := summaryProps()
 	props[memberDetails] = text(10000)
+	props[memberNote] = described(text(1000),
+		"Where the work on the task stopped and the next step, saved with context_park; absent when there is no note.")
+	props[memberNoteAt] = described(timestamp(), "When the resume note was saved.")
 	props["snoozed_until"] = described(timestamp(),
 		"When the next snoozed reminder of the task alerts the user; absent when none is snoozed. tasks_snooze sets it; "+
 			"it is derived, not part of the revision.")
@@ -250,8 +259,14 @@ func taskDetailSchema() schema {
 	return object(props, append(summaryRequired(), "origin_summary", "contacts", "links")...)
 }
 
-func mutationSchema() schema {
-	return object(mutationProps(), "outcome", "command", "commit_seq", "affected", memberKey)
+func mutationSchema() schema { return mutationOf(schema{}) }
+
+// mutationOf is the answer of a mutating tool, with the members of the
+// entities other than a task that it may carry.
+func mutationOf(entities schema) schema {
+	props := mutationProps()
+	maps.Copy(props, entities)
+	return object(props, "outcome", "command", "commit_seq", "affected", memberKey)
 }
 
 // mutationProps are the members of a mutating tool's answer.
@@ -289,7 +304,7 @@ func listTool() *mcpsdk.Tool {
 			"statuses": described(array(enum(ipc.Status("").Enum())).with("maxItems", len(ipc.Status("").Enum())).with("uniqueItems", true),
 				"Lists only the tasks in one of these statuses; absent lists them all."),
 			"cursor": described(text(200), "The next_cursor of the previous page."),
-			"limit": described(integer(1).with("maximum", maxLimit).with("default", defaultLimit),
+			memberLimit: described(integer(1).with("maximum", maxLimit).with("default", defaultLimit),
 				"The most tasks to return."),
 		}),
 		OutputSchema: object(schema{
@@ -336,7 +351,7 @@ func groupsListTool() *mcpsdk.Tool {
 			"without a cursor.",
 		InputSchema: inputOf("groups", schema{
 			"cursor": described(text(200), "The next_cursor of the previous page."),
-			"limit": described(integer(1).with("maximum", maxLimit).with("default", groupsDefaultLimit),
+			memberLimit: described(integer(1).with("maximum", maxLimit).with("default", groupsDefaultLimit),
 				"The most groups to return."),
 		}),
 		OutputSchema: object(schema{
@@ -462,7 +477,7 @@ func cancelTool() *mcpsdk.Tool {
 
 func reopenTool() *mcpsdk.Tool {
 	args := changeArgs()
-	args["status"] = described(enum(ipc.ActiveStatus("").Enum()), "The status to reopen the task to. Defaults to open.")
+	args[memberStatus] = described(enum(ipc.ActiveStatus("").Enum()), "The status to reopen the task to. Defaults to open.")
 	return &mcpsdk.Tool{
 		Name:  ToolTasksReopen,
 		Title: "Reopen a task",
