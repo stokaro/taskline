@@ -40,6 +40,7 @@ shell:
 	shfmt -d scripts
 	shellcheck --severity=style scripts/*.sh
 	scripts/mutation-shim-test.sh
+	scripts/mutation-test.sh
 
 ## lint-selftest: prove the guardrail linters still fire on known violations
 lint-selftest:
