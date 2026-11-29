@@ -305,6 +305,10 @@ type TaskDetail struct {
 	// read time, so deleting or restoring the target changes no revision
 	// of this task.
 	DeletedTargets []domain.TaskLinkID
+	// OrganizationOverride is the override of the task's organization: who
+	// set it on the task itself and when. It is nil unless the assignment
+	// is explicit.
+	OrganizationOverride *domain.FieldOverride
 }
 
 // TaskContactSummary is a contact of a task as a task read shows it: the
@@ -363,7 +367,36 @@ func readTaskDetail(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, id do
 	if out.Origins, err = noteOrigins(ctx, tx, out.Task, len(out.Links)+len(out.Contacts) > 0); err != nil {
 		return TaskDetail{}, err
 	}
+	override, found, err := organizationOverride(ctx, tx, task)
+	if err != nil {
+		return TaskDetail{}, err
+	}
+	if found {
+		out.OrganizationOverride = &override
+	}
 	return out, nil
+}
+
+// organizationOverride returns the override of the task's organization;
+// found is false when its assignment is not explicit. Setting the assignment back
+// to inherited deletes the override, so an inherited task has none; the
+// check keeps a stale row from naming an author for it all the same.
+func organizationOverride(
+	ctx context.Context, tx ReadTx, task domain.Task,
+) (override domain.FieldOverride, found bool, err error) {
+	if task.Organization().Assignment != domain.AssignmentExplicit {
+		return domain.FieldOverride{}, false, nil
+	}
+	overrides, err := tx.FieldOverrides(ctx, task.WorkspaceID(), task.ID())
+	if err != nil {
+		return domain.FieldOverride{}, false, err
+	}
+	for i := range overrides {
+		if overrides[i].Field() == domain.FieldOrganization {
+			return overrides[i], true, nil
+		}
+	}
+	return domain.FieldOverride{}, false, nil
 }
 
 // NoteOrigins returns what key routing knows about a task: its current

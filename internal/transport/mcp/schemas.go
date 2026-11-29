@@ -241,6 +241,13 @@ func taskDetailSchema() schema {
 		"The people related to the task, in order. "+contactRule)
 	props["links"] = described(array(taskLinkSchema()).with("maxItems", domain.MaxTaskLinks),
 		"The task's links, in order. "+linkRule)
+	props["organization_assigned_by"] = described(object(schema{
+		"actor_kind":  enum(ipc.AssignerKind("").Enum()),
+		"client_name": described(typed("string"), "The MCP client's registered name, present only for a client."),
+		"at":          timestamp(),
+	}, "actor_kind", "at"),
+		"Who set the organization on the task itself and when: the user, or an MCP client by its name. Read only; "+
+			"present only when organization_assignment is explicit.")
 	return object(props, append(summaryRequired(), "origin_summary", "contacts", "links")...)
 }
 

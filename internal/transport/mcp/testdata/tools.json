@@ -2888,6 +2888,31 @@
           "maxItems": 100,
           "type": "array"
         },
+        "organization_assigned_by": {
+          "description": "Who set the organization on the task itself and when: the user, or an MCP client by its name. Read only; present only when organization_assignment is explicit.",
+          "properties": {
+            "actor_kind": {
+              "enum": [
+                "user",
+                "client"
+              ],
+              "type": "string"
+            },
+            "at": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "client_name": {
+              "description": "The MCP client's registered name, present only for a client.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "actor_kind",
+            "at"
+          ],
+          "type": "object"
+        },
         "organization_assignment": {
           "description": "inherited: the task takes the organization of its group. explicit: the task has its own organization, or none.",
           "enum": [
