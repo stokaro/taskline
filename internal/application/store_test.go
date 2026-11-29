@@ -26,7 +26,8 @@ var (
 		domain.IdempotencyKey{}, domain.ClientID{}, domain.ClientName{}, domain.ClientTokenHash{}, domain.AuditID{},
 		domain.EffectID{}, domain.Group{}, domain.GroupID{}, domain.Organization{}, domain.OrganizationID{},
 		domain.ProvenanceEdge{}, domain.FieldOverride{}, domain.SourceOrigin{}, domain.CurrentContext{}, domain.Reminder{},
-		domain.ReminderID{}, domain.OccurrenceID{}, domain.ChannelID{}, domain.ChannelName{}, domain.PairingCodeHash{})
+		domain.ReminderID{}, domain.OccurrenceID{}, domain.EvidenceID{}, domain.ProposalID{}, domain.SourceConnectionID{},
+		domain.CaptureProposal{}, domain.ChannelID{}, domain.ChannelName{}, domain.PairingCodeHash{})
 	// A channel holds the organizations of its audience in a slice, so it
 	// is compared by its record.
 	cmpChannel = gocmp.Comparer(func(a, b domain.Channel) bool { return reflect.DeepEqual(a.Record(), b.Record()) })
@@ -82,6 +83,9 @@ type memState struct {
 	orgs     map[domain.OrganizationID]domain.Organization
 	groups   map[domain.GroupID]domain.Group
 	routing  memRouting
+	// collection holds the records of source collection
+	// (sources_store_test.go).
+	collection memCollection
 	// edges and origins are only ever appended; overrides are keyed by
 	// task and field.
 	edges     []domain.ProvenanceEdge
@@ -142,29 +146,31 @@ func newMemStore() *memStore {
 // place, so a shallow copy of each slice is enough.
 func (s memState) clone() memState {
 	return memState{
-		members:   maps.Clone(s.members),
-		tasks:     maps.Clone(s.tasks),
-		seq:       maps.Clone(s.seq),
-		receipts:  maps.Clone(s.receipts),
-		clients:   maps.Clone(s.clients),
-		floor:     maps.Clone(s.floor),
-		changes:   slices.Clone(s.changes),
-		audits:    slices.Clone(s.audits),
-		effects:   slices.Clone(s.effects),
-		orgs:      maps.Clone(s.orgs),
-		groups:    maps.Clone(s.groups),
-		routing:   s.routing.clone(),
-		edges:     slices.Clone(s.edges),
-		overrides: maps.Clone(s.overrides),
-		origins:   maps.Clone(s.origins),
-		contacts:  maps.Clone(s.contacts),
-		relations: maps.Clone(s.relations),
-		links:     maps.Clone(s.links),
-		purged:    maps.Clone(s.purged),
-		epoch:     s.epoch,
-		contexts:  maps.Clone(s.contexts),
-		channels:  maps.Clone(s.channels),
-		refusals:  maps.Clone(s.refusals),
+		members:  maps.Clone(s.members),
+		tasks:    maps.Clone(s.tasks),
+		seq:      maps.Clone(s.seq),
+		receipts: maps.Clone(s.receipts),
+		clients:  maps.Clone(s.clients),
+		floor:    maps.Clone(s.floor),
+		changes:  slices.Clone(s.changes),
+		audits:   slices.Clone(s.audits),
+		effects:  slices.Clone(s.effects),
+		orgs:     maps.Clone(s.orgs),
+		groups:   maps.Clone(s.groups),
+		routing:  s.routing.clone(),
+
+		collection: s.collection.clone(),
+		edges:      slices.Clone(s.edges),
+		overrides:  maps.Clone(s.overrides),
+		origins:    maps.Clone(s.origins),
+		contacts:   maps.Clone(s.contacts),
+		relations:  maps.Clone(s.relations),
+		links:      maps.Clone(s.links),
+		purged:     maps.Clone(s.purged),
+		epoch:      s.epoch,
+		contexts:   maps.Clone(s.contexts),
+		channels:   maps.Clone(s.channels),
+		refusals:   maps.Clone(s.refusals),
 
 		deliveries: maps.Clone(s.deliveries),
 

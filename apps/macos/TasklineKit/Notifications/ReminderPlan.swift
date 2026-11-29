@@ -106,6 +106,26 @@ public struct DeliveryLedger: Codable, Hashable, Sendable {
         public var at: Date
         public var signature: String
         public var state: State
+        /// The occurrences the request stood for. The identifier names
+        /// only the first of them, and that one may be answered alone.
+        public var members: [String]
+
+        public init(id: String, at: Date, signature: String, state: State, members: [String] = []) {
+            self.id = id
+            self.at = at
+            self.signature = signature
+            self.state = state
+            self.members = members
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            id = try container.decode(String.self, forKey: .id)
+            at = try container.decode(Date.self, forKey: .at)
+            signature = try container.decode(String.self, forKey: .signature)
+            state = try container.decode(State.self, forKey: .state)
+            members = try container.decodeIfPresent([String].self, forKey: .members) ?? []
+        }
     }
 
     public var deliveries: [Delivery]
@@ -118,6 +138,32 @@ public struct DeliveryLedger: Codable, Hashable, Sendable {
 
     func delivery(_ id: String, at: Date) -> Delivery? {
         deliveries.first { $0.id == id && $0.at == at }
+    }
+
+    /// The record of a request that showed the group or a part of it at
+    /// the group's time. The identifier alone would miss a group whose
+    /// first member was answered since: the rest has another identifier
+    /// and was shown all the same.
+    func showing(_ group: AlertGroup) -> Delivery? {
+        let members = Set(group.members.map(\.occurrenceID))
+        return deliveries.first {
+            $0.at == group.at && ($0.id == group.identifier || !members.isDisjoint(with: $0.members))
+        }
+    }
+
+    /// Forgets every request that stood for the occurrence, so its alert
+    /// is handed to the system again: the core refused the action that
+    /// answered it.
+    public mutating func forget(occurrence: String) {
+        deliveries.removeAll { $0.members.contains(occurrence) }
+    }
+
+    /// Forgets the requests for a time ahead and returns their
+    /// identifiers, for the caller to withdraw them.
+    public mutating func forgetScheduled() -> [String] {
+        let ids = deliveries.filter { $0.state == .scheduled }.map(\.id)
+        deliveries.removeAll { $0.state == .scheduled }
+        return ids
     }
 }
 
@@ -185,17 +231,21 @@ public struct ReminderPlanner: Sendable {
         /// The occurrences with an action that waits in the outbox: the
         /// person answered them, and the core has not said so yet.
         public var answered: Set<String>
+        /// The tasks with a queued command that ends their alerts, such as
+        /// a completion: nothing of them is scheduled or shown any more.
+        public var leaving: Set<String>
         /// Whether the system would show a notification.
         public var allowed: Bool
 
         public init(
             pending: Set<String> = [], delivered: Set<String> = [], ledger: DeliveryLedger = DeliveryLedger(),
-            answered: Set<String> = [], allowed: Bool = true
+            answered: Set<String> = [], leaving: Set<String> = [], allowed: Bool = true
         ) {
             self.pending = pending
             self.delivered = delivered
             self.ledger = ledger
             self.answered = answered
+            self.leaving = leaving
             self.allowed = allowed
         }
     }
@@ -205,7 +255,7 @@ public struct ReminderPlanner: Sendable {
         var records: [DeliveryLedger.Delivery] = []
         // Without permission nothing is scheduled, and what was is
         // withdrawn: a request that only sat in the queue is not a delivery.
-        let upcoming = AlertGroup.groups(of: alerts.upcoming)
+        let upcoming = AlertGroup.groups(of: alerts.upcoming).filter { !current.leaving.contains($0.taskID) }
         let wanted = current.allowed ? Array(upcoming.prefix(capacity)) : []
         for group in wanted {
             let id = group.identifier
@@ -221,19 +271,28 @@ public struct ReminderPlanner: Sendable {
                 records.append(record(group, .scheduled))
             }
         }
-        let due = AlertGroup.groups(of: alerts.due)
-        let missed = missedGroups(due, current: current, records: &records)
-        announce(missed, in: &plan, records: &records)
+        let due = AlertGroup.groups(of: alerts.due).filter { !current.leaving.contains($0.taskID) }
+        // The banners that stand for a due group under another identifier.
+        var kept: Set<String> = []
+        let missed = missedGroups(due, current: current, records: &records, kept: &kept)
+        announce(missed, of: due, summarized: current.delivered.contains(AlertIdentifier.summary), in: &plan)
+        records += missed.map { record($0, .attempted) }
 
         let wantedIDs = Set(wanted.map(\.identifier))
         plan.withdrawPending = current.pending.filter { AlertIdentifier.isReminder($0) && !wantedIDs.contains($0) }
             .sorted()
         // A banner stays while its alert is unanswered; one that fired a
         // moment ago may still be listed as upcoming.
-        var shown = wantedIDs.union(due.map(\.identifier)).union(plan.post.map(\.group.identifier))
+        var shown = wantedIDs.union(due.map(\.identifier)).union(plan.post.map(\.group.identifier)).union(kept)
         if !due.isEmpty { shown.insert(AlertIdentifier.summary) }
-        plan.withdrawDelivered = current.delivered.filter { AlertIdentifier.isReminder($0) && !shown.contains($0) }
+        // A listing that holds only the latest due alerts says nothing
+        // about the banners of the earlier ones, so they stay.
+        if !alerts.dueMore {
+            plan.withdrawDelivered = current.delivered.filter {
+                AlertIdentifier.isReminder($0) && !shown.contains($0)
+            }
             .sorted()
+        }
 
         plan.ledger = ledger(records, keeping: current.ledger, now: now)
         plan.nextCheck = nextCheck(upcoming, now: now)
@@ -244,13 +303,14 @@ public struct ReminderPlanner: Sendable {
     /// passed while the app was not running, the Mac was off or the alert
     /// lay beyond the horizon. A group the ledger knows keeps its record.
     private func missedGroups(
-        _ due: [AlertGroup], current: Current, records: inout [DeliveryLedger.Delivery]
+        _ due: [AlertGroup], current: Current, records: inout [DeliveryLedger.Delivery], kept: inout Set<String>
     ) -> [AlertGroup] {
         var missed: [AlertGroup] = []
         for group in due {
-            let prior = current.ledger.delivery(group.identifier, at: group.at)
+            let prior = current.ledger.showing(group)
             if let prior, prior.state == .attempted || current.allowed {
                 records.append(record(group, .attempted))
+                kept.insert(prior.id)
             } else if prior == nil, current.allowed,
                 !group.members.allSatisfy({ current.answered.contains($0.occurrenceID) })
             {
@@ -266,21 +326,34 @@ public struct ReminderPlanner: Sendable {
     /// Shows the missed alerts at once, coalesced (docs/notifications.md):
     /// one notification per task, with every missed occurrence of the task
     /// as a member, and one summary in place of them all when more than
-    /// missedLimit tasks have one. Each missed group gets a record, so none
-    /// is announced again.
+    /// missedLimit tasks have one. While a summary is on screen, further
+    /// missed alerts renew it, and it counts every task that is still due,
+    /// so the person never has a summary and single banners to add up.
     private func announce(
-        _ missed: [AlertGroup], in plan: inout ReminderPlan, records: inout [DeliveryLedger.Delivery]
+        _ missed: [AlertGroup], of due: [AlertGroup], summarized: Bool, in plan: inout ReminderPlan
     ) {
         guard !missed.isEmpty else { return }
+        let tasks = Self.perTask(missed)
+        if summarized {
+            let all = Self.perTask(due)
+            plan.summary = .init(count: all.count, titles: all.prefix(missedLimit).map(\.title))
+        } else if tasks.count > missedLimit {
+            plan.summary = .init(count: tasks.count, titles: tasks.prefix(missedLimit).map(\.title))
+        } else {
+            plan.post += tasks.map { .init(group: $0, fireAt: nil) }
+        }
+    }
+
+    /// One group per task, the latest first: the notification is the
+    /// task's latest group's, and the earlier ones join it, the latest
+    /// group's members first.
+    private static func perTask(_ groups: [AlertGroup]) -> [AlertGroup] {
         var byTask: [String: AlertGroup] = [:]
-        for group in missed {
-            records.append(record(group, .attempted))
+        for group in groups {
             guard var merged = byTask[group.taskID] else {
                 byTask[group.taskID] = group
                 continue
             }
-            // The notification is the latest group's; the earlier ones
-            // join it, the latest group's members first.
             if group.at >= merged.at {
                 merged = AlertGroup(
                     taskID: group.taskID, title: group.title, at: group.at, members: group.members + merged.members)
@@ -289,16 +362,13 @@ public struct ReminderPlanner: Sendable {
             }
             byTask[group.taskID] = merged
         }
-        let tasks = byTask.values.sorted { ($1.at, $0.identifier) < ($0.at, $1.identifier) }
-        if tasks.count > missedLimit {
-            plan.summary = .init(count: tasks.count, titles: tasks.prefix(missedLimit).map(\.title))
-        } else {
-            plan.post += tasks.map { .init(group: $0, fireAt: nil) }
-        }
+        return byTask.values.sorted { ($1.at, $0.identifier) < ($0.at, $1.identifier) }
     }
 
     private func record(_ group: AlertGroup, _ state: DeliveryLedger.State) -> DeliveryLedger.Delivery {
-        .init(id: group.identifier, at: group.at, signature: group.signature, state: state)
+        .init(
+            id: group.identifier, at: group.at, signature: group.signature, state: state,
+            members: group.members.map(\.occurrenceID))
     }
 
     /// The records of this pass, then the alerts shown earlier that the

@@ -15,6 +15,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/stokaro/taskline/internal/connectors/contract"
 	"github.com/stokaro/taskline/internal/domain"
 	"github.com/stokaro/taskline/internal/platform/clock"
 )
@@ -160,6 +161,46 @@ type ReadTx interface {
 	// SourceConnection returns the source connection, with its selected
 	// resources, or an error classified [ErrNotFound].
 	SourceConnection(ctx context.Context, ws domain.WorkspaceID, id domain.SourceConnectionID) (domain.SourceConnection, error)
+	// The records of source collection (docs/connectors-and-agents.md §2).
+
+	// SourceConnections returns the source connections of ws by ID, each
+	// with its selected resources.
+	SourceConnections(ctx context.Context, ws domain.WorkspaceID) ([]domain.SourceConnection, error)
+	// SourceProgress returns the position of the collection of the
+	// connection's resource, and the zero Progress when it was never
+	// collected.
+	SourceProgress(ctx context.Context, ws domain.WorkspaceID, c domain.SourceConnectionID, resource string) (contract.Progress, error)
+	// Evidence returns the evidence with the ID, or an error classified
+	// [ErrNotFound].
+	Evidence(ctx context.Context, ws domain.WorkspaceID, id domain.EvidenceID) (Evidence, error)
+	// EvidenceOf returns the evidence the connection holds of the source
+	// object with the external ID, and whether it holds any. The store
+	// finds it through the index of that identity.
+	EvidenceOf(ctx context.Context, ws domain.WorkspaceID, c domain.SourceConnectionID, externalID string) (Evidence, bool, error)
+	// EvidenceVersionSeen reports whether the version of the source
+	// object is on record for the connection, whether or not evidence of
+	// the object is held ([contract.Known]).
+	EvidenceVersionSeen(ctx context.Context, ws domain.WorkspaceID, c domain.SourceConnectionID, externalID, version string) (bool, error)
+	// UnlistedEvidence returns up to limit pieces of evidence of the
+	// connection's resource that are present and that the scan with the
+	// generation did not list, by ID.
+	UnlistedEvidence(
+		ctx context.Context, ws domain.WorkspaceID, c domain.SourceConnectionID, resource string, generation int64, limit int,
+	) ([]Evidence, error)
+	// ExpiredEvidence returns up to limit pieces of evidence of the
+	// workspace whose content is still cached, that last changed before
+	// the time and that no pending proposal rests on, by ID.
+	ExpiredEvidence(ctx context.Context, ws domain.WorkspaceID, before time.Time, limit int) ([]Evidence, error)
+	// Proposal returns the capture proposal, or an error classified
+	// [ErrNotFound].
+	Proposal(ctx context.Context, ws domain.WorkspaceID, id domain.ProposalID) (domain.CaptureProposal, error)
+	// ProposalByKey returns the proposal of ws with the deduplication
+	// key, and whether there is one.
+	ProposalByKey(ctx context.Context, ws domain.WorkspaceID, key string) (domain.CaptureProposal, bool, error)
+	// Proposals returns up to limit proposals of ws that the filter
+	// selects, the latest created first and then by ID, descending.
+	Proposals(ctx context.Context, ws domain.WorkspaceID, filter ProposalFilter, limit int) ([]domain.CaptureProposal, error)
+
 	// Reminders returns the live reminders of the task, active or
 	// disabled, for the recipient, or for every recipient when it is zero,
 	// by creation time and then ID. Done and canceled ones stay in the
@@ -362,6 +403,34 @@ type Tx interface {
 	UpdateTaskLink(ctx context.Context, l domain.TaskLink) error
 	// DeleteTaskLink removes a link of the task, or reports [ErrNotFound].
 	DeleteTaskLink(ctx context.Context, ws domain.WorkspaceID, task domain.TaskID, id domain.TaskLinkID) error
+
+	// The records of source collection.
+
+	// SaveSourceProgress stores the position of the collection of the
+	// connection's resource, in place of the one it had.
+	SaveSourceProgress(
+		ctx context.Context, ws domain.WorkspaceID, c domain.SourceConnectionID, resource string, p contract.Progress, at time.Time,
+	) error
+	// SaveEvidence stores the evidence, in place of the one with its ID.
+	// A second piece of evidence of one source object in a connection is
+	// reported with [ErrDuplicate].
+	SaveEvidence(ctx context.Context, e Evidence) error
+	// RecordEvidenceVersion puts the version of the source object on
+	// record for the connection. A version already on record stays as it
+	// is.
+	RecordEvidenceVersion(
+		ctx context.Context, ws domain.WorkspaceID, c domain.SourceConnectionID, externalID, version string, at time.Time,
+	) error
+	// InsertSourceOrigin stores a new source origin. The store never
+	// changes one, and removes one only with the purged task that alone
+	// names it ([Tx.PurgeTasks]).
+	InsertSourceOrigin(ctx context.Context, o domain.SourceOrigin) error
+	// InsertProposal stores a new capture proposal. An ID or a
+	// deduplication key that is taken is reported with [ErrDuplicate].
+	InsertProposal(ctx context.Context, p domain.CaptureProposal) error
+	// UpdateProposal replaces the stored proposal when its revision is
+	// still expected, and reports [ErrRevisionConflict] otherwise.
+	UpdateProposal(ctx context.Context, p domain.CaptureProposal, expected domain.Revision) error
 
 	// The source access and credential records. Credential management
 	// (P1-14) adds their updates.

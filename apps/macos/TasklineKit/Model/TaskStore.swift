@@ -634,6 +634,9 @@ public final class TaskStore {
         state.outbox.append(entry)
         persist()
         poke()
+        // The task's alerts end with it: the adapter withdraws its requests
+        // now, not when the core has answered.
+        if entry.endsAlerts { onAlerts?() }
     }
 
     static func newKey() -> String { UUID().uuidString.lowercased() }

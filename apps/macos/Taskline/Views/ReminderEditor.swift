@@ -129,9 +129,11 @@ struct ReminderEditor: View {
         }
     }
 
-    /// The default hour seven days after today.
+    /// The default hour on the seventh day after today's date in zone. The
+    /// calendar counts the days, so a clock change in between does not
+    /// move the day.
     static func nextWeek(after now: Date = Date(), in zone: TimeZone = AppModel.reminderZone) -> Date {
-        ReminderTime.morning(of: WallTime(now.addingTimeInterval(7 * 86_400), in: zone), in: zone)
+        ReminderTime.daysAhead(7, after: now, in: zone)
     }
 }
 
