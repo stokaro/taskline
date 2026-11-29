@@ -202,17 +202,23 @@ type content interface {
 // as even as they go; a button shows the label of its action and carries
 // the reference at the same index as its callback data.
 //
-// Send refuses, as [domain.FaultRejected] and without a request: a
-// conversation that is not a chat ID in decimal, the zero message, text
-// that is not valid UTF-8 or is longer than 4096 code points, a number of
-// references other than the number of actions, a reference that is empty,
-// longer than 64 bytes or not valid UTF-8, and a label that is empty or
+// Send refuses, as [domain.FaultRejected] and without a request, what
+// [channels.Outgoing.Check] refuses: the zero message, a message made for
+// another channel than the one the call names, and references that are
+// not one sealed reference for each action. It refuses the same way a
+// conversation that is not a chat ID in decimal, text that is not valid
+// UTF-8 or is longer than 4096 code points, and a label that is empty or
 // not valid UTF-8.
 //
 // The package comment says when a failed Send is ambiguous.
 func (a *Adapter) Send(
 	ctx context.Context, auth channels.Credentials, to domain.ChannelPeer, out channels.Outgoing,
 ) (channels.Receipt, error) {
+	// The check of the port comes before anything else, so a message made
+	// for another channel never leaves through this one.
+	if out.Check() != nil {
+		return channels.Receipt{}, refused().fault(opSend)
+	}
 	return a.deliver(ctx, auth, to, out.Message, out.References)
 }
 
