@@ -23,8 +23,9 @@
 #   performance    cold start and idle resources of the Release build with
 #                  the test identifier; opens the app behind the front app
 #   ui             XCUITest workflows against the app built with the test
-#                  identifier; they take over the keyboard and mouse, so only
-#                  the owner runs them (make native-ui). For the run it
+#                  identifier; CI runs them in the native-ui job, and on a
+#                  Mac in use they take over its keyboard and mouse
+#                  (make native-ui). For the run it
 #                  selects and holds a keyboard layout that types ASCII and
 #                  selects the previous input source again when it ends
 #   screenshots    the README screenshots (docs/screenshots): ScreenshotTests
@@ -159,6 +160,15 @@ die() {
 }
 
 note() { echo "    $*"; }
+
+# count_passed LOG sets passed_tests to the number of tests of the passing
+# Swift Testing run in LOG. A run of no test passes too, so it fails
+# without a run or with a run of no test.
+count_passed() {
+	passed_tests=$(sed -nE 's/.*Test run with ([0-9]+) tests? in [0-9]+ suites? passed.*/\1/p' "$1" | tail -1)
+	[[ -n $passed_tests ]] || die "no passing Swift Testing run in $1"
+	((passed_tests >= 1)) || die "the Swift Testing run in $1 passed without a test"
+}
 
 # metrics_predicate <bundle>: the timings that the app in bundle logs
 # (Taskline/Metrics.swift), and no other process's: the owner's Taskline or
@@ -425,7 +435,8 @@ unit() {
 	# same check as the build lane.
 	check_warnings "$log"
 	otool -L "$tests" | grep -q "$runtime" || die "the test bundle does not link $runtime"
-	grep -qE 'Test run with [0-9]+ tests? in [0-9]+ suites? passed' "$log" || die "no passing Swift Testing run in $log"
+	count_passed "$log"
+	note "$passed_tests tests passed"
 	if grep -E '^[^ ]* Test .* skipped' "$log"; then
 		die "tests were skipped"
 	fi
@@ -1226,7 +1237,25 @@ min_os_build() {
 		[[ ! -d $overlay ]] || cp -R "$overlay" "$min_os_dir/Debug/"
 	done
 	cp "$interop" "$min_os_dir/Debug/"
-	note "products: $min_os_dir, with Swift Testing from $developer"
+	# The run on the oldest macOS must run every test these products hold,
+	# so their number travels with them.
+	local runs=("$min_os_dir"/*.xctestrun) listing=$results/min-os-tests.json
+	[[ -f ${runs[0]} && ${#runs[@]} -eq 1 ]] || die "expected one .xctestrun in $min_os_dir"
+	xcodebuild test-without-building -xctestrun "${runs[0]}" -destination "$destination" -enumerate-tests \
+		-test-enumeration-style flat -test-enumeration-format json -test-enumeration-output-path "$listing" \
+		>"$results/min-os-enumerate.log" 2>&1 || die "could not list the tests; see $results/min-os-enumerate.log"
+	python3 -I -c '
+import json, sys
+def count(node):
+    if isinstance(node, dict):
+        return sum(len(v) if k == "enabledTests" else count(v) for k, v in node.items())
+    if isinstance(node, list):
+        return sum(count(v) for v in node)
+    return 0
+print(count(json.load(open(sys.argv[1]))))
+' "$listing" >"$min_os_dir/test-count" || die "could not read the test listing $listing"
+	[[ $(<"$min_os_dir/test-count") =~ ^[1-9][0-9]*$ ]] || die "the products hold no test ($listing)"
+	note "products: $min_os_dir, with Swift Testing from $developer and $(<"$min_os_dir/test-count") tests"
 }
 
 min_os_test() {
@@ -1236,6 +1265,7 @@ min_os_test() {
 	local app_bin="${app#/private}/Contents/MacOS/Taskline" core_cmd="${bundled#/private} core serve-local"
 	[[ -f ${runs[0]} && ${#runs[@]} -eq 1 ]] || die "expected one .xctestrun in $min_os_dir; run min-os-build first"
 	[[ -x $bundled && -x $min_os_dir/taskline-next ]] || die "the helpers are missing from $min_os_dir"
+	[[ -f $min_os_dir/test-count ]] || die "$min_os_dir has no test count; run min-os-build first"
 	note "macOS $(sw_vers -productVersion) ($(sw_vers -buildVersion)), $(xcodebuild -version | tr '\n' ' ')"
 	new_scratch
 	run=$scratch_dir
@@ -1253,7 +1283,10 @@ min_os_test() {
 	grep -E '(error|warning): |^\s*✘|Test run with|\*\* [A-Z -]+ \*\*' "$log" | awk '!seen[$0]++' | head -100 || true
 	note "log: $log"
 	((rc == 0)) || die "the unit tests failed on macOS $(sw_vers -productVersion) (exit $rc)"
-	grep -qE 'Test run with [0-9]+ tests? in [0-9]+ suites? passed' "$log" || die "no passing Swift Testing run in $log"
+	count_passed "$log"
+	[[ $passed_tests == "$(<"$min_os_dir/test-count")" ]] ||
+		die "$passed_tests tests passed on macOS $(sw_vers -productVersion), and the products hold $(<"$min_os_dir/test-count")"
+	note "$passed_tests tests passed, as many as the products hold"
 	if grep -E '^[^ ]* Test .* skipped' "$log"; then
 		die "tests were skipped"
 	fi
