@@ -17,6 +17,7 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/stokaro/taskline/internal/cli"
+	"github.com/stokaro/taskline/internal/platform/tz"
 	"github.com/stokaro/taskline/internal/testlimit"
 	"github.com/stokaro/taskline/internal/transport/local/ipc"
 	"github.com/stokaro/taskline/internal/transport/mcp"
@@ -265,7 +266,7 @@ func TestMCPServeBridges(t *testing.T) {
 	c.Assert(names, qt.DeepEquals, []string{
 		mcp.ToolContextGet, mcp.ToolContextPark, mcp.ToolContextResume, mcp.ToolGroupsList, mcp.ToolTasksAssignOrganization,
 		mcp.ToolTasksCancel, mcp.ToolTasksComplete, mcp.ToolTasksCreate, mcp.ToolTasksGet, mcp.ToolTasksList, mcp.ToolTasksMove,
-		mcp.ToolTasksReopen, mcp.ToolTasksSearch, mcp.ToolTasksUpdate,
+		mcp.ToolTasksReopen, mcp.ToolTasksSearch, mcp.ToolTasksSnooze, mcp.ToolTasksUpdate,
 	})
 
 	res, err := cs.CallTool(ctx, &mcpsdk.CallToolParams{Name: mcp.ToolTasksCreate, Arguments: map[string]any{"title": "Ship it"}})
@@ -278,6 +279,16 @@ func TestMCPServeBridges(t *testing.T) {
 	c.Assert(created.Task.Title, qt.Equals, "Ship it")
 	c.Assert(f.creates, qt.HasLen, 1)
 	c.Assert(f.creates[0].Workspace.String(), qt.Equals, wsID)
+
+	// A snooze without an end ends at 09:00 tomorrow in the system zone
+	// of Env, which the bridge gets from the command.
+	res, err = cs.CallTool(ctx, &mcpsdk.CallToolParams{Name: mcp.ToolTasksSnooze, Arguments: map[string]any{"id": created.Task.ID}})
+	c.Assert(err, qt.IsNil)
+	c.Assert(res.IsError, qt.IsFalse, qt.Commentf("%v", res.Content))
+	prague, err := tz.Database{}.Load("Europe/Prague")
+	c.Assert(err, qt.IsNil)
+	c.Assert(f.snoozes, qt.HasLen, 1)
+	c.Assert(f.snoozes[0].Until.In(prague).Format("15:04:05"), qt.Equals, "09:00:00")
 
 	c.Assert(cs.Close(), qt.IsNil)
 	c.Assert(<-done, qt.Equals, 0, qt.Commentf("%s", stderr.String()))

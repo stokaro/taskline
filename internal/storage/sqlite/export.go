@@ -59,6 +59,8 @@ func exportRules() map[string]exportRule {
 		"organizations":                      {},
 		"principals":                         {},
 		"provenance_edges":                   {},
+		"reminder_occurrences":               {},
+		"reminders":                          {},
 		"schema_migrations":                  {},
 		"source_access_profile_capabilities": {},
 		"source_access_profiles":             {},

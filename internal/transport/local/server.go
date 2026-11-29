@@ -46,6 +46,7 @@ type Service interface {
 	GroupService
 	ContextService
 	ContactService
+	ReminderService
 }
 
 // ClientService manages and authenticates registered MCP clients.

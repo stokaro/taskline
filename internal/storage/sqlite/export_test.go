@@ -153,7 +153,7 @@ func TestExportRefusesAnUnclassifiedTable(t *testing.T) {
 	c := qt.New(t)
 	f := newFixture(c)
 	extra := fmt.Sprintf("%04d_unclassified.sql", newest(c)+1)
-	fsys := fstest.MapFS{extra: &fstest.MapFile{Data: []byte(`CREATE TABLE reminders (id TEXT PRIMARY KEY) STRICT;`)}}
+	fsys := fstest.MapFS{extra: &fstest.MapFile{Data: []byte(`CREATE TABLE attachments (id TEXT PRIMARY KEY) STRICT;`)}}
 	for _, m := range builtIn(c) {
 		fsys[m.File] = &fstest.MapFile{Data: []byte(m.SQL)}
 	}
@@ -164,7 +164,7 @@ func TestExportRefusesAnUnclassifiedTable(t *testing.T) {
 	defer func() { c.Check(s.Close(), qt.IsNil) }()
 	var buf bytes.Buffer
 	_, err = s.Export(bounded(t), &buf)
-	c.Assert(err, qt.ErrorMatches, "the table reminders is neither exported nor declared derived")
+	c.Assert(err, qt.ErrorMatches, "the table attachments is neither exported nor declared derived")
 	c.Assert(buf.Len(), qt.Equals, 0, qt.Commentf("nothing is written"))
 }
 

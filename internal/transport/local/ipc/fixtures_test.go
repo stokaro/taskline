@@ -46,14 +46,19 @@ const (
 	fxEpoch     = "e1-9d8c7b6a5f4e4d3c-1"
 	fxGroup     = "4a3b2c1d-0e9f-4a8b-b7c6-d5e4f3a2b1c0"
 	fxOrg       = "5d4c3b2a-1908-4f7e-8d6c-5b4a39281706"
-	fxRootGroup = "8b7a6958-4a3b-4c2d-9e1f-0a1b2c3d4e5f"
-	fxContact   = "8c7b6a59-4837-4261-a5f4-e3d2c1b0a998"
-	fxMethod    = "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5e"
-	fxRelation  = "9e8d7c6b-5a49-4382-b716-05f4e3d2c1b0"
-	fxLink      = "6f5e4d3c-2b1a-4098-8f7e-6d5c4b3a2910"
-	fxLinkB     = "0a9b8c7d-6e5f-4a4b-9c3d-2e1f0a9b8c7d"
-	fxLinkC     = "2c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f"
-	fxSource    = "3d2c1b0a-9f8e-4d7c-a6b5-4c3b2a190807"
+	// Two reminders and the occurrences they have now.
+	fxReminderA   = "8b7a6958-4736-4251-b0f9-e8d7c6b5a493"
+	fxReminderB   = "1a2b3c4d-5e6f-4a1b-9c2d-3e4f5a6b7c8d"
+	fxOccurrence  = "c3d4e5f6-a7b8-4c9d-8e0f-1a2b3c4d5e6f"
+	fxOccurrenceB = "d4e5f6a7-b8c9-4d0e-9f1a-2b3c4d5e6f7a"
+	fxRootGroup   = "8b7a6958-4a3b-4c2d-9e1f-0a1b2c3d4e5f"
+	fxContact     = "8c7b6a59-4837-4261-a5f4-e3d2c1b0a998"
+	fxMethod      = "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5e"
+	fxRelation    = "9e8d7c6b-5a49-4382-b716-05f4e3d2c1b0"
+	fxLink        = "6f5e4d3c-2b1a-4098-8f7e-6d5c4b3a2910"
+	fxLinkB       = "0a9b8c7d-6e5f-4a4b-9c3d-2e1f0a9b8c7d"
+	fxLinkC       = "2c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f"
+	fxSource      = "3d2c1b0a-9f8e-4d7c-a6b5-4c3b2a190807"
 )
 
 func fxTime(minute int) time.Time { return time.Date(2026, 11, 27, 9, minute, 0, 123456000, time.UTC) }
@@ -133,6 +138,26 @@ func fixtures(c *qt.C) []fixture {
 	legacy := ipc.Task{TaskSummary: fxTask(fxTaskA, "Renew the passport")}
 	legacy.SortKey = ""
 	created := ipc.Task{TaskSummary: fxTask(fxTaskA, "Renew the passport")}
+	// The caller's live reminders: one that the task's reopen moved into
+	// its second generation, pending at its own time, and one that a
+	// snooze made, snoozed until the time the task reports.
+	reminded := ipc.Task{TaskSummary: fxTask(fxTaskA, "Renew the passport")}
+	reminded.Revision, reminded.ActivationSeq, reminded.UpdatedAt = 3, 2, fxTime(9)
+	remindAt, snoozedUntil := time.Date(2026, 12, 1, 8, 0, 0, 0, time.UTC), time.Date(2026, 11, 28, 9, 0, 0, 0, time.UTC)
+	reminded.SnoozedUntil = snoozedUntil
+	reminded.Reminders = []ipc.Reminder{
+		{
+			ID: fxReminderA, Revision: 3, RemindAt: remindAt, State: "active", Generation: 2, CreatedAt: fxTime(2), UpdatedAt: fxTime(9),
+			Occurrence: &ipc.Occurrence{ID: fxOccurrence, Generation: 2, ActivationSeq: 2, DueAt: remindAt, State: "pending"},
+		},
+		{
+			ID: fxReminderB, Revision: 1, RemindAt: snoozedUntil, State: "active", Generation: 1, BySnooze: true,
+			CreatedAt: fxTime(10), UpdatedAt: fxTime(10),
+			Occurrence: &ipc.Occurrence{
+				ID: fxOccurrenceB, Generation: 1, ActivationSeq: 2, DueAt: snoozedUntil, SnoozedUntil: snoozedUntil, State: "snoozed",
+			},
+		},
+	}
 	// A resume note holds line breaks; parking bumps only the revision
 	// and the update stamps.
 	parked := ipc.Task{TaskSummary: fxTask(fxTaskA, "Renew the passport")}
@@ -276,7 +301,10 @@ func fixtures(c *qt.C) []fixture {
 			Deadline: &ipc.DeadlineSpec{Kind: "date", Date: "2026-12-04", TimeZone: "Europe/Prague"},
 		}},
 		{"CompleteTaskParams/basic", ipc.CompleteTaskParams{
-			WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, ID: fxTaskA, ExpectedRevision: 3,
+			WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, ID: fxTaskA, ExpectedRevision: new(int64(3)),
+		}},
+		{"CompleteTaskParams/notification", ipc.CompleteTaskParams{
+			WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, ID: fxTaskA, OccurrenceID: fxOccurrence, Generation: 2,
 		}},
 		{"ReopenTaskParams/open", ipc.ReopenTaskParams{
 			WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, ID: fxTaskA, ExpectedRevision: 4,
@@ -333,6 +361,7 @@ func fixtures(c *qt.C) []fixture {
 		{"Task/parked", parked},
 		{"Task/canceled-archived-deleted", archived},
 		{"Task/legacy-replay", legacy},
+		{"Task/with-reminders", reminded},
 		// Content of the organization, personal and unknown: no
 		// organization's key may process it.
 		{"TaskDetail/mixed", ipc.TaskDetail{Task: done, OriginSummary: ipc.OriginSummary{Origins: []ipc.Origin{
@@ -366,6 +395,10 @@ func fixtures(c *qt.C) []fixture {
 			Affected: []ipc.Affected{{Kind: "task", ID: fxTaskB, Revision: 3}, {Kind: "task", ID: fxTaskA, Revision: 2}},
 
 			AffectedTruncated: true,
+		}},
+		{"MutationResult/stale-action", ipc.MutationResult{
+			Outcome: "stale_action", Command: ipc.MethodRemindersAcknowledge, CommitSeq: 15, Task: &reminded,
+			Affected: []ipc.Affected{{Kind: "task", ID: fxTaskA, Revision: 3}}, StaleState: "superseded",
 		}},
 		{"MutationResult/organization", ipc.MutationResult{
 			Outcome: "applied", Command: ipc.MethodOrganizationsUpdate, CommitSeq: 15, Organization: &acme,

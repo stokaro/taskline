@@ -35,7 +35,7 @@ func (s *Server) updateTask(ctx context.Context, actor application.Actor, params
 	if err != nil {
 		return nil, err
 	}
-	return ipc.MutationOf(res), nil
+	return ipc.MutationOf(res, s.cfg.Clock.Now()), nil
 }
 
 // patchOf converts a member of an update into the domain's patch of its

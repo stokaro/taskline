@@ -116,6 +116,10 @@ type Config struct {
 	// ChaCha8 source seeded from crypto/rand. Serve uses it from one
 	// goroutine only.
 	Rand rand.Source
+	// Zone returns the IANA name of the local time zone, in which a
+	// snooze without an end ends at 09:00 tomorrow. Nil means the zone is
+	// unknown, and such a snooze fails.
+	Zone func() (string, error)
 }
 
 // Serve runs the bridge on transport until the client disconnects or ctx

@@ -2,12 +2,14 @@ package buildinfo_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -127,16 +129,32 @@ func install(c *qt.C, path, extra string) string {
 	b, err := fs.ReadFile(os.DirFS(filepath.Dir(self)), filepath.Base(self))
 	c.Assert(err, qt.IsNil)
 	c.Assert(os.MkdirAll(filepath.Dir(path), 0o700), qt.IsNil)
-	tmp, err := os.CreateTemp(filepath.Dir(path), "copy-*")
+	tmp, err := writeTemp(filepath.Dir(path), append(b, extra...))
 	c.Assert(err, qt.IsNil)
-	_, err = tmp.Write(append(b, extra...))
-	c.Assert(err, qt.IsNil)
-	c.Assert(tmp.Close(), qt.IsNil)
-	c.Assert(os.Chmod(tmp.Name(), executable), qt.IsNil)
-	c.Assert(os.Rename(tmp.Name(), path), qt.IsNil)
+	c.Assert(os.Chmod(tmp, executable), qt.IsNil)
+	c.Assert(os.Rename(tmp, path), qt.IsNil)
 	id, err := buildinfo.IDOf(path)
 	c.Assert(err, qt.IsNil)
 	return id
+}
+
+// writeTemp writes b to a new file in dir and returns the file's path.
+// It holds syscall.ForkLock for reading from the open to the close, so
+// that no child another test forks copies the descriptor: Linux refuses
+// to execute a file that any process holds open for writing (ETXTBSY),
+// close-on-exec or not, until that child executes its own program. Once
+// writeTemp returns the file has no writer, so its exec needs no retry.
+// TestWriteTempLeavesNoWriterForAConcurrentStart in cmd/taskline shows
+// the race.
+func writeTemp(dir string, b []byte) (string, error) {
+	syscall.ForkLock.RLock()
+	defer syscall.ForkLock.RUnlock()
+	f, err := os.CreateTemp(dir, "copy-*")
+	if err != nil {
+		return "", err
+	}
+	_, err = f.Write(b)
+	return f.Name(), errors.Join(err, f.Close())
 }
 
 // report is what a child said about itself.

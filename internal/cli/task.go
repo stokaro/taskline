@@ -24,7 +24,7 @@ func taskCmd(env Env) *cobra.Command {
 	cmd.AddCommand(taskAddCmd(env), taskListCmd(env), taskSearchCmd(env), taskEditCmd(env), taskCompleteCmd(env),
 		taskCancelCmd(env), taskReopenCmd(env), taskStatusCmd(env), taskArchiveCmd(env), taskUnarchiveCmd(env),
 		taskDeleteCmd(env), taskRestoreCmd(env), taskMoveCmd(env), taskOrgCmd(env), taskShowCmd(env), taskLinkCmd(env),
-		taskContactCmd(env))
+		taskContactCmd(env), taskSnoozeCmd(env), taskEndSnoozeCmd(env))
 	return cmd
 }
 
@@ -147,9 +147,10 @@ const (
 )
 
 // summary is the one-line text form of a mutation result: the task's
-// status with a pinned, an archived and a deleted marker, the revision the
-// command expected and the one the task has now, and the outcome, for
-// example "ID canceled, archived, revision 3 (looked up) -> 4 (applied)".
+// status with a pinned, an archived, a deleted and a snoozed marker, the
+// revision the command expected and the one the task has now, and the
+// outcome, for example "ID canceled, archived, revision 3 (looked up) -> 4
+// (applied)". The end of a snooze is in UTC, as the core sends it.
 func summary(res ipc.MutationResult, exp expectation) string {
 	outcome := string(res.Outcome)
 	if res.Replayed && res.Outcome != ipc.Outcome(application.OutcomeAlreadyApplied) {
@@ -183,7 +184,11 @@ func summary(res ipc.MutationResult, exp expectation) string {
 	if due := dueText(t.Deadline); due != "" {
 		line += ", " + due
 	}
-	return line + stateText(t.ArchivedAt, t.DeletedAt) + ", " + revisions(exp, t.Revision) + " (" + outcome + ")"
+	line += stateText(t.ArchivedAt, t.DeletedAt)
+	if !t.SnoozedUntil.IsZero() {
+		line += ", snoozed until " + domain.FormatInstant(t.SnoozedUntil.UTC())
+	}
+	return line + ", " + revisions(exp, t.Revision) + " (" + outcome + ")"
 }
 
 // stateText marks an archived and a deleted task or group in a line of

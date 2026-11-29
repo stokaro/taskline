@@ -232,7 +232,7 @@ func TestCreateTask(t *testing.T) {
 		ID:        mustParse(c, taskA, domain.ParseTaskID),
 		Title:     "Call Ivana", Excerpt: "e", Details: "d", Urgency: domain.UrgencyHigh,
 	})
-	want := ipc.TaskOf(application.TaskEntity{Task: created})
+	want := ipc.TaskOf(application.TaskEntity{Task: created}, time.Time{})
 	c.Assert(res, qt.DeepEquals, ipc.MutationResult{
 		Outcome: "applied", Command: "tasks.create", CommitSeq: 7, Task: &want,
 		Affected: []ipc.Affected{{Kind: "task", ID: created.ID().String(), Revision: 1}},
@@ -332,7 +332,7 @@ func TestCommandErrors(t *testing.T) {
 			p.hello()
 
 			r := p.call(1, ipc.MethodTasksComplete, ipc.CompleteTaskParams{
-				WorkspaceID: wsID, IdempotencyKey: keyA, ID: taskA, ExpectedRevision: 1,
+				WorkspaceID: wsID, IdempotencyKey: keyA, ID: taskA, ExpectedRevision: new(int64(1)),
 			})
 			c.Assert(code(c, r), qt.Equals, tc.code)
 			c.Assert(r.Error.Code, qt.Equals, tc.rpc)
@@ -340,7 +340,7 @@ func TestCommandErrors(t *testing.T) {
 			c.Assert(r.Error.Data.Retryable, qt.Equals, tc.retryable)
 			c.Assert(r.Error.Data.RequestID, qt.Not(qt.Equals), "")
 			if tc.code == ipc.CodeRevisionConflict {
-				want := ipc.TaskOf(application.TaskEntity{Task: current(c)})
+				want := ipc.TaskOf(application.TaskEntity{Task: current(c)}, time.Time{})
 				c.Assert(r.Error.Data.Current, qt.DeepEquals, &want)
 			} else {
 				c.Assert(r.Error.Data.Current, qt.IsNil)

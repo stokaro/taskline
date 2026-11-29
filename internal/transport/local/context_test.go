@@ -218,7 +218,7 @@ func TestContextResultsCarryTheEntityAndTheCard(t *testing.T) {
 		`","expected_revision":1,"resume_note":"Next: the totals"}`
 
 	res := result[ipc.MutationResult](c, p.call(1, ipc.MethodContextPark, jsontext.Value(park)))
-	want := ipc.TaskOf(entity)
+	want := ipc.TaskOf(entity, time.Time{})
 	c.Assert(res, qt.DeepEquals, ipc.MutationResult{
 		Outcome: "applied", Command: ipc.MethodContextPark, CommitSeq: 4, Task: &want,
 		Affected: []ipc.Affected{{Kind: "task", ID: parked.ID().String(), Revision: 2}},

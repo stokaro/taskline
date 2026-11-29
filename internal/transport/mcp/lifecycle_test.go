@@ -112,6 +112,10 @@ func TestToolAnnotations(t *testing.T) {
 			c.Assert([]any{a.ReadOnlyHint, *a.DestructiveHint, a.IdempotentHint}, qt.DeepEquals, []any{false, false, false})
 		case mcp.ToolContextResume:
 			c.Assert([]any{a.ReadOnlyHint, *a.DestructiveHint, a.IdempotentHint}, qt.DeepEquals, []any{false, false, true})
+		case mcp.ToolTasksSnooze:
+			// A snooze loses no planned alert, and with for or the default
+			// a repeat names a later end.
+			c.Assert([]any{a.ReadOnlyHint, *a.DestructiveHint, a.IdempotentHint}, qt.DeepEquals, []any{false, false, false})
 		default:
 			c.Assert(a.ReadOnlyHint, qt.IsFalse, qt.Commentf("%s", name))
 			c.Assert(a.DestructiveHint, qt.IsNotNil)

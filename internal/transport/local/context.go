@@ -65,7 +65,7 @@ func (s *Server) parkContext(ctx context.Context, actor application.Actor, param
 	if err := errors.Join(errs...); err != nil {
 		return nil, err
 	}
-	return mutated(s.cfg.Service.ParkContext(ctx, actor, cmd))
+	return s.mutated(s.cfg.Service.ParkContext(ctx, actor, cmd))
 }
 
 func (s *Server) resumeContext(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error) {
@@ -81,7 +81,7 @@ func (s *Server) resumeContext(ctx context.Context, actor application.Actor, par
 	if err := errors.Join(errs...); err != nil {
 		return nil, err
 	}
-	return mutated(s.cfg.Service.ResumeContext(ctx, actor, cmd))
+	return s.mutated(s.cfg.Service.ResumeContext(ctx, actor, cmd))
 }
 
 func (s *Server) getContext(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error) {

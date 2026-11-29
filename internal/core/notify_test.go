@@ -112,7 +112,7 @@ func TestNotificationsOnTheCore(t *testing.T) {
 	c.Assert(late.committed(c).Seq, qt.Equals, int64(1), qt.Commentf("the commit after the position is replayed"))
 	var done ipc.MutationResult
 	c.Assert(e.call(e.owner, ipc.MethodTasksComplete, ipc.CompleteTaskParams{
-		WorkspaceID: e.ws, IdempotencyKey: "aaaaaaaa-0000-4000-8000-000000000002", ID: created.Task.ID, ExpectedRevision: 1,
+		WorkspaceID: e.ws, IdempotencyKey: "aaaaaaaa-0000-4000-8000-000000000002", ID: created.Task.ID, ExpectedRevision: new(int64(1)),
 	}, &done), qt.IsNil)
 	for _, w := range []*watcher{live, late} {
 		c.Assert(w.committed(c), qt.DeepEquals, ipc.ChangesCommitted{

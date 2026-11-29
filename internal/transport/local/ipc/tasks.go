@@ -89,8 +89,17 @@ type Outcome string
 func (Outcome) Enum() []string {
 	return names([]application.Outcome{
 		application.OutcomeApplied, application.OutcomeUnchanged, application.OutcomeAlreadyApplied,
+		application.OutcomeStaleAction,
 	})
 }
+
+// StaleState is the state that made a notification action stale: the
+// occurrence's state for Snooze and Acknowledge, and for Complete the
+// task's status, or deleted.
+type StaleState string
+
+// Enum lists every stale state of the command layer.
+func (StaleState) Enum() []string { return application.StaleStates() }
 
 func names[S ~string](values []S) []string {
 	out := make([]string, len(values))
@@ -163,6 +172,16 @@ type Task struct {
 	// without a note. Only context.park changes them.
 	ResumeNote      string    `json:"resume_note,omitzero" jsonschema:"maxLength=1000"`
 	ResumeUpdatedAt time.Time `json:"resume_updated_at,omitzero"`
+	// SnoozedUntil is the earliest end of a snooze among the caller's
+	// open occurrences: when the next snoozed alert of the task fires.
+	// It is derived, absent when none is snoozed, and list pages leave it
+	// out with the reminders.
+	SnoozedUntil time.Time `json:"snoozed_until,omitzero"`
+	// Reminders are the caller's active and disabled reminders of the
+	// task, by creation time, each with its latest occurrence; absent
+	// when there are none. A done or canceled reminder alerts no more and
+	// is left out.
+	Reminders []Reminder `json:"reminders,omitzero" jsonschema:"maxItems=10"`
 }
 
 // TaskDetail is a task as tasks.get returns it: the complete task, its
@@ -268,12 +287,22 @@ type UpdateTaskParams struct {
 	Deadline Patch[DeadlineSpec] `json:"deadline,omitzero"`
 }
 
-// CompleteTaskParams completes a task at the revision the client last saw.
+// CompleteTaskParams completes a task at the revision the client last
+// saw, or, with OccurrenceID and Generation, is a notification's Complete
+// action (docs/data-model.md §7). The action takes no revision: it answers
+// stale_action when the task is deleted, completed or canceled, or was
+// reactivated after the occurrence was created.
 type CompleteTaskParams struct {
-	WorkspaceID      string `json:"workspace_id" jsonschema:"format=uuid"`
-	IdempotencyKey   string `json:"idempotency_key" jsonschema:"format=uuid"`
-	ID               string `json:"id" jsonschema:"format=uuid"`
-	ExpectedRevision int64  `json:"expected_revision" jsonschema:"minimum=1"`
+	WorkspaceID    string `json:"workspace_id" jsonschema:"format=uuid"`
+	IdempotencyKey string `json:"idempotency_key" jsonschema:"format=uuid"`
+	ID             string `json:"id" jsonschema:"format=uuid"`
+	// ExpectedRevision is required without an occurrence and refused
+	// with one, whatever its value: it is nil when the member is absent.
+	ExpectedRevision *int64 `json:"expected_revision,omitzero" jsonschema:"minimum=1"`
+	// OccurrenceID and Generation name the occurrence of the
+	// notification; each needs the other.
+	OccurrenceID string `json:"occurrence_id,omitzero" jsonschema:"format=uuid"`
+	Generation   int64  `json:"generation,omitzero" jsonschema:"minimum=1"`
 }
 
 // ChangeTaskParams changes the lifecycle of a task at the revision the
@@ -372,6 +401,10 @@ type MutationResult struct {
 	Contact      *Contact      `json:"contact,omitzero"`
 	// Refetch lists what to read again after an already_applied outcome.
 	Refetch []Ref `json:"refetch,omitzero"`
+	// StaleState is, with the outcome stale_action, the state that made
+	// the notification action stale; the action changed nothing, and the
+	// task is as it is now.
+	StaleState StaleState `json:"stale_state,omitzero"`
 }
 
 // Affected names an entity a command touched and the revision it left.

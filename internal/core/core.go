@@ -257,6 +257,7 @@ func serve(ctx context.Context, opts Options, ep *runtime.Endpoint) (target stri
 	// pass runs, connections still get the starting answer. So do they
 	// while the first purge of deleted tasks runs.
 	reconcileDeadlines(ctx, svc, info.Owner, boot, log)
+	reconcileReminders(ctx, svc, info.Owner, boot, log)
 	purgeDeleted(ctx, svc, info.Owner, boot+"-0", retention(opts), log)
 	// Each hourly pass has a request ID of its own, boot-0.n, which no
 	// request takes either. One goroutine runs the passes, one at a time.
@@ -424,6 +425,23 @@ func every(ctx context.Context, clk clock.Clock, interval time.Duration, run fun
 	return func() {
 		cancel()
 		<-done
+	}
+}
+
+// reconcileReminders makes done the reminders whose time passed while
+// their task was not alertable ([application.Service.ReconcileReminders]),
+// under the same request ID as reconcileDeadlines. A failure is logged and
+// the core serves; the next start tries again.
+func reconcileReminders(ctx context.Context, svc *application.Service, owner domain.PrincipalID, boot string, log *slog.Logger) {
+	ctx = application.WithRequestID(ctx, boot+"-0")
+	n, err := svc.ReconcileReminders(ctx, owner)
+	attrs := application.RequestAttrs(ctx, slog.Int("done", n))
+	if err != nil {
+		log.LogAttrs(ctx, slog.LevelError, "stopped closing the reminders whose time passed", append(attrs, slog.String("error", err.Error()))...)
+		return
+	}
+	if n > 0 {
+		log.LogAttrs(ctx, slog.LevelInfo, "closed the reminders whose time passed", attrs...)
 	}
 }
 

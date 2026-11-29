@@ -118,6 +118,20 @@ struct FixtureTests {
         #expect(try canonicalJSON(codec(fixture.data)) == canonicalJSON(fixture.data))
     }
 
+    /// A newer core can send a reminder or occurrence state this app does
+    /// not know: the task still decodes and keeps the state's text.
+    @Test func aNewerReminderStateDecodes() throws {
+        let fixture = try #require(Fixture.all.first { $0.type == "Task" && $0.name == "with-reminders" })
+        let text = try #require(String(data: fixture.data, encoding: .utf8))
+            .replacingOccurrences(of: "\"state\": \"active\"", with: "\"state\": \"paused\"")
+            .replacingOccurrences(of: "\"state\": \"pending\"", with: "\"state\": \"delivered\"")
+        let task = try JSONDecoder().decode(IPC.Task.self, from: Data(text.utf8))
+        let reminder = try #require(task.reminders?.first)
+        #expect(reminder.state.rawValue == "paused")
+        #expect(reminder.occurrence?.state.rawValue == "delivered")
+        #expect(!IPC.ReminderState.known.contains(reminder.state))
+    }
+
     @Test func timestampsKeepTheirText() throws {
         let data = try #require(Fixture.all.first { $0.type == "Task" }).data
         let task = try JSONDecoder().decode(IPC.Task.self, from: data)
@@ -445,6 +459,8 @@ struct SchemaTests {
             ("DeadlineSpec", Self.keys(IPC.DeadlineSpec.CodingKeys.self)),
             ("TaskSummary", Self.keys(IPC.TaskSummary.CodingKeys.self)),
             ("Task", IPC.Task.memberNames),
+            ("Reminder", Self.keys(IPC.Reminder.CodingKeys.self)),
+            ("Occurrence", Self.keys(IPC.Occurrence.CodingKeys.self)),
             ("TaskDetail", IPC.TaskDetail.memberNames),
             ("OriginSummary", Self.keys(IPC.OriginSummary.CodingKeys.self)),
             ("Origin", Self.keys(IPC.Origin.CodingKeys.self)),
@@ -610,6 +626,9 @@ struct SchemaTests {
             ("Urgency", IPC.Urgency.allCases.map(\.rawValue)),
             ("ListScope", IPC.ListScope.allCases.map(\.rawValue)),
             ("Outcome", IPC.Outcome.allCases.map(\.rawValue)),
+            ("ReminderState", IPC.ReminderState.known.map(\.rawValue)),
+            ("OccurrenceState", IPC.OccurrenceState.known.map(\.rawValue)),
+            ("StaleState", IPC.StaleState.known.map(\.rawValue)),
             ("DeadlineKind", IPC.DeadlineKind.allCases.map(\.rawValue)),
             ("ChangeOp", IPC.ChangeOp.known.map(\.rawValue)),
             ("State", IPC.ServerState.allCases.map(\.rawValue)),

@@ -15,7 +15,9 @@ import (
 	goruntime "runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -42,18 +44,89 @@ func install(c *qt.C, path, extra string) string {
 	b, err := fs.ReadFile(os.DirFS(filepath.Dir(self)), filepath.Base(self))
 	c.Assert(err, qt.IsNil)
 	c.Assert(os.MkdirAll(filepath.Dir(path), 0o700), qt.IsNil)
-	tmp, err := os.CreateTemp(filepath.Dir(path), "taskline-*")
+	tmp, err := writeTemp(filepath.Dir(path), append(b, extra...))
 	c.Assert(err, qt.IsNil)
-	_, err = tmp.Write(append(b, extra...))
-	c.Assert(err, qt.IsNil)
-	c.Assert(tmp.Close(), qt.IsNil)
-	c.Assert(os.Chmod(tmp.Name(), executable), qt.IsNil)
-	c.Assert(os.Rename(tmp.Name(), path), qt.IsNil)
+	c.Assert(os.Chmod(tmp, executable), qt.IsNil)
+	c.Assert(os.Rename(tmp, path), qt.IsNil)
 	id, err := buildinfo.IDOf(path)
 	c.Assert(err, qt.IsNil)
 	warm(c, path)
 	return id
 }
+
+// writeTemp writes b to a new file in dir and returns the file's path.
+//
+// Linux refuses to execute a file that any process holds open for writing
+// (ETXTBSY). The file is opened with close-on-exec, but a child that
+// another test forks while the file is open still holds a copy of the
+// descriptor until the child executes its own program, and the exec of
+// the file fails if it comes in that window. Every fork of this process
+// takes syscall.ForkLock for writing, so writeTemp holds it for reading
+// from the open to the close: no child can copy the descriptor, the file
+// has no writer once writeTemp returns, and an exec of it needs no retry.
+func writeTemp(dir string, b []byte) (string, error) {
+	syscall.ForkLock.RLock()
+	defer syscall.ForkLock.RUnlock()
+	f, err := os.CreateTemp(dir, "taskline-*")
+	if err != nil {
+		return "", err
+	}
+	_, err = f.Write(b)
+	return f.Name(), errors.Join(err, f.Close())
+}
+
+// TestWriteTempLeavesNoWriterForAConcurrentStart writes a script with
+// writeTemp, renames it into place and executes it, again and again,
+// while other goroutines start processes, as the parallel tests of this
+// package do. Without the fork lock in writeTemp, about one exec in a
+// hundred failed with ETXTBSY on Linux. On macOS a file that is open for
+// writing executes, so there the test has nothing to show. The test does
+// not run in parallel: its own starts make the concurrent forks, and they
+// would slow the processes of the other tests.
+func TestWriteTempLeavesNoWriterForAConcurrentStart(t *testing.T) {
+	c := qt.New(t)
+	if goruntime.GOOS != "linux" {
+		c.Skip("only Linux refuses to execute a file that a process holds open for writing")
+	}
+	var stop atomic.Bool
+	var starts sync.WaitGroup
+	defer func() {
+		stop.Store(true)
+		starts.Wait()
+	}()
+	for range concurrentStarters {
+		starts.Go(func() {
+			for !stop.Load() {
+				p, err := procexec.Start(c.Context(), procexec.Spec{Path: "/bin/sh", Args: []string{"-c", ":"}})
+				if !c.Check(err, qt.IsNil) {
+					return
+				}
+				c.Check(p.Wait(), qt.IsNil)
+			}
+		})
+	}
+	dir := c.TempDir()
+	path := filepath.Join(dir, "script")
+	for range scriptRuns {
+		tmp, err := writeTemp(dir, []byte("#!/bin/sh\n"))
+		c.Assert(err, qt.IsNil)
+		c.Assert(os.Chmod(tmp, executable), qt.IsNil)
+		c.Assert(os.Rename(tmp, path), qt.IsNil)
+		p, err := procexec.Start(c.Context(), procexec.Spec{Path: path})
+		c.Assert(err, qt.IsNil)
+		c.Assert(wait(c, p, startTimeout), qt.IsNil)
+	}
+}
+
+// concurrentStarters is the number of goroutines that start processes
+// while TestWriteTempLeavesNoWriterForAConcurrentStart executes its
+// script scriptRuns times. Without the fork lock, under the race detector
+// on a Linux host with three CPUs, 300 runs failed in each of 30 tries
+// and 100 runs in 17 of 30; with it, the 300 runs take about 0.6 s.
+const (
+	concurrentStarters = 4
+	scriptRuns         = 300
+)
 
 // warm runs `version --json` of the binary at path once, as the core does
 // before it hands off to it. The first exec of a new file costs 0.7 to

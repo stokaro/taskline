@@ -29,6 +29,8 @@ type (
 	groupTag     struct{}
 	originTag    struct{}
 	edgeTag      struct{}
+	reminderTag  struct{}
+	occurTag     struct{}
 	contactTag   struct{}
 	methodTag    struct{}
 	relationTag  struct{}
@@ -61,6 +63,10 @@ type (
 	SourceOriginID = ID[originTag]
 	// ProvenanceEdgeID identifies a provenance edge.
 	ProvenanceEdgeID = ID[edgeTag]
+	// ReminderID identifies a reminder.
+	ReminderID = ID[reminderTag]
+	// OccurrenceID identifies one occurrence of a reminder.
+	OccurrenceID = ID[occurTag]
 	// ContactID identifies a contact.
 	ContactID = ID[contactTag]
 	// ContactMethodID identifies one method of a contact.
@@ -243,3 +249,16 @@ func (k IdempotencyKey) String() string {
 
 // IsZero reports whether k is the zero key.
 func (k IdempotencyKey) IsZero() bool { return k.u == uuid.Nil() }
+
+// ParseReminderID parses a lowercase canonical UUIDv4 string.
+func ParseReminderID(s string) (ReminderID, error) { return parseID[reminderTag](s) }
+
+// ReminderIDFrom checks that u is a UUIDv4 and returns it as a reminder ID.
+func ReminderIDFrom(u uuid.UUID) (ReminderID, error) { return idFrom[reminderTag](u) }
+
+// ParseOccurrenceID parses a lowercase canonical UUIDv4 string.
+func ParseOccurrenceID(s string) (OccurrenceID, error) { return parseID[occurTag](s) }
+
+// OccurrenceIDFrom checks that u is a UUIDv4 and returns it as an
+// occurrence ID.
+func OccurrenceIDFrom(u uuid.UUID) (OccurrenceID, error) { return idFrom[occurTag](u) }

@@ -58,7 +58,7 @@ func (f *fakeCore) entity(t domain.Task) application.TaskEntity {
 	f.c.Assert(err, qt.IsNil)
 	org, err := t.EffectiveOrganization(group, parent)
 	f.c.Assert(err, qt.IsNil)
-	return application.TaskEntity{Task: t, Organization: org}
+	return application.TaskEntity{Task: t, Organization: org, Reminders: slices.Clone(f.reminders[t.ID()])}
 }
 
 // list returns the tasks of a group, or of Inbox, other than self, in

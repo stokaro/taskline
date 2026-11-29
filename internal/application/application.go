@@ -154,6 +154,32 @@ type ReadTx interface {
 	// SourceConnection returns the source connection, with its selected
 	// resources, or an error classified [ErrNotFound].
 	SourceConnection(ctx context.Context, ws domain.WorkspaceID, id domain.SourceConnectionID) (domain.SourceConnection, error)
+	// Reminders returns the live reminders of the task, active or
+	// disabled, for the recipient, or for every recipient when it is zero,
+	// by creation time and then ID. Done and canceled ones stay in the
+	// store, for the notification actions that name their occurrences
+	// ([ReadTx.Reminder]), but no task shows them.
+	Reminders(ctx context.Context, ws domain.WorkspaceID, task domain.TaskID, recipient domain.PrincipalID) ([]domain.Reminder, error)
+	// Reminder returns a reminder in any state, and [ErrNotFound] for an
+	// ID the workspace does not have.
+	Reminder(ctx context.Context, ws domain.WorkspaceID, id domain.ReminderID) (domain.Reminder, error)
+	// Occurrence returns a stored occurrence, of any generation, with the
+	// reminder and the task it belongs to, and [ErrNotFound] for an ID the
+	// workspace does not have.
+	Occurrence(ctx context.Context, ws domain.WorkspaceID, id domain.OccurrenceID) (StoredOccurrence, error)
+	// PassedReminders returns up to limit active reminders of the
+	// workspace with an ID after the cursor after (zero for the first)
+	// whose instant is at or before by and which have no open occurrence,
+	// by ID.
+	PassedReminders(ctx context.Context, ws domain.WorkspaceID, by time.Time, after domain.ReminderID, limit int) ([]domain.Reminder, error)
+}
+
+// StoredOccurrence is an occurrence as the store keeps it, with the
+// reminder and the task it belongs to.
+type StoredOccurrence struct {
+	Reminder domain.ReminderID
+	Task     domain.TaskID
+	domain.OccurrenceRecord
 }
 
 // Tx reads and writes within a transaction.
@@ -247,6 +273,12 @@ type Tx interface {
 	// not grow with the number of tasks: one indexed statement covers
 	// them all.
 	PurgeTasks(ctx context.Context, ws domain.WorkspaceID, tasks []domain.Task, at time.Time) error
+	// InsertReminder stores a new reminder with its current occurrence.
+	InsertReminder(ctx context.Context, r domain.Reminder) error
+	// UpdateReminder replaces the stored reminder when its revision is
+	// still expected, and stores its current occurrence, new or changed;
+	// it reports [ErrRevisionConflict] otherwise.
+	UpdateReminder(ctx context.Context, r domain.Reminder, expected domain.Revision) error
 	// SaveCurrentContext stores the current context: a new one when
 	// expected is 0, and otherwise in place of the stored one when its
 	// revision is still expected, reporting [ErrRevisionConflict] when it

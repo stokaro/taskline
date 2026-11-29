@@ -1,12 +1,14 @@
 # Notifications and snooze
 
-Status: implementation specification. Updated 2026-11-26.
+Status: implementation specification. Updated 2026-11-29.
 
 ## One deterministic reminder model
 
 The core computes reminder occurrences from explicit deadlines, reminder/timezone rules and user preferences. It persists each `ReminderOccurrence` (ID, recipient, generation, due time, snoozed-until, acknowledged state) and its channel delivery attempts. The entity fields and the reminder, occurrence and delivery-attempt state lists are defined only in the [data model](data-model.md#7-reminders). Native, Telegram and Web Push are adapters for the same occurrence. A notification is not the task itself.
 
 Snooze changes notification timing only. It never moves a deadline, lowers urgency or completes a task. Default quick actions are 15 minutes, 1 hour, tomorrow at the user's configured local reminder time (09:00 until the user changes it), and a custom date/time. Native/web UI permit configuration. An explicit End Snooze action clears it (the name keeps it apart from resuming a context; see [interaction design](ux.md)). Repeated requests use idempotency keys and generation checks.
+
+The core takes the end of a snooze only as an instant (`until` of `tasks.snooze`). A client resolves a relative choice into one, and each client does so in one shared place, so its surfaces cannot disagree. "Tomorrow" is 09:00 on the next calendar day of the user's local zone, counted from the local date, not the UTC one: at 00:30 in Prague, tomorrow is the day after the one that has just begun. The Go clients, the command line (`taskline task snooze`) and the MCP bridge (`tasks_snooze`), share `ipc.SnoozeUntil` in `internal/transport/local/ipc`, which also reads a duration such as `30m`, `2h` or `3d` (days of 24 hours) and refuses an end given both ways. The local zone is the system's, by IANA name, as for a deadline without `--tz`; when it is unknown, a snooze without an end fails rather than guess. In the Go clients, a 09:00 that a clock change skips or repeats is the instant `time.Date` gives for it. The native app's snooze actions are to resolve "tomorrow" by the same rule, from one place of its own. Until the user can configure the reminder time, 09:00 is fixed (`ipc.SnoozePresetHour`).
 
 ## Lifecycle
 

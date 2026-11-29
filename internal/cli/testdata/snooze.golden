@@ -1,0 +1,102 @@
+$ taskline task snooze 605c7185-0aa6-4831-87ab-5e64c52cdad8
+605c7185-0aa6-4831-87ab-5e64c52cdad8 open, snoozed until 2026-11-27T08:00:00Z, revision 1 (applied)
+! taskline: the snooze ends at 09:00 tomorrow in Europe/Prague, the system time zone, 2026-11-27T09:00:00+01:00; pass --until or --for to choose another end
+exit 0
+
+$ taskline task snooze --for 2h 605c7185-0aa6-4831-87ab-5e64c52cdad8
+605c7185-0aa6-4831-87ab-5e64c52cdad8 open, snoozed until 2026-11-26T12:00:00Z, revision 1 (applied)
+exit 0
+
+$ taskline task end-snooze 605c7185-0aa6-4831-87ab-5e64c52cdad8
+605c7185-0aa6-4831-87ab-5e64c52cdad8 open, revision 1 (applied)
+exit 0
+
+$ taskline task end-snooze 605c7185-0aa6-4831-87ab-5e64c52cdad8
+605c7185-0aa6-4831-87ab-5e64c52cdad8 open, revision 1 (unchanged)
+exit 0
+
+$ taskline task snooze --until 2026-12-04T09:00:00+01:00 --json 81e91378-001c-452d-9049-f0daf9fc755e
+{
+  "outcome": "applied",
+  "command": "tasks.snooze",
+  "commit_seq": 0,
+  "affected": [],
+  "task": {
+    "id": "81e91378-001c-452d-9049-f0daf9fc755e",
+    "workspace_id": "7a1c0000-0000-4000-8000-000000000002",
+    "revision": 1,
+    "title": "Seeded B",
+    "status": "open",
+    "urgency": "normal",
+    "pinned": false,
+    "deadline": {
+      "kind": "none"
+    },
+    "created_at": "2026-11-26T09:01:00Z",
+    "created_by": "7a1c0000-0000-4000-8000-000000000001",
+    "updated_at": "2026-11-26T09:01:00Z",
+    "updated_by": "7a1c0000-0000-4000-8000-000000000001",
+    "activation_seq": 1,
+    "sort_key": "V001",
+    "organization_assignment": "inherited",
+    "snoozed_until": "2026-12-04T08:00:00Z",
+    "reminders": [
+      {
+        "id": "4bf3b92f-6ae6-4a37-8348-043fb0a064e1",
+        "revision": 1,
+        "remind_at": "2026-12-04T08:00:00Z",
+        "state": "active",
+        "generation": 1,
+        "by_snooze": true,
+        "created_at": "2026-11-26T10:00:00Z",
+        "updated_at": "2026-11-26T10:00:00Z",
+        "occurrence": {
+          "id": "b635c410-5415-4996-95b9-2045cdf59ab8",
+          "generation": 1,
+          "activation_seq": 1,
+          "due_at": "2026-12-04T08:00:00Z",
+          "snoozed_until": "2026-12-04T08:00:00Z",
+          "state": "snoozed"
+        }
+      }
+    ]
+  }
+}
+exit 0
+
+$ taskline task snooze --until 2026-11-26T09:00:00Z 81e91378-001c-452d-9049-f0daf9fc755e
+! taskline: tasks.snooze: until: the snooze must end after the current time (validation_failed)
+exit 1
+
+$ taskline task snooze --until tomorrow 81e91378-001c-452d-9049-f0daf9fc755e
+! taskline: tasks.snooze: until: the instant must be RFC 3339 with an offset, such as 2026-12-04T14:30:00+01:00 (validation_failed)
+exit 1
+
+$ taskline task snooze --until  81e91378-001c-452d-9049-f0daf9fc755e
+! taskline: --until: the until must be an RFC 3339 instant with an offset, such as 2026-12-04T09:00:00+01:00
+exit 1
+
+$ taskline task snooze --for 90s 81e91378-001c-452d-9049-f0daf9fc755e
+! taskline: --for: the duration must be a whole number from 1 to 9999 and m, h or d, such as 30m, 2h or 3d
+exit 1
+
+$ taskline task snooze --for 1h --until 2026-12-04T09:00:00Z 81e91378-001c-452d-9049-f0daf9fc755e
+! taskline: if any flags in the group [until for] are set none of the others can be; [for until] were all set
+exit 1
+
+$ taskline task snooze --for 1h 7a1c0000-0000-4000-8000-0000000000ff
+! taskline: tasks.snooze: not found (not_found)
+exit 1
+
+$ taskline task complete --revision 1 605c7185-0aa6-4831-87ab-5e64c52cdad8
+605c7185-0aa6-4831-87ab-5e64c52cdad8 completed, revision 1 -> 2 (applied)
+exit 0
+
+$ taskline task snooze --for 1h 605c7185-0aa6-4831-87ab-5e64c52cdad8
+! taskline: tasks.snooze: id: only an active task that is not archived has reminders to snooze; this one is completed (validation_failed)
+exit 1
+
+$ taskline task end-snooze
+! taskline: accepts 1 arg(s), received 0
+exit 1
+

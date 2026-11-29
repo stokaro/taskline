@@ -82,6 +82,7 @@ func TestHelloAsClient(t *testing.T) {
 			ipc.MethodTasksAddLink, ipc.MethodTasksUpdateLink, ipc.MethodTasksRemoveLink,
 			ipc.MethodTasksAddContact, ipc.MethodTasksRemoveContact,
 			ipc.MethodContextPark, ipc.MethodContextResume,
+			ipc.MethodTasksSnooze, ipc.MethodTasksEndSnooze, ipc.MethodRemindersAcknowledge,
 		}},
 	}
 	for _, tc := range tests {
@@ -240,7 +241,7 @@ func TestGetTask(t *testing.T) {
 
 	res := result[ipc.TaskDetail](c, p.call(1, ipc.MethodTasksGet, map[string]any{"workspace_id": wsID, "id": want.Task.ID().String()}))
 	c.Assert(res, qt.DeepEquals, ipc.TaskDetail{
-		Task:          ipc.TaskOf(want),
+		Task:          ipc.TaskOf(want, time.Time{}),
 		OriginSummary: ipc.OriginSummary{Origins: []ipc.Origin{{Scope: "organization", OrganizationID: orgA}, {Scope: "personal"}}},
 		Contacts:      []ipc.TaskContact{},
 		Links:         []ipc.TaskLink{},

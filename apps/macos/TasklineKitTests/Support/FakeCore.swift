@@ -222,7 +222,10 @@ final class FakeCore: Sendable {
         case IPC.Method.tasksComplete.rawValue:
             let params = try decoder.decode(IPC.CompleteTaskParams.self, from: params)
             return try Self.mutate(&state, method, params.idempotencyKey) { state in
-                var task = try Self.task(state, method, params.id, params.expectedRevision)
+                // A notification's Complete names no revision; the fake
+                // takes it at the stored one.
+                let expected = params.expectedRevision ?? state.tasks[params.id]?.revision ?? 0
+                var task = try Self.task(state, method, params.id, expected)
                 task.status = .completed
                 task.completedAt = Timestamp(Date())
                 Self.commit(&state, &task)

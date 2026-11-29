@@ -180,6 +180,7 @@ func TestToolsListSnapshot(t *testing.T) {
 		mcp.ToolTasksComplete: {"workspace_id": wsID, "idempotency_key": wsID, "id": wsID, "expected_revision": 3},
 		mcp.ToolTasksCancel:   {"workspace_id": wsID, "idempotency_key": wsID, "id": wsID, "expected_revision": 3},
 		mcp.ToolTasksReopen:   {"workspace_id": wsID, "idempotency_key": wsID, "id": wsID, "expected_revision": 3, "status": "waiting"},
+		mcp.ToolTasksSnooze:   {"workspace_id": wsID, "idempotency_key": wsID, "id": wsID, "for": "9999d"},
 		mcp.ToolGroupsList:    {"workspace_id": wsID},
 		mcp.ToolContextGet:    {"workspace_id": wsID, "task_id": wsID, "group_id": wsID},
 		mcp.ToolContextPark: {

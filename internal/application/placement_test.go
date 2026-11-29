@@ -189,7 +189,8 @@ func TestMoveTask(t *testing.T) {
 	c.Assert(err, qt.ErrorIs, application.ErrRevisionConflict)
 	conflict, ok := errors.AsType[*application.RevisionConflictError](err)
 	c.Assert(ok, qt.IsTrue)
-	c.Assert(conflict.Current, qt.Equals, application.Entity(taskOf(c, stale)), qt.Commentf("the conflict carries the task as stored"))
+	c.Assert(conflict.Current, qt.CmpEquals(cmpDomain), application.Entity(taskOf(c, stale)),
+		qt.Commentf("the conflict carries the task as stored"))
 }
 
 func TestMoveTaskRefuses(t *testing.T) {

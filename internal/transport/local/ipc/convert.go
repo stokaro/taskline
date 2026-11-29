@@ -2,6 +2,7 @@ package ipc
 
 import (
 	"slices"
+	"time"
 
 	"github.com/stokaro/taskline/internal/application"
 	"github.com/stokaro/taskline/internal/domain"
@@ -69,18 +70,26 @@ func InputOf(s DeadlineSpec) domain.DeadlineInput {
 	return domain.DeadlineInput{Kind: domain.DeadlineKind(s.Kind), Date: s.Date, At: s.At, Local: s.Local, TimeZone: s.TimeZone}
 }
 
-// TaskOf renders a complete task.
-func TaskOf(e application.TaskEntity) Task {
+// TaskOf renders a complete task with the caller's reminders that it
+// carries, and the end of a snooze when it is after now.
+func TaskOf(e application.TaskEntity, now time.Time) Task {
 	r := e.Task.Record()
-	return Task{TaskSummary: SummaryOf(e), Details: r.Details, ResumeNote: r.Resume.Text, ResumeUpdatedAt: r.Resume.UpdatedAt}
+	return Task{
+		TaskSummary:     SummaryOf(e),
+		Details:         r.Details,
+		ResumeNote:      r.Resume.Text,
+		ResumeUpdatedAt: r.Resume.UpdatedAt,
+		SnoozedUntil:    e.SnoozedUntil(now),
+		Reminders:       RemindersOf(e.Reminders),
+	}
 }
 
-// TaskDetailOf renders a task with its contacts, its links and the summary
-// of its origins.
-func TaskDetailOf(d application.TaskDetail) TaskDetail {
+// TaskDetailOf renders a task as [TaskOf] does, with its contacts, its
+// links and the summary of its origins.
+func TaskDetailOf(d application.TaskDetail, now time.Time) TaskDetail {
 	origins := d.Origins.Origins.Origins()
 	out := TaskDetail{
-		Task: TaskOf(d.Task),
+		Task: TaskOf(d.Task, now),
 		OriginSummary: OriginSummary{
 			Origins:                 make([]Origin, 0, len(origins)),
 			OrganizationKeyEligible: d.Origins.OrganizationKeyEligible(d.Origins.Effective),
@@ -103,8 +112,8 @@ func TaskDetailOf(d application.TaskDetail) TaskDetail {
 	return out
 }
 
-// MutationOf renders a command result.
-func MutationOf(res application.MutationResult) MutationResult {
+// MutationOf renders a command result, a task in it as [TaskOf] does.
+func MutationOf(res application.MutationResult, now time.Time) MutationResult {
 	out := MutationResult{
 		Outcome:   Outcome(res.Outcome),
 		Replayed:  res.Replayed,
@@ -113,6 +122,7 @@ func MutationOf(res application.MutationResult) MutationResult {
 		Affected:  make([]Affected, 0, len(res.Affected)),
 
 		AffectedTruncated: res.AffectedTruncated,
+		StaleState:        staleStateOf(res),
 	}
 	for _, a := range res.Affected {
 		out.Affected = append(out.Affected, Affected{Kind: a.Kind, ID: a.ID, Revision: int64(a.Revision)})
@@ -124,7 +134,7 @@ func MutationOf(res application.MutationResult) MutationResult {
 	// nothing.
 	switch e := res.Entity.(type) {
 	case application.TaskEntity:
-		task := TaskOf(e)
+		task := TaskOf(e, now)
 		out.Task = &task
 	case application.GroupEntity:
 		group := GroupOf(e)

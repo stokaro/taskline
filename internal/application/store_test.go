@@ -24,7 +24,8 @@ var (
 	cmpDomain = cmpopts.EquateComparable(domain.Task{}, domain.TaskID{}, domain.WorkspaceID{}, domain.PrincipalID{},
 		domain.IdempotencyKey{}, domain.ClientID{}, domain.ClientName{}, domain.ClientTokenHash{}, domain.AuditID{},
 		domain.EffectID{}, domain.Group{}, domain.GroupID{}, domain.Organization{}, domain.OrganizationID{},
-		domain.ProvenanceEdge{}, domain.FieldOverride{}, domain.SourceOrigin{}, domain.CurrentContext{})
+		domain.ProvenanceEdge{}, domain.FieldOverride{}, domain.SourceOrigin{}, domain.CurrentContext{}, domain.Reminder{},
+		domain.ReminderID{}, domain.OccurrenceID{})
 	cmpState = []gocmp.Option{gocmp.AllowUnexported(memState{}), cmpDomain}
 )
 
@@ -90,6 +91,10 @@ type memState struct {
 	// purged is the deleted-ID ledger: the revision each purged task
 	// had after its purge.
 	purged map[domain.TaskID]domain.Revision
+	// reminders hold each reminder as last written, and occurrences every
+	// occurrence any of them had.
+	reminders   map[domain.ReminderID]domain.Reminder
+	occurrences map[domain.OccurrenceID]application.StoredOccurrence
 	// epoch is the epoch of every workspace's change feed.
 	epoch string
 	// contexts are the current contexts by workspace and principal.
@@ -114,6 +119,9 @@ func newMemStore() *memStore {
 		purged:    map[domain.TaskID]domain.Revision{},
 		epoch:     "epoch-1",
 		contexts:  map[memberKey]domain.CurrentContext{},
+
+		reminders:   map[domain.ReminderID]domain.Reminder{},
+		occurrences: map[domain.OccurrenceID]application.StoredOccurrence{},
 	}}
 }
 
@@ -142,6 +150,9 @@ func (s memState) clone() memState {
 		purged:    maps.Clone(s.purged),
 		epoch:     s.epoch,
 		contexts:  maps.Clone(s.contexts),
+
+		reminders:   maps.Clone(s.reminders),
+		occurrences: maps.Clone(s.occurrences),
 	}
 }
 
