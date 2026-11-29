@@ -345,11 +345,13 @@ func authorize(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, actor Acto
 	return c, nil
 }
 
-// Workspaces lists the workspaces the actor belongs to.
+// Workspaces lists the workspaces the actor belongs to. Any active client
+// may list them: an admin client holds no read scope, and binds a
+// workspace at hello all the same.
 func (s *Service) Workspaces(ctx context.Context, actor Actor) ([]domain.WorkspaceID, error) {
 	var out []domain.WorkspaceID
 	err := s.store.View(ctx, func(ctx context.Context, tx ReadTx) error {
-		if _, err := checkClient(ctx, tx, actor, domain.ScopeRead); err != nil {
+		if _, err := checkClient(ctx, tx, actor, 0); err != nil {
 			return err
 		}
 		ws, err := tx.Workspaces(ctx, actor.Principal)

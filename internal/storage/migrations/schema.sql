@@ -211,14 +211,14 @@ CREATE TABLE mcp_clients (
     name            TEXT NOT NULL
         CHECK (length(name) BETWEEN 1 AND 64 AND name NOT GLOB '*[^a-z0-9-]*'
                AND name NOT GLOB '-*' AND name NOT GLOB '*-'),
-    scopes          TEXT NOT NULL CHECK (scopes IN ('read', 'read write')),
     state           TEXT NOT NULL CHECK (state IN ('active', 'revoked')),
     token_hash      TEXT
         CHECK (token_hash IS NULL OR (length(token_hash) = 64 AND token_hash NOT GLOB '*[^0-9a-f]*')),
     created_at      TEXT NOT NULL,
     token_issued_at TEXT NOT NULL,
     last_used_at    TEXT,
-    revoked_at      TEXT,
+    revoked_at      TEXT, scopes TEXT NOT NULL DEFAULT 'read'
+    CHECK (scopes IN ('read', 'read write', 'admin')),
     -- An active client has a token; a revoked one has none and a time.
     CHECK ((state = 'active') = (token_hash IS NOT NULL)),
     CHECK ((state = 'revoked') = (revoked_at IS NOT NULL))

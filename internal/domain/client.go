@@ -65,9 +65,10 @@ func (n ClientName) String() string { return n.s }
 // IsZero reports whether n is the zero name.
 func (n ClientName) IsZero() bool { return n.s == "" }
 
-// Scopes is a set of permissions of an MCP client. In this increment a
-// client can read, or read and write; no client holds an administrative
-// scope.
+// Scopes is a set of permissions of an MCP client. An ordinary client can
+// read, or read and write. An admin client holds the admin scope alone: it
+// reaches administrative controls, such as the key controls of P1-14, and
+// no task (docs/api-and-mcp.md).
 type Scopes uint8
 
 // Individual scopes.
@@ -76,10 +77,16 @@ const (
 	ScopeRead Scopes = 1 << iota
 	// ScopeWrite lets a client create and change tasks.
 	ScopeWrite
+	// ScopeAdmin lets a client use administrative controls.
+	ScopeAdmin
 )
 
 // DefaultScopes are the scopes of a client registered without a choice.
 const DefaultScopes = ScopeRead | ScopeWrite
+
+// AllScopes holds every scope; it lists the names a wire form accepts. No
+// client holds this set.
+const AllScopes = DefaultScopes | ScopeAdmin
 
 type scopeName struct {
 	scope Scopes
@@ -87,14 +94,16 @@ type scopeName struct {
 }
 
 // scopeNames lists each scope with its wire name, in display order.
-func scopeNames() [2]scopeName { return [...]scopeName{{ScopeRead, "read"}, {ScopeWrite, "write"}} }
+func scopeNames() [3]scopeName {
+	return [...]scopeName{{ScopeRead, "read"}, {ScopeWrite, "write"}, {ScopeAdmin, "admin"}}
+}
 
 // Has reports whether s includes every scope of want.
 func (s Scopes) Has(want Scopes) bool { return s&want == want }
 
-// Valid reports whether s is a set a client may hold: read, or read and
-// write.
-func (s Scopes) Valid() bool { return s.Has(ScopeRead) && s&^DefaultScopes == 0 }
+// Valid reports whether s is a set a client may hold: read, read and
+// write, or admin alone.
+func (s Scopes) Valid() bool { return s == ScopeAdmin || s.Has(ScopeRead) && s&^DefaultScopes == 0 }
 
 // Names returns the wire names of the scopes in s, in display order.
 func (s Scopes) Names() []string {
@@ -108,11 +117,11 @@ func (s Scopes) Names() []string {
 }
 
 // String returns the names separated by spaces, as an OAuth scope string
-// does: "read" or "read write".
+// does: "read", "read write" or "admin".
 func (s Scopes) String() string { return strings.Join(s.Names(), " ") }
 
-// ParseScopes parses scope names. The set must be one a client may hold: it
-// includes read, has no unknown or repeated names, and is not empty.
+// ParseScopes parses scope names. The set must be one a client may hold
+// ([Scopes.Valid]), with no unknown or repeated names.
 func ParseScopes(names []string) (Scopes, error) {
 	const field = "scopes"
 	var s Scopes
@@ -120,13 +129,16 @@ func ParseScopes(names []string) (Scopes, error) {
 		one, ok := scopeNamed(name)
 		switch {
 		case !ok:
-			return 0, Invalid(field, ReasonInvalidValue, "the scopes are read and write")
+			return 0, Invalid(field, ReasonInvalidValue, "the scopes are read, write and admin")
 		case s.Has(one):
 			return 0, Invalid(field, ReasonInvalidValue, "a scope is listed twice")
 		}
 		s |= one
 	}
-	if !s.Has(ScopeRead) {
+	switch {
+	case s.Has(ScopeAdmin) && s != ScopeAdmin:
+		return 0, Invalid(field, ReasonInvalidValue, "an admin client holds the admin scope alone")
+	case s != ScopeAdmin && !s.Has(ScopeRead):
 		return 0, Invalid(field, ReasonInvalidValue, "a client needs the read scope")
 	}
 	return s, nil
