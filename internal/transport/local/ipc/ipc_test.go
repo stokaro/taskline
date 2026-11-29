@@ -141,7 +141,7 @@ func TestLimitsAndMethods(t *testing.T) {
 	c.Assert(ipc.ListOrder("").Enum(), qt.DeepEquals, []string{"created", "manual"})
 	c.Assert(ipc.SearchField("").Enum(), qt.DeepEquals, []string{"title", "excerpt", "details"})
 	c.Assert(ipc.ContextKind("").Enum(), qt.DeepEquals, []string{"task", "group"})
-	c.Assert(ipc.ClientKind("").Enum(), qt.DeepEquals, []string{"local", "mcp_client"})
+	c.Assert(ipc.ClientKind("").Enum(), qt.DeepEquals, []string{"local", "mcp_client", "channel"})
 }
 
 func id[T any](c *qt.C, parse func(uuid.UUID) (T, error)) T {

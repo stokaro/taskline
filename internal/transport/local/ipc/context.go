@@ -30,13 +30,13 @@ func (ContextKind) Enum() []string { return []string{domain.ContextKindTask, dom
 
 // ClientKind says how the principal reached the core when it ran a command
 // that a card lists: through a local program, such as the CLI or the app,
-// or through a registered MCP client.
+// through a registered MCP client, or through a notification channel.
 type ClientKind string
 
 // Enum lists the client kinds of activity; the core's own jobs are not
 // activity.
 func (ClientKind) Enum() []string {
-	return []string{string(domain.ClientLocal), string(domain.ClientMCP)}
+	return []string{string(domain.ClientLocal), string(domain.ClientMCP), string(domain.ClientChannel)}
 }
 
 // ParkContextParams saves the resume note of a task or a group at the
@@ -176,8 +176,9 @@ func RecentContextOf(r application.RecentContext) RecentContext {
 	case application.GroupEntity:
 		g := e.Group.Record()
 		out.Kind, out.ID, out.Name, out.ArchivedAt = domain.ContextKindGroup, g.ID.String(), g.Name, g.ArchivedAt
-	case application.OrganizationEntity, application.ContactEntity,
-		*application.TaskEntity, *application.GroupEntity, *application.OrganizationEntity, *application.ContactEntity:
+	case application.OrganizationEntity, application.ContactEntity, application.ChannelEntity,
+		*application.TaskEntity, *application.GroupEntity, *application.OrganizationEntity, *application.ContactEntity,
+		*application.ChannelEntity:
 	}
 	return out
 }
@@ -215,8 +216,9 @@ func ContextCardOf(card application.ContextCard) ContextCard {
 		r := e.Group.Record()
 		out.Kind, out.ID, out.Name, out.ParentID = domain.ContextKindGroup, r.ID.String(), r.Name, r.ParentID.String()
 		out.Revision, out.ArchivedAt, out.DeletedAt, note = int64(r.Revision), r.ArchivedAt, r.DeletedAt, r.Resume
-	case application.OrganizationEntity, application.ContactEntity,
-		*application.TaskEntity, *application.GroupEntity, *application.OrganizationEntity, *application.ContactEntity:
+	case application.OrganizationEntity, application.ContactEntity, application.ChannelEntity,
+		*application.TaskEntity, *application.GroupEntity, *application.OrganizationEntity, *application.ContactEntity,
+		*application.ChannelEntity:
 	}
 	out.ResumeNote, out.ResumeUpdatedAt = note.Text, note.UpdatedAt
 	for i := range card.NextTasks {

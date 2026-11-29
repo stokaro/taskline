@@ -525,7 +525,8 @@
     "ClientKind": {
       "enum": [
         "local",
-        "mcp_client"
+        "mcp_client",
+        "channel"
       ],
       "type": "string"
     },

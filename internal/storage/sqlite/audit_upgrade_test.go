@@ -122,7 +122,16 @@ func TestUpgradeFromSchema5KeepsTheAuditRecords(t *testing.T) {
 			"    WHERE command_type = 'context.resume' AND outcome = 'applied'")))
 	want["index columns"] = slices.Sorted(slices.Values(append(slices.Clone(before["index columns"]),
 		"audit_records_by_entity: workspace_id, created_at", "audit_resumes_by_actor: workspace_id, actor_id, seq")))
+	// The migration of the client kinds rebuilds the table once more, with
+	// a foreign key on the kind and on whether the record names its client
+	// by ID.
+	want["foreign keys"] = slices.Concat([]string{
+		`["client_kinds","client_kind","kind","NO ACTION","NO ACTION","NONE"]`,
+		`["client_kinds","client_identified","identified","NO ACTION","NO ACTION","NONE"]`,
+	}, before["foreign keys"])
 	c.Assert(auditShape(c, db), qt.DeepEquals, want)
+	c.Assert(column[int](c, db, `SELECT count(*) FROM sqlite_schema WHERE name IN ('audit_records_schema5', 'audit_records_new')`),
+		qt.DeepEquals, []int{0})
 	c.Assert(column[int](c, db, `SELECT count(*) FROM sqlite_schema WHERE name = 'audit_records_schema5'`), qt.DeepEquals, []int{0})
 	c.Assert(column[int](c, db, `SELECT count(*) FROM pragma_foreign_key_check('audit_records')`), qt.DeepEquals, []int{0})
 

@@ -348,7 +348,8 @@
                     "description": "local: the command line or the app; mcp_client: an MCP client such as you.",
                     "enum": [
                       "local",
-                      "mcp_client"
+                      "mcp_client",
+                      "channel"
                     ],
                     "type": "string"
                   },
