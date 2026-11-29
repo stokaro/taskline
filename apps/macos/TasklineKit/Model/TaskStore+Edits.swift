@@ -352,6 +352,7 @@ extension TaskStore {
 
     /// Records the details the core returned for a task a surface shows.
     func storeDetails(_ task: IPC.Task) {
+        recordNote(task)
         let id = task.summary.id
         guard detailsCache[id] != nil || detailsWanted.contains(id) else { return }
         detailsCache[id] = pendingDetails(id) ?? task.details ?? ""

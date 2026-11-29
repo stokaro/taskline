@@ -23,7 +23,7 @@ extension TaskStore {
 
     /// Whether the store needs a session now: something is visible or
     /// queued, or nothing was loaded yet.
-    var needsSession: Bool { !hasLoaded || !visible.isEmpty || !state.outbox.isEmpty }
+    var needsSession: Bool { !hasLoaded || !visible.isEmpty || !state.outbox.isEmpty || context.waiting > 0 }
 
     func run() async {
         while !Task.isCancelled {
@@ -45,6 +45,7 @@ extension TaskStore {
             try await flush(session)
             if !visible.isEmpty { try await follow(session) }
             try await loadWantedDetails(session)
+            if context.currentStale { try await refreshCurrentContext(session) }
         } catch {
             if session.isBroken {
                 connectionLost()
@@ -148,6 +149,7 @@ extension TaskStore {
         detailsRead = detailsRead.filter { detailsCache[$0.key] != nil }
         detailsWanted.formUnion(detailsCache.keys)
         feed = FeedPosition(epoch: head.epoch, next: head.nextSeq, index: 0)
+        context.currentStale = true
         hasLoaded = true
         lastSynced = now()
     }
@@ -182,6 +184,7 @@ extension TaskStore {
                 return false
             }
             guard !page.reset else { return false }
+            noteContextChanges(page.changes)
             // A derived record keeps the task's revision: a commit changed
             // what the task shows, such as its effective organization after
             // a group change. An operation this app does not know, from a
