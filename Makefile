@@ -107,7 +107,7 @@ native-check-full:
 native-notifications-setup:
 	scripts/native-xcode.sh notifications-setup
 
-## native-ui: UI tests; the owner runs this on request because it takes over keyboard and mouse
+## native-ui: UI tests and accessibility audits; CI runs them on a macOS runner, and run here they take over keyboard and mouse
 native-ui:
 	scripts/native-check.sh ui
 
