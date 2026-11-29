@@ -418,10 +418,10 @@ func fixtures(c *qt.C) []fixture {
 		}},
 		{"ParkContextParams/task", ipc.ParkContextParams{
 			WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, TaskID: fxTaskA, ExpectedRevision: 1,
-			ResumeNote: "Stopped at the photo booth.\nNext: book the appointment.",
+			ResumeNote: new("Stopped at the photo booth.\nNext: book the appointment."),
 		}},
 		{"ParkContextParams/clear-group", ipc.ParkContextParams{
-			WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, GroupID: fxGroup, ExpectedRevision: 4,
+			WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, GroupID: fxGroup, ExpectedRevision: 4, ResumeNote: new(""),
 		}},
 		{"ResumeContextParams/task", ipc.ResumeContextParams{WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, TaskID: fxTaskA}},
 		{"ResumeContextParams/group", ipc.ResumeContextParams{WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, GroupID: fxGroup}},

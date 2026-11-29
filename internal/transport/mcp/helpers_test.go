@@ -44,7 +44,13 @@ var (
 	}
 	// The tools of a client with the read scope alone.
 	readOnlyTools = []string{mcp.ToolContextGet, mcp.ToolGroupsList, mcp.ToolTasksGet, mcp.ToolTasksList, mcp.ToolTasksSearch}
-	readWrite     = []string{
+	// The tools of a client with the read and write scopes, sorted.
+	readWriteTools = []string{
+		mcp.ToolContextGet, mcp.ToolContextPark, mcp.ToolContextResume, mcp.ToolGroupsList, mcp.ToolTasksAssignOrganization,
+		mcp.ToolTasksCancel, mcp.ToolTasksComplete, mcp.ToolTasksCreate, mcp.ToolTasksGet, mcp.ToolTasksList,
+		mcp.ToolTasksMove, mcp.ToolTasksReopen, mcp.ToolTasksSearch, mcp.ToolTasksSnooze, mcp.ToolTasksUpdate,
+	}
+	readWrite = []string{
 		ipc.MethodHello, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodTasksSearch, ipc.MethodOrganizationsList,
 		ipc.MethodGroupsList, ipc.MethodContextGet,
 		ipc.MethodTasksCreate, ipc.MethodTasksUpdate, ipc.MethodTasksComplete, ipc.MethodTasksCancel, ipc.MethodTasksReopen,
@@ -259,25 +265,8 @@ func (f *fakeCore) tasksLogic(method string, p map[string]any) (any, error) {
 	}
 	find := func(id string) int { return slices.IndexFunc(f.tasks, func(t ipc.Task) bool { return t.ID == id }) }
 	switch method {
-	case ipc.MethodTasksList:
-		out := ipc.ListTasksResult{Tasks: []ipc.TaskSummary{}}
-		for i := range f.tasks {
-			out.Tasks = append(out.Tasks, f.tasks[i].TaskSummary)
-		}
-		return out, nil
-	case ipc.MethodTasksSearch:
-		out := ipc.SearchTasksResult{Tasks: []ipc.SearchHit{}}
-		for i := range f.tasks {
-			if strings.Contains(f.tasks[i].Title, str("query")) {
-				out.Tasks = append(out.Tasks, ipc.SearchHit{TaskSummary: f.tasks[i].TaskSummary, MatchedField: "title"})
-			}
-		}
-		return out, nil
-	case ipc.MethodTasksGet:
-		if i := find(str("id")); i >= 0 {
-			return ipc.TaskDetail{Task: f.tasks[i], OriginSummary: typedOrigins(&f.tasks[i])}, nil
-		}
-		return nil, refusal(method, ipc.CodeNotFound, "the task "+str("id")+" does not exist")
+	case ipc.MethodTasksList, ipc.MethodTasksSearch, ipc.MethodTasksGet:
+		return f.readTasks(method, str, find)
 	case ipc.MethodTasksCreate:
 		return f.create(method, p, str), nil
 	case ipc.MethodTasksComplete, ipc.MethodTasksCancel, ipc.MethodTasksReopen, ipc.MethodTasksUpdate, ipc.MethodTasksMove:
@@ -294,6 +283,31 @@ func (f *fakeCore) tasksLogic(method string, p map[string]any) (any, error) {
 		return f.contextLogic(method, p, str)
 	}
 	return nil, errors.New("the fake core has no method " + method)
+}
+
+// readTasks answers the task reads: every task as a list, the tasks whose
+// title holds the query as hits, or one task. The caller holds the lock.
+func (f *fakeCore) readTasks(method string, str func(string) string, find func(string) int) (any, error) {
+	switch method {
+	case ipc.MethodTasksList:
+		out := ipc.ListTasksResult{Tasks: []ipc.TaskSummary{}}
+		for i := range f.tasks {
+			out.Tasks = append(out.Tasks, f.tasks[i].TaskSummary)
+		}
+		return out, nil
+	case ipc.MethodTasksSearch:
+		out := ipc.SearchTasksResult{Tasks: []ipc.SearchHit{}}
+		for i := range f.tasks {
+			if strings.Contains(f.tasks[i].Title, str("query")) {
+				out.Tasks = append(out.Tasks, ipc.SearchHit{TaskSummary: f.tasks[i].TaskSummary, MatchedField: "title"})
+			}
+		}
+		return out, nil
+	}
+	if i := find(str("id")); i >= 0 {
+		return ipc.TaskDetail{Task: f.tasks[i], OriginSummary: typedOrigins(&f.tasks[i])}, nil
+	}
+	return nil, refusal(method, ipc.CodeNotFound, "the task "+str("id")+" does not exist")
 }
 
 // create is enough of a create to drive tasks_create: a new task, or the

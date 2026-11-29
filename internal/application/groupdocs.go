@@ -48,7 +48,7 @@ type groupDoc struct {
 	UpdatedBy  string    `json:"updated_by"`
 	ArchivedAt time.Time `json:"archived_at,omitzero"`
 	DeletedAt  time.Time `json:"deleted_at,omitzero"`
-	// The resume note is absent from results stored before schema 12 and
+	// The resume note is absent from results stored before schema 17 and
 	// when the group has none.
 	ResumeNote      string    `json:"resume_note,omitzero"`
 	ResumeUpdatedAt time.Time `json:"resume_updated_at,omitzero"`

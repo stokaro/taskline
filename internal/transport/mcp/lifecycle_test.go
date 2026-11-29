@@ -98,8 +98,7 @@ func TestToolAnnotations(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)
 	b := start(c, newCore(c, readWrite))
-	b.list(c)
-	c.Assert(b.tools, qt.HasLen, 14)
+	c.Assert(b.list(c), qt.DeepEquals, readWriteTools)
 	for name, tool := range b.tools {
 		a := tool.Annotations
 		c.Assert(a, qt.IsNotNil, qt.Commentf("%s", name))

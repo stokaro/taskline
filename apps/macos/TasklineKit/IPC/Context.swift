@@ -14,19 +14,20 @@ extension IPC {
     }
 
     /// Saves the resume note of a task or a group at the revision the client
-    /// last saw. Exactly one of taskID and groupID names the target; an
-    /// absent note clears it.
+    /// last saw. Exactly one of taskID and groupID names the target. The
+    /// note is always sent: the empty string clears it, and the core refuses
+    /// a request without one.
     public struct ParkContextParams: Codable, Hashable, Sendable {
         public var workspaceID: String
         public var idempotencyKey: String
         public var taskID: String?
         public var groupID: String?
         public var expectedRevision: Int64
-        public var resumeNote: String?
+        public var resumeNote: String
 
         public init(
             workspaceID: String, idempotencyKey: String, taskID: String? = nil, groupID: String? = nil,
-            expectedRevision: Int64, resumeNote: String? = nil
+            expectedRevision: Int64, resumeNote: String
         ) {
             self.workspaceID = workspaceID
             self.idempotencyKey = idempotencyKey

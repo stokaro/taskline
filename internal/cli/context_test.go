@@ -179,7 +179,12 @@ func TestContextTranscript(t *testing.T) {
 		{"context", "get", "--group", work},
 		{"context", "get", "--group", clients},
 		{"context", "get", "--task", contract},
+		// Without --revision, a stored note that differs from the new
+		// one is not replaced; the same note passes.
+		{"context", "park", "--task", report, "Another", "note"},
+		{"context", "park", "--task", report, "Stopped at the totals; next: the March column"},
 		{"context", "park", "--task", report, "--clear"},
+		{"context", "park", "--task", report, "--clear", "--force"},
 		{"context", "park", "--task", report},
 		{"context", "park", "--task", report, "--clear", "words"},
 		{"context", "park", "Note"},
@@ -197,7 +202,7 @@ func TestContextTranscript(t *testing.T) {
 	x.mu.Lock()
 	defer x.mu.Unlock()
 	ws := f.workspaces[0]
-	c.Assert(x.parks, qt.HasLen, 5)
+	c.Assert(x.parks, qt.HasLen, 6)
 	c.Assert([]any{x.parks[0].Workspace, x.parks[0].Target, x.parks[0].ExpectedRevision, x.parks[0].Note}, qt.CmpEquals(cmpIDs),
 		[]any{
 			ws, domain.TaskContext(must(c, report, domain.ParseTaskID)), domain.Revision(1),
@@ -205,7 +210,9 @@ func TestContextTranscript(t *testing.T) {
 		})
 	c.Assert([]any{x.parks[3].Target, x.parks[3].ExpectedRevision, x.parks[3].Note}, qt.CmpEquals(cmpIDs),
 		[]any{domain.GroupContext(must(c, work, domain.ParseGroupID)), domain.Revision(1), "Pick the venue"})
-	c.Assert([]any{x.parks[4].Note, x.parks[4].ExpectedRevision}, qt.DeepEquals, []any{"", domain.Revision(2)})
+	c.Assert([]any{x.parks[4].Note, x.parks[4].ExpectedRevision}, qt.DeepEquals,
+		[]any{"Stopped at the totals; next: the March column", domain.Revision(2)})
+	c.Assert([]any{x.parks[5].Note, x.parks[5].ExpectedRevision}, qt.DeepEquals, []any{"", domain.Revision(2)})
 	c.Assert(x.resumes, qt.HasLen, 3)
 	c.Assert(x.resumes[0].Key, qt.Not(qt.Equals), x.resumes[1].Key, qt.Commentf("each command has its own key"))
 	c.Assert(x.gets[0], qt.CmpEquals(cmpIDs), application.GetContext{Workspace: ws})

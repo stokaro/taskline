@@ -343,7 +343,7 @@ These records ship with their capabilities; P1 does not need empty remote-worker
 | No task stays in a deleted group | The group delete moves every task, archived and deleted ones included, in the commit that deletes the group |
 | Terminal timestamps agree with status | Command transition and database check constraints |
 | A resume note is set exactly when its time is, and a current context names a target exactly when it has a resume time | Domain validation, database check constraints and the restore check |
-| No current context points at a deleted task or group | The delete clears every context on its target in its own commit; the purge clears any left |
+| No current context points at a missing or deleted task or group | The delete clears every context on its target in its own commit; the purge clears any left; the restore check and the scan after an upgrade refuse a context whose target is missing or deleted |
 | Deadline precision is unambiguous | Union validation and nullable-column consistency checks |
 | Same idempotency key cannot run different commands | Unique receipt key and canonical input hash |
 | Collected evidence keeps its source's organization through moves, recategorization and source-link removal | Source origins in provenance, independent of group and link; typed content follows the task's current organization |

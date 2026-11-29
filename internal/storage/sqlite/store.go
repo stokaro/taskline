@@ -101,6 +101,20 @@ type Options struct {
 	// staged marks the staged copy of a restore, which is migrated without
 	// a pre-migration backup: the backup being restored is that copy.
 	staged bool
+	// unmapped marks a store outside the data directory, the staged copy
+	// of a restore check in a directory the caller chose: its connections
+	// map none of the file ([storeURI]).
+	unmapped bool
+}
+
+// uri is the file URI that opens the store of o at path with the
+// parameters q: [storeURI] for the store in the data directory and the
+// copy a restore stages next to it, [fileURI] for one o marks unmapped.
+func (o Options) uri(path string, q url.Values) string {
+	if o.unmapped {
+		return fileURI(path, q)
+	}
+	return storeURI(path, q)
 }
 
 // Info describes an open store.
@@ -177,7 +191,7 @@ func Open(ctx context.Context, opts Options) (*Store, error) {
 	if err := prepareFile(opts.Path); err != nil {
 		return nil, err
 	}
-	writer, err := openPool(ctx, opts.Path, url.Values{"_txlock": {"immediate"}}, 1)
+	writer, err := openPool(ctx, opts, url.Values{"_txlock": {"immediate"}}, 1)
 	if err != nil {
 		return nil, err
 	}
@@ -189,7 +203,7 @@ func Open(ctx context.Context, opts Options) (*Store, error) {
 	if err != nil {
 		return nil, errors.Join(err, writer.Close())
 	}
-	reader, err := openPool(ctx, opts.Path, url.Values{"_query_only": {"1"}}, readerConns)
+	reader, err := openPool(ctx, opts, url.Values{"_query_only": {"1"}}, readerConns)
 	if err != nil {
 		return nil, errors.Join(err, writer.Close())
 	}
@@ -293,8 +307,9 @@ func prepareFile(path string) error {
 }
 
 // mmapSize is how many bytes of the database file a connection reads
-// through a memory map instead of read calls: 256 MiB. Every connection to
-// a store or to a copy of one sets it ([fileURI]); see ADR 0002 for the
+// through a memory map instead of read calls: 256 MiB. Only the
+// connections to the store in the data directory, and to the copy a
+// restore stages next to it, set it ([storeURI]); see ADR 0002 for the
 // measured effect and the trade-off.
 const mmapSize = "268435456"
 
@@ -311,17 +326,19 @@ func pragmas() url.Values {
 	}
 }
 
-// dsn builds a file: URI with the pragmas and extra. A URI built from
-// url.URL escapes spaces, "?" and "#" in the path, which a plain file name
-// passed to the driver would not survive.
-func dsn(path string, extra url.Values) string {
+// dsn builds the file: URI of the store of opts with the pragmas and
+// extra. A URI built from url.URL escapes spaces, "?" and "#" in the path,
+// which a plain file name passed to the driver would not survive.
+func dsn(opts Options, extra url.Values) string {
 	q := pragmas()
 	maps.Copy(q, extra)
-	return fileURI(path, q)
+	return opts.uri(opts.Path, q)
 }
 
-func openPool(ctx context.Context, path string, extra url.Values, conns int) (*sql.DB, error) {
-	db, err := sql.Open("sqlite", dsn(path, extra))
+// openPool opens a pool of conns connections to the store of opts and
+// checks that each pragma took effect, the memory map among them.
+func openPool(ctx context.Context, opts Options, extra url.Values, conns int) (*sql.DB, error) {
+	db, err := sql.Open("sqlite", dsn(opts, extra))
 	if err != nil {
 		return nil, errx.Wrap("open the database", err)
 	}
@@ -336,6 +353,9 @@ func openPool(ctx context.Context, path string, extra url.Values, conns int) (*s
 		"checkpoint_fullfsync": "1",
 		"query_only":           "0",
 		"mmap_size":            mmapSize,
+	}
+	if opts.unmapped {
+		want["mmap_size"] = "0"
 	}
 	if extra.Get("_query_only") == "1" {
 		want["query_only"] = "1"
