@@ -1,0 +1,135 @@
+import CoreGraphics
+import Testing
+
+/// The second contrast measurement of AccessibilityAuditTests
+/// (TasklineUITests/Support/RenderedContrast.swift, which this bundle builds
+/// too), on drawn images: it passes text that reaches 4.5:1 and fails
+/// anything else, including an image that shows no text, so that it can
+/// never pass a finding by default.
+@Suite("Rendered contrast")
+struct RenderedContrastTests {
+    /// An image the size of a caption at 2x: strokes like a line of
+    /// glyphs, 3 pixels wide, some at half pixels so that their edges are
+    /// antialiased.
+    static func text(_ ink: UInt32, on background: UInt32, width: Int = 346, height: Int = 28) -> CGImage? {
+        draw(width: width, height: height, background: background) { context in
+            context.setFillColor(color(ink))
+            for (index, x) in stride(from: 4, to: width - 6, by: 9).enumerated() {
+                let offset = index.isMultiple(of: 2) ? 0 : 0.5
+                context.fill(CGRect(x: Double(x) + offset, y: 6, width: 3, height: 16))
+            }
+        }
+    }
+
+    static func draw(width: Int, height: Int, background: UInt32, _ content: (CGContext) -> Void) -> CGImage? {
+        guard
+            let space = CGColorSpace(name: CGColorSpace.sRGB),
+            let context = CGContext(
+                data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+                bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+        else { return nil }
+        context.setFillColor(color(background))
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        content(context)
+        return context.makeImage()
+    }
+
+    static func color(_ rgb: UInt32) -> CGColor {
+        CGColor(
+            srgbRed: Double(rgb >> 16 & 0xFF) / 255, green: Double(rgb >> 8 & 0xFF) / 255,
+            blue: Double(rgb & 0xFF) / 255, alpha: 1)
+    }
+
+    @Test("Text in the black of the label color passes")
+    func blackTextPasses() throws {
+        let image = try #require(Self.text(0x000000, on: 0xFFFFFF))
+        let measurement = try #require(RenderedContrast.measure(image))
+        #expect(measurement.background == 0xFFFFFF)
+        #expect(measurement.text == 0x000000)
+        #expect(measurement.ratio > 20)
+        #expect(RenderedContrast.passes(image))
+    }
+
+    @Test("Antialiased edges do not lower the text's color")
+    func secondaryTextPasses() throws {
+        // SecondaryText in light mode, 6.7:1 on white.
+        let image = try #require(Self.text(0x5C5C5C, on: 0xFFFFFF))
+        let measurement = try #require(RenderedContrast.measure(image))
+        #expect(measurement.text == 0x5C5C5C)
+        #expect(abs(measurement.ratio - 6.69) < 0.01)
+        #expect(RenderedContrast.passes(image))
+    }
+
+    @Test("Light text on a dark background passes")
+    func lightTextOnDarkPasses() throws {
+        let image = try #require(Self.text(0xE0E0E0, on: 0x1E1E1E))
+        #expect(RenderedContrast.passes(image))
+    }
+
+    @Test(
+        "Text below 4.5:1 fails",
+        arguments: [
+            // The system's secondary label color on white, 3.95:1.
+            0x808080,
+            // 2.6:1.
+            0xA0A0A0,
+            // Just under the minimum, 4.48:1.
+            0x777777,
+        ] as [UInt32])
+    func lowContrastTextFails(ink: UInt32) throws {
+        let image = try #require(Self.text(ink, on: 0xFFFFFF))
+        let measurement = try #require(RenderedContrast.measure(image))
+        #expect(measurement.ratio < RenderedContrast.textMinimum)
+        #expect(!RenderedContrast.passes(image))
+    }
+
+    @Test("A blank image fails")
+    func blankImageFails() throws {
+        let image = try #require(Self.draw(width: 346, height: 28, background: 0xFFFFFF) { _ in })
+        #expect(RenderedContrast.measure(image) == nil)
+        #expect(!RenderedContrast.passes(image))
+    }
+
+    @Test("No image fails")
+    func noImageFails() {
+        #expect(!RenderedContrast.passes(nil))
+    }
+
+    @Test("A few dark pixels are not text")
+    func specksFail() throws {
+        let image = try #require(
+            Self.draw(width: 346, height: 28, background: 0xFFFFFF) { context in
+                context.setFillColor(Self.color(0x000000))
+                context.fill(CGRect(x: 10, y: 10, width: 3, height: 3))
+            })
+        #expect(RenderedContrast.measure(image) == nil)
+        #expect(!RenderedContrast.passes(image))
+    }
+
+    @Test("Two backgrounds side by side are not text")
+    func twoBackgroundsFail() throws {
+        let image = try #require(
+            Self.draw(width: 346, height: 28, background: 0xFFFFFF) { context in
+                context.setFillColor(Self.color(0x000000))
+                context.fill(CGRect(x: 0, y: 0, width: 173, height: 28))
+            })
+        #expect(RenderedContrast.measure(image) == nil)
+        #expect(!RenderedContrast.passes(image))
+    }
+
+    @Test("Without one main background there is no measurement")
+    func noBackgroundFails() throws {
+        // Stripes of four grays, none of which covers 30% of the image.
+        let image = try #require(
+            Self.draw(width: 346, height: 28, background: 0xFFFFFF) { context in
+                for (index, gray) in ([0x202020, 0x606060, 0xA0A0A0, 0xE0E0E0] as [UInt32]).enumerated() {
+                    context.setFillColor(Self.color(gray))
+                    for x in stride(from: index * 4, to: 346, by: 16) {
+                        context.fill(CGRect(x: x, y: 0, width: 4, height: 28))
+                    }
+                }
+            })
+        #expect(RenderedContrast.measure(image) == nil)
+        #expect(!RenderedContrast.passes(image))
+    }
+}

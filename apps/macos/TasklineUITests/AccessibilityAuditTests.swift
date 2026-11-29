@@ -3,7 +3,9 @@ import XCTest
 /// Apple's automated accessibility audits of each surface (docs/ux.md §6).
 /// They find common defects such as missing labels, low contrast, clipped
 /// text and small hit regions; they do not prove the app accessible
-/// (docs/quality-and-testing.md §5.2), and no issue is waived here.
+/// (docs/quality-and-testing.md §5.2). Every finding fails the test except
+/// the few, each matched narrowly, that KnownFindings shows not to be the
+/// app's.
 final class AccessibilityAuditTests: XCTestCase {
     override func setUp() {
         continueAfterFailure = true
@@ -11,19 +13,31 @@ final class AccessibilityAuditTests: XCTestCase {
 
     @MainActor
     private func audit(_ app: XCUIApplication, _ surface: String) throws {
-        let skips = AppKitFindings(app)
+        let known = KnownFindings(app)
         try app.performAccessibilityAudit { issue in
-            let element = issue.element.map { "\($0.elementType) \"\($0.identifier)\" \"\($0.label)\"" } ?? "no element"
-            if skips.takes(issue) {
-                print("accessibility audit, \(surface): skipped \(issue.compactDescription) at \(element) (AppKit)")
+            let element =
+                issue.element.map { "\($0.elementType) \"\($0.identifier)\" \"\($0.label)\" frame=\($0.frame)" }
+                ?? "no element"
+            let finding = "accessibility audit, \(surface): \(issue.compactDescription) at \(element)"
+            switch known.verdict(on: issue) {
+            case .appKit:
+                print("\(finding): skipped (AppKit)")
                 return true
+            case .measured(let measurement):
+                print("\(finding): skipped, measured from its pixels: \(measurement.description)")
+                return true
+            case .fails(let measurement?):
+                print("\(finding); measured from its pixels: \(measurement.description)")
+                return false
+            case .fails(nil):
+                print(finding)
+                return false
             }
-            print("accessibility audit, \(surface): \(issue.compactDescription) at \(element)")
-            return false
         }
     }
 
-    /// The two findings that come from what AppKit draws, not the app.
+    /// The findings that are not the app's: two that come from what AppKit
+    /// draws, and contrast that the audit misreads on small text.
     ///
     /// While a text field has the keyboard focus, AppKit's field editor
     /// edits it, and the audit finds an element that is not among its
@@ -38,8 +52,33 @@ final class AccessibilityAuditTests: XCTestCase {
     /// the inspector shown, that frame lies over two backgrounds, and the
     /// audit compares the two backgrounds with each other instead of the
     /// text with either; the title itself is the system's color on them.
+    ///
+    /// The contrast audit misreads small text whose frame starts between
+    /// two points (Xcode 27.2, macOS 27). In a probe window, "Opens Quick
+    /// Capture from any app." in the caption style, #5C5C5C on white
+    /// (6.7:1), passed with its frame on a whole point and failed with it
+    /// .25, .5 and .75 points lower; in the primary label color (about
+    /// 15:1) it failed the same way. A text of a whole-point width passed
+    /// at every offset. In the subheadline style, three of seven strings
+    /// failed at .75 points. For a static text of one or two such lines
+    /// whose frame starts between two points, the test therefore measures
+    /// the contrast from the element's own screenshot at 2x
+    /// (RenderedContrast, checked by RenderedContrastTests) and fails it
+    /// below 4.5:1; any other contrast finding fails as before. This goes
+    /// once Xcode measures such text correctly (docs/quality-and-testing.md
+    /// §5.1).
     @MainActor
-    private final class AppKitFindings {
+    private final class KnownFindings {
+        enum Verdict {
+            case appKit
+            case measured(RenderedContrast.Measurement)
+            case fails(RenderedContrast.Measurement?)
+        }
+
+        /// The line heights of one and two lines of the caption (10 pt)
+        /// and subheadline (11 pt) styles.
+        static let smallTextHeights: Set<CGFloat> = [13, 14, 26, 28]
+
         private let editing: Bool
         /// The title and toolbar frame of each window that has a toolbar.
         private let titles: [(String, CGRect)]
@@ -53,19 +92,30 @@ final class AccessibilityAuditTests: XCTestCase {
             }
         }
 
-        func takes(_ issue: XCUIAccessibilityAuditIssue) -> Bool {
+        func verdict(on issue: XCUIAccessibilityAuditIssue) -> Verdict {
             switch issue.auditType {
             case .parentChild:
-                guard editing, issue.element == nil, !fieldEditorSkipped else { return false }
+                guard editing, issue.element == nil, !fieldEditorSkipped else { return .fails(nil) }
                 fieldEditorSkipped = true
-                return true
+                return .appKit
             case .contrast:
-                guard let element = issue.element, element.elementType == .staticText, element.identifier.isEmpty,
-                    let text = element.value as? String
-                else { return false }
-                return titles.contains { title, toolbar in title == text && toolbar.contains(element.frame) }
+                guard let element = issue.element, element.elementType == .staticText else { return .fails(nil) }
+                let frame = element.frame
+                if element.identifier.isEmpty, let text = element.value as? String,
+                    titles.contains(where: { title, toolbar in title == text && toolbar.contains(frame) })
+                {
+                    return .appKit
+                }
+                guard Self.smallTextHeights.contains(frame.height), frame.minY != frame.minY.rounded(.down) else {
+                    return .fails(nil)
+                }
+                let shot = element.screenshot().image.cgImage(forProposedRect: nil, context: nil, hints: nil)
+                guard let shot, abs(Double(shot.width) - 2 * frame.width) <= 2,
+                    let measurement = RenderedContrast.measure(shot)
+                else { return .fails(nil) }
+                return measurement.ratio >= RenderedContrast.textMinimum ? .measured(measurement) : .fails(measurement)
             default:
-                return false
+                return .fails(nil)
             }
         }
     }
