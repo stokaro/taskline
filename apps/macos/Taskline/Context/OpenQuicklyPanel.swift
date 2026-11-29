@@ -40,6 +40,18 @@ final class OpenQuicklyPanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
 
+    /// A change of height keeps the top edge where it is: the hosting view
+    /// resizes the panel when the list grows or a card replaces it, and
+    /// AppKit would keep the bottom edge and move the search field. A move
+    /// keeps its size and passes unchanged.
+    override func setFrame(_ frameRect: NSRect, display flag: Bool) {
+        var target = frameRect
+        if isVisible, target.height != frame.height, target.minY == frame.minY {
+            target.origin.y = frame.maxY - target.height
+        }
+        super.setFrame(target, display: flag)
+    }
+
     override func cancelOperation(_ sender: Any?) { onEscape() }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
@@ -305,6 +317,8 @@ final class OpenQuicklyController {
     }
 
     /// The upper part of the screen the pointer is on, as Spotlight opens.
+    /// The top edge is fixed, so a card taller than the list grows down
+    /// instead of past the top of a small screen.
     private func position(_ panel: NSPanel) {
         let mouse = NSEvent.mouseLocation
         guard let screen = NSScreen.screens.first(where: { $0.frame.contains(mouse) }) ?? NSScreen.main else {
@@ -313,7 +327,6 @@ final class OpenQuicklyController {
         }
         let visible = screen.visibleFrame
         let size = panel.frame.size
-        panel.setFrameTopLeftPoint(
-            NSPoint(x: visible.midX - size.width / 2, y: visible.minY + visible.height * 0.8 + size.height / 2))
+        panel.setFrameTopLeftPoint(NSPoint(x: visible.midX - size.width / 2, y: visible.minY + visible.height * 0.85))
     }
 }
