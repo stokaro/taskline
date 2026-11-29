@@ -60,7 +60,7 @@ func clientMethods(scopes domain.Scopes) []string {
 	if scopes.Has(domain.ScopeRead) {
 		out = append(out, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodTasksSearch, ipc.MethodChangesList,
 			ipc.MethodChangesSubscribe, ipc.MethodOrganizationsList, ipc.MethodGroupsList, ipc.MethodContactsList,
-			ipc.MethodContactsGet, ipc.MethodContextGet)
+			ipc.MethodContactsGet, ipc.MethodContextGet, ipc.MethodContextRecent, ipc.MethodAlertsList)
 	}
 	// Creating and renaming organizations, creating, editing and moving
 	// groups, and moving tasks and assigning their organizations are
@@ -70,9 +70,9 @@ func clientMethods(scopes domain.Scopes) []string {
 	// task's contacts and links are task content: relating a contact sends
 	// nothing to anyone, and a link is never fetched. Deleting a contact
 	// cannot be undone and is the owner's. Parking and resuming are
-	// ordinary work, part of the write scope. Snoozing and acknowledging
-	// change only the client's own reminders, and are part of the write
-	// scope too.
+	// ordinary work, part of the write scope. Snoozing, acknowledging and
+	// planning reminders change only the client's own reminders, and are
+	// part of the write scope too.
 	if scopes.Has(domain.ScopeWrite) {
 		out = append(out, ipc.MethodTasksCreate, ipc.MethodTasksUpdate, ipc.MethodTasksComplete,
 			ipc.MethodTasksCancel, ipc.MethodTasksReopen, ipc.MethodTasksSetStatus, ipc.MethodTasksMove,
@@ -83,7 +83,8 @@ func clientMethods(scopes domain.Scopes) []string {
 			ipc.MethodTasksAddLink, ipc.MethodTasksUpdateLink, ipc.MethodTasksRemoveLink,
 			ipc.MethodTasksAddContact, ipc.MethodTasksRemoveContact,
 			ipc.MethodContextPark, ipc.MethodContextResume,
-			ipc.MethodTasksSnooze, ipc.MethodTasksEndSnooze, ipc.MethodRemindersAcknowledge)
+			ipc.MethodTasksSnooze, ipc.MethodTasksEndSnooze, ipc.MethodRemindersAcknowledge,
+			ipc.MethodRemindersCreate, ipc.MethodRemindersUpdate, ipc.MethodRemindersDelete)
 	}
 	return out
 }

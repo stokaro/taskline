@@ -69,7 +69,11 @@ type fakeService struct {
 	snooze   func(ctx context.Context, cmd application.SnoozeTask) (application.MutationResult, error)
 	unsnooze func(ctx context.Context, cmd application.EndSnooze) (application.MutationResult, error)
 	ack      func(ctx context.Context, cmd application.AcknowledgeReminder) (application.MutationResult, error)
-	actors   []application.Actor
+	// remind serves reminders.create, reminders.update and
+	// reminders.delete with the command each became.
+	remind func(ctx context.Context, cmd any) (application.MutationResult, error)
+	alerts func(ctx context.Context, q application.ListAlerts) (application.AlertList, error)
+	actors []application.Actor
 	// GroupService serves the organizations and groups methods,
 	// ContactService the contacts methods and those on a task's contacts
 	// and links, and ContextService the context methods; nil fails the
@@ -154,6 +158,40 @@ func (f *fakeService) RevokeClient(ctx context.Context, a application.Actor, nam
 		return application.Client{}, f.unexpected(ipc.MethodClientsRevoke)
 	}
 	return f.revoke(ctx, name)
+}
+
+func (f *fakeService) CreateReminder(
+	ctx context.Context, a application.Actor, cmd application.CreateReminder,
+) (application.MutationResult, error) {
+	return f.planned(ctx, a, ipc.MethodRemindersCreate, cmd)
+}
+
+func (f *fakeService) UpdateReminder(
+	ctx context.Context, a application.Actor, cmd application.UpdateReminder,
+) (application.MutationResult, error) {
+	return f.planned(ctx, a, ipc.MethodRemindersUpdate, cmd)
+}
+
+func (f *fakeService) DeleteReminder(
+	ctx context.Context, a application.Actor, cmd application.DeleteReminder,
+) (application.MutationResult, error) {
+	return f.planned(ctx, a, ipc.MethodRemindersDelete, cmd)
+}
+
+func (f *fakeService) planned(ctx context.Context, a application.Actor, method string, cmd any) (application.MutationResult, error) {
+	f.record(a)
+	if f.remind == nil {
+		return application.MutationResult{}, f.unexpected(method)
+	}
+	return f.remind(ctx, cmd)
+}
+
+func (f *fakeService) ListAlerts(ctx context.Context, a application.Actor, q application.ListAlerts) (application.AlertList, error) {
+	f.record(a)
+	if f.alerts == nil {
+		return application.AlertList{}, f.unexpected(ipc.MethodAlertsList)
+	}
+	return f.alerts(ctx, q)
 }
 
 func (f *fakeService) SnoozeTask(ctx context.Context, a application.Actor, cmd application.SnoozeTask) (application.MutationResult, error) {
@@ -530,7 +568,7 @@ func (r *logRecorder) find(msg string) []logEntry {
 // cmpDomain compares domain values, which keep their fields unexported.
 var cmpDomain = cmpopts.EquateComparable(domain.Task{}, domain.TaskID{}, domain.WorkspaceID{}, domain.PrincipalID{},
 	domain.IdempotencyKey{}, domain.ClientID{}, domain.GroupID{}, domain.OrganizationID{}, domain.Patch[domain.TaskID]{},
-	domain.Patch[bool]{}, domain.OccurrenceID{}, application.Actor{})
+	domain.Patch[bool]{}, domain.OccurrenceID{}, domain.ReminderID{}, application.Actor{})
 
 func jsonSize(v any) (int, error) {
 	b, err := json.Marshal(v)

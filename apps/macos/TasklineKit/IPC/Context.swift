@@ -149,6 +149,54 @@ extension IPC {
         }
     }
 
+    /// Asks for the tasks and the groups the principal resumed last
+    /// (context.recent).
+    public struct RecentContextsParams: Codable, Hashable, Sendable {
+        public var workspaceID: String
+
+        public init(workspaceID: String) {
+            self.workspaceID = workspaceID
+        }
+
+        public enum CodingKeys: String, CodingKey, CaseIterable {
+            case workspaceID = "workspace_id"
+        }
+    }
+
+    /// Up to 5 tasks and groups the principal resumed, the latest resume
+    /// first, each once; a deleted one is left out.
+    public struct RecentContextsResult: Codable, Hashable, Sendable {
+        public var contexts: [RecentContext]
+
+        public enum CodingKeys: String, CodingKey, CaseIterable {
+            case contexts
+        }
+    }
+
+    /// A task or a group the principal resumed, named as a card names it.
+    public struct RecentContext: Codable, Hashable, Sendable, Identifiable {
+        public var kind: ContextKind
+        public var id: String
+        /// The title of a task.
+        public var title: String?
+        /// The name of a group.
+        public var name: String?
+        /// The status of a task.
+        public var status: TaskStatus?
+        public var archivedAt: Timestamp?
+        /// When the principal last resumed it.
+        public var resumedAt: Timestamp
+        /// True while it is still the current context.
+        public var current: Bool
+
+        public enum CodingKeys: String, CodingKey, CaseIterable {
+            case kind, id, title, name, status
+            case archivedAt = "archived_at"
+            case resumedAt = "resumed_at"
+            case current
+        }
+    }
+
     /// One command in the recent activity of a card.
     public struct ContextActivity: Codable, Hashable, Sendable {
         public var at: Timestamp

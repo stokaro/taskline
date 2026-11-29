@@ -16,7 +16,11 @@ import os
 ///   panel's content shown with the field focused, each time;
 /// - search: from the key typed in the main window's search field to the
 ///   list of its results laid out, each time the search has a word, in a
-///   test build that SearchPerformanceTests starts.
+///   test build that SearchPerformanceTests starts;
+/// - open quickly: the same for Open Quickly's search field, in a test
+///   build that ContextPerformanceTests starts;
+/// - context card: from the key that asked for a context card to the card
+///   laid out with what the core returned, in the same test build.
 @MainActor
 enum Metrics {
     static let subsystem = "com.stokaro.taskline"
@@ -26,6 +30,9 @@ enum Metrics {
     /// system uptime, the clock of an event's timestamp.
     private static var menuClick: TimeInterval?
     private static var panelRequest: ContinuousClock.Instant?
+    /// The time of the key that asked for a context card, in seconds of
+    /// system uptime.
+    private static var cardRequest: TimeInterval?
     private static var monitors: [Any] = []
 
     /// Watches for clicks on the menu bar item. A click there reaches the
@@ -122,9 +129,47 @@ enum Metrics {
         }
     }
 
-    /// Whether this launch measures its searches: a test build started
-    /// with TASKLINE_MEASURE_SEARCH=1, as SearchPerformanceTests does. Other
-    /// tests search a small store, which would only blur the numbers.
+    /// Records how long the search typed in Open Quickly took to show its
+    /// rows, as searchChanged does for the main window.
+    static func openQuicklyChanged(_ query: String, found: @escaping @MainActor () -> Int) {
+        guard measuresSearch, !TaskSearch(query).isEmpty, let event = NSApp.currentEvent, event.type == .keyDown
+        else { return }
+        let typed = event.timestamp
+        Task { @MainActor in
+            let elapsed = ProcessInfo.processInfo.systemUptime - typed
+            guard elapsed >= 0, elapsed < 5 else { return }
+            let ms = elapsed * 1e3
+            let count = found()
+            log.info(
+                "open-quickly ms=\(ms, format: .fixed(precision: 1), privacy: .public) found=\(count, privacy: .public)"
+            )
+        }
+    }
+
+    /// Records that a context card was asked for, at the time of the key
+    /// that asked, or now without one.
+    static func contextCardRequested() {
+        guard measuresSearch else { return }
+        let event = NSApp.currentEvent
+        cardRequest = event?.type == .keyDown ? event?.timestamp : ProcessInfo.processInfo.systemUptime
+    }
+
+    /// Records that the card is shown, one main-actor turn after it was laid
+    /// out, as menuShown does.
+    static func contextCardShown() {
+        guard let request = cardRequest else { return }
+        cardRequest = nil
+        Task { @MainActor in
+            let elapsed = ProcessInfo.processInfo.systemUptime - request
+            guard elapsed >= 0, elapsed < 5 else { return }
+            log.info("context-card ms=\(elapsed * 1e3, format: .fixed(precision: 1), privacy: .public)")
+        }
+    }
+
+    /// Whether this launch measures its searches and cards: a test build
+    /// started with TASKLINE_MEASURE_SEARCH=1, as SearchPerformanceTests and
+    /// ContextPerformanceTests do. Other tests use a small store, which
+    /// would only blur the numbers.
     private static let measuresSearch: Bool = {
         guard let id = Bundle.main.bundleIdentifier, id != CorePaths.releaseBundleID,
             id != CorePaths.developmentBundleID

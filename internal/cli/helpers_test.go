@@ -238,6 +238,24 @@ func (*fakeCore) AcknowledgeReminder(context.Context, application.Actor, applica
 	return application.MutationResult{}, errors.New("no command acknowledges a reminder")
 }
 
+// The commands that plan reminders and the alert listing serve the
+// native app; no command of the command line sends them.
+func (*fakeCore) CreateReminder(context.Context, application.Actor, application.CreateReminder) (application.MutationResult, error) {
+	return application.MutationResult{}, errors.New("no command plans a reminder")
+}
+
+func (*fakeCore) UpdateReminder(context.Context, application.Actor, application.UpdateReminder) (application.MutationResult, error) {
+	return application.MutationResult{}, errors.New("no command plans a reminder")
+}
+
+func (*fakeCore) DeleteReminder(context.Context, application.Actor, application.DeleteReminder) (application.MutationResult, error) {
+	return application.MutationResult{}, errors.New("no command plans a reminder")
+}
+
+func (*fakeCore) ListAlerts(context.Context, application.Actor, application.ListAlerts) (application.AlertList, error) {
+	return application.AlertList{}, errors.New("no command lists the alerts")
+}
+
 // nextID draws the next ID of the fake core's sequence as an ID of kind
 // T. The caller holds the lock.
 func nextID[T any](f *fakeCore, from func(uuid.UUID) (T, error)) T {

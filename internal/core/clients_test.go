@@ -156,7 +156,7 @@ func TestClientsCoexist(t *testing.T) {
 		c.Assert(h.Methods, qt.DeepEquals, []string{
 			ipc.MethodHello, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodTasksSearch, ipc.MethodChangesList,
 			ipc.MethodChangesSubscribe, ipc.MethodOrganizationsList, ipc.MethodGroupsList, ipc.MethodContactsList,
-			ipc.MethodContactsGet, ipc.MethodContextGet,
+			ipc.MethodContactsGet, ipc.MethodContextGet, ipc.MethodAlertsList,
 			ipc.MethodTasksCreate, ipc.MethodTasksUpdate, ipc.MethodTasksComplete, ipc.MethodTasksCancel, ipc.MethodTasksReopen,
 			ipc.MethodTasksSetStatus, ipc.MethodTasksMove, ipc.MethodTasksAssignOrganization, ipc.MethodOrganizationsCreate,
 			ipc.MethodOrganizationsRename,
@@ -165,6 +165,7 @@ func TestClientsCoexist(t *testing.T) {
 			ipc.MethodTasksAddLink, ipc.MethodTasksUpdateLink, ipc.MethodTasksRemoveLink,
 			ipc.MethodTasksAddContact, ipc.MethodTasksRemoveContact, ipc.MethodContextPark, ipc.MethodContextResume,
 			ipc.MethodTasksSnooze, ipc.MethodTasksEndSnooze, ipc.MethodRemindersAcknowledge,
+			ipc.MethodRemindersCreate, ipc.MethodRemindersUpdate, ipc.MethodRemindersDelete,
 		})
 	}
 	c.Assert(names(e.clients()), qt.DeepEquals, all)
@@ -228,7 +229,7 @@ func TestClientsCoexist(t *testing.T) {
 	c.Assert(acme.Hello().Methods, qt.DeepEquals, []string{
 		ipc.MethodHello, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodTasksSearch, ipc.MethodChangesList,
 		ipc.MethodChangesSubscribe, ipc.MethodOrganizationsList, ipc.MethodGroupsList, ipc.MethodContactsList,
-		ipc.MethodContactsGet, ipc.MethodContextGet,
+		ipc.MethodContactsGet, ipc.MethodContextGet, ipc.MethodAlertsList,
 	})
 	c.Assert(acme.Hello().Actor.Scopes, qt.DeepEquals, []ipc.Scope{"read"})
 	err = e.create(acme, "aaaaaaaa-0000-4000-8000-000000000004", "x")
