@@ -1,10 +1,10 @@
 package keyrouting_test
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -66,7 +66,26 @@ func (w world) key(c *qt.C, n int, org domain.OrganizationID) domain.CredentialE
 }
 
 func (w world) request(notes ...domain.NoteOrigins) keyrouting.Request {
-	return keyrouting.Request{Workspace: w.ws, Principal: w.alice, Model: "m", Endpoint: "e", Notes: notes}
+	return keyrouting.Request{Workspace: w.ws, Principal: w.alice, Model: "m", Endpoint: "e", Notes: notesOf(notes...)}
+}
+
+// notesOf gives each note's origins an ID and a content of its own, by
+// position.
+func notesOf(origins ...domain.NoteOrigins) []keyrouting.Note {
+	out := make([]keyrouting.Note, len(origins))
+	for i := range origins {
+		out[i] = keyrouting.Note{ID: "note-" + strconv.Itoa(i), Origins: origins[i], Content: "content of note " + strconv.Itoa(i)}
+	}
+	return out
+}
+
+// originsOf returns the origins of each note.
+func originsOf(notes []keyrouting.Note) []domain.NoteOrigins {
+	out := make([]domain.NoteOrigins, len(notes))
+	for i := range notes {
+		out[i] = notes[i].Origins
+	}
+	return out
 }
 
 // typed is a note whose content its author typed, with the evidence
@@ -84,9 +103,7 @@ func granted(c *qt.C, d keyrouting.Decision) []domain.CredentialID {
 	var out []domain.CredentialID
 	grants := d.Grants()
 	for i := range grants {
-		cred, err := grants[i].Credential()
-		c.Assert(err, qt.IsNil)
-		out = append(out, cred.ID())
+		out = append(out, grants[i].CredentialID())
 	}
 	return out
 }
@@ -210,6 +227,8 @@ func TestDecideRefusesAnInvalidRequest(t *testing.T) {
 		{"no principal", func(r *keyrouting.Request) { r.Principal = domain.PrincipalID{} }, "principal_id"},
 		{"no model", func(r *keyrouting.Request) { r.Model = "" }, "model"},
 		{"no endpoint", func(r *keyrouting.Request) { r.Endpoint = "" }, "endpoint"},
+		{"a note without an ID", func(r *keyrouting.Request) { r.Notes[0].ID = "" }, "notes[0].id"},
+		{"a note twice", func(r *keyrouting.Request) { r.Notes = append(r.Notes, r.Notes[0]) }, "notes[1].id"},
 	} {
 		c.Run(tc.name, func(c *qt.C) {
 			req := w.request(typed(w.acme))
@@ -229,8 +248,60 @@ func TestZeroGrantGrantsNothing(t *testing.T) {
 	c := qt.New(t)
 	var g keyrouting.Grant
 	c.Assert(g.IsZero(), qt.IsTrue)
-	_, err := g.Credential()
+	_, err := g.Redeem(nil)
 	c.Assert(err, qt.ErrorIs, keyrouting.ErrNoGrant)
+}
+
+// TestGrantIsBoundToItsNotes checks that a grant serves only the notes it
+// was decided for, once: Acme's key, granted for an Acme-only batch, does
+// not take a personal note, the same notes with other content or in
+// another order, and is spent after one dispatch, for every copy.
+func TestGrantIsBoundToItsNotes(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	w := newWorld(c)
+	acmeKey := w.key(c, 1, w.acme)
+	req := w.request(typed(w.acme), captured(w.acme, domain.OrganizationOrigin(w.acme)))
+	d, err := keyrouting.Decide([]domain.CredentialEligibility{acmeKey}, req)
+	c.Assert(err, qt.IsNil)
+	c.Assert(d.Grants(), qt.HasLen, 1)
+	g := d.Grants()[0]
+
+	personal := notesOf(typed(domain.OrganizationID{}))
+	edited := slices.Clone(req.Notes)
+	edited[1].Content += " and a personal remark"
+	swapped := []keyrouting.Note{req.Notes[1], req.Notes[0]}
+	moved := slices.Clone(req.Notes)
+	moved[0].Origins = typed(w.beta)
+	for _, tc := range []struct {
+		name  string
+		notes []keyrouting.Note
+	}{
+		{"a personal note", personal},
+		{"other content", edited},
+		{"another order", swapped},
+		{"a note assigned to Beta since", moved},
+		{"one of the notes", req.Notes[:1]},
+		{"no note", nil},
+	} {
+		_, redeemErr := g.Redeem(tc.notes)
+		c.Assert(redeemErr, qt.ErrorIs, keyrouting.ErrGrantMismatch, qt.Commentf("%s", tc.name))
+	}
+
+	copied := g
+	cred, err := g.Redeem(req.Notes)
+	c.Assert(err, qt.IsNil, qt.Commentf("a mismatch leaves the grant unspent"))
+	c.Assert(cred.ID(), qt.Equals, acmeKey.ID())
+	_, err = g.Redeem(req.Notes)
+	c.Assert(err, qt.ErrorIs, keyrouting.ErrGrantSpent)
+	_, err = copied.Redeem(req.Notes)
+	c.Assert(err, qt.ErrorIs, keyrouting.ErrGrantSpent, qt.Commentf("a copy shares the grant"))
+	c.Assert(slices.Equal(g.Notes(), []string{"note-0", "note-1"}), qt.IsTrue)
+
+	again, err := keyrouting.Decide([]domain.CredentialEligibility{acmeKey}, req)
+	c.Assert(err, qt.IsNil)
+	_, err = again.Grants()[0].Redeem(req.Notes)
+	c.Assert(err, qt.IsNil, qt.Commentf("a new decision grants anew"))
 }
 
 // call is one call a fake inference adapter received.
@@ -239,16 +310,17 @@ type call struct {
 	notes      []domain.NoteOrigins
 }
 
-// fakeAdapter is an inference adapter: it takes only a grant, as every
-// adapter must, and records each call.
+// fakeAdapter is an inference adapter: it takes only a grant and the
+// notes it sends, as every adapter must, redeems the grant with them and
+// records each call.
 type fakeAdapter struct{ calls []call }
 
-func (a *fakeAdapter) Complete(g keyrouting.Grant, notes []domain.NoteOrigins) error {
-	cred, err := g.Credential()
+func (a *fakeAdapter) Complete(g keyrouting.Grant, notes []keyrouting.Note) error {
+	cred, err := g.Redeem(notes)
 	if err != nil {
 		return err
 	}
-	a.calls = append(a.calls, call{credential: cred, notes: notes})
+	a.calls = append(a.calls, call{credential: cred, notes: originsOf(notes)})
 	return nil
 }
 
@@ -299,14 +371,22 @@ func TestMixedBatchMakesNoForbiddenOrganizationKeyCall(t *testing.T) {
 	}
 
 	adapter := &fakeAdapter{}
-	for _, notes := range requests {
-		d, err := keyrouting.Decide(candidates, w.request(notes...))
+	var acmeGrant keyrouting.Grant
+	for _, origins := range requests {
+		req := w.request(origins...)
+		d, err := keyrouting.Decide(candidates, req)
 		c.Assert(err, qt.IsNil)
 		for _, g := range d.Grants() {
-			c.Assert(adapter.Complete(g, notes), qt.IsNil)
+			c.Assert(adapter.Complete(g, req.Notes), qt.IsNil)
+			if acmeGrant.IsZero() && g.CredentialID() == candidates[0].ID() {
+				acmeGrant = g
+			}
 		}
 	}
-	c.Assert(adapter.Complete(keyrouting.Grant{}, batch), qt.ErrorIs, keyrouting.ErrNoGrant)
+	c.Assert(adapter.Complete(keyrouting.Grant{}, notesOf(batch...)), qt.ErrorIs, keyrouting.ErrNoGrant)
+	c.Assert(acmeGrant.IsZero(), qt.IsFalse)
+	c.Assert(adapter.Complete(acmeGrant, notesOf(batch...)), qt.ErrorIs, keyrouting.ErrGrantMismatch,
+		qt.Commentf("an Acme grant cannot carry the mixed batch"))
 
 	forbidden, organizationCalls, wholeBatch := 0, 0, 0
 	for _, call := range adapter.calls {
@@ -328,61 +408,6 @@ func TestMixedBatchMakesNoForbiddenOrganizationKeyCall(t *testing.T) {
 	c.Assert(organizationCalls, qt.Equals, 4)
 }
 
-// credentialReader is a store whose credentials change between reads.
-type credentialReader struct {
-	creds []domain.CredentialEligibility
-	err   error
-	reads int
-}
-
-func (r *credentialReader) CredentialEligibilities(_ context.Context, ws domain.WorkspaceID) ([]domain.CredentialEligibility, error) {
-	r.reads++
-	var out []domain.CredentialEligibility
-	for i := range r.creds {
-		if r.creds[i].WorkspaceID() == ws {
-			out = append(out, r.creds[i])
-		}
-	}
-	return out, r.err
-}
-
-// TestRouteReadsCredentialsAtEveryCall checks that no decision is cached:
-// a key removed, or a note recategorized, between two calls routes the
-// second call as things are then.
-func TestRouteReadsCredentialsAtEveryCall(t *testing.T) {
-	t.Parallel()
-	c := qt.New(t)
-	w := newWorld(c)
-	acmeKey, generalKey := w.key(c, 1, w.acme), w.key(c, 2, domain.OrganizationID{})
-	store := &credentialReader{creds: []domain.CredentialEligibility{acmeKey, generalKey}}
-	note := typed(w.acme)
-
-	d, err := keyrouting.Route(t.Context(), store, w.request(note))
-	c.Assert(err, qt.IsNil)
-	assertGranted(c, d, []domain.CredentialID{acmeKey.ID(), generalKey.ID()})
-
-	store.creds = []domain.CredentialEligibility{generalKey}
-	d, err = keyrouting.Route(t.Context(), store, w.request(note))
-	c.Assert(err, qt.IsNil)
-	assertGranted(c, d, []domain.CredentialID{generalKey.ID()}, qt.Commentf("the removed key is gone at once"))
-
-	store.creds = []domain.CredentialEligibility{acmeKey, generalKey}
-	d, err = keyrouting.Route(t.Context(), store, w.request(typed(w.beta)))
-	c.Assert(err, qt.IsNil)
-	assertGranted(c, d, []domain.CredentialID{generalKey.ID()},
-		qt.Commentf("a note assigned to Beta loses Acme's key at the next call"))
-	c.Assert(store.reads, qt.Equals, 3)
-
-	store.err = errors.New("disk on fire")
-	_, err = keyrouting.Route(t.Context(), store, w.request(note))
-	c.Assert(err, qt.ErrorMatches, `read the credentials of workspace .*: disk on fire`)
-
-	reads := store.reads
-	_, err = keyrouting.Route(t.Context(), store, w.request())
-	c.Assert(err, qt.ErrorIs, domain.ErrValidation)
-	c.Assert(store.reads, qt.Equals, reads, qt.Commentf("an invalid request reads nothing"))
-}
-
 func TestGrantCarriesTheRequest(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)
@@ -395,4 +420,5 @@ func TestGrantCarriesTheRequest(t *testing.T) {
 	c.Assert(g.Principal(), qt.Equals, w.alice)
 	c.Assert(g.Model(), qt.Equals, "m")
 	c.Assert(g.Endpoint(), qt.Equals, "e")
+	c.Assert(slices.Equal(g.Notes(), []string{"note-0"}), qt.IsTrue)
 }

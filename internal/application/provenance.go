@@ -300,24 +300,34 @@ func (s *Service) GetTaskDetail(ctx context.Context, actor Actor, q GetTask) (Ta
 		if _, err := authorize(ctx, tx, q.Workspace, actor, domain.ScopeRead); err != nil {
 			return err
 		}
-		task, err := tx.Task(ctx, q.Workspace, q.ID)
-		if err != nil {
-			return err
-		}
-		out.Task, err = taskEntity(ctx, tx, task)
-		if err != nil {
-			return err
-		}
-		if out.Links, err = tx.TaskLinks(ctx, q.Workspace, q.ID); err != nil {
-			return err
-		}
-		if out.Contacts, err = contactSummaries(ctx, tx, q.Workspace, q.ID); err != nil {
-			return err
-		}
-		out.Origins, err = noteOrigins(ctx, tx, out.Task, len(out.Links)+len(out.Contacts) > 0)
+		var err error
+		out, err = readTaskDetail(ctx, tx, q.Workspace, q.ID)
 		return err
 	})
 	if err != nil {
+		return TaskDetail{}, err
+	}
+	return out, nil
+}
+
+// readTaskDetail reads the task, its links and contacts, and the origins
+// of its content within tx.
+func readTaskDetail(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, id domain.TaskID) (TaskDetail, error) {
+	var out TaskDetail
+	task, err := tx.Task(ctx, ws, id)
+	if err != nil {
+		return TaskDetail{}, err
+	}
+	if out.Task, err = taskEntity(ctx, tx, task); err != nil {
+		return TaskDetail{}, err
+	}
+	if out.Links, err = tx.TaskLinks(ctx, ws, id); err != nil {
+		return TaskDetail{}, err
+	}
+	if out.Contacts, err = contactSummaries(ctx, tx, ws, id); err != nil {
+		return TaskDetail{}, err
+	}
+	if out.Origins, err = noteOrigins(ctx, tx, out.Task, len(out.Links)+len(out.Contacts) > 0); err != nil {
 		return TaskDetail{}, err
 	}
 	return out, nil
@@ -327,7 +337,9 @@ func (s *Service) GetTaskDetail(ctx context.Context, actor Actor, q GetTask) (Ta
 // effective organization and the origins of its content
 // ([domain.NoteOrigins]), from which [domain.NoteOrigins.OrganizationKeyEligible]
 // and [domain.NoteOrigins.GeneralKeyEligible] decide which keys may
-// process it. It reads them as [Service.GetTaskDetail] does.
+// process it. It reads them as [Service.GetTaskDetail] does. Key routing
+// does not use it: [Service.RouteTasks] reads the origins and the
+// credentials in one transaction.
 func (s *Service) NoteOrigins(ctx context.Context, actor Actor, q GetTask) (domain.NoteOrigins, error) {
 	d, err := s.GetTaskDetail(ctx, actor, q)
 	if err != nil {

@@ -1,6 +1,7 @@
 package keyrouting_test
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"testing"
@@ -108,7 +109,7 @@ func TestDecideProperties(t *testing.T) {
 			notes[i] = g.note(t, fmt.Sprintf("note %d", i))
 		}
 		req := keyrouting.Request{
-			Workspace: w.ws, Principal: w.alice, Notes: notes,
+			Workspace: w.ws, Principal: w.alice, Notes: notesOf(notes...),
 			Model:    rapid.SampledFrom([]string{"m1", "m2", "m3"}).Draw(t, "model"),
 			Endpoint: rapid.SampledFrom([]string{"e1", "e2", "e3"}).Draw(t, "endpoint"),
 		}
@@ -116,7 +117,7 @@ func TestDecideProperties(t *testing.T) {
 		if err != nil {
 			t.Fatalf("a valid request is refused: %v", err)
 		}
-		order := checkGrants(t, d, req)
+		order := checkGrants(t, d, req, candidates)
 		if len(order)+len(d.Refusals()) != len(candidates) {
 			t.Fatalf("%d grants and %d refusals for %d candidates", len(order), len(d.Refusals()), len(candidates))
 		}
@@ -132,22 +133,31 @@ func inBinding(cand domain.CredentialEligibility, req keyrouting.Request) bool {
 		slices.Contains(r.Models, req.Model) && slices.Contains(r.Endpoints, req.Endpoint)
 }
 
-// checkGrants checks each grant against the request and returns the
-// granted credentials in order.
-func checkGrants(t *rapid.T, d keyrouting.Decision, req keyrouting.Request) []domain.CredentialID {
+// checkGrants checks each grant against the request, redeems it once with
+// the request's notes, and returns the granted credentials in order.
+func checkGrants(
+	t *rapid.T, d keyrouting.Decision, req keyrouting.Request, candidates []domain.CredentialEligibility,
+) []domain.CredentialID {
 	grants := d.Grants()
 	order := make([]domain.CredentialID, 0, len(grants))
+	notes := originsOf(req.Notes)
 	for i := range grants {
-		cred, err := grants[i].Credential()
+		cred, err := grants[i].Redeem(req.Notes)
 		if err != nil {
-			t.Fatalf("a grant names no credential: %v", err)
+			t.Fatalf("a grant does not serve the notes it was decided for: %v", err)
+		}
+		if _, err := grants[i].Redeem(req.Notes); !errors.Is(err, keyrouting.ErrGrantSpent) {
+			t.Fatalf("a grant serves a second dispatch: %v", err)
+		}
+		if !slices.ContainsFunc(candidates, func(cand domain.CredentialEligibility) bool { return cand.ID() == cred.ID() }) {
+			t.Fatalf("credential %v is granted but was no candidate", cred.ID())
 		}
 		order = append(order, cred.ID())
 		if !inBinding(cred, req) {
 			t.Fatalf("credential %v is granted outside its binding, model or endpoint", cred.ID())
 		}
-		if cred.Scope() == domain.CredentialOrganization && !wholly(cred.Organization(), req.Notes) {
-			t.Fatalf("organization credential %v takes a note that is not wholly %v: %+v", cred.ID(), cred.Organization(), req.Notes)
+		if cred.Scope() == domain.CredentialOrganization && !wholly(cred.Organization(), notes) {
+			t.Fatalf("organization credential %v takes a note that is not wholly %v: %+v", cred.ID(), cred.Organization(), notes)
 		}
 	}
 	return order
@@ -157,11 +167,12 @@ func checkGrants(t *rapid.T, d keyrouting.Decision, req keyrouting.Request) []do
 // are granted, that a batch with a mixed note reaches no organization
 // credential, and that grants keep candidate order.
 func checkCompleteness(t *rapid.T, candidates []domain.CredentialEligibility, req keyrouting.Request, order []domain.CredentialID) {
-	mixed := slices.ContainsFunc(req.Notes, func(n domain.NoteOrigins) bool { return n.Origins.Mixed() })
+	notes := originsOf(req.Notes)
+	mixed := slices.ContainsFunc(notes, func(n domain.NoteOrigins) bool { return n.Origins.Mixed() })
 	next := 0
 	for i := range candidates {
 		cand := candidates[i]
-		want := inBinding(cand, req) && (cand.Scope() == domain.CredentialGeneral || wholly(cand.Organization(), req.Notes))
+		want := inBinding(cand, req) && (cand.Scope() == domain.CredentialGeneral || wholly(cand.Organization(), notes))
 		got := next < len(order) && order[next] == cand.ID()
 		if got {
 			next++

@@ -11,17 +11,18 @@ import (
 )
 
 // AcquisitionRequest is one acquisition to route: a selected resource of
-// a source connection, the capability the job uses, and the origins of
-// any content the job sends to the source.
+// a source connection, the capability the job uses, and the notes whose
+// content the job sends to the source.
 type AcquisitionRequest struct {
 	Workspace  domain.WorkspaceID
 	Connection domain.SourceConnectionID
 	Resource   string
 	Capability domain.AcquisitionCapability
-	// Content holds the origins of what the job sends to the source, such
-	// as a search query or an acquisition prompt built from a note. It is
-	// empty when the job sends no content, as a scheduled scan does.
-	Content domain.OriginSet
+	// Content holds the origins of each note whose content the job sends
+	// to the source, such as a search query or an acquisition prompt built
+	// from it, read as key routing reads them. It is empty when the job
+	// sends no content, as a scheduled scan does.
+	Content []domain.NoteOrigins
 }
 
 func (r AcquisitionRequest) check() error {
@@ -62,9 +63,11 @@ const (
 	// RefusedCapability is a capability the profile may not use.
 	RefusedCapability AcquisitionReason = "capability"
 	// RefusedContent is content the source may not receive: for an
-	// organization's source, content not wholly that organization's; for
-	// a personal source, content of an organization that does not allow
-	// personal sources, or of unknown origin.
+	// organization's source, content not wholly that organization's, and
+	// for a model-assisted job also a note that now belongs to another
+	// organization or to nobody; for a personal source, content of an
+	// organization that does not allow personal sources, or of unknown
+	// origin.
 	RefusedContent AcquisitionReason = "content"
 )
 
@@ -174,28 +177,38 @@ func SelectProfile(state AcquisitionState, req AcquisitionRequest) (AcquisitionG
 		return AcquisitionGrant{}, refuseAcquisition(req, RefusedIdentity)
 	case !profile.Allows(req.Capability):
 		return AcquisitionGrant{}, refuseAcquisition(req, RefusedCapability)
-	case !receives(conn, req.Content, state.PersonalSourcesAllowed):
+	case !receives(conn, req, state.PersonalSourcesAllowed):
 		return AcquisitionGrant{}, refuseAcquisition(req, RefusedContent)
 	}
 	return AcquisitionGrant{connection: conn, profile: profile, resource: req.Resource, capability: req.Capability}, nil
 }
 
-// receives reports whether the connection's source may receive content
-// with these origins (docs/security-and-policy.md §1): any source when
-// there is none; an organization's source only content wholly of that
-// organization; a personal source only content that personal channels may
-// receive.
-func receives(conn domain.SourceConnection, content domain.OriginSet, allows func(domain.OrganizationID) bool) bool {
-	if len(content.Origins()) == 0 {
-		return true
-	}
-	if org := conn.Organization(); !org.IsZero() {
-		return content.OrganizationChannelEligible(org)
-	}
+// receives reports whether the connection's source may receive the
+// request's content (docs/security-and-policy.md §1): any source when
+// there is none; an organization's source only notes whose content is
+// wholly of that organization, and, for a model-assisted job, whose
+// current effective organization is that organization too, since the
+// organization's model then processes them (rule 5); a personal source
+// only content that personal channels may receive.
+func receives(conn domain.SourceConnection, req AcquisitionRequest, allows func(domain.OrganizationID) bool) bool {
 	if allows == nil {
 		allows = func(domain.OrganizationID) bool { return false }
 	}
-	return content.PersonalChannelEligible(allows)
+	org := conn.Organization()
+	for i := range req.Content {
+		n := &req.Content[i]
+		switch {
+		case org.IsZero():
+			if !n.Origins.PersonalChannelEligible(allows) {
+				return false
+			}
+		case !n.Origins.OrganizationChannelEligible(org):
+			return false
+		case req.Capability == domain.CapabilityModelAssisted && n.Effective != org:
+			return false
+		}
+	}
+	return true
 }
 
 // Sources reads what acquisition selection needs, as it is now. The

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 
 	qt "github.com/frankban/quicktest"
@@ -31,10 +32,16 @@ func connectionID(c *qt.C, n int) domain.SourceConnectionID {
 
 func (w world) profile(c *qt.C, n int, org domain.OrganizationID, identity string) domain.SourceAccessProfile {
 	c.Helper()
+	return w.profileWith(c, n, org, identity, domain.CapabilityDelta, domain.CapabilitySearch)
+}
+
+func (w world) profileWith(
+	c *qt.C, n int, org domain.OrganizationID, identity string, caps ...domain.AcquisitionCapability,
+) domain.SourceAccessProfile {
+	c.Helper()
 	p, err := domain.CreateSourceAccessProfile(domain.NewSourceAccessProfile{
 		ID: profileID(c, n), WorkspaceID: w.ws, Engine: domain.EngineAPI, Host: "work-laptop", SourceIdentity: identity,
-		Organization: org, Capabilities: []domain.AcquisitionCapability{domain.CapabilityDelta, domain.CapabilitySearch},
-		At: created, By: w.alice,
+		Organization: org, Capabilities: caps, At: created, By: w.alice,
 	})
 	c.Assert(err, qt.IsNil)
 	return p
@@ -52,11 +59,17 @@ func (w world) connection(
 	return conn
 }
 
+// acquire is a delta acquisition through the connection that sends one
+// note of the connection's organization with the content origins given,
+// or no content without them.
 func (w world) acquire(conn domain.SourceConnection, content ...domain.Origin) keyrouting.AcquisitionRequest {
-	return keyrouting.AcquisitionRequest{
+	req := keyrouting.AcquisitionRequest{
 		Workspace: w.ws, Connection: conn.ID(), Resource: acmeRepo, Capability: domain.CapabilityDelta,
-		Content: domain.NewOriginSet(content...),
 	}
+	if len(content) > 0 {
+		req.Content = []domain.NoteOrigins{{Effective: conn.Organization(), Origins: domain.NewOriginSet(content...)}}
+	}
+	return req
 }
 
 func refusalReason(c *qt.C, err error) keyrouting.AcquisitionReason {
@@ -348,11 +361,17 @@ func TestSelectProfileProperties(t *testing.T) {
 			content[i] = g.origin(t, fmt.Sprintf("content %d", i))
 		}
 		req := w.acquire(conn, content...)
+		if len(req.Content) > 0 {
+			req.Content[0].Effective = rapid.SampledFrom([]domain.OrganizationID{{}, w.acme, w.beta}).Draw(t, "effective")
+		}
 		req.Capability = rapid.SampledFrom(domain.AcquisitionCapabilities()).Draw(t, "capability")
 
 		gr, err := keyrouting.SelectProfile(keyrouting.AcquisitionState{
 			Connection: conn, Profiles: present, PersonalSourcesAllowed: func(id domain.OrganizationID) bool { return allowed[id] },
 		}, req)
+		if want := acquisitionAllowed(conn, present, req, allowed); (err == nil) != want {
+			t.Fatalf("granted %v, want %v: %v", err == nil, want, err)
+		}
 		if err != nil {
 			if !errors.Is(err, keyrouting.ErrAcquisitionRefused) {
 				t.Fatalf("a valid request fails without a refusal: %v", err)
@@ -366,15 +385,103 @@ func TestSelectProfileProperties(t *testing.T) {
 	})
 }
 
-// propertySources returns a profile for each owner and account, and an
-// Acme-account connection for each owner on each of those profiles.
+// acquisitionAllowed is the oracle of the acquisition rules, written apart
+// from the router: the connection's own profile is present, of its owner,
+// authorized as its account and allowed the capability, and the source may
+// receive every note: an organization's source only content wholly its
+// own, and for a model-assisted job only notes that belong to it now; a
+// personal source no unknown content and no content of an organization
+// that does not allow personal sources.
+func acquisitionAllowed(
+	conn domain.SourceConnection, present []domain.SourceAccessProfile, req keyrouting.AcquisitionRequest,
+	allowed map[domain.OrganizationID]bool,
+) bool {
+	i := slices.IndexFunc(present, func(p domain.SourceAccessProfile) bool { return p.ID() == conn.AccessProfile() })
+	if i < 0 {
+		return false
+	}
+	p, org := present[i], conn.Organization()
+	if p.Organization() != org || p.SourceIdentity() != conn.Account() || !p.Allows(req.Capability) {
+		return false
+	}
+	for _, n := range req.Content {
+		if !org.IsZero() && req.Capability == domain.CapabilityModelAssisted && n.Effective != org {
+			return false
+		}
+		origins := n.Origins.Origins()
+		if len(origins) == 0 || slices.ContainsFunc(origins, func(o domain.Origin) bool { return !originReaches(o, org, allowed) }) {
+			return false
+		}
+	}
+	return true
+}
+
+// originReaches reports whether content of origin o may reach the source
+// of org, personal for the zero org.
+func originReaches(o domain.Origin, org domain.OrganizationID, allowed map[domain.OrganizationID]bool) bool {
+	switch {
+	case !org.IsZero():
+		return o == domain.OrganizationOrigin(org)
+	case o.Scope == domain.OriginUnknown:
+		return false
+	case o.Scope == domain.OriginOrganization:
+		return allowed[o.Organization]
+	default:
+		return true
+	}
+}
+
+// TestModelAssistedAcquisitionFollowsTheNote checks rule 5 for
+// model-assisted acquisition: a note captured from Acme and then assigned
+// to Beta belongs to Beta, so Acme's model-assisted profile does not
+// receive it, while a search that only sends Acme's own content to Acme's
+// source still runs.
+func TestModelAssistedAcquisitionFollowsTheNote(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	w := newWorld(c)
+	p := w.profileWith(c, 9, w.acme, acmeAccount, domain.CapabilityModelAssisted, domain.CapabilitySearch)
+	conn := w.connection(c, 9, w.acme, acmeAccount, p.ID())
+	state := keyrouting.AcquisitionState{Connection: conn, Profiles: []domain.SourceAccessProfile{p}}
+	acme := domain.NewOriginSet(domain.OrganizationOrigin(w.acme))
+
+	for _, tc := range []struct {
+		name       string
+		capability domain.AcquisitionCapability
+		effective  domain.OrganizationID
+		ok         bool
+	}{
+		{"model-assisted, the note is Acme's", domain.CapabilityModelAssisted, w.acme, true},
+		{"model-assisted, the note moved to Beta", domain.CapabilityModelAssisted, w.beta, false},
+		{"model-assisted, the note moved to Inbox", domain.CapabilityModelAssisted, domain.OrganizationID{}, false},
+		{"search, the note moved to Beta", domain.CapabilitySearch, w.beta, true},
+	} {
+		c.Run(tc.name, func(c *qt.C) {
+			req := w.acquire(conn)
+			req.Capability = tc.capability
+			req.Content = []domain.NoteOrigins{{Effective: w.acme, Origins: acme}, {Effective: tc.effective, Origins: acme}}
+			g, err := keyrouting.SelectProfile(state, req)
+			if tc.ok {
+				c.Assert(err, qt.IsNil)
+				c.Assert(g.IsZero(), qt.IsFalse)
+				return
+			}
+			c.Assert(refusalReason(c, err), qt.Equals, keyrouting.RefusedContent)
+		})
+	}
+}
+
+// propertySources returns a profile for each owner and account, with the
+// delta, search and model-assisted capabilities, and an Acme-account
+// connection for each owner on each of those profiles.
 func propertySources(c *qt.C, w world) ([]domain.SourceAccessProfile, []domain.SourceConnection) {
 	owners := []domain.OrganizationID{{}, w.acme, w.beta}
 	accounts := []string{acmeAccount, personalAccount}
 	profiles := make([]domain.SourceAccessProfile, 0, len(owners)*len(accounts))
 	for _, org := range owners {
 		for _, acc := range accounts {
-			profiles = append(profiles, w.profile(c, len(profiles)+1, org, acc))
+			profiles = append(profiles, w.profileWith(c, len(profiles)+1, org, acc,
+				domain.CapabilityDelta, domain.CapabilitySearch, domain.CapabilityModelAssisted))
 		}
 	}
 	conns := make([]domain.SourceConnection, 0, len(owners)*len(profiles))
