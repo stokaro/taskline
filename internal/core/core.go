@@ -258,7 +258,7 @@ func serve(ctx context.Context, opts Options, ep *runtime.Endpoint) (target stri
 		Logger: log, Version: opts.Version, BuildID: opts.BuildID, Zones: zones, Publisher: hub,
 	}
 	if opts.Secrets != nil {
-		cfg.Secrets = credentialSecrets{store: opts.Secrets}
+		cfg.Secrets = credentialSecrets{store: opts.Secrets, scope: info.StoreID}
 	}
 	svc := application.New(cfg)
 	// The rules of a zone may have changed since the last start; while the
@@ -267,6 +267,10 @@ func serve(ctx context.Context, opts Options, ep *runtime.Endpoint) (target stri
 	reconcileDeadlines(ctx, svc, info.Owner, boot, log)
 	reconcileReminders(ctx, svc, info.Owner, boot+"-0", log)
 	purgeDeleted(ctx, svc, info.Owner, boot+"-0", retention(opts), log)
+	// No command runs yet, so a key that no credential names is one a
+	// crashed command left behind, not one a running command has written
+	// but not committed.
+	sweepCredentialSecrets(ctx, svc, boot+"-0", log)
 	// Each hourly pass has a request ID of its own, boot-0.n, which no
 	// request takes either. One goroutine runs the passes, one at a time.
 	// A core that serves for weeks closes the reminders whose time passed
@@ -350,6 +354,23 @@ func reconcileDeadlines(ctx context.Context, svc *application.Service, owner dom
 	}
 	if r.Moved > 0 || r.Skipped > 0 {
 		log.LogAttrs(ctx, slog.LevelInfo, "reconciled the overdue times of date deadlines", attrs...)
+	}
+}
+
+// sweepCredentialSecrets deletes the credential keys that no credential
+// names ([application.Service.SweepCredentialSecrets]). A failure is
+// logged; the core serves on, and the next start tries again.
+func sweepCredentialSecrets(ctx context.Context, svc *application.Service, request string, log *slog.Logger) {
+	ctx = application.WithRequestID(ctx, request)
+	r, err := svc.SweepCredentialSecrets(ctx)
+	attrs := application.RequestAttrs(ctx, slog.Int("kept", r.Kept), slog.Int("removed", r.Removed), slog.Int("failed", r.Failed))
+	if err != nil {
+		log.LogAttrs(ctx, slog.LevelError, "stopped sweeping the credential keys",
+			append(attrs, slog.String("error", err.Error()))...)
+		return
+	}
+	if r.Removed > 0 || r.Failed > 0 {
+		log.LogAttrs(ctx, slog.LevelInfo, "swept the credential keys no credential names", attrs...)
 	}
 }
 

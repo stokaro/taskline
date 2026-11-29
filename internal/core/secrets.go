@@ -14,8 +14,8 @@ import (
 
 // KeychainService is the service of every item the core keeps in the
 // macOS keychain (docs/adr/0003-secret-storage.md). The account of an item
-// is its reference, which names its owner: credential/<id>/<n> for an
-// inference key, connector/<connection>[/<part>] for a source credential,
+// is its reference, which names its owner: credential/<store>/<id>/<n>
+// for an inference key (see credentialSecrets), connector/<connection>[/<part>] for a source credential,
 // channel/<kind>/<id>/<part> for a notification channel's secrets.
 const KeychainService = "com.stokaro.taskline.core"
 
@@ -33,22 +33,60 @@ const (
 var errForeignRef = errors.New("the reference belongs to another owner of the secret store")
 
 // credentialSecrets adapts the secret store to the command layer's port
-// for inference keys ([application.CredentialSecrets]). It writes and
-// deletes; nothing in the command layer reads a key back.
-type credentialSecrets struct{ store secrets.Store }
+// for inference keys ([application.CredentialSecrets]). It writes, lists
+// and deletes; nothing in the command layer reads a key back.
+//
+// The keychain is one per user, and two stores on one Mac (a second data
+// directory, say) share its service; each store's sweep deletes the keys
+// its own credentials do not name. So the adapter keeps a store's keys
+// under the store's ID: the reference credential/<id>/<n> that a control
+// holds is the item credential/<store>/<id>/<n>, and List sees only the
+// items of its own store.
+type credentialSecrets struct {
+	store secrets.Store
+	// scope is the store's ID, and never contains a slash.
+	scope string
+}
+
+// item returns the store's reference for the control's reference ref.
+func (c credentialSecrets) item(ref string) (secrets.Ref, error) {
+	rest, ok := strings.CutPrefix(ref, credentialRefPrefix)
+	if !ok {
+		return "", errForeignRef
+	}
+	return secrets.Ref(c.prefix() + rest), nil
+}
+
+func (c credentialSecrets) prefix() string { return credentialRefPrefix + c.scope + "/" }
 
 func (c credentialSecrets) Put(ctx context.Context, ref string, key []byte) error {
-	if !strings.HasPrefix(ref, credentialRefPrefix) {
-		return errForeignRef
+	item, err := c.item(ref)
+	if err != nil {
+		return err
 	}
-	return c.store.Put(ctx, secrets.Ref(ref), secrets.NewValue(key))
+	return c.store.Put(ctx, item, secrets.NewValue(key))
 }
 
 func (c credentialSecrets) Delete(ctx context.Context, ref string) error {
-	if !strings.HasPrefix(ref, credentialRefPrefix) {
-		return errForeignRef
+	item, err := c.item(ref)
+	if err != nil {
+		return err
 	}
-	return c.store.Delete(ctx, secrets.Ref(ref))
+	return c.store.Delete(ctx, item)
+}
+
+// List returns the control references of the keys the store's scope
+// holds.
+func (c credentialSecrets) List(ctx context.Context) ([]string, error) {
+	items, err := c.store.List(ctx, c.prefix())
+	if err != nil {
+		return nil, err
+	}
+	out := make([]string, 0, len(items))
+	for _, it := range items {
+		out = append(out, credentialRefPrefix+strings.TrimPrefix(string(it), c.prefix()))
+	}
+	return out, nil
 }
 
 // ownedSecrets adapts the secret store to the port of one owner that

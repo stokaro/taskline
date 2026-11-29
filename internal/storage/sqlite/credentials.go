@@ -40,6 +40,14 @@ func (t txn) ManagedCredentials(ctx context.Context, ws domain.WorkspaceID) ([]a
 		`SELECT `+managedColumns+managedFrom+` WHERE c.workspace_id = ? ORDER BY c.credential_id`, ws.String())
 }
 
+func (t txn) CredentialSecretRefs(ctx context.Context) ([]string, error) {
+	return queryAll(ctx, t.tx, "list credential secret references", func(r scanner) (string, error) {
+		var ref string
+		err := r.Scan(&ref)
+		return ref, err
+	}, `SELECT secret_ref FROM credential_controls WHERE secret_ref IS NOT NULL ORDER BY secret_ref`)
+}
+
 func (t txn) InsertManagedCredential(ctx context.Context, m application.ManagedCredential) error {
 	c := m.Control.Record()
 	what := "insert credential control " + c.ID.String()

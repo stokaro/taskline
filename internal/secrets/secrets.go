@@ -133,11 +133,14 @@ func (Value) MarshalText() ([]byte, error) { return nil, ErrNotEncodable }
 // value of a reference, Get returns it or [ErrNotFound], and Delete removes
 // it; deleting a reference that holds no value is no error. An operation
 // on a reference that is not [Ref.Valid] returns [ErrInvalidRef], and
-// Put refuses an empty value or one above [MaxValueLength].
+// Put refuses an empty value or one above [MaxValueLength]. List returns
+// the references that hold a value and begin with prefix, sorted, without
+// their values; it is how an owner finds the values it no longer names.
 type Store interface {
 	Put(ctx context.Context, ref Ref, v Value) error
 	Get(ctx context.Context, ref Ref) (Value, error)
 	Delete(ctx context.Context, ref Ref) error
+	List(ctx context.Context, prefix string) ([]Ref, error)
 }
 
 func checkPut(ref Ref, v Value) error {

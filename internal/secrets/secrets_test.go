@@ -101,9 +101,23 @@ func checkStore(c *qt.C, s secrets.Store) {
 	_, err = s.Get(ctx, other)
 	c.Assert(err, qt.ErrorIs, secrets.ErrNotFound, qt.Commentf("references do not share values"))
 
+	c.Assert(s.Put(ctx, other, secrets.NewValue([]byte("two"))), qt.IsNil)
+	c.Assert(s.Put(ctx, "connector/x", secrets.NewValue([]byte("three"))), qt.IsNil)
+	refs, err := s.List(ctx, "credential/")
+	c.Assert(err, qt.IsNil)
+	c.Assert(refs, qt.DeepEquals, []secrets.Ref{ref, other}, qt.Commentf("List keeps to the prefix, sorted"))
+	refs, err = s.List(ctx, "")
+	c.Assert(err, qt.IsNil)
+	c.Assert(refs, qt.DeepEquals, []secrets.Ref{"connector/x", ref, other})
+	c.Assert(s.Delete(ctx, other), qt.IsNil)
+	c.Assert(s.Delete(ctx, "connector/x"), qt.IsNil)
+
 	c.Assert(s.Delete(ctx, ref), qt.IsNil)
 	_, err = s.Get(ctx, ref)
 	c.Assert(err, qt.ErrorIs, secrets.ErrNotFound)
+	refs, err = s.List(ctx, "credential/")
+	c.Assert(err, qt.IsNil)
+	c.Assert(refs, qt.HasLen, 0)
 
 	for _, bad := range []secrets.Ref{"", "a b"} {
 		c.Check(s.Put(ctx, bad, secrets.NewValue([]byte("x"))), qt.ErrorIs, secrets.ErrInvalidRef)
@@ -122,6 +136,8 @@ func checkStore(c *qt.C, s secrets.Store) {
 	_, err = s.Get(canceled, ref)
 	c.Check(err, qt.ErrorIs, context.Canceled)
 	c.Check(s.Delete(canceled, ref), qt.ErrorIs, context.Canceled)
+	_, err = s.List(canceled, "")
+	c.Check(err, qt.ErrorIs, context.Canceled)
 
 	var wg sync.WaitGroup
 	for i := range 8 {

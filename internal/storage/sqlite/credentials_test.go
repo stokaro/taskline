@@ -2,6 +2,8 @@ package sqlite_test
 
 import (
 	"context"
+	"maps"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -36,6 +38,12 @@ func (k *keyStore) Delete(_ context.Context, ref string) error {
 	return nil
 }
 
+func (k *keyStore) List(context.Context) ([]string, error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return slices.Sorted(maps.Keys(k.values)), nil
+}
+
 // TestManagedCredentials runs the credential commands over the store: a
 // credential round-trips with its control and health, a stale revision
 // is a conflict, an outcome and a probe lease are stored, and the store
@@ -58,6 +66,14 @@ func TestManagedCredentials(t *testing.T) {
 	c.Assert(err, qt.IsNil)
 	m := res.Entity.(application.CredentialEntity).Credential
 	id := m.Control.ID()
+
+	// The sweep reads the references every control names from the store,
+	// and deletes the key of a command that crashed before its commit.
+	c.Assert(keys.Put(ctx, "credential/crashed/1", []byte("sk-orphan")), qt.IsNil)
+	swept, err := svc.SweepCredentialSecrets(ctx)
+	c.Assert(err, qt.IsNil)
+	c.Assert(swept, qt.Equals, application.CredentialSweep{Kept: 1, Removed: 1})
+	c.Assert(slices.Sorted(maps.Keys(keys.values)), qt.DeepEquals, []string{m.Control.SecretRef()})
 
 	var stored application.ManagedCredential
 	err = e.s.View(ctx, func(ctx context.Context, tx application.ReadTx) error {

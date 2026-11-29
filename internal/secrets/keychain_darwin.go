@@ -100,6 +100,66 @@ static OSStatus tl_get(const char *service, const char *account, SecKeychainRef 
 	return errSecSuccess;
 }
 
+// tl_list writes the accounts of every generic password item of the
+// service in kc, or the default search list, to a malloc'd buffer the
+// caller frees, each followed by a newline. A reference never holds one.
+static OSStatus tl_list(const char *service, SecKeychainRef kc, char **out, long *n) {
+	CFMutableDictionaryRef q = CFDictionaryCreateMutable(kCFAllocatorDefault, 0,
+		&kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+	CFDictionarySetValue(q, kSecClass, kSecClassGenericPassword);
+	CFStringRef s = tl_string(service);
+	CFDictionarySetValue(q, kSecAttrService, s);
+	CFRelease(s);
+	if (kc != NULL) {
+		CFArrayRef list = CFArrayCreate(kCFAllocatorDefault, (const void **)&kc, 1, &kCFTypeArrayCallBacks);
+		CFDictionarySetValue(q, kSecMatchSearchList, list);
+		CFRelease(list);
+	}
+	CFDictionarySetValue(q, kSecReturnAttributes, kCFBooleanTrue);
+	CFDictionarySetValue(q, kSecMatchLimit, kSecMatchLimitAll);
+	CFTypeRef r = NULL;
+	OSStatus st = SecItemCopyMatching(q, &r);
+	CFRelease(q);
+	*out = NULL;
+	*n = 0;
+	if (st == errSecItemNotFound) {
+		return errSecSuccess;
+	}
+	if (st != errSecSuccess) {
+		return st;
+	}
+	if (r == NULL || CFGetTypeID(r) != CFArrayGetTypeID()) {
+		if (r != NULL) {
+			CFRelease(r);
+		}
+		return errSecInternalError;
+	}
+	CFArrayRef items = (CFArrayRef)r;
+	CFIndex count = CFArrayGetCount(items);
+	// A reference is at most 128 bytes; one more for the newline.
+	char *buf = malloc((size_t)(count > 0 ? count : 1) * 130);
+	if (buf == NULL) {
+		CFRelease(items);
+		return errSecAllocate;
+	}
+	long used = 0;
+	for (CFIndex i = 0; i < count; i++) {
+		CFDictionaryRef item = CFArrayGetValueAtIndex(items, i);
+		CFStringRef account = CFDictionaryGetValue(item, kSecAttrAccount);
+		if (account == NULL || CFGetTypeID(account) != CFStringGetTypeID()) {
+			continue;
+		}
+		if (CFStringGetCString(account, buf + used, 129, kCFStringEncodingUTF8)) {
+			used += (long)strlen(buf + used);
+			buf[used++] = '\n';
+		}
+	}
+	CFRelease(items);
+	*out = buf;
+	*n = used;
+	return errSecSuccess;
+}
+
 static OSStatus tl_delete(const char *service, const char *account, SecKeychainRef kc) {
 	CFMutableDictionaryRef q = tl_query(service, account, kc, 0);
 	OSStatus st = SecItemDelete(q);
@@ -130,7 +190,9 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"unsafe"
 )
@@ -273,6 +335,36 @@ func (k *Keychain) Delete(ctx context.Context, ref Ref) error {
 	default:
 		return statusError("delete the value", st)
 	}
+}
+
+// List returns the references of the store's service that begin with
+// prefix, sorted. An account that is no valid reference is left out.
+func (k *Keychain) List(ctx context.Context, prefix string) ([]Ref, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	service := C.CString(k.service)
+	defer C.free(unsafe.Pointer(service))
+	var out *C.char
+	var n C.long
+	k.mu.RLock()
+	st := C.tl_list(service, k.kc, &out, &n)
+	k.mu.RUnlock()
+	if st != C.errSecSuccess {
+		return nil, statusError("list the values", st)
+	}
+	if out == nil {
+		return nil, nil
+	}
+	defer C.free(unsafe.Pointer(out))
+	var refs []Ref
+	for _, line := range strings.Split(C.GoStringN(out, C.int(n)), "\n") {
+		if r := Ref(line); r.Valid() && strings.HasPrefix(line, prefix) {
+			refs = append(refs, r)
+		}
+	}
+	slices.Sort(refs)
+	return slices.Compact(refs), nil
 }
 
 // statusError maps a Security framework status to the store's errors. It

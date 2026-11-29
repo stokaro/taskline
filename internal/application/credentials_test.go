@@ -21,9 +21,11 @@ const credentialKey = "sk-test-credential-0123456789"
 
 // memSecrets is a CredentialSecrets in memory that can be told to fail.
 type memSecrets struct {
-	mu      sync.Mutex
-	values  map[string]string
-	failPut error
+	mu         sync.Mutex
+	values     map[string]string
+	failPut    error
+	failDelete map[string]bool
+	failList   error
 }
 
 func (m *memSecrets) Put(_ context.Context, ref string, key []byte) error {
@@ -42,8 +44,20 @@ func (m *memSecrets) Put(_ context.Context, ref string, key []byte) error {
 func (m *memSecrets) Delete(_ context.Context, ref string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.failDelete[ref] {
+		return errors.New("the keychain is locked")
+	}
 	delete(m.values, ref)
 	return nil
+}
+
+func (m *memSecrets) List(context.Context) ([]string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.failList != nil {
+		return nil, m.failList
+	}
+	return slices.Sorted(maps.Keys(m.values)), nil
 }
 
 // refs returns the references that hold a value, sorted.
@@ -427,4 +441,58 @@ func TestCredentialProbeIsLeasedOnce(t *testing.T) {
 	l, err := e.lease(m.Control.ID())
 	c.Assert(err, qt.IsNil, qt.Commentf("an expired lease frees the probe"))
 	c.Assert(l.Probe, qt.IsTrue)
+}
+
+// TestSweepCredentialSecrets checks that the sweep at the core's start
+// deletes the keys no credential names (those a crashed command left
+// behind) and keeps every key a credential names, a paused one's
+// included; that a key it cannot delete is counted and left for the next
+// start; and that it does nothing without a secret store.
+func TestSweepCredentialSecrets(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newCredEnv(c)
+	ctx := t.Context()
+	live := e.mustAdd()
+	paused := e.mustChange(e.svc.PauseCredential, e.mustAdd(), application.ChangeCredential{Until: e.clock.Now().Add(time.Hour)})
+	gone := e.mustAdd()
+	e.mustChange(e.svc.DeleteCredential, gone, application.ChangeCredential{})
+	named := []string{live.Control.SecretRef(), paused.Control.SecretRef()}
+	slices.Sort(named)
+
+	const crashed, stuck = "credential/a/1", "credential/b/2"
+	c.Assert(e.secrets.Put(ctx, crashed, []byte("sk-crashed")), qt.IsNil)
+	c.Assert(e.secrets.Put(ctx, stuck, []byte("sk-stuck")), qt.IsNil)
+	e.secrets.mu.Lock()
+	e.secrets.failDelete = map[string]bool{stuck: true}
+	e.secrets.mu.Unlock()
+
+	got, err := e.svc.SweepCredentialSecrets(ctx)
+	c.Assert(err, qt.IsNil)
+	c.Assert(got, qt.Equals, application.CredentialSweep{Kept: 2, Removed: 1, Failed: 1})
+	c.Assert(e.secrets.refs(), qt.DeepEquals, slices.Sorted(slices.Values(append(slices.Clone(named), stuck))))
+
+	e.secrets.mu.Lock()
+	e.secrets.failDelete = nil
+	e.secrets.mu.Unlock()
+	got, err = e.svc.SweepCredentialSecrets(ctx)
+	c.Assert(err, qt.IsNil)
+	c.Assert(got, qt.Equals, application.CredentialSweep{Kept: 2, Removed: 1}, qt.Commentf("the next start retries"))
+	c.Assert(e.secrets.refs(), qt.DeepEquals, named)
+
+	e.secrets.mu.Lock()
+	e.secrets.failList = errors.New("the keychain is locked")
+	e.secrets.mu.Unlock()
+	_, err = e.svc.SweepCredentialSecrets(ctx)
+	c.Assert(err, qt.ErrorMatches, "list the credential keys: .*")
+	c.Assert(e.secrets.refs(), qt.DeepEquals, named)
+
+	plain := application.New(application.Config{
+		Store: e.store, Clock: e.clock, IDs: ids.NewSequence("plain"), Lineage: lineage, Tokens: e.tokens,
+		Version: version, BuildID: buildID,
+	})
+	c.Cleanup(plain.Close)
+	got, err = plain.SweepCredentialSecrets(ctx)
+	c.Assert(err, qt.IsNil)
+	c.Assert(got, qt.Equals, application.CredentialSweep{})
 }

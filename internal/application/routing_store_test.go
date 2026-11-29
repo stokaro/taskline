@@ -146,6 +146,17 @@ func (tx *memTx) ManagedCredentials(_ context.Context, ws domain.WorkspaceID) ([
 		func(m application.ManagedCredential) domain.CredentialID { return m.Control.ID() }), nil
 }
 
+func (tx *memTx) CredentialSecretRefs(context.Context) ([]string, error) {
+	var out []string
+	for _, m := range tx.s.routing.managed {
+		if ref := m.Control.SecretRef(); ref != "" {
+			out = append(out, ref)
+		}
+	}
+	slices.Sort(out)
+	return out, nil
+}
+
 // InsertManagedCredential follows the port as the SQLite store does: the
 // eligibility must be stored, and a control or a secret reference in use
 // is a duplicate.

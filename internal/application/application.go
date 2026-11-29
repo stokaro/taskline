@@ -161,6 +161,9 @@ type ReadTx interface {
 	// ManagedCredentials returns the managed credentials of ws, deleted
 	// ones included, by ID.
 	ManagedCredentials(ctx context.Context, ws domain.WorkspaceID) ([]ManagedCredential, error)
+	// CredentialSecretRefs returns the secret references that the
+	// credentials of every workspace name, sorted.
+	CredentialSecretRefs(ctx context.Context) ([]string, error)
 	// SourceAccessProfiles returns the source access profiles of ws by
 	// ID, each with its capabilities.
 	SourceAccessProfiles(ctx context.Context, ws domain.WorkspaceID) ([]domain.SourceAccessProfile, error)
@@ -498,10 +501,13 @@ type Config struct {
 // reference its control holds. The core's wiring adapts its secret store
 // to it; the command layer never reads a key back. Put stores the key in
 // place of any value the reference held, and Delete of a reference
-// without a value is no error.
+// without a value is no error. List returns every reference that holds a
+// key, so that [Service.SweepCredentialSecrets] finds the keys no
+// credential names.
 type CredentialSecrets interface {
 	Put(ctx context.Context, ref string, key []byte) error
 	Delete(ctx context.Context, ref string) error
+	List(ctx context.Context) ([]string, error)
 }
 
 // Service runs commands and queries.
