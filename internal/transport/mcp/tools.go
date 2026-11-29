@@ -60,6 +60,9 @@ func toolsFor(methods []string) []tool {
 		{reopenTool(), []string{ipc.MethodTasksReopen}, runReopen},
 		{moveTool(), []string{ipc.MethodTasksMove}, runMove},
 		{groupsListTool(), []string{ipc.MethodGroupsList, ipc.MethodOrganizationsList}, runGroupsList},
+		{contextGetTool(), []string{ipc.MethodContextGet}, runContextGet},
+		{contextParkTool(), []string{ipc.MethodContextPark}, runContextPark},
+		{contextResumeTool(), []string{ipc.MethodContextResume}, runContextResume},
 	}
 	return slices.DeleteFunc(all, func(t tool) bool {
 		return slices.ContainsFunc(t.methods, func(m string) bool { return !slices.Contains(methods, m) })

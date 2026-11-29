@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"text/tabwriter"
+	"time"
 
 	"github.com/go-extras/errx"
 	"github.com/spf13/cobra"
@@ -164,13 +165,20 @@ func summary(res ipc.MutationResult, exp expectation) string {
 	if due := dueText(t.Deadline); due != "" {
 		line += ", " + due
 	}
-	if !t.ArchivedAt.IsZero() {
-		line += ", archived"
+	return line + stateText(t.ArchivedAt, t.DeletedAt) + ", " + revisions(exp, t.Revision) + " (" + outcome + ")"
+}
+
+// stateText marks an archived and a deleted task or group in a line of
+// text: ", archived", ", deleted", both or neither.
+func stateText(archivedAt, deletedAt time.Time) string {
+	var out string
+	if !archivedAt.IsZero() {
+		out += ", archived"
 	}
-	if !t.DeletedAt.IsZero() {
-		line += ", deleted"
+	if !deletedAt.IsZero() {
+		out += ", deleted"
 	}
-	return line + ", " + revisions(exp, t.Revision) + " (" + outcome + ")"
+	return out
 }
 
 // revisions describes the revision a command expected and the one it

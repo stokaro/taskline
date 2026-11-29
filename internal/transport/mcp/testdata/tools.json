@@ -5,6 +5,1014 @@
       "openWorldHint": false,
       "readOnlyHint": true
     },
+    "description": "Returns the context card of a task or a group, or of the user's current context when you name neither: its resume note, which says where the work stopped and the next step, whether it is the current context, the next tasks and the latest changes. Read it at the start of a session to pick up where the work stopped. Name a task with task_id or a group with group_id, not both. The answer has no card when you name neither and there is no current context. A deleted task or group still has a card.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "group_id": {
+          "description": "The ID of the group, from groups_list.",
+          "format": "uuid",
+          "minLength": 1,
+          "type": "string"
+        },
+        "task_id": {
+          "description": "The ID of the task.",
+          "format": "uuid",
+          "minLength": 1,
+          "type": "string"
+        },
+        "workspace_id": {
+          "description": "The workspace of the task or group. Leave it out for the local workspace.",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "name": "context_get",
+    "outputSchema": {
+      "properties": {
+        "card": {
+          "description": "Absent when you named no task or group and there is no current context.",
+          "properties": {
+            "archived_at": {
+              "description": "Present while the task or group is archived.",
+              "format": "date-time",
+              "type": "string"
+            },
+            "current": {
+              "description": "True when the task or group is the user's current context.",
+              "type": "boolean"
+            },
+            "deleted_at": {
+              "description": "Present while the task or group is deleted; context_park and context_resume refuse it.",
+              "format": "date-time",
+              "type": "string"
+            },
+            "group_id": {
+              "description": "The group of a task; absent for a task in Inbox and for a group.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "kind": {
+              "enum": [
+                "task",
+                "group"
+              ],
+              "type": "string"
+            },
+            "name": {
+              "description": "The name of a group; absent for a task.",
+              "maxLength": 200,
+              "type": "string"
+            },
+            "next_tasks": {
+              "description": "Up to 5 active tasks that are neither archived nor deleted, in the order of Next: pinned first, then by urgency from urgent to low, then the oldest first. For a task, the other tasks of its group or of Inbox; for a group, the tasks of the group and its subgroups.",
+              "items": {
+                "properties": {
+                  "activation_seq": {
+                    "description": "Goes up each time the task again becomes active, not archived and not deleted.",
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "archived_at": {
+                    "description": "Present while the task is archived: hidden from the working list, its status unchanged. Only the owner archives.",
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "canceled_at": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "completed_at": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "created_at": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "created_by": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "deadline": {
+                    "description": "none, a due date, or a due instant.",
+                    "properties": {
+                      "at": {
+                        "description": "The due instant of kind datetime, in UTC.",
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      "date": {
+                        "description": "The due date of kind date: due on that day in time_zone.",
+                        "format": "date",
+                        "type": "string"
+                      },
+                      "kind": {
+                        "enum": [
+                          "none",
+                          "date",
+                          "datetime"
+                        ],
+                        "type": "string"
+                      },
+                      "time_zone": {
+                        "description": "The IANA time zone that the date is a day of, or that the instant is shown in.",
+                        "maxLength": 64,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "kind"
+                    ],
+                    "type": "object"
+                  },
+                  "deleted_at": {
+                    "description": "Present while the task is deleted: only the owner can restore it, and no tool changes it until then.",
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "effective_organization_id": {
+                    "description": "The organization the task belongs to: its own when explicit, else its group's effective organization. Absent means personal: the task belongs to no organization.",
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "excerpt": {
+                    "maxLength": 500,
+                    "type": "string"
+                  },
+                  "group_id": {
+                    "description": "The group the task is in; absent when it is in Inbox.",
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "id": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "organization_assignment": {
+                    "description": "inherited: the task takes the organization of its group. explicit: the task has its own organization, or none.",
+                    "enum": [
+                      "inherited",
+                      "explicit"
+                    ],
+                    "type": "string"
+                  },
+                  "organization_id": {
+                    "description": "The task's own organization, present only when the assignment is explicit; explicit without it is personal.",
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "overdue_at": {
+                    "description": "When the task becomes overdue: the end of the due date in its zone, or the due instant. Present when the task has a deadline. It is derived; you cannot set it.",
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "pinned": {
+                    "description": "A pinned task shows in Next while it is active and neither archived nor deleted. Only an explicit request of the user pins or unpins a task.",
+                    "type": "boolean"
+                  },
+                  "revision": {
+                    "description": "Goes up with every change; tasks_update, tasks_move, tasks_complete, tasks_cancel, tasks_reopen and context_park need the current one.",
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "status": {
+                    "enum": [
+                      "open",
+                      "in_progress",
+                      "waiting",
+                      "completed",
+                      "canceled"
+                    ],
+                    "type": "string"
+                  },
+                  "title": {
+                    "maxLength": 200,
+                    "type": "string"
+                  },
+                  "updated_at": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "updated_by": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "urgency": {
+                    "enum": [
+                      "low",
+                      "normal",
+                      "high",
+                      "urgent"
+                    ],
+                    "type": "string"
+                  },
+                  "workspace_id": {
+                    "format": "uuid",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "workspace_id",
+                  "revision",
+                  "title",
+                  "status",
+                  "urgency",
+                  "pinned",
+                  "deadline",
+                  "created_at",
+                  "created_by",
+                  "updated_at",
+                  "updated_by"
+                ],
+                "type": "object"
+              },
+              "maxItems": 5,
+              "type": "array"
+            },
+            "parent_id": {
+              "description": "The root group of a subgroup.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "recent": {
+              "description": "Up to 10 of the latest changes, the latest first; for a group, those of its subgroups and their tasks too. Commands that changed nothing are left out.",
+              "items": {
+                "properties": {
+                  "at": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "client_kind": {
+                    "description": "local: the command line or the app; mcp_client: an MCP client such as you.",
+                    "enum": [
+                      "local",
+                      "mcp_client"
+                    ],
+                    "type": "string"
+                  },
+                  "client_name": {
+                    "description": "The MCP client's registered name, or the name a local program gave for itself; absent when it gave none.",
+                    "type": "string"
+                  },
+                  "command": {
+                    "description": "The command that made the change, such as complete_task or park_context.",
+                    "type": "string"
+                  },
+                  "target": {
+                    "description": "The task or group the command changed, at the revision it left.",
+                    "properties": {
+                      "id": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "kind": {
+                        "type": "string"
+                      },
+                      "revision": {
+                        "minimum": 1,
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "id",
+                      "revision"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "at",
+                  "command",
+                  "client_kind",
+                  "target"
+                ],
+                "type": "object"
+              },
+              "maxItems": 10,
+              "type": "array"
+            },
+            "resume_note": {
+              "description": "Where the work stopped and the next step; absent when there is no note.",
+              "maxLength": 1000,
+              "type": "string"
+            },
+            "resume_updated_at": {
+              "description": "When the note was saved.",
+              "format": "date-time",
+              "type": "string"
+            },
+            "resumed_at": {
+              "description": "When it became the current context; present when current is true.",
+              "format": "date-time",
+              "type": "string"
+            },
+            "revision": {
+              "description": "Goes up with every change of the task or group; context_park needs the current one as expected_revision.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "status": {
+              "description": "The status of a task; absent for a group.",
+              "enum": [
+                "open",
+                "in_progress",
+                "waiting",
+                "completed",
+                "canceled"
+              ],
+              "type": "string"
+            },
+            "title": {
+              "description": "The title of a task; absent for a group.",
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "revision",
+            "current",
+            "next_tasks",
+            "recent"
+          ],
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "title": "Get a context card"
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "Saves the resume note of a task or a group: where the work stopped and the next step, so that you or the user can resume it later. Save one when you stop working on something. The same note again changes nothing. Parking changes nothing else, not the status, the deadline or the current context. Name a task with task_id or a group with group_id, not both. When the task or group changed since the revision you pass, the call fails with revision_conflict, and for a task returns the current one: read the note saved meanwhile before you overwrite it. A deleted task or group is refused. The answer, and an error, carry the idempotency_key of the change; send it again when you retry.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_revision": {
+          "description": "The revision of the task or group you last read, from context_get or tasks_get.",
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "group_id": {
+          "description": "The ID of the group, from groups_list.",
+          "format": "uuid",
+          "minLength": 1,
+          "type": "string"
+        },
+        "idempotency_key": {
+          "description": "A UUID that names this change. When you retry the same change, send the same key again: the change then happens once and the answer says replayed. Without a key the bridge makes one and returns it as idempotency_key, in the answer and in an error; send that key when you retry. A retry without any key makes the change again.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "resume_note": {
+          "description": "Where the work stopped and the next concrete step, in plain text; line breaks are allowed. An empty string clears the note.",
+          "maxLength": 1000,
+          "type": "string"
+        },
+        "task_id": {
+          "description": "The ID of the task.",
+          "format": "uuid",
+          "minLength": 1,
+          "type": "string"
+        },
+        "workspace_id": {
+          "description": "The workspace of the task or group. Leave it out for the local workspace.",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "expected_revision",
+        "resume_note"
+      ],
+      "type": "object"
+    },
+    "name": "context_park",
+    "outputSchema": {
+      "properties": {
+        "affected": {
+          "items": {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "revision": {
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "kind",
+              "id",
+              "revision"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "affected_truncated": {
+          "description": "Present and true when the change touched more entities than affected lists, which names the first 5000. Read the tasks you need again.",
+          "type": "boolean"
+        },
+        "command": {
+          "type": "string"
+        },
+        "commit_seq": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "group": {
+          "description": "The group the change named; read its note with context_get.",
+          "properties": {
+            "id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "name": {
+              "maxLength": 200,
+              "type": "string"
+            },
+            "revision": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "revision"
+          ],
+          "type": "object"
+        },
+        "idempotency_key": {
+          "description": "The key of this change, the one you sent or the one the bridge made. Send it again to retry the change.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "outcome": {
+          "description": "applied: the change was made. unchanged: the task already was so. already_applied: an earlier call with this key made the change; read the task again.",
+          "enum": [
+            "applied",
+            "unchanged",
+            "already_applied"
+          ],
+          "type": "string"
+        },
+        "refetch": {
+          "items": {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "replayed": {
+          "description": "The answer is the stored one of an earlier call with this key.",
+          "type": "boolean"
+        },
+        "task": {
+          "properties": {
+            "activation_seq": {
+              "description": "Goes up each time the task again becomes active, not archived and not deleted.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "archived_at": {
+              "description": "Present while the task is archived: hidden from the working list, its status unchanged. Only the owner archives.",
+              "format": "date-time",
+              "type": "string"
+            },
+            "canceled_at": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "completed_at": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "created_at": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "created_by": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "deadline": {
+              "description": "none, a due date, or a due instant.",
+              "properties": {
+                "at": {
+                  "description": "The due instant of kind datetime, in UTC.",
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "date": {
+                  "description": "The due date of kind date: due on that day in time_zone.",
+                  "format": "date",
+                  "type": "string"
+                },
+                "kind": {
+                  "enum": [
+                    "none",
+                    "date",
+                    "datetime"
+                  ],
+                  "type": "string"
+                },
+                "time_zone": {
+                  "description": "The IANA time zone that the date is a day of, or that the instant is shown in.",
+                  "maxLength": 64,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "type": "object"
+            },
+            "deleted_at": {
+              "description": "Present while the task is deleted: only the owner can restore it, and no tool changes it until then.",
+              "format": "date-time",
+              "type": "string"
+            },
+            "details": {
+              "maxLength": 10000,
+              "type": "string"
+            },
+            "effective_organization_id": {
+              "description": "The organization the task belongs to: its own when explicit, else its group's effective organization. Absent means personal: the task belongs to no organization.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "excerpt": {
+              "maxLength": 500,
+              "type": "string"
+            },
+            "group_id": {
+              "description": "The group the task is in; absent when it is in Inbox.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "organization_assignment": {
+              "description": "inherited: the task takes the organization of its group. explicit: the task has its own organization, or none.",
+              "enum": [
+                "inherited",
+                "explicit"
+              ],
+              "type": "string"
+            },
+            "organization_id": {
+              "description": "The task's own organization, present only when the assignment is explicit; explicit without it is personal.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "overdue_at": {
+              "description": "When the task becomes overdue: the end of the due date in its zone, or the due instant. Present when the task has a deadline. It is derived; you cannot set it.",
+              "format": "date-time",
+              "type": "string"
+            },
+            "pinned": {
+              "description": "A pinned task shows in Next while it is active and neither archived nor deleted. Only an explicit request of the user pins or unpins a task.",
+              "type": "boolean"
+            },
+            "resume_note": {
+              "description": "Where the work on the task stopped and the next step, saved with context_park; absent when there is no note.",
+              "maxLength": 1000,
+              "type": "string"
+            },
+            "resume_updated_at": {
+              "description": "When the resume note was saved.",
+              "format": "date-time",
+              "type": "string"
+            },
+            "revision": {
+              "description": "Goes up with every change; tasks_update, tasks_move, tasks_complete, tasks_cancel, tasks_reopen and context_park need the current one.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "status": {
+              "enum": [
+                "open",
+                "in_progress",
+                "waiting",
+                "completed",
+                "canceled"
+              ],
+              "type": "string"
+            },
+            "title": {
+              "maxLength": 200,
+              "type": "string"
+            },
+            "updated_at": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "updated_by": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "urgency": {
+              "enum": [
+                "low",
+                "normal",
+                "high",
+                "urgent"
+              ],
+              "type": "string"
+            },
+            "workspace_id": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "workspace_id",
+            "revision",
+            "title",
+            "status",
+            "urgency",
+            "pinned",
+            "deadline",
+            "created_at",
+            "created_by",
+            "updated_at",
+            "updated_by"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "outcome",
+        "command",
+        "commit_seq",
+        "affected",
+        "idempotency_key"
+      ],
+      "type": "object"
+    },
+    "title": "Save a resume note"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "Makes a task or a group the user's current context, the one context_get reads when you name neither. Resume what the user starts or goes back to working on. Resuming changes nothing in the task or group: a completed or archived one can be resumed, a deleted one cannot. Resuming the current context again changes nothing. Name a task with task_id or a group with group_id, not both. The answer, and an error, carry the idempotency_key of the change; send it again when you retry.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "group_id": {
+          "description": "The ID of the group, from groups_list.",
+          "format": "uuid",
+          "minLength": 1,
+          "type": "string"
+        },
+        "idempotency_key": {
+          "description": "A UUID that names this change. When you retry the same change, send the same key again: the change then happens once and the answer says replayed. Without a key the bridge makes one and returns it as idempotency_key, in the answer and in an error; send that key when you retry. A retry without any key makes the change again.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "task_id": {
+          "description": "The ID of the task.",
+          "format": "uuid",
+          "minLength": 1,
+          "type": "string"
+        },
+        "workspace_id": {
+          "description": "The workspace of the task or group. Leave it out for the local workspace.",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "name": "context_resume",
+    "outputSchema": {
+      "properties": {
+        "affected": {
+          "items": {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "revision": {
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "kind",
+              "id",
+              "revision"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "affected_truncated": {
+          "description": "Present and true when the change touched more entities than affected lists, which names the first 5000. Read the tasks you need again.",
+          "type": "boolean"
+        },
+        "command": {
+          "type": "string"
+        },
+        "commit_seq": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "group": {
+          "description": "The group the change named; read its note with context_get.",
+          "properties": {
+            "id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "name": {
+              "maxLength": 200,
+              "type": "string"
+            },
+            "revision": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "revision"
+          ],
+          "type": "object"
+        },
+        "idempotency_key": {
+          "description": "The key of this change, the one you sent or the one the bridge made. Send it again to retry the change.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "outcome": {
+          "description": "applied: the change was made. unchanged: the task already was so. already_applied: an earlier call with this key made the change; read the task again.",
+          "enum": [
+            "applied",
+            "unchanged",
+            "already_applied"
+          ],
+          "type": "string"
+        },
+        "refetch": {
+          "items": {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "replayed": {
+          "description": "The answer is the stored one of an earlier call with this key.",
+          "type": "boolean"
+        },
+        "task": {
+          "properties": {
+            "activation_seq": {
+              "description": "Goes up each time the task again becomes active, not archived and not deleted.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "archived_at": {
+              "description": "Present while the task is archived: hidden from the working list, its status unchanged. Only the owner archives.",
+              "format": "date-time",
+              "type": "string"
+            },
+            "canceled_at": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "completed_at": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "created_at": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "created_by": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "deadline": {
+              "description": "none, a due date, or a due instant.",
+              "properties": {
+                "at": {
+                  "description": "The due instant of kind datetime, in UTC.",
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "date": {
+                  "description": "The due date of kind date: due on that day in time_zone.",
+                  "format": "date",
+                  "type": "string"
+                },
+                "kind": {
+                  "enum": [
+                    "none",
+                    "date",
+                    "datetime"
+                  ],
+                  "type": "string"
+                },
+                "time_zone": {
+                  "description": "The IANA time zone that the date is a day of, or that the instant is shown in.",
+                  "maxLength": 64,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "type": "object"
+            },
+            "deleted_at": {
+              "description": "Present while the task is deleted: only the owner can restore it, and no tool changes it until then.",
+              "format": "date-time",
+              "type": "string"
+            },
+            "details": {
+              "maxLength": 10000,
+              "type": "string"
+            },
+            "effective_organization_id": {
+              "description": "The organization the task belongs to: its own when explicit, else its group's effective organization. Absent means personal: the task belongs to no organization.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "excerpt": {
+              "maxLength": 500,
+              "type": "string"
+            },
+            "group_id": {
+              "description": "The group the task is in; absent when it is in Inbox.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "organization_assignment": {
+              "description": "inherited: the task takes the organization of its group. explicit: the task has its own organization, or none.",
+              "enum": [
+                "inherited",
+                "explicit"
+              ],
+              "type": "string"
+            },
+            "organization_id": {
+              "description": "The task's own organization, present only when the assignment is explicit; explicit without it is personal.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "overdue_at": {
+              "description": "When the task becomes overdue: the end of the due date in its zone, or the due instant. Present when the task has a deadline. It is derived; you cannot set it.",
+              "format": "date-time",
+              "type": "string"
+            },
+            "pinned": {
+              "description": "A pinned task shows in Next while it is active and neither archived nor deleted. Only an explicit request of the user pins or unpins a task.",
+              "type": "boolean"
+            },
+            "resume_note": {
+              "description": "Where the work on the task stopped and the next step, saved with context_park; absent when there is no note.",
+              "maxLength": 1000,
+              "type": "string"
+            },
+            "resume_updated_at": {
+              "description": "When the resume note was saved.",
+              "format": "date-time",
+              "type": "string"
+            },
+            "revision": {
+              "description": "Goes up with every change; tasks_update, tasks_move, tasks_complete, tasks_cancel, tasks_reopen and context_park need the current one.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "status": {
+              "enum": [
+                "open",
+                "in_progress",
+                "waiting",
+                "completed",
+                "canceled"
+              ],
+              "type": "string"
+            },
+            "title": {
+              "maxLength": 200,
+              "type": "string"
+            },
+            "updated_at": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "updated_by": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "urgency": {
+              "enum": [
+                "low",
+                "normal",
+                "high",
+                "urgent"
+              ],
+              "type": "string"
+            },
+            "workspace_id": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "workspace_id",
+            "revision",
+            "title",
+            "status",
+            "urgency",
+            "pinned",
+            "deadline",
+            "created_at",
+            "created_by",
+            "updated_at",
+            "updated_by"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "outcome",
+        "command",
+        "commit_seq",
+        "affected",
+        "idempotency_key"
+      ],
+      "type": "object"
+    },
+    "title": "Resume a task or a group"
+  },
+  {
+    "annotations": {
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
     "description": "Lists the active groups of the workspace in sidebar order, each root group followed by its subgroups, 50 at a time, with the organizations those groups name, by name. Only active groups are listed: archived groups and the subgroups of archived root groups take no new tasks or subgroups and are left out. A group's effective_organization_id is the organization of its tasks; absent means personal. When the answer has next_cursor, pass it as cursor to get the next page. Each page shows the groups as they are when it is read, so a group added or moved between pages can be missed or listed twice; when the group a cursor follows is no longer listed or has moved, the call fails: start again without a cursor.",
     "inputSchema": {
       "additionalProperties": false,
@@ -325,8 +1333,18 @@
               "description": "A pinned task shows in Next while it is active and neither archived nor deleted. Only an explicit request of the user pins or unpins a task.",
               "type": "boolean"
             },
+            "resume_note": {
+              "description": "Where the work on the task stopped and the next step, saved with context_park; absent when there is no note.",
+              "maxLength": 1000,
+              "type": "string"
+            },
+            "resume_updated_at": {
+              "description": "When the resume note was saved.",
+              "format": "date-time",
+              "type": "string"
+            },
             "revision": {
-              "description": "Goes up with every change; tasks_update, tasks_move, tasks_complete, tasks_cancel and tasks_reopen need the current one.",
+              "description": "Goes up with every change; tasks_update, tasks_move, tasks_complete, tasks_cancel, tasks_reopen and context_park need the current one.",
               "minimum": 1,
               "type": "integer"
             },
@@ -615,8 +1633,18 @@
               "description": "A pinned task shows in Next while it is active and neither archived nor deleted. Only an explicit request of the user pins or unpins a task.",
               "type": "boolean"
             },
+            "resume_note": {
+              "description": "Where the work on the task stopped and the next step, saved with context_park; absent when there is no note.",
+              "maxLength": 1000,
+              "type": "string"
+            },
+            "resume_updated_at": {
+              "description": "When the resume note was saved.",
+              "format": "date-time",
+              "type": "string"
+            },
             "revision": {
-              "description": "Goes up with every change; tasks_update, tasks_move, tasks_complete, tasks_cancel and tasks_reopen need the current one.",
+              "description": "Goes up with every change; tasks_update, tasks_move, tasks_complete, tasks_cancel, tasks_reopen and context_park need the current one.",
               "minimum": 1,
               "type": "integer"
             },
@@ -1032,8 +2060,18 @@
               "description": "A pinned task shows in Next while it is active and neither archived nor deleted. Only an explicit request of the user pins or unpins a task.",
               "type": "boolean"
             },
+            "resume_note": {
+              "description": "Where the work on the task stopped and the next step, saved with context_park; absent when there is no note.",
+              "maxLength": 1000,
+              "type": "string"
+            },
+            "resume_updated_at": {
+              "description": "When the resume note was saved.",
+              "format": "date-time",
+              "type": "string"
+            },
             "revision": {
-              "description": "Goes up with every change; tasks_update, tasks_move, tasks_complete, tasks_cancel and tasks_reopen need the current one.",
+              "description": "Goes up with every change; tasks_update, tasks_move, tasks_complete, tasks_cancel, tasks_reopen and context_park need the current one.",
               "minimum": 1,
               "type": "integer"
             },
@@ -1237,8 +2275,18 @@
           "description": "A pinned task shows in Next while it is active and neither archived nor deleted. Only an explicit request of the user pins or unpins a task.",
           "type": "boolean"
         },
+        "resume_note": {
+          "description": "Where the work on the task stopped and the next step, saved with context_park; absent when there is no note.",
+          "maxLength": 1000,
+          "type": "string"
+        },
+        "resume_updated_at": {
+          "description": "When the resume note was saved.",
+          "format": "date-time",
+          "type": "string"
+        },
         "revision": {
-          "description": "Goes up with every change; tasks_update, tasks_move, tasks_complete, tasks_cancel and tasks_reopen need the current one.",
+          "description": "Goes up with every change; tasks_update, tasks_move, tasks_complete, tasks_cancel, tasks_reopen and context_park need the current one.",
           "minimum": 1,
           "type": "integer"
         },
@@ -1456,7 +2504,7 @@
                 "type": "boolean"
               },
               "revision": {
-                "description": "Goes up with every change; tasks_update, tasks_move, tasks_complete, tasks_cancel and tasks_reopen need the current one.",
+                "description": "Goes up with every change; tasks_update, tasks_move, tasks_complete, tasks_cancel, tasks_reopen and context_park need the current one.",
                 "minimum": 1,
                 "type": "integer"
               },
@@ -1760,8 +2808,18 @@
               "description": "A pinned task shows in Next while it is active and neither archived nor deleted. Only an explicit request of the user pins or unpins a task.",
               "type": "boolean"
             },
+            "resume_note": {
+              "description": "Where the work on the task stopped and the next step, saved with context_park; absent when there is no note.",
+              "maxLength": 1000,
+              "type": "string"
+            },
+            "resume_updated_at": {
+              "description": "When the resume note was saved.",
+              "format": "date-time",
+              "type": "string"
+            },
             "revision": {
-              "description": "Goes up with every change; tasks_update, tasks_move, tasks_complete, tasks_cancel and tasks_reopen need the current one.",
+              "description": "Goes up with every change; tasks_update, tasks_move, tasks_complete, tasks_cancel, tasks_reopen and context_park need the current one.",
               "minimum": 1,
               "type": "integer"
             },
@@ -2059,8 +3117,18 @@
               "description": "A pinned task shows in Next while it is active and neither archived nor deleted. Only an explicit request of the user pins or unpins a task.",
               "type": "boolean"
             },
+            "resume_note": {
+              "description": "Where the work on the task stopped and the next step, saved with context_park; absent when there is no note.",
+              "maxLength": 1000,
+              "type": "string"
+            },
+            "resume_updated_at": {
+              "description": "When the resume note was saved.",
+              "format": "date-time",
+              "type": "string"
+            },
             "revision": {
-              "description": "Goes up with every change; tasks_update, tasks_move, tasks_complete, tasks_cancel and tasks_reopen need the current one.",
+              "description": "Goes up with every change; tasks_update, tasks_move, tasks_complete, tasks_cancel, tasks_reopen and context_park need the current one.",
               "minimum": 1,
               "type": "integer"
             },
@@ -2315,7 +3383,7 @@
                 "type": "boolean"
               },
               "revision": {
-                "description": "Goes up with every change; tasks_update, tasks_move, tasks_complete, tasks_cancel and tasks_reopen need the current one.",
+                "description": "Goes up with every change; tasks_update, tasks_move, tasks_complete, tasks_cancel, tasks_reopen and context_park need the current one.",
                 "minimum": 1,
                 "type": "integer"
               },
@@ -2734,8 +3802,18 @@
               "description": "A pinned task shows in Next while it is active and neither archived nor deleted. Only an explicit request of the user pins or unpins a task.",
               "type": "boolean"
             },
+            "resume_note": {
+              "description": "Where the work on the task stopped and the next step, saved with context_park; absent when there is no note.",
+              "maxLength": 1000,
+              "type": "string"
+            },
+            "resume_updated_at": {
+              "description": "When the resume note was saved.",
+              "format": "date-time",
+              "type": "string"
+            },
             "revision": {
-              "description": "Goes up with every change; tasks_update, tasks_move, tasks_complete, tasks_cancel and tasks_reopen need the current one.",
+              "description": "Goes up with every change; tasks_update, tasks_move, tasks_complete, tasks_cancel, tasks_reopen and context_park need the current one.",
               "minimum": 1,
               "type": "integer"
             },

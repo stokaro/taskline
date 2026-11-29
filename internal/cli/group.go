@@ -347,13 +347,7 @@ func groupText(g *ipc.Group) string {
 	} else {
 		line += ", organization " + org
 	}
-	if !g.ArchivedAt.IsZero() {
-		line += ", archived"
-	}
-	if !g.DeletedAt.IsZero() {
-		line += ", deleted"
-	}
-	return line
+	return line + stateText(g.ArchivedAt, g.DeletedAt)
 }
 
 // personal names the organization of a group whose tasks have none.

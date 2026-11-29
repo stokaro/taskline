@@ -40,13 +40,15 @@ const realLimit = 2 * time.Second * testlimit.Scale
 var (
 	readOnly = []string{
 		ipc.MethodHello, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodTasksSearch, ipc.MethodOrganizationsList,
-		ipc.MethodGroupsList,
+		ipc.MethodGroupsList, ipc.MethodContextGet,
 	}
-	readWrite = []string{
+	// The tools of a client with the read scope alone.
+	readOnlyTools = []string{mcp.ToolContextGet, mcp.ToolGroupsList, mcp.ToolTasksGet, mcp.ToolTasksList, mcp.ToolTasksSearch}
+	readWrite     = []string{
 		ipc.MethodHello, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodTasksSearch, ipc.MethodOrganizationsList,
-		ipc.MethodGroupsList,
+		ipc.MethodGroupsList, ipc.MethodContextGet,
 		ipc.MethodTasksCreate, ipc.MethodTasksUpdate, ipc.MethodTasksComplete, ipc.MethodTasksCancel, ipc.MethodTasksReopen,
-		ipc.MethodTasksSetStatus, ipc.MethodTasksMove,
+		ipc.MethodTasksSetStatus, ipc.MethodTasksMove, ipc.MethodContextPark, ipc.MethodContextResume,
 	}
 )
 
@@ -77,6 +79,8 @@ type fakeCore struct {
 	groups   []ipc.Group
 	orgs     []ipc.Organization
 	results  map[string]ipc.MutationResult
+	// current is the ID of the task or group of the current context.
+	current string
 	// answer, when set, answers instead of the task logic.
 	answer func(ctx context.Context, method string, params map[string]any) (any, error)
 	ids    *ids.Sequence
@@ -267,36 +271,44 @@ func (f *fakeCore) tasksLogic(method string, p map[string]any) (any, error) {
 		}
 		return nil, refusal(method, ipc.CodeNotFound, "the task "+str("id")+" does not exist")
 	case ipc.MethodTasksCreate:
-		if r, ok := f.results[str("idempotency_key")]; ok {
-			r.Replayed = true
-			return r, nil
-		}
-		u, err := f.ids.NewUUID()
-		f.c.Assert(err, qt.IsNil)
-		pinned, isBool := p["pinned"].(bool)
-		t := ipc.Task{
-			ID: u.String(), WorkspaceID: str("workspace_id"), Revision: 1, Title: str("title"), Status: "open", Urgency: "normal",
-			CreatedAt: at, CreatedBy: userID, UpdatedAt: at, UpdatedBy: userID, Details: str("details"),
-			ActivationSeq: 1, Pinned: pinned && isBool, Deadline: deadlineOf(p["deadline"]), GroupID: str("group_id"),
-			// The bridge leaves the key out of every answer
-			// (TestAnswersLeaveOutSortKeys).
-			SortKey: "V", OrganizationAssignment: "inherited",
-		}
-		f.tasks = append(f.tasks, t)
-		r := ipc.MutationResult{
-			Outcome: "applied", Command: method, CommitSeq: int64(len(f.tasks)), Task: &t,
-			Affected: []ipc.Affected{{Kind: "task", ID: t.ID, Revision: 1}},
-		}
-		f.results[str("idempotency_key")] = r
-		return r, nil
+		return f.create(method, p, str), nil
 	case ipc.MethodTasksComplete, ipc.MethodTasksCancel, ipc.MethodTasksReopen, ipc.MethodTasksUpdate, ipc.MethodTasksMove:
 		return f.transition(method, p, str("id"), find(str("id")), str("status"))
 	case ipc.MethodGroupsList:
 		return ipc.ListGroupsResult{Groups: append([]ipc.Group{}, f.groups...)}, nil
 	case ipc.MethodOrganizationsList:
 		return ipc.ListOrganizationsResult{Organizations: append([]ipc.Organization{}, f.orgs...)}, nil
+	case ipc.MethodContextGet, ipc.MethodContextPark, ipc.MethodContextResume:
+		return f.contextLogic(method, p, str)
 	}
 	return nil, errors.New("the fake core has no method " + method)
+}
+
+// create is enough of a create to drive tasks_create: a new task, or the
+// stored result of its key. The caller holds the lock.
+func (f *fakeCore) create(method string, p map[string]any, str func(string) string) ipc.MutationResult {
+	if r, ok := f.results[str("idempotency_key")]; ok {
+		r.Replayed = true
+		return r
+	}
+	u, err := f.ids.NewUUID()
+	f.c.Assert(err, qt.IsNil)
+	pinned, isBool := p["pinned"].(bool)
+	t := ipc.Task{
+		ID: u.String(), WorkspaceID: str("workspace_id"), Revision: 1, Title: str("title"), Status: "open", Urgency: "normal",
+		CreatedAt: at, CreatedBy: userID, UpdatedAt: at, UpdatedBy: userID, Details: str("details"),
+		ActivationSeq: 1, Pinned: pinned && isBool, Deadline: deadlineOf(p["deadline"]), GroupID: str("group_id"),
+		// The bridge leaves the key out of every answer
+		// (TestAnswersLeaveOutSortKeys).
+		SortKey: "V", OrganizationAssignment: "inherited",
+	}
+	f.tasks = append(f.tasks, t)
+	r := ipc.MutationResult{
+		Outcome: "applied", Command: method, CommitSeq: int64(len(f.tasks)), Task: &t,
+		Affected: []ipc.Affected{{Kind: "task", ID: t.ID, Revision: 1}},
+	}
+	f.results[str("idempotency_key")] = r
+	return r
 }
 
 // transition is enough of the lifecycle to drive the tools: the revision

@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"maps"
 	"strconv"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -37,6 +38,10 @@ const (
 	memberAfter     = "after_id"
 	memberOrg       = "organization_id"
 	memberLimit     = "limit"
+	memberStatus    = "status"
+	memberTask      = "task_id"
+	memberNote      = "resume_note"
+	memberNoteAt    = "resume_updated_at"
 )
 
 // withStamps adds to props the creation and update stamps every entity
@@ -118,10 +123,11 @@ func summaryProps() schema {
 		"id":            uuidString(),
 		memberWorkspace: uuidString(),
 		memberRevision: described(integer(1),
-			"Goes up with every change; tasks_update, tasks_move, tasks_complete, tasks_cancel and tasks_reopen need the current one."),
+			"Goes up with every change; tasks_update, tasks_move, tasks_complete, tasks_cancel, tasks_reopen and context_park "+
+				"need the current one."),
 		memberTitle:   text(200),
 		memberExcerpt: text(500),
-		"status":      enum(ipc.Status("").Enum()),
+		memberStatus:  enum(ipc.Status("").Enum()),
 		memberUrgency: enum(ipc.Urgency("").Enum()),
 		memberPinned: described(typed("boolean"),
 			"A pinned task shows in Next while it is active and neither archived nor deleted. "+
@@ -191,7 +197,7 @@ func deadlineVariants() []any {
 
 func summaryRequired() []string {
 	return append([]string{
-		"id", memberWorkspace, memberRevision, memberTitle, "status", memberUrgency, memberPinned, memberDeadline,
+		"id", memberWorkspace, memberRevision, memberTitle, memberStatus, memberUrgency, memberPinned, memberDeadline,
 	}, stampMembers()...)
 }
 
@@ -200,11 +206,18 @@ func summarySchema() schema { return object(summaryProps(), summaryRequired()...
 func taskSchema() schema {
 	props := summaryProps()
 	props[memberDetails] = text(10000)
+	props[memberNote] = described(text(1000),
+		"Where the work on the task stopped and the next step, saved with context_park; absent when there is no note.")
+	props[memberNoteAt] = described(timestamp(), "When the resume note was saved.")
 	return object(props, summaryRequired()...)
 }
 
-func mutationSchema() schema {
-	return object(schema{
+func mutationSchema() schema { return mutationOf(schema{}) }
+
+// mutationOf is the answer of a mutating tool, with the members of the
+// entities other than a task that it may carry.
+func mutationOf(entities schema) schema {
+	props := schema{
 		"outcome": described(enum(ipc.Outcome("").Enum()),
 			"applied: the change was made. unchanged: the task already was so. "+
 				"already_applied: an earlier call with this key made the change; read the task again."),
@@ -221,7 +234,9 @@ func mutationSchema() schema {
 		"refetch": array(object(schema{"kind": str(), "id": str()}, "kind", "id")),
 		memberKey: described(uuidString(),
 			"The key of this change, the one you sent or the one the bridge made. Send it again to retry the change."),
-	}, "outcome", "command", "commit_seq", "affected", memberKey)
+	}
+	maps.Copy(props, entities)
+	return object(props, "outcome", "command", "commit_seq", "affected", memberKey)
 }
 
 func listTool() *mcpsdk.Tool {
@@ -408,7 +423,7 @@ func cancelTool() *mcpsdk.Tool {
 
 func reopenTool() *mcpsdk.Tool {
 	args := changeArgs()
-	args["status"] = described(enum(ipc.ActiveStatus("").Enum()), "The status to reopen the task to. Defaults to open.")
+	args[memberStatus] = described(enum(ipc.ActiveStatus("").Enum()), "The status to reopen the task to. Defaults to open.")
 	return &mcpsdk.Tool{
 		Name:  ToolTasksReopen,
 		Title: "Reopen a task",

@@ -177,6 +177,12 @@ func TestToolsListSnapshot(t *testing.T) {
 		mcp.ToolTasksCancel:   {"workspace_id": wsID, "idempotency_key": wsID, "id": wsID, "expected_revision": 3},
 		mcp.ToolTasksReopen:   {"workspace_id": wsID, "idempotency_key": wsID, "id": wsID, "expected_revision": 3, "status": "waiting"},
 		mcp.ToolGroupsList:    {"workspace_id": wsID},
+		mcp.ToolContextGet:    {"workspace_id": wsID, "task_id": wsID, "group_id": wsID},
+		mcp.ToolContextPark: {
+			"workspace_id": wsID, "idempotency_key": wsID, "task_id": wsID, "group_id": wsID, "expected_revision": 3,
+			"resume_note": "Stopped at the totals.\nNext: March.",
+		},
+		mcp.ToolContextResume: {"workspace_id": wsID, "idempotency_key": wsID, "task_id": wsID, "group_id": wsID},
 	}
 	c.Assert(res.Tools, qt.HasLen, len(full))
 	for _, tool := range res.Tools {
