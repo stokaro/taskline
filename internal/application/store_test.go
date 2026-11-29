@@ -24,7 +24,8 @@ var (
 	cmpDomain = cmpopts.EquateComparable(domain.Task{}, domain.TaskID{}, domain.WorkspaceID{}, domain.PrincipalID{},
 		domain.IdempotencyKey{}, domain.ClientID{}, domain.ClientName{}, domain.ClientTokenHash{}, domain.AuditID{},
 		domain.EffectID{}, domain.Group{}, domain.GroupID{}, domain.Organization{}, domain.OrganizationID{},
-		domain.ProvenanceEdge{}, domain.FieldOverride{}, domain.SourceOrigin{})
+		domain.ProvenanceEdge{}, domain.FieldOverride{}, domain.SourceOrigin{}, domain.Reminder{}, domain.ReminderID{},
+		domain.OccurrenceID{})
 	cmpState = []gocmp.Option{gocmp.AllowUnexported(memState{}), cmpDomain}
 )
 
@@ -81,6 +82,10 @@ type memState struct {
 	edges     []domain.ProvenanceEdge
 	overrides map[overrideKey]domain.FieldOverride
 	origins   map[domain.SourceOriginID]domain.SourceOrigin
+	// reminders hold each reminder as last written, and occurrences every
+	// occurrence any of them had.
+	reminders   map[domain.ReminderID]domain.Reminder
+	occurrences map[domain.OccurrenceID]application.StoredOccurrence
 	// epoch is the epoch of every workspace's change feed.
 	epoch string
 }
@@ -98,6 +103,9 @@ func newMemStore() *memStore {
 		overrides: map[overrideKey]domain.FieldOverride{},
 		origins:   map[domain.SourceOriginID]domain.SourceOrigin{},
 		epoch:     "epoch-1",
+
+		reminders:   map[domain.ReminderID]domain.Reminder{},
+		occurrences: map[domain.OccurrenceID]application.StoredOccurrence{},
 	}}
 }
 
@@ -120,6 +128,9 @@ func (s memState) clone() memState {
 		overrides: maps.Clone(s.overrides),
 		origins:   maps.Clone(s.origins),
 		epoch:     s.epoch,
+
+		reminders:   maps.Clone(s.reminders),
+		occurrences: maps.Clone(s.occurrences),
 	}
 }
 

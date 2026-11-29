@@ -608,7 +608,7 @@ func TestGetTask(t *testing.T) {
 	for _, actor := range []application.Actor{e.actor, reader} {
 		got, err := e.svc.GetTask(t.Context(), actor, application.GetTask{Workspace: e.ws, ID: created.Task().ID()})
 		c.Assert(err, qt.IsNil)
-		c.Assert(got, qt.Equals, application.TaskEntity{Task: created.Task()}, qt.Commentf("a task in Inbox is personal"))
+		c.Assert(got, qt.CmpEquals(cmpDomain), application.TaskEntity{Task: created.Task()}, qt.Commentf("a task in Inbox is personal"))
 	}
 	_, err := e.svc.GetTask(t.Context(), e.actor, application.GetTask{Workspace: e.ws, ID: e.taskID()})
 	c.Assert(err, qt.ErrorIs, application.ErrNotFound)

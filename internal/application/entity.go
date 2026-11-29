@@ -3,6 +3,7 @@ package application
 import (
 	"errors"
 	"strconv"
+	"time"
 
 	"github.com/go-extras/errx"
 
@@ -30,6 +31,24 @@ type TaskEntity struct {
 	// ([domain.Task.EffectiveOrganization]): the explicit one, else its
 	// group's, else zero, which means personal.
 	Organization domain.OrganizationID
+	// Reminders are the caller's reminders of the task, by creation time,
+	// in a task that [Service.GetTask] or a command returns; a page of
+	// [Service.ListTasks] leaves them out.
+	Reminders []domain.Reminder
+}
+
+// SnoozedUntil returns the earliest end of a snooze among the caller's
+// open occurrences: the next time a snoozed alert of the task fires. It is
+// the zero time when none is snoozed, and always in a list page, which
+// carries no reminders.
+func (e TaskEntity) SnoozedUntil() time.Time {
+	var out time.Time
+	for i := range e.Reminders {
+		if t := e.Reminders[i].SnoozedUntil(); !t.IsZero() && (out.IsZero() || t.Before(out)) {
+			out = t
+		}
+	}
+	return out
 }
 
 func (e TaskEntity) encode() ([]byte, error) { return encodeTask(e) }
@@ -94,6 +113,10 @@ func receiptResults() map[string]func([]byte) (Entity, error) {
 		CommandMoveTask:      decodeTaskEntity,
 
 		CommandAssignTaskOrganization: decodeTaskEntity,
+
+		CommandSnoozeTask:          decodeTaskEntity,
+		CommandEndSnooze:           decodeTaskEntity,
+		CommandAcknowledgeReminder: decodeTaskEntity,
 
 		CommandCreateOrganization: decodeOrganizationEntity,
 		CommandRenameOrganization: decodeOrganizationEntity,

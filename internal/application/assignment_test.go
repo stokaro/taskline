@@ -359,7 +359,7 @@ func TestConflictsNameTheFieldsEditedSince(t *testing.T) {
 		c.Helper()
 		conflict, ok := errors.AsType[*application.RevisionConflictError](err)
 		c.Assert(ok, qt.IsTrue, qt.Commentf("%v", err))
-		c.Assert(conflict.Current, qt.Equals, application.Entity(application.TaskEntity{Task: stale, Organization: acme.ID()}))
+		c.Assert(conflict.Current, qt.CmpEquals(cmpDomain), application.Entity(application.TaskEntity{Task: stale, Organization: acme.ID()}))
 		return conflict.ConflictingFields
 	}
 	tests := []struct {

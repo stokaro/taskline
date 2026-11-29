@@ -66,7 +66,7 @@ func TestReceiptsThatWouldNotReplayAreNotSaved(t *testing.T) {
 	c.Assert(err, qt.IsNil)
 	back, err := decodeResult(CommandCreateTask, b)
 	c.Assert(err, qt.IsNil)
-	c.Assert(back, qt.Equals, Entity(TaskEntity{Task: task}))
+	c.Assert(back, qt.CmpEquals(cmpopts.EquateComparable(domain.Task{}, domain.OrganizationID{})), Entity(TaskEntity{Task: task}))
 
 	_, err = encodeResult("contacts.create", TaskEntity{Task: task})
 	c.Assert(err, qt.ErrorMatches, `the receipt result of contacts.create would not replay: decode the receipt result: `+

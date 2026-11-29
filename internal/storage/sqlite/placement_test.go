@@ -24,8 +24,8 @@ const referencesToTasks = `SELECT DISTINCT m.name FROM sqlite_schema m, pragma_f
 // TestNoTableReferencesTasks pins the precondition of migration 0008,
 // which rebuilds the tasks table: at schema 7 no table has a foreign key
 // to it, so dropping the old table breaks no reference. Migration 0009
-// adds the provenance tables, which reference it; a later rebuild of
-// tasks must handle exactly those.
+// adds the provenance tables and 0010 the reminders, which reference it;
+// a later rebuild of tasks must handle exactly those.
 func TestNoTableReferencesTasks(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)
@@ -39,7 +39,7 @@ func TestNoTableReferencesTasks(t *testing.T) {
 	newest := newFixture(c)
 	newest.open()
 	c.Assert(column[string](c, newest.raw(), referencesToTasks+` ORDER BY m.name`), qt.DeepEquals,
-		[]string{"field_overrides", "provenance_edges"})
+		[]string{"field_overrides", "provenance_edges", "reminders"})
 }
 
 // TestUpgradeFromSchema7 upgrades a store with tasks, groups and receipts

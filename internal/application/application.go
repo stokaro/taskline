@@ -106,6 +106,26 @@ type ReadTx interface {
 	// EvidenceOrigins returns the source origins that the task's
 	// provenance edges name, each once, by ID.
 	EvidenceOrigins(ctx context.Context, ws domain.WorkspaceID, task domain.TaskID) ([]domain.SourceOrigin, error)
+	// Reminders returns the reminders of the task for the recipient, or
+	// for every recipient when it is zero, by creation time and then ID.
+	Reminders(ctx context.Context, ws domain.WorkspaceID, task domain.TaskID, recipient domain.PrincipalID) ([]domain.Reminder, error)
+	// Occurrence returns a stored occurrence, of any generation, with the
+	// reminder and the task it belongs to, and [ErrNotFound] for an ID the
+	// workspace does not have.
+	Occurrence(ctx context.Context, ws domain.WorkspaceID, id domain.OccurrenceID) (StoredOccurrence, error)
+	// PassedReminders returns up to limit active reminders of the
+	// workspace with an ID after the cursor after (zero for the first)
+	// whose instant is at or before by and which have no open occurrence,
+	// by ID.
+	PassedReminders(ctx context.Context, ws domain.WorkspaceID, by time.Time, after domain.ReminderID, limit int) ([]domain.Reminder, error)
+}
+
+// StoredOccurrence is an occurrence as the store keeps it, with the
+// reminder and the task it belongs to.
+type StoredOccurrence struct {
+	Reminder domain.ReminderID
+	Task     domain.TaskID
+	domain.OccurrenceRecord
 }
 
 // Tx reads and writes within a transaction.
@@ -185,6 +205,12 @@ type Tx interface {
 	// DeleteFieldOverride removes the task's override of the field, if it
 	// has one.
 	DeleteFieldOverride(ctx context.Context, ws domain.WorkspaceID, task domain.TaskID, field string) error
+	// InsertReminder stores a new reminder with its current occurrence.
+	InsertReminder(ctx context.Context, r domain.Reminder) error
+	// UpdateReminder replaces the stored reminder when its revision is
+	// still expected, and stores its current occurrence, new or changed;
+	// it reports [ErrRevisionConflict] otherwise.
+	UpdateReminder(ctx context.Context, r domain.Reminder, expected domain.Revision) error
 }
 
 // Clock reads the current time and makes the timers that end the bursts

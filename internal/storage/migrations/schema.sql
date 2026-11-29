@@ -262,6 +262,47 @@ CREATE TABLE provenance_edges (
     FOREIGN KEY (workspace_id, organization_id) REFERENCES organizations (workspace_id, id)
 ) STRICT;
 
+CREATE TABLE reminder_occurrences (
+    workspace_id    TEXT    NOT NULL,
+    id              TEXT    NOT NULL UNIQUE
+        CHECK (id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-'
+                       || '[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-4[0-9a-f][0-9a-f][0-9a-f]-[89ab][0-9a-f][0-9a-f][0-9a-f]-'
+                       || '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'),
+    reminder_id     TEXT    NOT NULL,
+    generation      INTEGER NOT NULL CHECK (generation >= 1),
+    activation_seq  INTEGER NOT NULL CHECK (activation_seq >= 1),
+    due_at          TEXT    NOT NULL,
+    snoozed_until   TEXT,
+    acknowledged_at TEXT,
+    state           TEXT    NOT NULL
+        CHECK (state IN ('pending', 'snoozed', 'acknowledged', 'superseded', 'canceled')),
+    CHECK (state <> 'snoozed' OR snoozed_until IS NOT NULL),
+    CHECK ((state = 'acknowledged') = (acknowledged_at IS NOT NULL)),
+    PRIMARY KEY (workspace_id, id),
+    UNIQUE (workspace_id, reminder_id, generation),
+    FOREIGN KEY (workspace_id, reminder_id) REFERENCES reminders (workspace_id, id)
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE reminders (
+    workspace_id TEXT    NOT NULL REFERENCES workspaces (id),
+    id           TEXT    NOT NULL UNIQUE
+        CHECK (id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-'
+                       || '[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-4[0-9a-f][0-9a-f][0-9a-f]-[89ab][0-9a-f][0-9a-f][0-9a-f]-'
+                       || '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'),
+    task_id      TEXT    NOT NULL,
+    recipient_id TEXT    NOT NULL REFERENCES principals (id),
+    remind_at    TEXT    NOT NULL,
+    state        TEXT    NOT NULL CHECK (state IN ('active', 'disabled', 'done', 'canceled')),
+    generation   INTEGER NOT NULL CHECK (generation >= 1),
+    by_snooze    INTEGER NOT NULL CHECK (by_snooze IN (0, 1)),
+    revision     INTEGER NOT NULL CHECK (revision >= 1),
+    created_at   TEXT    NOT NULL,
+    created_by   TEXT    NOT NULL REFERENCES principals (id),
+    updated_at   TEXT    NOT NULL,
+    PRIMARY KEY (workspace_id, id),
+    FOREIGN KEY (workspace_id, task_id) REFERENCES tasks (workspace_id, id)
+) STRICT, WITHOUT ROWID;
+
 CREATE TABLE schema_migrations (
     version          INTEGER PRIMARY KEY CHECK (version >= 1),
     name             TEXT NOT NULL,
@@ -410,6 +451,13 @@ CREATE INDEX provenance_edges_by_origin ON provenance_edges (workspace_id, sourc
     WHERE source_origin_id IS NOT NULL;
 
 CREATE INDEX provenance_edges_by_task ON provenance_edges (workspace_id, task_id, output_revision);
+
+CREATE UNIQUE INDEX reminder_occurrences_open ON reminder_occurrences (workspace_id, reminder_id)
+    WHERE state IN ('pending', 'snoozed');
+
+CREATE INDEX reminders_by_task ON reminders (workspace_id, task_id, recipient_id);
+
+CREATE INDEX reminders_due ON reminders (workspace_id, remind_at) WHERE state = 'active';
 
 CREATE INDEX source_origins_by_organization ON source_origins (workspace_id, organization_id);
 

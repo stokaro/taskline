@@ -61,6 +61,9 @@ type CompleteTask struct {
 	Key              domain.IdempotencyKey
 	ID               domain.TaskID
 	ExpectedRevision domain.Revision
+	// Alert, when set, makes this a notification's Complete action, which
+	// has no expected revision ([Service.CompleteTask]).
+	Alert Alert
 }
 
 // TransitionTask asks for one lifecycle change of a task at the revision
@@ -248,8 +251,14 @@ func placeNewTask(ctx context.Context, tx ReadTx, cmd CreateTask) (newPlace, err
 
 // CompleteTask completes a task at the expected revision: [Service.TransitionTask]
 // with [domain.ActionComplete]. Completing a completed task at its current
-// revision returns [OutcomeUnchanged].
+// revision returns [OutcomeUnchanged]. With cmd.Alert it is a
+// notification's Complete action instead, which takes no expected revision
+// and answers [OutcomeStaleAction] when the alert no longer applies to the
+// task (docs/data-model.md §7).
 func (s *Service) CompleteTask(ctx context.Context, actor Actor, cmd CompleteTask) (MutationResult, error) {
+	if !cmd.Alert.IsZero() {
+		return s.completeAlerted(ctx, actor, cmd)
+	}
 	return s.TransitionTask(ctx, actor, TransitionTask{
 		Workspace: cmd.Workspace, Key: cmd.Key, ID: cmd.ID, ExpectedRevision: cmd.ExpectedRevision,
 		Transition: domain.Transition{Action: domain.ActionComplete},
@@ -291,10 +300,57 @@ func (s *Service) TransitionTask(ctx context.Context, actor Actor, cmd Transitio
 		hash:      hash,
 		target:    taskTarget(cmd.ID),
 		apply: func(ctx context.Context, tx Tx, now time.Time) (applied, error) {
-			return changeTask(ctx, tx, cmd.Workspace, cmd.ID, cmd.ExpectedRevision, transitionFields(command),
-				func(task domain.Task) (domain.Task, bool, error) {
-					return task.Apply(cmd.Transition, now, actor.Principal)
-				})
+			return s.transition(ctx, tx, cmd.Workspace, cmd.ID, cmd.ExpectedRevision, cmd.Transition, actor, command, now)
+		},
+	})
+}
+
+// transition applies a lifecycle change to the task at the expected
+// revision and keeps its reminders in step ([Service.followTask]).
+func (s *Service) transition(
+	ctx context.Context, tx Tx, ws domain.WorkspaceID, id domain.TaskID, expected domain.Revision, tr domain.Transition, actor Actor,
+	command string, now time.Time,
+) (applied, error) {
+	var before, after domain.Task
+	a, err := changeTask(ctx, tx, ws, id, expected, transitionFields(command), func(task domain.Task) (domain.Task, bool, error) {
+		next, changed, err := task.Apply(tr, now, actor.Principal)
+		before, after = task, next
+		return next, changed, err
+	})
+	if err != nil {
+		return applied{}, err
+	}
+	touched, err := s.followTask(ctx, tx, before, after, now)
+	if err != nil {
+		return applied{}, err
+	}
+	a.touched = append(a.touched, touched...)
+	return a, nil
+}
+
+// completeAlerted runs a notification's Complete action.
+func (s *Service) completeAlerted(ctx context.Context, actor Actor, cmd CompleteTask) (MutationResult, error) {
+	if err := requireTaskCommand(cmd.Workspace, cmd.Key, cmd.ID); err != nil {
+		return MutationResult{}, err
+	}
+	if cmd.ExpectedRevision != 0 {
+		return MutationResult{}, domain.Invalid("expected_revision", domain.ReasonInvalidValue,
+			"a Complete action from a notification names its occurrence instead of a revision")
+	}
+	if err := cmd.Alert.check(); err != nil {
+		return MutationResult{}, err
+	}
+	hash, err := requestHash(CommandCompleteTask, cmd.Workspace, struct {
+		ID string `json:"id"`
+		alertArgs
+	}{cmd.ID.String(), alertArgsOf(cmd.Alert)})
+	if err != nil {
+		return MutationResult{}, err
+	}
+	return s.mutate(ctx, actor, mutation{
+		command: CommandCompleteTask, workspace: cmd.Workspace, key: cmd.Key, hash: hash, target: taskTarget(cmd.ID),
+		apply: func(ctx context.Context, tx Tx, now time.Time) (applied, error) {
+			return s.completeFromAlert(ctx, tx, cmd.Workspace, cmd.ID, cmd.Alert, actor, now)
 		},
 	})
 }
@@ -462,6 +518,9 @@ func (s *Service) mutate(ctx context.Context, actor Actor, m mutation) (Mutation
 		if err != nil {
 			return err
 		}
+		if a, err = withReminders(ctx, tx, m.workspace, actor.Principal, a); err != nil {
+			return err
+		}
 		out, changes, err = s.commit(ctx, tx, key, auditActorOf(actor, client), m, a, now)
 		return err
 	})
@@ -512,6 +571,9 @@ func replay(r Receipt, hash string) (MutationResult, error) {
 		return MutationResult{}, err
 	}
 	res.Entity = entity
+	if stale := staleOf(r.Result); stale != "" {
+		res.Outcome, res.Stale = OutcomeStaleAction, stale
+	}
 	return res, nil
 }
 
@@ -698,7 +760,10 @@ func (s *Service) GetTask(ctx context.Context, actor Actor, q GetTask) (TaskEnti
 		if err != nil {
 			return err
 		}
-		e, err = taskEntity(ctx, tx, task)
+		if e, err = taskEntity(ctx, tx, task); err != nil {
+			return err
+		}
+		e.Reminders, err = tx.Reminders(ctx, q.Workspace, q.ID, actor.Principal)
 		return err
 	})
 	if err != nil {

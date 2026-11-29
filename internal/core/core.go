@@ -236,6 +236,7 @@ func serve(ctx context.Context, opts Options, ep *runtime.Endpoint) (target stri
 	// The rules of a zone may have changed since the last start; while the
 	// pass runs, connections still get the starting answer.
 	reconcileDeadlines(ctx, svc, info.Owner, boot, log)
+	reconcileReminders(ctx, svc, info.Owner, boot, log)
 	// Clients wait in the listen backlog from here on, so none sees the
 	// starting answer once the marker is gone.
 	if serr := starting.Stop(); serr != nil {
@@ -303,6 +304,23 @@ func reconcileDeadlines(ctx context.Context, svc *application.Service, owner dom
 	}
 	if r.Moved > 0 || r.Skipped > 0 {
 		log.LogAttrs(ctx, slog.LevelInfo, "reconciled the overdue times of date deadlines", attrs...)
+	}
+}
+
+// reconcileReminders makes done the reminders whose time passed while
+// their task was not alertable ([application.Service.ReconcileReminders]),
+// under the same request ID as reconcileDeadlines. A failure is logged and
+// the core serves; the next start tries again.
+func reconcileReminders(ctx context.Context, svc *application.Service, owner domain.PrincipalID, boot string, log *slog.Logger) {
+	ctx = application.WithRequestID(ctx, boot+"-0")
+	n, err := svc.ReconcileReminders(ctx, owner)
+	attrs := application.RequestAttrs(ctx, slog.Int("done", n))
+	if err != nil {
+		log.LogAttrs(ctx, slog.LevelError, "stopped closing the reminders whose time passed", append(attrs, slog.String("error", err.Error()))...)
+		return
+	}
+	if n > 0 {
+		log.LogAttrs(ctx, slog.LevelInfo, "closed the reminders whose time passed", attrs...)
 	}
 }
 

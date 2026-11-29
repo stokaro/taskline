@@ -41,10 +41,13 @@ func TestStoredResultsOfEarlierBuilds(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)
 	schema2, schema3, schema5 := storedResults(c, "schema2"), storedResults(c, "schema3"), storedResults(c, "schema5")
-	// Schema 5 added tasks.update, schema 8 tasks.move and schema 9
-	// tasks.assign_organization; schema 3 stored a result for every other
-	// command type.
-	later := []string{application.CommandUpdateTask, application.CommandMoveTask, application.CommandAssignTaskOrganization}
+	// Schema 5 added tasks.update, schema 8 tasks.move, schema 9
+	// tasks.assign_organization and schema 10 the reminder commands;
+	// schema 3 stored a result for every other command type.
+	later := []string{
+		application.CommandUpdateTask, application.CommandMoveTask, application.CommandAssignTaskOrganization,
+		application.CommandSnoozeTask, application.CommandEndSnooze,
+	}
 	c.Assert(slices.Sorted(maps.Keys(schema3)), qt.DeepEquals,
 		slices.DeleteFunc(application.ResultCommandTypes(), func(s string) bool {
 			return slices.Contains(later, s) || !strings.HasPrefix(s, "tasks.")
@@ -102,7 +105,8 @@ func TestStoredResultsOfEarlierBuilds(t *testing.T) {
 				org   domain.TaskOrganization
 			}
 			c.Assert(place{r.GroupID, r.SortKey, r.Organization}, qt.Equals, place{org: domain.Inherited()}, comment)
-			c.Assert(e, qt.Equals, application.Entity(application.TaskEntity{Task: application.MutationResult{Entity: e}.Task()}), comment)
+			c.Assert(e, qt.CmpEquals(cmpDomain),
+				application.Entity(application.TaskEntity{Task: application.MutationResult{Entity: e}.Task()}), comment)
 		}
 	}
 	// The file pins the spelling the schema 2 build stored.

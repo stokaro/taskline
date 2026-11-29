@@ -81,6 +81,11 @@ func provenanceRules() map[string]provenanceRule {
 		CommandDeleteGroup: none("the tasks of a deleted group go to Inbox as a consequence of the delete, not by an edit of " +
 			"each task: the audit record lists what changed in each, and an inherited task becomes personal when it is read"),
 		CommandReconcileDeadlines: none("the overdue time is derived from the time zone rules; no one edited the deadline"),
+
+		CommandSnoozeTask:          none("a snooze changes when the recipient is reminded, never a field of the task"),
+		CommandEndSnooze:           none("ending a snooze changes when the recipient is reminded, never a field of the task"),
+		CommandAcknowledgeReminder: none("an acknowledgement records what the recipient saw, never a field of the task"),
+		CommandReconcileReminders:  none("a reminder whose time passed is done; no field of the task changes"),
 	}
 }
 
