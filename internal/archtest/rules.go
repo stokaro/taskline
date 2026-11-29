@@ -318,6 +318,13 @@ func MethodRules() []MethodRule {
 			AllowIn: []string{m("internal/application"), m("internal/channels/runner"), m("internal/storage/sqlite/_test")},
 		},
 		{
+			Name: "channel-deliveries-sent-by-the-runner",
+			Reason: "a claimed delivery is marked attempted and must be sent and finished; only the channel runner, " +
+				"which holds the adapters and the secrets, claims and finishes one",
+			Method:  "ClaimChannelDelivery",
+			AllowIn: []string{m("internal/application"), m("internal/channels/runner")},
+		},
+		{
 			Name: "grants-redeemed-by-the-core",
 			Reason: "redeeming a grant yields the credential a dispatch uses; only the core's wiring redeems, with the " +
 				"notes the dispatch sends, before it resolves the secret",

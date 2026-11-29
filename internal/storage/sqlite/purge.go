@@ -61,6 +61,7 @@ func purgeSteps() []string {
 		`DELETE FROM reminder_occurrences WHERE workspace_id = ?1
 		    AND reminder_id IN (SELECT id FROM reminders WHERE workspace_id = ?1 AND task_id = ?2)`,
 		`DELETE FROM reminders WHERE workspace_id = ?1 AND task_id = ?2`,
+		`DELETE FROM channel_deliveries WHERE workspace_id = ?1 AND task_id = ?2`,
 		`DELETE FROM task_contacts WHERE workspace_id = ?1 AND task_id = ?2`,
 		`DELETE FROM task_links WHERE workspace_id = ?1 AND task_id = ?2`,
 		`DELETE FROM field_overrides WHERE workspace_id = ?1 AND task_id = ?2`,
