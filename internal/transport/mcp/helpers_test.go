@@ -39,10 +39,12 @@ const realLimit = 2 * time.Second * testlimit.Scale
 
 var (
 	readOnly = []string{
-		ipc.MethodHello, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodOrganizationsList, ipc.MethodGroupsList,
+		ipc.MethodHello, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodTasksSearch, ipc.MethodOrganizationsList,
+		ipc.MethodGroupsList,
 	}
 	readWrite = []string{
-		ipc.MethodHello, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodOrganizationsList, ipc.MethodGroupsList,
+		ipc.MethodHello, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodTasksSearch, ipc.MethodOrganizationsList,
+		ipc.MethodGroupsList,
 		ipc.MethodTasksCreate, ipc.MethodTasksUpdate, ipc.MethodTasksComplete, ipc.MethodTasksCancel, ipc.MethodTasksReopen,
 		ipc.MethodTasksSetStatus, ipc.MethodTasksMove,
 	}
@@ -249,6 +251,14 @@ func (f *fakeCore) tasksLogic(method string, p map[string]any) (any, error) {
 		out := ipc.ListTasksResult{Tasks: []ipc.TaskSummary{}}
 		for i := range f.tasks {
 			out.Tasks = append(out.Tasks, f.tasks[i].TaskSummary)
+		}
+		return out, nil
+	case ipc.MethodTasksSearch:
+		out := ipc.SearchTasksResult{Tasks: []ipc.SearchHit{}}
+		for i := range f.tasks {
+			if strings.Contains(f.tasks[i].Title, str("query")) {
+				out.Tasks = append(out.Tasks, ipc.SearchHit{TaskSummary: f.tasks[i].TaskSummary, MatchedField: "title"})
+			}
 		}
 		return out, nil
 	case ipc.MethodTasksGet:

@@ -161,7 +161,7 @@ func testMCPBridgeOnTheCore(c *qt.C, rev string) {
 	a := e.agent("codex-personal", rev)
 	c.Assert(a.tools(c), qt.DeepEquals, []string{
 		mcp.ToolGroupsList, mcp.ToolTasksCancel, mcp.ToolTasksComplete, mcp.ToolTasksCreate, mcp.ToolTasksGet, mcp.ToolTasksList,
-		mcp.ToolTasksMove, mcp.ToolTasksReopen, mcp.ToolTasksUpdate,
+		mcp.ToolTasksMove, mcp.ToolTasksReopen, mcp.ToolTasksSearch, mcp.ToolTasksUpdate,
 	})
 
 	var created ipc.MutationResult

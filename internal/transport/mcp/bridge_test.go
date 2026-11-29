@@ -158,6 +158,10 @@ func TestToolsListSnapshot(t *testing.T) {
 	full := map[string]map[string]any{
 		mcp.ToolTasksList: {"workspace_id": wsID, "statuses": []any{"open", "canceled"}, "cursor": "c", "limit": 50},
 		mcp.ToolTasksGet:  {"workspace_id": wsID, "id": wsID},
+		mcp.ToolTasksSearch: {
+			"workspace_id": wsID, "query": "passport", "statuses": []any{"open"}, "group_id": wsID, "include_subgroups": true,
+			"organization_id": wsID, "include_archived": true, "limit": 50,
+		},
 		mcp.ToolTasksCreate: {
 			"workspace_id": wsID, "idempotency_key": wsID, "title": "t", "excerpt": "e", "details": "d", "urgency": "urgent",
 			"pinned": true, "group_id": wsID, "after_id": nil,

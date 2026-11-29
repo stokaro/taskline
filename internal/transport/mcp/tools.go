@@ -52,6 +52,7 @@ func toolsFor(methods []string) []tool {
 	all := []tool{
 		{listTool(), []string{ipc.MethodTasksList}, runList},
 		{getTool(), []string{ipc.MethodTasksGet}, runGet},
+		{searchTool(), []string{ipc.MethodTasksSearch}, runSearch},
 		{createTool(), []string{ipc.MethodTasksCreate}, runCreate},
 		{updateTool(), []string{ipc.MethodTasksUpdate}, runUpdate},
 		{completeTool(), []string{ipc.MethodTasksComplete}, runComplete},
@@ -113,7 +114,7 @@ func pageLimit(n *wholeNumber, def int) (int, error) {
 		return def, nil
 	}
 	if *n < 1 || *n > maxLimit {
-		return 0, invalid("limit", "the limit must be from 1 to "+strconv.Itoa(maxLimit))
+		return 0, invalid(memberLimit, "the limit must be from 1 to "+strconv.Itoa(maxLimit))
 	}
 	return int(*n), nil
 }

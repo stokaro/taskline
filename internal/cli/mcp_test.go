@@ -259,7 +259,7 @@ func TestMCPServeBridges(t *testing.T) {
 	}
 	c.Assert(names, qt.DeepEquals, []string{
 		mcp.ToolGroupsList, mcp.ToolTasksCancel, mcp.ToolTasksComplete, mcp.ToolTasksCreate, mcp.ToolTasksGet, mcp.ToolTasksList,
-		mcp.ToolTasksMove, mcp.ToolTasksReopen, mcp.ToolTasksUpdate,
+		mcp.ToolTasksMove, mcp.ToolTasksReopen, mcp.ToolTasksSearch, mcp.ToolTasksUpdate,
 	})
 
 	res, err := cs.CallTool(ctx, &mcpsdk.CallToolParams{Name: mcp.ToolTasksCreate, Arguments: map[string]any{"title": "Ship it"}})

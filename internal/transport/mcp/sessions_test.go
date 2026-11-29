@@ -131,7 +131,7 @@ func TestACallDoesNotAdoptAnOlderHello(t *testing.T) {
 		return s, err
 	}
 	b := startWith(c, core, "", func(cfg *mcp.Config) { cfg.Dial = dial })
-	c.Assert(b.list(c), qt.DeepEquals, []string{mcp.ToolGroupsList, mcp.ToolTasksGet, mcp.ToolTasksList})
+	c.Assert(b.list(c), qt.DeepEquals, []string{mcp.ToolGroupsList, mcp.ToolTasksGet, mcp.ToolTasksList, mcp.ToolTasksSearch})
 
 	hold.Store(true)
 	called := make(chan error, 1)
@@ -159,7 +159,7 @@ func TestACallDoesNotAdoptAnOlderHello(t *testing.T) {
 	// Widening adds the write tools, which can send several
 	// notifications under load, so the tool list and the log tell whether
 	// the old hello was adopted, not a count of notifications.
-	c.Assert(b.list(c), qt.HasLen, 9)
+	c.Assert(b.list(c), qt.HasLen, 10)
 	c.Assert(b.logs.count("advertise tools"), qt.Equals, 2, qt.Commentf("the older hello was adopted"))
 }
 

@@ -20,9 +20,9 @@ import (
 
 func taskCmd(env Env) *cobra.Command {
 	cmd := &cobra.Command{Use: taskNoun, Short: "Create, list and change tasks through the running core"}
-	cmd.AddCommand(taskAddCmd(env), taskListCmd(env), taskEditCmd(env), taskCompleteCmd(env), taskCancelCmd(env), taskReopenCmd(env),
-		taskStatusCmd(env), taskArchiveCmd(env), taskUnarchiveCmd(env), taskDeleteCmd(env), taskRestoreCmd(env),
-		taskMoveCmd(env))
+	cmd.AddCommand(taskAddCmd(env), taskListCmd(env), taskSearchCmd(env), taskEditCmd(env), taskCompleteCmd(env),
+		taskCancelCmd(env), taskReopenCmd(env), taskStatusCmd(env), taskArchiveCmd(env), taskUnarchiveCmd(env),
+		taskDeleteCmd(env), taskRestoreCmd(env), taskMoveCmd(env))
 	return cmd
 }
 

@@ -35,6 +35,8 @@ const (
 	memberName      = "name"
 	memberGroup     = "group_id"
 	memberAfter     = "after_id"
+	memberOrg       = "organization_id"
+	memberLimit     = "limit"
 )
 
 // withStamps adds to props the creation and update stamps every entity
@@ -139,7 +141,7 @@ func summaryProps() schema {
 		memberGroup: described(uuidString(), "The group the task is in; absent when it is in Inbox."),
 		"organization_assignment": described(enum(ipc.OrganizationAssignment("").Enum()),
 			"inherited: the task takes the organization of its group. explicit: the task has its own organization, or none."),
-		"organization_id": described(uuidString(),
+		memberOrg: described(uuidString(),
 			"The task's own organization, present only when the assignment is explicit; explicit without it is personal."),
 		"effective_organization_id": described(uuidString(),
 			"The organization the task belongs to: its own when explicit, else its group's effective organization. "+
@@ -233,7 +235,7 @@ func listTool() *mcpsdk.Tool {
 			"statuses": described(array(enum(ipc.Status("").Enum())).with("maxItems", len(ipc.Status("").Enum())).with("uniqueItems", true),
 				"Lists only the tasks in one of these statuses; absent lists them all."),
 			"cursor": described(text(200), "The next_cursor of the previous page."),
-			"limit": described(integer(1).with("maximum", maxLimit).with("default", defaultLimit),
+			memberLimit: described(integer(1).with("maximum", maxLimit).with("default", defaultLimit),
 				"The most tasks to return."),
 		}),
 		OutputSchema: object(schema{
@@ -250,7 +252,7 @@ func groupSchema() schema {
 		"id":        uuidString(),
 		memberName:  text(200),
 		"parent_id": described(uuidString(), "The root group of a subgroup; absent for a root group. Groups have two levels."),
-		"organization_id": described(uuidString(),
+		memberOrg: described(uuidString(),
 			"The group's own organization; absent when it has none."),
 		"effective_organization_id": described(uuidString(),
 			"The organization of the tasks in the group: its own, else its root group's. "+
@@ -280,7 +282,7 @@ func groupsListTool() *mcpsdk.Tool {
 			"without a cursor.",
 		InputSchema: inputOf("groups", schema{
 			"cursor": described(text(200), "The next_cursor of the previous page."),
-			"limit": described(integer(1).with("maximum", maxLimit).with("default", groupsDefaultLimit),
+			memberLimit: described(integer(1).with("maximum", maxLimit).with("default", groupsDefaultLimit),
 				"The most groups to return."),
 		}),
 		OutputSchema: object(schema{

@@ -97,14 +97,14 @@ func TestToolAnnotations(t *testing.T) {
 	c := qt.New(t)
 	b := start(c, newCore(c, readWrite))
 	b.list(c)
-	c.Assert(b.tools, qt.HasLen, 9)
+	c.Assert(b.tools, qt.HasLen, 10)
 	for name, tool := range b.tools {
 		a := tool.Annotations
 		c.Assert(a, qt.IsNotNil, qt.Commentf("%s", name))
 		c.Assert(a.OpenWorldHint, qt.IsNotNil)
 		c.Assert(*a.OpenWorldHint, qt.IsFalse, qt.Commentf("%s works on the local store only", name))
 		switch name {
-		case mcp.ToolTasksList, mcp.ToolTasksGet, mcp.ToolGroupsList:
+		case mcp.ToolTasksList, mcp.ToolTasksGet, mcp.ToolTasksSearch, mcp.ToolGroupsList:
 			c.Assert(a.ReadOnlyHint, qt.IsTrue, qt.Commentf("%s", name))
 		case mcp.ToolTasksCreate:
 			c.Assert([]any{a.ReadOnlyHint, *a.DestructiveHint, a.IdempotentHint}, qt.DeepEquals, []any{false, false, false})
@@ -118,5 +118,5 @@ func TestToolAnnotations(t *testing.T) {
 
 	// A read-only client is offered neither lifecycle tool.
 	ro := start(c, newCore(c, readOnly))
-	c.Assert(ro.list(c), qt.DeepEquals, []string{mcp.ToolGroupsList, mcp.ToolTasksGet, mcp.ToolTasksList})
+	c.Assert(ro.list(c), qt.DeepEquals, []string{mcp.ToolGroupsList, mcp.ToolTasksGet, mcp.ToolTasksList, mcp.ToolTasksSearch})
 }

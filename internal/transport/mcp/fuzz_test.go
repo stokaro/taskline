@@ -26,7 +26,7 @@ import (
 func FuzzToolArguments(f *testing.F) {
 	tools := []string{
 		mcp.ToolTasksList, mcp.ToolTasksGet, mcp.ToolTasksCreate, mcp.ToolTasksUpdate, mcp.ToolTasksComplete, mcp.ToolTasksCancel,
-		mcp.ToolTasksReopen, mcp.ToolTasksMove,
+		mcp.ToolTasksReopen, mcp.ToolTasksMove, mcp.ToolTasksSearch,
 	}
 	seeds := []string{
 		`{}`, `null`, `[]`, `"x"`, `7`, `{"title":"Buy milk"}`, `{"title":5}`, `{"owner":"me"}`, `{"title":"t","title":"u"}`,
