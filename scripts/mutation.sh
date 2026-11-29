@@ -53,13 +53,18 @@
 #   --changed     take the packages from the change instead of names: every
 #                 package of go list ./... that is or encloses the directory
 #                 of a file that differs between HEAD and its merge base with
-#                 origin/master, as for named packages; a change to go.mod or
-#                 go.sum selects every package. Baseline entries that are or
-#                 enclose such a directory are compared too, so the entry of
-#                 a package that moved away fails as missing. It fetches
-#                 nothing, uses the origin/master this clone has and prints
-#                 the merge base. Uncommitted changes select nothing. With
-#                 nothing selected it exits 0.
+#                 origin/master, as for named packages, and every package
+#                 whose tests import the package of such a file, with the
+#                 packages that enclose it: a change to a test helper such as
+#                 internal/testlimit changes what those tests kill. A
+#                 _test.go file selects no importer, since other packages'
+#                 tests cannot use it. A change to go.mod or go.sum selects
+#                 every package. Baseline entries that are or enclose such a
+#                 directory are compared too, so the entry of a package that
+#                 moved away fails as missing. It fetches nothing, uses the
+#                 origin/master this clone has and prints the merge base.
+#                 Uncommitted changes select nothing. With nothing selected
+#                 it exits 0.
 #   --publish     with --changed, publish the result as the commit status
 #                 mutation-darwin on HEAD: success when the run passes,
 #                 failure when it fails. It runs only on macOS, with HEAD
@@ -79,13 +84,14 @@
 #                 --allow-drop.
 #
 # A pull request that changes a package's code, or test code that other
-# packages' tests use, runs --update with those package directories on Linux
-# and commits the Linux baseline. On macOS, --changed --update --publish runs
-# on the clean, pushed head, and the darwin baseline it writes is committed
-# and pushed after it. scripts/merge-pr.sh requires mutation-darwin when the
-# change holds a file under cmd/ or internal/, or go.mod or go.sum, and
-# accepts it from a commit after which only the baselines changed. The
-# weekly CI run sweeps every package on Linux only.
+# packages' tests use, runs --changed --update on Linux, or --update with
+# those package directories, and commits the Linux baseline. On macOS,
+# --changed --update --publish runs on the clean, pushed head, and the darwin
+# baseline it writes is committed and pushed after it. scripts/merge-pr.sh
+# requires mutation-darwin when the change holds a file under cmd/ or
+# internal/, or go.mod or go.sum, and accepts it from a commit after which
+# only the baselines changed. The weekly CI run sweeps every package on Linux
+# only.
 set -euo pipefail
 
 usage="usage: scripts/mutation.sh [--update [--allow-drop]] [PACKAGE...]
@@ -397,28 +403,64 @@ if [[ $changed == true ]]; then
 	git diff -z --name-only --no-renames --no-color "$base" HEAD >"$results/diff"
 	whole=false
 	: >"$results/dirs"
+	: >"$results/code"
 	while IFS= read -r -d '' file; do
+		dir=.
 		if [[ $file == */* ]]; then
-			echo "${file%/*}" >>"$results/dirs"
-			continue
-		fi
-		lower=$(tr '[:upper:]' '[:lower:]' <<<"$file")
-		if [[ $lower == go.mod || $lower == go.sum ]]; then
-			whole=true
+			dir=${file%/*}
 		else
-			echo . >>"$results/dirs"
+			lower=$(tr '[:upper:]' '[:lower:]' <<<"$file")
+			if [[ $lower == go.mod || $lower == go.sum ]]; then
+				whole=true
+				continue
+			fi
+		fi
+		echo "$dir" >>"$results/dirs"
+		# A _test.go file is compiled into its own package's tests only.
+		if [[ $file != *_test.go ]]; then
+			echo "$dir" >>"$results/code"
 		fi
 	done <"$results/diff"
 	if [[ $whole == true ]]; then
 		cp "$results/all" "$results/packages"
 	else
+		# The package of a changed file is the innermost package that
+		# encloses its directory, so testdata or an embedded file counts
+		# for the package that reads it.
 		while read -r dir; do
 			if [[ $dir == . ]]; then
 				enclosing "$module"
 			else
 				enclosing "$module/$dir"
-			fi
-		done <"$results/dirs" | sort -u >"$results/packages"
+			fi | awk '{ print length($0) " " $0 }' | sort -n | tail -n 1 | cut -d ' ' -f 2-
+		done <"$results/code" | sort -u >"$results/code-packages"
+		# Every package whose tests, in package or external, import one of
+		# those packages: its score depends on that code too, as when a test
+		# helper such as internal/testlimit changes.
+		: >"$results/importers"
+		if [[ -s $results/code-packages ]]; then
+			go list -f '{{.ImportPath}}{{range .TestImports}} {{.}}{{end}}{{range .XTestImports}} {{.}}{{end}}' ./... >"$results/test-imports"
+			awk 'NR == FNR { changed[$0] = 1; next }
+				{ for (i = 2; i <= NF; i++) if ($i in changed) { print $1; next } }' \
+				"$results/code-packages" "$results/test-imports" >"$results/importers"
+		fi
+		{
+			while read -r dir; do
+				if [[ $dir == . ]]; then
+					enclosing "$module"
+				else
+					enclosing "$module/$dir"
+				fi
+			done <"$results/dirs"
+			while read -r pkg; do
+				enclosing "$pkg"
+			done <"$results/importers"
+		} | sort -u >"$results/packages"
+		importers=$(comm -23 <(sort -u "$results/importers") <(sort -u "$results/code-packages") |
+			while read -r pkg; do echo "${pkg#"$module"/}"; done)
+		if [[ -n $importers ]]; then
+			echo "mutation: --changed also sweeps the packages whose tests import a changed package: $(paste -s -d ' ' - <<<"$importers")"
+		fi
 	fi
 	# A package that moved or was deleted has no directory in go list ./...
 	# any more, but its baseline entry must still be compared, so that it
