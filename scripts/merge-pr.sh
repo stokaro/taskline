@@ -39,8 +39,11 @@
 #     decides this with the pattern below, the ratchet paths of
 #     scripts/ci-changes.sh.
 # A job that was skipped, failed, cancelled or is still running counts as
-# missing, and so does a run on another commit, from another event or for
-# another pull request.
+# missing, and so does a run on another commit or from another event, or a
+# check run that does not name this pull request and base branch. A check
+# run names every open pull request whose head is its commit, not only the
+# one whose event started the run, so the guard also refuses a head that
+# another open pull request shares.
 #
 # The guard also refuses, unless the merger overrides it for the head
 # commit after a review:
@@ -131,6 +134,21 @@ branch=$(field .headRefName)
 base=$(field .baseRefName)
 title=$(field .title)
 
+# A check run names every open pull request whose head commit or branch is
+# its own, not only the one whose event started the run, so the filter in
+# require_check cannot tell this pull request's runs from those of another
+# one with the same head, against another base for example. Refuse a head
+# that another open pull request shares. The endpoint also lists open pull
+# requests that merely contain the commit, such as one stacked on this
+# branch; those have another head and check runs of their own.
+shared=$(gh api --paginate "repos/$repo/commits/$sha/pulls?per_page=100" \
+	--jq '.[] | select(.state == "open") | [.number, .head.sha, .head.ref] | @tsv') ||
+	fail "could not list the pull requests of $sha"
+shared=$(awk -F '\t' -v pr="$pr" -v sha="$sha" -v ref="$branch" \
+	'$1 != "" && $1 != pr && ($2 == sha || $3 == ref) { printf "%s#%s", sep, $1; sep = ", " }' <<<"$shared")
+[[ -z $shared ]] ||
+	fail "another open pull request has the head $sha of #$pr ($shared), and a check run names each of them, so it cannot tell which one started it; close it or push a new commit to $branch"
+
 # The check suites of the ci workflow's pull_request runs on the head,
 # matched by the workflow's id and path. A check run counts only from one of
 # them, so another workflow, or a run of another event, cannot stand in for
@@ -143,8 +161,8 @@ suites=$(gh api --paginate "repos/$repo/actions/runs?head_sha=$sha&event=pull_re
 suites=$(jq -s -c . <<<"$suites") || fail "could not read the workflow runs on $sha"
 
 # require_check NAME HINT requires check runs named NAME from GitHub Actions
-# in the ci workflow on the head for this pull request and base branch, at
-# least one, whose latest attempts all concluded success. A skipped,
+# in the ci workflow on the head that name this pull request and base
+# branch, at least one, whose latest attempts all concluded success. A skipped,
 # cancelled or running job does not count.
 require_check() {
 	local name=$1 hint=$2 runs
