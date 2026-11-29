@@ -122,6 +122,29 @@ final class TestApp {
         XCTAssert(menuCapture.waitForNonExistence(timeout: 10), "Escape did not close the popover")
     }
 
+    /// Opens the popover while front is the active app, as a click of the
+    /// user does. Clicking the item's element would make XCTest activate
+    /// Taskline first; a click at the item's place in front's menu bar
+    /// does not.
+    func openMenu(over front: XCUIApplication) {
+        XCTAssert(statusItem.waitForExistence(timeout: 10), "no menu bar item")
+        let item = statusItem.frame
+        let menuBar = front.menuBars.firstMatch
+        XCTAssert(menuBar.waitForExistence(timeout: 10), "\(front) shows no menu bar")
+        menuBar.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: item.midX - menuBar.frame.minX, dy: item.midY - menuBar.frame.minY))
+            .click()
+        XCTAssert(menuCapture.waitForExistence(timeout: 10), "the popover did not open")
+    }
+
+    /// Presses Escape in front, which the popover takes while it is open.
+    /// XCTest then waits in vain for front to handle the key, about ten
+    /// seconds, before it goes on.
+    func closeMenu(over front: XCUIApplication) {
+        front.typeKey(.escape, modifierFlags: [])
+        XCTAssert(menuCapture.waitForNonExistence(timeout: 10), "Escape did not close the popover")
+    }
+
     // MARK: Process state
 
     /// The running app as AppKit sees it: its activation and Dock policy.

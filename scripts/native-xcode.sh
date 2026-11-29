@@ -481,6 +481,9 @@ ui() {
 	stream=$!
 	background+=("$stream")
 	before=$(pgrep -f "$leftover" || true)
+	# CapturePanelTests takes the proposed quick capture shortcut, which the
+	# test app keeps in its defaults; each run starts from the proposal.
+	defaults delete "$ui_app_id" KeyboardShortcuts_quickCapture >/dev/null 2>&1 || true
 	select_ascii_layout
 	TEST_RUNNER_TASKLINE_UI_SCRATCH=$base TEST_RUNNER_TASKLINE_UI_APP_ID=$ui_app_id \
 		xcb TasklineUITests "$dd" "$log" -configuration Debug TASKLINE_BUNDLE_ID="$ui_app_id" \

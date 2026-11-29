@@ -34,6 +34,36 @@ final class CapturePanelTests: XCTestCase {
         taskline.quit()
     }
 
+    /// The shortcut Settings proposes, once taken, opens the panel over
+    /// another app. The other tests set a shortcut of their own; this one
+    /// registers the proposal, the first free one of
+    /// AppShortcut.quickCaptureCandidates (docs/ux.md §3).
+    @MainActor
+    func testTheProposedShortcutOpensThePanel() throws {
+        let taskline = try TestApp("panel-proposal", welcomeShown: true)
+        addTeardownBlock { @MainActor in taskline.finish() }
+        let app = taskline.app
+        app.launch()
+        XCTAssert(taskline.windowCapture.waitForExistence(timeout: 15))
+        app.typeKey("w", modifierFlags: .command)
+        app.typeKey(",", modifierFlags: .command)
+        let use = app.buttons["settings.useProposedShortcut"]
+        XCTAssert(use.waitForExistence(timeout: 10), "Settings proposes no shortcut")
+        // "Use ⌃⇧⌘O": the candidates differ only in the letter.
+        let key = try XCTUnwrap(use.label.last.map { String($0).lowercased() }, "the proposal names no key")
+        use.click()
+        XCTAssert(use.waitForNonExistence(timeout: 10), "the proposal was not taken")
+        app.typeKey("w", modifierFlags: .command)
+        let front = taskline.bringFinderToFront()
+
+        front.typeKey(key, modifierFlags: [.control, .shift, .command])
+        XCTAssert(taskline.panelCapture.waitForExistence(timeout: 10), "the proposed shortcut did not open the panel")
+        taskline.expect("opening the panel activated Taskline", timeout: 2) { !$0.isActive }
+        front.typeKey(.escape, modifierFlags: [])
+        XCTAssert(taskline.panelCapture.waitForNonExistence(timeout: 10), "Escape did not close the panel")
+        taskline.quit()
+    }
+
     /// Escape closes the panel and keeps the draft, which is still there
     /// after a relaunch.
     @MainActor
@@ -98,15 +128,17 @@ final class CapturePanelTests: XCTestCase {
 extension TestApp {
     var panelCapture: XCUIElement { app.textFields["capture.panel"] }
 
-    /// Sets ⌃⇧⌘F18 as the quick capture shortcut for the run: the user
+    /// Sets ⌃⇧⌘J as the quick capture shortcut for the run: the user
     /// default that KeyboardShortcuts reads, as a quoted string so that the
     /// argument domain keeps it one. The tests press the key system-wide,
     /// so it is none of the candidates a user's Taskline may have taken and
     /// no common app's menu key; the UI lane also refuses to start while
-    /// another Taskline runs.
+    /// another Taskline runs. It is a letter key: a function key that XCTest
+    /// presses reaches the app in front as a plain key press and never
+    /// triggers the global shortcut (macOS 27).
     func useQuickCaptureShortcut() {
         app.launchArguments += [
-            "-KeyboardShortcuts_quickCapture", #""{\"carbonKeyCode\":79,\"carbonModifiers\":4864}""#,
+            "-KeyboardShortcuts_quickCapture", #""{\"carbonKeyCode\":38,\"carbonModifiers\":4864}""#,
         ]
     }
 
@@ -121,7 +153,7 @@ extension TestApp {
     /// Presses the shortcut in front, the app in front. The panel's title
     /// field then has the keyboard focus, which is where VoiceOver starts.
     func openPanel(from front: XCUIApplication) {
-        front.typeKey(.F18, modifierFlags: [.control, .shift, .command])
+        front.typeKey("j", modifierFlags: [.control, .shift, .command])
         XCTAssert(panelCapture.waitForExistence(timeout: 10), "the shortcut did not open the panel")
         let focused = XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "hasKeyboardFocus == true"), object: panelCapture)
