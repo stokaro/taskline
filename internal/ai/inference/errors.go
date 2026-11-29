@@ -69,8 +69,8 @@ func (e *Error) Error() string {
 	var b strings.Builder
 	b.WriteString("inference: ")
 	b.WriteString(string(e.Class))
-	if e.Code != "" {
-		b.WriteString(": " + e.Code)
+	if code := VendorToken(e.Code); code != "" {
+		b.WriteString(": " + code)
 	}
 	if e.Status != 0 {
 		b.WriteString(" (HTTP " + strconv.Itoa(e.Status) + ")")
@@ -100,7 +100,8 @@ func CheckOutput(s *Schema, raw json.RawMessage) error {
 	dec.UseNumber()
 	var v any
 	if err := dec.Decode(&v); err != nil {
-		return fmt.Errorf("the output is not JSON: %w", err)
+		// A syntax error quotes the character it stopped at.
+		return errors.New("the output is not JSON")
 	}
 	if dec.More() {
 		return errors.New("the output holds more than one JSON value")
@@ -119,12 +120,83 @@ func CheckOutput(s *Schema, raw json.RawMessage) error {
 	// The validator compares numbers as float64.
 	var plain any
 	if err := json.Unmarshal(raw, &plain); err != nil {
-		return err
+		return errors.New("the output is not JSON")
 	}
 	if err := resolved.Validate(plain); err != nil {
-		return fmt.Errorf("the output does not match the schema: %w", err)
+		return schemaMismatch(err)
 	}
 	return nil
+}
+
+// schemaMismatch returns a fixed text for a failed validation: the
+// keyword that failed and the path in the schema where it did. The
+// validator's own text quotes the output's values and property names,
+// which are the model's text and may hold anything the request carried,
+// so none of it is kept.
+func schemaMismatch(err error) error {
+	path, keyword := "", ""
+	rest := err.Error()
+	for {
+		seg, tail, ok := strings.Cut(rest, ": ")
+		if !ok || !strings.HasPrefix(seg, "validating ") {
+			break
+		}
+		path, rest = strings.TrimPrefix(seg, "validating "), tail
+	}
+	for _, k := range schemaKeywords() {
+		if strings.HasPrefix(rest, k+":") || strings.HasPrefix(rest, k+"[") {
+			keyword = k
+			break
+		}
+	}
+	if strings.HasPrefix(rest, "unexpected additional properties") {
+		keyword = "additionalProperties"
+	}
+	msg := "the output does not match the schema"
+	if keyword != "" {
+		msg += ": " + keyword
+	}
+	// The path is a JSON pointer into the request's own schema, never
+	// into the output; only a plain one is kept.
+	if path = VendorToken(path); path != "" && path != "root" {
+		msg += " at " + path
+	}
+	return errors.New(msg)
+}
+
+// schemaKeywords lists the keywords whose failure the validator names.
+func schemaKeywords() []string {
+	return []string{
+		"type", "enum", "const", "multipleOf", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum",
+		"minLength", "maxLength", "pattern", "anyOf", "oneOf", "allOf", "not", "contains", "minContains",
+		"maxContains", "minItems", "maxItems", "uniqueItems", "minProperties", "maxProperties", "required",
+		"dependentRequired", "dependentSchemas", "propertyNames", "unevaluatedProperties", "unevaluatedItems",
+		"additionalProperties", "items", "prefixItems", "format",
+	}
+}
+
+// MaxVendorToken is the most bytes [VendorToken] keeps.
+const MaxVendorToken = 128
+
+// VendorToken returns s when it is a plain token a vendor sends, such as
+// an error code or a request ID: 1 to [MaxVendorToken] bytes of ASCII
+// letters, digits and '-', '_', '.', ':' and '/'. Anything else returns
+// "", since a vendor, or a server that claims to be one, controls the
+// text and an error or a log line must not carry what it chose to put
+// there.
+func VendorToken(s string) string {
+	if s == "" || len(s) > MaxVendorToken {
+		return ""
+	}
+	for i := range len(s) {
+		switch c := s[i]; {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9':
+		case c == '-' || c == '_' || c == '.' || c == ':' || c == '/':
+		default:
+			return ""
+		}
+	}
+	return s
 }
 
 // Decode decodes the output of a structured response into a T, refusing
@@ -134,7 +206,12 @@ func Decode[T any](r Response) (T, error) {
 	dec := json.NewDecoder(bytes.NewReader(r.Output))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&out); err != nil {
-		return out, &Error{Class: ClassOutput, RequestID: r.RequestID, Usage: r.Usage, Err: err}
+		// The decoder's text quotes the output's field names, which are the
+		// model's text.
+		return out, &Error{
+			Class: ClassOutput, RequestID: r.RequestID, Usage: r.Usage,
+			Err: errors.New("the output does not decode into the result type"),
+		}
 	}
 	return out, nil
 }
