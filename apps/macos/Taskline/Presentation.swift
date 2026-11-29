@@ -201,7 +201,71 @@ extension CorePaths.Failure {
 extension TaskList {
     /// The one sentence an empty list says about itself (docs/ux.md §7).
     var emptyMessage: LocalizedStringResource {
-        if case .filter(let filter) = self { filter.emptyMessage } else { "Tasks you add to this group appear here." }
+        switch self {
+        case .filter(let filter): filter.emptyMessage
+        case .group: "Tasks you add to this group appear here."
+        case .shelf(let shelf): shelf.emptyMessage
+        }
+    }
+
+    var emptyTitle: LocalizedStringResource {
+        switch self {
+        case .filter(let filter): filter.emptyTitle
+        case .group: "No Tasks in This Group"
+        case .shelf(let shelf): shelf.emptyTitle
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .filter(let filter): filter.symbol
+        case .group: "folder"
+        case .shelf(let shelf): shelf.symbol
+        }
+    }
+}
+
+extension Shelf {
+    var title: LocalizedStringResource {
+        switch self {
+        case .completed:
+            LocalizedStringResource("shelf.completed", defaultValue: "Completed", comment: "A list's name.")
+        case .archived: LocalizedStringResource("shelf.archived", defaultValue: "Archived", comment: "A list's name.")
+        case .deleted: "Recently Deleted"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .completed: "checkmark.circle"
+        case .archived: "archivebox"
+        case .deleted: "trash"
+        }
+    }
+
+    var emptyTitle: LocalizedStringResource {
+        switch self {
+        case .completed: "Nothing Completed"
+        case .archived: "Nothing Archived"
+        case .deleted: "Nothing Deleted"
+        }
+    }
+
+    var emptyMessage: LocalizedStringResource {
+        switch self {
+        case .completed: "Tasks you complete appear here."
+        case .archived: "Tasks you archive appear here, out of the other lists."
+        case .deleted: "Deleted tasks stay here for 30 days before they are removed."
+        }
+    }
+
+    /// The command that brings a task of the list back.
+    var bringBackTitle: LocalizedStringResource {
+        switch self {
+        case .completed: "Reopen Task"
+        case .archived: "Unarchive Task"
+        case .deleted: "Restore Task"
+        }
     }
 }
 

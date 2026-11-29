@@ -1,0 +1,120 @@
+import Foundation
+
+/// A task's organization as the inspector sets it (docs/data-model.md §4):
+/// the group's, which a move changes; personal for the task itself; or one
+/// organization for the task itself.
+public enum OrganizationChoice: Hashable, Sendable {
+    case inherited
+    case personal
+    case organization(String)
+
+    /// The task's choice as the inspector shows it.
+    public static func of(_ task: IPC.TaskSummary) -> Self { Self(task) }
+
+    init(_ task: IPC.TaskSummary) {
+        if task.organizationAssignment == .explicit {
+            self = task.organizationID.map(Self.organization) ?? .personal
+        } else {
+            self = .inherited
+        }
+    }
+
+    init(_ params: IPC.AssignTaskOrganizationParams) {
+        if params.organizationAssignment == .explicit {
+            self = params.organizationID.map(Self.organization) ?? .personal
+        } else {
+            self = .inherited
+        }
+    }
+}
+
+/// Where a task's organization comes from, as the inspector says it. The
+/// core records who made an explicit assignment, the user or a CLI or MCP
+/// client, but does not return it yet, so an explicit one reads as set for
+/// the task.
+public enum OrganizationSource: Hashable, Sendable {
+    /// From the task's group, or personal in Inbox (groupID nil).
+    case group(String?)
+    /// Set for the task: by the user here or elsewhere, or by a client.
+    case task
+}
+
+// The organizations of the workspace and a task's assignment. An assignment
+// by hand applies at once, with no confirmation, and Undo puts the earlier
+// one back; one by a CLI or MCP client arrives through the change feed as
+// any other change and needs no approval here (docs/security-and-policy.md
+// rule 6).
+extension TaskStore {
+    /// The organizations of the workspace, by name.
+    public var organizationRows: [IPC.Organization] { organizations }
+
+    /// The effective organization of a group, nil for personal.
+    public func groupOrganization(_ id: String) -> String? {
+        groups.first { $0.id == id }?.effectiveOrganizationID
+    }
+
+    public func organizationName(_ id: String) -> String? {
+        organizations.first { $0.id == id }?.name
+    }
+
+    /// The organization a task belongs to now, nil for personal, and where
+    /// that comes from.
+    public func organization(of id: String) -> (organizationID: String?, source: OrganizationSource)? {
+        guard let task = tasks[id] else { return nil }
+        let source: OrganizationSource = task.organizationAssignment == .explicit ? .task : .group(task.groupID)
+        return (task.effectiveOrganizationID, source)
+    }
+
+    /// Loads the organizations, when the core lists them.
+    func loadOrganizations(_ session: any CoreCalling) async throws {
+        guard session.hello.methods.contains(IPC.Method.organizationsList.rawValue) else { return }
+        let result = try await session.call(
+            .organizationsList, IPC.ListOrganizationsParams(workspaceID: try workspace(session)),
+            as: IPC.ListOrganizationsResult.self, timeout: IPC.defaultTimeout)
+        organizations = result.organizations
+    }
+
+    func queueAssignment(
+        of id: String, to choice: OrganizationChoice, at revision: Int64, origin: String?
+    ) -> EditResult {
+        guard canEdit(id), var task = tasks[id] else { return .unavailable }
+        let before = OrganizationChoice(task)
+        guard before != choice else { return .unchanged }
+        let key = Self.newKey()
+        let params: IPC.AssignTaskOrganizationParams =
+            switch choice {
+            case .inherited:
+                IPC.AssignTaskOrganizationParams(
+                    workspaceID: "", idempotencyKey: key, id: id, expectedRevision: revision,
+                    organizationAssignment: .inherited)
+            case .personal:
+                IPC.AssignTaskOrganizationParams(
+                    workspaceID: "", idempotencyKey: key, id: id, expectedRevision: revision,
+                    organizationAssignment: .explicit)
+            case .organization(let organization):
+                IPC.AssignTaskOrganizationParams(
+                    workspaceID: "", idempotencyKey: key, id: id, expectedRevision: revision,
+                    organizationAssignment: .explicit, organizationID: organization)
+            }
+        applyAssignment(params, to: &task)
+        tasks[id] = task
+        enqueue(PendingMutation(id: key, kind: .assign(params), queuedAt: now(), origin: origin))
+        return .queued(UndoStep(edit: .organization(before), key: key))
+    }
+
+    /// Shows a queued assignment: an inherited task takes its group's
+    /// effective organization, as in the core.
+    func applyAssignment(_ params: IPC.AssignTaskOrganizationParams, to task: inout IPC.TaskSummary) {
+        task.organizationAssignment = params.organizationAssignment
+        switch params.organizationAssignment {
+        case .explicit:
+            task.organizationID = params.organizationID
+            task.effectiveOrganizationID = params.organizationID
+        case .inherited:
+            task.organizationID = nil
+            task.effectiveOrganizationID = task.groupID.flatMap { id in
+                groups.first { $0.id == id }?.effectiveOrganizationID
+            }
+        }
+    }
+}

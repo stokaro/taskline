@@ -513,7 +513,9 @@ type ChannelUpdate struct {
 	// Code is the code of an [UpdatePairing], as the peer sent it.
 	Code string
 	// Reference is the sealed reference of an [UpdateAction], and
-	// ActionID the provider's handle for answering it.
+	// ActionID the provider's handle for answering it. An [UpdateOther]
+	// that came from a pressed button the channel has no use for carries
+	// the handle too, so the peer's client can be told to stop waiting.
 	Reference string
 	ActionID  string
 }
