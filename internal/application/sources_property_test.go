@@ -61,7 +61,11 @@ func (m *collectionModel) step(rt *rapid.T, op, id string) {
 		m.live[id] = title
 	case "delete":
 		if _, ok := m.live[id]; ok {
-			k.source.Delete(sourceAccount, sourceResource, id, minute(k.at+2))
+			// The source's clock never runs back: a deletion takes the
+			// minute of the edits since the last scan, so an object made
+			// again after it is not older than its tombstone, which the
+			// contract would rightly take as stale.
+			k.source.Delete(sourceAccount, sourceResource, id, minute(k.at+1))
 			delete(m.live, id)
 		}
 	case "scan", "resync":
