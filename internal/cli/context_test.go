@@ -33,9 +33,11 @@ type fakeContexts struct {
 	links    []domain.TaskLink
 	deleted  []domain.TaskLinkID
 	contacts []application.TaskContactSummary
-	parks    []application.ParkContext
-	resumes  []application.ResumeContext
-	gets     []application.GetContext
+	// resumed is the answer of context.recent.
+	resumed []application.RecentContext
+	parks   []application.ParkContext
+	resumes []application.ResumeContext
+	gets    []application.GetContext
 }
 
 func (x *fakeContexts) ParkContext(
@@ -142,6 +144,14 @@ func (x *fakeContexts) relate(c *qt.C, id, deletedTask string) {
 	x.contacts = []application.TaskContactSummary{{Relation: relation, DisplayName: "Ivana Petrova"}}
 }
 
+func (x *fakeContexts) RecentContexts(
+	_ context.Context, _ application.Actor, _ domain.WorkspaceID,
+) ([]application.RecentContext, error) {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	return x.resumed, nil
+}
+
 // entity reads the task or the group of target.
 func (x *fakeContexts) entity(target domain.ContextTarget) (application.Entity, error) {
 	if id := target.Task(); !id.IsZero() {
@@ -210,6 +220,14 @@ func TestContextTranscript(t *testing.T) {
 	}
 	const missing = "7a1c0000-5555-4222-8333-444455556666"
 	x.relate(c, contract, missing)
+	reportEntity, err := x.entity(domain.TaskContext(must(c, report, domain.ParseTaskID)))
+	c.Assert(err, qt.IsNil)
+	workEntity, err := x.entity(domain.GroupContext(must(c, work, domain.ParseGroupID)))
+	c.Assert(err, qt.IsNil)
+	x.resumed = []application.RecentContext{
+		{Entity: reportEntity, ResumedAt: epoch.Add(3 * time.Hour), Current: true},
+		{Entity: workEntity, ResumedAt: epoch.Add(time.Hour)},
+	}
 
 	script := [][]string{
 		{"context", "get"},
@@ -241,6 +259,8 @@ func TestContextTranscript(t *testing.T) {
 		{"context", "get", "extra"},
 		{"context", "resume"},
 		{"context", "resume", "--group", missing},
+		{"context", "recent"},
+		{"context", "recent", "extra"},
 	}
 	matchGolden(c, "context.golden", h.transcript(script))
 
@@ -289,6 +309,9 @@ func TestContextJSON(t *testing.T) {
 	report := addTask(c, f, 1, "Draft report", domain.GroupID{})
 
 	c.Assert(h.ok("context", "get", "--json"), qt.Equals, "{}\n")
+	c.Assert(h.ok("context", "recent"), qt.Equals,
+		"nothing resumed yet; resume a task or a group with taskline context resume\n")
+	c.Assert(h.ok("context", "recent", "--json"), qt.Equals, "{\n  \"contexts\": []\n}\n")
 	parked := decode[ipc.MutationResult](c, h.lookedUp(1, "context", "park", "--json", "--task", report, "Next: totals"))
 	c.Assert([]any{parked.Task.ResumeNote, parked.Task.Revision}, qt.DeepEquals, []any{"Next: totals", int64(2)})
 	resumed := decode[ipc.MutationResult](c, h.ok("context", "resume", "--json", "--task", report))

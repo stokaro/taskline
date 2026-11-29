@@ -126,6 +126,12 @@ type ReadTx interface {
 	// in either. The latest comes first: by time, then by commit sequence,
 	// then by audit ID, each descending.
 	Activity(ctx context.Context, ws domain.WorkspaceID, target domain.ContextTarget, limit int) ([]Activity, error)
+	// RecentContexts returns up to limit of the targets that the principal
+	// made its current context in ws with an applied context.resume, each
+	// once with the time of its latest such resume, the latest first by
+	// commit sequence. A target the workspace no longer has, or has
+	// deleted, is left out.
+	RecentContexts(ctx context.Context, ws domain.WorkspaceID, p domain.PrincipalID, limit int) ([]ResumedTarget, error)
 	// SourceOrigin returns a source origin of the workspace, or
 	// [ErrNotFound].
 	SourceOrigin(ctx context.Context, ws domain.WorkspaceID, id domain.SourceOriginID) (domain.SourceOrigin, error)

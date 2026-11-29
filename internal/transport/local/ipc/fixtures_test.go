@@ -451,6 +451,13 @@ func fixtures(c *qt.C) []fixture {
 			NextTasks: []ipc.TaskSummary{}, Recent: []ipc.ContextActivity{},
 		}}},
 		{"GetContextResult/none", ipc.GetContextResult{}},
+		{"RecentContextsParams/workspace", ipc.RecentContextsParams{WorkspaceID: fxWorkspace}},
+		// The current task, then an archived subgroup resumed before it.
+		{"RecentContextsResult/task-and-group", ipc.RecentContextsResult{Contexts: []ipc.RecentContext{
+			{Kind: "task", ID: fxTaskA, Title: "Renew the passport", Status: "open", ResumedAt: fxTime(10), Current: true},
+			{Kind: "group", ID: fxGroup, Name: "Paperwork", ArchivedAt: fxTime(11), ResumedAt: fxTime(8)},
+		}}},
+		{"RecentContextsResult/none", ipc.RecentContextsResult{Contexts: []ipc.RecentContext{}}},
 		{"ListGroupsParams/active", ipc.ListGroupsParams{WorkspaceID: fxWorkspace}},
 		{"ListGroupsParams/with-archived", ipc.ListGroupsParams{WorkspaceID: fxWorkspace, IncludeArchived: true}},
 		// A root group of an organization, then its archived subgroup,

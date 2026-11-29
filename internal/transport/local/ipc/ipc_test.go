@@ -110,7 +110,7 @@ func TestLimitsAndMethods(t *testing.T) {
 		"groups.create", "groups.update", "groups.move", "groups.archive", "groups.unarchive", "groups.list", "groups.delete",
 		"contacts.create", "contacts.update", "contacts.delete", "contacts.list", "contacts.get",
 		"tasks.add_link", "tasks.update_link", "tasks.remove_link", "tasks.add_contact", "tasks.remove_contact",
-		"context.park", "context.resume", "context.get",
+		"context.park", "context.resume", "context.get", "context.recent",
 		"tasks.snooze", "tasks.end_snooze", "reminders.acknowledge",
 		"store.backup", "store.export",
 	})
