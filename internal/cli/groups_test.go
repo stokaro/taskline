@@ -267,7 +267,7 @@ func TestTablesEscapeBidiControls(t *testing.T) {
 	c.Assert(h.ok("group", "add", group), qt.Equals, work+` "Wo\u200drk\u202a\u202b\u202c\u202d", personal, revision 1 (applied)`+"\n")
 	h.ok("task", "add", title)
 
-	c.Check(h.ok("org", "list"), qt.Matches, `ID +REVISION +NAME\n`+acme+` +1 +\\u2067Acme\\u202e Corp\n`)
+	c.Check(h.ok("org", "list"), qt.Matches, `ID +REVISION +PERSONAL SOURCES +NAME\n`+acme+` +1 +denied +\\u2067Acme\\u202e Corp\n`)
 	c.Check(h.ok("group", "list"), qt.Matches,
 		`ID +REVISION +ORGANIZATION +NAME\n`+work+` +1 +personal +Wo\x{200d}rk\\u202a\\u202b\\u202c\\u202d\n`)
 	c.Check(h.ok("task", "list"), qt.Matches,

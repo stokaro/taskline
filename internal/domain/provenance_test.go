@@ -3,6 +3,7 @@ package domain_test
 import (
 	"errors"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -340,67 +341,121 @@ func TestProvenanceKinds(t *testing.T) {
 	c.Assert(domain.OriginScope("shared").Valid(), qt.IsFalse)
 }
 
-// TestHasTypedContent decides from a task's provenance whether its
-// author typed some of it: a categorization (a move or an assignment)
-// adds no content, and a task without a creation edge predates
-// provenance, when every task was typed.
-func TestHasTypedContent(t *testing.T) {
+// edgeOf returns the edge of [manualEdge] after edit.
+func edgeOf(c *qt.C, edit func(*domain.ProvenanceEdgeRecord)) domain.ProvenanceEdge {
+	c.Helper()
+	r := manualEdge(c)
+	edit(&r)
+	e, err := domain.NewProvenanceEdge(r)
+	c.Assert(err, qt.IsNil)
+	return e
+}
+
+// overrideOf returns the override of [override] for the field.
+func overrideOf(c *qt.C, field string) domain.FieldOverride {
+	c.Helper()
+	r := override(c)
+	r.Field = field
+	o, err := domain.NewFieldOverride(r)
+	c.Assert(err, qt.IsNil)
+	return o
+}
+
+// contentEdges are the edges a task's provenance can hold, by what they
+// record.
+type contentEdges struct {
+	typedCreation, collectedCreation, unattributedCreation domain.ProvenanceEdge
+	assigned, copied, derived, summarized                  domain.ProvenanceEdge
+}
+
+func newContentEdges(c *qt.C) contentEdges {
+	c.Helper()
+	creation := func(relation domain.ProvenanceRelation, origin domain.SourceOriginID) domain.ProvenanceEdge {
+		return edgeOf(c, func(r *domain.ProvenanceEdgeRecord) {
+			r.Field, r.Relation, r.SourceOrigin, r.InputRevision, r.OutputRevision = "", relation, origin, 0, 1
+			if relation != domain.RelationManual {
+				r.Assignment = domain.TaskOrganization{}
+			}
+		})
+	}
+	later := func(field string, relation domain.ProvenanceRelation, origin domain.SourceOriginID) domain.ProvenanceEdge {
+		return edgeOf(c, func(r *domain.ProvenanceEdgeRecord) {
+			r.Field, r.Relation, r.SourceOrigin, r.Assignment = field, relation, origin, domain.TaskOrganization{}
+		})
+	}
+	return contentEdges{
+		typedCreation:        creation(domain.RelationManual, domain.SourceOriginID{}),
+		collectedCreation:    creation(domain.RelationSummarized, originID(c)),
+		unattributedCreation: creation(domain.RelationSummarized, domain.SourceOriginID{}),
+		assigned:             edgeOf(c, func(*domain.ProvenanceEdgeRecord) {}),
+		copied:               later("details", domain.RelationCopied, originID(c)),
+		derived:              later("details", domain.RelationDerived, domain.SourceOriginID{}),
+		summarized:           later("excerpt", domain.RelationSummarized, domain.SourceOriginID{}),
+	}
+}
+
+// TestContentOf decides from a task's provenance whether its author typed
+// some of its content and whether some of it is not attributed. Only a
+// manual creation and an edit of the text are typed; a categorization or
+// an edit of another field adds no content. A task with no creation edge,
+// and a summary or derivation that names no source origin, have content
+// of unknown origin. The evidence passes through unchanged.
+func TestContentOf(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)
-	edge := func(edit func(*domain.ProvenanceEdgeRecord)) domain.ProvenanceEdge {
-		c.Helper()
-		r := manualEdge(c)
-		edit(&r)
-		e, err := domain.NewProvenanceEdge(r)
-		c.Assert(err, qt.IsNil)
-		return e
+	e := newContentEdges(c)
+	edges := func(es ...domain.ProvenanceEdge) []domain.ProvenanceEdge { return es }
+	overrides := func(fields ...string) []domain.FieldOverride {
+		var out []domain.FieldOverride
+		for _, f := range fields {
+			out = append(out, overrideOf(c, f))
+		}
+		return out
 	}
-	typedCreation := edge(func(r *domain.ProvenanceEdgeRecord) {
-		r.Field, r.InputRevision, r.OutputRevision = "", 0, 1
-	})
-	collected := edge(func(r *domain.ProvenanceEdgeRecord) {
-		r.Field, r.Relation, r.SourceOrigin, r.Assignment = "", domain.RelationSummarized, originID(c), domain.TaskOrganization{}
-		r.InputRevision, r.OutputRevision = 0, 1
-	})
-	assigned := edge(func(*domain.ProvenanceEdgeRecord) {})
-	overrideOf := func(field string) domain.FieldOverride {
-		c.Helper()
-		r := override(c)
-		r.Field = field
-		o, err := domain.NewFieldOverride(r)
-		c.Assert(err, qt.IsNil)
-		return o
-	}
+	typed, untyped := domain.TaskContent{Typed: true}, domain.TaskContent{}
+	unknown, typedUnknown := domain.TaskContent{Unknown: true}, domain.TaskContent{Typed: true, Unknown: true}
 	tests := []struct {
 		name      string
 		edges     []domain.ProvenanceEdge
 		overrides []domain.FieldOverride
-		want      bool
+		want      domain.TaskContent
 	}{
-		{"a task from before provenance", nil, nil, true},
-		{"a typed creation", []domain.ProvenanceEdge{typedCreation}, nil, true},
-		{"a collected creation", []domain.ProvenanceEdge{collected}, nil, false},
-		{
-			"a collected creation assigned to an organization",
-			[]domain.ProvenanceEdge{collected, assigned},
-			[]domain.FieldOverride{overrideOf(domain.FieldOrganization)},
-			false,
-		},
-		{"a collected creation moved", []domain.ProvenanceEdge{collected}, []domain.FieldOverride{overrideOf("group_id")}, false},
-		{
-			"a collected creation with a typed title",
-			[]domain.ProvenanceEdge{collected},
-			[]domain.FieldOverride{overrideOf("group_id"), overrideOf("title")},
-			true,
-		},
-		{
-			"a collected creation with a typed status",
-			[]domain.ProvenanceEdge{collected},
-			[]domain.FieldOverride{overrideOf("status")},
-			true,
-		},
+		{"no creation edge", nil, nil, unknown},
+		{"an assignment without a creation edge", edges(e.assigned), overrides(domain.FieldOrganization), unknown},
+		{"a title typed into a task without a creation edge", nil, overrides("title"), typedUnknown},
+		{"a typed creation", edges(e.typedCreation), nil, typed},
+		{"a collected creation", edges(e.collectedCreation), nil, untyped},
+		{"a creation summarized from nothing it names", edges(e.unattributedCreation), nil, unknown},
+		{"a collected creation assigned", edges(e.collectedCreation, e.assigned), overrides(domain.FieldOrganization), untyped},
+		{"a collected creation moved", edges(e.collectedCreation), overrides("group_id"), untyped},
+		{"a collected creation with a copy", edges(e.collectedCreation, e.copied), nil, untyped},
+		{"a typed creation with a derivation from nothing it names", edges(e.typedCreation, e.derived), nil, typedUnknown},
+		{"a collected creation with a summary of nothing it names", edges(e.collectedCreation, e.summarized), nil, unknown},
+	}
+	for _, f := range []string{"status", "urgency", "pinned", "deadline"} {
+		tests = append(tests, struct {
+			name      string
+			edges     []domain.ProvenanceEdge
+			overrides []domain.FieldOverride
+			want      domain.TaskContent
+		}{"a collected creation with an edit of " + f, edges(e.collectedCreation), overrides(f), untyped})
+	}
+	for _, f := range []string{"title", "excerpt", "details"} {
+		tests = append(tests, struct {
+			name      string
+			edges     []domain.ProvenanceEdge
+			overrides []domain.FieldOverride
+			want      domain.TaskContent
+		}{"a collected creation with a typed " + f, edges(e.collectedCreation), overrides("group_id", f), typed})
 	}
 	for _, tc := range tests {
-		c.Check(domain.HasTypedContent(tc.edges, tc.overrides), qt.Equals, tc.want, qt.Commentf("%s", tc.name))
+		c.Check(domain.ContentOf(tc.edges, tc.overrides, nil), qt.DeepEquals, tc.want, qt.Commentf("%s", tc.name))
 	}
+
+	evidence := []domain.Origin{domain.PersonalOrigin(), domain.OrganizationOrigin(orgID(c, 2))}
+	got := domain.ContentOf(edges(e.collectedCreation, e.copied), nil, evidence)
+	c.Assert([]bool{got.Typed, got.Unknown}, qt.DeepEquals, []bool{false, false})
+	c.Assert(slices.Equal(got.Evidence, evidence), qt.IsTrue, qt.Commentf("%+v", got.Evidence))
+	got.Evidence[0] = domain.UnknownOrigin()
+	c.Assert(evidence[0], qt.Equals, domain.PersonalOrigin(), qt.Commentf("the content holds its own copy"))
 }

@@ -103,11 +103,13 @@ func TestLimitsAndMethods(t *testing.T) {
 	c.Assert(ipc.Methods(), qt.DeepEquals, []string{
 		"hello", "drain", "tasks.create", "tasks.update", "tasks.list", "tasks.get", "tasks.complete",
 		"tasks.cancel", "tasks.reopen", "tasks.set_status", "tasks.archive", "tasks.unarchive", "tasks.delete", "tasks.restore",
-		"tasks.move",
+		"tasks.move", "tasks.assign_organization",
 		"clients.register", "clients.list", "clients.set_scopes", "clients.rotate", "clients.revoke", "changes.list",
 		"changes.subscribe",
-		"organizations.create", "organizations.rename", "organizations.list",
+		"organizations.create", "organizations.rename", "organizations.update", "organizations.list",
 		"groups.create", "groups.update", "groups.move", "groups.archive", "groups.unarchive", "groups.list", "groups.delete",
+		"contacts.create", "contacts.update", "contacts.delete", "contacts.list", "contacts.get",
+		"tasks.add_link", "tasks.update_link", "tasks.remove_link", "tasks.add_contact", "tasks.remove_contact",
 		"store.backup", "store.export",
 	})
 	c.Assert(ipc.Notifications(), qt.DeepEquals, []string{"changes.committed", "changes.resync"})
@@ -122,8 +124,11 @@ func TestLimitsAndMethods(t *testing.T) {
 	c.Assert(ipc.Status("").Enum(), qt.HasLen, 5)
 	c.Assert(ipc.ActiveStatus("").Enum(), qt.DeepEquals, []string{"open", "in_progress", "waiting"})
 	c.Assert(ipc.ListScope("").Enum(), qt.DeepEquals, []string{"working", "archived", "deleted"})
-	c.Assert(ipc.Scope("").Enum(), qt.DeepEquals, []string{"read", "write"})
+	c.Assert(ipc.Scope("").Enum(), qt.DeepEquals, []string{"read", "write", "admin"})
 	c.Assert(ipc.ActorKind("").Enum(), qt.DeepEquals, []string{"owner", "mcp_client"})
+	c.Assert(ipc.ContactRole("").Enum(), qt.DeepEquals, []string{"assignee", "requester", "collaborator", "external"})
+	c.Assert(ipc.LinkKind("").Enum(), qt.DeepEquals, []string{"external_url", "source_reference", "task_reference"})
+	c.Assert(ipc.ContactMethodKind("").Enum(), qt.DeepEquals, []string{"email", "phone", "url"})
 	c.Assert(ipc.OrganizationAssignment("").Enum(), qt.DeepEquals, []string{"inherited", "explicit"})
 	c.Assert(ipc.ListOrder("").Enum(), qt.DeepEquals, []string{"created", "manual"})
 }
@@ -247,6 +252,65 @@ func TestConversions(t *testing.T) {
 	method, params = ipc.NoticeOf(application.Notice{Workspace: rec.WorkspaceID, Seq: 7, Resync: true})
 	c.Assert(method, qt.Equals, ipc.NotifyChangesResync)
 	c.Assert(params, qt.Equals, any(ipc.ChangesResync{WorkspaceID: rec.WorkspaceID.String(), Seq: 7}))
+}
+
+// TestTaskDetailOf renders the origin summary of a task of each kind:
+// only its organization's content, which that organization's key may
+// process; content of its organization and personal evidence, which no
+// organization's key may; personal; and no content at all, whose origins
+// are an empty list.
+func TestTaskDetailOf(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	at := time.Date(2026, 11, 26, 10, 0, 0, 0, time.UTC)
+	task, err := domain.CreateTask(domain.NewTask{
+		ID: id(c, domain.TaskIDFrom), WorkspaceID: id(c, domain.WorkspaceIDFrom), Title: "Synthetic", At: at,
+		By: id(c, domain.PrincipalIDFrom),
+	})
+	c.Assert(err, qt.IsNil)
+	acme := id(c, domain.OrganizationIDFrom)
+	typed := domain.TaskContent{Typed: true}
+	tests := []struct {
+		name      string
+		effective domain.OrganizationID
+		content   domain.TaskContent
+		want      ipc.OriginSummary
+		json      string
+	}{
+		{
+			name: "the organization's own", effective: acme, content: typed,
+			want: ipc.OriginSummary{Origins: []ipc.Origin{{Scope: "organization", OrganizationID: acme.String()}}, OrganizationKeyEligible: true},
+			json: `{"origins":[{"scope":"organization","organization_id":"` + acme.String() + `"}],"organization_key_eligible":true}`,
+		},
+		{
+			name: "with personal evidence", effective: acme,
+			content: domain.TaskContent{Typed: true, Evidence: []domain.Origin{domain.PersonalOrigin()}},
+			want:    ipc.OriginSummary{Origins: []ipc.Origin{{Scope: "organization", OrganizationID: acme.String()}, {Scope: "personal"}}},
+			json: `{"origins":[{"scope":"organization","organization_id":"` + acme.String() + `"},{"scope":"personal"}],` +
+				`"organization_key_eligible":false}`,
+		},
+		{
+			name: "personal", content: typed,
+			want: ipc.OriginSummary{Origins: []ipc.Origin{{Scope: "personal"}}},
+			json: `{"origins":[{"scope":"personal"}],"organization_key_eligible":false}`,
+		},
+		{
+			name: "no content", effective: acme,
+			want: ipc.OriginSummary{Origins: []ipc.Origin{}},
+			json: `{"origins":[],"organization_key_eligible":false}`,
+		},
+	}
+	for _, tc := range tests {
+		entity := application.TaskEntity{Task: task, Organization: tc.effective}
+		got := ipc.TaskDetailOf(application.TaskDetail{Task: entity, Origins: domain.TaskOrigins(tc.effective, tc.content)})
+		// A task with no contacts and no links has empty lists, never null.
+		c.Assert(got, qt.DeepEquals, ipc.TaskDetail{
+			Task: ipc.TaskOf(entity), OriginSummary: tc.want, Contacts: []ipc.TaskContact{}, Links: []ipc.TaskLink{},
+		}, qt.Commentf("%s", tc.name))
+		b, err := json.Marshal(got.OriginSummary)
+		c.Assert(err, qt.IsNil)
+		c.Assert(string(b), qt.Equals, tc.json, qt.Commentf("%s", tc.name))
+	}
 }
 
 // TestAMaximalNotificationFitsInAFrame encodes a changes.committed with

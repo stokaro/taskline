@@ -83,13 +83,18 @@ private let codecs: [String: @Sendable (Data) throws -> Data] = [
     "SetTaskStatusParams": roundTrip(IPC.SetTaskStatusParams.self),
     "UpdateTaskParams": roundTrip(IPC.UpdateTaskParams.self),
     "MoveTaskParams": roundTrip(IPC.MoveTaskParams.self),
+    "AssignTaskOrganizationParams": roundTrip(IPC.AssignTaskOrganizationParams.self),
+    "UpdateOrganizationParams": roundTrip(IPC.UpdateOrganizationParams.self),
     "ListTasksParams": roundTrip(IPC.ListTasksParams.self),
     "ListTasksResult": roundTrip(IPC.ListTasksResult.self),
     "GetTaskParams": roundTrip(IPC.GetTaskParams.self),
     "Task": roundTrip(IPC.Task.self),
+    "TaskDetail": roundTrip(IPC.TaskDetail.self),
     "MutationResult": roundTrip(IPC.MutationResult.self),
     "ListChangesParams": roundTrip(IPC.ListChangesParams.self),
     "ListChangesResult": roundTrip(IPC.ListChangesResult.self),
+    "Contact": roundTrip(IPC.Contact.self),
+    "ListContactsResult": roundTrip(IPC.ListContactsResult.self),
 ]
 
 @Suite("Golden messages")
@@ -369,7 +374,7 @@ struct FixtureTests {
     }
 
     /// Decodes a fixture after edit changed its JSON object.
-    private static func decode<T: Decodable>(
+    static func decode<T: Decodable>(
         _: T.Type, from data: Data, editing edit: (inout [String: Any]) -> Void
     ) throws -> T {
         var object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
@@ -434,6 +439,9 @@ struct SchemaTests {
             ("DeadlineSpec", Self.keys(IPC.DeadlineSpec.CodingKeys.self)),
             ("TaskSummary", Self.keys(IPC.TaskSummary.CodingKeys.self)),
             ("Task", IPC.Task.memberNames),
+            ("TaskDetail", IPC.TaskDetail.memberNames),
+            ("OriginSummary", Self.keys(IPC.OriginSummary.CodingKeys.self)),
+            ("Origin", Self.keys(IPC.Origin.CodingKeys.self)),
             ("CreateTaskParams", Self.keys(IPC.CreateTaskParams.CodingKeys.self)),
             ("CompleteTaskParams", Self.keys(IPC.CompleteTaskParams.CodingKeys.self)),
             ("ReopenTaskParams", Self.keys(IPC.ReopenTaskParams.CodingKeys.self)),
@@ -441,6 +449,8 @@ struct SchemaTests {
             ("SetTaskStatusParams", Self.keys(IPC.SetTaskStatusParams.CodingKeys.self)),
             ("UpdateTaskParams", Self.keys(IPC.UpdateTaskParams.CodingKeys.self)),
             ("MoveTaskParams", Self.keys(IPC.MoveTaskParams.CodingKeys.self)),
+            ("AssignTaskOrganizationParams", Self.keys(IPC.AssignTaskOrganizationParams.CodingKeys.self)),
+            ("UpdateOrganizationParams", Self.keys(IPC.UpdateOrganizationParams.CodingKeys.self)),
             ("GetTaskParams", Self.keys(IPC.GetTaskParams.CodingKeys.self)),
             ("ListTasksParams", Self.keys(IPC.ListTasksParams.CodingKeys.self)),
             ("ListTasksResult", Self.keys(IPC.ListTasksResult.CodingKeys.self)),
@@ -452,6 +462,12 @@ struct SchemaTests {
             ("ListChangesResult", Self.keys(IPC.ListChangesResult.CodingKeys.self)),
             ("Group", Self.keys(IPC.Group.CodingKeys.self)),
             ("Organization", Self.keys(IPC.Organization.CodingKeys.self)),
+            ("Contact", Self.keys(IPC.Contact.CodingKeys.self)),
+            ("ContactMethod", Self.keys(IPC.ContactMethod.CodingKeys.self)),
+            ("ContactSummary", Self.keys(IPC.ContactSummary.CodingKeys.self)),
+            ("ListContactsResult", Self.keys(IPC.ListContactsResult.CodingKeys.self)),
+            ("TaskContact", Self.keys(IPC.TaskContact.CodingKeys.self)),
+            ("TaskLink", Self.keys(IPC.TaskLink.CodingKeys.self)),
         ]
         for (name, swift) in types {
             let schema = try #require(properties(name), "the schema has no \(name)")
@@ -499,12 +515,17 @@ struct SchemaTests {
 
     /// Members the schema requires that the app reads as optional on
     /// purpose: during a handoff it can meet an older core, whose hello
-    /// has neither of the first two (FixtureTests.anOlderHelloDecodes) and
+    /// has neither of the first two (FixtureTests.anOlderHelloDecodes),
     /// whose tasks have no organization assignment
-    /// (FixtureTests.tasksCarryTheirPlace).
+    /// (FixtureTests.tasksCarryTheirPlace), whose organizations have no
+    /// settings (OrganizationFixtureTests.organizationsCarryTheirSettings),
+    /// whose task reads have no origin summary
+    /// (OriginFixtureTests.readsCarryTheOrigins) and no contacts or links
+    /// (ContactFixtureTests.readsCarryContactsAndLinks).
     private static let readAsOptional: Set<String> = [
         "HelloResult.features", "Limits.max_notification_changes", "Task.organization_assignment",
-        "TaskSummary.organization_assignment",
+        "TaskSummary.organization_assignment", "Organization.personal_sources_allowed",
+        "TaskDetail.organization_assignment", "TaskDetail.origin_summary", "TaskDetail.contacts", "TaskDetail.links",
     ]
 
     /// An object in a fixture, where it is and the schema type it has.
@@ -583,7 +604,11 @@ struct SchemaTests {
             ("RefusalReason", IPC.RefusalReason.allCases.map(\.rawValue)),
             ("Code", IPC.ErrorCode.known.map(\.rawValue)),
             ("OrganizationAssignment", IPC.OrganizationAssignment.allCases.map(\.rawValue)),
+            ("OriginScope", IPC.OriginScope.allCases.map(\.rawValue)),
             ("ListOrder", IPC.ListOrder.allCases.map(\.rawValue)),
+            ("ContactMethodKind", IPC.ContactMethodKind.allCases.map(\.rawValue)),
+            ("ContactRole", IPC.ContactRole.allCases.map(\.rawValue)),
+            ("LinkKind", IPC.LinkKind.allCases.map(\.rawValue)),
         ]
         for (name, swift) in enums {
             let schema = try #require(values(name), "the schema has no enum \(name)")

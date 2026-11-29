@@ -159,7 +159,7 @@ func TestACallDoesNotAdoptAnOlderHello(t *testing.T) {
 	// Widening adds the write tools, which can send several
 	// notifications under load, so the tool list and the log tell whether
 	// the old hello was adopted, not a count of notifications.
-	c.Assert(b.list(c), qt.HasLen, 9)
+	c.Assert(b.list(c), qt.HasLen, 10)
 	c.Assert(b.logs.count("advertise tools"), qt.Equals, 2, qt.Commentf("the older hello was adopted"))
 }
 

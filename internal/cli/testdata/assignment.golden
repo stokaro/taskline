@@ -1,0 +1,115 @@
+$ taskline task add --org 47617d86-9761-49c1-b1af-a7e112cd61fb Renew contract
+faf1f4af-980a-450e-9a82-c95c59165416 open, organization 47617d86-9761-49c1-b1af-a7e112cd61fb, revision 1 (applied)
+exit 0
+
+$ taskline task add --group aab95e2b-7872-43de-ad47-b68830e6b7af --personal Book a dentist
+95e9a6ce-6c27-4c7c-b455-db532be92b3b open, in group aab95e2b-7872-43de-ad47-b68830e6b7af, personal, revision 1 (applied)
+exit 0
+
+$ taskline task add --org 7a1c0000-5555-4222-8333-444455556666 Orphan
+! taskline: tasks.create: organization_id: the workspace has no organization with this ID (validation_failed)
+exit 1
+
+$ taskline task add --org 47617d86-9761-49c1-b1af-a7e112cd61fb --personal Both
+! taskline: if any flags in the group [org personal] are set none of the others can be; [org personal] were all set
+exit 1
+
+$ taskline task add --org  Empty
+! taskline: --org: the flag needs an ID; leave it out instead
+exit 1
+
+$ taskline task org --org 47617d86-9761-49c1-b1af-a7e112cd61fb 605c7185-0aa6-4831-87ab-5e64c52cdad8
+605c7185-0aa6-4831-87ab-5e64c52cdad8 open, organization 47617d86-9761-49c1-b1af-a7e112cd61fb, revision 1 (looked up) -> 2 (applied)
+! taskline: revision 1 looked up
+exit 0
+
+$ taskline task org --personal --revision 1 81e91378-001c-452d-9049-f0daf9fc755e
+81e91378-001c-452d-9049-f0daf9fc755e open, in group aab95e2b-7872-43de-ad47-b68830e6b7af, personal, revision 1 -> 2 (applied)
+exit 0
+
+$ taskline task org --inherit --revision 2 81e91378-001c-452d-9049-f0daf9fc755e
+81e91378-001c-452d-9049-f0daf9fc755e open, in group aab95e2b-7872-43de-ad47-b68830e6b7af, revision 2 -> 3 (applied)
+exit 0
+
+$ taskline task org --inherit --revision 2 81e91378-001c-452d-9049-f0daf9fc755e
+! taskline: tasks.assign_organization: expected revision 2, but the task is at revision 3 (revision_conflict)
+exit 1
+
+$ taskline task org --org 7a1c0000-5555-4222-8333-444455556666 605c7185-0aa6-4831-87ab-5e64c52cdad8
+! taskline: revision 2 looked up
+! taskline: tasks.assign_organization: organization_id: the workspace has no organization with this ID (validation_failed)
+exit 1
+
+$ taskline task org 605c7185-0aa6-4831-87ab-5e64c52cdad8
+! taskline: pass --org ORG, --personal or --inherit: the task's organization after the change
+exit 1
+
+$ taskline task org --org 47617d86-9761-49c1-b1af-a7e112cd61fb --inherit 605c7185-0aa6-4831-87ab-5e64c52cdad8
+! taskline: if any flags in the group [org personal inherit] are set none of the others can be; [inherit org] were all set
+exit 1
+
+$ taskline task org --org  605c7185-0aa6-4831-87ab-5e64c52cdad8
+! taskline: --org: the flag needs an ID; leave it out instead
+exit 1
+
+$ taskline task move --group 737754ad-200e-4eb4-95f6-e3af05c36133 605c7185-0aa6-4831-87ab-5e64c52cdad8
+605c7185-0aa6-4831-87ab-5e64c52cdad8 open, in group 737754ad-200e-4eb4-95f6-e3af05c36133, organization 47617d86-9761-49c1-b1af-a7e112cd61fb, revision 2 (looked up) -> 3 (applied)
+! taskline: revision 2 looked up
+exit 0
+
+$ taskline task org --json --personal 605c7185-0aa6-4831-87ab-5e64c52cdad8
+{
+  "outcome": "applied",
+  "command": "tasks.assign_organization",
+  "commit_seq": 0,
+  "affected": [],
+  "task": {
+    "id": "605c7185-0aa6-4831-87ab-5e64c52cdad8",
+    "workspace_id": "7a1c0000-0000-4000-8000-000000000002",
+    "revision": 4,
+    "title": "Call Ivana",
+    "status": "open",
+    "urgency": "normal",
+    "pinned": false,
+    "deadline": {
+      "kind": "none"
+    },
+    "created_at": "2026-11-26T09:00:00Z",
+    "created_by": "7a1c0000-0000-4000-8000-000000000001",
+    "updated_at": "2026-11-26T10:00:00Z",
+    "updated_by": "7a1c0000-0000-4000-8000-000000000001",
+    "activation_seq": 1,
+    "group_id": "737754ad-200e-4eb4-95f6-e3af05c36133",
+    "sort_key": "V",
+    "organization_assignment": "explicit"
+  }
+}
+! taskline: revision 3 looked up
+exit 0
+
+$ taskline org set --personal-sources allow 47617d86-9761-49c1-b1af-a7e112cd61fb
+47617d86-9761-49c1-b1af-a7e112cd61fb "Acme", personal sources allowed, revision 1 (looked up) -> 2 (applied)
+! taskline: revision 1 looked up
+exit 0
+
+$ taskline org set --personal-sources allow --revision 2 47617d86-9761-49c1-b1af-a7e112cd61fb
+47617d86-9761-49c1-b1af-a7e112cd61fb "Acme", personal sources allowed, revision 2 -> 2 (unchanged)
+exit 0
+
+$ taskline org set --personal-sources deny --revision 1 47617d86-9761-49c1-b1af-a7e112cd61fb
+! taskline: organizations.update: expected revision 1, but the organization is at revision 2 (revision_conflict)
+exit 1
+
+$ taskline org set 47617d86-9761-49c1-b1af-a7e112cd61fb
+! taskline: pass --personal-sources allow or deny: the setting to change
+exit 1
+
+$ taskline org set --personal-sources sometimes 47617d86-9761-49c1-b1af-a7e112cd61fb
+! taskline: --personal-sources: pass allow or deny, not "sometimes"
+exit 1
+
+$ taskline org list
+ID                                    REVISION  PERSONAL SOURCES  NAME
+47617d86-9761-49c1-b1af-a7e112cd61fb  2         allowed           Acme
+exit 0
+

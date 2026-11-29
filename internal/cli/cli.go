@@ -15,6 +15,7 @@ import (
 	"os"
 	"runtime"
 	"runtime/debug"
+	"strings"
 	"time"
 
 	"github.com/go-extras/errx"
@@ -128,22 +129,67 @@ func newRoot(env Env) *cobra.Command {
 	}
 	core := &cobra.Command{Use: "core", Short: "Run the local core"}
 	core.AddCommand(serveLocalCmd(env))
-	root.AddCommand(core, statusCmd(env), taskCmd(env), orgCmd(env), groupCmd(env), changesCmd(env), mcpCmd(env), storeCmd(env),
+	root.AddCommand(core, statusCmd(env), taskCmd(env), orgCmd(env), groupCmd(env), contactCmd(env), changesCmd(env), mcpCmd(env),
+		storeCmd(env),
 		versionCmd(env))
 	return root
 }
 
-// listUse is the name of the commands that list: task, org, group and
-// mcp list.
+// listUse is the name of the commands that list: task, org, group,
+// contact and mcp list.
 const listUse = "list"
+
+// addNamesUse is the use line of the commands that create a named record
+// from the words of their arguments: org, group and contact add.
+const addNamesUse = "add NAME..."
+
+// readCmd is a command without arguments that reads one answer from the
+// core and prints it, as a table or with --json as JSON.
+func readCmd[T any](
+	env Env, use, short string, read func(*session, context.Context) (T, error), show func(printer, T) error,
+) *cobra.Command {
+	var asJSON bool
+	cmd := &cobra.Command{
+		Use:   use,
+		Short: short,
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			s, err := open(cmd.Context(), env)
+			if err != nil {
+				return err
+			}
+			out, err := read(s, cmd.Context())
+			if err != nil {
+				return s.close(err)
+			}
+			return s.close(show(printer{env.Stdout, asJSON}, out))
+		},
+	}
+	cmd.Flags().BoolVar(&asJSON, "json", false, "print the result as JSON")
+	return cmd
+}
 
 // describe renders an error for a person, with the machine code of a
 // server error so scripts and bug reports can name it.
 func describe(err error) string {
 	if ce, ok := errors.AsType[*local.CallError](err); ok && ce.Code() != "" {
-		return err.Error() + " (" + string(ce.Code()) + ")" + dueHint(ce)
+		return err.Error() + " (" + string(ce.Code()) + ")" + dueHint(ce) + conflictHint(ce)
 	}
 	return err.Error()
+}
+
+// conflictHint names the fields of a revision conflict that an edit
+// changed after the revision the command expected and that the command
+// sets too: the ones to look at before repeating it.
+func conflictHint(ce *local.CallError) string {
+	if ce.Err.Data == nil || len(ce.Err.Data.ConflictingFields) == 0 {
+		return ""
+	}
+	fields := make([]string, 0, len(ce.Err.Data.ConflictingFields))
+	for _, f := range ce.Err.Data.ConflictingFields {
+		fields = append(fields, display(f))
+	}
+	return "\nchanged since that revision: " + strings.Join(fields, ", ")
 }
 
 // write writes the whole output of a command at once, so a command

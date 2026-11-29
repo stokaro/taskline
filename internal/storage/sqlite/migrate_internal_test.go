@@ -49,17 +49,18 @@ func TestRestoreAllReadsChangeRecords(t *testing.T) {
 		})
 	}
 
-	for _, kind := range []string{"task", "group", "organization"} {
+	for _, kind := range []string{"task", "group", "organization", "contact"} {
 		err = plant(kind, ws)
 		c.Assert(err, qt.ErrorIs, errRollBack)
 		_, refused := errors.AsType[*refusal](err)
 		c.Assert(refused, qt.IsFalse, qt.Commentf("a %s record this build reads passes: %v", kind, err))
 	}
 
-	err = plant("contact", ws)
+	err = plant("reminder", ws)
 	r, refused := errors.AsType[*refusal](err)
 	c.Assert(refused, qt.IsTrue, qt.Commentf("%v", err))
-	c.Assert(r.Error(), qt.Equals, `change record `+ws+`/4/2 breaks a rule of this build: read a change record: unknown entity kind "contact"`)
+	c.Assert(r.Error(), qt.Equals,
+		`change record `+ws+`/4/2 breaks a rule of this build: read a change record: unknown entity kind "reminder"`)
 
 	err = plant("task", "not a workspace")
 	r, refused = errors.AsType[*refusal](err)

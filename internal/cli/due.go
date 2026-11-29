@@ -153,15 +153,23 @@ func systemZone(env Env) (string, error) {
 // (Europe/Prague)" for a date, and the instant on the clock of its zone,
 // with the offset, for a datetime. It is empty for none.
 func dueText(d ipc.Deadline) string {
+	if s := deadlineText(d); s != "" {
+		return "due " + s
+	}
+	return ""
+}
+
+// deadlineText is dueText without its "due".
+func deadlineText(d ipc.Deadline) string {
 	switch domain.DeadlineKind(d.Kind) {
 	case domain.DeadlineDate:
-		return "due " + d.Date + " (" + d.TimeZone + ")"
+		return d.Date + " (" + d.TimeZone + ")"
 	case domain.DeadlineDatetime:
 		at := d.At
 		if loc, err := (tz.Database{}).Load(d.TimeZone); err == nil {
 			at = at.In(loc)
 		}
-		return "due " + domain.FormatInstant(at) + " (" + d.TimeZone + ")"
+		return domain.FormatInstant(at) + " (" + d.TimeZone + ")"
 	case domain.DeadlineNone:
 	}
 	return ""

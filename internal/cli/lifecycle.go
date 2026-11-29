@@ -73,6 +73,9 @@ func firstArg(args []string) string { return args[0] }
 // task changes.
 const taskNoun = "task"
 
+// verbDeletes completes the help of the delete commands.
+const verbDeletes = "deletes"
+
 // The --revision flag is optional for a person at the terminal. Without
 // it a command acts on whatever state the task has now, which may not be
 // the state its user saw, so the help steers scripts and agents to it, a
@@ -200,7 +203,7 @@ func taskUnarchiveCmd(env Env) *cobra.Command {
 
 func taskDeleteCmd(env Env) *cobra.Command {
 	return transitionCmd(env, transition{
-		use: "delete ID", short: "Move a task to the recently deleted list", verb: "deletes",
+		use: "delete ID", short: "Move a task to the recently deleted list", verb: verbDeletes,
 		method: ipc.MethodTasksDelete, args: 1, params: change,
 	})
 }

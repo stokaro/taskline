@@ -154,14 +154,17 @@ const originColumns = `id, workspace_id, kind, source_ref, external_object_id, e
        organization_id`
 
 // EvidenceOrigins returns the source origins of the evidence in the task's
-// provenance, each once, by ID.
+// provenance and of its links, each once, by ID.
 func (t txn) EvidenceOrigins(ctx context.Context, ws domain.WorkspaceID, task domain.TaskID) ([]domain.SourceOrigin, error) {
 	return queryAll(ctx, t.tx, "list the evidence origins of task "+task.String(), scanOrigin,
 		`SELECT `+originColumns+` FROM source_origins
 		  WHERE workspace_id = ? AND id IN (SELECT source_origin_id FROM provenance_edges
+		                                     WHERE workspace_id = ? AND task_id = ? AND source_origin_id IS NOT NULL
+		                                    UNION
+		                                    SELECT source_origin_id FROM task_links
 		                                     WHERE workspace_id = ? AND task_id = ? AND source_origin_id IS NOT NULL)
 		  ORDER BY id`,
-		ws.String(), ws.String(), task.String())
+		ws.String(), ws.String(), task.String(), ws.String(), task.String())
 }
 
 func scanOrigin(row scanner) (domain.SourceOrigin, error) {
