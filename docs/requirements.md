@@ -8,7 +8,7 @@ Each requirement is traced to concrete planned GitHub work and automated verific
 | R02 | Permanent standalone local single-user mode | P1-01, P2-01, P2-12 |
 | R03 | Optional group and one subgroup | P1-02, P1-03 |
 | R04 | Urgency, deadline, contacts, resource links and readable excerpt | P1-02, P1-03, P1-17, P1-24, P1-25, P1-26, P3-04 |
-| R05 | Desktop notifications and explicit snooze duration | P1-04, P1-19, P1-26, P1-29, P2-05, P2-09, P3-04 |
+| R05 | Desktop notifications and explicit snooze duration | P1-04, P1-19, P1-26, P1-29, P1-31, P2-05, P2-09, P3-04 |
 | R06 | MCP access and shared command/CLI contracts | P1-06, P3-03 |
 | R07 | Claude API and other AI providers | P1-13, P1-15, P1-23 |
 | R08 | Email, Slack, Jira, GitHub and Linear collection | P1-07, P1-08, P1-09, P1-10, P1-11, P1-12, P4-04 |
@@ -17,7 +17,7 @@ Each requirement is traced to concrete planned GitHub work and automated verific
 | R11 | Organization acquisition identities and general planning keys | P1-08, P1-09, P1-13, P1-16, P1-22, P1-23, P2-08, P3-05 |
 | R12 | Multiple keys, failover, exponential backoff, status and manual lifecycle controls | P1-14, P1-15, P1-28, P2-11, P3-05, P4-02 |
 | R13 | AI-generated deterministic reusable flows | P1-18, P1-28, P4-04 |
-| R14 | Telegram urgent reminders | P1-19, P2-05 |
+| R14 | Telegram urgent reminders | P1-19, P1-31, P2-05 |
 | R15 | Optional server and remotely accessible web UI | P2-01, P2-02, P2-04, P2-10 |
 | R16 | Data-preserving migrations across every phase | P1-02, P1-05, P1-24, P1-25, P1-26, P1-27, P1-29, P2-02, P2-03, P2-10, P2-12, P3-02, P3-07, P3-08 |
 | R17 | Pre-created agents with server-issued revocable tokens and bidirectional gRPC | P2-06, P2-07, P2-08, P3-06, P4-03 |

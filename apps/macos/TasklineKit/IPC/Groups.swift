@@ -2,8 +2,8 @@ import Foundation
 
 extension IPC {
     /// A group as the core returns it (docs/data-model.md §5), with the
-    /// members the protocol carries. The app has no group views yet; it
-    /// reads groups so that a result or an error that carries one decodes.
+    /// members the protocol carries: in a groups.list page, and in a result
+    /// or an error that carries one.
     public struct Group: Codable, Hashable, Sendable, Identifiable {
         public var id: String
         public var workspaceID: String
@@ -39,6 +39,34 @@ extension IPC {
             case updatedBy = "updated_by"
             case archivedAt = "archived_at"
             case deletedAt = "deleted_at"
+        }
+    }
+
+    /// Asks for the groups of a workspace (groups.list).
+    public struct ListGroupsParams: Codable, Hashable, Sendable {
+        public var workspaceID: String
+        /// Keeps the archived groups and the subgroups of archived root
+        /// groups; absent leaves them out.
+        public var includeArchived: Bool?
+
+        public init(workspaceID: String, includeArchived: Bool? = nil) {
+            self.workspaceID = workspaceID
+            self.includeArchived = includeArchived
+        }
+
+        public enum CodingKeys: String, CodingKey, CaseIterable {
+            case workspaceID = "workspace_id"
+            case includeArchived = "include_archived"
+        }
+    }
+
+    /// The groups of a workspace in sidebar order: each root group by its
+    /// sort key, followed by its subgroups by theirs.
+    public struct ListGroupsResult: Codable, Hashable, Sendable {
+        public var groups: [Group]
+
+        public enum CodingKeys: String, CodingKey, CaseIterable {
+            case groups
         }
     }
 

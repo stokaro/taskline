@@ -1,6 +1,7 @@
 package ipc
 
 import (
+	"slices"
 	"time"
 
 	"github.com/stokaro/taskline/internal/application"
@@ -16,6 +17,9 @@ const (
 	// MethodContextGet reads the context card of a task, a group or the
 	// current context.
 	MethodContextGet = "context.get"
+	// MethodContextRecent lists the tasks and the groups the principal
+	// resumed last.
+	MethodContextRecent = "context.recent"
 )
 
 // ContextKind is the kind of entity a context card shows.
@@ -48,8 +52,10 @@ type ParkContextParams struct {
 	// revision_conflict and the stored task or group.
 	ExpectedRevision int64 `json:"expected_revision" jsonschema:"minimum=1"`
 	// ResumeNote is the new note, at most 1,000 characters of text that
-	// may hold line breaks; absent or empty clears it.
-	ResumeNote string `json:"resume_note,omitzero" jsonschema:"maxLength=1000"`
+	// may hold line breaks; the empty string clears it. It is required,
+	// and an absent or null note is refused, so that a client that forgets
+	// it never clears a note.
+	ResumeNote *string `json:"resume_note" jsonschema:"maxLength=1000"`
 }
 
 // ResumeContextParams makes a task or a group the principal's current
@@ -119,6 +125,61 @@ type ContextCard struct {
 	// in them. A command that changed nothing, a refused one and the
 	// core's own jobs are left out.
 	Recent []ContextActivity `json:"recent" jsonschema:"maxItems=10"`
+	// Links are the first 3 links of a task by their sort order, as
+	// tasks.get returns them, and Contacts the people of the task, every
+	// contact related to it, in their order. Each is absent when the task
+	// has none, and on a group's card.
+	Links    []TaskLink    `json:"links,omitzero" jsonschema:"maxItems=3"`
+	Contacts []TaskContact `json:"contacts,omitzero" jsonschema:"maxItems=50"`
+}
+
+// RecentContextsParams asks for the tasks and the groups the principal
+// resumed last in the workspace.
+type RecentContextsParams struct {
+	WorkspaceID string `json:"workspace_id" jsonschema:"format=uuid"`
+}
+
+// RecentContextsResult lists up to 5 tasks and groups the principal made
+// its current context with context.resume, the latest resume first, each
+// once. A resume of the current context again does not move it up, and a
+// deleted target is left out.
+type RecentContextsResult struct {
+	Contexts []RecentContext `json:"contexts" jsonschema:"maxItems=5"`
+}
+
+// RecentContext is a task or a group the principal resumed. It names the
+// target as a card does: Title and Status for a task, Name for a group,
+// and ArchivedAt while it is archived.
+type RecentContext struct {
+	Kind       ContextKind `json:"kind"`
+	ID         string      `json:"id" jsonschema:"format=uuid"`
+	Title      string      `json:"title,omitzero" jsonschema:"maxLength=200"`
+	Name       string      `json:"name,omitzero" jsonschema:"maxLength=200"`
+	Status     Status      `json:"status,omitzero"`
+	ArchivedAt time.Time   `json:"archived_at,omitzero"`
+	// ResumedAt is when the principal last resumed it, and Current is
+	// true while it is still the current context.
+	ResumedAt time.Time `json:"resumed_at"`
+	Current   bool      `json:"current"`
+}
+
+// RecentContextOf renders a recent context.
+func RecentContextOf(r application.RecentContext) RecentContext {
+	out := RecentContext{ResumedAt: r.ResumedAt, Current: r.Current}
+	// The entity is a task or a group; the pointer types map to nothing,
+	// as in [MutationOf].
+	switch e := r.Entity.(type) {
+	case application.TaskEntity:
+		t := e.Task.Record()
+		out.Kind, out.ID, out.Title, out.Status, out.ArchivedAt = domain.ContextKindTask, t.ID.String(), t.Title, Status(t.Status),
+			t.ArchivedAt
+	case application.GroupEntity:
+		g := e.Group.Record()
+		out.Kind, out.ID, out.Name, out.ArchivedAt = domain.ContextKindGroup, g.ID.String(), g.Name, g.ArchivedAt
+	case application.OrganizationEntity, application.ContactEntity,
+		*application.TaskEntity, *application.GroupEntity, *application.OrganizationEntity, *application.ContactEntity:
+	}
+	return out
 }
 
 // ContextActivity is one command in the recent activity of a card.
@@ -128,6 +189,7 @@ type ContextActivity struct {
 	// ClientKind and ClientName say who ran it: the MCP client's
 	// registered name, or the name a local program gave for itself, which
 	// proves nothing; the name is absent when a local program gave none.
+	// The card of an MCP client names only the commands it ran itself.
 	ClientKind ClientKind `json:"client_kind"`
 	ClientName string     `json:"client_name,omitzero"`
 	// Target is the command's own entity at the revision it left.
@@ -160,11 +222,20 @@ func ContextCardOf(card application.ContextCard) ContextCard {
 	for i := range card.NextTasks {
 		out.NextTasks[i] = SummaryOf(card.NextTasks[i])
 	}
-	for i, a := range card.Recent {
+	for i := range card.Recent {
+		a := &card.Recent[i]
 		out.Recent[i] = ContextActivity{
 			At: a.At, Command: a.CommandType, ClientKind: ClientKind(a.ClientKind), ClientName: a.ClientName,
 			Target: Affected{Kind: a.Target.Kind, ID: a.Target.ID, Revision: int64(a.Target.Revision)},
 		}
+	}
+	for i := range card.Links {
+		l := TaskLinkOf(card.Links[i])
+		l.TargetDeleted = slices.Contains(card.DeletedTargets, card.Links[i].ID())
+		out.Links = append(out.Links, l)
+	}
+	for i := range card.Contacts {
+		out.Contacts = append(out.Contacts, TaskContactOf(card.Contacts[i]))
 	}
 	return out
 }

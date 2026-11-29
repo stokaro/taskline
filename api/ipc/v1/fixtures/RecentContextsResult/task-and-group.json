@@ -1,0 +1,20 @@
+{
+  "contexts": [
+    {
+      "kind": "task",
+      "id": "3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f",
+      "title": "Renew the passport",
+      "status": "open",
+      "resumed_at": "2026-11-27T09:10:00.123456Z",
+      "current": true
+    },
+    {
+      "kind": "group",
+      "id": "4a3b2c1d-0e9f-4a8b-b7c6-d5e4f3a2b1c0",
+      "name": "Paperwork",
+      "archived_at": "2026-11-27T09:11:00.123456Z",
+      "resumed_at": "2026-11-27T09:08:00.123456Z",
+      "current": false
+    }
+  ]
+}

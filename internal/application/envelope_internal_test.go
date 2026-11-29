@@ -68,8 +68,8 @@ func TestReceiptsThatWouldNotReplayAreNotSaved(t *testing.T) {
 	c.Assert(err, qt.IsNil)
 	c.Assert(back, qt.CmpEquals(cmpopts.EquateComparable(domain.Task{}, domain.OrganizationID{})), Entity(TaskEntity{Task: task}))
 
-	_, err = encodeResult("reminders.create", TaskEntity{Task: task})
-	c.Assert(err, qt.ErrorMatches, `the receipt result of reminders.create would not replay: decode the receipt result: `+
-		`no result is stored for command type "reminders.create"`)
+	_, err = encodeResult("reviews.resolve", TaskEntity{Task: task})
+	c.Assert(err, qt.ErrorMatches, `the receipt result of reviews.resolve would not replay: decode the receipt result: `+
+		`no result is stored for command type "reviews.resolve"`)
 	c.Assert(err, qt.Not(qt.ErrorIs), domain.ErrCorruptRecord, qt.Commentf("the bug is in this build, not in the store"))
 }

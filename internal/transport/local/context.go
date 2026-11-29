@@ -16,6 +16,7 @@ type ContextService interface {
 	ParkContext(ctx context.Context, actor application.Actor, cmd application.ParkContext) (application.MutationResult, error)
 	ResumeContext(ctx context.Context, actor application.Actor, cmd application.ResumeContext) (application.MutationResult, error)
 	GetContext(ctx context.Context, actor application.Actor, q application.GetContext) (application.ContextCard, bool, error)
+	RecentContexts(ctx context.Context, actor application.Actor, ws domain.WorkspaceID) ([]application.RecentContext, error)
 }
 
 // contextHandler returns the handler of a context method, or nil for
@@ -28,6 +29,8 @@ func (s *Server) contextHandler(method string) handlerFunc {
 		return s.resumeContext
 	case ipc.MethodContextGet:
 		return s.getContext
+	case ipc.MethodContextRecent:
+		return s.recentContexts
 	default:
 		return nil
 	}
@@ -57,11 +60,19 @@ func (s *Server) parkContext(ctx context.Context, actor application.Actor, param
 	if err := decodeParams(params, &p); err != nil {
 		return nil, invalidParams(err)
 	}
-	cmd := application.ParkContext{ExpectedRevision: domain.Revision(p.ExpectedRevision), Note: p.ResumeNote}
+	cmd := application.ParkContext{ExpectedRevision: domain.Revision(p.ExpectedRevision)}
 	var errs []error
 	cmd.Workspace, errs = parse(errs, "workspace_id", p.WorkspaceID, domain.ParseWorkspaceID)
 	cmd.Key, errs = parse(errs, "idempotency_key", p.IdempotencyKey, domain.ParseIdempotencyKey)
 	cmd.Target, errs = parseTarget(errs, p.TaskID, p.GroupID)
+	// An absent note is refused rather than read as the empty one, which
+	// clears the note.
+	if p.ResumeNote == nil {
+		errs = append(errs, domain.Invalid("resume_note", domain.ReasonRequired,
+			"the resume_note is required: the note to save, or an empty string to clear it"))
+	} else {
+		cmd.Note = *p.ResumeNote
+	}
 	if err := errors.Join(errs...); err != nil {
 		return nil, err
 	}
@@ -105,4 +116,24 @@ func (s *Server) getContext(ctx context.Context, actor application.Actor, params
 	}
 	out := ipc.ContextCardOf(card)
 	return ipc.GetContextResult{Card: &out}, nil
+}
+
+func (s *Server) recentContexts(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error) {
+	var p ipc.RecentContextsParams
+	if err := decodeParams(params, &p); err != nil {
+		return nil, invalidParams(err)
+	}
+	ws, errs := parse(nil, "workspace_id", p.WorkspaceID, domain.ParseWorkspaceID)
+	if err := errors.Join(errs...); err != nil {
+		return nil, err
+	}
+	recent, err := s.cfg.Service.RecentContexts(ctx, actor, ws)
+	if err != nil {
+		return nil, err
+	}
+	out := ipc.RecentContextsResult{Contexts: make([]ipc.RecentContext, 0, len(recent))}
+	for i := range recent {
+		out.Contexts = append(out.Contexts, ipc.RecentContextOf(recent[i]))
+	}
+	return out, nil
 }

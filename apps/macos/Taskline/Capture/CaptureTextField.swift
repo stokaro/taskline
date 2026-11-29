@@ -4,7 +4,8 @@ import SwiftUI
 /// The title field of the capture panel: a plain AppKit text field, so the
 /// panel's field editor edits it (CaptureFieldEditor). A SwiftUI TextField
 /// brings a field editor of its own, which takes file drops and pastes
-/// every line into the title.
+/// every line into the title. Open Quickly's search field is one too, for
+/// its arrow keys.
 struct CaptureTextField: NSViewRepresentable {
     @Binding var text: String
     var placeholder: String
@@ -16,6 +17,8 @@ struct CaptureTextField: NSViewRepresentable {
     var onSubmit: () -> Void
     /// Takes the lines of a paste after the first one.
     var onPasteRest: (String) -> Void
+    /// The up and down arrows, as -1 and 1; without it they move the cursor.
+    var onMove: ((Int) -> Void)?
 
     func makeNSView(context: Context) -> CaptureTitleField {
         let field = CaptureTitleField(string: text)
@@ -82,6 +85,12 @@ struct CaptureTextField: NSViewRepresentable {
             case #selector(NSResponder.cancelOperation(_:)):
                 // The panel closes; a text view would offer completions.
                 control.window?.cancelOperation(control)
+                return true
+            case #selector(NSResponder.moveUp(_:)) where parent.onMove != nil:
+                parent.onMove?(-1)
+                return true
+            case #selector(NSResponder.moveDown(_:)) where parent.onMove != nil:
+                parent.onMove?(1)
                 return true
             default:
                 return false

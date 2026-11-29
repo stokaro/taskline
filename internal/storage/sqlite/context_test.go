@@ -299,10 +299,110 @@ func TestActivityListsAppliedChangesInScope(t *testing.T) {
 	got := view(c, s, func(ctx context.Context, tx application.ReadTx) ([]application.Activity, error) {
 		return tx.Activity(ctx, ws, domain.TaskContext(inSub.ID()), 1)
 	})
-	c.Assert(got, qt.DeepEquals, []application.Activity{{
+	c.Assert(got, qt.CmpEquals(cmpDomain), []application.Activity{{
 		At: base.Add(3 * time.Second), CommandType: "in-sub changed again", ClientKind: application.ClientLocal,
 		ClientName: "taskline-cli", Target: application.Affected{Kind: application.KindTask, ID: inSub.ID().String(), Revision: 3},
 	}}, qt.Commentf("an activity names its time, its command, its client and the revision the command left"))
+
+	// The command of an MCP client names the client, so that a card can
+	// tell the caller's own commands from those of other clients.
+	agent := f.clientID()
+	c.Assert(write(c, s, func(ctx context.Context, tx application.Tx) error {
+		return tx.InsertAudit(ctx, application.AuditRecord{
+			ID: f.auditID(), Workspace: ws, CommitSeq: 9, CommandType: "inbox parked", Outcome: application.OutcomeApplied,
+			Actor: owner, ClientKind: application.ClientMCP, Client: agent, ClientName: "codex-personal", Key: f.key(),
+			Affected: []application.AuditEntry{taskEntry(inbox, 3)}, CreatedAt: base.Add(8 * time.Second),
+		})
+	}), qt.IsNil)
+	got = view(c, s, func(ctx context.Context, tx application.ReadTx) ([]application.Activity, error) {
+		return tx.Activity(ctx, ws, domain.TaskContext(inbox.ID()), 1)
+	})
+	c.Assert(got, qt.CmpEquals(cmpDomain), []application.Activity{{
+		At: base.Add(8 * time.Second), CommandType: "inbox parked", ClientKind: application.ClientMCP, Client: agent,
+		ClientName: "codex-personal", Target: application.Affected{Kind: application.KindTask, ID: inbox.ID().String(), Revision: 3},
+	}})
+}
+
+// TestRecentContextsReadsAppliedResumes: the recent contexts are the
+// targets of the principal's applied resumes in the workspace, each once
+// with the time of its latest resume, the latest first by commit sequence,
+// at most the limit. A missing or deleted target, another command, an
+// unchanged resume and the resume of another principal are left out.
+func TestRecentContextsReadsAppliedResumes(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	f := newFixture(c)
+	s := f.open()
+	ws, owner := s.Info().Workspace, s.Info().Owner
+	a, b, gone := f.newTask(s, "A"), f.newTask(s, "B"), f.newTask(s, "Gone")
+	g, dropped := f.newGroup(s, domain.Group{}, "Work", "V"), f.newGroup(s, domain.Group{}, "Old", "W")
+	const other = "7d3c1f0a-5b2e-4c8d-9a6f-0e1b2c3d4e5f"
+	missing, err := domain.ParseTaskID("aaaaaaaa-0000-4000-8000-0000000000c3")
+	c.Assert(err, qt.IsNil)
+	base := time.Date(2026, 11, 27, 9, 0, 0, 0, time.UTC)
+	type planted struct {
+		command string
+		seq     int64
+		outcome application.Outcome
+		actor   string
+		kind    string
+		id      string
+	}
+	resume := func(seq int64, kind, id string) planted {
+		return planted{application.CommandResumeContext, seq, application.OutcomeApplied, owner.String(), kind, id}
+	}
+	records := []planted{
+		resume(1, application.KindTask, a.ID().String()),
+		resume(2, application.KindTask, b.ID().String()),
+		resume(3, application.KindGroup, g.ID().String()),
+		resume(4, application.KindTask, a.ID().String()),
+		resume(5, application.KindTask, gone.ID().String()),
+		resume(6, application.KindGroup, dropped.ID().String()),
+		resume(7, application.KindTask, missing.String()),
+		{application.CommandUpdateTask, 8, application.OutcomeApplied, owner.String(), application.KindTask, gone.ID().String()},
+		{application.CommandResumeContext, 8, application.OutcomeUnchanged, owner.String(), application.KindTask, gone.ID().String()},
+		{application.CommandResumeContext, 9, application.OutcomeApplied, other, application.KindTask, gone.ID().String()},
+	}
+	f.exec(`INSERT INTO principals (id, kind, display_name, created_at) VALUES ('` + other +
+		`', 'local_owner', 'Other', '2026-11-26T08:00:00.000000Z')`)
+	c.Assert(write(c, s, func(ctx context.Context, tx application.Tx) error {
+		errs := []error{
+			tx.InsertGroup(ctx, g), tx.InsertGroup(ctx, dropped), tx.InsertTask(ctx, a), tx.InsertTask(ctx, b),
+			tx.InsertTask(ctx, gone),
+		}
+		for i, r := range records {
+			actor, parseErr := domain.ParsePrincipalID(r.actor)
+			errs = append(errs, parseErr)
+			rec := application.AuditRecord{
+				ID: f.auditID(), Workspace: ws, CommitSeq: r.seq, CommandType: r.command, Outcome: r.outcome, Actor: actor,
+				ClientKind: application.ClientLocal, ClientName: "taskline-cli", Key: f.key(),
+				Affected:  []application.AuditEntry{{Kind: r.kind, ID: r.id, Before: 1, After: 1}},
+				CreatedAt: base.Add(time.Duration(i) * time.Second),
+			}
+			if r.outcome == application.OutcomeUnchanged {
+				rec.Reason = application.ReasonUnchanged
+			}
+			errs = append(errs, tx.InsertAudit(ctx, rec))
+		}
+		return errors.Join(errs...)
+	}), qt.IsNil)
+	f.exec(`UPDATE tasks SET deleted_at = updated_at WHERE id = '` + gone.ID().String() + `'`)
+	f.exec(`UPDATE groups SET deleted_at = updated_at WHERE id = '` + dropped.ID().String() + `'`)
+
+	recent := func(limit int) []application.ResumedTarget {
+		return view(c, s, func(ctx context.Context, tx application.ReadTx) ([]application.ResumedTarget, error) {
+			return tx.RecentContexts(ctx, ws, owner, limit)
+		})
+	}
+	c.Assert(recent(10), qt.CmpEquals(cmpDomain), []application.ResumedTarget{
+		{Target: domain.TaskContext(a.ID()), At: base.Add(3 * time.Second)},
+		{Target: domain.GroupContext(g.ID()), At: base.Add(2 * time.Second)},
+		{Target: domain.TaskContext(b.ID()), At: base.Add(time.Second)},
+	})
+	c.Assert(recent(2), qt.CmpEquals(cmpDomain), []application.ResumedTarget{
+		{Target: domain.TaskContext(a.ID()), At: base.Add(3 * time.Second)},
+		{Target: domain.GroupContext(g.ID()), At: base.Add(2 * time.Second)},
+	})
 }
 
 // TestNextOrderListsTasksAsNext: [application.OrderNext] lists pinned

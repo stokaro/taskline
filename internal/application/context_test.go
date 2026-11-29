@@ -2,6 +2,8 @@ package application_test
 
 import (
 	"errors"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -432,6 +434,121 @@ func TestContextCardNextTasks(t *testing.T) {
 	c.Assert(card.NextTasks, qt.HasLen, application.MaxCardTasks)
 }
 
+// TestContextCardLinksAndPeople: a task's card lists its first three
+// links by their sort order, marks a task reference whose target is
+// deleted, and lists every person related to the task in their order. A
+// group's card and a task without either list none.
+func TestContextCardLinksAndPeople(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newEnv(c)
+	task, booked := e.create("Plan").Task(), e.create("Book the room").Task()
+	_, _, err := e.addLink(task.ID(), "https://example.test/b", nil)
+	c.Assert(err, qt.IsNil)
+	zero := 0
+	_, _, err = e.addLink(task.ID(), "https://example.test/a", &zero)
+	c.Assert(err, qt.IsNil)
+	_, _, err = e.addLink(task.ID(), "https://example.test/c", nil)
+	c.Assert(err, qt.IsNil)
+	ref := e.linkID()
+	_, err = e.svc.AddTaskLink(t.Context(), e.actor, application.AddTaskLink{
+		Workspace: e.ws, Key: e.key(), Task: task.ID(), ID: ref, Kind: domain.LinkTaskReference,
+		Target: booked.ID().String(), Position: new(1),
+	})
+	c.Assert(err, qt.IsNil)
+	e.deleteTask(booked)
+	bob, ann := e.createContact("Bob"), e.createContact("Ann")
+	e.relate(task.ID(), bob.ID(), domain.RoleRequester)
+	e.relate(task.ID(), ann.ID(), domain.RoleAssignee)
+
+	card, _ := e.card(domain.TaskContext(task.ID()))
+	var links []string
+	for i := range card.Links {
+		links = append(links, card.Links[i].Record().Target)
+	}
+	c.Assert(links, qt.DeepEquals, []string{"https://example.test/a", booked.ID().String(), "https://example.test/b"})
+	c.Assert(slices.Equal(card.DeletedTargets, []domain.TaskLinkID{ref}), qt.IsTrue, qt.Commentf("%v", card.DeletedTargets))
+	var people []string
+	for i := range card.Contacts {
+		r := card.Contacts[i].Relation.Record()
+		people = append(people, card.Contacts[i].DisplayName+" "+string(r.Role))
+	}
+	c.Assert(people, qt.DeepEquals, []string{"Bob requester", "Ann assignee"})
+
+	card, _ = e.card(domain.TaskContext(e.create("Alone").Task().ID()))
+	c.Assert([]int{len(card.Links), len(card.DeletedTargets), len(card.Contacts)}, qt.DeepEquals, []int{0, 0, 0})
+	card, _ = e.card(domain.GroupContext(e.root("Home").ID()))
+	c.Assert([]int{len(card.Links), len(card.DeletedTargets), len(card.Contacts)}, qt.DeepEquals, []int{0, 0, 0})
+}
+
+// TestRecentContexts: the recent contexts are the targets the principal
+// resumed, the latest resume first, each once, at most five. A resume of
+// the current context again does not count, a deleted target is left out
+// and a completed one stays, and only the current context is marked so.
+func TestRecentContexts(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newEnv(c)
+	tasks := map[string]domain.Task{}
+	for _, title := range []string{"F", "A", "B", "C", "D", "E"} {
+		tasks[title] = e.create(title).Task()
+	}
+	g := e.root("G")
+	recent := func() []string {
+		c.Helper()
+		list, err := e.svc.RecentContexts(t.Context(), e.actor, e.ws)
+		c.Assert(err, qt.IsNil)
+		var out []string
+		for i := range list {
+			var name string
+			if task, isTask := list[i].Entity.(application.TaskEntity); isTask {
+				name = "task " + task.Task.Record().Title
+			} else {
+				name = "group " + groupOf(c, application.MutationResult{Entity: list[i].Entity}).Group.Record().Name
+			}
+			if list[i].Current {
+				name += " current"
+			}
+			if i > 0 {
+				c.Assert(list[i].ResumedAt.Before(list[i-1].ResumedAt), qt.IsTrue, qt.Commentf("%s", name))
+			}
+			out = append(out, name)
+		}
+		return out
+	}
+	c.Assert(recent(), qt.HasLen, 0)
+
+	for _, target := range []domain.ContextTarget{
+		domain.TaskContext(tasks["F"].ID()), domain.TaskContext(tasks["A"].ID()), domain.TaskContext(tasks["B"].ID()),
+		domain.GroupContext(g.ID()), domain.TaskContext(tasks["A"].ID()), domain.TaskContext(tasks["C"].ID()),
+		domain.TaskContext(tasks["D"].ID()), domain.TaskContext(tasks["E"].ID()),
+	} {
+		_, err := e.resume(target)
+		c.Assert(err, qt.IsNil)
+	}
+	c.Assert(recent(), qt.DeepEquals, []string{"task E current", "task D", "task C", "task A", "group G"})
+
+	res, err := e.resume(domain.TaskContext(tasks["D"].ID()))
+	c.Assert(err, qt.IsNil)
+	_, err = e.resume(domain.TaskContext(tasks["D"].ID()))
+	c.Assert(err, qt.IsNil)
+	e.deleteTask(res.Task())
+	_, err = e.transition(tasks["C"].ID(), 1, domain.Transition{Action: domain.ActionComplete})
+	c.Assert(err, qt.IsNil)
+	c.Assert(recent(), qt.DeepEquals, []string{"task E", "task C", "task A", "group G", "task B"},
+		qt.Commentf("the deleted D, the current context until its delete, is left out, and B comes back"))
+
+	_, err = e.resume(domain.GroupContext(g.ID()))
+	c.Assert(err, qt.IsNil)
+	list, err := e.svc.RecentContexts(t.Context(), e.actor, e.ws)
+	c.Assert(err, qt.IsNil)
+	card, _ := e.card(domain.ContextTarget{})
+	c.Assert([]any{list[0].Current, list[0].ResumedAt}, qt.DeepEquals, []any{true, card.ResumedAt})
+
+	_, err = e.svc.RecentContexts(t.Context(), e.actor, domain.WorkspaceID{})
+	c.Assert(err, qt.ErrorIs, domain.ErrValidation)
+}
+
 // TestContextCardActivity: a card lists the latest commands applied to its
 // target, the latest first, up to ten; for a group, those on its subgroups
 // and its tasks too. Unchanged commands, denials and the system's own
@@ -511,6 +628,56 @@ func TestContextCardActivity(t *testing.T) {
 	card, _ = e.card(domain.GroupContext(root.ID()))
 	c.Assert(card.Recent[0].CommandType, qt.Equals, application.CommandParkContext,
 		qt.Commentf("a purged task takes its activity with it"))
+}
+
+// TestContextCardShowsAnMCPClientItsOwnName: the names of MCP clients are
+// the owner's to list, so the card an MCP client reads names only the
+// commands it ran itself, and keeps the client kind of the others. The
+// owner sees every name.
+func TestContextCardShowsAnMCPClientItsOwnName(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newClientEnv(c)
+	e.actor.LocalClient = "taskline-cli"
+	task := e.create("Shared").Task()
+	_, tok := e.register("agent", domain.ScopeRead|domain.ScopeWrite)
+	agent := e.login("agent", tok)
+	_, tok = e.register("other", domain.ScopeRead|domain.ScopeWrite)
+	other := e.login("other", tok)
+	target := domain.TaskContext(task.ID())
+	// Both clients act for the owner, so each parks a note of its own: a
+	// second resume of the same target would change nothing.
+	for i, actor := range []application.Actor{agent, other} {
+		_, err := e.svc.ParkContext(t.Context(), actor, application.ParkContext{
+			Workspace: e.ws, Key: e.key(), Target: target, ExpectedRevision: domain.Revision(1 + i), Note: strconv.Itoa(i),
+		})
+		c.Assert(err, qt.IsNil)
+	}
+
+	type entry struct {
+		Kind application.ClientKind
+		Name string
+	}
+	names := func(actor application.Actor) []entry {
+		c.Helper()
+		card, found, err := e.svc.GetContext(t.Context(), actor, application.GetContext{Workspace: e.ws, Target: target})
+		c.Assert(err, qt.IsNil)
+		c.Assert(found, qt.IsTrue)
+		var out []entry
+		for _, a := range card.Recent {
+			out = append(out, entry{a.ClientKind, a.ClientName})
+		}
+		return out
+	}
+	c.Assert(names(e.actor), qt.DeepEquals, []entry{
+		{application.ClientMCP, "other"}, {application.ClientMCP, "agent"}, {application.ClientLocal, "taskline-cli"},
+	})
+	c.Assert(names(agent), qt.DeepEquals, []entry{
+		{application.ClientMCP, ""}, {application.ClientMCP, "agent"}, {application.ClientLocal, ""},
+	})
+	c.Assert(names(other), qt.DeepEquals, []entry{
+		{application.ClientMCP, "other"}, {application.ClientMCP, ""}, {application.ClientLocal, ""},
+	})
 }
 
 // TestParkAndResumeChangeNothingElse is a property: whatever note is

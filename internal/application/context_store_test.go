@@ -57,6 +57,47 @@ func (tx *memTx) SaveCurrentContext(_ context.Context, c domain.CurrentContext, 
 
 // Activity reads the audit records the service wrote, as the SQLite store
 // reads its audit table.
+func (tx *memTx) RecentContexts(
+	_ context.Context, ws domain.WorkspaceID, p domain.PrincipalID, limit int,
+) ([]application.ResumedTarget, error) {
+	// latest holds the index in tx.s.audits of each target's latest resume.
+	latest := map[domain.ContextTarget]int{}
+	for i := range tx.s.audits {
+		r := &tx.s.audits[i]
+		if r.Workspace != ws || r.Actor != p || r.CommandType != application.CommandResumeContext ||
+			r.Outcome != application.OutcomeApplied || len(r.Affected) == 0 {
+			continue
+		}
+		target, err := domain.ParseContextTarget(r.Affected[0].Kind, r.Affected[0].ID)
+		if err != nil {
+			return nil, err
+		}
+		if j, ok := latest[target]; !ok || r.CommitSeq > tx.s.audits[j].CommitSeq {
+			latest[target] = i
+		}
+	}
+	var out []application.ResumedTarget
+	for target, i := range latest {
+		if tx.live(ws, target) {
+			out = append(out, application.ResumedTarget{Target: target, At: tx.s.audits[i].CreatedAt})
+		}
+	}
+	seq := func(r application.ResumedTarget) int64 { return tx.s.audits[latest[r.Target]].CommitSeq }
+	slices.SortFunc(out, func(a, b application.ResumedTarget) int { return cmp.Compare(seq(b), seq(a)) })
+	return out[:min(len(out), limit)], nil
+}
+
+// live reports whether ws has the task or the group of target and has not
+// deleted it.
+func (tx *memTx) live(ws domain.WorkspaceID, target domain.ContextTarget) bool {
+	if id := target.Task(); !id.IsZero() {
+		t, ok := tx.s.tasks[id]
+		return ok && t.WorkspaceID() == ws && !t.Deleted()
+	}
+	g, ok := tx.s.groups[target.Group()]
+	return ok && g.WorkspaceID() == ws && !g.Deleted()
+}
+
 func (tx *memTx) Activity(
 	_ context.Context, ws domain.WorkspaceID, target domain.ContextTarget, limit int,
 ) ([]application.Activity, error) {
@@ -91,7 +132,7 @@ func (tx *memTx) Activity(
 		r := &records[i]
 		first := r.Affected[0]
 		out = append(out, application.Activity{
-			At: r.CreatedAt, CommandType: r.CommandType, ClientKind: r.ClientKind, ClientName: r.ClientName,
+			At: r.CreatedAt, CommandType: r.CommandType, ClientKind: r.ClientKind, Client: r.Client, ClientName: r.ClientName,
 			Target: application.Affected{Kind: first.Kind, ID: first.ID, Revision: first.After},
 		})
 	}

@@ -297,8 +297,8 @@ func (r *refusal) Error() string {
 // source origin, provenance edge, field override, contact, contact method,
 // task contact, task link, source access profile, source connection,
 // credential eligibility, current context, reminder and occurrence, as a
-// later read would, and the client kind, outcome and reason of each audit
-// record
+// later read would, the target of each current context, and the client
+// kind, outcome and reason of each audit record
 // ([application.CheckAuditRecord]). The first record the domain refuses
 // ends the scan with a [refusal]. Each query selects the
 // record's key first, so the refusal can name the record even when
@@ -336,6 +336,9 @@ func restoreAll(ctx context.Context, tx *sql.Tx) error {
 	err = eachRecord(ctx, tx, "current context",
 		`SELECT workspace_id || '/' || principal_id, `+contextColumns+` FROM current_contexts`, restoreContext)
 	if err != nil {
+		return err
+	}
+	if err := restoreContextTargets(ctx, tx); err != nil {
 		return err
 	}
 	if err := restoreReminders(ctx, tx); err != nil {
@@ -485,6 +488,29 @@ func restoreGroup(row scanner) error {
 func restoreContext(row scanner) error {
 	_, err := scanContext(row)
 	return err
+}
+
+// restoreContextTargets refuses the first current context whose target
+// the store does not have or has deleted. The target has no foreign key:
+// deleting a task or a group clears every context on it in the same
+// transaction, so a store this build wrote holds no such context, and the
+// card of one could not be read.
+func restoreContextTargets(ctx context.Context, tx *sql.Tx) error {
+	return eachRecord(ctx, tx, "current context", `SELECT c.workspace_id || '/' || c.principal_id, c.target_kind, c.target_id
+		FROM current_contexts c
+		WHERE (c.target_kind = 'task' AND NOT EXISTS (SELECT 1 FROM tasks t
+		           WHERE t.workspace_id = c.workspace_id AND t.id = c.target_id AND t.deleted_at IS NULL))
+		   OR (c.target_kind = 'group' AND NOT EXISTS (SELECT 1 FROM groups g
+		           WHERE g.workspace_id = c.workspace_id AND g.id = c.target_id AND g.deleted_at IS NULL))`,
+		missingTarget)
+}
+
+// missingTarget describes the target of a current context that
+// [restoreContextTargets] found missing or deleted.
+func missingTarget(row scanner) error {
+	var kind, id string
+	err := row.Scan(&kind, &id)
+	return cmp.Or(err, errors.New("its target, the "+kind+" "+id+", is missing or deleted"))
 }
 
 func restoreClient(row scanner) error {

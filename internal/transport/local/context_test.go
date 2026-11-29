@@ -17,12 +17,13 @@ import (
 // fakeContexts is the context service of a test: it records the command
 // or the query it got and returns the answers set on it.
 type fakeContexts struct {
-	mu    sync.Mutex
-	got   any
-	res   application.MutationResult
-	card  application.ContextCard
-	found bool
-	err   error
+	mu     sync.Mutex
+	got    any
+	res    application.MutationResult
+	card   application.ContextCard
+	found  bool
+	recent []application.RecentContext
+	err    error
 }
 
 func (f *fakeContexts) record(v any) {
@@ -56,6 +57,15 @@ func (f *fakeContexts) GetContext(_ context.Context, _ application.Actor, q appl
 	return f.card, f.found, f.err
 }
 
+func (f *fakeContexts) RecentContexts(
+	_ context.Context, _ application.Actor, ws domain.WorkspaceID,
+) ([]application.RecentContext, error) {
+	f.record(ws)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.recent, f.err
+}
+
 // contextPeer returns a connected peer of a server whose context service
 // is f.
 func contextPeer(c *qt.C, f *fakeContexts) *peer {
@@ -69,7 +79,7 @@ func contextPeer(c *qt.C, f *fakeContexts) *peer {
 
 // TestContextMethodsPassTheirCommands sends each context method with a
 // task, a group or no target, and checks the command or the query it
-// becomes; an absent note clears the note.
+// becomes; an empty note clears the note.
 func TestContextMethodsPassTheirCommands(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)
@@ -89,12 +99,13 @@ func TestContextMethodsPassTheirCommands(t *testing.T) {
 			application.ParkContext{Workspace: ws, Key: key, Target: task, ExpectedRevision: 3, Note: "Stopped at the totals.\nNext: send it."},
 		},
 		{
-			"clear the note of a group", ipc.MethodContextPark, `{` + base + `,"group_id":"` + groupA + `","expected_revision":2}`,
+			"clear the note of a group", ipc.MethodContextPark,
+			`{` + base + `,"group_id":"` + groupA + `","expected_revision":2,"resume_note":""}`,
 			application.ParkContext{Workspace: ws, Key: key, Target: group, ExpectedRevision: 2},
 		},
 		{
 			// The command layer refuses a missing target with its field.
-			"park nothing", ipc.MethodContextPark, `{` + base + `,"expected_revision":2}`,
+			"park nothing", ipc.MethodContextPark, `{` + base + `,"expected_revision":2,"resume_note":""}`,
 			application.ParkContext{Workspace: ws, Key: key, ExpectedRevision: 2},
 		},
 		{
@@ -117,6 +128,7 @@ func TestContextMethodsPassTheirCommands(t *testing.T) {
 			"get a group", ipc.MethodContextGet, `{"workspace_id":"` + wsID + `","group_id":"` + groupA + `"}`,
 			application.GetContext{Workspace: ws, Target: group},
 		},
+		{"list the recent contexts", ipc.MethodContextRecent, `{"workspace_id":"` + wsID + `"}`, ws},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -143,14 +155,27 @@ func TestContextMethodsReportEveryInvalidMember(t *testing.T) {
 	}{
 		{
 			"park", ipc.MethodContextPark,
-			`{"workspace_id":"bogus","idempotency_key":"","task_id":"bogus","expected_revision":1}`,
+			`{"workspace_id":"bogus","idempotency_key":"","task_id":"bogus","expected_revision":1,"resume_note":""}`,
 			[][2]string{{"workspace_id", "invalid_id"}, {"idempotency_key", "required"}, {"task_id", "invalid_id"}},
 		},
 		{
 			"park a task and a group", ipc.MethodContextPark,
 			`{"workspace_id":"` + wsID + `","idempotency_key":"` + keyA + `","task_id":"` + taskA + `","group_id":"` + groupA +
-				`","expected_revision":1}`,
+				`","expected_revision":1,"resume_note":"Next"}`,
 			[][2]string{{"group_id", "invalid_value"}},
+		},
+		{
+			// An absent note would read as the empty one, which clears
+			// the note, so the method refuses it.
+			"park without a note", ipc.MethodContextPark,
+			`{"workspace_id":"` + wsID + `","idempotency_key":"` + keyA + `","task_id":"` + taskA + `","expected_revision":1}`,
+			[][2]string{{"resume_note", "required"}},
+		},
+		{
+			"park with a null note", ipc.MethodContextPark,
+			`{"workspace_id":"` + wsID + `","idempotency_key":"` + keyA + `","task_id":"` + taskA +
+				`","expected_revision":1,"resume_note":null}`,
+			[][2]string{{"resume_note", "required"}},
 		},
 		{
 			"resume", ipc.MethodContextResume, `{"workspace_id":"` + wsID + `","idempotency_key":"bogus","group_id":"bogus"}`,
@@ -170,6 +195,7 @@ func TestContextMethodsReportEveryInvalidMember(t *testing.T) {
 			p := contextPeer(c, f)
 			r := p.call(1, tc.method, jsontext.Value(tc.params))
 			c.Assert(code(c, r), qt.Equals, ipc.CodeValidationFailed)
+			c.Assert(r.Error.Code, qt.Equals, ipc.RPCInvalidParams)
 			var got [][2]string
 			for _, fe := range r.Error.Data.Fields {
 				got = append(got, [2]string{fe.Field, fe.Reason})
@@ -261,4 +287,30 @@ func TestContextResultsCarryTheEntityAndTheCard(t *testing.T) {
 	f.err = application.ErrNotFound
 	f.mu.Unlock()
 	c.Assert(code(c, p.call(7, ipc.MethodContextGet, get)), qt.Equals, ipc.CodeNotFound)
+
+	// The recent contexts: none is an empty list, and each names its
+	// task with its status or its group, archived or not.
+	f.mu.Lock()
+	f.err = nil
+	f.mu.Unlock()
+	c.Assert(string(p.call(8, ipc.MethodContextRecent, get).Result), qt.Equals, `{"contexts":[]}`)
+	archived, _, err := root.Group.Archive(at.Add(3*time.Minute), owner(c).Principal)
+	c.Assert(err, qt.IsNil)
+	f.mu.Lock()
+	f.recent = []application.RecentContext{
+		{Entity: entity, ResumedAt: at.Add(2 * time.Minute), Current: true},
+		{Entity: application.GroupEntity{Group: archived}, ResumedAt: at.Add(time.Minute)},
+	}
+	f.mu.Unlock()
+	c.Assert(result[ipc.RecentContextsResult](c, p.call(9, ipc.MethodContextRecent, get)), qt.DeepEquals, ipc.RecentContextsResult{
+		Contexts: []ipc.RecentContext{
+			{
+				Kind: "task", ID: parked.ID().String(), Title: parked.Record().Title, Status: "open",
+				ResumedAt: at.Add(2 * time.Minute), Current: true,
+			},
+			{Kind: "group", ID: groupA, Name: archived.Record().Name, ArchivedAt: at.Add(3 * time.Minute), ResumedAt: at.Add(time.Minute)},
+		},
+	})
+	r = p.call(10, ipc.MethodContextRecent, jsontext.Value(`{"workspace_id":"not a workspace"}`))
+	c.Assert(code(c, r), qt.Equals, ipc.CodeValidationFailed)
 }
