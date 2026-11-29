@@ -41,6 +41,32 @@ func (tx *memTx) Contacts(_ context.Context, ws domain.WorkspaceID) ([]domain.Co
 	return out, nil
 }
 
+func (tx *memTx) ContactTaskCount(_ context.Context, ws domain.WorkspaceID, id domain.ContactID) (int, error) {
+	tasks := map[domain.TaskID]bool{}
+	for rid := range tx.s.relations {
+		if r := tx.s.relations[rid].Record(); r.WorkspaceID == ws && r.ContactID == id {
+			tasks[r.TaskID] = true
+		}
+	}
+	return len(tasks), nil
+}
+
+func (tx *memTx) DeleteContact(ctx context.Context, ws domain.WorkspaceID, id domain.ContactID, expected domain.Revision) error {
+	old, ok := tx.s.contacts[id]
+	if !ok || old.WorkspaceID() != ws || old.Revision() != expected {
+		return application.ErrRevisionConflict
+	}
+	n, err := tx.ContactTaskCount(ctx, ws, id)
+	if err != nil {
+		return err
+	}
+	if n > 0 {
+		return errors.New("a task relates contact " + id.String())
+	}
+	delete(tx.s.contacts, id)
+	return nil
+}
+
 func (tx *memTx) InsertContact(_ context.Context, c domain.Contact) error {
 	if _, taken := tx.s.contacts[c.ID()]; taken || tx.methodTaken(c) {
 		return application.ErrDuplicate

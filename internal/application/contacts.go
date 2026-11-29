@@ -6,6 +6,8 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"slices"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/go-extras/errx"
@@ -37,6 +39,15 @@ type UpdateContact struct {
 	ID               domain.ContactID
 	ExpectedRevision domain.Revision
 	Patch            domain.ContactPatch
+}
+
+// DeleteContact asks to delete a contact at the revision the caller last
+// saw.
+type DeleteContact struct {
+	Workspace        domain.WorkspaceID
+	Key              domain.IdempotencyKey
+	ID               domain.ContactID
+	ExpectedRevision domain.Revision
 }
 
 // ContactEntity is a contact as a command left it.
@@ -109,6 +120,30 @@ func (s *Service) createContact(ctx context.Context, tx Tx, actor Actor, cmd Cre
 	return applied{entity: ContactEntity{Contact: c}, touched: []AuditEntry{touchContact(domain.Contact{}, c)}}, nil
 }
 
+// keptMethodIDs returns the methods with the ID of a method of have for
+// each that has none and has the kind and the trimmed value of one that no
+// method before it took. Another method without an ID stays without one.
+func keptMethodIDs(have, in []domain.ContactMethod) []domain.ContactMethod {
+	out := slices.Clone(in)
+	taken := map[domain.ContactMethodID]bool{}
+	for _, m := range in {
+		taken[m.ID] = !m.ID.IsZero()
+	}
+	for i := range out {
+		if !out[i].ID.IsZero() {
+			continue
+		}
+		v := strings.TrimSpace(out[i].Value)
+		for _, h := range have {
+			if !taken[h.ID] && h.Kind == out[i].Kind && h.Value == v {
+				out[i].ID, taken[h.ID] = h.ID, true
+				break
+			}
+		}
+	}
+	return out
+}
+
 // methodIDs returns the methods with a generated ID for each that has
 // none.
 func (s *Service) methodIDs(in []domain.ContactMethod) ([]domain.ContactMethod, error) {
@@ -124,7 +159,10 @@ func (s *Service) methodIDs(in []domain.ContactMethod) ([]domain.ContactMethod, 
 }
 
 // UpdateContact edits a contact at the expected revision. A request that
-// changes nothing returns [OutcomeUnchanged]. The tasks that relate the
+// changes nothing returns [OutcomeUnchanged]; a method sent without an ID
+// keeps the ID of a method of the contact with the same kind and value
+// ([keptMethodIDs]), so sending the methods the contact has changes
+// nothing. The tasks that relate the
 // contact keep their revisions: a task read shows the contact's current
 // display name.
 func (s *Service) UpdateContact(ctx context.Context, actor Actor, cmd UpdateContact) (MutationResult, error) {
@@ -171,7 +209,7 @@ func (s *Service) updateContact(ctx context.Context, tx Tx, actor Actor, cmd Upd
 	}
 	patch := cmd.Patch
 	if v, ok := patch.Methods.Value(); ok {
-		methods, idErr := s.methodIDs(v)
+		methods, idErr := s.methodIDs(keptMethodIDs(c.Record().Methods, v))
 		if idErr != nil {
 			return applied{}, idErr
 		}
@@ -188,6 +226,70 @@ func (s *Service) updateContact(ctx context.Context, tx Tx, actor Actor, cmd Upd
 			}
 			return applied{}, err
 		}
+	}
+	return applied{entity: ContactEntity{Contact: next}, touched: []AuditEntry{touchContact(c, next)}}, nil
+}
+
+// DeleteContact deletes a contact and its methods at the expected
+// revision, which frees its place under [domain.MaxContacts]. It refuses,
+// with [domain.ReasonInUse], a contact that a task relates, a deleted task
+// included until it is purged, and names how many tasks do. The result
+// and the receipt keep the contact as the delete left it
+// ([domain.Contact.Delete]). A delete cannot be undone, so it is the
+// owner's: an actor acting through an MCP client gets [ErrForbidden].
+func (s *Service) DeleteContact(ctx context.Context, actor Actor, cmd DeleteContact) (MutationResult, error) {
+	if !actor.Client.IsZero() {
+		return MutationResult{}, s.refuse(ctx, actor, CommandDeleteContact, contactTarget(cmd.ID), errDenied(ReasonOwnerOnly,
+			"only the owner deletes contacts, from the taskline command line"))
+	}
+	if err := requireEntity(cmd.Workspace, cmd.Key, cmd.ID, "contact", cmd.ExpectedRevision); err != nil {
+		return MutationResult{}, err
+	}
+	hash, err := requestHash(CommandDeleteContact, cmd.Workspace, struct {
+		ID               string `json:"id"`
+		ExpectedRevision int64  `json:"expected_revision"`
+	}{cmd.ID.String(), int64(cmd.ExpectedRevision)})
+	if err != nil {
+		return MutationResult{}, err
+	}
+	return s.mutate(ctx, actor, mutation{
+		command:   CommandDeleteContact,
+		workspace: cmd.Workspace,
+		key:       cmd.Key,
+		hash:      hash,
+		target:    contactTarget(cmd.ID),
+		apply: func(ctx context.Context, tx Tx, now time.Time) (applied, error) {
+			return deleteContact(ctx, tx, actor, cmd, now)
+		},
+	})
+}
+
+func deleteContact(ctx context.Context, tx Tx, actor Actor, cmd DeleteContact, now time.Time) (applied, error) {
+	c, err := tx.Contact(ctx, cmd.Workspace, cmd.ID)
+	if err != nil {
+		return applied{}, err
+	}
+	if c.Revision() != cmd.ExpectedRevision {
+		return applied{}, revisionConflict(cmd.ExpectedRevision, ContactEntity{Contact: c})
+	}
+	n, err := tx.ContactTaskCount(ctx, cmd.Workspace, cmd.ID)
+	if err != nil {
+		return applied{}, err
+	}
+	if n > 0 {
+		tasks := "1 task relates"
+		if n > 1 {
+			tasks = strconv.Itoa(n) + " tasks relate"
+		}
+		return applied{}, domain.Invalid("id", domain.ReasonInUse,
+			tasks+" the contact, deleted tasks included; remove it from them first")
+	}
+	next, err := c.Delete(now, actor.Principal)
+	if err != nil {
+		return applied{}, err
+	}
+	if err := tx.DeleteContact(ctx, cmd.Workspace, cmd.ID, c.Revision()); err != nil {
+		return applied{}, err
 	}
 	return applied{entity: ContactEntity{Contact: next}, touched: []AuditEntry{touchContact(c, next)}}, nil
 }

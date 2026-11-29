@@ -132,6 +132,28 @@ func (t txn) UpdateContact(ctx context.Context, c domain.Contact, expected domai
 	return t.insertMethods(ctx, r)
 }
 
+func (t txn) ContactTaskCount(ctx context.Context, ws domain.WorkspaceID, id domain.ContactID) (int, error) {
+	var n int
+	err := t.tx.QueryRowContext(ctx,
+		`SELECT COUNT(DISTINCT task_id) FROM task_contacts WHERE workspace_id = ? AND contact_id = ?`,
+		ws.String(), id.String()).Scan(&n)
+	if err != nil {
+		return 0, errx.Wrap("count the tasks of contact "+id.String(), err)
+	}
+	return n, nil
+}
+
+func (t txn) DeleteContact(ctx context.Context, ws domain.WorkspaceID, id domain.ContactID, expected domain.Revision) error {
+	_, err := t.tx.ExecContext(ctx, `DELETE FROM contact_methods WHERE workspace_id = ? AND contact_id = ?`,
+		ws.String(), id.String())
+	if err != nil {
+		return errx.Wrap("delete the methods of contact "+id.String(), err)
+	}
+	res, err := t.tx.ExecContext(ctx, `DELETE FROM contacts WHERE workspace_id = ? AND id = ? AND revision = ?`,
+		ws.String(), id.String(), int64(expected))
+	return updated("contact "+id.String(), expected, res, err)
+}
+
 func (t txn) insertMethods(ctx context.Context, r domain.ContactRecord) error {
 	for i, m := range r.Methods {
 		_, err := t.tx.ExecContext(ctx, `INSERT INTO contact_methods (`+methodColumns+`) VALUES (?, ?, ?, ?, ?, ?)`,

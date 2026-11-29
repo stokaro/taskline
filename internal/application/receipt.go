@@ -58,6 +58,7 @@ const (
 
 	CommandCreateContact     = "contacts.create"
 	CommandUpdateContact     = "contacts.update"
+	CommandDeleteContact     = "contacts.delete"
 	CommandAddTaskLink       = "tasks.add_link"
 	CommandUpdateTaskLink    = "tasks.update_link"
 	CommandRemoveTaskLink    = "tasks.remove_link"

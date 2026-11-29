@@ -140,6 +140,30 @@ func TestUpdateContact(t *testing.T) {
 	c.Assert(err, qt.ErrorIs, domain.ErrValidation)
 }
 
+// TestDeleteContact checks the contact a delete leaves for the change
+// feed and the receipt: one revision on, stamped by the delete, with its
+// fields and methods as they were.
+func TestDeleteContact(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	f := fixed(c)
+	ct := newContact(c, domain.ContactMethod{ID: methodID(c, 1), Kind: domain.ContactPhone, Value: "+1 555 0100"})
+	at := created.AddDate(0, 0, 1)
+
+	gone, err := ct.Delete(at, f.other)
+	c.Assert(err, qt.IsNil)
+	c.Assert(gone.Revision(), qt.Equals, ct.Revision()+1)
+	c.Assert(gone.Record().UpdatedAt, qt.Equals, domain.Instant(at))
+	c.Assert(gone.Record().UpdatedBy, qt.Equals, f.other)
+	c.Assert(gone.Record().CreatedAt, qt.Equals, ct.Record().CreatedAt)
+	c.Assert(ct.ChangedFields(gone), qt.HasLen, 0)
+	c.Assert(slices.Equal(gone.Record().Methods, ct.Record().Methods), qt.IsTrue)
+	c.Assert(ct.Revision(), qt.Equals, domain.Revision(1), qt.Commentf("the contact is a value"))
+
+	_, err = ct.Delete(at, domain.PrincipalID{})
+	c.Assert(err, qt.ErrorIs, domain.ErrValidation)
+}
+
 func TestRestoreContactRefusesStoredRows(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)

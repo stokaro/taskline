@@ -484,6 +484,21 @@ func (c Contact) Update(p ContactPatch, at time.Time, by PrincipalID) (Contact, 
 	return next, changed, nil
 }
 
+// Delete returns the contact as a delete leaves it: one revision on and
+// stamped with the time and the principal of the delete, so the change
+// feed reports it. The store keeps nothing of a deleted contact; a read of
+// it then fails as for a contact the workspace never had.
+func (c Contact) Delete(at time.Time, by PrincipalID) (Contact, error) {
+	if by.IsZero() {
+		return Contact{}, Invalid("actor", ReasonRequired, "the acting principal is missing")
+	}
+	next := c
+	next.r.Methods = slices.Clone(c.r.Methods)
+	next.r.Revision++
+	next.r.UpdatedAt, next.r.UpdatedBy = Instant(at), by
+	return next, nil
+}
+
 // ChangedFields returns the wire names of the fields whose values differ
 // between c and next; compared with the zero Contact, a new one gives its
 // display name and whatever else it has. The identity, the revision and

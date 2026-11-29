@@ -114,6 +114,9 @@ type ReadTx interface {
 	Contact(ctx context.Context, ws domain.WorkspaceID, id domain.ContactID) (domain.Contact, error)
 	// Contacts returns every contact of the workspace, in no order.
 	Contacts(ctx context.Context, ws domain.WorkspaceID) ([]domain.Contact, error)
+	// ContactTaskCount returns how many tasks of the workspace relate the
+	// contact, deleted tasks included.
+	ContactTaskCount(ctx context.Context, ws domain.WorkspaceID, id domain.ContactID) (int, error)
 	// TaskContacts returns the contacts of the task by sort key, then ID.
 	TaskContacts(ctx context.Context, ws domain.WorkspaceID, task domain.TaskID) ([]domain.TaskContact, error)
 	// TaskLinks returns the links of the task by sort key, then ID.
@@ -216,6 +219,10 @@ type Tx interface {
 	// UpdateContact replaces a contact and its methods if it is still at
 	// the expected revision, or reports [ErrRevisionConflict].
 	UpdateContact(ctx context.Context, c domain.Contact, expected domain.Revision) error
+	// DeleteContact removes a contact and its methods if it is still at
+	// the expected revision, and reports [ErrRevisionConflict] otherwise.
+	// No task may relate the contact.
+	DeleteContact(ctx context.Context, ws domain.WorkspaceID, id domain.ContactID, expected domain.Revision) error
 	// InsertTaskContact stores a new relation of a contact to a task. A
 	// taken ID, or a contact the task already has in the role, is
 	// reported with [ErrDuplicate].

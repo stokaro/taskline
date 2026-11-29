@@ -91,6 +91,7 @@ func provenanceRules() map[string]provenanceRule {
 
 		CommandCreateContact:     noTask,
 		CommandUpdateContact:     noTask,
+		CommandDeleteContact:     noTask,
 		CommandAddTaskLink:       relations,
 		CommandUpdateTaskLink:    relations,
 		CommandRemoveTaskLink:    relations,

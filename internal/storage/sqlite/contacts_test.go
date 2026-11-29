@@ -94,6 +94,83 @@ func TestContactsAndLinksRoundTrip(t *testing.T) {
 	c.Assert(d.Origins.Origins.Origins(), qt.Contains, domain.PersonalOrigin())
 }
 
+// TestDeleteContact deletes a contact through the service: a task that
+// relates it, a deleted one included, keeps it; once no task does, the
+// contact and its methods leave the store, and a stale revision changes
+// nothing.
+func TestDeleteContact(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newProvenanceEnv(c)
+	ctx := bounded(t)
+	ada := e.f.contactID()
+	_, err := e.svc.CreateContact(ctx, e.owner, application.CreateContact{
+		Workspace: e.ws, Key: e.f.key(), ID: ada, DisplayName: "Ada Synthetic",
+		Methods: []domain.ContactMethod{{Kind: domain.ContactEmail, Value: "ada@example.test"}, {Kind: domain.ContactPhone, Value: "5550100"}},
+	})
+	c.Assert(err, qt.IsNil)
+	task := e.f.taskID()
+	_, err = e.svc.CreateTask(ctx, e.owner, application.CreateTask{Workspace: e.ws, Key: e.f.key(), ID: task, Title: "Plan"})
+	c.Assert(err, qt.IsNil)
+	for _, role := range []domain.ContactRole{domain.RoleAssignee, domain.RoleRequester} {
+		_, err = e.svc.AddTaskContact(ctx, e.owner, application.AddTaskContact{
+			Workspace: e.ws, Key: e.f.key(), Task: task, Contact: ada, Role: role,
+		})
+		c.Assert(err, qt.IsNil)
+	}
+	_, err = e.svc.TransitionTask(ctx, e.owner, application.TransitionTask{
+		Workspace: e.ws, Key: e.f.key(), ID: task, ExpectedRevision: 3, Transition: domain.Transition{Action: domain.ActionDelete},
+	})
+	c.Assert(err, qt.IsNil)
+	del := func(rev domain.Revision) error {
+		_, delErr := e.svc.DeleteContact(ctx, e.owner, application.DeleteContact{
+			Workspace: e.ws, Key: e.f.key(), ID: ada, ExpectedRevision: rev,
+		})
+		return delErr
+	}
+	err = del(1)
+	c.Assert(err, qt.ErrorIs, domain.ErrValidation)
+	c.Assert(err, qt.ErrorMatches, `.*1 task relates the contact, deleted tasks included.*`)
+
+	_, err = e.f.raw().ExecContext(ctx, `DELETE FROM task_contacts WHERE workspace_id = ?`, e.ws.String())
+	c.Assert(err, qt.IsNil)
+	c.Assert(del(2), qt.ErrorIs, application.ErrRevisionConflict)
+	c.Assert(column[int64](c, e.f.raw(), `SELECT count(*) FROM contact_methods`), qt.DeepEquals, []int64{2},
+		qt.Commentf("a refused delete keeps the methods"))
+	c.Assert(del(1), qt.IsNil)
+	c.Assert(column[int64](c, e.f.raw(), `SELECT count(*) FROM contacts`), qt.DeepEquals, []int64{0})
+	c.Assert(column[int64](c, e.f.raw(), `SELECT count(*) FROM contact_methods`), qt.DeepEquals, []int64{0})
+	_, err = e.svc.GetContact(ctx, e.owner, e.ws, ada)
+	c.Assert(err, qt.ErrorIs, application.ErrNotFound)
+}
+
+// TestTaskReferenceToAMissingTaskReads reads a task whose task reference
+// names a task the store no longer has, as a purge leaves it: the read
+// does not resolve the target, so it returns the link with the ID.
+func TestTaskReferenceToAMissingTaskReads(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newProvenanceEnv(c)
+	ctx := bounded(t)
+	from, to := e.f.taskID(), e.f.taskID()
+	for _, id := range []domain.TaskID{from, to} {
+		_, err := e.svc.CreateTask(ctx, e.owner, application.CreateTask{Workspace: e.ws, Key: e.f.key(), ID: id, Title: "Plan"})
+		c.Assert(err, qt.IsNil)
+	}
+	_, err := e.svc.AddTaskLink(ctx, e.owner, application.AddTaskLink{
+		Workspace: e.ws, Key: e.f.key(), Task: from, Kind: domain.LinkTaskReference, Target: to.String(),
+	})
+	c.Assert(err, qt.IsNil)
+	gone := e.f.taskID().String()
+	_, err = e.f.raw().ExecContext(ctx, `UPDATE task_links SET target = ? WHERE workspace_id = ?`, gone, e.ws.String())
+	c.Assert(err, qt.IsNil)
+
+	d, err := e.svc.GetTaskDetail(ctx, e.owner, application.GetTask{Workspace: e.ws, ID: from})
+	c.Assert(err, qt.IsNil)
+	c.Assert(d.Links, qt.HasLen, 1)
+	c.Assert(d.Links[0].Record().Target, qt.Equals, gone)
+}
+
 // TestRawSQLCannotBreakContactsAndLinks writes rows with plain SQL, as
 // another tool could, and checks that the schema refuses each row that
 // breaks a rule of docs/data-model.md §6 without the core.
