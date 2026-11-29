@@ -125,7 +125,8 @@ func assignedByOf(o *domain.FieldOverride) *OrganizationAssignedBy {
 	switch r.Author.Kind {
 	case domain.ClientMCP:
 		return &OrganizationAssignedBy{ActorKind: AssignerClient, ClientName: r.Author.ClientName, At: r.At}
-	case domain.ClientLocal:
+	case domain.ClientLocal, domain.ClientChannel:
+		// A channel acts for its owner, whose peer the core verified.
 		return &OrganizationAssignedBy{ActorKind: AssignerUser, At: r.At}
 	case domain.ClientSystem:
 	}

@@ -204,7 +204,7 @@ type TaskDetail struct {
 }
 
 // AssignerKind says who set a task's organization: the user, through the
-// app or the CLI, or a registered MCP client.
+// app, the CLI or a notification channel, or a registered MCP client.
 type AssignerKind string
 
 // Assigner kinds.

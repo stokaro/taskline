@@ -48,6 +48,7 @@ enum ProtocolMembers {
         ("Occurrence", keys(IPC.Occurrence.CodingKeys.self)),
         ("TaskDetail", IPC.TaskDetail.memberNames),
         ("OriginSummary", keys(IPC.OriginSummary.CodingKeys.self)),
+        ("OrganizationAssignedBy", keys(IPC.OrganizationAssignedBy.CodingKeys.self)),
         ("Origin", keys(IPC.Origin.CodingKeys.self)),
         ("CreateTaskParams", keys(IPC.CreateTaskParams.CodingKeys.self)),
         ("CompleteTaskParams", keys(IPC.CompleteTaskParams.CodingKeys.self)),
@@ -102,6 +103,13 @@ enum ProtocolMembers {
         ("ListContactsResult", keys(IPC.ListContactsResult.CodingKeys.self)),
         ("TaskContact", keys(IPC.TaskContact.CodingKeys.self)),
         ("TaskLink", keys(IPC.TaskLink.CodingKeys.self)),
+        ("AddTaskLinkParams", keys(IPC.AddTaskLinkParams.CodingKeys.self)),
+        ("UpdateTaskLinkParams", keys(IPC.UpdateTaskLinkParams.CodingKeys.self)),
+        ("AddTaskContactParams", keys(IPC.AddTaskContactParams.CodingKeys.self)),
+        ("RemoveTaskRelationParams", keys(IPC.RemoveTaskRelationParams.CodingKeys.self)),
+        ("ContactMethodSpec", keys(IPC.ContactMethodSpec.CodingKeys.self)),
+        ("CreateContactParams", keys(IPC.CreateContactParams.CodingKeys.self)),
+        ("ListContactsParams", keys(IPC.ListContactsParams.CodingKeys.self)),
     ]
 
     /// Reminders and alerts.

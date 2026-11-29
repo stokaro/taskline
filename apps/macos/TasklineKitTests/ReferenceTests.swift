@@ -157,25 +157,4 @@ struct ReferenceTests {
         #expect(store.references(of: id)?.links.map(\.id) == [link])
         await store.prepareForQuit()
     }
-
-    /// The parameters the store sends have the members the schema names.
-    @Test func theParametersMatchTheSchema() throws {
-        let data = try Data(contentsOf: TestBundle.url("protocol.schema.json"))
-        let schema = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
-        let defs = try #require(schema["$defs"] as? [String: [String: Any]])
-        func keys<K: CodingKey & CaseIterable>(_: K.Type) -> Set<String> { Set(K.allCases.map(\.stringValue)) }
-        let types: [(String, Set<String>)] = [
-            ("AddTaskLinkParams", keys(IPC.AddTaskLinkParams.CodingKeys.self)),
-            ("UpdateTaskLinkParams", keys(IPC.UpdateTaskLinkParams.CodingKeys.self)),
-            ("AddTaskContactParams", keys(IPC.AddTaskContactParams.CodingKeys.self)),
-            ("RemoveTaskRelationParams", keys(IPC.RemoveTaskRelationParams.CodingKeys.self)),
-            ("ContactMethodSpec", keys(IPC.ContactMethodSpec.CodingKeys.self)),
-            ("CreateContactParams", keys(IPC.CreateContactParams.CodingKeys.self)),
-            ("ListContactsParams", keys(IPC.ListContactsParams.CodingKeys.self)),
-        ]
-        for (name, swift) in types {
-            let members = try #require(defs[name]?["properties"] as? [String: Any], "the schema has no \(name)")
-            #expect(swift == Set(members.keys), "\(name): Swift \(swift.sorted()) against \(members.keys.sorted())")
-        }
-    }
 }

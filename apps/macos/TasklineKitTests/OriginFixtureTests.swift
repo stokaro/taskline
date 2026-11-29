@@ -58,14 +58,12 @@ struct OriginFixtureTests {
         #expect(newer.task == client.task)
     }
 
-    /// The author's members and kinds against the schema.
+    /// The kinds of author against the schema.
     @Test func theAuthorMatchesTheSchema() throws {
         let data = try Data(contentsOf: TestBundle.url("protocol.schema.json"))
         let schema = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
         let defs = try #require(schema["$defs"] as? [String: [String: Any]])
         let kinds = try #require(defs["AssignerKind"]?["enum"] as? [String])
         #expect(Set(kinds) == Set(IPC.AssignerKind.known.map(\.rawValue)))
-        let members = try #require(defs["OrganizationAssignedBy"]?["properties"] as? [String: Any])
-        #expect(Set(members.keys) == Set(IPC.OrganizationAssignedBy.CodingKeys.allCases.map(\.rawValue)))
     }
 }
