@@ -13,6 +13,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 )
 
@@ -88,8 +89,13 @@ func (Value) String() string { return redacted }
 // GoString returns "[redacted]", for the %#v verb.
 func (Value) GoString() string { return redacted }
 
-// Format writes "[redacted]" for every verb.
-func (Value) Format(f fmt.State, _ rune) { _, _ = f.Write([]byte(redacted)) }
+// Format writes "[redacted]" for every verb. A write to fmt's buffer
+// does not fail, and Format has no way to report it.
+func (Value) Format(f fmt.State, _ rune) {
+	if _, err := io.WriteString(f, redacted); err != nil {
+		return
+	}
+}
 
 // LogValue returns "[redacted]".
 func (Value) LogValue() slog.Value { return slog.StringValue(redacted) }

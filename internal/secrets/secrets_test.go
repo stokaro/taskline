@@ -34,7 +34,9 @@ func TestValueNeverShowsItsBytes(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)
 	v := secrets.NewValue([]byte(plain))
-	wrapped := struct{ Key secrets.Value }{v}
+	wrapped := struct {
+		Key secrets.Value `json:"key"`
+	}{v}
 	for _, verb := range []string{"%v", "%+v", "%#v", "%s", "%q", "%x", "%X", "%d"} {
 		for _, arg := range []any{v, &v, wrapped} {
 			got := fmt.Sprintf(verb, arg)
@@ -44,8 +46,7 @@ func TestValueNeverShowsItsBytes(t *testing.T) {
 	}
 	var buf bytes.Buffer
 	log := slog.New(slog.NewJSONHandler(&buf, nil))
-	log.Info("key", "value", v, "struct", wrapped)
-	log.Info("key", slog.Any("value", v))
+	log.Info("key", slog.Any("value", v), slog.Any("struct", wrapped))
 	c.Check(buf.String(), qt.Not(qt.Contains), plain)
 	c.Check(buf.String(), qt.Contains, "[redacted]")
 
