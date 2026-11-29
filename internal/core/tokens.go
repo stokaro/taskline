@@ -2,11 +2,8 @@ package core
 
 import (
 	"errors"
-	"io/fs"
 	"path/filepath"
 	"strings"
-
-	"github.com/go-extras/errx"
 
 	"github.com/stokaro/taskline/internal/application"
 	"github.com/stokaro/taskline/internal/config"
@@ -70,11 +67,10 @@ func (t tokenFiles) removeRevoked(names []string) error {
 	for _, name := range names {
 		n, err := domain.ParseClientName(name)
 		if err == nil {
+			// A missing file is no error, and the error names the file.
 			err = t.Remove(n)
 		}
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			errs = append(errs, errx.Wrap("remove the token file of MCP client "+name, err))
-		}
+		errs = append(errs, err)
 	}
 	return errors.Join(errs...)
 }

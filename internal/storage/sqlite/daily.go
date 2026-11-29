@@ -14,16 +14,20 @@ import (
 )
 
 // The daily automatic backup (docs/migrations-and-sync.md §4): the next
-// one is made when the newest is dailyEvery old, and one is pruned when
-// it is older than dailyKept. The name of each starts with dailyPrefix
-// and goes on with the time it was made.
+// one is made when the newest is dailyEveryDays old, and one is pruned
+// when it is older than dailyKeptDays. The name of each starts with
+// dailyPrefix and goes on with the time it was made.
 const (
-	dailyEvery  = 24 * time.Hour
-	dailyKept   = 7 * 24 * time.Hour
-	dailyPrefix = "daily-"
+	dailyEveryDays = 1
+	dailyKeptDays  = 7
+	dailyPrefix    = "daily-"
 	// VerifiedRecord names the file in the backups directory that records
 	// the last backup a restore check passed.
 	VerifiedRecord = "last-verified-restore.json"
+	// The temporary file a new record is written to starts with
+	// recordTempPrefix.
+	recordTempPrefix  = ".last-verified-restore.json-"
+	recordTempPattern = ".last-verified-restore.json-*"
 )
 
 // DailyBackup is what [Store.DailyBackup] did.
@@ -61,6 +65,8 @@ type VerifiedRestore struct {
 // check reads only the copy.
 func (s *Store) DailyBackup(ctx context.Context, dir string, opts Options) (DailyBackup, error) {
 	now := s.clock.Now().UTC()
+	day := 24 * time.Hour
+	every, kept := dailyEveryDays*day, dailyKeptDays*day
 	daily, err := dailyBackups(dir)
 	if err != nil {
 		return DailyBackup{}, err
@@ -70,7 +76,7 @@ func (s *Store) DailyBackup(ctx context.Context, dir string, opts Options) (Dail
 		return DailyBackup{}, err
 	}
 	for _, d := range daily {
-		if !d.at.After(now) && now.Sub(d.at) < dailyEvery {
+		if !d.at.After(now) && now.Sub(d.at) < every {
 			return DailyBackup{}, nil
 		}
 	}
@@ -89,7 +95,7 @@ func (s *Store) DailyBackup(ctx context.Context, dir string, opts Options) (Dail
 		return DailyBackup{}, err
 	}
 	for _, d := range daily {
-		if now.Sub(d.at) > dailyKept {
+		if now.Sub(d.at) > kept {
 			if err := removeStore(filepath.Join(dir, d.name)); err != nil {
 				return DailyBackup{}, errx.Wrap("prune the daily backups", err)
 			}
@@ -143,7 +149,7 @@ func removeTemporary(dir string) error {
 	}
 	for _, e := range entries {
 		name := e.Name()
-		if !strings.HasPrefix(name, backupTempPrefix) && !strings.HasPrefix(name, "."+VerifiedRecord+"-") {
+		if !strings.HasPrefix(name, backupTempPrefix) && !strings.HasPrefix(name, recordTempPrefix) {
 			continue
 		}
 		if err := removeIfExists(filepath.Join(dir, name)); err != nil {
@@ -162,7 +168,7 @@ func ReadVerifiedRestore(dir string) (VerifiedRestore, error) {
 	}
 	var v VerifiedRestore
 	if err := json.Unmarshal(data, &v); err != nil {
-		return VerifiedRestore{}, errx.Wrap("read "+VerifiedRecord, err)
+		return VerifiedRestore{}, errx.Wrap("read the record of the last verified restore", err)
 	}
 	return v, nil
 }
@@ -171,13 +177,14 @@ func ReadVerifiedRestore(dir string) (VerifiedRestore, error) {
 // with v: a temporary file, synced, is renamed over it, so a reader finds
 // the old record or the new one.
 func writeRecord(dir string, v VerifiedRestore) error {
+	const what = "write the record of the last verified restore"
 	data, err := json.Marshal(v, json.Deterministic(true))
 	if err != nil {
-		return errx.Wrap("write "+VerifiedRecord, err)
+		return errx.Wrap(what, err)
 	}
-	tmp, err := os.CreateTemp(dir, "."+VerifiedRecord+"-*")
+	tmp, err := os.CreateTemp(dir, recordTempPattern)
 	if err != nil {
-		return errx.Wrap("write "+VerifiedRecord, err)
+		return errx.Wrap(what, err)
 	}
 	_, err = tmp.Write(append(data, '\n'))
 	if err == nil {
@@ -188,7 +195,7 @@ func writeRecord(dir string, v VerifiedRestore) error {
 		err = os.Rename(tmp.Name(), filepath.Join(dir, VerifiedRecord))
 	}
 	if err != nil {
-		return errors.Join(errx.Wrap("write "+VerifiedRecord, err), removeIfExists(tmp.Name()))
+		return errors.Join(errx.Wrap(what, err), removeIfExists(tmp.Name()))
 	}
 	return syncPath(dir)
 }

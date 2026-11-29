@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/go-extras/errx"
@@ -270,7 +269,7 @@ func (s *Store) fenceClients(ctx context.Context, fence Fence) (revoked []string
 		}
 		_, err := tx.ExecContext(ctx, `UPDATE mcp_clients SET state = 'revoked', token_hash = NULL, revoked_at = ? WHERE id = ?`, now, c.id)
 		if err != nil {
-			return nil, errx.Wrap("revoke MCP client "+c.name, err)
+			return nil, errx.Wrap("revoke the MCP clients", err)
 		}
 		revoked = append(revoked, c.name)
 	}
@@ -289,8 +288,8 @@ func (s *Store) fenceClients(ctx context.Context, fence Fence) (revoked []string
 // log and the rename then leaves the old store without the commits of
 // its log, which only the recovery copy holds.
 func mergeLog(ctx context.Context, live string) string {
-	fi, err := os.Stat(live + "-wal")
-	if errors.Is(err, fs.ErrNotExist) || err == nil && fi.Size() == 0 {
+	_, err := os.Stat(live + "-wal")
+	if errors.Is(err, fs.ErrNotExist) {
 		return ""
 	}
 	if err != nil {
@@ -302,13 +301,21 @@ func mergeLog(ctx context.Context, live string) string {
 	}
 	var busy, frames, merged int
 	err = db.QueryRowContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`).Scan(&busy, &frames, &merged)
-	if err == nil && (busy != 0 || merged != frames) {
-		err = errors.New("the checkpoint merged " + strconv.Itoa(merged) + " of " + strconv.Itoa(frames) + " frames")
-	}
+	// A failed query leaves the counts at zero, which checkpointed accepts.
+	err = errors.Join(err, checkpointed(busy, frames, merged))
 	if err = errors.Join(err, db.Close()); err != nil {
 		return err.Error()
 	}
 	return ""
+}
+
+// checkpointed refuses a checkpoint that a reader kept busy or that left
+// frames of the log unmerged.
+func checkpointed(busy, frames, merged int) error {
+	if busy != 0 || merged != frames {
+		return errors.New("the checkpoint did not merge every frame of the log")
+	}
+	return nil
 }
 
 // organizationChanges lists the organizations whose personal-sources
@@ -341,14 +348,14 @@ func organizationChanges(ctx context.Context, live, staging string) ([]Organizat
 func organizationSettings(ctx context.Context, path string) (_ []OrganizationSetting, err error) {
 	db, err := sql.Open("sqlite", readOnlyURI(path))
 	if err != nil {
-		return nil, errx.Wrap("open "+path, err)
+		return nil, errx.Wrap("open a store to read its organizations", err)
 	}
 	defer func() { err = errors.Join(err, db.Close()) }()
 	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
-		return nil, errx.Wrap("read the organizations of "+path, err)
+		return nil, errx.Wrap("read the organizations", err)
 	}
-	out, err := queryAll(ctx, tx, "read the organizations of "+path, func(row scanner) (OrganizationSetting, error) {
+	out, err := queryAll(ctx, tx, "read the organizations", func(row scanner) (OrganizationSetting, error) {
 		var o OrganizationSetting
 		return o, row.Scan(&o.ID, &o.Name, &o.PersonalSourcesAllowed)
 	}, `SELECT id, name, personal_sources_allowed FROM organizations ORDER BY name_key, id`)
@@ -467,7 +474,7 @@ func copyFile(from, to string) (err error) {
 func removeLog(path string) error {
 	for _, suffix := range []string{"-wal", "-shm"} {
 		if err := os.Remove(path + suffix); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return errx.Wrap("remove "+filepath.Base(path+suffix), err)
+			return errx.Wrap("remove the log files", err)
 		}
 	}
 	return nil

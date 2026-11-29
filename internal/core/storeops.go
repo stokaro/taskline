@@ -90,16 +90,15 @@ func (o storeOps) begin(ctx context.Context, actor application.Actor, command, p
 	return o.maint.Begin()
 }
 
-// checkDir refuses a dir that is missing or not a directory.
+// checkDir refuses a missing dir. The path below it was checked first, so
+// a dir that is a file or cannot be read was refused there.
 func checkDir(dir string) error {
-	fi, err := os.Stat(dir)
-	switch {
-	case errors.Is(err, fs.ErrNotExist):
+	_, err := os.Stat(dir)
+	if errors.Is(err, fs.ErrNotExist) {
 		return domain.Invalid("path", domain.ReasonInvalidValue, "the directory "+dir+" does not exist")
-	case err != nil:
+	}
+	if err != nil {
 		return domain.Invalid("path", domain.ReasonInvalidValue, err.Error())
-	case !fi.IsDir():
-		return domain.Invalid("path", domain.ReasonInvalidValue, dir+" is not a directory")
 	}
 	return nil
 }

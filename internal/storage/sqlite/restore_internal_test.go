@@ -91,6 +91,38 @@ func TestRestoreSurvivesACrashAtEachStep(t *testing.T) {
 	}
 }
 
+// TestRestoreMergesTheLogOfACrashedCore: a restore over a store that a
+// crashed core left with a commit in its log merges the log into it, so
+// the recovery copy holds the commit without the log, and reports no
+// unmerged log.
+func TestRestoreMergesTheLogOfACrashedCore(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	opts := func(path string) Options {
+		return Options{Path: path, BuildID: "sha256:synthetic", Clock: clock.Real{}, IDs: ids.NewSequence(path)}
+	}
+	live := filepath.Join(c.TempDir(), "taskline.sqlite")
+	s, err := Open(boundedPlan(t), opts(live))
+	c.Assert(err, qt.IsNil)
+	backup := filepath.Join(c.TempDir(), "backup.sqlite")
+	c.Assert(s.Backup(boundedPlan(t), backup), qt.IsNil)
+	c.Assert(s.Close(), qt.IsNil)
+	commitInLog(c, live)
+
+	r, err := Restore(boundedPlan(t), backup, opts(live), nil)
+	c.Assert(err, qt.IsNil)
+	c.Assert(r.Unmerged, qt.Equals, "")
+	if fi, statErr := os.Stat(r.Recovery + "-wal"); statErr == nil {
+		c.Assert(fi.Size(), qt.Equals, int64(0), qt.Commentf("the log was merged before the copy"))
+	}
+	db, err := sql.Open("sqlite", readOnlyURI(r.Recovery))
+	c.Assert(err, qt.IsNil)
+	c.Cleanup(func() { c.Check(db.Close(), qt.IsNil) })
+	var name string
+	c.Assert(db.QueryRowContext(boundedPlan(t), `SELECT name FROM workspaces`).Scan(&name), qt.IsNil)
+	c.Assert(name, qt.Equals, "In the log")
+}
+
 // commitInLog leaves the store at path as a core that crashed leaves it:
 // with a commit that only its write-ahead log holds. The files are copied
 // while the connection that wrote the commit is open, before its close

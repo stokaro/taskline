@@ -141,7 +141,7 @@ func (t txn) missingTask(ctx context.Context, ws domain.WorkspaceID, id domain.T
 		return errx.Classify(errors.New("the task "+id.String()+" does not exist"), application.ErrNotFound)
 	}
 	if err != nil {
-		return errx.Wrap("look up task "+id.String()+" in the deleted-ID ledger", err)
+		return errx.Wrap("look up the task in the deleted-ID ledger", err)
 	}
 	return errx.Classify(errors.New("the task "+id.String()+" was deleted and purged after its retention window"),
 		application.ErrNotFound)

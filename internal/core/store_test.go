@@ -108,7 +108,7 @@ func TestRestoreStore(t *testing.T) {
 	r.cancel()
 	c.Assert(r.wait(c), qt.IsNil)
 
-	report, err := core.RestoreStore(c.Context(), opts)
+	report, err := core.Restore(c.Context(), p, backup)
 	c.Assert(err, qt.IsNil)
 	c.Assert(report.StoreID, qt.Equals, cl.Hello().Store.StoreID)
 	c.Assert(filepath.Dir(report.Recovery), qt.Equals, filepath.Join(p.DataDir, "backups"))

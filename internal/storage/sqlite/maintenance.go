@@ -152,16 +152,7 @@ type backuper interface {
 func (s *Store) Backup(ctx context.Context, dst string) error {
 	dst = filepath.Clean(dst)
 	dir := filepath.Dir(dst)
-	err := os.Mkdir(dir, dirMode)
-	switch {
-	case err == nil:
-		err = syncPath(filepath.Dir(dir))
-	case errors.Is(err, fs.ErrExist):
-		err = nil
-	default:
-		err = errx.Wrap("create the backup directory", err)
-	}
-	if err != nil {
+	if err := ensureDir(dir); err != nil {
 		return err
 	}
 	tmp, err := os.CreateTemp(dir, backupTempPrefix+"*.sqlite")
@@ -181,6 +172,19 @@ func (s *Store) Backup(ctx context.Context, dst string) error {
 		return err
 	}
 	return syncPath(dir)
+}
+
+// ensureDir creates the backup directory dir when it is missing, and then
+// syncs its parent.
+func ensureDir(dir string) error {
+	err := os.Mkdir(dir, dirMode)
+	if errors.Is(err, fs.ErrExist) {
+		return nil
+	}
+	if err != nil {
+		return errx.Wrap("create the backup directory", err)
+	}
+	return syncPath(filepath.Dir(dir))
 }
 
 // publish puts the finished file tmp at dst without replacing a file
@@ -316,7 +320,7 @@ func toSingleFile(ctx context.Context, path string) error {
 	var mode string
 	err = db.QueryRowContext(ctx, `PRAGMA journal_mode = DELETE`).Scan(&mode)
 	if err == nil && mode != "delete" {
-		err = errors.New("the journal mode is " + mode)
+		err = errors.New("the journal mode did not change to delete")
 	}
 	return errors.Join(errx.Wrap("leave WAL mode in the backup", err), db.Close())
 }

@@ -115,6 +115,12 @@ func TestPurgeDeletedAfterTheRetentionWindow(t *testing.T) {
 // TestPurgeDeletedInBatches: a pass purges PurgeBatch tasks per
 // transaction, the earliest deletion first, so 257 deleted tasks take two
 // commits, each with its own sequence, change records and audit record.
+// TestDefaultRetentionIsThirtyDays: the default window is 30 days.
+func TestDefaultRetentionIsThirtyDays(t *testing.T) {
+	t.Parallel()
+	qt.Assert(t, application.DefaultRetention(), qt.Equals, 30*24*time.Hour)
+}
+
 func TestPurgeDeletedInBatches(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)
