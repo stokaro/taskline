@@ -67,14 +67,17 @@ func TestExportRefusesAnOmittedColumnThatIsGone(t *testing.T) {
 	db := walDatabase(c, filepath.Join(c.TempDir(), "source.sqlite"))
 	_, err := db.ExecContext(boundedPlan(c), `ALTER TABLE notes ADD COLUMN secret TEXT`)
 	c.Assert(err, qt.IsNil)
+	// The transaction ends in the body: the test's context is canceled
+	// before cleanups run, and database/sql then rolls the transaction
+	// back on its own, so a rollback in a cleanup could find it done.
 	tx, err := db.BeginTx(boundedPlan(c), &sql.TxOptions{ReadOnly: true})
 	c.Assert(err, qt.IsNil)
-	c.Cleanup(func() { c.Check(tx.Rollback(), qt.IsNil) })
 	out := &exportWriter{w: bufio.NewWriter(io.Discard)}
 	_, err = exportTable(boundedPlan(c), tx, out, "notes", exportRule{omit: []string{"token_hash"}})
 	c.Assert(err, qt.ErrorMatches, "export the table notes: it has no column token_hash to leave out")
 	_, err = exportTable(boundedPlan(c), tx, out, "notes", exportRule{omit: []string{"secret"}})
 	c.Assert(err, qt.IsNil)
+	c.Assert(tx.Rollback(), qt.IsNil)
 }
 
 // TestOnlineBackupStopsWithItsContext is a white-box test for the same
