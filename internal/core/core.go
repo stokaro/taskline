@@ -291,14 +291,7 @@ func serve(ctx context.Context, opts Options, ep *runtime.Endpoint) (target stri
 	// request takes either. One goroutine runs the passes, one at a time.
 	// A core that serves for weeks closes the reminders whose time passed
 	// in each pass, not only at its next start.
-	passes := 0
-	pass := func(ctx context.Context) {
-		passes++
-		request := boot + "-0." + strconv.Itoa(passes)
-		reconcileReminders(ctx, svc, info.Owner, request, log)
-		purgeDeleted(ctx, svc, info.Owner, request, retention(opts), log)
-		backUpDaily(ctx, store, storeOpts, filepath.Join(opts.Paths.DataDir, BackupsDir), request, log)
-	}
+	pass := hourlyPass(svc, store, storeOpts, opts, info.Owner, boot)
 	// Clients wait in the listen backlog from here on, so none sees the
 	// starting answer once the marker is gone.
 	if serr := starting.Stop(); serr != nil {
@@ -704,6 +697,22 @@ func subscribeOn(hub *application.Hub) local.SubscribeFunc {
 			return nil, err
 		}
 		return sub, nil
+	}
+}
+
+// hourlyPass returns the hourly pass of a serving core. Each pass has a
+// request ID of its own, boot-0.n, which no request takes, and one
+// goroutine runs them, one at a time.
+func hourlyPass(
+	svc *application.Service, store *sqlite.Store, storeOpts sqlite.Options, opts Options, owner domain.PrincipalID, boot string,
+) func(context.Context) {
+	passes := 0
+	return func(ctx context.Context) {
+		passes++
+		request := boot + "-0." + strconv.Itoa(passes)
+		reconcileReminders(ctx, svc, owner, request, opts.Logger)
+		purgeDeleted(ctx, svc, owner, request, retention(opts), opts.Logger)
+		backUpDaily(ctx, store, storeOpts, filepath.Join(opts.Paths.DataDir, BackupsDir), request, opts.Logger)
 	}
 }
 
