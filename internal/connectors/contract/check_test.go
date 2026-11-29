@@ -421,7 +421,8 @@ func TestCheckRefusesABadPrefix(t *testing.T) {
 		"https://tracker.example/acme/site", "https://tracker.example/browse/SITE-",
 	} {
 		_, err := contract.Check([]string{prefix, bad}, request(t), contract.Page{Items: []contract.Item{item("a")}})
-		qt.Assert(t, err, qt.ErrorMatches, `the adapter's URL prefix .* is not a web URL with a host and a path that ends with a slash.*`, qt.Commentf("%q", bad))
+		qt.Assert(t, err, qt.ErrorMatches,
+			`the adapter's URL prefix .* is not a web URL with a host and a path that ends with a slash.*`, qt.Commentf("%q", bad))
 		qt.Assert(t, contract.ClassOf(err), qt.Equals, contract.ClassMalformed, qt.Commentf("%q", bad))
 	}
 	_, err := contract.Check([]string{"https://tracker.example/"}, request(t), contract.Page{Items: []contract.Item{item("a")}})

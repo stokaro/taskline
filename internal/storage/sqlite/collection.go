@@ -66,18 +66,10 @@ func (t txn) SaveSourceProgress(
 		    scanning = excluded.scanning, since = excluded.since, until = excluded.until, full_scan = excluded.full_scan,
 		    generation = excluded.generation, pages = excluded.pages, truncated = excluded.truncated, holes = excluded.holes,
 		    expirations = excluded.expirations, updated_at = excluded.updated_at`,
-		ws.String(), c.String(), resource, string(p.Cursor), nullableTime(p.Through), flag(p.Scanning), nullableTime(p.Since),
-		nullableTime(p.Until), flag(p.Full), p.Generation, p.Pages, flag(p.Summary.Truncated), p.Summary.Holes, p.Expirations,
+		ws.String(), c.String(), resource, string(p.Cursor), nullableTime(p.Through), p.Scanning, nullableTime(p.Since),
+		nullableTime(p.Until), p.Full, p.Generation, p.Pages, p.Summary.Truncated, p.Summary.Holes, p.Expirations,
 		formatTime(at))
 	return errx.Wrap("save the source progress of "+c.String(), err)
-}
-
-// flag is a boolean as the store keeps it.
-func flag(b bool) int {
-	if b {
-		return 1
-	}
-	return 0
 }
 
 // evidenceColumns selects a piece of evidence.
@@ -127,7 +119,7 @@ func (t txn) SaveEvidence(ctx context.Context, e application.Evidence) error {
 		    observed_at = excluded.observed_at, changed_at = excluded.changed_at, generation = excluded.generation,
 		    content_removed_at = excluded.content_removed_at`,
 		e.ID.String(), e.Workspace.String(), e.Connection.String(), e.ExternalID, e.Resource, int64(e.Revision), e.Version,
-		e.Fingerprint, e.Kind, nullable(e.Thread), nullable(e.URL), e.Title, e.Body, flag(e.BodyTruncated),
+		e.Fingerprint, e.Kind, nullable(e.Thread), nullable(e.URL), e.Title, e.Body, e.BodyTruncated,
 		nullable(string(e.Status)), nullable(e.DueDate), nullableTime(e.DueAt), nullable(e.Author.Name),
 		nullable(e.Author.Handle), string(participantsJSON), string(attributesJSON), nullableTime(e.CreatedAt),
 		formatTime(e.UpdatedAt), string(e.State), string(e.Engine), string(e.Origin.Scope),
@@ -198,12 +190,12 @@ func scanEvidence(row scanner) (application.Evidence, error) {
 	e.Connection, err = domain.ParseSourceConnectionID(conn)
 	errs = append(errs, err)
 	e.Origin.Organization, err = parseOptional(org, domain.ParseOrganizationID)
-	errs = append(errs, err)
-	errs = append(errs, scanEvidenceTimes(&e, evidenceTimes{
-		dueAt: dueAt, createdAt: createdAt, removed: removed, updatedAt: updatedAt, firstSeen: firstSeen, observed: observed,
-		changed: changed,
-	}))
-	errs = append(errs, scanEvidenceLists(&e, participants, attributes))
+	errs = append(errs, err,
+		scanEvidenceTimes(&e, evidenceTimes{
+			dueAt: dueAt, createdAt: createdAt, removed: removed, updatedAt: updatedAt, firstSeen: firstSeen, observed: observed,
+			changed: changed,
+		}),
+		scanEvidenceLists(&e, participants, attributes))
 	if joined := errors.Join(errs...); joined != nil {
 		return application.Evidence{}, corrupt("read evidence "+id, joined)
 	}

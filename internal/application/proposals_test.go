@@ -183,26 +183,28 @@ func TestAcceptProposalRefuses(t *testing.T) {
 		cmd  application.AcceptProposal
 		want error
 	}{
-		"no key":           {application.AcceptProposal{Workspace: e.ws, ID: p.ID(), ExpectedRevision: 1}, domain.ErrValidation},
-		"no proposal":      {application.AcceptProposal{Workspace: e.ws, Key: e.key(), ExpectedRevision: 1}, domain.ErrValidation},
-		"no revision":      {application.AcceptProposal{Workspace: e.ws, Key: e.key(), ID: p.ID()}, domain.ErrValidation},
-		"unknown proposal": {application.AcceptProposal{Workspace: e.ws, Key: e.key(), ID: missing, ExpectedRevision: 1}, application.ErrNotFound},
+		"no key":      {application.AcceptProposal{Workspace: e.ws, ID: p.ID(), ExpectedRevision: 1}, domain.ErrValidation},
+		"no proposal": {application.AcceptProposal{Workspace: e.ws, Key: e.key(), ExpectedRevision: 1}, domain.ErrValidation},
+		"no revision": {application.AcceptProposal{Workspace: e.ws, Key: e.key(), ID: p.ID()}, domain.ErrValidation},
+		"unknown proposal": {
+			application.AcceptProposal{Workspace: e.ws, Key: e.key(), ID: missing, ExpectedRevision: 1}, application.ErrNotFound,
+		},
 		"unknown group": {
 			application.AcceptProposal{Workspace: e.ws, Key: e.key(), ID: p.ID(), ExpectedRevision: 1, Group: group}, domain.ErrValidation,
 		},
 	} {
-		t.Run(name, func(t *testing.T) {
-			_, err := e.svc.AcceptProposal(t.Context(), e.actor, tc.cmd)
-			c.Assert(err, qt.ErrorIs, tc.want)
-			if !tc.cmd.Group.IsZero() {
-				// A dismissal names no group.
-				return
-			}
-			_, err = e.svc.DismissProposal(t.Context(), e.actor, application.DismissProposal{
-				Workspace: tc.cmd.Workspace, Key: tc.cmd.Key, ID: tc.cmd.ID, ExpectedRevision: tc.cmd.ExpectedRevision,
-			})
-			c.Assert(err, qt.ErrorIs, tc.want)
+		// The cases share the store and run in turn: what follows the loop
+		// checks that none of them left anything behind.
+		_, err = e.svc.AcceptProposal(t.Context(), e.actor, tc.cmd)
+		c.Assert(err, qt.ErrorIs, tc.want, qt.Commentf(name))
+		if !tc.cmd.Group.IsZero() {
+			// A dismissal names no group.
+			continue
+		}
+		_, err = e.svc.DismissProposal(t.Context(), e.actor, application.DismissProposal{
+			Workspace: tc.cmd.Workspace, Key: tc.cmd.Key, ID: tc.cmd.ID, ExpectedRevision: tc.cmd.ExpectedRevision,
 		})
+		c.Assert(err, qt.ErrorIs, tc.want, qt.Commentf(name))
 	}
 	// Nothing was created, no origin was left behind and the proposal
 	// still waits at its revision.
@@ -314,8 +316,8 @@ func TestListProposals(t *testing.T) {
 	c.Assert(err, qt.IsNil)
 	list := func(q application.ListProposals) application.ProposalPage {
 		q.Workspace = e.ws
-		page, err := e.svc.ListProposals(t.Context(), e.actor, q)
-		c.Assert(err, qt.IsNil)
+		page, lerr := e.svc.ListProposals(t.Context(), e.actor, q)
+		c.Assert(lerr, qt.IsNil)
 		return page
 	}
 	titles := func(p application.ProposalPage) []string {
@@ -351,7 +353,7 @@ func TestListProposals(t *testing.T) {
 		"state twice":    {Workspace: e.ws, States: []domain.ProposalState{domain.ProposalPending, domain.ProposalPending}},
 		"negative limit": {Workspace: e.ws, Limit: -1},
 	} {
-		_, err := e.svc.ListProposals(t.Context(), e.actor, q)
+		_, err = e.svc.ListProposals(t.Context(), e.actor, q)
 		c.Assert(err, qt.ErrorIs, domain.ErrValidation, qt.Commentf(name))
 	}
 	unknown, err := domain.ProposalIDFrom(e.uuid())

@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"slices"
 	"strconv"
 	"time"
 
@@ -181,9 +182,16 @@ func checkProposalState(r CaptureProposalRecord) error {
 	if superseded != (r.Superseded != "") {
 		return errors.New("the superseded reason " + strconv.Quote(string(r.Superseded)) + " does not go with the state " + string(r.State))
 	}
-	if superseded && r.Superseded != SupersededClosed && r.Superseded != SupersededDeleted && r.Superseded != SupersededMissing {
+	if superseded && !slices.Contains([]SupersededReason{SupersededClosed, SupersededDeleted, SupersededMissing}, r.Superseded) {
 		return errors.New("unknown superseded reason " + strconv.Quote(string(r.Superseded)))
 	}
+	return checkProposalDecision(r)
+}
+
+// checkProposalDecision checks that a proposal records a decision and a
+// task only in the states that have them.
+func checkProposalDecision(r CaptureProposalRecord) error {
+	decided := r.State == ProposalAccepted || r.State == ProposalDismissed
 	// A decided proposal says when and by whom; no other does.
 	if decided && (r.DecidedAt.IsZero() || r.DecidedBy.IsZero()) {
 		return errors.New("the decision of the " + string(r.State) + " proposal is missing")

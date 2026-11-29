@@ -106,6 +106,24 @@ func (e Evidence) supersededReason() domain.SupersededReason {
 // storage adapter reads every stored record through it after an upgrade
 // and a restore.
 func CheckEvidence(e Evidence) error {
+	if err := checkEvidenceIdentity(e); err != nil {
+		return err
+	}
+	if err := checkEvidenceKinds(e); err != nil {
+		return err
+	}
+	if len(e.Fingerprint) != fingerprintLength {
+		return errors.New("the fingerprint is not a SHA-256 in hex")
+	}
+	if e.FirstSeenAt.IsZero() || e.ObservedAt.IsZero() || e.ChangedAt.IsZero() || e.UpdatedAt.IsZero() {
+		return errors.New("a time of the evidence is missing")
+	}
+	return nil
+}
+
+// checkEvidenceIdentity checks what identifies the evidence and its
+// version.
+func checkEvidenceIdentity(e Evidence) error {
 	if e.ID.IsZero() || e.Workspace.IsZero() || e.Connection.IsZero() {
 		return errors.New("the evidence ID, its workspace or its connection is missing")
 	}
@@ -116,6 +134,12 @@ func CheckEvidence(e Evidence) error {
 		return errors.New("the revision " + e.Revision.String() + " or the generation " + strconv.FormatInt(e.Generation, 10) +
 			" is below 1")
 	}
+	return nil
+}
+
+// checkEvidenceKinds checks the enumerated values and the origin of the
+// evidence.
+func checkEvidenceKinds(e Evidence) error {
 	if !slices.Contains(EvidenceStates(), e.State) {
 		return errors.New("unknown evidence state " + strconv.Quote(string(e.State)))
 	}
@@ -127,12 +151,6 @@ func CheckEvidence(e Evidence) error {
 	}
 	if e.Origin.Scope == domain.OriginUnknown {
 		return errors.New("collected evidence has the origin of its source connection, never an unknown one")
-	}
-	if len(e.Fingerprint) != fingerprintLength {
-		return errors.New("the fingerprint is not a SHA-256 in hex")
-	}
-	if e.FirstSeenAt.IsZero() || e.ObservedAt.IsZero() || e.ChangedAt.IsZero() || e.UpdatedAt.IsZero() {
-		return errors.New("a time of the evidence is missing")
 	}
 	return nil
 }

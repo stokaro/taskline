@@ -169,8 +169,9 @@ func (k *collection) ok(r run) scanned {
 // evidence returns the evidence the store holds of the object.
 func (k *collection) evidence(id string) application.Evidence {
 	k.e.c.Helper()
-	for _, ev := range k.e.store.snapshot().collection.evidence {
-		if ev.Connection == k.conn.ID() && ev.ExternalID == id {
+	held := k.e.store.snapshot().collection.evidence
+	for evID := range held {
+		if ev := held[evID]; ev.Connection == k.conn.ID() && ev.ExternalID == id {
 			return ev
 		}
 	}
@@ -181,8 +182,9 @@ func (k *collection) evidence(id string) application.Evidence {
 // proposal returns the proposal of the object, and whether it has one.
 func (k *collection) proposal(id string) (domain.CaptureProposal, bool) {
 	key := domain.NewTaskDedupeKey(k.conn.ID(), id)
-	for _, p := range k.e.store.snapshot().collection.proposals {
-		if p.Record().DedupeKey == key {
+	held := k.e.store.snapshot().collection.proposals
+	for pid := range held {
+		if p := held[pid]; p.Record().DedupeKey == key {
 			return p, true
 		}
 	}
@@ -339,7 +341,8 @@ func TestSourceEditMovesEvidenceAndPendingProposal(t *testing.T) {
 	k.put("a", "Task a, edited", 11)
 	before := e.store.snapshot()
 	got := k.ok(run{})
-	c.Assert(got.changes, qt.CmpEquals(cmpDomain), []application.EvidenceChange{{Evidence: id, ExternalID: "a", Change: contract.ChangeChanged}})
+	c.Assert(got.changes, qt.CmpEquals(cmpDomain),
+		[]application.EvidenceChange{{Evidence: id, ExternalID: "a", Change: contract.ChangeChanged}})
 	ev := k.evidence("a")
 	c.Assert(ev.ID, qt.Equals, id)
 	c.Assert(ev.Revision, qt.Equals, domain.Revision(2))
@@ -358,7 +361,8 @@ func TestSourceEditMovesEvidenceAndPendingProposal(t *testing.T) {
 	k.put("a", "Task a, edited", 21)
 	before = e.store.snapshot()
 	got = k.ok(run{})
-	c.Assert(got.changes, qt.CmpEquals(cmpDomain), []application.EvidenceChange{{Evidence: id, ExternalID: "a", Change: contract.ChangeTouched}})
+	c.Assert(got.changes, qt.CmpEquals(cmpDomain),
+		[]application.EvidenceChange{{Evidence: id, ExternalID: "a", Change: contract.ChangeTouched}})
 	ev = k.evidence("a")
 	c.Assert(ev.Revision, qt.Equals, domain.Revision(2))
 	c.Assert(ev.Version, qt.Equals, "r3")
@@ -594,21 +598,21 @@ func TestCommitSourcePageRefuses(t *testing.T) {
 			func(cmd *application.CommitSourcePage, _ *domain.PrincipalID) { cmd.Workspace = e.workspace() }, application.ErrNotFound,
 		},
 	} {
-		t.Run(name, func(t *testing.T) {
-			cmd := application.CommitSourcePage{
-				Workspace: e.ws, Connection: k.conn.ID(), Resource: sourceResource, Progress: begun, Access: k.access,
-				Manifest: k.source.Manifest(),
-			}
-			owner := e.actor.Principal
-			tc.change(&cmd, &owner)
-			_, err := e.svc.CommitSourcePage(t.Context(), owner, cmd)
-			c.Assert(err, qt.ErrorIs, tc.want)
-			c.Assert(e.svc.MoveSourceProgress(t.Context(), owner, application.MoveSourceProgress{
-				Workspace: cmd.Workspace, Connection: cmd.Connection, Resource: cmd.Resource, To: begun,
-			}), qt.ErrorIs, tc.want)
-			_, err = e.svc.SourcePosition(t.Context(), owner, cmd.Workspace, cmd.Connection, cmd.Resource)
-			c.Assert(err, qt.ErrorIs, tc.want)
-		})
+		// The cases share the store and run in turn: what follows the loop
+		// checks that none of them stored anything.
+		cmd := application.CommitSourcePage{
+			Workspace: e.ws, Connection: k.conn.ID(), Resource: sourceResource, Progress: begun, Access: k.access,
+			Manifest: k.source.Manifest(),
+		}
+		owner := e.actor.Principal
+		tc.change(&cmd, &owner)
+		_, err := e.svc.CommitSourcePage(t.Context(), owner, cmd)
+		c.Assert(err, qt.ErrorIs, tc.want, qt.Commentf(name))
+		c.Assert(e.svc.MoveSourceProgress(t.Context(), owner, application.MoveSourceProgress{
+			Workspace: cmd.Workspace, Connection: cmd.Connection, Resource: cmd.Resource, To: begun,
+		}), qt.ErrorIs, tc.want, qt.Commentf(name))
+		_, err = e.svc.SourcePosition(t.Context(), owner, cmd.Workspace, cmd.Connection, cmd.Resource)
+		c.Assert(err, qt.ErrorIs, tc.want, qt.Commentf(name))
 	}
 	c.Assert(e.store.snapshot().collection, qt.CmpEquals(cmpState...), memCollection{})
 }

@@ -118,8 +118,8 @@ func newScope(prefixes []string) (urlScope, error) {
 	var out urlScope
 	for _, p := range prefixes {
 		u, err := url.Parse(p)
-		if err != nil || domain.CheckWebURL(p, "url") != nil || u.RawQuery != "" || u.Fragment != "" || !strings.HasSuffix(u.EscapedPath(), "/") ||
-			hasDotSegment(u) {
+		if err != nil || domain.CheckWebURL(p, "url") != nil || u.RawQuery != "" || u.Fragment != "" ||
+			!strings.HasSuffix(u.EscapedPath(), "/") || hasDotSegment(u) {
 			return urlScope{}, errors.New("the adapter's URL prefix " + strconv.Quote(p) +
 				" is not a web URL with a host and a path that ends with a slash, without a query or a fragment")
 		}

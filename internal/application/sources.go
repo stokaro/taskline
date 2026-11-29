@@ -229,38 +229,9 @@ func (s *Service) CommitSourcePage(ctx context.Context, owner domain.PrincipalID
 		commit Commit
 	)
 	err := s.store.Update(ctx, func(ctx context.Context, tx Tx) error {
-		out, commit = SourcePage{}, Commit{}
-		conn, err := sourceOf(ctx, tx, owner, cmd.Workspace, cmd.Connection, cmd.Resource)
-		if err != nil {
-			return err
-		}
-		if !cmd.Progress.Scanning {
-			return errors.New("a page is committed to a scan in flight; the position has none")
-		}
-		if err := requirePosition(ctx, tx, cmd.Workspace, cmd.Connection, cmd.Resource, cmd.Progress); err != nil {
-			return err
-		}
-		now := s.now()
-		c := pageCommit{s: s, tx: tx, conn: conn, cmd: cmd, now: now, next: storedProgress(cmd.Progress.Commit(cmd.Page))}
-		for i := range cmd.Page.Observations {
-			if err := c.observe(ctx, cmd.Page.Observations[i]); err != nil {
-				return err
-			}
-		}
-		if err := c.markMissing(ctx); err != nil {
-			return err
-		}
-		if err := tx.SaveSourceProgress(ctx, cmd.Workspace, cmd.Connection, cmd.Resource, c.next, now); err != nil {
-			return err
-		}
-		out = SourcePage{Progress: c.next, Changes: c.changes, MissingTruncated: c.truncated}
-		if len(c.touched) == 0 {
-			return nil
-		}
-		commit, err = s.commitSystem(ctx, tx, owner, cmd.Workspace, CommandCommitSourcePage, ReasonSourceCollected,
-			applied{touched: c.touched}, now)
-		out.CommitSeq = commit.Seq
-		return err
+		var failed error
+		out, commit, failed = s.commitSourcePage(ctx, tx, owner, cmd)
+		return failed
 	})
 	if err != nil {
 		return SourcePage{}, err
@@ -269,6 +240,42 @@ func (s *Service) CommitSourcePage(ctx context.Context, owner domain.PrincipalID
 		s.publish(commit)
 	}
 	return out, nil
+}
+
+// commitSourcePage is [Service.CommitSourcePage] within its transaction.
+// The commit is zero when no proposal changed.
+func (s *Service) commitSourcePage(
+	ctx context.Context, tx Tx, owner domain.PrincipalID, cmd CommitSourcePage,
+) (SourcePage, Commit, error) {
+	conn, err := sourceOf(ctx, tx, owner, cmd.Workspace, cmd.Connection, cmd.Resource)
+	if err != nil {
+		return SourcePage{}, Commit{}, err
+	}
+	if !cmd.Progress.Scanning {
+		return SourcePage{}, Commit{}, errors.New("a page is committed to a scan in flight; the position has none")
+	}
+	if moved := requirePosition(ctx, tx, cmd.Workspace, cmd.Connection, cmd.Resource, cmd.Progress); moved != nil {
+		return SourcePage{}, Commit{}, moved
+	}
+	now := s.now()
+	c := pageCommit{s: s, tx: tx, conn: conn, cmd: cmd, now: now, next: storedProgress(cmd.Progress.Commit(cmd.Page))}
+	if aerr := c.apply(ctx); aerr != nil {
+		return SourcePage{}, Commit{}, aerr
+	}
+	if serr := tx.SaveSourceProgress(ctx, cmd.Workspace, cmd.Connection, cmd.Resource, c.next, now); serr != nil {
+		return SourcePage{}, Commit{}, serr
+	}
+	out := SourcePage{Progress: c.next, Changes: c.changes, MissingTruncated: c.truncated}
+	if len(c.touched) == 0 {
+		return out, Commit{}, nil
+	}
+	commit, err := s.commitSystem(ctx, tx, owner, cmd.Workspace, CommandCommitSourcePage, ReasonSourceCollected,
+		applied{touched: c.touched}, now)
+	if err != nil {
+		return SourcePage{}, Commit{}, err
+	}
+	out.CommitSeq = commit.Seq
+	return out, commit, nil
 }
 
 // pageCommit is the state of one [Service.CommitSourcePage] within its
@@ -285,6 +292,17 @@ type pageCommit struct {
 	changes   []EvidenceChange
 	touched   []AuditEntry
 	truncated bool
+}
+
+// apply stores what the page's observations do to the evidence, then
+// marks the objects an exhaustive scan no longer listed.
+func (c *pageCommit) apply(ctx context.Context) error {
+	for i := range c.cmd.Page.Observations {
+		if err := c.observe(ctx, c.cmd.Page.Observations[i]); err != nil {
+			return err
+		}
+	}
+	return c.markMissing(ctx)
 }
 
 // observe stores what one observation does to the evidence of its object.
@@ -304,8 +322,8 @@ func (c *pageCommit) observe(ctx context.Context, obs contract.Observation) erro
 	}
 	_, change := contract.Apply(known, obs)
 	if !known.Seen {
-		if err := c.tx.RecordEvidenceVersion(ctx, ws, conn, obs.ExternalID, obs.Version, c.now); err != nil {
-			return err
+		if rerr := c.tx.RecordEvidenceVersion(ctx, ws, conn, obs.ExternalID, obs.Version, c.now); rerr != nil {
+			return rerr
 		}
 	}
 	if !found && change != contract.ChangeNew {

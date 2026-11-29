@@ -59,17 +59,31 @@ func (e *collectionEnv) position(c *qt.C) contract.Progress {
 	return p
 }
 
-// scan runs one scan of the fake source through the command layer and
-// returns the changes of its pages. A resync starts a full scan.
-func (e *collectionEnv) scan(c *qt.C, resync bool) []application.EvidenceChange {
+// scan runs one incremental scan of the fake source through the command
+// layer and returns the changes of its pages.
+func (e *collectionEnv) scan(c *qt.C) []application.EvidenceChange {
+	c.Helper()
+	return e.scanFrom(c, func(held contract.Progress, now time.Time) contract.Progress {
+		return held.Begin(now, contract.DefaultWindow())
+	})
+}
+
+// resync runs one full scan of the fake source, as [collectionEnv.scan]
+// runs an incremental one.
+func (e *collectionEnv) resync(c *qt.C) []application.EvidenceChange {
+	c.Helper()
+	return e.scanFrom(c, contract.Progress.Resync)
+}
+
+// scanFrom runs one scan that starts as begin says from the position held.
+func (e *collectionEnv) scanFrom(
+	c *qt.C, begin func(held contract.Progress, now time.Time) contract.Progress,
+) []application.EvidenceChange {
 	c.Helper()
 	e.at += 10
 	now := sourceMinute(e.at)
 	held := e.position(c)
-	p := held.Begin(now, contract.DefaultWindow())
-	if resync {
-		p = held.Resync(now)
-	}
+	p := begin(held, now)
 	c.Assert(e.svc.MoveSourceProgress(bounded(c), e.owner.Principal, application.MoveSourceProgress{
 		Workspace: e.ws, Connection: e.conn.ID(), Resource: e.resource, From: held, To: p,
 	}), qt.IsNil)
@@ -134,7 +148,7 @@ func TestCollectionRoundTrip(t *testing.T) {
 	for i, id := range []string{"a", "b", "c"} {
 		e.put(id, "Task "+id, i+1)
 	}
-	changes := e.scan(c, false)
+	changes := e.scan(c)
 	c.Assert(changes, qt.HasLen, 3)
 	c.Assert(titlesOf(e.proposals(c)), qt.DeepEquals, []string{"Task a", "Task b", "Task c"})
 
@@ -159,7 +173,7 @@ func TestCollectionRoundTrip(t *testing.T) {
 		CreatedAt:    sourceMinute(1), UpdatedAt: sourceMinute(2),
 	}
 	e.source.PutRaw(e.account, e.resource, rich)
-	c.Assert(e.scan(c, false), qt.HasLen, 1)
+	c.Assert(e.scan(c), qt.HasLen, 1)
 	var got application.Evidence
 	err := e.s.View(bounded(c), func(ctx context.Context, tx application.ReadTx) error {
 		ev, found, err := tx.EvidenceOf(ctx, e.ws, e.conn.ID(), "rich")
@@ -192,13 +206,14 @@ func TestCollectionRoundTrip(t *testing.T) {
 	// A due instant instead of a day.
 	rich.Version, rich.DueDate, rich.DueAt, rich.UpdatedAt = "v8", "", sourceMinute(600), sourceMinute(3)
 	e.source.PutRaw(e.account, e.resource, rich)
-	e.scan(c, false)
+	e.scan(c)
 	err = e.s.View(bounded(c), func(ctx context.Context, tx application.ReadTx) error {
-		ev, _, err := tx.EvidenceOf(ctx, e.ws, e.conn.ID(), "rich")
+		ev, _, rerr := tx.EvidenceOf(ctx, e.ws, e.conn.ID(), "rich")
+		c.Assert(rerr, qt.IsNil)
 		c.Assert(ev.DueAt, qt.Equals, sourceMinute(600))
 		c.Assert(ev.DueDate, qt.Equals, "")
 		c.Assert(ev.Revision, qt.Equals, domain.Revision(2))
-		return err
+		return nil
 	})
 	c.Assert(err, qt.IsNil)
 }
@@ -213,7 +228,7 @@ func TestProposalDecisionsInTheStore(t *testing.T) {
 	for i, id := range []string{"a", "b", "c"} {
 		e.put(id, "Task "+id, i+1)
 	}
-	e.scan(c, false)
+	e.scan(c)
 	pending := e.proposals(c)
 	accepted, err := e.svc.AcceptProposal(bounded(c), e.owner, application.AcceptProposal{
 		Workspace: e.ws, Key: e.f.key(), ID: titled(c, pending, "Task a").ID(), ExpectedRevision: 1,
@@ -249,9 +264,9 @@ func TestProposalDecisionsInTheStore(t *testing.T) {
 	// decision, and the pages make no second proposal.
 	e.put("a", "Task a, edited", 11)
 	e.put("b", "Task b, edited", 12)
-	e.scan(c, false)
+	e.scan(c)
 	e.source.Delete(e.account, e.resource, "b", sourceMinute(30))
-	e.scan(c, true)
+	e.resync(c)
 	c.Assert(column[string](c, e.f.raw(), `SELECT state || ':' || revision FROM capture_proposals ORDER BY state`),
 		qt.DeepEquals, []string{"accepted:2", "dismissed:2", "pending:1"})
 	c.Assert(column[string](c, e.f.raw(), `SELECT state FROM source_evidence WHERE external_id = 'b'`), qt.DeepEquals,
@@ -275,7 +290,7 @@ func TestCollectionConstraints(t *testing.T) {
 	c := qt.New(t)
 	e := newCollectionEnv(c, fake.Config{})
 	e.put("a", "Task a", 1)
-	e.scan(c, false)
+	e.scan(c)
 	err := e.s.Update(bounded(c), func(ctx context.Context, tx application.Tx) error {
 		ev, _, err := tx.EvidenceOf(ctx, e.ws, e.conn.ID(), "a")
 		c.Assert(err, qt.IsNil)
@@ -339,7 +354,7 @@ func TestExportAndRestoreKeepTheCollection(t *testing.T) {
 	for i, id := range []string{"a", "b", "c"} {
 		e.put(id, "Task "+id, i+1)
 	}
-	e.scan(c, false)
+	e.scan(c)
 	pending := e.proposals(c)
 	_, err := e.svc.DismissProposal(bounded(c), e.owner, application.DismissProposal{
 		Workspace: e.ws, Key: e.f.key(), ID: titled(c, pending, "Task c").ID(), ExpectedRevision: 1,
@@ -361,7 +376,7 @@ func TestExportAndRestoreKeepTheCollection(t *testing.T) {
 	c.Assert(err, qt.IsNil)
 	// What happens after the backup is not in it.
 	e.put("d", "Task d", 11)
-	e.scan(c, false)
+	e.scan(c)
 	c.Assert(e.s.Close(), qt.IsNil)
 
 	r, err := sqlite.Restore(bounded(c), backup, e.f.options(nil), keepAll)
@@ -378,7 +393,7 @@ func TestExportAndRestoreKeepTheCollection(t *testing.T) {
 
 	// The scan after the restore reads on: it finds the one new object
 	// and proposes nothing that was decided.
-	changes := e.scan(c, false)
+	changes := e.scan(c)
 	c.Assert(changes, qt.HasLen, 1)
 	c.Assert(changes[0].Change, qt.Equals, contract.ChangeNew)
 	c.Assert(titlesOf(e.proposals(c)), qt.DeepEquals, []string{"Task a", "Task d"})

@@ -176,8 +176,9 @@ func RecentContextOf(r application.RecentContext) RecentContext {
 	case application.GroupEntity:
 		g := e.Group.Record()
 		out.Kind, out.ID, out.Name, out.ArchivedAt = domain.ContextKindGroup, g.ID.String(), g.Name, g.ArchivedAt
-	case application.OrganizationEntity, application.ContactEntity,
-		*application.TaskEntity, *application.GroupEntity, *application.OrganizationEntity, *application.ContactEntity:
+	case application.OrganizationEntity, application.ContactEntity, application.ProposalEntity,
+		*application.TaskEntity, *application.GroupEntity, *application.OrganizationEntity, *application.ContactEntity,
+		*application.ProposalEntity:
 	}
 	return out
 }

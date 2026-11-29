@@ -220,30 +220,21 @@ type provenanceWriter struct {
 // write records what rule says about the change, which changed the
 // fields named.
 func (p provenanceWriter) write(ctx context.Context, rule provenanceRule, changed []string) error {
-	explicit := p.task.Organization().Assignment == domain.AssignmentExplicit
 	switch rule.kind {
 	case provenanceNone, provenanceMoves:
+		return nil
 	case provenanceCreation:
 		if err := p.edge(ctx, "", p.task.Organization()); err != nil {
 			return err
 		}
-		if explicit {
-			return p.override(ctx, domain.FieldOrganization)
-		}
+		return p.overrideExplicit(ctx)
 	case provenanceOverrides:
-		for _, f := range rule.fields {
-			if !slices.Contains(changed, f) {
-				continue
-			}
-			if err := p.override(ctx, f); err != nil {
-				return err
-			}
-		}
+		return p.overrides(ctx, rule.fields, changed)
 	case provenanceAssignment:
 		if err := p.edge(ctx, domain.FieldOrganization, p.task.Organization()); err != nil {
 			return err
 		}
-		if explicit {
+		if p.explicit() {
 			return p.override(ctx, domain.FieldOrganization)
 		}
 		return p.tx.DeleteFieldOverride(ctx, p.task.WorkspaceID(), p.task.ID(), domain.FieldOrganization)
@@ -251,7 +242,7 @@ func (p provenanceWriter) write(ctx context.Context, rule provenanceRule, change
 		if err := p.copied(ctx); err != nil {
 			return err
 		}
-		if !explicit {
+		if !p.explicit() {
 			return nil
 		}
 		if err := p.edge(ctx, domain.FieldOrganization, p.task.Organization()); err != nil {
@@ -260,6 +251,34 @@ func (p provenanceWriter) write(ctx context.Context, rule provenanceRule, change
 		return p.override(ctx, domain.FieldOrganization)
 	}
 	return nil
+}
+
+// overrides records an override of each of the rule's fields that the
+// change changed.
+func (p provenanceWriter) overrides(ctx context.Context, fields, changed []string) error {
+	for _, f := range fields {
+		if !slices.Contains(changed, f) {
+			continue
+		}
+		if err := p.override(ctx, f); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// explicit reports that the task's organization was assigned explicitly.
+func (p provenanceWriter) explicit() bool {
+	return p.task.Organization().Assignment == domain.AssignmentExplicit
+}
+
+// overrideExplicit records the override of an explicitly assigned
+// organization; an inherited one needs none.
+func (p provenanceWriter) overrideExplicit(ctx context.Context) error {
+	if !p.explicit() {
+		return nil
+	}
+	return p.override(ctx, domain.FieldOrganization)
 }
 
 // copied adds the edge of the whole task that says it was copied from the

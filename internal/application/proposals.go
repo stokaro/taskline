@@ -161,8 +161,8 @@ func (s *Service) acceptProposal(ctx context.Context, tx Tx, actor Actor, cmd Ac
 		return applied{}, err
 	}
 	if p.State() != domain.ProposalPending {
-		_, err := p.Accept(domain.TaskID{}, now, actor.Principal)
-		return applied{}, err
+		_, refused := p.Accept(domain.TaskID{}, now, actor.Principal)
+		return applied{}, refused
 	}
 	e, err := tx.Evidence(ctx, cmd.Workspace, p.Evidence())
 	if err != nil {
@@ -182,20 +182,23 @@ func (s *Service) acceptProposal(ctx context.Context, tx Tx, actor Actor, cmd Ac
 	if err != nil {
 		return applied{}, err
 	}
-	task := a.entity.(TaskEntity).Task //nolint:forcetypeassert // createTask returns the task it created
+	task, _, err := touchedTask(a)
+	if err != nil {
+		return applied{}, err
+	}
 	origin, err := s.originOf(ctx, tx, e)
 	if err != nil {
 		return applied{}, err
 	}
-	if err := s.linkSource(ctx, tx, actor, task, e, origin, now); err != nil {
-		return applied{}, err
+	if lerr := s.linkSource(ctx, tx, actor, task, e, origin, now); lerr != nil {
+		return applied{}, lerr
 	}
 	accepted, err := p.Accept(task.ID(), now, actor.Principal)
 	if err != nil {
 		return applied{}, err
 	}
-	if err := tx.UpdateProposal(ctx, accepted, p.Revision()); err != nil {
-		return applied{}, err
+	if uerr := tx.UpdateProposal(ctx, accepted, p.Revision()); uerr != nil {
+		return applied{}, uerr
 	}
 	a.touched = append(a.touched, touchProposal(p, accepted))
 	a.source = origin
@@ -364,48 +367,65 @@ func (s *Service) ListProposals(ctx context.Context, actor Actor, q ListProposal
 	if err != nil {
 		return ProposalPage{}, err
 	}
-	filter := ProposalFilter{States: q.States}
-	if len(filter.States) == 0 {
-		filter.States = []domain.ProposalState{domain.ProposalPending}
-	}
-	for i, st := range filter.States {
-		if !slices.Contains(domain.ProposalStates(), st) || slices.Contains(filter.States[:i], st) {
-			return ProposalPage{}, domain.Invalid("states["+strconv.Itoa(i)+"]", domain.ReasonInvalidValue,
-				"the state "+strconv.Quote(string(st))+" is unknown or listed twice")
-		}
+	states, err := listedStates(q.States)
+	if err != nil {
+		return ProposalPage{}, err
 	}
 	var out ProposalPage
 	err = s.store.View(ctx, func(ctx context.Context, tx ReadTx) error {
-		out = ProposalPage{}
-		if _, err := authorize(ctx, tx, q.Workspace, actor, domain.ScopeRead); err != nil {
-			return err
+		if _, denied := authorize(ctx, tx, q.Workspace, actor, domain.ScopeRead); denied != nil {
+			return denied
 		}
-		if !q.After.IsZero() {
-			after, err := tx.Proposal(ctx, q.Workspace, q.After)
-			if err != nil {
-				return err
-			}
-			filter.BeforeAt, filter.BeforeID = after.Record().CreatedAt, after.ID()
-		}
-		found, err := tx.Proposals(ctx, q.Workspace, filter, limit+1)
-		if err != nil {
-			return err
-		}
-		if len(found) > limit {
-			found, out.More = found[:limit], true
-		}
-		views := newProposalViews(tx, q.Workspace)
-		for i := range found {
-			v, err := views.view(ctx, found[i])
-			if err != nil {
-				return err
-			}
-			out.Proposals = append(out.Proposals, v)
-		}
-		return nil
+		var page error
+		out, page = proposalPage(ctx, tx, q, ProposalFilter{States: states}, limit)
+		return page
 	})
 	if err != nil {
 		return ProposalPage{}, err
+	}
+	return out, nil
+}
+
+// listedStates returns the states a list asks for: the pending state when
+// it names none. An unknown state or one named twice is refused.
+func listedStates(states []domain.ProposalState) ([]domain.ProposalState, error) {
+	if len(states) == 0 {
+		return []domain.ProposalState{domain.ProposalPending}, nil
+	}
+	for i, st := range states {
+		if !slices.Contains(domain.ProposalStates(), st) || slices.Contains(states[:i], st) {
+			return nil, domain.Invalid("states["+strconv.Itoa(i)+"]", domain.ReasonInvalidValue,
+				"the state "+strconv.Quote(string(st))+" is unknown or listed twice")
+		}
+	}
+	return states, nil
+}
+
+// proposalPage reads one page of proposals that match the filter, after
+// the proposal the query names.
+func proposalPage(ctx context.Context, tx ReadTx, q ListProposals, filter ProposalFilter, limit int) (ProposalPage, error) {
+	if !q.After.IsZero() {
+		after, err := tx.Proposal(ctx, q.Workspace, q.After)
+		if err != nil {
+			return ProposalPage{}, err
+		}
+		filter.BeforeAt, filter.BeforeID = after.Record().CreatedAt, after.ID()
+	}
+	found, err := tx.Proposals(ctx, q.Workspace, filter, limit+1)
+	if err != nil {
+		return ProposalPage{}, err
+	}
+	var out ProposalPage
+	if len(found) > limit {
+		found, out.More = found[:limit], true
+	}
+	views := newProposalViews(tx, q.Workspace)
+	for i := range found {
+		v, err := views.view(ctx, found[i])
+		if err != nil {
+			return ProposalPage{}, err
+		}
+		out.Proposals = append(out.Proposals, v)
 	}
 	return out, nil
 }

@@ -10,24 +10,38 @@ import (
 	"github.com/stokaro/taskline/internal/domain"
 )
 
-func proposalIDs(c *qt.C) (domain.ProposalID, domain.WorkspaceID, domain.EvidenceID, domain.TaskID, domain.PrincipalID) {
+// proposalFixture holds the IDs a proposal test uses.
+type proposalFixture struct {
+	id   domain.ProposalID
+	ws   domain.WorkspaceID
+	ev   domain.EvidenceID
+	task domain.TaskID
+	by   domain.PrincipalID
+}
+
+func proposalIDs(c *qt.C) proposalFixture {
 	c.Helper()
-	p, err := domain.ParseProposalID("9a000000-0000-4000-8000-000000000001")
+	var (
+		f   proposalFixture
+		err error
+	)
+	f.id, err = domain.ParseProposalID("9a000000-0000-4000-8000-000000000001")
 	c.Assert(err, qt.IsNil)
-	ws, err := domain.ParseWorkspaceID("9b000000-0000-4000-8000-000000000001")
+	f.ws, err = domain.ParseWorkspaceID("9b000000-0000-4000-8000-000000000001")
 	c.Assert(err, qt.IsNil)
-	ev, err := domain.ParseEvidenceID("9c000000-0000-4000-8000-000000000001")
+	f.ev, err = domain.ParseEvidenceID("9c000000-0000-4000-8000-000000000001")
 	c.Assert(err, qt.IsNil)
-	task, err := domain.ParseTaskID("9d000000-0000-4000-8000-000000000001")
+	f.task, err = domain.ParseTaskID("9d000000-0000-4000-8000-000000000001")
 	c.Assert(err, qt.IsNil)
-	by, err := domain.ParsePrincipalID("9e000000-0000-4000-8000-000000000001")
+	f.by, err = domain.ParsePrincipalID("9e000000-0000-4000-8000-000000000001")
 	c.Assert(err, qt.IsNil)
-	return p, ws, ev, task, by
+	return f
 }
 
 func proposed(c *qt.C) domain.CaptureProposal {
 	c.Helper()
-	id, ws, ev, _, _ := proposalIDs(c)
+	f := proposalIDs(c)
+	id, ws, ev := f.id, f.ws, f.ev
 	p, err := domain.ProposeNewTask(domain.NewCaptureProposal{
 		ID: id, WorkspaceID: ws, Evidence: ev, EvidenceRevision: 1, DedupeKey: "new_task:k", At: at(0),
 	})
@@ -42,7 +56,8 @@ func at(minutes int) time.Time {
 func TestProposeNewTask(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)
-	id, ws, ev, _, _ := proposalIDs(c)
+	f := proposalIDs(c)
+	id, ws, ev := f.id, f.ws, f.ev
 	p := proposed(c)
 	c.Assert(p.Record(), qt.Equals, domain.CaptureProposalRecord{
 		ID: id, WorkspaceID: ws, Revision: 1, Kind: domain.ProposalNewTask, Evidence: ev, EvidenceRevision: 1,
@@ -97,7 +112,8 @@ func TestNewTaskDedupeKey(t *testing.T) {
 func TestProposalDecisions(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)
-	_, _, _, task, by := proposalIDs(c)
+	f := proposalIDs(c)
+	task, by := f.task, f.by
 	p := proposed(c)
 
 	accepted, err := p.Accept(task, at(5), by)
@@ -125,11 +141,11 @@ func TestProposalDecisions(t *testing.T) {
 	// it and, for an acceptance, the task.
 	superseded, _ := p.Follow(1, domain.SupersededClosed, at(7))
 	for _, decided := range []domain.CaptureProposal{accepted, dismissed, superseded} {
-		_, err := decided.Accept(task, at(9), by)
-		c.Assert(err, qt.ErrorMatches, "state: a proposal that is .* cannot be accepted")
-		c.Assert(err, qt.ErrorIs, domain.ErrValidation)
-		_, err = decided.Dismiss(at(9), by)
-		c.Assert(err, qt.ErrorMatches, "state: a proposal that is .* cannot be dismissed")
+		_, refused := decided.Accept(task, at(9), by)
+		c.Assert(refused, qt.ErrorMatches, "state: a proposal that is .* cannot be accepted")
+		c.Assert(refused, qt.ErrorIs, domain.ErrValidation)
+		_, refused = decided.Dismiss(at(9), by)
+		c.Assert(refused, qt.ErrorMatches, "state: a proposal that is .* cannot be dismissed")
 	}
 	_, err = p.Accept(domain.TaskID{}, at(5), by)
 	c.Assert(err, qt.ErrorIs, domain.ErrValidation)
@@ -146,7 +162,8 @@ func TestProposalDecisions(t *testing.T) {
 func TestProposalFollow(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)
-	_, _, _, task, by := proposalIDs(c)
+	f := proposalIDs(c)
+	task, by := f.task, f.by
 	p := proposed(c)
 
 	same, changed := p.Follow(1, "", at(1))
@@ -161,18 +178,18 @@ func TestProposalFollow(t *testing.T) {
 	c.Assert(moved.Record().UpdatedAt, qt.Equals, at(2))
 
 	for _, reason := range domain.SupersededReasons() {
-		gone, changed := moved.Follow(3, reason, at(3))
-		c.Assert(changed, qt.IsTrue)
+		gone, superseded := moved.Follow(3, reason, at(3))
+		c.Assert(superseded, qt.IsTrue)
 		c.Assert(gone.State(), qt.Equals, domain.ProposalSuperseded)
 		c.Assert(gone.Record().Superseded, qt.Equals, reason)
 		c.Assert(gone.Revision(), qt.Equals, domain.Revision(3))
 		// The same word of the source again changes nothing.
-		again, changed := gone.Follow(3, reason, at(4))
-		c.Assert(changed, qt.IsFalse)
+		again, repeated := gone.Follow(3, reason, at(4))
+		c.Assert(repeated, qt.IsFalse)
 		c.Assert(again, qt.Equals, gone)
 		// The object asks for something again.
-		back, changed := gone.Follow(4, "", at(5))
-		c.Assert(changed, qt.IsTrue)
+		back, reopened := gone.Follow(4, "", at(5))
+		c.Assert(reopened, qt.IsTrue)
 		c.Assert(back.State(), qt.Equals, domain.ProposalPending)
 		c.Assert(back.Record().Superseded, qt.Equals, domain.SupersededReason(""))
 		c.Assert(back.Revision(), qt.Equals, domain.Revision(4))
@@ -202,7 +219,8 @@ func TestProposalFollow(t *testing.T) {
 func TestRestoreCaptureProposal(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)
-	_, _, _, task, by := proposalIDs(c)
+	f := proposalIDs(c)
+	task, by := f.task, f.by
 	p := proposed(c)
 	accepted, err := p.Accept(task, at(1), by)
 	c.Assert(err, qt.IsNil)
@@ -210,8 +228,8 @@ func TestRestoreCaptureProposal(t *testing.T) {
 	c.Assert(err, qt.IsNil)
 	superseded, _ := p.Follow(2, domain.SupersededMissing, at(1))
 	for _, valid := range []domain.CaptureProposal{p, accepted, dismissed, superseded} {
-		restored, err := domain.RestoreCaptureProposal(valid.Record())
-		c.Assert(err, qt.IsNil)
+		restored, rerr := domain.RestoreCaptureProposal(valid.Record())
+		c.Assert(rerr, qt.IsNil)
 		c.Assert(restored, qt.Equals, valid)
 	}
 	// An accepted proposal whose task was purged names none.
@@ -245,7 +263,9 @@ func TestRestoreCaptureProposal(t *testing.T) {
 		"accepted by nobody":         {accepted, func(r *domain.CaptureProposalRecord) { r.DecidedBy = domain.PrincipalID{} }},
 		"accepted with a reason":     {accepted, func(r *domain.CaptureProposalRecord) { r.Superseded = domain.SupersededClosed }},
 		"dismissed with a task":      {dismissed, func(r *domain.CaptureProposalRecord) { r.Task = task }},
-		"dismissed without decision": {dismissed, func(r *domain.CaptureProposalRecord) { r.DecidedAt, r.DecidedBy = time.Time{}, domain.PrincipalID{} }},
+		"dismissed without decision": {dismissed, func(r *domain.CaptureProposalRecord) {
+			r.DecidedAt, r.DecidedBy = time.Time{}, domain.PrincipalID{}
+		}},
 	} {
 		r := tc.base.Record()
 		tc.change(&r)

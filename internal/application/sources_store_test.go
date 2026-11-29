@@ -51,8 +51,8 @@ func (c memCollection) Equal(o memCollection) bool { return slices.Equal(c.print
 
 func (c memCollection) printed() []string {
 	var out []string
-	for k, p := range c.progress {
-		out = append(out, fmt.Sprintf("progress %v %+v", k, p))
+	for k := range c.progress {
+		out = append(out, fmt.Sprintf("progress %v %+v", k, c.progress[k]))
 	}
 	for id := range c.evidence {
 		out = append(out, fmt.Sprintf("evidence %+v", c.evidence[id]))
@@ -110,7 +110,11 @@ func (tx *memTx) SaveEvidence(ctx context.Context, e application.Evidence) error
 	if err := application.CheckEvidence(e); err != nil {
 		return err
 	}
-	if other, found, _ := tx.EvidenceOf(ctx, e.Workspace, e.Connection, e.ExternalID); found && other.ID != e.ID {
+	other, found, err := tx.EvidenceOf(ctx, e.Workspace, e.Connection, e.ExternalID)
+	if err != nil {
+		return err
+	}
+	if found && other.ID != e.ID {
 		return application.ErrDuplicate
 	}
 	if tx.s.collection.evidence == nil {
@@ -168,8 +172,8 @@ func (tx *memTx) Proposal(_ context.Context, ws domain.WorkspaceID, id domain.Pr
 }
 
 func (tx *memTx) ProposalByKey(_ context.Context, ws domain.WorkspaceID, key string) (domain.CaptureProposal, bool, error) {
-	for _, p := range tx.s.collection.proposals {
-		if p.WorkspaceID() == ws && p.Record().DedupeKey == key {
+	for id := range tx.s.collection.proposals {
+		if p := tx.s.collection.proposals[id]; p.WorkspaceID() == ws && p.Record().DedupeKey == key {
 			return p, true, nil
 		}
 	}
@@ -180,7 +184,8 @@ func (tx *memTx) Proposals(
 	_ context.Context, ws domain.WorkspaceID, filter application.ProposalFilter, limit int,
 ) ([]domain.CaptureProposal, error) {
 	var out []domain.CaptureProposal
-	for _, p := range tx.s.collection.proposals {
+	for id := range tx.s.collection.proposals {
+		p := tx.s.collection.proposals[id]
 		r := p.Record()
 		if r.WorkspaceID != ws || (len(filter.States) > 0 && !slices.Contains(filter.States, r.State)) {
 			continue
@@ -206,7 +211,11 @@ func (tx *memTx) InsertProposal(ctx context.Context, p domain.CaptureProposal) e
 	if _, taken := tx.s.collection.proposals[p.ID()]; taken {
 		return application.ErrDuplicate
 	}
-	if _, taken, _ := tx.ProposalByKey(ctx, p.WorkspaceID(), p.Record().DedupeKey); taken {
+	_, taken, err := tx.ProposalByKey(ctx, p.WorkspaceID(), p.Record().DedupeKey)
+	if err != nil {
+		return err
+	}
+	if taken {
 		return application.ErrDuplicate
 	}
 	if tx.s.collection.proposals == nil {
@@ -228,8 +237,8 @@ func (tx *memTx) UpdateProposal(_ context.Context, p domain.CaptureProposal, exp
 // forgetTask clears the task of the proposal that became it, as the purge
 // of the task does in the store.
 func (tx *memTx) forgetTask(id domain.TaskID) {
-	for pid, p := range tx.s.collection.proposals {
-		r := p.Record()
+	for pid := range tx.s.collection.proposals {
+		r := tx.s.collection.proposals[pid].Record()
 		if r.Task != id {
 			continue
 		}
