@@ -14,15 +14,18 @@ import (
 // result. Like [taskDoc] it is independent of the wire format; members
 // added later are omitted when zero.
 type organizationDoc struct {
-	ID          string    `json:"id"`
-	WorkspaceID string    `json:"workspace_id"`
-	Revision    int64     `json:"revision"`
-	Name        string    `json:"name"`
-	NameKey     string    `json:"name_key"`
-	CreatedAt   time.Time `json:"created_at"`
-	CreatedBy   string    `json:"created_by"`
-	UpdatedAt   time.Time `json:"updated_at"`
-	UpdatedBy   string    `json:"updated_by"`
+	ID          string `json:"id"`
+	WorkspaceID string `json:"workspace_id"`
+	Revision    int64  `json:"revision"`
+	Name        string `json:"name"`
+	NameKey     string `json:"name_key"`
+	// PersonalSourcesAllowed is left out when false, as every receipt
+	// stored before the setting existed has it.
+	PersonalSourcesAllowed bool      `json:"personal_sources_allowed,omitzero"`
+	CreatedAt              time.Time `json:"created_at"`
+	CreatedBy              string    `json:"created_by"`
+	UpdatedAt              time.Time `json:"updated_at"`
+	UpdatedBy              string    `json:"updated_by"`
 }
 
 // groupDoc is the stored form of a group in a receipt result, with the
@@ -51,7 +54,8 @@ func encodeOrganization(o domain.Organization) ([]byte, error) {
 	r := o.Record()
 	return encodeDoc(organizationDoc{
 		ID: r.ID.String(), WorkspaceID: r.WorkspaceID.String(), Revision: int64(r.Revision), Name: r.Name, NameKey: r.NameKey,
-		CreatedAt: r.CreatedAt, CreatedBy: r.CreatedBy.String(), UpdatedAt: r.UpdatedAt, UpdatedBy: r.UpdatedBy.String(),
+		PersonalSourcesAllowed: r.PersonalSourcesAllowed,
+		CreatedAt:              r.CreatedAt, CreatedBy: r.CreatedBy.String(), UpdatedAt: r.UpdatedAt, UpdatedBy: r.UpdatedBy.String(),
 	})
 }
 
@@ -99,7 +103,8 @@ func restoreOrganizationDoc(b []byte) (domain.Organization, error) {
 		return domain.Organization{}, err
 	}
 	r := domain.OrganizationRecord{
-		Revision: domain.Revision(d.Revision), Name: d.Name, NameKey: d.NameKey, CreatedAt: d.CreatedAt, UpdatedAt: d.UpdatedAt,
+		Revision: domain.Revision(d.Revision), Name: d.Name, NameKey: d.NameKey, PersonalSourcesAllowed: d.PersonalSourcesAllowed,
+		CreatedAt: d.CreatedAt, UpdatedAt: d.UpdatedAt,
 	}
 	var ids idParser
 	r.ID = parseIDOf(&ids, "id", d.ID, domain.ParseOrganizationID)

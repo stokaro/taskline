@@ -126,56 +126,65 @@ func TestRefusedCommandsWriteNoEnvelope(t *testing.T) {
 	c.Assert(e.store.snapshot(), qt.CmpEquals(cmpState...), before, qt.Commentf("the envelope rolls back with the change"))
 }
 
-// secondFails is an ID source whose draws after the first fail or are not
-// version 4: the task ID is drawn, the audit ID is not.
-type secondFails struct {
-	first uuid.UUID
+// laterFails is an ID source whose draws after the given ones fail or are
+// not version 4. A new task draws its ID, then the ID of its creation
+// edge, then the audit ID.
+type laterFails struct {
+	given []uuid.UUID
 	next  func() (uuid.UUID, error)
 	drawn int
 }
 
-func (s *secondFails) NewUUID() (uuid.UUID, error) {
+func (s *laterFails) NewUUID() (uuid.UUID, error) {
 	s.drawn++
-	if s.drawn == 1 {
-		return s.first, nil
+	if s.drawn <= len(s.given) {
+		return s.given[s.drawn-1], nil
 	}
 	return s.next()
 }
 
-func TestAuditIDFailuresRollTheCommandBack(t *testing.T) {
+func TestIDFailuresRollTheCommandBack(t *testing.T) {
 	t.Parallel()
+	noEntropy := func() (uuid.UUID, error) { return uuid.Nil(), errors.New("entropy exhausted") }
+	v7 := func() (uuid.UUID, error) { return uuid.NewV7(), nil }
 	tests := []struct {
 		name  string
+		good  int
 		next  func() (uuid.UUID, error)
 		check func(*qt.C, error)
 	}{
-		{
-			"no entropy", func() (uuid.UUID, error) { return uuid.Nil(), errors.New("entropy exhausted") },
-			func(c *qt.C, err error) {
-				c.Assert(err, qt.ErrorMatches, "generate an audit record ID: entropy exhausted")
-			},
-		},
-		{
-			"not version 4", func() (uuid.UUID, error) { return uuid.NewV7(), nil },
-			func(c *qt.C, err error) {
-				c.Assert(err, qt.ErrorIs, domain.ErrInvalidID)
-				c.Assert(err, qt.ErrorMatches, "generate an audit record ID: .*")
-			},
-		},
+		{"no entropy for the audit ID", 2, noEntropy, func(c *qt.C, err error) {
+			c.Assert(err, qt.ErrorMatches, "generate an audit record ID: entropy exhausted")
+		}},
+		{"an audit ID not of version 4", 2, v7, func(c *qt.C, err error) {
+			c.Assert(err, qt.ErrorIs, domain.ErrInvalidID)
+			c.Assert(err, qt.ErrorMatches, "generate an audit record ID: .*")
+		}},
+		{"no entropy for the edge ID", 1, noEntropy, func(c *qt.C, err error) {
+			c.Assert(err, qt.ErrorMatches, "generate a provenance edge ID: entropy exhausted")
+		}},
+		{"an edge ID not of version 4", 1, v7, func(c *qt.C, err error) {
+			c.Assert(err, qt.ErrorIs, domain.ErrInvalidID)
+			c.Assert(err, qt.ErrorMatches, "generate a provenance edge ID: .*")
+		}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			c := qt.New(t)
 			e := newEnv(c)
-			src := &secondFails{first: e.uuid(), next: tc.next}
+			src := &laterFails{next: tc.next}
+			for range tc.good {
+				src.given = append(src.given, e.uuid())
+			}
 			svc := application.New(application.Config{Store: e.store, Clock: e.clock, IDs: src, Lineage: lineage})
 
 			_, err := svc.CreateTask(t.Context(), e.actor, application.CreateTask{Workspace: e.ws, Key: e.key(), Title: "x"})
 			tc.check(c, err)
-			c.Assert(src.drawn, qt.Equals, 2, qt.Commentf("the task ID first, then the audit ID"))
+			c.Assert(src.drawn, qt.Equals, tc.good+1, qt.Commentf("the task ID, the edge ID, then the audit ID"))
 			state := e.store.snapshot()
-			c.Assert([]int{len(state.tasks), len(state.receipts), len(state.changes), len(state.audits)}, qt.DeepEquals, []int{0, 0, 0, 0})
+			c.Assert([]int{len(state.tasks), len(state.receipts), len(state.changes), len(state.audits), len(state.edges)},
+				qt.DeepEquals, []int{0, 0, 0, 0, 0})
 		})
 	}
 }
@@ -302,7 +311,8 @@ func TestReceiptsDecodeByCommandType(t *testing.T) {
 		tasks = append(tasks, "tasks."+string(a))
 	}
 	want := slices.Concat(tasks, []string{
-		application.CommandCreateOrganization, application.CommandRenameOrganization,
+		application.CommandCreateOrganization, application.CommandRenameOrganization, application.CommandUpdateOrganization,
+		application.CommandAssignTaskOrganization,
 		application.CommandCreateGroup, application.CommandUpdateGroup, application.CommandMoveGroup,
 		application.CommandArchiveGroup, application.CommandUnarchiveGroup,
 		application.CommandMoveTask, application.CommandDeleteGroup,

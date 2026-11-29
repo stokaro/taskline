@@ -93,11 +93,7 @@ func moveTask(ctx context.Context, tx Tx, actor Actor, cmd MoveTask, now time.Ti
 		return applied{}, err
 	}
 	if task.Revision() != cmd.ExpectedRevision {
-		current, entityErr := taskEntity(ctx, tx, task)
-		if entityErr != nil {
-			return applied{}, entityErr
-		}
-		return applied{}, revisionConflict(cmd.ExpectedRevision, current)
+		return applied{}, taskConflict(ctx, tx, task, cmd.ExpectedRevision, []string{"group_id"})
 	}
 	if changeErr := task.CheckChange(); changeErr != nil {
 		return applied{}, changeErr

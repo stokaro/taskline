@@ -43,9 +43,12 @@ const (
 	CommandDeleteTask    = "tasks.delete"
 	CommandRestoreTask   = "tasks.restore"
 	CommandMoveTask      = "tasks.move"
+	// CommandAssignTaskOrganization sets or resets a task's organization.
+	CommandAssignTaskOrganization = "tasks.assign_organization"
 
 	CommandCreateOrganization = "organizations.create"
 	CommandRenameOrganization = "organizations.rename"
+	CommandUpdateOrganization = "organizations.update"
 	CommandCreateGroup        = "groups.create"
 	CommandUpdateGroup        = "groups.update"
 	CommandMoveGroup          = "groups.move"

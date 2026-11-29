@@ -279,6 +279,10 @@ func TestRestoreTaskRejectsCorruptRecords(t *testing.T) {
 			},
 			"organization_id: an inherited assignment names no organization",
 		},
+		{
+			"no organization assignment", func(r *domain.TaskRecord) { r.Organization = domain.TaskOrganization{} },
+			`organization_assignment: the organization assignment must be inherited or explicit, not ""`,
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

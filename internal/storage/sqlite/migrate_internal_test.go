@@ -146,7 +146,7 @@ func TestRestoreAllReadsOrganizationsAndGroups(t *testing.T) {
 		ctx := boundedPlan(t)
 		return s.update(ctx, func(tx *sql.Tx) error {
 			_, insertErr := tx.ExecContext(ctx,
-				`INSERT INTO organizations (`+organizationColumns+`) VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?)`,
+				`INSERT INTO organizations (`+organizationColumns+`) VALUES (?, ?, 1, ?, ?, 0, ?, ?, ?, ?)`,
 				org, ws, orgName, orgKey, at, owner, at, owner)
 			if insertErr != nil {
 				return insertErr
@@ -186,6 +186,79 @@ func TestRestoreAllReadsOrganizationsAndGroups(t *testing.T) {
 			`restore group ` + group + `: name: the name contains a control character`},
 	} {
 		err = plant(tc.orgName, tc.orgKey, tc.groupName, tc.groupKey, tc.deletedAt)
+		r, refused := errors.AsType[*refusal](err)
+		c.Assert(refused, qt.IsTrue, qt.Commentf("%v", err))
+		c.Assert(r.Error(), qt.Equals, tc.rule)
+	}
+}
+
+// TestRestoreAllReadsProvenance is white-box for the reason of
+// [TestRestoreAllReadsChangeRecords]. The scan reads every source origin,
+// provenance edge and field override as a later read would, so an upgrade
+// refuses a row this build could not read and names it.
+func TestRestoreAllReadsProvenance(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	s, err := Open(boundedPlan(t), Options{
+		Path: filepath.Join(c.TempDir(), "taskline.sqlite"), BuildID: "sha256:synthetic", Clock: clock.Real{},
+		IDs: ids.NewSequence(c.Name()),
+	})
+	c.Assert(err, qt.IsNil)
+	c.Cleanup(func() { c.Check(s.Close(), qt.IsNil) })
+	const (
+		task   = "9a1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b"
+		origin = "aa1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b"
+		edge   = "ba1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b"
+		at     = "2026-11-26T08:00:00.000000Z"
+	)
+	ws, owner := s.Info().Workspace.String(), s.Info().Owner.String()
+	plant := func(sourceRef, runRef, clientName string) error {
+		ctx := boundedPlan(t)
+		return s.update(ctx, func(tx *sql.Tx) error {
+			for _, stmt := range []struct {
+				sql  string
+				args []any
+			}{
+				{
+					`INSERT INTO tasks (workspace_id, id, revision, title, status, urgency, created_at, created_by, updated_at,
+					updated_by, activation_seq, pinned, deadline_kind, sort_key, organization_assignment)
+					VALUES (?, ?, 1, 'Kept', 'open', 'normal', ?, ?, ?, ?, 1, 0, 'none', 'V', 'inherited')`,
+					[]any{ws, task, at, owner, at, owner},
+				},
+				{`INSERT INTO source_origins (workspace_id, id, kind, source_ref, captured_at, scope)
+					VALUES (?, ?, 'connector', ?, ?, 'unknown')`, []any{ws, origin, sourceRef, at}},
+				{
+					`INSERT INTO provenance_edges (workspace_id, id, task_id, field, relation, source_origin_id, actor_id,
+					client_kind, run_ref, input_revision, output_revision, created_at)
+					VALUES (?, ?, ?, 'details', 'summarized', ?, ?, 'system', ?, 1, 1, ?)`,
+					[]any{ws, edge, task, origin, owner, runRef, at},
+				},
+				{`INSERT INTO field_overrides (workspace_id, task_id, field, actor_id, client_kind, client_name, revision,
+					created_at) VALUES (?, ?, 'title', ?, 'local', ?, 1, ?)`, []any{ws, task, owner, clientName, at}},
+			} {
+				if _, execErr := tx.ExecContext(ctx, stmt.sql, stmt.args...); execErr != nil {
+					return execErr
+				}
+			}
+			return errors.Join(restoreAll(ctx, tx), errRollBack)
+		})
+	}
+
+	err = plant("slack:acme/C042", "run-7", "taskline-cli")
+	c.Assert(err, qt.ErrorIs, errRollBack)
+	_, refused := errors.AsType[*refusal](err)
+	c.Assert(refused, qt.IsFalse, qt.Commentf("rows this build reads pass: %v", err))
+
+	for _, tc := range []struct{ sourceRef, runRef, clientName, rule string }{
+		{"slack:\x01", "run-7", "taskline-cli", `source origin ` + origin + ` breaks a rule of this build: read a source origin: ` +
+			`restore source origin ` + origin + `: source_ref: the source_ref contains a control character`},
+		{"slack:acme/C042", "run\t7", "taskline-cli", `provenance edge ` + edge + ` breaks a rule of this build: ` +
+			`read a provenance edge: restore provenance edge ` + edge + `: run_ref: the run_ref contains a control character`},
+		{"slack:acme/C042", "run-7", "cli\x7f", `field override ` + task + `/title breaks a rule of this build: ` +
+			`read a field override: restore the title override of task ` + task +
+			`: client_name: the client_name contains a control character`},
+	} {
+		err = plant(tc.sourceRef, tc.runRef, tc.clientName)
 		r, refused := errors.AsType[*refusal](err)
 		c.Assert(refused, qt.IsTrue, qt.Commentf("%v", err))
 		c.Assert(r.Error(), qt.Equals, tc.rule)

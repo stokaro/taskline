@@ -50,6 +50,10 @@ type RevisionConflictError struct {
 	Expected domain.Revision
 	// Current is the entity as it is now, of the kind the command names.
 	Current Entity
+	// ConflictingFields are the fields the command sets that an explicit
+	// edit after the expected revision changed, by name; empty when none
+	// is known to have changed. Only a task command reports them.
+	ConflictingFields []string
 }
 
 // Error describes the conflict; without Current it names no entity.

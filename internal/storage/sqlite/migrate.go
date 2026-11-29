@@ -257,10 +257,11 @@ func (r *refusal) Error() string {
 }
 
 // restoreAll reads every record that has a domain restore through it:
-// each task, MCP client, receipt, organization, group and change record,
-// as a later read would, and the client kind, outcome and reason of each
-// audit record ([application.CheckAuditRecord]). The first record the
-// domain refuses ends the scan with a [refusal]. Each query selects the
+// each task, MCP client, receipt, organization, group, change record,
+// source origin, provenance edge and field override, as a later read
+// would, and the client kind, outcome and reason of each audit record
+// ([application.CheckAuditRecord]). The first record the domain refuses
+// ends the scan with a [refusal]. Each query selects the
 // record's key first, so the refusal can name the record even when
 // nothing else in the row reads back. Effects have no reader in this
 // build, so nothing restores them.
@@ -289,8 +290,41 @@ func restoreAll(ctx context.Context, tx *sql.Tx) error {
 	if err != nil {
 		return err
 	}
+	if err := restoreProvenance(ctx, tx); err != nil {
+		return err
+	}
 	return eachRecord(ctx, tx, "audit record",
 		`SELECT id, client_kind, outcome, ifnull(reason, '') FROM audit_records`, restoreAudit)
+}
+
+// restoreProvenance reads every source origin, provenance edge and field
+// override.
+func restoreProvenance(ctx context.Context, tx *sql.Tx) error {
+	err := eachRecord(ctx, tx, "source origin", `SELECT id, `+originColumns+` FROM source_origins`, restoreOrigin)
+	if err != nil {
+		return err
+	}
+	err = eachRecord(ctx, tx, "provenance edge", `SELECT id, `+edgeColumns+` FROM provenance_edges`, restoreEdge)
+	if err != nil {
+		return err
+	}
+	return eachRecord(ctx, tx, "field override",
+		`SELECT task_id || '/' || field, `+overrideColumns+` FROM field_overrides`, restoreOverride)
+}
+
+func restoreOrigin(row scanner) error {
+	_, err := scanOrigin(row)
+	return err
+}
+
+func restoreEdge(row scanner) error {
+	_, err := scanEdge(row)
+	return err
+}
+
+func restoreOverride(row scanner) error {
+	_, err := scanOverride(row)
+	return err
 }
 
 func restoreAudit(row scanner) error {

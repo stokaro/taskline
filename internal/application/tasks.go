@@ -38,6 +38,10 @@ type CreateTask struct {
 	// After places the task in its list: absent last, cleared first, and
 	// a task ID right after that task.
 	After domain.Patch[domain.TaskID]
+	// Organization is the task's organization assignment; the zero value
+	// inherits the organization of its group. An explicit organization
+	// must exist in the workspace.
+	Organization domain.TaskOrganization
 }
 
 // UpdateTask asks to edit the fields of a task that a person writes, at
@@ -143,9 +147,10 @@ func (s *Service) CreateTask(ctx context.Context, actor Actor, cmd CreateTask) (
 		Deadline *deadlineArg     `json:"deadline,omitzero"`
 		Group    string           `json:"group_id,omitzero"`
 		After    patchArg[string] `json:"after_id,omitzero"`
+		Org      *assignmentArg   `json:"organization,omitzero"`
 	}{
 		cmd.ID.String(), cmd.Title, cmd.Excerpt, cmd.Details, string(cmd.Urgency), cmd.Pinned, deadlineArgOf(cmd.Deadline),
-		cmd.Group.String(), idPatchArg(cmd.After),
+		cmd.Group.String(), idPatchArg(cmd.After), assignmentArgOf(cmd.Organization),
 	})
 	if err != nil {
 		return MutationResult{}, err
@@ -162,15 +167,9 @@ func (s *Service) CreateTask(ctx context.Context, actor Actor, cmd CreateTask) (
 }
 
 func (s *Service) createTask(ctx context.Context, tx Tx, actor Actor, cmd CreateTask, now time.Time) (applied, error) {
-	id := cmd.ID
-	if id.IsZero() {
-		u, err := s.ids.NewUUID()
-		if err != nil {
-			return applied{}, errx.Wrap("generate a task ID", err)
-		}
-		if id, err = domain.TaskIDFrom(u); err != nil {
-			return applied{}, errx.Wrap("generate a task ID", err)
-		}
+	id, err := newID(s.ids, cmd.ID, domain.TaskIDFrom, "a task")
+	if err != nil {
+		return applied{}, err
 	}
 	var deadline domain.Deadline
 	var deadlineErr error
@@ -184,24 +183,29 @@ func (s *Service) createTask(ctx context.Context, tx Tx, actor Actor, cmd Create
 	if placeErr != nil && !errors.Is(placeErr, domain.ErrValidation) {
 		return applied{}, placeErr
 	}
+	orgErr := checkOrganization(ctx, tx, cmd.Workspace, cmd.Organization.ID)
+	if orgErr != nil && !errors.Is(orgErr, domain.ErrValidation) {
+		return applied{}, orgErr
+	}
 	task, err := domain.CreateTask(domain.NewTask{
-		ID:          id,
-		WorkspaceID: cmd.Workspace,
-		Title:       cmd.Title,
-		Excerpt:     cmd.Excerpt,
-		Details:     cmd.Details,
-		Urgency:     cmd.Urgency,
-		Pinned:      cmd.Pinned,
-		Deadline:    deadline,
-		Group:       place.group,
-		Parent:      place.parent,
-		SortKey:     place.slot.key,
-		At:          now,
-		By:          actor.Principal,
+		ID:           id,
+		WorkspaceID:  cmd.Workspace,
+		Title:        cmd.Title,
+		Excerpt:      cmd.Excerpt,
+		Details:      cmd.Details,
+		Urgency:      cmd.Urgency,
+		Pinned:       cmd.Pinned,
+		Deadline:     deadline,
+		Group:        place.group,
+		Parent:       place.parent,
+		SortKey:      place.slot.key,
+		Organization: cmd.Organization,
+		At:           now,
+		By:           actor.Principal,
 	})
-	// Every invalid field is reported, the deadline's and the place's with
-	// the others.
-	if invalid := errors.Join(err, deadlineErr, placeErr); invalid != nil {
+	// Every invalid field is reported, the deadline's, the place's and the
+	// organization's with the others.
+	if invalid := errors.Join(err, deadlineErr, placeErr, orgErr); invalid != nil {
 		return applied{}, invalid
 	}
 	touched, err := respread(ctx, tx, place.slot.respread, place.group, place.parent, now, actor.Principal)
@@ -287,9 +291,10 @@ func (s *Service) TransitionTask(ctx context.Context, actor Actor, cmd Transitio
 		hash:      hash,
 		target:    taskTarget(cmd.ID),
 		apply: func(ctx context.Context, tx Tx, now time.Time) (applied, error) {
-			return changeTask(ctx, tx, cmd.Workspace, cmd.ID, cmd.ExpectedRevision, func(task domain.Task) (domain.Task, bool, error) {
-				return task.Apply(cmd.Transition, now, actor.Principal)
-			})
+			return changeTask(ctx, tx, cmd.Workspace, cmd.ID, cmd.ExpectedRevision, transitionFields(command),
+				func(task domain.Task) (domain.Task, bool, error) {
+					return task.Apply(cmd.Transition, now, actor.Principal)
+				})
 		},
 	})
 }
@@ -353,10 +358,11 @@ func (s *Service) UpdateTask(ctx context.Context, actor Actor, cmd UpdateTask) (
 		hash:      hash,
 		target:    taskTarget(cmd.ID),
 		apply: func(ctx context.Context, tx Tx, now time.Time) (applied, error) {
-			return changeTask(ctx, tx, cmd.Workspace, cmd.ID, cmd.ExpectedRevision, func(task domain.Task) (domain.Task, bool, error) {
-				next, fields, err := task.Update(p, now, actor.Principal, s.zones)
-				return next, len(fields) > 0, err
-			})
+			return changeTask(ctx, tx, cmd.Workspace, cmd.ID, cmd.ExpectedRevision, patchFields(p),
+				func(task domain.Task) (domain.Task, bool, error) {
+					next, fields, err := task.Update(p, now, actor.Principal, s.zones)
+					return next, len(fields) > 0, err
+				})
 		},
 	})
 }
@@ -387,9 +393,11 @@ func commandOf(a domain.Action) (command string, ownerOnly bool) {
 }
 
 // changeTask reads a task, checks its revision and writes what change
-// makes of it, when that differs.
+// makes of it, when that differs. A revision conflict lists those of
+// fields, the fields the command sets, that an explicit edit changed
+// after the expected revision ([taskConflict]).
 func changeTask(
-	ctx context.Context, tx Tx, ws domain.WorkspaceID, id domain.TaskID, expected domain.Revision,
+	ctx context.Context, tx Tx, ws domain.WorkspaceID, id domain.TaskID, expected domain.Revision, fields []string,
 	change func(domain.Task) (next domain.Task, changed bool, err error),
 ) (applied, error) {
 	task, err := tx.Task(ctx, ws, id)
@@ -400,11 +408,7 @@ func changeTask(
 	// overwrite a later change even when it would be a no-op: a stale
 	// completion cannot undo a later reopen.
 	if task.Revision() != expected {
-		current, entityErr := taskEntity(ctx, tx, task)
-		if entityErr != nil {
-			return applied{}, entityErr
-		}
-		return applied{}, revisionConflict(expected, current)
+		return applied{}, taskConflict(ctx, tx, task, expected, fields)
 	}
 	next, changed, err := change(task)
 	if err != nil {
@@ -682,11 +686,8 @@ type GetTask struct {
 // GetTask returns one task with its details and its effective
 // organization.
 func (s *Service) GetTask(ctx context.Context, actor Actor, q GetTask) (TaskEntity, error) {
-	switch {
-	case q.Workspace.IsZero():
-		return TaskEntity{}, domain.Invalid("workspace_id", domain.ReasonRequired, "the workspace ID is missing")
-	case q.ID.IsZero():
-		return TaskEntity{}, domain.Invalid("id", domain.ReasonRequired, "the task ID is missing")
+	if err := checkGetTask(q); err != nil {
+		return TaskEntity{}, err
 	}
 	var e TaskEntity
 	err := s.store.View(ctx, func(ctx context.Context, tx ReadTx) error {
@@ -704,6 +705,17 @@ func (s *Service) GetTask(ctx context.Context, actor Actor, q GetTask) (TaskEnti
 		return TaskEntity{}, err
 	}
 	return e, nil
+}
+
+// checkGetTask checks the members of a query of one task.
+func checkGetTask(q GetTask) error {
+	if q.Workspace.IsZero() {
+		return domain.Invalid("workspace_id", domain.ReasonRequired, "the workspace ID is missing")
+	}
+	if q.ID.IsZero() {
+		return domain.Invalid("id", domain.ReasonRequired, "the task ID is missing")
+	}
+	return nil
 }
 
 // checkListPlace checks the list and order members of a list query:

@@ -246,7 +246,7 @@ func refuse(from Status, r rule) error {
 	if !r.fromActive {
 		msg = "the task is " + string(from) + ", " + r.refused
 	}
-	return errx.Classify(&FieldError{Field: "status", Reason: ReasonInvalidTransition, Message: msg}, ErrInvalidTransition)
+	return errx.Classify(&FieldError{Field: fieldStatus, Reason: ReasonInvalidTransition, Message: msg}, ErrInvalidTransition)
 }
 
 // refuseDeleted refuses a change of a deleted task.
