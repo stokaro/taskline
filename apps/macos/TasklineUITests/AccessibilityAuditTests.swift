@@ -26,6 +26,9 @@ final class AccessibilityAuditTests: XCTestCase {
             case .appKit:
                 print("\(finding): skipped (AppKit)")
                 return true
+            case .covered:
+                print("\(finding): skipped, a popover covers it")
+                return true
             case .measured(let measurement):
                 print("\(finding): skipped, measured from its pixels: \(measurement.description)")
                 return true
@@ -40,7 +43,8 @@ final class AccessibilityAuditTests: XCTestCase {
     }
 
     /// The findings that are not the app's: two that come from what AppKit
-    /// draws, and contrast that the audit misreads on small text.
+    /// draws, contrast that the audit misreads, and contrast of text that a
+    /// popover covers.
     ///
     /// While a text field has the keyboard focus, AppKit's field editor
     /// edits it, and the audit finds an element that is not among its
@@ -70,10 +74,25 @@ final class AccessibilityAuditTests: XCTestCase {
     /// below 4.5:1; any other contrast finding fails as before. This goes
     /// once Xcode measures such text correctly (docs/quality-and-testing.md
     /// §5.1).
+    ///
+    /// On a display at 1x, such as a CI runner's, the audit misreads text
+    /// of any size: it failed "Renew the lease" in a selected row, whose
+    /// own pixels show #242424 on #DCDCDC (11:1), and "Due", black on
+    /// #F0F0F0. There the test measures every static text's contrast
+    /// finding from its screenshot at 1x. Most of a stroke is antialiased
+    /// at 1x, a mix of the text and background colors, so the measured
+    /// ratio is at most the real one and a pass holds.
+    ///
+    /// A popover can cover text of the window below, as the time zone list
+    /// covers the inspector on a 1024x768 screen. The audit then reads the
+    /// popover's pixels within that text's frame. A text that cannot be hit,
+    /// lies within a popover and is not one of its texts is skipped; the
+    /// surface without the popover audits it.
     @MainActor
     private final class KnownFindings {
         enum Verdict {
             case appKit
+            case covered
             case measured(RenderedContrast.Measurement)
             case fails(RenderedContrast.Measurement?)
         }
@@ -85,6 +104,7 @@ final class AccessibilityAuditTests: XCTestCase {
         private let editing: Bool
         /// The title and toolbar frame of each window that has a toolbar.
         private let titles: [(String, CGRect)]
+        private let popovers: [XCUIElement]
         private var fieldEditorSkipped = false
 
         init(_ app: XCUIApplication) {
@@ -93,6 +113,7 @@ final class AccessibilityAuditTests: XCTestCase {
                 let toolbar = window.toolbars.firstMatch
                 return toolbar.exists ? (window.title, toolbar.frame) : nil
             }
+            popovers = app.popovers.allElementsBoundByIndex
         }
 
         func verdict(on issue: XCUIAccessibilityAuditIssue) -> Verdict {
@@ -109,16 +130,35 @@ final class AccessibilityAuditTests: XCTestCase {
                 {
                     return .appKit
                 }
-                guard Self.smallTextHeights.contains(frame.height), frame.minY != frame.minY.rounded(.down) else {
-                    return .fails(nil)
+                if covered(element, frame) {
+                    return .covered
                 }
                 let shot = element.screenshot().image.cgImage(forProposedRect: nil, context: nil, hints: nil)
-                guard let shot, abs(Double(shot.width) - 2 * frame.width) <= 2,
+                guard let shot, frame.width >= 1 else { return .fails(nil) }
+                // The screenshot has the pixels of the display the text is on.
+                let scale = (Double(shot.width) / frame.width).rounded()
+                let misread =
+                    scale == 1
+                    || scale == 2 && Self.smallTextHeights.contains(frame.height)
+                        && frame.minY != frame.minY.rounded(.down)
+                guard misread, abs(Double(shot.width) - scale * frame.width) <= 2,
                     let measurement = RenderedContrast.measure(shot)
                 else { return .fails(nil) }
                 return measurement.ratio >= RenderedContrast.textMinimum ? .measured(measurement) : .fails(measurement)
             default:
                 return .fails(nil)
+            }
+        }
+
+        /// Whether a popover covers the text at frame: the text cannot be
+        /// hit, lies within the popover and is none of the popover's texts.
+        private func covered(_ element: XCUIElement, _ frame: CGRect) -> Bool {
+            guard !popovers.isEmpty, !element.isHittable else { return false }
+            let value = (element.value as? String) ?? ""
+            return popovers.contains { popover in
+                guard popover.frame.contains(frame) else { return false }
+                let own = popover.staticTexts.matching(NSPredicate(format: "value == %@", value))
+                return !own.allElementsBoundByIndex.contains { $0.frame == frame }
             }
         }
     }

@@ -2,9 +2,9 @@ import CoreGraphics
 import Foundation
 
 /// The contrast of text as it is drawn: the background and text colors read
-/// from the pixels of a screenshot taken at 2x, in sRGB. AccessibilityAuditTests
-/// measures small text with it where XCTest's contrast audit misreads it;
-/// TasklineKitTests checks it on synthetic images.
+/// from the pixels of a screenshot, in sRGB. AccessibilityAuditTests measures
+/// text with it where XCTest's contrast audit misreads it; TasklineKitTests
+/// checks it on synthetic images.
 enum RenderedContrast {
     /// What measure found, colors as 0xRRGGBB in sRGB.
     struct Measurement: Equatable, Sendable {
@@ -13,6 +13,8 @@ enum RenderedContrast {
         /// Of the pixels that differ from the background, the one at the
         /// edge of the tenth that differs most: glyph strokes, which at 2x
         /// are drawn in the text's own color, not their antialiased edges.
+        /// At 1x most stroke pixels are antialiased, so the ratio comes out
+        /// lower than the text's own.
         let text: UInt32
         /// Their WCAG 2 contrast ratio.
         let ratio: Double

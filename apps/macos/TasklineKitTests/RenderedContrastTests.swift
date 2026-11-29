@@ -21,6 +21,17 @@ struct RenderedContrastTests {
         }
     }
 
+    /// An image the size of a caption at 1x: strokes narrower than a pixel,
+    /// at offsets of a quarter pixel, so that no pixel has the text's color.
+    static func thinText(_ ink: UInt32, on background: UInt32) -> CGImage? {
+        draw(width: 173, height: 14, background: background) { context in
+            context.setFillColor(color(ink))
+            for (index, x) in stride(from: 2, to: 168, by: 4).enumerated() {
+                context.fill(CGRect(x: Double(x) + 0.25 * Double(index % 4), y: 3, width: 0.8, height: 8))
+            }
+        }
+    }
+
     static func draw(width: Int, height: Int, background: UInt32, _ content: (CGContext) -> Void) -> CGImage? {
         guard
             let space = CGColorSpace(name: CGColorSpace.sRGB),
@@ -58,6 +69,23 @@ struct RenderedContrastTests {
         #expect(measurement.text == 0x5C5C5C)
         #expect(abs(measurement.ratio - 6.69) < 0.01)
         #expect(RenderedContrast.passes(image))
+    }
+
+    /// At 1x every stroke pixel is a mix of the text and background colors,
+    /// so the measurement can only come out lower than the text's own
+    /// contrast: a pass holds, and text below 4.5:1 still fails.
+    @Test(
+        "At 1x the measured contrast is at most the text's own",
+        arguments: [0x000000, 0x5C5C5C, 0x777777, 0x808080] as [UInt32])
+    func antialiasedTextMeasuresAtMostItsOwn(ink: UInt32) throws {
+        let image = try #require(Self.thinText(ink, on: 0xFFFFFF))
+        let measurement = try #require(RenderedContrast.measure(image))
+        let own = RenderedContrast.contrast(RenderedContrast.luminance(ink), RenderedContrast.luminance(0xFFFFFF))
+        #expect(measurement.text != ink)
+        #expect(measurement.ratio <= own)
+        if own < RenderedContrast.textMinimum {
+            #expect(!RenderedContrast.passes(image))
+        }
     }
 
     @Test("Light text on a dark background passes")
