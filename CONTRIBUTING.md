@@ -12,7 +12,7 @@ Read README.md, docs/roadmap.md and the acceptance criteria of the issue before 
 
 | Command | What it runs |
 | --- | --- |
-| `make check` | Format check, linters, shell linters, unit tests, planning validation |
+| `make check` | Format check, linters, shell linters and the self-test of the mutation ratchet's `go` wrapper, unit tests, planning validation |
 | `make ci` | Every Linux CI lane: the above plus the lint self-test, race detector, fuzz smoke, module checks, govulncheck, the darwin cross-check, workflow linting, secret scanning and spelling |
 | `make fmt` | Apply Go and shell formatting |
 | `make native-check` | macOS lanes that do not take over the keyboard; publishes the `native-check` status |

@@ -28,9 +28,10 @@
 #     -linux.json: the code is the same, so that run is evidence for the
 #     head. The status names the blob of the darwin baseline after the run,
 #     and the head must hold it. Such a pull request must not change the
-#     ratchet itself (scripts/mutation.sh, tools/go.mod, tools/go.sum or a
-#     gremlins configuration file .gremlins or .gremlins.<ext> at the root),
-#     since the status would then come from its own copy of the ratchet.
+#     ratchet itself (scripts/mutation.sh, scripts/mutation-shim.sh,
+#     tools/go.mod, tools/go.sum or a gremlins configuration file .gremlins
+#     or .gremlins.<ext> at the root), since the status would then come from
+#     its own copy of the ratchet.
 # The newest status of a context is the one the combined status names. The
 # file list must be complete: GitHub's count of changed files must equal the
 # entries listed and stay below the 3000 files the API lists. The pull
@@ -208,8 +209,8 @@ if grep -qi '^apps/macos/' <<<"$files"; then
 fi
 
 if [[ $mutation_required == mutation=true ]]; then
-	if grep -qiE '^(scripts/mutation\.sh|tools/go\.(mod|sum)|\.gremlins(\.[a-z]+)?)$' <<<"$files"; then
-		fail "#$pr changes the mutation ratchet (scripts/mutation.sh, tools/go.mod or go.sum, or a root .gremlins file) together with files that need the macOS mutation run, whose status would then come from the pull request's own ratchet; split the pull request and merge the ratchet change first"
+	if grep -qiE '^(scripts/mutation(-shim)?\.sh|tools/go\.(mod|sum)|\.gremlins(\.[a-z]+)?)$' <<<"$files"; then
+		fail "#$pr changes the mutation ratchet (scripts/mutation.sh or mutation-shim.sh, tools/go.mod or go.sum, or a root .gremlins file) together with files that need the macOS mutation run, whose status would then come from the pull request's own ratchet; split the pull request and merge the ratchet change first"
 	fi
 	hint="run scripts/mutation.sh --changed --update --publish on macOS, then commit the baseline it writes"
 	evidence=$(mutation_commit)
