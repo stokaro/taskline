@@ -80,7 +80,10 @@ extension IPC {
         public static let deleted = Self(rawValue: "deleted")
 
         /// The stale states this app knows.
-        public static let known: [Self] = [.pending, .snoozed, .acknowledged, .superseded, .canceled, .open, .inProgress, .waiting, .completed, .deleted]
+        public static let known: [Self] = [
+            .pending, .snoozed, .acknowledged, .superseded, .canceled,
+            .open, .inProgress, .waiting, .completed, .deleted,
+        ]
     }
 
     /// One alert of a reminder. A notification action names it by its ID
