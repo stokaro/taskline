@@ -144,7 +144,8 @@ func Rules() []Rule {
 // keyRoutingRules keep the choice of an inference credential in
 // internal/keyrouting (docs/security-and-policy.md §1): the router stays
 // pure, an inference adapter reaches neither the command layer nor
-// storage and reflects on nothing, and no package outside the core
+// storage, reflects on nothing and executes no template, and no package
+// outside the core
 // reaches the store or the secret store. [MethodRules] and [FuncRules]
 // keep the credential records and the router's decisions in the command
 // layer, the store and the core.
@@ -171,11 +172,20 @@ func keyRoutingRules() []Rule {
 		},
 		{
 			Name: "inference-adapters-do-not-reflect",
-			Reason: "reflection could read the unexported fields of a grant or a redeemed credential, and reflection or " +
-				"a template could call Redeem by name, out of reach of the method rule; an inference adapter uses only " +
-				"the methods of the values it holds",
+			Reason: "reflection could read the unexported fields of a grant or a redeemed credential, or call Redeem " +
+				"by name, out of reach of the method rule; an inference adapter uses only the methods of the values it " +
+				"holds. Only direct imports count, since fmt and most of the standard library import reflect",
 			Scope: []string{m("internal/ai")},
-			Deny:  []string{"reflect", "text/template", "html/template"},
+			Deny:  []string{"reflect"},
+		},
+		{
+			Name: "inference-adapters-use-no-templates",
+			Reason: "a template calls methods by name, so {{.Grant.Redeem .Notes}} would redeem a grant out of reach of " +
+				"the method rule, also through a helper package that executes a template it is handed; nothing an " +
+				"adapter needs, the router, net/http and encoding/json included, imports one",
+			Scope:      []string{m("internal/ai")},
+			Deny:       []string{"text/template", "html/template"},
+			Transitive: true,
 		},
 		{
 			Name: "credentials-stay-in-the-core",

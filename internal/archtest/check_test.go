@@ -354,6 +354,9 @@ func TestRulesKeepInferenceOnTheKeyRouter(t *testing.T) {
 		p("domain"):              {"errors"},
 		p("ai/provider/mirror"):  {p("keyrouting"), "reflect", "text/template"},
 		p("ai/provider/page"):    {p("keyrouting"), "html/template"},
+		p("ai/provider/render"):  {p("platform/render")},
+		p("platform/render"):     {"text/template"},
+		"text/template":          {"reflect"},
 		cmd("keytool"):           {p("storage/sqlite")},
 		cmd("taskline"):          {p("core"), p("storage/sqlite")},
 	}
@@ -361,15 +364,19 @@ func TestRulesKeepInferenceOnTheKeyRouter(t *testing.T) {
 	for _, v := range archtest.Check(archtest.Module, graph, archtest.Rules()) {
 		switch v.Rule {
 		case "inference-keys-through-keyrouting", "keyrouting-is-pure", "credentials-stay-in-the-core",
-			"inference-adapters-do-not-reflect":
+			"inference-adapters-do-not-reflect", "inference-adapters-use-no-templates":
 			got[v.Rule] = append(got[v.Rule], v.String())
 		}
 	}
 	c.Assert(got["inference-adapters-do-not-reflect"], qt.DeepEquals, []string{
 		"inference-adapters-do-not-reflect: " + p("ai/provider/mirror") + " -> reflect",
-		"inference-adapters-do-not-reflect: " + p("ai/provider/mirror") + " -> text/template",
-		"inference-adapters-do-not-reflect: " + p("ai/provider/page") + " -> html/template",
-	})
+	}, qt.Commentf("reflect counts only when imported directly"))
+	const templates = "inference-adapters-use-no-templates: "
+	c.Assert(got["inference-adapters-use-no-templates"], qt.DeepEquals, []string{
+		templates + p("ai/provider/mirror") + " -> text/template",
+		templates + p("ai/provider/page") + " -> html/template",
+		templates + p("ai/provider/render") + " -> " + p("platform/render") + " -> text/template",
+	}, qt.Commentf("a template counts through a helper too"))
 	const inference = "inference-keys-through-keyrouting: "
 	c.Assert(got["inference-keys-through-keyrouting"], qt.DeepEquals, []string{
 		inference + p("ai/cache") + " -> " + p("storage/sqlite") + " -> database/sql",
