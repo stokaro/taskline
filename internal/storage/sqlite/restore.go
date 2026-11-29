@@ -139,7 +139,7 @@ func stageAndCheck(ctx context.Context, src, staging string, opts Options, fence
 	if err := f.Close(); err != nil {
 		return Restored{}, errx.Wrap("create the staging file", err)
 	}
-	if err := stage(ctx, src, staging); err != nil {
+	if err := stage(ctx, src, opts.uri(staging, nil)); err != nil {
 		return Restored{}, err
 	}
 	return check(ctx, staging, opts, fence)
@@ -158,6 +158,9 @@ func VerifyRestore(ctx context.Context, src, dir string, opts Options) (Manifest
 	if err != nil {
 		return Manifest{}, errx.Wrap("create the staging directory", err)
 	}
+	// The directory is the caller's to choose, so the staged copy is not
+	// mapped ([storeURI]).
+	opts.unmapped = true
 	r, err := stageAndCheck(ctx, src, filepath.Join(stageDir, stagedStore), opts, keepClients)
 	err = errors.Join(err, errx.Wrap("remove the staging directory", os.RemoveAll(stageDir)))
 	if err != nil {
@@ -205,18 +208,20 @@ func removeStaging(dir, prefix string) error {
 	return nil
 }
 
-// stage copies the database at src, read-only, to staging and marks the
-// copy unopened. A source that is not a Taskline store is refused here,
-// before it could open as a new, empty one.
-func stage(ctx context.Context, src, staging string) error {
-	db, err := sql.Open("sqlite", readOnlyURI(filepath.Clean(src)))
+// stage copies the database at src, read-only, to the staging file that
+// stagingURI opens and marks the copy unopened. The source may be on any
+// volume, so its connection does not map it ([fileURI]). A source that is
+// not a Taskline store is refused here, before it could open as a new,
+// empty one.
+func stage(ctx context.Context, src, stagingURI string) error {
+	db, err := sql.Open("sqlite", fileURI(filepath.Clean(src), readOnly()))
 	if err != nil {
 		return errx.Wrap("open the backup", err)
 	}
-	if err := errors.Join(copyStore(ctx, db, staging), db.Close()); err != nil {
+	if err := errors.Join(copyStore(ctx, db, stagingURI), db.Close()); err != nil {
 		return err
 	}
-	return unopened(ctx, staging)
+	return unopened(ctx, stagingURI)
 }
 
 // check opens the staged store in isolation, which migrates it, runs the
@@ -243,7 +248,7 @@ func check(ctx context.Context, staging string, opts Options, fence Fence) (Rest
 	if err != nil {
 		return Restored{}, err
 	}
-	if err := toSingleFile(ctx, staging); err != nil {
+	if err := toSingleFile(ctx, opts.uri(staging, nil)); err != nil {
 		return Restored{}, err
 	}
 	return r, syncPath(staging)
@@ -298,7 +303,7 @@ func mergeLog(ctx context.Context, live string) string {
 	if err != nil {
 		return err.Error()
 	}
-	db, err := sql.Open("sqlite", fileURI(live, nil))
+	db, err := sql.Open("sqlite", storeURI(live, nil))
 	if err != nil {
 		return err.Error()
 	}
@@ -348,8 +353,10 @@ func organizationChanges(ctx context.Context, live, staging string) ([]Organizat
 	return out, nil
 }
 
+// organizationSettings reads the settings of the store at path, the live
+// store or a restore's staged copy next to it.
 func organizationSettings(ctx context.Context, path string) (_ []OrganizationSetting, err error) {
-	db, err := sql.Open("sqlite", readOnlyURI(path))
+	db, err := sql.Open("sqlite", storeURI(path, readOnly()))
 	if err != nil {
 		return nil, errx.Wrap("open a store to read its organizations", err)
 	}
@@ -365,7 +372,9 @@ func organizationSettings(ctx context.Context, path string) (_ []OrganizationSet
 	return out, errors.Join(err, tx.Rollback())
 }
 
-func copyStore(ctx context.Context, db *sql.DB, staging string) error {
+// copyStore copies the database of db to the staging file that stagingURI
+// opens.
+func copyStore(ctx context.Context, db *sql.DB, stagingURI string) error {
 	var tables int
 	err := db.QueryRowContext(ctx, `SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name = 'store_metadata'`).
 		Scan(&tables)
@@ -379,7 +388,7 @@ func copyStore(ctx context.Context, db *sql.DB, staging string) error {
 	if err != nil {
 		return errx.Wrap("read the backup", err)
 	}
-	err = conn.Raw(func(dc any) error { return onlineBackup(ctx, dc, fileURI(staging, nil)) })
+	err = conn.Raw(func(dc any) error { return onlineBackup(ctx, dc, stagingURI) })
 	return errors.Join(errx.Wrap("copy the backup", err), conn.Close())
 }
 

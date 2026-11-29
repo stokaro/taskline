@@ -50,6 +50,7 @@ Server change sequences are separate, monotonic per workspace and assigned in th
 | `McpConnection` / `McpConnectionTool` | One configured connection to an external MCP server for API-model runs and acquisition (several connections may point to the same server), and each tool seen through it with Taskline's own read or write classification | P1 (from 1B, P1-23) |
 | `Reminder` | Recipient-specific reminder plan and its current generation | P1 local recipient |
 | `ReminderOccurrence` | One due instance of a reminder generation, with its snooze and acknowledgement state | P1 local recipient |
+| `Channel` / `ChannelState` | A notification channel apart from its adapter: kind, direction, content level, urgency threshold, grace, quiet hours and organization policy at a revision; and what it learns while it runs, its pairing, update offset, consumer lease and health, without one (section 7) | P1 (from 1C, P1-31) |
 | `SourceOrigin` / `ProvenanceEdge` | Source record/version, origin organization and derivation relationships for attribution and key routing. Content typed by the user or written by a CLI or MCP client gets a `manual` edge with actor and client and no `SourceOrigin`; `SourceOrigin` records come only from acquisition (connectors, CLI profiles and MCP connections) | P1 (`manual` edges in P1-02; `SourceOrigin` records from 1B acquisition) |
 | `CredentialEligibility` / `AccessGrant` | Organization/general AI scope and separately evaluated actor permissions; neither is a data-egress ban | P1 key scope; user/group ACLs P3 |
 | `CommandReceipt` / `AuditRecord` / `ChangeRecord` | Retry identity, accountability and committed invalidations | P1 |
@@ -203,6 +204,34 @@ Native notification action commands carry task ID, occurrence ID and generation 
 
 Each action is recorded without fabricating a fresh task revision for mere OS delivery bookkeeping.
 
+### Notification channels
+
+`Channel` is the settings of a notification channel ([notifications](notifications.md#notification-channels-increment-1c)): stable ID, workspace, owner principal, `revision` and
+
+| Field | Contract |
+| --- | --- |
+| `name` | 1 to 64 lowercase ASCII letters, digits and hyphens, a letter or digit first and last, as for an MCP client: audit and provenance records name the channel as the client of what it did |
+| `kind` | The adapter: `telegram` |
+| `direction` | `inbound`, `outbound` or `both` (the default) |
+| `paused` | The owner's manual stop: a paused channel neither sends nor takes updates, whatever its health |
+| `content_level` | `full`, `title` (the default) or `generic` |
+| `min_urgency` | The least task urgency whose reminders the channel carries; `urgent` by default |
+| `grace_seconds` | 0 to 86400, 300 by default: how long the channel waits after an alert before it sends |
+| `quiet_hours` | None, or a start and an end as minutes of the day that differ, in `time_zone`; a start after the end runs over midnight |
+| `time_zone` | Optional IANA zone of the quiet hours and of the snooze until tomorrow; required with quiet hours |
+| `audience` | `personal` (the default), `organizations` with 1 to 50 organization IDs and a flag that includes personal tasks, or `bound` with exactly one organization |
+
+The channel carries only its owner's reminders, and a task captured through it is its owner's. A change of a setting increments the revision once; a request that changes nothing does not.
+
+`ChannelState` is what the channel learns while it runs, and has no revision, so that a delivery receipt or a new offset never conflicts with an edit of the settings:
+
+- the pairing: `unpaired`, `pending` (the SHA-256 hash of a pairing code and its expiry, 10 minutes after it was issued) or `paired` (the peer, as the adapter names the conversation and the sender in it, and the pairing time), with a generation that grows with every change. The code has 10 of 32 unambiguous symbols; the core shows it once and stores only the hash. A wrong or late answer leaves the challenge open until it expires. Every update is checked against both the conversation and the sender;
+- the update offset: the provider's ID of the last update the channel took; an update at or below it is a duplicate;
+- the consumer lease: the one consumer that takes the channel's updates, and until when, decided by the clock of the authority that owns the store;
+- the health of receiving and of sending, each with the last success, the last fault, the failures since the last success and the earliest next attempt. Faults are `unauthorized` (a revoked or replaced token), `blocked`, `rate_limited`, `conflict` (another consumer), `rejected`, `unavailable`, `secret_missing` and `secret_unavailable`; the first, the second, `rejected` and `secret_missing` need the owner, the others are retried.
+
+An update a channel refuses changes nothing and is counted by reason: `unpaired`, `spoofed`, `stale`, `duplicate`, `direction`, `forged`, `malformed` or `paused`.
+
 ## 8. Provenance, sources and agent-related records
 
 The core keeps source organization separate from workspace membership and task grouping. Corporate source information can leave the host on which it is acquired. The records needed for attribution, access and routing are:
@@ -316,7 +345,7 @@ These records ship with their capabilities; P1 does not need empty remote-worker
 | No task stays in a deleted group | The group delete moves every task, archived and deleted ones included, in the commit that deletes the group |
 | Terminal timestamps agree with status | Command transition and database check constraints |
 | A resume note is set exactly when its time is, and a current context names a target exactly when it has a resume time | Domain validation, database check constraints and the restore check |
-| No current context points at a deleted task or group | The delete clears every context on its target in its own commit; the purge clears any left |
+| No current context points at a missing or deleted task or group | The delete clears every context on its target in its own commit; the purge clears any left; the restore check and the scan after an upgrade refuse a context whose target is missing or deleted |
 | Deadline precision is unambiguous | Union validation and nullable-column consistency checks |
 | Same idempotency key cannot run different commands | Unique receipt key and canonical input hash |
 | Collected evidence keeps its source's organization through moves, recategorization and source-link removal | Source origins in provenance, independent of group and link; typed content follows the task's current organization |

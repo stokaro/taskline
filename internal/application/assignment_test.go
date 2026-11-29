@@ -658,7 +658,7 @@ func TestGetTaskDetail(t *testing.T) {
 	c.Assert(err, qt.IsNil)
 	got, err := e.svc.GetTask(t.Context(), e.actor, q)
 	c.Assert(err, qt.IsNil)
-	c.Assert(d.Task, qt.Equals, got)
+	c.Assert(d.Task, qt.CmpEquals(cmpDomain), got)
 	c.Assert(d.Origins.Effective == acme.ID(), qt.IsTrue)
 	want := domain.NewOriginSet(domain.OrganizationOrigin(acme.ID()), domain.PersonalOrigin()).Origins()
 	c.Assert(slices.Equal(d.Origins.Origins.Origins(), want), qt.IsTrue, qt.Commentf("%+v", d.Origins.Origins.Origins()))
