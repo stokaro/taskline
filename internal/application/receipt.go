@@ -77,6 +77,17 @@ const (
 	CommandRemoveTaskLink    = "tasks.remove_link"
 	CommandAddTaskContact    = "tasks.add_contact"
 	CommandRemoveTaskContact = "tasks.remove_contact"
+
+	// The credential commands (docs/ai-and-flows.md §3) run for the owner
+	// or an MCP client with the admin scope.
+	CommandAddCredential           = "credentials.add"
+	CommandReplaceCredentialSecret = "credentials.replace_secret"
+	CommandPauseCredential         = "credentials.pause"
+	CommandResumeCredential        = "credentials.resume"
+	CommandDisableCredential       = "credentials.disable"
+	CommandEnableCredential        = "credentials.enable"
+	CommandRetryCredential         = "credentials.retry"
+	CommandDeleteCredential        = "credentials.delete"
 )
 
 // Entity kinds in [Affected], [Ref], [ChangeRecord] and [AuditEntry]
@@ -86,6 +97,9 @@ const (
 	KindGroup        = "group"
 	KindOrganization = "organization"
 	KindContact      = "contact"
+	// KindCredential names a managed inference credential; its revision
+	// is its control's.
+	KindCredential = "credential"
 	// KindCurrentContext names a principal's current context in a
 	// workspace by the principal's ID.
 	KindCurrentContext = "current_context"

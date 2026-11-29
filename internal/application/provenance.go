@@ -104,6 +104,15 @@ func provenanceRules() map[string]provenanceRule {
 		CommandAddTaskContact:    relations,
 		CommandRemoveTaskContact: relations,
 
+		CommandAddCredential:           noTask,
+		CommandReplaceCredentialSecret: noTask,
+		CommandPauseCredential:         noTask,
+		CommandResumeCredential:        noTask,
+		CommandDisableCredential:       noTask,
+		CommandEnableCredential:        noTask,
+		CommandRetryCredential:         noTask,
+		CommandDeleteCredential:        noTask,
+
 		CommandParkContext: none("a resume note is the user's own note, never extracted from a source, and is not among " +
 			"the fields a source assigns"),
 		CommandResumeContext: none("resuming changes the actor's current context, not the task or the group"),

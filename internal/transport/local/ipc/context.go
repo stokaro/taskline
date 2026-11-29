@@ -177,8 +177,9 @@ func RecentContextOf(r application.RecentContext) RecentContext {
 		g := e.Group.Record()
 		out.Kind, out.ID, out.Name, out.ArchivedAt = domain.ContextKindGroup, g.ID.String(), g.Name, g.ArchivedAt
 	case application.OrganizationEntity, application.ContactEntity, application.ProposalEntity, application.ChannelEntity,
+		application.CredentialEntity,
 		*application.TaskEntity, *application.GroupEntity, *application.OrganizationEntity, *application.ContactEntity,
-		*application.ProposalEntity, *application.ChannelEntity:
+		*application.ProposalEntity, *application.ChannelEntity, *application.CredentialEntity:
 	}
 	return out
 }
@@ -217,8 +218,9 @@ func ContextCardOf(card application.ContextCard) ContextCard {
 		out.Kind, out.ID, out.Name, out.ParentID = domain.ContextKindGroup, r.ID.String(), r.Name, r.ParentID.String()
 		out.Revision, out.ArchivedAt, out.DeletedAt, note = int64(r.Revision), r.ArchivedAt, r.DeletedAt, r.Resume
 	case application.OrganizationEntity, application.ContactEntity, application.ProposalEntity, application.ChannelEntity,
+		application.CredentialEntity,
 		*application.TaskEntity, *application.GroupEntity, *application.OrganizationEntity, *application.ContactEntity,
-		*application.ProposalEntity, *application.ChannelEntity:
+		*application.ProposalEntity, *application.ChannelEntity, *application.CredentialEntity:
 	}
 	out.ResumeNote, out.ResumeUpdatedAt = note.Text, note.UpdatedAt
 	for i := range card.NextTasks {

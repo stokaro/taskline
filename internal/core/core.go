@@ -29,6 +29,7 @@ import (
 	"github.com/stokaro/taskline/internal/platform/procexec"
 	"github.com/stokaro/taskline/internal/platform/runtime"
 	"github.com/stokaro/taskline/internal/platform/tz"
+	"github.com/stokaro/taskline/internal/secrets"
 	"github.com/stokaro/taskline/internal/storage/sqlite"
 	"github.com/stokaro/taskline/internal/transport/local"
 	"github.com/stokaro/taskline/internal/transport/local/ipc"
@@ -88,6 +89,9 @@ type Options struct {
 	// the purge removes it ([application.Service.PurgeDeleted]). Zero
 	// means [application.DefaultRetention], 30 days.
 	Retention time.Duration
+	// Secrets keeps inference keys and source credentials outside the
+	// store; nil refuses the commands that keep one.
+	Secrets secrets.Store
 	// ChannelSecrets keeps the secrets of the notification channels. With
 	// it the core runs the channels: it sends what is due and takes their
 	// updates. Nil runs none, and the channel commands that need a secret
@@ -258,16 +262,24 @@ func serve(ctx context.Context, opts Options, ep *runtime.Endpoint) (target stri
 	// The hub hands each commit to the sessions that subscribed to its
 	// workspace; it lives as long as the store it reads.
 	hub := application.NewHub(application.HubConfig{Store: appStore})
-	svc := application.New(application.Config{
+	cfg := application.Config{
 		Store: appStore, Clock: opts.Clock, IDs: opts.IDs, Lineage: info.AuthorityLineage, Tokens: tokenFiles{paths: opts.Paths},
 		Logger: log, Version: opts.Version, BuildID: opts.BuildID, Zones: zones, Publisher: hub,
-	})
+	}
+	if opts.Secrets != nil {
+		cfg.Secrets = credentialSecrets{store: opts.Secrets, scope: info.StoreID}
+	}
+	svc := application.New(cfg)
 	// The rules of a zone may have changed since the last start; while the
 	// pass runs, connections still get the starting answer. So do they
 	// while the first purge of deleted tasks runs.
 	reconcileDeadlines(ctx, svc, info.Owner, boot, log)
 	reconcileReminders(ctx, svc, info.Owner, boot+"-0", log)
 	purgeDeleted(ctx, svc, info.Owner, boot+"-0", retention(opts), log)
+	// No command runs yet, so a key that no credential names is one a
+	// crashed command left behind, not one a running command has written
+	// but not committed.
+	sweepCredentialSecrets(ctx, svc, boot+"-0", log)
 	// Each hourly pass has a request ID of its own, boot-0.n, which no
 	// request takes either. One goroutine runs the passes, one at a time.
 	// A core that serves for weeks closes the reminders whose time passed
@@ -356,6 +368,23 @@ func reconcileDeadlines(ctx context.Context, svc *application.Service, owner dom
 	}
 	if r.Moved > 0 || r.Skipped > 0 {
 		log.LogAttrs(ctx, slog.LevelInfo, "reconciled the overdue times of date deadlines", attrs...)
+	}
+}
+
+// sweepCredentialSecrets deletes the credential keys that no credential
+// names ([application.Service.SweepCredentialSecrets]). A failure is
+// logged; the core serves on, and the next start tries again.
+func sweepCredentialSecrets(ctx context.Context, svc *application.Service, request string, log *slog.Logger) {
+	ctx = application.WithRequestID(ctx, request)
+	r, err := svc.SweepCredentialSecrets(ctx)
+	attrs := application.RequestAttrs(ctx, slog.Int("kept", r.Kept), slog.Int("removed", r.Removed), slog.Int("failed", r.Failed))
+	if err != nil {
+		log.LogAttrs(ctx, slog.LevelError, "stopped sweeping the credential keys",
+			append(attrs, slog.String("error", err.Error()))...)
+		return
+	}
+	if r.Removed > 0 || r.Failed > 0 {
+		log.LogAttrs(ctx, slog.LevelInfo, "swept the credential keys no credential names", attrs...)
 	}
 }
 
@@ -571,7 +600,15 @@ func Run(ctx context.Context, paths config.Paths, stdout, stderr io.Writer) erro
 		return err
 	}
 	log := slog.New(logredact.Handler(slog.NewTextHandler(stderr, nil), domain.RedactClientTokens))
+	store, err := defaultSecrets()
+	switch {
+	case errors.Is(err, errNoSecretStore):
+		store = nil
+	case err != nil:
+		return err
+	}
 	return ServeLocal(ctx, Options{
+		Secrets: store,
 		Paths:   paths,
 		BuildID: build.ID,
 		Version: version,

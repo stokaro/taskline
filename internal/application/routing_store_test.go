@@ -21,6 +21,7 @@ type memRouting struct {
 	profiles    map[domain.SourceAccessProfileID]domain.SourceAccessProfile
 	connections map[domain.SourceConnectionID]domain.SourceConnection
 	credentials map[domain.CredentialID]domain.CredentialEligibility
+	managed     map[domain.CredentialID]application.ManagedCredential
 }
 
 // clone copies the records. They are values and never changed in place,
@@ -29,6 +30,7 @@ type memRouting struct {
 func (r memRouting) clone() memRouting {
 	return memRouting{
 		profiles: maps.Clone(r.profiles), connections: maps.Clone(r.connections), credentials: maps.Clone(r.credentials),
+		managed: maps.Clone(r.managed),
 	}
 }
 
@@ -48,6 +50,9 @@ func (r memRouting) printed() []string {
 	}
 	for id := range r.credentials {
 		out = append(out, fmt.Sprintf("%+v", r.credentials[id].Record()))
+	}
+	for id := range r.managed {
+		out = append(out, fmt.Sprintf("%+v %+v", r.managed[id].Control.Record(), r.managed[id].Health.Record()))
 	}
 	slices.Sort(out)
 	return out
@@ -123,4 +128,75 @@ func byID[K comparable, V any, I interface{ String() string }](
 	}
 	slices.SortFunc(out, func(a, b V) int { return cmp.Compare(id(a).String(), id(b).String()) })
 	return out
+}
+
+func (tx *memTx) ManagedCredential(
+	_ context.Context, ws domain.WorkspaceID, id domain.CredentialID,
+) (application.ManagedCredential, error) {
+	m, ok := tx.s.routing.managed[id]
+	if !ok || m.Control.WorkspaceID() != ws {
+		return application.ManagedCredential{}, application.ErrNotFound
+	}
+	return m, nil
+}
+
+func (tx *memTx) ManagedCredentials(_ context.Context, ws domain.WorkspaceID) ([]application.ManagedCredential, error) {
+	return byID(tx.s.routing.managed, ws,
+		func(m application.ManagedCredential) domain.WorkspaceID { return m.Control.WorkspaceID() },
+		func(m application.ManagedCredential) domain.CredentialID { return m.Control.ID() }), nil
+}
+
+func (tx *memTx) CredentialSecretRefs(context.Context) ([]string, error) {
+	var out []string
+	for id := range tx.s.routing.managed {
+		if ref := tx.s.routing.managed[id].Control.SecretRef(); ref != "" {
+			out = append(out, ref)
+		}
+	}
+	slices.Sort(out)
+	return out, nil
+}
+
+// InsertManagedCredential follows the port as the SQLite store does: the
+// eligibility must be stored, and a control or a secret reference in use
+// is a duplicate.
+func (tx *memTx) InsertManagedCredential(_ context.Context, m application.ManagedCredential) error {
+	id := m.Control.ID()
+	if e, ok := tx.s.routing.credentials[id]; !ok || e.WorkspaceID() != m.Control.WorkspaceID() {
+		return errors.New("memstore: the credential has no eligibility")
+	}
+	if _, ok := tx.s.routing.managed[id]; ok {
+		return application.ErrDuplicate
+	}
+	for other := range tx.s.routing.managed {
+		if ref := tx.s.routing.managed[other].Control.SecretRef(); ref != "" && ref == m.Control.SecretRef() {
+			return application.ErrDuplicate
+		}
+	}
+	if tx.s.routing.managed == nil {
+		tx.s.routing.managed = map[domain.CredentialID]application.ManagedCredential{}
+	}
+	tx.s.routing.managed[id] = m
+	return nil
+}
+
+func (tx *memTx) UpdateCredentialControl(_ context.Context, c domain.CredentialControl, expected domain.Revision) error {
+	m, ok := tx.s.routing.managed[c.ID()]
+	if !ok || m.Control.Revision() != expected {
+		return application.ErrRevisionConflict
+	}
+	m.Control = c
+	tx.s.routing.managed[c.ID()] = m
+	return nil
+}
+
+func (tx *memTx) UpdateCredentialHealth(_ context.Context, h domain.CredentialHealth, expected domain.Revision) error {
+	id := h.Record().Credential
+	m, ok := tx.s.routing.managed[id]
+	if !ok || m.Health.Revision() != expected {
+		return application.ErrRevisionConflict
+	}
+	m.Health = h
+	tx.s.routing.managed[id] = m
+	return nil
 }
