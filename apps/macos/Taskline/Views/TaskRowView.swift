@@ -104,7 +104,7 @@ struct DeadlineLabel: View {
 
     var body: some View {
         TimelineView(.explicit(row.overdueAt.map { [$0] } ?? [])) { _ in
-            let overdue = row.isOverdue(at: .now)
+            let overdue = row.isOverdue(at: DisplayClock.now)
             Text(text)
                 .font(.caption)
                 .foregroundStyle(style(overdue: overdue))

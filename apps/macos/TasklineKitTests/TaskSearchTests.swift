@@ -126,3 +126,17 @@ struct TaskStoreSearchTests {
         #expect(state.welcomeShown)
     }
 }
+
+/// A test build may pin the clock that marks deadlines as passed; the
+/// release app and the Debug build ignore the variable.
+@Test func onlyATestBuildPinsTheClock() throws {
+    let pin = [DisplayClock.pinnedVariable: "2026-12-10T09:30:00Z"]
+    let test = "com.stokaro.taskline.test.ui"
+    let pinned = try #require(DisplayClock.pinned(environment: pin, bundleID: test))
+    #expect(pinned == Date(timeIntervalSince1970: 1_796_895_000))
+    for id in [CorePaths.releaseBundleID, CorePaths.developmentBundleID, nil] {
+        #expect(DisplayClock.pinned(environment: pin, bundleID: id) == nil)
+    }
+    #expect(DisplayClock.pinned(environment: [DisplayClock.pinnedVariable: "soon"], bundleID: test) == nil)
+    #expect(DisplayClock.pinned(environment: [:], bundleID: test) == nil)
+}

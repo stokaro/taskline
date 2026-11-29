@@ -27,6 +27,12 @@
 #                  the owner runs them (make native-ui). For the run it
 #                  selects and holds a keyboard layout that types ASCII and
 #                  selects the previous input source again when it ends
+#   screenshots    the README screenshots (docs/screenshots): ScreenshotTests
+#                  in light and then dark mode, which it sets for the system
+#                  and sets back when it ends, against demo stores in English
+#                  and Russian; takes over the keyboard and mouse like ui,
+#                  then optimizes the PNG files with oxipng and encodes the
+#                  animations (scripts/screenshots.py)
 #   helper-repro   build the helper twice from empty caches and compare
 #   app            Release build of the signed app; prints its path
 #   run            Debug build of the app, then open it; it has its own
@@ -107,6 +113,9 @@ previous_layout=
 saved_layout=
 hold_pid=
 hold_log=
+# The system appearance, dark mode true or false, before the screenshots
+# lane switched it, which cleanup sets again (restore_appearance).
+saved_dark_mode=
 # Background processes a lane started, such as a log stream.
 background=()
 # Command lines of processes that a lane started but that are not its
@@ -117,6 +126,7 @@ cleanup() {
 	local dir pid pattern
 	stop_xcodebuild
 	restore_layout || true
+	restore_appearance || true
 	for pid in ${background[@]+"${background[@]}"}; do
 		kill "$pid" 2>/dev/null || true
 	done
@@ -814,34 +824,43 @@ seed_key() {
 template_dir=
 seed_cache=${NATIVE_SEED_CACHE:-$root/build/native/perf-seeds}
 seed_template() {
-	local count=$1 dir base core sock
+	local count=$1 dir
 	seed_key
 	dir=$seed_cache/schema-$seed_schema-seed-${seed_sha:0:16}-tasks-$count
 	if [[ ! -f $dir/taskline.sqlite ]]; then
 		note "seeding a store with $count tasks, once for $seed_fixture"
-		new_scratch
-		base=$scratch_dir
-		mkdir -m 0700 "$base/data" "$base/run"
-		TASKLINE_DATA_DIR=$base/data TASKLINE_RUNTIME_DIR=$base/run \
-			"$root/$helper" core serve-local >"$base/core.log" 2>&1 &
-		core=$!
-		background+=("$core")
-		sock=$(TASKLINE_DATA_DIR=$base/data TASKLINE_RUNTIME_DIR=$base/run "$root/$helper" status |
-			sed -n 's/^socket: //p')
-		[[ -n $sock ]] || die "the helper printed no socket path"
-		python3 -I "$root/scripts/seed-store.py" "$sock" "$count"
-		kill -TERM "$core"
-		wait "$core" || die "the seeding core failed to stop; see $base/core.log"
-		forget_background "$core"
-		# A clean stop checkpoints the write-ahead log into the database
-		# file, which is then the whole store.
-		[[ ! -e $base/data/taskline.sqlite-wal ]] || die "the seeding core left a write-ahead log"
 		rm -rf "$dir.partial"
-		mkdir -p "$dir.partial"
-		cp "$base/data/taskline.sqlite" "$dir.partial/"
+		seed_script "$dir.partial" "$count"
 		mv "$dir.partial" "$dir"
 	fi
 	template_dir=$dir
+}
+
+# seed_script <dir> <argument>...: writes to dir a store that
+# scripts/seed-store.py filled with its arguments, through a core of its own
+# on a scratch store.
+seed_script() {
+	local dir=$1 base core sock
+	shift
+	new_scratch
+	base=$scratch_dir
+	mkdir -m 0700 "$base/data" "$base/run"
+	TASKLINE_DATA_DIR=$base/data TASKLINE_RUNTIME_DIR=$base/run \
+		"$root/$helper" core serve-local >"$base/core.log" 2>&1 &
+	core=$!
+	background+=("$core")
+	sock=$(TASKLINE_DATA_DIR=$base/data TASKLINE_RUNTIME_DIR=$base/run "$root/$helper" status |
+		sed -n 's/^socket: //p')
+	[[ -n $sock ]] || die "the helper printed no socket path"
+	python3 -I "$root/scripts/seed-store.py" "$sock" "$@"
+	kill -TERM "$core"
+	wait "$core" || die "the seeding core failed to stop; see $base/core.log"
+	forget_background "$core"
+	# A clean stop checkpoints the write-ahead log into the database file,
+	# which is then the whole store.
+	[[ ! -e $base/data/taskline.sqlite-wal ]] || die "the seeding core left a write-ahead log"
+	mkdir -p "$dir"
+	cp "$base/data/taskline.sqlite" "$dir/"
 }
 
 # seed_states <dir>: writes to dir a store with one task in each state that
@@ -874,6 +893,90 @@ seed_states() {
 	[[ ! -e $base/data/taskline.sqlite-wal ]] || die "the seeding core left a write-ahead log"
 	mkdir -p "$dir"
 	cp "$base/data/taskline.sqlite" "$dir/"
+}
+
+# Sets the system appearance: dark mode true or false. The first call keeps
+# the appearance it replaces, which restore_appearance sets again.
+set_dark_mode() {
+	if [[ -z $saved_dark_mode ]]; then
+		saved_dark_mode=$(osascript -e 'tell application "System Events" to tell appearance preferences to get dark mode') ||
+			die "System Events did not report the appearance; allow the terminal to control it (Privacy & Security > Automation)"
+	fi
+	osascript -e "tell application \"System Events\" to tell appearance preferences to set dark mode to $1" >/dev/null ||
+		die "System Events did not switch dark mode to $1"
+}
+
+restore_appearance() {
+	[[ -n $saved_dark_mode ]] || return 0
+	osascript -e "tell application \"System Events\" to tell appearance preferences to set dark mode to $saved_dark_mode" >/dev/null
+	saved_dark_mode=
+}
+
+# The README screenshots (docs/screenshots, README.md). ScreenshotTests
+# writes them to the UI scratch tree, once per appearance: the lane sets the
+# system's light and then dark mode, since a window's materials draw what is
+# behind it in the system's appearance, not the app's. The demo stores are
+# seeded for every run. The test app's defaults are deleted before each run,
+# so every window opens at its default size and place. The PNG files are then
+# optimized without loss and each frame sequence becomes an animated PNG.
+# The lane fails when an image is missing or the set is over the size
+# budget of scripts/screenshots.py.
+screenshots() {
+	refuse_running_taskline
+	need oxipng
+	build_helper
+	generate
+	local dd=$derived/screenshots build_log=$results/screenshots-build.log base appearance language surface frames
+	local app=$dd/Build/Products/Debug/Taskline.app shots=$root/docs/screenshots missing=()
+	local leftover before
+	leftover="${app#/private}/Contents/Helpers/taskline core serve-local"
+	opened+=("${app#/private}/Contents/MacOS/Taskline( |$)" "$leftover")
+	new_ui_scratch
+	base=$scratch_dir
+	mkdir -m 0700 "$base/run"
+	for language in en ru; do
+		seed_script "$base/seeds/demo-$language" demo "$language"
+	done
+	mkdir -p "$results"
+	xcb TasklineUITests "$dd" "$build_log" -configuration Debug TASKLINE_BUNDLE_ID="$ui_app_id" build-for-testing
+	check_warnings "$build_log"
+	refuse_running_taskline
+	before=$(pgrep -f "$leftover" || true)
+	select_ascii_layout
+	for appearance in light dark; do
+		if [[ $appearance == dark ]]; then set_dark_mode true; else set_dark_mode false; fi
+		defaults delete "$ui_app_id" >/dev/null 2>&1 || true
+		rm -rf "$results/screenshots-$appearance.xcresult"
+		TEST_RUNNER_TASKLINE_UI_SCRATCH=$base TEST_RUNNER_TASKLINE_UI_APP_ID=$ui_app_id \
+			TEST_RUNNER_TASKLINE_SCREENSHOTS=$appearance \
+			xcb TasklineUITests "$dd" "$results/screenshots-$appearance.log" -configuration Debug \
+			TASKLINE_BUNDLE_ID="$ui_app_id" -resultBundlePath "$results/screenshots-$appearance.xcresult" \
+			-only-testing:TasklineUITests/ScreenshotTests test-without-building
+	done
+	restore_layout
+	restore_appearance
+	check_leftovers "$leftover" "$before"
+	for appearance in light dark; do
+		for language in en ru; do
+			for surface in main inspector menu settings capture; do
+				[[ -f $base/screenshots/$surface-$language-$appearance.png ]] ||
+					missing+=("$surface-$language-$appearance.png")
+			done
+		done
+		[[ -d $base/screenshots/quick-capture-en-$appearance.frames ]] ||
+			missing+=("quick-capture-en-$appearance.frames")
+	done
+	((${#missing[@]} == 0)) || die "ScreenshotTests did not write ${missing[*]}; see $results/screenshots-*.log"
+	mkdir -p "$shots"
+	find "$shots" -maxdepth 1 -name '*.png' -delete
+	cp "$base"/screenshots/*.png "$shots/"
+	oxipng --quiet --opt 4 --strip safe "$shots"/*.png
+	for frames in "$base"/screenshots/*.frames; do
+		frames=${frames##*/}
+		python3 -I "$root/scripts/screenshots.py" apng "$base/screenshots/$frames" "$shots/${frames%.frames}.png"
+	done
+	python3 -I "$root/scripts/screenshots.py" budget "$shots"
+	note "screenshots: $(find "$shots" -maxdepth 1 -name '*.png' | wc -l | tr -d ' ') images in docs/screenshots"
 }
 
 performance() {
@@ -1171,13 +1274,14 @@ notifications) notifications ;;
 notifications-setup) notifications_setup ;;
 performance) performance ;;
 ui) ui ;;
+screenshots) screenshots ;;
 helper-repro) helper_repro ;;
 app) app ;;
 run) run ;;
 min-os-build) min_os_build ;;
 min-os-test) min_os_test ;;
 *)
-	sed -n '6,39p' "$0" >&2
+	sed -n '6,45p' "$0" >&2
 	exit 2
 	;;
 esac

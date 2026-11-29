@@ -68,7 +68,9 @@ final class SearchAndRestorationTests: XCTestCase {
         let title = app.textFields["inspector.title"]
         XCTAssert(title.waitForExistence(timeout: 10), "Option+Cmd+I did not show the inspector")
 
-        let window = app.windows.firstMatch
+        // A launch that restores the system's window state may bring back
+        // other windows too; this is the one with the list.
+        let window = app.windows.containing(.textField, identifier: "capture.window").firstMatch
         let before = window.frame
         drag(window, by: CGVector(dx: -40, dy: -20))
         let moved = window.frame
