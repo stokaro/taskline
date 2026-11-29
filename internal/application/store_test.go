@@ -87,6 +87,9 @@ type memState struct {
 	contacts  map[domain.ContactID]domain.Contact
 	relations map[domain.TaskContactID]domain.TaskContact
 	links     map[domain.TaskLinkID]domain.TaskLink
+	// purged is the deleted-ID ledger: the revision each purged task
+	// had after its purge.
+	purged map[domain.TaskID]domain.Revision
 	// epoch is the epoch of every workspace's change feed.
 	epoch string
 }
@@ -106,6 +109,7 @@ func newMemStore() *memStore {
 		contacts:  map[domain.ContactID]domain.Contact{},
 		relations: map[domain.TaskContactID]domain.TaskContact{},
 		links:     map[domain.TaskLinkID]domain.TaskLink{},
+		purged:    map[domain.TaskID]domain.Revision{},
 		epoch:     "epoch-1",
 	}}
 }
@@ -132,6 +136,7 @@ func (s memState) clone() memState {
 		contacts:  maps.Clone(s.contacts),
 		relations: maps.Clone(s.relations),
 		links:     maps.Clone(s.links),
+		purged:    maps.Clone(s.purged),
 		epoch:     s.epoch,
 	}
 }
@@ -525,6 +530,9 @@ func (tx *memTx) EnqueueEffect(_ context.Context, e application.Effect) (bool, e
 }
 
 func (tx *memTx) InsertTask(_ context.Context, t domain.Task) error {
+	if _, ok := tx.s.purged[t.ID()]; ok {
+		return application.ErrPurged
+	}
 	if _, ok := tx.s.tasks[t.ID()]; ok {
 		return application.ErrDuplicate
 	}

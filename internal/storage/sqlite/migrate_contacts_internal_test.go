@@ -16,7 +16,7 @@ import (
 // TestRestoreAllReadsContacts checks that the upgrade scan reads every
 // contact, contact method, task contact and task link through the domain.
 // It is a white-box test, as its neighbors are: the tables are new in
-// schema 11, so no upgrade through the exported API can reach the scan
+// schema 12, so no upgrade through the exported API can reach the scan
 // with rows in them yet.
 func TestRestoreAllReadsContacts(t *testing.T) {
 	t.Parallel()

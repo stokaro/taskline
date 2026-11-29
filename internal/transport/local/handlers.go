@@ -38,7 +38,7 @@ func (s *Server) handler(method string) handlerFunc {
 	case ipc.MethodChangesList:
 		return s.listChanges
 	default:
-		for _, of := range []func(string) handlerFunc{s.clientHandler, s.groupHandler, s.contactHandler} {
+		for _, of := range []func(string) handlerFunc{s.clientHandler, s.groupHandler, s.storeHandler, s.contactHandler} {
 			if h := of(method); h != nil {
 				return h
 			}

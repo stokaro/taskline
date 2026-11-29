@@ -28,7 +28,15 @@ func (s *Store) Update(ctx context.Context, fn func(ctx context.Context, tx appl
 		return errx.Wrap("begin a transaction", err)
 	}
 	defer stop()
-	return s.update(ctx, func(tx *sql.Tx) error { return fn(ctx, txn{tx: tx}) })
+	var seqs commitSeqs
+	err = s.update(ctx, func(tx *sql.Tx) error {
+		seqs = commitSeqs{}
+		return fn(ctx, txn{tx: tx, seqs: &seqs})
+	})
+	if err == nil {
+		s.raiseMark(&seqs)
+	}
+	return err
 }
 
 // View runs fn in a read transaction on a query-only connection. Closing
@@ -94,8 +102,12 @@ func finish(tx *sql.Tx, fnErr error) error {
 	return errors.Join(fnErr, errx.Wrap("roll back", err))
 }
 
-// txn implements application.Tx over one SQL transaction.
-type txn struct{ tx *sql.Tx }
+// txn implements application.Tx over one SQL transaction. Its seqs, nil
+// in a read transaction, collects the change sequences it takes.
+type txn struct {
+	tx   *sql.Tx
+	seqs *commitSeqs
+}
 
 var _ application.Tx = txn{}
 
@@ -149,7 +161,7 @@ func (t txn) Task(ctx context.Context, ws domain.WorkspaceID, id domain.TaskID) 
 		ws.String(), id.String())
 	task, err := scanTask(row)
 	if errors.Is(err, sql.ErrNoRows) {
-		return domain.Task{}, errx.Classify(errors.New("the task "+id.String()+" does not exist"), application.ErrNotFound)
+		return domain.Task{}, t.missingTask(ctx, ws, id)
 	}
 	return task, err
 }
@@ -411,6 +423,10 @@ func (t txn) InsertTask(ctx context.Context, task domain.Task) error {
 	if isUniqueViolation(err) {
 		return errx.Wrap("insert task "+r.ID.String(), err, application.ErrDuplicate)
 	}
+	// The only trigger on inserted tasks refuses the IDs of purged ones.
+	if isTriggerAbort(err) {
+		return errx.Wrap("insert task "+r.ID.String(), err, application.ErrPurged)
+	}
 	if err != nil {
 		return errx.Wrap("insert task "+r.ID.String(), err)
 	}
@@ -459,6 +475,7 @@ func (t txn) BumpCommitSeq(ctx context.Context, ws domain.WorkspaceID) (int64, e
 	if err != nil {
 		return 0, errx.Wrap("advance the change sequence", err)
 	}
+	t.seqs.took(ws.String(), seq)
 	return seq, nil
 }
 

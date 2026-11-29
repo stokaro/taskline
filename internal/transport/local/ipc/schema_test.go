@@ -78,6 +78,8 @@ func methods() []method {
 		{ipc.MethodTasksRemoveLink, reflect.TypeFor[ipc.RemoveTaskRelationParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodTasksAddContact, reflect.TypeFor[ipc.AddTaskContactParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodTasksRemoveContact, reflect.TypeFor[ipc.RemoveTaskRelationParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodStoreBackup, reflect.TypeFor[ipc.StoreFileParams](), reflect.TypeFor[ipc.BackupResult]()},
+		{ipc.MethodStoreExport, reflect.TypeFor[ipc.StoreFileParams](), reflect.TypeFor[ipc.ExportResult]()},
 	}
 }
 

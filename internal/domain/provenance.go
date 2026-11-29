@@ -404,7 +404,7 @@ func (o FieldOverride) Revision() Revision { return o.r.Revision }
 //
 // The task has content of unknown origin when no edge records its
 // creation, or when a summarized or derived edge names no source origin.
-// Migration 0010 gave every task that existed a creation edge and the
+// Migration 0011 gave every task that existed a creation edge and the
 // core writes one with each new task, so a missing edge is a store this
 // build did not write; nothing records that an origin-less summary came
 // only from the task's own typed text. Either way key routing must not

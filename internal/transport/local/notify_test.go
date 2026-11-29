@@ -140,7 +140,7 @@ func TestHelloOffersTheNotifications(t *testing.T) {
 	c := qt.New(t)
 	p := connect(c, newServerWith(c, newFake(c), withSubscriber(&subscriber{})))
 	got := result[ipc.HelloResult](c, p.call(1, ipc.MethodHello, helloParams()))
-	c.Assert(got.Methods, qt.DeepEquals, ipc.Methods())
+	c.Assert(got.Methods, qt.DeepEquals, ipc.Methods()[:len(ipc.Methods())-2], qt.Commentf("all but the store methods"))
 	c.Assert(got.Features, qt.DeepEquals, []string{ipc.FeatureFeedIndex, ipc.FeatureNotifications})
 }
 

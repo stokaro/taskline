@@ -23,12 +23,14 @@ struct SettingsView: View {
                     .accessibilityIdentifier("settings.dockIcon")
                 Text("Without it, Taskline is in the menu bar. The main window and Settings show the icon while open.")
                     .font(.caption)
+                    .foregroundStyle(Color(.secondaryText))
                 Toggle("Open at Login", isOn: openAtLogin)
                     .accessibilityIdentifier("settings.openAtLogin")
                 if loginItem == .requiresApproval {
                     HStack {
                         Text("Allow Taskline in Login Items to open it at login.")
                             .font(.caption)
+                            .foregroundStyle(Color(.secondaryText))
                         Button("Open Login Items") { SMAppService.openSystemSettingsLoginItems() }
                             .controlSize(.small)
                     }
@@ -42,7 +44,10 @@ struct SettingsView: View {
             Section {
                 LabeledContent("Notifications:") {
                     HStack {
+                        // The form would draw it in the secondary label
+                        // color, which reaches only about 3:1.
                         Text(notificationStatus)
+                            .foregroundStyle(Color(.secondaryText))
                             .accessibilityIdentifier("settings.notifications")
                         Button("Open Notification Settings") { openNotificationSettings() }
                             .controlSize(.small)

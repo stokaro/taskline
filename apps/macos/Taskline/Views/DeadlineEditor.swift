@@ -390,6 +390,8 @@ private struct TimeZoneList: View {
                     guard !query.isEmpty else { return }
                     matches.first.map(choose)
                 }
+                // The placeholder is no label for VoiceOver.
+                .accessibilityLabel(Text("Search Time Zones"))
                 .accessibilityIdentifier("inspector.deadline.zoneSearch")
             List(matches, id: \.self) { name in
                 Button {
@@ -407,8 +409,10 @@ private struct TimeZoneList: View {
                 }
                 .buttonStyle(.plain)
             }
+            .accessibilityLabel(Text("Time Zones"))
         }
         .frame(width: 300, height: 360)
+        .hostingViewLabel(String(localized: "Time Zones"), namesWindow: true)
     }
 
     private var query: String { search.trimmingCharacters(in: .whitespaces) }

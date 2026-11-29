@@ -56,18 +56,32 @@ final class MenuBarTests: XCTestCase {
         finder.activate()
         taskline.expect("Taskline stayed active") { !$0.isActive }
 
-        taskline.openMenu()
+        taskline.openMenu(over: finder)
         XCTAssertFalse(taskline.running?.isActive ?? true, "opening the popover activated Taskline")
         XCTAssertEqual(taskline.running?.activationPolicy, policy, "opening the popover changed the Dock policy")
 
-        // The popover takes typing without activating the app.
-        app.typeText("Pay the rent\r")
-        XCTAssert(app.staticTexts["capture.saved"].waitForExistence(timeout: 30), "the capture was not saved")
+        // The popover takes typing without activating the app. The keys go
+        // to the Finder, as the user's do: XCTest would activate Taskline
+        // before it types into it.
+        taskline.type("Rent\r", in: finder)
         XCTAssertFalse(taskline.running?.isActive ?? true, "typing in the popover activated Taskline")
 
-        taskline.closeMenu()
+        taskline.closeMenu(over: finder)
         XCTAssertFalse(taskline.running?.isActive ?? true, "closing the popover activated Taskline")
         XCTAssertEqual(taskline.running?.activationPolicy, policy)
         XCTAssertEqual(finder.state, .runningForeground, "the Finder is no longer the active app")
+
+        // Return saved one task. It is not in Next, so the main window
+        // shows it, opened from the popover as an accessory app has no menu
+        // bar; closing the window again restores the Dock policy.
+        taskline.openMenu()
+        app.buttons["menu.open"].click()
+        XCTAssert(taskline.windowCapture.waitForExistence(timeout: 10), "Open Taskline did not open the main window")
+        taskline.showAllTasks()
+        XCTAssert(taskline.rows("Rent").firstMatch.waitForExistence(timeout: 30), "the capture was not saved")
+        XCTAssertEqual(taskline.rows("Rent").count, 1)
+        app.typeKey("w", modifierFlags: .command)
+        XCTAssert(taskline.windowCapture.waitForNonExistence(timeout: 10))
+        taskline.expect("closing the main window left another Dock policy") { $0.activationPolicy == policy }
     }
 }

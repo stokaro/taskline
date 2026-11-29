@@ -14,7 +14,7 @@ INSERT INTO provenance_edges (workspace_id, id, task_id, field, relation, actor_
 SELECT t.workspace_id,
        lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || substr(lower(hex(randomblob(2))), 2) || '-'
            || substr('89ab', 1 + (random() & 3), 1) || substr(lower(hex(randomblob(2))), 2) || '-' || lower(hex(randomblob(6))),
-       t.id, NULL, 'manual', t.created_by, 'system', 'migration 0010', 0, 1, t.created_at
+       t.id, NULL, 'manual', t.created_by, 'system', 'migration 0011', 0, 1, t.created_at
   FROM tasks t
  WHERE NOT EXISTS (SELECT 1 FROM provenance_edges e
                     WHERE e.workspace_id = t.workspace_id AND e.task_id = t.id AND e.field IS NULL

@@ -66,7 +66,13 @@ type placementMachine struct {
 }
 
 func (m *placementMachine) reset(ctx context.Context, t *rapid.T) {
-	if _, err := m.db.ExecContext(ctx, `DELETE FROM tasks; DELETE FROM groups`); err != nil {
+	// A task row goes only as the purge of a deleted task, with its ID in
+	// the ledger; the fixture's IDs never repeat, so the ledger can keep
+	// them.
+	if _, err := m.db.ExecContext(ctx, `UPDATE tasks SET deleted_at = updated_at WHERE deleted_at IS NULL;
+		INSERT INTO deleted_ids (workspace_id, entity_kind, id, revision, deleted_at, purged_at)
+		SELECT workspace_id, 'task', id, revision + 1, deleted_at, deleted_at FROM tasks;
+		DELETE FROM tasks; DELETE FROM groups`); err != nil {
 		t.Fatalf("empty the store: %v", err)
 	}
 	m.groups, m.groupIDs = map[domain.GroupID]*placedGroup{}, nil

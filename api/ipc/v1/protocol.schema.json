@@ -191,6 +191,23 @@
       ],
       "type": "object"
     },
+    "BackupResult": {
+      "properties": {
+        "path": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "schema_version": {
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "path",
+        "schema_version"
+      ],
+      "type": "object"
+    },
     "Change": {
       "properties": {
         "id": {
@@ -1066,6 +1083,53 @@
         "code",
         "retryable",
         "request_id"
+      ],
+      "type": "object"
+    },
+    "ExportResult": {
+      "properties": {
+        "path": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "schema_version": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "tables": {
+          "items": {
+            "$ref": "#/$defs/ExportedTable"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "path",
+        "schema_version",
+        "tables"
+      ],
+      "type": "object"
+    },
+    "ExportedTable": {
+      "properties": {
+        "name": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "rows": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "sha256": {
+          "maxLength": 64,
+          "minLength": 64,
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "rows",
+        "sha256"
       ],
       "type": "object"
     },
@@ -2172,6 +2236,20 @@
       ],
       "type": "string"
     },
+    "StoreFileParams": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    },
     "StoreInfo": {
       "properties": {
         "max_schema": {
@@ -3193,6 +3271,14 @@
       "organizations.update": {
         "params": "#/$defs/UpdateOrganizationParams",
         "result": "#/$defs/MutationResult"
+      },
+      "store.backup": {
+        "params": "#/$defs/StoreFileParams",
+        "result": "#/$defs/BackupResult"
+      },
+      "store.export": {
+        "params": "#/$defs/StoreFileParams",
+        "result": "#/$defs/ExportResult"
       },
       "tasks.add_contact": {
         "params": "#/$defs/AddTaskContactParams",

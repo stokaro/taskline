@@ -130,6 +130,10 @@ func (s *Store) PruneReceiptResults(ctx context.Context, before time.Time) (int6
 	return n, nil
 }
 
+// backupTempPrefix starts the name of the temporary file a backup is
+// written to.
+const backupTempPrefix = ".backup-"
+
 type backuper interface {
 	NewBackup(dstURI string) (*msqlite.Backup, error)
 }
@@ -148,19 +152,10 @@ type backuper interface {
 func (s *Store) Backup(ctx context.Context, dst string) error {
 	dst = filepath.Clean(dst)
 	dir := filepath.Dir(dst)
-	err := os.Mkdir(dir, dirMode)
-	switch {
-	case err == nil:
-		err = syncPath(filepath.Dir(dir))
-	case errors.Is(err, fs.ErrExist):
-		err = nil
-	default:
-		err = errx.Wrap("create the backup directory", err)
-	}
-	if err != nil {
+	if err := ensureDir(dir); err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(dir, ".backup-*.sqlite")
+	tmp, err := os.CreateTemp(dir, backupTempPrefix+"*.sqlite")
 	if err != nil {
 		return errx.Wrap("create the backup file", err)
 	}
@@ -169,16 +164,42 @@ func (s *Store) Backup(ctx context.Context, dst string) error {
 		return errors.Join(errx.Wrap("create the backup file", err), os.Remove(tmpPath))
 	}
 	if err = s.copyTo(ctx, tmpPath); err != nil {
-		return errors.Join(err, os.Remove(tmpPath))
+		return errors.Join(err, removeStore(tmpPath))
 	}
-	// Unlike a rename, a link does not replace a file created at dst while
-	// the copy ran.
-	err = errors.Join(errx.Wrap("publish the backup", os.Link(tmpPath, dst)),
+	err = errors.Join(errx.Wrap("publish the backup", publish(tmpPath, dst, os.Link)),
 		errx.Wrap("remove the temporary backup file", os.Remove(tmpPath)))
 	if err != nil {
 		return err
 	}
 	return syncPath(dir)
+}
+
+// ensureDir creates the backup directory dir when it is missing, and then
+// syncs its parent.
+func ensureDir(dir string) error {
+	err := os.Mkdir(dir, dirMode)
+	if errors.Is(err, fs.ErrExist) {
+		return nil
+	}
+	if err != nil {
+		return errx.Wrap("create the backup directory", err)
+	}
+	return syncPath(filepath.Dir(dir))
+}
+
+// publish puts the finished file tmp at dst without replacing a file
+// there. A hard link does that atomically: unlike a rename, it fails when
+// a file was created at dst meanwhile. A file system without hard links,
+// such as exFAT, FAT or an SMB share, refuses the link; then tmp is copied
+// into dst, created exclusively with mode 0600 and synced. A crash during
+// that copy can leave a partial file at dst. The caller removes tmp and
+// syncs the directory. Tests pass their own link.
+func publish(tmp, dst string, link func(oldname, newname string) error) error {
+	err := link(tmp, dst)
+	if err == nil || !errors.Is(err, errors.ErrUnsupported) && !errors.Is(err, fs.ErrPermission) {
+		return err
+	}
+	return copyFile(tmp, dst)
 }
 
 // migrationBackupName names the backup made before migrating from one
@@ -241,7 +262,7 @@ func (s *Store) copyTo(ctx context.Context, path string) error {
 	if err != nil {
 		return errx.Wrap("reserve a connection for the backup", err)
 	}
-	err = conn.Raw(func(dc any) error { return onlineBackup(dc, fileURI(path, nil)) })
+	err = conn.Raw(func(dc any) error { return onlineBackup(ctx, dc, fileURI(path, nil)) })
 	err = errors.Join(err, conn.Close())
 	if err != nil {
 		return errx.Wrap("copy the database", err)
@@ -261,11 +282,17 @@ func (s *Store) copyTo(ctx context.Context, path string) error {
 	return verifyBackup(ctx, path)
 }
 
+// backupPages is how many pages one step of the online backup copies.
+// The context is checked between steps.
+const backupPages = 1024
+
 // onlineBackup copies the database of the driver connection dc to dstURI
-// in one step, so the copy is a single consistent snapshot. A negative page
-// count copies every page in that step or fails, so a step that leaves
-// pages behind breaks the driver's contract and fails the backup.
-func onlineBackup(dc any, dstURI string) error {
+// in steps of backupPages pages and stops when ctx is done. The copy is
+// still one consistent snapshot. A write through dc between steps reaches
+// the copy too, and SQLite starts the copy again when another connection
+// writes the source; a backup of the store runs on the writer connection,
+// which the caller holds for the whole copy, so neither happens there.
+func onlineBackup(ctx context.Context, dc any, dstURI string) error {
 	b, ok := dc.(backuper)
 	if !ok {
 		return errors.New("the driver connection does not support online backup")
@@ -274,9 +301,10 @@ func onlineBackup(dc any, dstURI string) error {
 	if err != nil {
 		return err
 	}
-	more, err := bk.Step(-1)
-	if more {
-		err = errors.New("the backup step left pages to copy")
+	for more := true; more && err == nil; {
+		if err = ctx.Err(); err == nil {
+			more, err = bk.Step(backupPages)
+		}
 	}
 	return errors.Join(err, bk.Finish())
 }
@@ -292,7 +320,7 @@ func toSingleFile(ctx context.Context, path string) error {
 	var mode string
 	err = db.QueryRowContext(ctx, `PRAGMA journal_mode = DELETE`).Scan(&mode)
 	if err == nil && mode != "delete" {
-		err = errors.New("the journal mode is " + mode)
+		err = errors.New("the journal mode did not change to delete")
 	}
 	return errors.Join(errx.Wrap("leave WAL mode in the backup", err), db.Close())
 }
@@ -305,8 +333,8 @@ func toSingleFile(ctx context.Context, path string) error {
 // ([feedEpoch]): a client's position from before the restore resets
 // instead of skipping the commits that the restored store numbers again.
 // A copy of the database file made another way is not marked and keeps
-// the generation of the store it was copied from; P1-05 adds the check of
-// a store opened behind its high-water mark.
+// the generation of the store it was copied from, unless it opens behind
+// the high-water mark ([markFile.behind]), which draws a new one too.
 func unopened(ctx context.Context, path string) error {
 	db, err := sql.Open("sqlite", fileURI(path, nil))
 	if err != nil {
@@ -319,12 +347,15 @@ func unopened(ctx context.Context, path string) error {
 // verifyBackup opens the copy read-only and runs the full integrity and
 // foreign key checks on it.
 func verifyBackup(ctx context.Context, path string) error {
-	db, err := sql.Open("sqlite", fileURI(path, url.Values{"mode": {"ro"}}))
+	db, err := sql.Open("sqlite", readOnlyURI(path))
 	if err != nil {
 		return errx.Wrap("open the backup", err)
 	}
 	return errors.Join(checkDB(ctx, db), db.Close())
 }
+
+// readOnlyURI is the file URI that opens the database at path read-only.
+func readOnlyURI(path string) string { return fileURI(path, url.Values{"mode": {"ro"}}) }
 
 func fileURI(path string, q url.Values) string {
 	u := url.URL{Scheme: "file", Path: path, RawQuery: q.Encode()}

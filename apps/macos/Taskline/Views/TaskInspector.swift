@@ -125,8 +125,10 @@ private struct EditableText: View {
     /// The value the draft was typed over.
     @State private var base: String
     @State private var problem: FieldProblem?
+    /// The draft was set from the value, not typed.
+    @State private var replaced = false
     @FocusState private var focused: Bool
-    @Environment(\.undoManager) private var undoManager
+    @Environment(\.controlActiveState) private var windowState
 
     init(
         _ label: LocalizedStringKey, value: String, field: TaskField, axis: Axis = .horizontal,
@@ -148,7 +150,7 @@ private struct EditableText: View {
                 .focused($focused)
                 .onSubmit { commit(submitted: true) }
                 .onExitCommand {
-                    draft = value
+                    show(value)
                     base = value
                     problem = nil
                 }
@@ -157,8 +159,14 @@ private struct EditableText: View {
                 }
                 .onChange(of: value) { _, new in
                     if !focused || draft == base {
-                        draft = new
+                        show(new)
                         base = new
+                    }
+                }
+                .onChange(of: draft) {
+                    if replaced {
+                        replaced = false
+                        TypingUndo.forget(in: windowState)
                     }
                 }
                 .onDisappear { commit() }
@@ -181,28 +189,32 @@ private struct EditableText: View {
         case .unchanged, .changedSince:
             // A change made elsewhere shows; the banner offers this one.
             problem = nil
-            draft = value
+            show(value)
             base = value
         case .queued:
             problem = nil
             base = draft
-            if submitted { Self.dropTypingUndo(besides: undoManager) }
+            if submitted { TypingUndo.forget(in: windowState) }
         case .unavailable, .needsChoice:
             // Only a deadline asks a question first.
             break
         }
     }
 
-    /// Return saved the text and the field keeps the focus. The field
-    /// editor keeps its typing in an undo manager of its own, which takes
-    /// Cmd+Z before the window's: it would type the old text back over the
-    /// saved value instead of undoing the change. Without it, Cmd+Z undoes
-    /// the change.
-    private static func dropTypingUndo(besides window: UndoManager?) {
-        guard let editor = NSApp.keyWindow?.firstResponder as? NSTextView, let typing = editor.undoManager,
-            typing !== window
-        else { return }
-        typing.removeAllActions()
+    /// Shows text in the field in place of the draft. With the focus, the
+    /// typing it replaces is stale; onChange(of: draft) forgets it once the
+    /// field shows the new text, which happens only for another text.
+    private func show(_ text: String) {
+        guard focused else {
+            draft = text
+            return
+        }
+        if draft == text {
+            TypingUndo.forget(in: windowState)
+        } else {
+            replaced = true
+            draft = text
+        }
     }
 }
 

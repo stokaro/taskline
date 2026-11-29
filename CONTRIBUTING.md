@@ -15,11 +15,11 @@ Read README.md, docs/roadmap.md and the acceptance criteria of the issue before 
 | `make check` | Format check, linters, shell linters, unit tests, planning validation |
 | `make ci` | Every Linux CI lane: the above plus the lint self-test, race detector, fuzz smoke, module checks, govulncheck, the darwin cross-check, workflow linting, secret scanning and spelling |
 | `make fmt` | Apply Go and shell formatting |
-| `make native-check` | macOS lanes that do not take over the keyboard; publishes the `native-check` status |
-| `make native-ui` | UI tests and accessibility audits; publishes `native-ui` (the owner runs it on request) |
+| `make native-check` | macOS lanes that do not take over the keyboard; CI runs them as the `native-check` job, and run on a Mac they publish a `native-check` status that a merge does not need |
+| `make native-ui` | UI tests and accessibility audits, which take over the keyboard and mouse; CI runs them as the `native-ui` job |
 | `make mutation` | Mutation-testing ratchet against `quality/mutation-baseline-<GOOS>.json`, every package |
 | `scripts/mutation.sh --update PACKAGE...` | The ratchet for the named package directories and the packages that enclose them, such as `internal/cli`; a pull request records its packages' Linux numbers this way |
-| `scripts/mutation.sh --changed --update --publish` | On macOS, on a clean and pushed head: the ratchet for the packages whose files the branch changes since its merge base with `origin/master`; updates the darwin baseline and publishes the `mutation-darwin` status, which `scripts/merge-pr.sh` requires for a change under `cmd/` or `internal/` or to `go.mod` or `go.sum`. Commit and push the baseline files after it, unedited (the status names the darwin baseline's blob, and the head must hold it), then run `make native-check` on that head. A later merge of `master` into the branch needs a new run |
+| `scripts/mutation.sh --changed --update` | The ratchet for the packages whose files the branch changes since its merge base with `origin/master`. CI's `mutation-darwin` job runs it on macOS for a change under `cmd/` or `internal/` or to `go.mod` or `go.sum`; when the darwin baseline changes, commit the file from the job's `mutation-baseline-darwin` artifact unedited and push. A change to `scripts/mutation.sh`, `tools/go.mod` or `tools/go.sum` makes the job sweep every package; such a pull request commits both baselines again |
 | `make release-migrations` | Freeze the migrations of a release in `released.sum`; step 1 of a release (docs/release-operations.md) |
 
 ## Running the core
@@ -35,6 +35,7 @@ until grep -qs '^serving ' .tmp/core.out; do sleep 0.1; done
 build/taskline task add Water the plants
 build/taskline task list
 build/taskline status
+build/taskline store backup .tmp/backup.sqlite   # a checked copy; `store restore` puts one back while no core runs
 build/taskline version   # build ID, protocol versions and store schema versions of this binary
 kill %1   # SIGTERM drains: running requests finish, or after 20 s are abandoned (exit status 3), then the core exits; a second signal stops it at once
 ```

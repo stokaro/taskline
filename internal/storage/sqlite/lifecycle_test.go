@@ -398,7 +398,7 @@ func TestUpgradeFromSchema2(t *testing.T) {
 	c.Assert(err, qt.IsNil)
 	for _, stmt := range []string{
 		`ATTACH DATABASE '` + staging.path + `' AS staged`,
-		// Migration 0012 moved the scopes column, so the columns are named.
+		// Migration 0013 moved the scopes column, so the columns are named.
 		`INSERT INTO mcp_clients (` + mcpClientColumns + `) SELECT ` + mcpClientColumns + ` FROM staged.mcp_clients`,
 		// Schema 2 stores the canceled status the old way.
 		`INSERT INTO tasks (` + schema1TaskColumns + `) SELECT ` +

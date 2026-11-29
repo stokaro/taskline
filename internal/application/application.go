@@ -106,6 +106,10 @@ type ReadTx interface {
 	// EvidenceOrigins returns the source origins that the task's
 	// provenance edges and links name, each once, by ID.
 	EvidenceOrigins(ctx context.Context, ws domain.WorkspaceID, task domain.TaskID) ([]domain.SourceOrigin, error)
+	// PurgeableTasks returns up to limit deleted tasks of ws that were
+	// deleted at or before the given time, the earliest deletion first,
+	// then by ID.
+	PurgeableTasks(ctx context.Context, ws domain.WorkspaceID, deletedBy time.Time, limit int) ([]domain.Task, error)
 	// SourceOrigin returns a source origin of the workspace, or
 	// [ErrNotFound].
 	SourceOrigin(ctx context.Context, ws domain.WorkspaceID, id domain.SourceOriginID) (domain.SourceOrigin, error)
@@ -140,7 +144,8 @@ type ReadTx interface {
 type Tx interface {
 	ReadTx
 	// InsertTask stores a new task. A task ID that is already taken is
-	// reported with [ErrDuplicate].
+	// reported with [ErrDuplicate], and one of a purged task with
+	// [ErrPurged].
 	InsertTask(ctx context.Context, t domain.Task) error
 	// UpdateTask replaces the stored task when its revision is still
 	// expected, and reports [ErrRevisionConflict] otherwise.
@@ -205,7 +210,8 @@ type Tx interface {
 	// expected, and reports [ErrRevisionConflict] otherwise.
 	UpdateGroup(ctx context.Context, g domain.Group, expected domain.Revision) error
 	// InsertProvenanceEdge stores a new provenance edge. The store never
-	// changes or removes one.
+	// changes one, and removes one only with its purged task
+	// ([Tx.PurgeTasks]).
 	InsertProvenanceEdge(ctx context.Context, e domain.ProvenanceEdge) error
 	// SaveFieldOverride stores the override, replacing the one the task
 	// has for the field.
@@ -213,6 +219,18 @@ type Tx interface {
 	// DeleteFieldOverride removes the task's override of the field, if it
 	// has one.
 	DeleteFieldOverride(ctx context.Context, ws domain.WorkspaceID, task domain.TaskID, field string) error
+	// PurgeTasks removes the deleted tasks of ws, each of which must still
+	// be at its revision, with the records that refer to them: their
+	// contact relations, their links, their provenance edges, their field
+	// overrides, the source origins that only those named and the stored
+	// results that hold them. The contacts themselves stay. It records
+	// each ID in the deleted-ID ledger with the revision after the task's
+	// last, so a later insert of the ID fails with [ErrPurged]. A task
+	// that is not deleted, or not at its revision, is refused with
+	// [ErrRevisionConflict]. The cost of pruning the stored results does
+	// not grow with the number of tasks: one indexed statement covers
+	// them all.
+	PurgeTasks(ctx context.Context, ws domain.WorkspaceID, tasks []domain.Task, at time.Time) error
 	// InsertContact stores a new contact and its methods. A contact ID
 	// or a method ID that is taken is reported with [ErrDuplicate].
 	InsertContact(ctx context.Context, c domain.Contact) error

@@ -138,6 +138,13 @@ func (c *stepClock) Now() time.Time {
 	return c.now
 }
 
+// advance moves the clock on by d.
+func (c *stepClock) advance(d time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.now = c.now.Add(d)
+}
+
 // NewTimer returns a timer that never fires: the time of these tests
 // moves only by steps, so a burst of denials ends when its service closes
 // ([application.Service.Close]).

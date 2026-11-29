@@ -162,6 +162,18 @@ type Config struct {
 	// such as [application.Hub.Subscribe] does. Nil leaves the method and
 	// the notifications out.
 	Subscribe SubscribeFunc
+	// StoreOps runs store.backup and store.export. Nil leaves the methods
+	// out.
+	StoreOps StoreOperations
+}
+
+// StoreOperations writes a copy of the store to a new file for the owner:
+// a backup, which is a store, or an export, which is a JSON document
+// (docs/migrations-and-sync.md §4, §5). The implementation decides who
+// may run them, from the actor.
+type StoreOperations interface {
+	Backup(ctx context.Context, actor application.Actor, path string) (ipc.BackupResult, error)
+	Export(ctx context.Context, actor application.Actor, path string) (ipc.ExportResult, error)
 }
 
 // Drainer decides whether the server honors a drain request
