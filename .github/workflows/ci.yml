@@ -29,6 +29,7 @@ jobs:
     outputs:
       native: ${{ steps.diff.outputs.native }}
       mutation: ${{ steps.diff.outputs.mutation }}
+      ratchet: ${{ steps.diff.outputs.ratchet }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -220,14 +221,17 @@ jobs:
   # The darwin mutation ratchet of the changed packages, on the pull
   # request's head. A run that changes the darwin baseline, because a number
   # went up or a package is new, uploads the baseline it wrote and fails
-  # until that file is committed, so nobody edits it by hand. A push to
+  # until that file is committed, so nobody edits it by hand. A change to
+  # the ratchet itself sweeps every package and records the whole darwin
+  # baseline again, lower numbers included: the merge guard then requires
+  # both baselines in the change, so the new numbers are reviewed. A push to
   # master has no change against master, so only pull requests run it.
   mutation-darwin:
     name: mutation-darwin
     needs: changes
-    if: needs.changes.outputs.mutation == 'true' && github.event_name == 'pull_request'
+    if: (needs.changes.outputs.mutation == 'true' || needs.changes.outputs.ratchet == 'true') && github.event_name == 'pull_request'
     runs-on: xcode-27
-    timeout-minutes: 180
+    timeout-minutes: ${{ needs.changes.outputs.ratchet == 'true' && 360 || 180 }}
     permissions:
       contents: read
     steps:
@@ -240,11 +244,17 @@ jobs:
         with:
           version: 2026.11.11
           install_args: go
-      - name: Mutation ratchet of the changed packages
+      - name: Mutation ratchet
         env:
           GOWORK: "off"
           GOFLAGS: -count=1
-        run: scripts/mutation.sh --changed --update
+          RATCHET: ${{ needs.changes.outputs.ratchet }}
+        run: |
+          if [ "$RATCHET" = true ]; then
+            scripts/mutation.sh --update --allow-drop
+          else
+            scripts/mutation.sh --changed --update
+          fi
       - name: Require the committed darwin baseline
         id: baseline
         run: |
@@ -281,6 +291,7 @@ jobs:
           REPO: ${{ needs.repo.result }}
           NATIVE: ${{ needs.changes.outputs.native }}
           MUTATION: ${{ needs.changes.outputs.mutation }}
+          RATCHET: ${{ needs.changes.outputs.ratchet }}
           EVENT: ${{ github.event_name }}
           NATIVE_CHECK: ${{ needs.native-check.result }}
           NATIVE_UI: ${{ needs.native-ui.result }}
@@ -304,15 +315,14 @@ jobs:
           require changes "$CHANGES" true
           require go "$GO" true
           require repo "$REPO" true
-          case "$NATIVE/$MUTATION" in
-            true/true | true/false | false/true | false/false) ;;
-            *)
-              echo "::error::changes decided native=\"$NATIVE\" and mutation=\"$MUTATION\""
+          for decision in "$NATIVE" "$MUTATION" "$RATCHET"; do
+            if [ "$decision" != true ] && [ "$decision" != false ]; then
+              echo "::error::changes decided native=\"$NATIVE\", mutation=\"$MUTATION\" and ratchet=\"$RATCHET\""
               exit 1
-              ;;
-          esac
+            fi
+          done
           mutation=false
-          if [ "$MUTATION" = true ] && [ "$EVENT" = pull_request ]; then
+          if { [ "$MUTATION" = true ] || [ "$RATCHET" = true ]; } && [ "$EVENT" = pull_request ]; then
             mutation=true
           fi
           require native-check "$NATIVE_CHECK" "$NATIVE"
@@ -320,5 +330,5 @@ jobs:
           require native-min-os-build "$NATIVE_MIN_OS_BUILD" "$NATIVE"
           require native-min-os "$NATIVE_MIN_OS" "$NATIVE"
           require mutation-darwin "$MUTATION_DARWIN" "$mutation"
-          echo "native=$NATIVE, mutation=$mutation; lanes: changes $CHANGES, go $GO, repo $REPO, native-check $NATIVE_CHECK, native-ui $NATIVE_UI, native-min-os-build $NATIVE_MIN_OS_BUILD, native-min-os $NATIVE_MIN_OS, mutation-darwin $MUTATION_DARWIN"
+          echo "native=$NATIVE, mutation=$mutation, ratchet=$RATCHET; lanes: changes $CHANGES, go $GO, repo $REPO, native-check $NATIVE_CHECK, native-ui $NATIVE_UI, native-min-os-build $NATIVE_MIN_OS_BUILD, native-min-os $NATIVE_MIN_OS, mutation-darwin $MUTATION_DARWIN"
           exit "$failed"

@@ -1013,11 +1013,22 @@ run() {
 # on the older system without building. The products keep the .xctestrun
 # file next to Debug/, as xcodebuild writes it, and the second helper the
 # upgrade tests install.
+#
+# The test bundle uses Swift Testing of the Xcode that built it, and the
+# older Xcode's Testing.framework lacks symbols it needs, so the build's
+# Testing.framework and its lib_TestingInterop.dylib travel in Debug/, which
+# the .xctestrun puts first on the test process's framework and library
+# paths. Both support macOS 14 and later. The test runner and XCTest stay
+# the older Xcode's.
 min_os_build() {
 	build_helper
 	build_helper_next
 	generate
-	local dd=$derived/min-os log=$results/min-os-build.log
+	local dd=$derived/min-os log=$results/min-os-build.log developer testing interop
+	developer=${DEVELOPER_DIR:-$(xcode-select -p)}
+	testing=$developer/../SharedFrameworks/Testing.framework
+	interop=$developer/Platforms/MacOSX.platform/Developer/usr/lib/lib_TestingInterop.dylib
+	[[ -d $testing && -f $interop ]] || die "no Testing.framework or lib_TestingInterop.dylib in $developer"
 	rm -rf "$dd" "$min_os_dir"
 	# Without the preview dylib, as the unit lanes build the app.
 	xcb Taskline "$dd" "$log" -configuration Debug ENABLE_DEBUG_DYLIB=NO build-for-testing
@@ -1025,7 +1036,9 @@ min_os_build() {
 	mkdir -p "$min_os_dir"
 	cp -R "$dd/Build/Products/." "$min_os_dir/"
 	cp "$helper_next" "$min_os_dir/taskline-next"
-	note "products: $min_os_dir"
+	cp -R "$testing" "$min_os_dir/Debug/"
+	cp "$interop" "$min_os_dir/Debug/"
+	note "products: $min_os_dir, with Swift Testing from $developer"
 }
 
 min_os_test() {
