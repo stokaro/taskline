@@ -228,6 +228,7 @@ extension TaskList {
 extension Shelf {
     var title: LocalizedStringResource {
         switch self {
+        case .snoozed: LocalizedStringResource("shelf.snoozed", defaultValue: "Snoozed", comment: "A list's name.")
         case .completed:
             LocalizedStringResource("shelf.completed", defaultValue: "Completed", comment: "A list's name.")
         case .archived: LocalizedStringResource("shelf.archived", defaultValue: "Archived", comment: "A list's name.")
@@ -237,6 +238,7 @@ extension Shelf {
 
     var symbol: String {
         switch self {
+        case .snoozed: "moon.zzz"
         case .completed: "checkmark.circle"
         case .archived: "archivebox"
         case .deleted: "trash"
@@ -245,6 +247,7 @@ extension Shelf {
 
     var emptyTitle: LocalizedStringResource {
         switch self {
+        case .snoozed: "Nothing Snoozed"
         case .completed: "Nothing Completed"
         case .archived: "Nothing Archived"
         case .deleted: "Nothing Deleted"
@@ -253,6 +256,7 @@ extension Shelf {
 
     var emptyMessage: LocalizedStringResource {
         switch self {
+        case .snoozed: "Tasks you snooze appear here until the snooze ends."
         case .completed: "Tasks you complete appear here."
         case .archived: "Tasks you archive appear here, out of the other lists."
         case .deleted: "Deleted tasks stay here for 30 days before they are removed."
@@ -262,6 +266,7 @@ extension Shelf {
     /// The command that brings a task of the list back.
     var bringBackTitle: LocalizedStringResource {
         switch self {
+        case .snoozed: "End Snooze"
         case .completed: "Reopen Task"
         case .archived: "Unarchive Task"
         case .deleted: "Restore Task"

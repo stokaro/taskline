@@ -28,6 +28,10 @@ public enum TaskEdit: Hashable, Sendable {
     /// The organization: the group's, personal, or one of the workspace's,
     /// set for the task by hand (TaskStore+Organizations.swift).
     case organization(OrganizationChoice)
+    /// Archived, out of the working lists, or back (TaskStore+Shelving.swift).
+    case archived(Bool)
+    /// In Recently Deleted, or restored.
+    case deleted(Bool)
 
     public var field: TaskField {
         switch self {
@@ -40,13 +44,15 @@ public enum TaskEdit: Hashable, Sendable {
         case .deadline: .deadline
         case .group: .group
         case .organization: .organization
+        case .archived: .archived
+        case .deleted: .deleted
         }
     }
 }
 
 /// A field of a task the user edits.
 public enum TaskField: String, CaseIterable, Hashable, Sendable {
-    case title, excerpt, details, urgency, pinned, status, deadline, group, organization
+    case title, excerpt, details, urgency, pinned, status, deadline, group, organization, archived, deleted
 }
 
 /// The way back from a queued change: the edit that undoes it, and the
@@ -116,7 +122,11 @@ extension TaskStore {
     /// Whether the task can be edited now: it is loaded and is not being
     /// completed or canceled.
     public func canEdit(_ id: String) -> Bool {
-        tasks[id] != nil && pendingLifecycle(id) != .completing && pendingLifecycle(id) != .canceling
+        guard tasks[id] != nil else { return false }
+        switch pendingLifecycle(id) {
+        case .completing, .canceling, .shelving: return false
+        case .reopening, .unshelving, nil: return true
+        }
     }
 
     /// Changes a field of a task at the revision shown. A field the user
@@ -126,7 +136,7 @@ extension TaskStore {
     /// other change is never replaced unseen.
     @discardableResult
     public func edit(_ id: String, _ edit: TaskEdit, over base: TaskEdit? = nil) -> EditResult {
-        guard let task = tasks[id] ?? canceledForUndo[id] else { return .unavailable }
+        guard let task = known(id) else { return .unavailable }
         if let base, base.field == edit.field, let current = value(of: edit.field, of: id),
             !Self.setSameValue(current, base), !Self.setSameValue(current, edit)
         {
@@ -145,7 +155,7 @@ extension TaskStore {
     /// nothing and a notice says why, also when the task left the list.
     @discardableResult
     public func undo(_ step: UndoStep, of id: String) -> EditResult {
-        guard let task = tasks[id] ?? canceledForUndo[id] else {
+        guard let task = known(id) else {
             guard let gone = departed[id] else { return .unavailable }
             let kind: Notice.Kind = gone.deleted ? .gone(title: gone.title) : .cannotUndo(title: gone.title)
             notices.append(Notice(id: UUID(), kind: kind))
@@ -211,6 +221,8 @@ extension TaskStore {
         case .deadline: return .deadline(task.deadline.spec)
         case .group: return .group(task.groupID)
         case .organization: return .organization(OrganizationChoice(task))
+        case .archived: return .archived(task.archivedAt != nil)
+        case .deleted: return .deleted(task.deletedAt != nil)
         }
     }
 
@@ -227,7 +239,7 @@ extension TaskStore {
         case .excerpt(let text): BodyCheck.problem(text, limit: BodyCheck.excerptLimit)
         case .details(let text): BodyCheck.problem(text, limit: BodyCheck.detailsLimit)
         case .deadline(let spec): DeadlineCheck(spec).problem
-        case .urgency, .pinned, .status, .group, .organization: nil
+        case .urgency, .pinned, .status, .group, .organization, .archived, .deleted: nil
         }
     }
 
@@ -238,6 +250,12 @@ extension TaskStore {
         }
         if case .organization(let choice) = edit {
             return queueAssignment(of: id, to: choice, at: revision, origin: origin)
+        }
+        if case .archived(let archived) = edit {
+            return queueShelving(archived ? .archive : .unarchive, of: id, at: revision, origin: origin)
+        }
+        if case .deleted(let deleted) = edit {
+            return queueShelving(deleted ? .delete : .restore, of: id, at: revision, origin: origin)
         }
         guard canEdit(id), var task = tasks[id] else { return .unavailable }
         let key = Self.newKey()
@@ -284,7 +302,7 @@ extension TaskStore {
             case .changed(let deadlineUndo): undo = deadlineUndo
             case .kept(let result): return result
             }
-        case .status, .group, .organization:
+        case .status, .group, .organization, .archived, .deleted:
             return .unavailable
         }
         tasks[id] = task
@@ -422,6 +440,10 @@ extension TaskStore {
             edits.append(.status(params.status))
         case .change(.cancel, _):
             edits.append(.status(.canceled))
+        case .change(.archive, _):
+            edits.append(.archived(true))
+        case .change(.delete, _):
+            edits.append(.deleted(true))
         case .move(let params):
             edits.append(.group(params.groupID, after: params.afterID))
         case .assign(let params):

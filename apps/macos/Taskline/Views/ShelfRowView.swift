@@ -3,12 +3,14 @@ import TasklineKit
 
 /// A row of Completed, Archived or Recently Deleted: the title, and one
 /// button that brings the task back to the working lists, which the
-/// context menu offers too. The row has no checkbox, since the task is not
-/// working.
+/// context menu offers too, with Archive and Move to Recently Deleted where
+/// they apply. The row has no checkbox, since the task is not working.
 struct ShelfRowView: View {
     let row: TaskStore.Row
     let shelf: Shelf
+    @Environment(AppModel.self) private var model
     @Environment(TaskStore.self) private var store
+    @Environment(\.undoManager) private var undoManager
 
     var body: some View {
         HStack(spacing: 8) {
@@ -20,7 +22,7 @@ struct ShelfRowView: View {
                 .truncationMode(.tail)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Button {
-                store.bringBack(row.id, from: shelf)
+                model.bringBack(row.id, from: shelf, undoManager: undoManager)
             } label: {
                 Text(shelf.bringBackTitle)
             }
@@ -34,9 +36,15 @@ struct ShelfRowView: View {
         .accessibilityIdentifier("task.row")
         .contextMenu {
             Button {
-                store.bringBack(row.id, from: shelf)
+                model.bringBack(row.id, from: shelf, undoManager: undoManager)
             } label: {
                 Text(shelf.bringBackTitle)
+            }
+            if store.canArchive(row.id) {
+                Button("Archive") { model.archive(row.id, undoManager: undoManager) }
+            }
+            if store.canDelete(row.id) {
+                Button("Move to Recently Deleted") { model.moveToRecentlyDeleted(row.id, undoManager: undoManager) }
             }
         }
     }

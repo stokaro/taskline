@@ -122,4 +122,24 @@ struct CoreSearchTests {
         #expect(long == word + " " + word)
         #expect(TaskStore.coreQuery(String(repeating: "b", count: 201)) == nil)
     }
+
+    /// The window and the menu keep their own matches: a search in one
+    /// does not drop or replace the other's.
+    @Test func theWindowAndTheMenuSearchApart() async throws {
+        core.offersSearch()
+        _ = seed()
+        let store = await started()
+        store.searchCore("bank")
+        store.searchCore("letter", for: .menu)
+        await eventually("the matches did not arrive") {
+            titles(store, "bank").count == 2
+                && store.rows(.all, matching: TaskSearch("letter"), from: .menu).count == 1
+        }
+        #expect(store.rows(.all, matching: TaskSearch("letter"), from: .menu).map(\.title) == ["Renew the passport"])
+        #expect(titles(store, "letter").isEmpty)
+        #expect(store.rows(.all, matching: TaskSearch("bank"), from: .menu).map(\.title) == ["Call the bank"])
+        store.searchCore("", for: .menu)
+        #expect(titles(store, "bank").count == 2)
+        await store.prepareForQuit()
+    }
 }

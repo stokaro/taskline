@@ -132,6 +132,16 @@
         }
       }
     },
+    "%lld characters; at most %lld can be saved." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Символов: %1$lld; сохранить можно не больше %2$lld."
+          }
+        }
+      }
+    },
     "1 Hour" : {
       "comment" : "An entry of the Snooze menu: for one hour.",
       "localizations" : {
@@ -214,6 +224,46 @@
         }
       }
     },
+    "Add Contact" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавить контакт"
+          }
+        }
+      }
+    },
+    "Add Contact…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавить контакт…"
+          }
+        }
+      }
+    },
+    "Add Link" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавить ссылку"
+          }
+        }
+      }
+    },
+    "Add Link…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавить ссылку…"
+          }
+        }
+      }
+    },
     "Add Reminder" : {
       "comment" : "The menu that adds a reminder to a task, and the title of its picker.",
       "localizations" : {
@@ -232,6 +282,27 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Добавить напоминание об этой задаче"
+          }
+        }
+      }
+    },
+    "Address" : {
+      "comment" : "The field for a link's web address.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Адрес"
+          }
+        }
+      }
+    },
+    "Adds %@, already a contact." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Будет добавлен контакт %@, он уже есть."
           }
         }
       }
@@ -364,6 +435,17 @@
         }
       }
     },
+    "Archive" : {
+      "comment" : "A menu item that archives the task.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В архив"
+          }
+        }
+      }
+    },
     "Archived" : {
       "comment" : "A task or group that is archived.",
       "localizations" : {
@@ -382,6 +464,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Группа в архиве"
+          }
+        }
+      }
+    },
+    "Archived “%@”" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«%@» в архиве"
+          }
+        }
+      }
+    },
+    "Assigned by %@; moves do not change it." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Назначил %@; перемещение её не меняет."
           }
         }
       }
@@ -937,6 +1039,16 @@
         }
       }
     },
+    "Edit Label" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изменить подпись"
+          }
+        }
+      }
+    },
     "Edited" : {
       "comment" : "Recent activity: a task or group was edited.",
       "localizations" : {
@@ -944,6 +1056,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Изменена"
+          }
+        }
+      }
+    },
+    "Empty shows the address" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пустая — показывается адрес"
           }
         }
       }
@@ -1216,6 +1338,17 @@
         }
       }
     },
+    "Label" : {
+      "comment" : "The field for a link's label.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подпись"
+          }
+        }
+      }
+    },
     "Link" : {
       "localizations" : {
         "ru" : {
@@ -1384,6 +1517,16 @@
         }
       }
     },
+    "Move to Recently Deleted" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Переместить в «Недавно удалённые»"
+          }
+        }
+      }
+    },
     "Moved" : {
       "comment" : "Recent activity: a task or group was moved.",
       "localizations" : {
@@ -1391,6 +1534,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Перемещена"
+          }
+        }
+      }
+    },
+    "Moved “%@” to Recently Deleted" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«%@» перемещена в «Недавно удалённые»"
           }
         }
       }
@@ -1676,6 +1829,16 @@
         }
       }
     },
+    "Nothing Snoozed" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет отложенных"
+          }
+        }
+      }
+    },
     "Nothing Waiting" : {
       "localizations" : {
         "ru" : {
@@ -1876,6 +2039,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Открывает быструю запись из любого приложения."
+          }
+        }
+      }
+    },
+    "Optional" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Необязательно"
           }
         }
       }
@@ -2236,6 +2409,16 @@
         }
       }
     },
+    "Remove Contact" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Убрать контакт"
+          }
+        }
+      }
+    },
     "Remove Details" : {
       "comment" : "Button that removes the text and links dropped on the capture panel.",
       "localizations" : {
@@ -2243,6 +2426,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Убрать подробности"
+          }
+        }
+      }
+    },
+    "Remove Link" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить ссылку"
           }
         }
       }
@@ -2265,6 +2458,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Удалить напоминание на %@"
+          }
+        }
+      }
+    },
+    "Remove the tab or other control character." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Уберите табуляцию или другой управляющий символ."
           }
         }
       }
@@ -2451,6 +2654,26 @@
         }
       }
     },
+    "Role" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Роль"
+          }
+        }
+      }
+    },
+    "Save" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохранить"
+          }
+        }
+      }
+    },
     "Save Task" : {
       "comment" : "Task menu: Cmd+Return while the capture field has text.",
       "localizations" : {
@@ -2604,6 +2827,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Назначить"
+          }
+        }
+      }
+    },
+    "Set by you; moves do not change it." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Задана вами; перемещение её не меняет."
           }
         }
       }
@@ -3153,6 +3386,16 @@
         }
       }
     },
+    "Tasks you snooze appear here until the snooze ends." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отложенные задачи видны здесь, пока не кончится откладывание."
+          }
+        }
+      }
+    },
     "That is too long for the details: %lld of %lld characters." : {
       "comment" : "The length the details would have, and the limit.",
       "localizations" : {
@@ -3501,6 +3744,16 @@
         }
       }
     },
+    "This value cannot be saved." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Это значение нельзя сохранить."
+          }
+        }
+      }
+    },
     "Time" : {
       "comment" : "The label of the time picker of a reminder.",
       "localizations" : {
@@ -3573,6 +3826,16 @@
         }
       }
     },
+    "Type a name." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Введите имя."
+          }
+        }
+      }
+    },
     "Type a task and press Return" : {
       "localizations" : {
         "ru" : {
@@ -3599,6 +3862,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Введите название и нажмите Return."
+          }
+        }
+      }
+    },
+    "Type a web address that starts with http:// or https://, without a password." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Введите веб-адрес, который начинается с http:// или https://, без пароля."
+          }
+        }
+      }
+    },
+    "Type an address." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Введите адрес."
           }
         }
       }
@@ -3898,6 +4181,28 @@
         }
       }
     },
+    "archiving" : {
+      "comment" : "Names a change that waits, in a list of changes.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "архивирование"
+          }
+        }
+      }
+    },
+    "deleting" : {
+      "comment" : "Names a change that waits, in a list of changes.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "удаление"
+          }
+        }
+      }
+    },
     "filter.waiting" : {
       "comment" : "A list's name.",
       "localizations" : {
@@ -3964,6 +4269,23 @@
         }
       }
     },
+    "reference.name" : {
+      "comment" : "The field for a contact's name.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Name"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Имя"
+          }
+        }
+      }
+    },
     "shelf.archived" : {
       "comment" : "A list's name.",
       "localizations" : {
@@ -3994,6 +4316,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Выполненные"
+          }
+        }
+      }
+    },
+    "shelf.snoozed" : {
+      "comment" : "A list's name.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Snoozed"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отложенные"
           }
         }
       }
@@ -4079,6 +4418,40 @@
         }
       }
     },
+    "undo.addContact" : {
+      "comment" : "Undo and Redo name the change.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add Contact"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "добавление контакта"
+          }
+        }
+      }
+    },
+    "undo.addLink" : {
+      "comment" : "Undo and Redo name the change.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add Link"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "добавление ссылки"
+          }
+        }
+      }
+    },
     "undo.addReminder" : {
       "comment" : "Undo and Redo name the change.",
       "localizations" : {
@@ -4096,6 +4469,23 @@
         }
       }
     },
+    "undo.archive" : {
+      "comment" : "Undo and Redo name the change.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Archive Task"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "архивирование задачи"
+          }
+        }
+      }
+    },
     "undo.cancel" : {
       "comment" : "Undo and Redo name the change.",
       "localizations" : {
@@ -4109,6 +4499,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "отмену задачи"
+          }
+        }
+      }
+    },
+    "undo.changeRole" : {
+      "comment" : "Undo and Redo name the change.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change Role"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "смена роли"
           }
         }
       }
@@ -4147,6 +4554,23 @@
         }
       }
     },
+    "undo.delete" : {
+      "comment" : "Undo and Redo name the change.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move to Recently Deleted"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "удаление задачи"
+          }
+        }
+      }
+    },
     "undo.details" : {
       "comment" : "Undo and Redo name the change.",
       "localizations" : {
@@ -4160,6 +4584,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "изменение подробностей"
+          }
+        }
+      }
+    },
+    "undo.editLink" : {
+      "comment" : "Undo and Redo name the change.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change Link Label"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "изменение подписи ссылки"
           }
         }
       }
@@ -4249,6 +4690,23 @@
         }
       }
     },
+    "undo.removeContact" : {
+      "comment" : "Undo and Redo name the change.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove Contact"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "удаление контакта"
+          }
+        }
+      }
+    },
     "undo.removeDeadline" : {
       "comment" : "Undo and Redo name the change.",
       "localizations" : {
@@ -4266,6 +4724,23 @@
         }
       }
     },
+    "undo.removeLink" : {
+      "comment" : "Undo and Redo name the change.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove Link"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "удаление ссылки"
+          }
+        }
+      }
+    },
     "undo.removeReminder" : {
       "comment" : "Undo and Redo name the change.",
       "localizations" : {
@@ -4279,6 +4754,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "удаление напоминания"
+          }
+        }
+      }
+    },
+    "undo.restore" : {
+      "comment" : "Undo and Redo name the change.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore Task"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "восстановление задачи"
           }
         }
       }
@@ -4347,6 +4839,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "изменение названия"
+          }
+        }
+      }
+    },
+    "undo.unarchive" : {
+      "comment" : "Undo and Redo name the change.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unarchive Task"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "возврат задачи из архива"
           }
         }
       }

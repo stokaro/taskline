@@ -195,6 +195,34 @@ type TaskDetail struct {
 	// name; the full contact is a contacts.get away.
 	Contacts []TaskContact `json:"contacts" jsonschema:"maxItems=50"`
 	Links    []TaskLink    `json:"links" jsonschema:"maxItems=100"`
+	// OrganizationAssignedBy says who set the organization on the task
+	// itself and when. It is read only and derived from the stored
+	// override, so it is absent unless organization_assignment is
+	// explicit, and absent for a task assigned before overrides were
+	// recorded.
+	OrganizationAssignedBy *OrganizationAssignedBy `json:"organization_assigned_by,omitzero"`
+}
+
+// AssignerKind says who set a task's organization: the user, through the
+// app, the CLI or a notification channel, or a registered MCP client.
+type AssignerKind string
+
+// Assigner kinds.
+const (
+	AssignerUser   AssignerKind = "user"
+	AssignerClient AssignerKind = "client"
+)
+
+// Enum lists every kind.
+func (AssignerKind) Enum() []string { return []string{string(AssignerUser), string(AssignerClient)} }
+
+// OrganizationAssignedBy is the author of a task's explicit organization.
+type OrganizationAssignedBy struct {
+	ActorKind AssignerKind `json:"actor_kind"`
+	// ClientName is the MCP client's registered name, kept after the
+	// client is revoked. It is absent for the user.
+	ClientName string    `json:"client_name,omitzero" jsonschema:"minLength=1,maxLength=64"`
+	At         time.Time `json:"at"`
 }
 
 // OriginSummary is what key routing knows about a task's content

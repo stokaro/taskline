@@ -38,6 +38,13 @@ struct TaskCommands: Commands {
             }
             ReorderButtons(model: model)
             Divider()
+            // Delete and Cmd+Delete in the list do the second; the item
+            // takes no key, so text fields keep both (docs/ux.md §3).
+            Button("Archive") { model.archiveSelection() }
+                .disabled(!model.canArchiveSelection)
+            Button("Move to Recently Deleted") { model.deleteSelection() }
+                .disabled(!model.canDeleteSelection)
+            Divider()
             // Reminders: a snooze never moves the deadline (docs/ux.md §1).
             Button("Remind Tomorrow") { model.remindSelectionTomorrow() }
                 .disabled(model.selectedTask == nil)
