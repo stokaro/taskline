@@ -845,6 +845,17 @@
         }
       }
     },
+    "Move to Group" : {
+      "comment" : "The menu of groups a task can be moved to.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Переместить в группу"
+          }
+        }
+      }
+    },
     "Name" : {
       "comment" : "The field for a group's name.",
       "localizations" : {
