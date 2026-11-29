@@ -1593,6 +1593,10 @@
                 "maxLength": 2048,
                 "type": "string"
               },
+              "target_deleted": {
+                "description": "Present and true on a task reference whose target task is deleted, in Recently Deleted or purged.",
+                "type": "boolean"
+              },
               "updated_at": {
                 "format": "date-time",
                 "type": "string"

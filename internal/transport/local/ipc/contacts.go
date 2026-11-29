@@ -101,13 +101,17 @@ type TaskContact struct {
 // TaskLink is a link of a task as tasks.get carries it. SourceOriginID is
 // set exactly for a source reference.
 type TaskLink struct {
-	ID             string    `json:"id" jsonschema:"format=uuid"`
-	Kind           LinkKind  `json:"kind"`
-	Target         string    `json:"target" jsonschema:"minLength=1,maxLength=2048"`
-	Label          string    `json:"label,omitzero" jsonschema:"maxLength=200"`
-	SourceOriginID string    `json:"source_origin_id,omitzero" jsonschema:"format=uuid"`
-	CreatedAt      time.Time `json:"created_at"`
-	UpdatedAt      time.Time `json:"updated_at"`
+	ID             string   `json:"id" jsonschema:"format=uuid"`
+	Kind           LinkKind `json:"kind"`
+	Target         string   `json:"target" jsonschema:"minLength=1,maxLength=2048"`
+	Label          string   `json:"label,omitzero" jsonschema:"maxLength=200"`
+	SourceOriginID string   `json:"source_origin_id,omitzero" jsonschema:"format=uuid"`
+	// TargetDeleted is set on a task reference whose target task is
+	// deleted, in Recently Deleted or purged; the reference then reads as
+	// a deleted task. It is derived when the task is read.
+	TargetDeleted bool      `json:"target_deleted,omitzero"`
+	CreatedAt     time.Time `json:"created_at"`
+	UpdatedAt     time.Time `json:"updated_at"`
 }
 
 // CreateContactParams creates a contact.

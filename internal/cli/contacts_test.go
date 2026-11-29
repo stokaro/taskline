@@ -145,3 +145,21 @@ func TestContactsTranscript(t *testing.T) {
 	c.Assert(deletes, qt.HasLen, 3)
 	c.Check(deletes[2].ExpectedRevision, qt.Equals, domain.Revision(2), qt.Commentf("the revision it looked up"))
 }
+
+// TestTaskShowMarksADeletedReference: task show says that a task
+// reference's target is deleted, after the ID, while the target is in
+// Recently Deleted, and stops once it is restored; --json carries
+// target_deleted.
+func TestTaskShowMarksADeletedReference(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := contactsHarness(c)
+	h := e.h
+	h.ok("task", "link", "add", e.passport, e.report)
+	c.Assert(h.ok("task", "show", e.passport), qt.Not(qt.Contains), "deleted task")
+	h.ok("task", "delete", "--revision", "1", e.report)
+	c.Assert(h.ok("task", "show", e.passport), qt.Contains, e.report+" (deleted task)")
+	c.Assert(h.ok("task", "show", "--json", e.passport), qt.Contains, `"target_deleted": true`)
+	h.ok("task", "restore", "--revision", "2", e.report)
+	c.Assert(h.ok("task", "show", e.passport), qt.Not(qt.Contains), "deleted task")
+}

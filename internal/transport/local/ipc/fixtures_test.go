@@ -51,6 +51,7 @@ const (
 	fxRelation  = "9e8d7c6b-5a49-4382-b716-05f4e3d2c1b0"
 	fxLink      = "6f5e4d3c-2b1a-4098-8f7e-6d5c4b3a2910"
 	fxLinkB     = "0a9b8c7d-6e5f-4a4b-9c3d-2e1f0a9b8c7d"
+	fxLinkC     = "2c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f"
 	fxSource    = "3d2c1b0a-9f8e-4d7c-a6b5-4c3b2a190807"
 )
 
@@ -178,6 +179,7 @@ func fixtures(c *qt.C) []fixture {
 				CreatedAt: fxTime(6), UpdatedAt: fxTime(7),
 			},
 			{ID: fxLinkB, Kind: "source_reference", Target: "mail:42", SourceOriginID: fxSource, CreatedAt: fxTime(6), UpdatedAt: fxTime(6)},
+			{ID: fxLinkC, Kind: "task_reference", Target: fxTaskA, TargetDeleted: true, CreatedAt: fxTime(6), UpdatedAt: fxTime(6)},
 		},
 	}
 	stale := failure(ipc.CodeRevisionConflict, false, "the contact changed since revision 1")

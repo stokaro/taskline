@@ -238,8 +238,10 @@ func taskDetailSchema() schema {
 		"target":           described(text(2048), "An HTTP or HTTPS URL, a reference to a source object, or the ID of another task."),
 		"label":            text(200),
 		"source_origin_id": described(uuidString(), "The source origin of a source reference, present only for that kind."),
-		memberCreatedAt:    timestamp(),
-		memberUpdatedAt:    timestamp(),
+		"target_deleted": described(typed("boolean"),
+			"Present and true on a task reference whose target task is deleted, in Recently Deleted or purged."),
+		memberCreatedAt: timestamp(),
+		memberUpdatedAt: timestamp(),
 	}, "id", memberKind, "target", memberCreatedAt, memberUpdatedAt)).with("maxItems", 100),
 		"The task's links, in order. Taskline never fetches a link's target; a task reference grants no access to that task.")
 	return object(props, append(summaryRequired(), "origin_summary", "contacts", "links")...)

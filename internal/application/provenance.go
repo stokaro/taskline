@@ -280,6 +280,12 @@ type TaskDetail struct {
 	Contacts []TaskContactSummary
 	// Links are the task's links in their order.
 	Links []domain.TaskLink
+	// DeletedTargets are the IDs of the task references among Links whose
+	// target task is deleted: in Recently Deleted, or purged after its
+	// retention window. Each reads as a deleted task. They are derived at
+	// read time, so deleting or restoring the target changes no revision
+	// of this task.
+	DeletedTargets []domain.TaskLinkID
 }
 
 // TaskContactSummary is a contact of a task as a task read shows it: the
@@ -326,6 +332,9 @@ func readTaskDetail(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, id do
 	if out.Links, err = tx.TaskLinks(ctx, ws, id); err != nil {
 		return TaskDetail{}, err
 	}
+	if out.DeletedTargets, err = deletedTargets(ctx, tx, ws, out.Links); err != nil {
+		return TaskDetail{}, err
+	}
 	if out.Contacts, err = contactSummaries(ctx, tx, ws, id); err != nil {
 		return TaskDetail{}, err
 	}
@@ -348,6 +357,34 @@ func (s *Service) NoteOrigins(ctx context.Context, actor Actor, q GetTask) (doma
 		return domain.NoteOrigins{}, err
 	}
 	return d.Origins, nil
+}
+
+// deletedTargets returns the IDs of the task references among links whose
+// target is deleted or has no row. The purge keeps the references to a
+// task it removes, and no command makes a reference to a task that never
+// existed, so a target without a row is a purged one.
+func deletedTargets(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, links []domain.TaskLink) ([]domain.TaskLinkID, error) {
+	var out []domain.TaskLinkID
+	for i := range links {
+		r := links[i].Record()
+		if r.Kind != domain.LinkTaskReference {
+			continue
+		}
+		id, err := domain.ParseTaskID(r.Target)
+		if err != nil {
+			return nil, err
+		}
+		target, err := tx.Task(ctx, ws, id)
+		switch {
+		case errors.Is(err, ErrNotFound):
+			out = append(out, r.ID)
+		case err != nil:
+			return nil, err
+		case target.Deleted():
+			out = append(out, r.ID)
+		}
+	}
+	return out, nil
 }
 
 // contactSummaries returns the contacts of the task in their order, each

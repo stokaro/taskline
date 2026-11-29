@@ -156,6 +156,7 @@ func TestPurgeRemovesADeletedTaskAndWhatRefersToIt(t *testing.T) {
 	c.Assert(err, qt.IsNil, qt.Commentf("a reference to a purged task still reads"))
 	c.Assert(d.Links, qt.HasLen, 2)
 	c.Assert(d.Links[1].Record().Target, qt.Equals, gone.String())
+	c.Assert(slices.Equal(d.DeletedTargets, []domain.TaskLinkID{d.Links[1].ID()}), qt.IsTrue, qt.Commentf("and reads as a deleted task"))
 	c.Assert(column[string](c, db, `SELECT ifnull(result, 'pruned') FROM command_receipts
 		WHERE EXISTS (SELECT 1 FROM json_each(affected) WHERE json_extract(value, '$.id') = ?)`, gone.String()),
 		qt.DeepEquals, slices.Repeat([]string{"pruned"}, 9), qt.Commentf("five task commands, three links, one contact"))

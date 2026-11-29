@@ -1,6 +1,7 @@
 package sqlite_test
 
 import (
+	"slices"
 	"testing"
 
 	qt "github.com/frankban/quicktest"
@@ -169,6 +170,8 @@ func TestTaskReferenceToAMissingTaskReads(t *testing.T) {
 	c.Assert(err, qt.IsNil)
 	c.Assert(d.Links, qt.HasLen, 1)
 	c.Assert(d.Links[0].Record().Target, qt.Equals, gone)
+	c.Assert(slices.Equal(d.DeletedTargets, []domain.TaskLinkID{d.Links[0].ID()}), qt.IsTrue,
+		qt.Commentf("a target without a row reads as purged"))
 }
 
 // TestRawSQLCannotBreakContactsAndLinks writes rows with plain SQL, as

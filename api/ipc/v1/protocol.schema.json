@@ -2629,6 +2629,9 @@
           "minLength": 1,
           "type": "string"
         },
+        "target_deleted": {
+          "type": "boolean"
+        },
         "updated_at": {
           "format": "date-time",
           "type": "string"

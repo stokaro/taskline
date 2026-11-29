@@ -2,6 +2,7 @@ package application_test
 
 import (
 	neturl "net/url"
+	"slices"
 	"strconv"
 	"testing"
 
@@ -422,4 +423,43 @@ func TestRelationCommandsReplay(t *testing.T) {
 	_, err = e.svc.AddTaskLink(t.Context(), e.actor, cmd)
 	c.Assert(err, qt.ErrorIs, application.ErrIdempotencyConflict)
 	c.Assert(e.detail(task.ID()).Links, qt.HasLen, 1)
+}
+
+// TestTaskReferenceReadsTheTargetsDeletion: a task reference names its
+// target as deleted while the target is in Recently Deleted, not once it
+// is restored, and again once the purge removed it, when the reference
+// still reads with its target ID. Other links are never marked, and the
+// referring task's revision stays.
+func TestTaskReferenceReadsTheTargetsDeletion(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newEnv(c)
+	from, to := e.create("Plan").Task(), e.create("Book the room").Task()
+	ref := e.linkID()
+	_, err := e.svc.AddTaskLink(t.Context(), e.actor, application.AddTaskLink{
+		Workspace: e.ws, Key: e.key(), Task: from.ID(), ID: ref, Kind: domain.LinkTaskReference, Target: to.ID().String(),
+	})
+	c.Assert(err, qt.IsNil)
+	_, _, err = e.addLink(from.ID(), "https://example.test/brief", nil)
+	c.Assert(err, qt.IsNil)
+	before := e.detail(from.ID())
+	c.Assert(before.DeletedTargets, qt.HasLen, 0)
+
+	deleted := e.deleteTask(to)
+	marked := func() []domain.TaskLinkID {
+		c.Helper()
+		d := e.detail(from.ID())
+		c.Assert(d.Task.Task.Revision(), qt.Equals, before.Task.Task.Revision())
+		return d.DeletedTargets
+	}
+	c.Assert(slices.Equal(marked(), []domain.TaskLinkID{ref}), qt.IsTrue, qt.Commentf("in Recently Deleted"))
+	res, err := e.transition(to.ID(), deleted.Revision(), domain.Transition{Action: domain.ActionRestore})
+	c.Assert(err, qt.IsNil)
+	c.Assert(marked(), qt.HasLen, 0, qt.Commentf("restored"))
+
+	e.deleteTask(res.Task())
+	e.clock.advance(day)
+	c.Assert(e.purge().Tasks, qt.Equals, 1)
+	c.Assert(slices.Equal(marked(), []domain.TaskLinkID{ref}), qt.IsTrue, qt.Commentf("purged"))
+	c.Assert(targets(e.detail(from.ID())), qt.DeepEquals, []string{to.ID().String(), "https://example.test/brief"})
 }

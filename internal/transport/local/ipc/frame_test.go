@@ -109,8 +109,9 @@ func TestAMaximalMutationResultFitsInAFrame(t *testing.T) {
 }
 
 // TestAMaximalTaskReadFitsInAFrame fills tasks.get to its limits: the
-// largest task, domain.MaxTaskLinks links whose targets take twice their
-// bytes on the wire and whose labels are 4-byte characters, and
+// largest task, domain.MaxTaskLinks links with every member set, whose
+// targets take twice their bytes on the wire and whose labels are 4-byte
+// characters, and
 // domain.MaxTaskContacts contacts with such names. It also fills
 // contacts.list to domain.MaxContacts. Both answer in one frame with a
 // quarter of it free, which is what the caps on contacts and links are
@@ -134,7 +135,7 @@ func TestAMaximalTaskReadFitsInAFrame(t *testing.T) {
 	for range domain.MaxTaskLinks {
 		detail.Links = append(detail.Links, ipc.TaskLink{
 			ID: id, Kind: "source_reference", Target: strings.Repeat(`"`, domain.MaxLinkTargetLength),
-			Label: wide(domain.MaxLinkLabelLength), SourceOriginID: id, CreatedAt: ts, UpdatedAt: ts,
+			Label: wide(domain.MaxLinkLabelLength), SourceOriginID: id, TargetDeleted: true, CreatedAt: ts, UpdatedAt: ts,
 		})
 	}
 	for range domain.MaxTaskContacts {

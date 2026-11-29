@@ -18,7 +18,8 @@ func taskShowCmd(env Env) *cobra.Command {
 		Short: "Show a task with its excerpt, details, contacts and links",
 		Long: "Show a task as the core stores it now, with its contacts and links in their order: a contact by the " +
 			"ID of its relation, which task contact rm takes, its role, name and contact ID; a link by its ID, " +
-			"kind, target and label. --provenance adds where its content comes from, each origin " +
+			"kind, target and label, a task reference whose target is deleted or purged marked (deleted task). " +
+			"--provenance adds where its content comes from, each origin " +
 			"once: personal, an organization, or unknown. It also says whether a key of the task's organization may " +
 			"process the task, which needs every origin to be that organization. A general-purpose key may process " +
 			"every task. --json prints the answer of tasks.get as it is, with the origins.",
@@ -90,7 +91,7 @@ func (p taskPrinter) task(d ipc.TaskDetail) error {
 		var links strings.Builder
 		for i := range d.Links {
 			l := &d.Links[i]
-			links.WriteString(l.ID + "\t" + string(l.Kind) + "\t" + display(l.Target) + "\t" + display(l.Label) + "\n")
+			links.WriteString(l.ID + "\t" + string(l.Kind) + "\t" + linkTarget(l) + "\t" + display(l.Label) + "\n")
 		}
 		bodies = append(bodies, "\nLINKS\n"+subTable("ID\tKIND\tTARGET\tLABEL\n"+links.String()))
 	}
@@ -191,4 +192,14 @@ func indented(s string) string {
 		b.WriteString("\n")
 	}
 	return b.String()
+}
+
+// linkTarget is the target of a link as task show prints it: a task
+// reference whose target is deleted, in Recently Deleted or purged, says
+// so after the ID.
+func linkTarget(l *ipc.TaskLink) string {
+	if l.TargetDeleted {
+		return display(l.Target) + " (deleted task)"
+	}
+	return display(l.Target)
 }

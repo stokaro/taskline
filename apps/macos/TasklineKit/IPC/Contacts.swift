@@ -115,12 +115,17 @@ extension IPC {
         public var label: String?
         /// Set exactly for a source reference.
         public var sourceOriginID: String?
+        /// True on a task reference whose target task is deleted, in
+        /// Recently Deleted or purged; the reference then reads as a
+        /// deleted task. Absent otherwise.
+        public var targetDeleted: Bool?
         public var createdAt: Timestamp
         public var updatedAt: Timestamp
 
         public enum CodingKeys: String, CodingKey, CaseIterable {
             case id, kind, target, label
             case sourceOriginID = "source_origin_id"
+            case targetDeleted = "target_deleted"
             case createdAt = "created_at"
             case updatedAt = "updated_at"
         }

@@ -11,7 +11,8 @@ struct ContactFixtureTests {
     }
 
     /// A task read carries its contacts and links in order, a source
-    /// reference with its source origin. A read without them, as an older
+    /// reference with its source origin and a reference to a deleted task
+    /// marked as such. A read without them, as an older
     /// helper sends it, still decodes, and a read without contacts or links
     /// carries empty lists.
     @Test func readsCarryContactsAndLinks() throws {
@@ -23,13 +24,15 @@ struct ContactFixtureTests {
                     displayName: "Ada Lovelace", role: .requester)
             ])
         let links = try #require(read.links)
-        #expect(links.map(\.kind) == [.externalURL, .sourceReference])
+        #expect(links.map(\.kind) == [.externalURL, .sourceReference, .taskReference])
         #expect(links[0].target == "https://example.com/passport")
         #expect(links[0].label == "Appointment form")
         #expect(links[0].sourceOriginID == nil)
         #expect(links[1].label == nil)
         #expect(links[1].sourceOriginID == "3d2c1b0a-9f8e-4d7c-a6b5-4c3b2a190807")
         #expect(links[1].createdAt.text == "2026-11-27T09:06:00.123456Z")
+        #expect(links.map(\.targetDeleted) == [nil, nil, true])
+        #expect(links[2].target == "3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f")
 
         let plain = try JSONDecoder().decode(IPC.TaskDetail.self, from: Self.fixture("TaskDetail/mixed"))
         #expect(plain.contacts?.isEmpty == true)

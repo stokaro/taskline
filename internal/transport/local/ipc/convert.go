@@ -1,6 +1,8 @@
 package ipc
 
 import (
+	"slices"
+
 	"github.com/stokaro/taskline/internal/application"
 	"github.com/stokaro/taskline/internal/domain"
 )
@@ -93,7 +95,9 @@ func TaskDetailOf(d application.TaskDetail) TaskDetail {
 	}
 	out.Links = make([]TaskLink, 0, len(d.Links))
 	for i := range d.Links {
-		out.Links = append(out.Links, TaskLinkOf(d.Links[i]))
+		l := TaskLinkOf(d.Links[i])
+		l.TargetDeleted = slices.Contains(d.DeletedTargets, d.Links[i].ID())
+		out.Links = append(out.Links, l)
 	}
 	return out
 }

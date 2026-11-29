@@ -63,6 +63,16 @@ func (f *fakeCore) GetTaskDetail(_ context.Context, _ application.Actor, q appli
 	if f.relations != nil {
 		d.Contacts, d.Links = f.relations.of(q.ID)
 	}
+	for j := range d.Links {
+		r := d.Links[j].Record()
+		if r.Kind != domain.LinkTaskReference {
+			continue
+		}
+		k := slices.IndexFunc(f.tasks, func(t domain.Task) bool { return t.ID().String() == r.Target })
+		if k < 0 || f.tasks[k].Deleted() {
+			d.DeletedTargets = append(d.DeletedTargets, r.ID)
+		}
+	}
 	return d, nil
 }
 
