@@ -247,4 +247,8 @@ func TestEditKeepsTheIDsOfMethodsSentAgain(t *testing.T) {
 	got := resultContact(c, res).Record().Methods
 	c.Assert(got[0].ID, qt.Equals, had, qt.Commentf("an ID the edit names stays with its method"))
 	c.Assert(got[1].ID, qt.Not(qt.Equals), had, qt.Commentf("a second copy of the method gets an ID of its own"))
+
+	res = edit(3, email, email)
+	c.Assert(res.Outcome, qt.Equals, application.OutcomeUnchanged,
+		qt.Commentf("two copies of a method sent again keep their IDs in order"))
 }

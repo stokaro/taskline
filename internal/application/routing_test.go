@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -143,4 +144,21 @@ func TestRouteTasksRefuses(t *testing.T) {
 		Workspace: e.ws, Tasks: []domain.TaskID{task}, Principal: stranger.Principal, Model: "m", Endpoint: "e",
 	})
 	c.Assert(err, qt.ErrorIs, application.ErrNotFound, qt.Commentf("a stranger sees no workspace"))
+}
+
+// TestRouteTasksTakesTheMostTasks routes a call over exactly
+// [application.MaxRoutedTasks] tasks, one fewer than the refused count.
+func TestRouteTasksTakesTheMostTasks(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newEnv(c)
+	general := e.addCredential(domain.OrganizationID{})
+	tasks := make([]domain.TaskID, application.MaxRoutedTasks)
+	for i := range tasks {
+		tasks[i] = e.create("Task " + strconv.Itoa(i)).Task().ID()
+	}
+	route, err := e.route(tasks...)
+	c.Assert(err, qt.IsNil)
+	c.Assert(route.Notes, qt.HasLen, application.MaxRoutedTasks)
+	c.Assert(slices.Equal(routeGrants(route.Decision), []domain.CredentialID{general.ID()}), qt.IsTrue)
 }
