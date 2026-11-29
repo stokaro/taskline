@@ -44,9 +44,12 @@ var (
 	readWrite = []string{
 		ipc.MethodHello, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodOrganizationsList, ipc.MethodGroupsList,
 		ipc.MethodTasksCreate, ipc.MethodTasksUpdate, ipc.MethodTasksComplete, ipc.MethodTasksCancel, ipc.MethodTasksReopen,
-		ipc.MethodTasksSetStatus, ipc.MethodTasksMove,
+		ipc.MethodTasksSetStatus, ipc.MethodTasksMove, ipc.MethodTasksSnooze, ipc.MethodTasksEndSnooze, ipc.MethodRemindersAcknowledge,
 	}
 )
+
+// zone is the local time zone of the bridges these tests start.
+const zone = "Europe/Prague"
 
 // call is one request the fake core received.
 type call struct {
@@ -75,6 +78,8 @@ type fakeCore struct {
 	groups   []ipc.Group
 	orgs     []ipc.Organization
 	results  map[string]ipc.MutationResult
+	// snoozes holds the until of each snooze by its idempotency key.
+	snoozes map[string]string
 	// answer, when set, answers instead of the task logic.
 	answer func(ctx context.Context, method string, params map[string]any) (any, error)
 	ids    *ids.Sequence
@@ -83,7 +88,9 @@ type fakeCore struct {
 }
 
 func newCore(c *qt.C, methods []string) *fakeCore {
-	return &fakeCore{c: c, methods: methods, results: map[string]ipc.MutationResult{}, ids: ids.NewSequence("fake-core")}
+	return &fakeCore{
+		c: c, methods: methods, results: map[string]ipc.MutationResult{}, snoozes: map[string]string{}, ids: ids.NewSequence("fake-core"),
+	}
 }
 
 func (f *fakeCore) set(fn func(f *fakeCore)) {
@@ -281,6 +288,8 @@ func (f *fakeCore) tasksLogic(method string, p map[string]any) (any, error) {
 		return r, nil
 	case ipc.MethodTasksComplete, ipc.MethodTasksCancel, ipc.MethodTasksReopen, ipc.MethodTasksUpdate, ipc.MethodTasksMove:
 		return f.transition(method, p, str("id"), find(str("id")), str("status"))
+	case ipc.MethodTasksSnooze:
+		return f.snooze(method, str("idempotency_key"), str("id"), find(str("id")), str("until"))
 	case ipc.MethodGroupsList:
 		return ipc.ListGroupsResult{Groups: append([]ipc.Group{}, f.groups...)}, nil
 	case ipc.MethodOrganizationsList:
@@ -339,6 +348,40 @@ func (f *fakeCore) transition(method string, p map[string]any, id string, i int,
 		Outcome: "applied", Command: method, CommitSeq: 9, Task: &out,
 		Affected: []ipc.Affected{{Kind: "task", ID: out.ID, Revision: out.Revision}},
 	}, nil
+}
+
+// snooze is enough of tasks.snooze to drive tasks_snooze: the task keeps
+// its revision and shows the end as snoozed_until, and a key answers its
+// first result again for the same until and idempotency_conflict for
+// another. The caller holds the lock.
+func (f *fakeCore) snooze(method, key, id string, i int, until string) (any, error) {
+	if sent, ok := f.snoozes[key]; ok {
+		if sent != until {
+			return nil, refusal(method, ipc.CodeIdempotencyConflict, "the idempotency key was already used for a different request")
+		}
+		r := f.results[key]
+		r.Replayed = true
+		return r, nil
+	}
+	if i < 0 {
+		return nil, refusal(method, ipc.CodeNotFound, "the task "+id+" does not exist")
+	}
+	end, err := time.Parse(time.RFC3339, until)
+	if err != nil {
+		return nil, refusal(method, ipc.CodeValidationFailed, "until: the instant must be RFC 3339 with an offset")
+	}
+	t := &f.tasks[i]
+	t.SnoozedUntil = end.UTC()
+	// The core answers with the caller's reminders, which the bridge
+	// leaves out (TestSnoozeTool).
+	t.Reminders = []ipc.Reminder{{ID: id, Revision: 1, RemindAt: t.SnoozedUntil, State: "active", Generation: 1, BySnooze: true}}
+	out := *t
+	r := ipc.MutationResult{
+		Outcome: "applied", Command: method, CommitSeq: 9, Task: &out,
+		Affected: []ipc.Affected{{Kind: "task", ID: out.ID, Revision: out.Revision}},
+	}
+	f.snoozes[key], f.results[key] = until, r
+	return r, nil
 }
 
 // applyEdit is enough of an edit to drive tasks_update: a member sets its
@@ -452,7 +495,7 @@ func startWith(c *qt.C, core *fakeCore, revision string, configure func(cfg *mcp
 	b := &bridge{changed: make(chan struct{}, 16), logs: &syncBuffer{}}
 	cfg := mcp.Config{
 		Client: "codex-personal", Dial: core.dial, IDs: ids.NewSequence("bridge"), Version: "test",
-		Logger: slog.New(slog.NewTextHandler(b.logs, nil)),
+		Logger: slog.New(slog.NewTextHandler(b.logs, nil)), Zone: func() (string, error) { return zone, nil },
 	}
 	if configure != nil {
 		configure(&cfg)
@@ -567,6 +610,7 @@ type toolError struct {
 	Current        *ipc.Task        `json:"current"`
 	RequestID      string           `json:"request_id"`
 	IdempotencyKey string           `json:"idempotency_key"`
+	Until          string           `json:"until"`
 }
 
 // mutation is the answer of a mutating tool.

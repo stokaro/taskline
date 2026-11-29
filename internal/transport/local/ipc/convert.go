@@ -67,9 +67,15 @@ func InputOf(s DeadlineSpec) domain.DeadlineInput {
 	return domain.DeadlineInput{Kind: domain.DeadlineKind(s.Kind), Date: s.Date, At: s.At, Local: s.Local, TimeZone: s.TimeZone}
 }
 
-// TaskOf renders a complete task.
+// TaskOf renders a complete task with the caller's reminders that it
+// carries.
 func TaskOf(e application.TaskEntity) Task {
-	return Task{TaskSummary: SummaryOf(e), Details: e.Task.Record().Details}
+	return Task{
+		TaskSummary:  SummaryOf(e),
+		Details:      e.Task.Record().Details,
+		SnoozedUntil: e.SnoozedUntil(),
+		Reminders:    RemindersOf(e.Reminders),
+	}
 }
 
 // MutationOf renders a command result.
@@ -82,6 +88,7 @@ func MutationOf(res application.MutationResult) MutationResult {
 		Affected:  make([]Affected, 0, len(res.Affected)),
 
 		AffectedTruncated: res.AffectedTruncated,
+		StaleState:        staleStateOf(res),
 	}
 	for _, a := range res.Affected {
 		out.Affected = append(out.Affected, Affected{Kind: a.Kind, ID: a.ID, Revision: int64(a.Revision)})

@@ -9,10 +9,13 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/stokaro/taskline/internal/domain"
 	"github.com/stokaro/taskline/internal/platform/ids"
+	"github.com/stokaro/taskline/internal/platform/tz"
 	"github.com/stokaro/taskline/internal/transport/local/ipc"
 )
 
@@ -26,6 +29,7 @@ const (
 	ToolTasksCancel   = "tasks_cancel"
 	ToolTasksReopen   = "tasks_reopen"
 	ToolTasksMove     = "tasks_move"
+	ToolTasksSnooze   = "tasks_snooze"
 	ToolGroupsList    = "groups_list"
 )
 
@@ -58,6 +62,7 @@ func toolsFor(methods []string) []tool {
 		{cancelTool(), []string{ipc.MethodTasksCancel}, runCancel},
 		{reopenTool(), []string{ipc.MethodTasksReopen}, runReopen},
 		{moveTool(), []string{ipc.MethodTasksMove}, runMove},
+		{snoozeTool(), []string{ipc.MethodTasksSnooze}, runSnooze},
 		{groupsListTool(), []string{ipc.MethodGroupsList, ipc.MethodOrganizationsList}, runGroupsList},
 	}
 	return slices.DeleteFunc(all, func(t tool) bool {
@@ -142,6 +147,14 @@ func runList(ctx context.Context, b *bridge, args jsontext.Value) (any, error) {
 // which would take up to 128 bytes of its context for every task.
 func withoutSortKey(t *ipc.TaskSummary) { t.SortKey = "" }
 
+// forAgent leaves out of a complete task what an agent never needs: the
+// sort key, and the reminders, whose occurrences serve the notifications
+// of the user's devices. The task keeps snoozed_until.
+func forAgent(t *ipc.Task) {
+	withoutSortKey(&t.TaskSummary)
+	t.Reminders = nil
+}
+
 type getInput struct {
 	WorkspaceID string `json:"workspace_id,omitzero"`
 	ID          string `json:"id,omitzero"`
@@ -154,7 +167,7 @@ func runGet(ctx context.Context, b *bridge, args jsontext.Value) (any, error) {
 	}
 	var out ipc.Task
 	err := b.call(ctx, ipc.MethodTasksGet, ipc.GetTaskParams{WorkspaceID: b.workspaceOr(in.WorkspaceID), ID: uuidArg(in.ID)}, &out)
-	withoutSortKey(&out.TaskSummary)
+	forAgent(&out)
 	return out, err
 }
 
@@ -274,10 +287,11 @@ type mutationOutput struct {
 	IdempotencyKey string `json:"idempotency_key"`
 }
 
-// keyedError is the error of a mutating call with its idempotency key.
+// keyedError is the error of a mutating call with its idempotency key
+// and, for a snooze, the end it sent.
 type keyedError struct {
-	key string
-	err error
+	key, until string
+	err        error
 }
 
 func (e *keyedError) Error() string { return e.err.Error() }
@@ -286,12 +300,21 @@ func (e *keyedError) Unwrap() error { return e.err }
 // mutate sends a mutating request under key and returns its answer with
 // the key, or an error that carries the key.
 func (b *bridge) mutate(ctx context.Context, method, key string, params any) (any, error) {
+	out, err := b.mutation(ctx, method, key, params)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// mutation is mutate with the answer's type.
+func (b *bridge) mutation(ctx context.Context, method, key string, params any) (mutationOutput, error) {
 	var out ipc.MutationResult
 	if err := b.call(ctx, method, params, &out); err != nil {
-		return nil, &keyedError{key: key, err: err}
+		return mutationOutput{}, &keyedError{key: key, err: err}
 	}
 	if out.Task != nil {
-		withoutSortKey(&out.Task.TaskSummary)
+		forAgent(out.Task)
 	}
 	return mutationOutput{MutationResult: out, IdempotencyKey: key}, nil
 }
@@ -440,7 +463,73 @@ func runComplete(ctx context.Context, b *bridge, args jsontext.Value) (any, erro
 	if err != nil {
 		return nil, err
 	}
-	return b.mutate(ctx, ipc.MethodTasksComplete, p.IdempotencyKey, ipc.CompleteTaskParams(p))
+	// An agent completes at a revision; the occurrence of a notification
+	// is the native app's, so the bridge never sends one.
+	return b.mutate(ctx, ipc.MethodTasksComplete, p.IdempotencyKey, ipc.CompleteTaskParams{
+		WorkspaceID: p.WorkspaceID, IdempotencyKey: p.IdempotencyKey, ID: p.ID, ExpectedRevision: p.ExpectedRevision,
+	})
+}
+
+// snoozeInput holds the arguments of tasks_snooze. Until and For are nil
+// when left out.
+type snoozeInput struct {
+	WorkspaceID    string  `json:"workspace_id,omitzero"`
+	IdempotencyKey string  `json:"idempotency_key,omitzero"`
+	ID             string  `json:"id,omitzero"`
+	Until          *string `json:"until,omitzero"`
+	For            *string `json:"for,omitzero"`
+}
+
+// snoozeOutput is the answer of tasks_snooze: a mutating tool's answer and
+// the end of the snooze as the bridge sent it.
+type snoozeOutput struct {
+	mutationOutput
+
+	Until string `json:"until"`
+}
+
+// runSnooze resolves the end of the snooze as the command line does
+// ([ipc.SnoozeUntil]) and sends it. A for or the preset names a later
+// instant at each call, so the answer and an error return the instant
+// sent, which a retry under the same key sends as until.
+func runSnooze(ctx context.Context, b *bridge, args jsontext.Value) (any, error) {
+	var in snoozeInput
+	if err := decode(args, &in); err != nil {
+		return nil, err
+	}
+	until, err := ipc.SnoozeUntil(in.Until, in.For, b.clock.Now(), b.zone)
+	if fe, ok := errors.AsType[*domain.FieldError](err); ok {
+		return nil, invalid(fe.Field, fe.Message)
+	}
+	if err != nil {
+		return nil, err
+	}
+	key, err := b.keyOr(in.IdempotencyKey)
+	if err != nil {
+		return nil, err
+	}
+	out, err := b.mutation(ctx, ipc.MethodTasksSnooze, key, ipc.SnoozeTaskParams{
+		WorkspaceID: b.workspaceOr(in.WorkspaceID), IdempotencyKey: key, ID: uuidArg(in.ID), Until: until,
+	})
+	if ke, ok := errors.AsType[*keyedError](err); ok {
+		ke.until = until
+	}
+	if err != nil {
+		return nil, err
+	}
+	return snoozeOutput{mutationOutput: out, Until: until}, nil
+}
+
+// zone loads the local time zone, the one of the preset end of a snooze.
+func (b *bridge) zone() (*time.Location, error) {
+	if b.cfg.Zone == nil {
+		return nil, errors.New("the bridge was started without one")
+	}
+	name, err := b.cfg.Zone()
+	if err != nil {
+		return nil, err
+	}
+	return tz.Database{}.Load(name)
 }
 
 func runCancel(ctx context.Context, b *bridge, args jsontext.Value) (any, error) {

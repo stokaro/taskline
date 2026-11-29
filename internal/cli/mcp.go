@@ -89,7 +89,9 @@ func serveMCP(ctx context.Context, env Env, name string) error {
 	transport := &mcpsdk.IOTransport{
 		Reader: io.NopCloser(env.Stdin), Writer: nopWriteCloser{env.Stdout}, MaxLineLength: mcp.MaxMessageSize,
 	}
-	cfg := mcp.Config{Client: n.String(), Dial: dialAs(env, file, n), IDs: env.IDs, Version: version(env), Logger: log, Clock: env.Clock}
+	cfg := mcp.Config{
+		Client: n.String(), Dial: dialAs(env, file, n), IDs: env.IDs, Version: version(env), Logger: log, Clock: env.Clock, Zone: env.Zone,
+	}
 	if err = mcp.Serve(ctx, cfg, transport); err != nil && ctx.Err() == nil {
 		return err
 	}

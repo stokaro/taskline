@@ -49,6 +49,9 @@ func (s *Server) handler(method string) handlerFunc {
 		if h := s.groupHandler(method); h != nil {
 			return h
 		}
+		if h := s.reminderHandler(method); h != nil {
+			return h
+		}
 		return s.lifecycleHandler(method)
 	}
 }
@@ -66,12 +69,14 @@ func clientMethods(scopes domain.Scopes) []string {
 	// Creating and renaming organizations, creating, editing and moving
 	// groups and moving tasks are ordinary categorization, part of the
 	// write scope (docs/security-and-policy.md); archiving and deleting a
-	// group are the owner's.
+	// group are the owner's. Snoozing and acknowledging change only the
+	// client's own reminders, and are part of the write scope too.
 	if scopes.Has(domain.ScopeWrite) {
 		out = append(out, ipc.MethodTasksCreate, ipc.MethodTasksUpdate, ipc.MethodTasksComplete,
 			ipc.MethodTasksCancel, ipc.MethodTasksReopen, ipc.MethodTasksSetStatus, ipc.MethodTasksMove,
 			ipc.MethodOrganizationsCreate, ipc.MethodOrganizationsRename,
-			ipc.MethodGroupsCreate, ipc.MethodGroupsUpdate, ipc.MethodGroupsMove)
+			ipc.MethodGroupsCreate, ipc.MethodGroupsUpdate, ipc.MethodGroupsMove,
+			ipc.MethodTasksSnooze, ipc.MethodTasksEndSnooze, ipc.MethodRemindersAcknowledge)
 	}
 	return out
 }
@@ -254,11 +259,21 @@ func (s *Server) completeTask(ctx context.Context, actor application.Actor, para
 	if err := decodeParams(params, &p); err != nil {
 		return nil, invalidParams(err)
 	}
-	cmd := application.CompleteTask{ExpectedRevision: domain.Revision(p.ExpectedRevision)}
-	var errs []error
-	cmd.Workspace, errs = parse(errs, "workspace_id", p.WorkspaceID, domain.ParseWorkspaceID)
-	cmd.Key, errs = parse(errs, "idempotency_key", p.IdempotencyKey, domain.ParseIdempotencyKey)
-	cmd.ID, errs = parse(errs, "id", p.ID, domain.ParseTaskID)
+	ref, errs := taskRefOf(p.WorkspaceID, p.IdempotencyKey, p.ID)
+	cmd := application.CompleteTask{Workspace: ref.ws, Key: ref.key, ID: ref.id, ExpectedRevision: domain.Revision(p.ExpectedRevision)}
+	cmd.Alert, errs = optionalAlert(errs, p.OccurrenceID, p.Generation)
+	// The revision is optional in the schema only for a notification's
+	// action, which takes none; the command layer refuses the same, and
+	// this reports it with the other bad members.
+	alerted := p.OccurrenceID != "" || p.Generation != 0
+	if !alerted && p.ExpectedRevision == 0 {
+		errs = append(errs, domain.Invalid("expected_revision", domain.ReasonRequired,
+			"the expected_revision is required, unless occurrence_id and generation name the notification the action comes from"))
+	}
+	if alerted && p.ExpectedRevision != 0 {
+		errs = append(errs, domain.Invalid("expected_revision", domain.ReasonInvalidValue,
+			"a Complete action from a notification names its occurrence instead of a revision"))
+	}
 	if err := errors.Join(errs...); err != nil {
 		return nil, err
 	}

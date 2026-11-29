@@ -40,6 +40,7 @@ type Service interface {
 	ListChanges(ctx context.Context, actor application.Actor, q application.ListChanges) (application.ChangePage, error)
 	ClientService
 	GroupService
+	ReminderService
 }
 
 // ClientService manages and authenticates registered MCP clients.

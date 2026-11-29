@@ -22,7 +22,7 @@ func taskCmd(env Env) *cobra.Command {
 	cmd := &cobra.Command{Use: taskNoun, Short: "Create, list and change tasks through the running core"}
 	cmd.AddCommand(taskAddCmd(env), taskListCmd(env), taskEditCmd(env), taskCompleteCmd(env), taskCancelCmd(env), taskReopenCmd(env),
 		taskStatusCmd(env), taskArchiveCmd(env), taskUnarchiveCmd(env), taskDeleteCmd(env), taskRestoreCmd(env),
-		taskMoveCmd(env))
+		taskMoveCmd(env), taskSnoozeCmd(env), taskEndSnoozeCmd(env))
 	return cmd
 }
 
@@ -131,9 +131,10 @@ func (p printer) mutation(res ipc.MutationResult, exp expectation) error {
 }
 
 // summary is the one-line text form of a mutation result: the task's
-// status with a pinned, an archived and a deleted marker, the revision the
-// command expected and the one the task has now, and the outcome, for
-// example "ID canceled, archived, revision 3 (looked up) -> 4 (applied)".
+// status with a pinned, an archived, a deleted and a snoozed marker, the
+// revision the command expected and the one the task has now, and the
+// outcome, for example "ID canceled, archived, revision 3 (looked up) -> 4
+// (applied)". The end of a snooze is in UTC, as the core sends it.
 func summary(res ipc.MutationResult, exp expectation) string {
 	outcome := string(res.Outcome)
 	if res.Replayed && res.Outcome != ipc.Outcome(application.OutcomeAlreadyApplied) {
@@ -169,6 +170,9 @@ func summary(res ipc.MutationResult, exp expectation) string {
 	}
 	if !t.DeletedAt.IsZero() {
 		line += ", deleted"
+	}
+	if !t.SnoozedUntil.IsZero() {
+		line += ", snoozed until " + domain.FormatInstant(t.SnoozedUntil.UTC())
 	}
 	return line + ", " + revisions(exp, t.Revision) + " (" + outcome + ")"
 }

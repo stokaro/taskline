@@ -17,6 +17,7 @@ import (
 
 	"github.com/stokaro/taskline/internal/platform/clock"
 	"github.com/stokaro/taskline/internal/platform/ids"
+	"github.com/stokaro/taskline/internal/platform/tz"
 	"github.com/stokaro/taskline/internal/testlimit"
 	"github.com/stokaro/taskline/internal/transport/local"
 	"github.com/stokaro/taskline/internal/transport/local/ipc"
@@ -68,7 +69,7 @@ func (e *clientEnv) agent(name, revision string) *agent {
 	ctx, cancel := context.WithCancel(context.WithoutCancel(c.Context()))
 	served := make(chan error, 1)
 	go func() {
-		served <- mcp.Serve(ctx, mcp.Config{Client: name, Dial: dial, IDs: ids.Random(), Version: "test"}, st)
+		served <- mcp.Serve(ctx, mcp.Config{Client: name, Dial: dial, IDs: ids.Random(), Version: "test", Zone: pragueZone}, st)
 	}()
 	a := &agent{changed: make(chan struct{}, 16)}
 	client := mcpsdk.NewClient(&mcpsdk.Implementation{Name: "core-test", Version: "1"}, &mcpsdk.ClientOptions{
@@ -87,6 +88,9 @@ func (e *clientEnv) agent(name, revision string) *agent {
 	})
 	return a
 }
+
+// pragueZone is the local time zone of the bridges these tests start.
+func pragueZone() (string, error) { return "Europe/Prague", nil }
 
 func (a *agent) tools(c *qt.C) []string {
 	c.Helper()
@@ -161,7 +165,7 @@ func testMCPBridgeOnTheCore(c *qt.C, rev string) {
 	a := e.agent("codex-personal", rev)
 	c.Assert(a.tools(c), qt.DeepEquals, []string{
 		mcp.ToolGroupsList, mcp.ToolTasksCancel, mcp.ToolTasksComplete, mcp.ToolTasksCreate, mcp.ToolTasksGet, mcp.ToolTasksList,
-		mcp.ToolTasksMove, mcp.ToolTasksReopen, mcp.ToolTasksUpdate,
+		mcp.ToolTasksMove, mcp.ToolTasksReopen, mcp.ToolTasksSnooze, mcp.ToolTasksUpdate,
 	})
 
 	var created ipc.MutationResult
@@ -186,9 +190,36 @@ func testMCPBridgeOnTheCore(c *qt.C, rev string) {
 	a.ok(c, mcp.ToolTasksList, map[string]any{"cursor": page.NextCursor}, &page)
 	c.Assert(page.Tasks[0].Title, qt.Equals, "by hand")
 
+	// A snooze without an end lasts until 09:00 tomorrow in the bridge's
+	// zone. It changes the caller's reminders, not the task: the core
+	// adds one at the end, which the owner sees and the agent does not, and
+	// the task keeps the revision that the completion below expects.
+	var snoozed struct {
+		ipc.MutationResult
+
+		Until string `json:"until"`
+	}
+	a.ok(c, mcp.ToolTasksSnooze, map[string]any{"id": id}, &snoozed)
+	until, err := time.Parse(time.RFC3339, snoozed.Until)
+	c.Assert(err, qt.IsNil)
+	prague, err := tz.Database{}.Load("Europe/Prague")
+	c.Assert(err, qt.IsNil)
+	c.Assert(until.In(prague).Format("15:04"), qt.Equals, "09:00")
+	c.Assert([]any{snoozed.Outcome, snoozed.Task.Revision, snoozed.Task.SnoozedUntil.Equal(until), snoozed.Task.Reminders == nil},
+		qt.DeepEquals, []any{ipc.Outcome("applied"), int64(1), true, true})
+	var seen ipc.Task
+	c.Assert(e.call(e.owner, ipc.MethodTasksGet, ipc.GetTaskParams{WorkspaceID: e.ws, ID: id}, &seen), qt.IsNil)
+	c.Assert(seen.Reminders, qt.HasLen, 1)
+	c.Assert([]any{seen.Reminders[0].BySnooze, seen.Reminders[0].Occurrence.State}, qt.DeepEquals, []any{true, ipc.OccurrenceState("snoozed")})
+
 	var done ipc.MutationResult
 	a.ok(c, mcp.ToolTasksComplete, map[string]any{"id": id, "expected_revision": 1}, &done)
 	c.Assert(done.Task.Status, qt.Equals, ipc.Status("completed"))
+	c.Assert(done.Task.SnoozedUntil.IsZero(), qt.IsTrue, qt.Commentf("the completion cancels the snoozed occurrence"))
+	late := a.fails(c, mcp.ToolTasksSnooze, map[string]any{"id": id, "for": "1h"})
+	c.Assert(late.Code, qt.Equals, ipc.CodeValidationFailed)
+	c.Assert(late.Fields, qt.HasLen, 1)
+	c.Assert([]string{late.Fields[0].Field, late.Fields[0].Reason}, qt.DeepEquals, []string{"id", "invalid_transition"})
 	stale := a.fails(c, mcp.ToolTasksComplete, map[string]any{"id": id, "expected_revision": 1})
 	c.Assert(stale.Code, qt.Equals, ipc.CodeRevisionConflict)
 	c.Assert(stale.Current.Revision, qt.Equals, int64(2))

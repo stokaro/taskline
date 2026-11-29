@@ -20,10 +20,75 @@ extension IPC {
         case working, archived, deleted
     }
 
-    /// What a mutation did.
+    /// What a mutation did. stale_action answers an action from a
+    /// notification whose occurrence a later change closed; staleState in
+    /// the result says what closed it.
     public enum Outcome: String, Codable, CaseIterable, Sendable {
         case applied, unchanged
         case alreadyApplied = "already_applied"
+        case staleAction = "stale_action"
+    }
+
+    /// The state of a reminder (docs/data-model.md §7).
+    public enum ReminderState: String, Codable, CaseIterable, Sendable {
+        case active, disabled, done, canceled
+    }
+
+    /// The state of one occurrence of a reminder.
+    public enum OccurrenceState: String, Codable, CaseIterable, Sendable {
+        case pending, snoozed, acknowledged, superseded, canceled
+    }
+
+    /// What made a notification action stale: the state of its occurrence,
+    /// the task's status, or deleted.
+    public enum StaleState: String, Codable, CaseIterable, Sendable {
+        case pending, snoozed, acknowledged, superseded, canceled, open
+        case inProgress = "in_progress"
+        case waiting, completed, deleted
+    }
+
+    /// One alert of a reminder. A notification action names it by its ID
+    /// and generation.
+    public struct Occurrence: Codable, Hashable, Sendable {
+        public var id: String
+        public var generation: Int64
+        public var activationSeq: Int64
+        public var dueAt: Timestamp
+        public var snoozedUntil: Timestamp?
+        public var acknowledgedAt: Timestamp?
+        public var state: OccurrenceState
+
+        public enum CodingKeys: String, CodingKey, CaseIterable {
+            case id, generation
+            case activationSeq = "activation_seq"
+            case dueAt = "due_at"
+            case snoozedUntil = "snoozed_until"
+            case acknowledgedAt = "acknowledged_at"
+            case state
+        }
+    }
+
+    /// A reminder of a task for the caller, with its latest occurrence.
+    public struct Reminder: Codable, Hashable, Sendable {
+        public var id: String
+        public var revision: Int64
+        public var remindAt: Timestamp
+        public var state: ReminderState
+        public var generation: Int64
+        public var bySnooze: Bool
+        public var createdAt: Timestamp
+        public var updatedAt: Timestamp
+        public var occurrence: Occurrence?
+
+        public enum CodingKeys: String, CodingKey, CaseIterable {
+            case id, revision
+            case remindAt = "remind_at"
+            case state, generation
+            case bySnooze = "by_snooze"
+            case createdAt = "created_at"
+            case updatedAt = "updated_at"
+            case occurrence
+        }
     }
 
     /// The kind of a deadline. Kind none is `noDeadline` here, so that it
@@ -176,18 +241,28 @@ extension IPC {
         public var isWorking: Bool { status.isActive && archivedAt == nil && deletedAt == nil }
     }
 
-    /// A complete task: the summary's members and the details, inlined.
+    /// A complete task: the summary's members, the details and the
+    /// caller's reminders, inlined. snoozedUntil is the end of the caller's
+    /// snooze of the task, absent when nothing is snoozed.
     public struct Task: Codable, Hashable, Sendable {
         public var summary: TaskSummary
         public var details: String?
+        public var snoozedUntil: Timestamp?
+        public var reminders: [Reminder]?
 
-        public init(summary: TaskSummary, details: String? = nil) {
+        public init(
+            summary: TaskSummary, details: String? = nil, snoozedUntil: Timestamp? = nil, reminders: [Reminder]? = nil
+        ) {
             self.summary = summary
             self.details = details
+            self.snoozedUntil = snoozedUntil
+            self.reminders = reminders
         }
 
         public enum CodingKeys: String, CodingKey, CaseIterable {
             case details
+            case snoozedUntil = "snoozed_until"
+            case reminders
         }
 
         /// The members of the schema's Task definition.
@@ -197,13 +272,18 @@ extension IPC {
 
         public init(from decoder: any Decoder) throws {
             summary = try TaskSummary(from: decoder)
-            details = try decoder.container(keyedBy: CodingKeys.self).decodeIfPresent(String.self, forKey: .details)
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            details = try container.decodeIfPresent(String.self, forKey: .details)
+            snoozedUntil = try container.decodeIfPresent(Timestamp.self, forKey: .snoozedUntil)
+            reminders = try container.decodeIfPresent([Reminder].self, forKey: .reminders)
         }
 
         public func encode(to encoder: any Encoder) throws {
             try summary.encode(to: encoder)
             var container = encoder.container(keyedBy: CodingKeys.self)
             try container.encodeIfPresent(details, forKey: .details)
+            try container.encodeIfPresent(snoozedUntil, forKey: .snoozedUntil)
+            try container.encodeIfPresent(reminders, forKey: .reminders)
         }
     }
 
@@ -283,18 +363,27 @@ extension IPC {
         }
     }
 
-    /// Completes a task at the revision the client last saw.
+    /// Completes a task at the revision the client last saw, or, for the
+    /// Complete action of a notification, at the occurrence and generation
+    /// the notification carries, with no revision.
     public struct CompleteTaskParams: Codable, Hashable, Sendable {
         public var workspaceID: String
         public var idempotencyKey: String
         public var id: String
-        public var expectedRevision: Int64
+        public var expectedRevision: Int64?
+        public var occurrenceID: String?
+        public var generation: Int64?
 
-        public init(workspaceID: String, idempotencyKey: String, id: String, expectedRevision: Int64) {
+        public init(
+            workspaceID: String, idempotencyKey: String, id: String, expectedRevision: Int64?,
+            occurrenceID: String? = nil, generation: Int64? = nil
+        ) {
             self.workspaceID = workspaceID
             self.idempotencyKey = idempotencyKey
             self.id = id
             self.expectedRevision = expectedRevision
+            self.occurrenceID = occurrenceID
+            self.generation = generation
         }
 
         public enum CodingKeys: String, CodingKey, CaseIterable {
@@ -302,6 +391,8 @@ extension IPC {
             case idempotencyKey = "idempotency_key"
             case id
             case expectedRevision = "expected_revision"
+            case occurrenceID = "occurrence_id"
+            case generation
         }
     }
 
@@ -554,6 +645,8 @@ extension IPC {
         public var group: Group?
         public var organization: Organization?
         public var refetch: [Ref]?
+        /// What made a notification action stale, with outcome stale_action.
+        public var staleState: StaleState?
 
         public enum CodingKeys: String, CodingKey, CaseIterable {
             case outcome, replayed, command
@@ -561,6 +654,7 @@ extension IPC {
             case affected
             case affectedTruncated = "affected_truncated"
             case task, group, organization, refetch
+            case staleState = "stale_state"
         }
     }
 }

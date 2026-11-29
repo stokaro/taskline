@@ -97,7 +97,7 @@ func TestToolAnnotations(t *testing.T) {
 	c := qt.New(t)
 	b := start(c, newCore(c, readWrite))
 	b.list(c)
-	c.Assert(b.tools, qt.HasLen, 9)
+	c.Assert(b.tools, qt.HasLen, 10)
 	for name, tool := range b.tools {
 		a := tool.Annotations
 		c.Assert(a, qt.IsNotNil, qt.Commentf("%s", name))
@@ -107,6 +107,10 @@ func TestToolAnnotations(t *testing.T) {
 		case mcp.ToolTasksList, mcp.ToolTasksGet, mcp.ToolGroupsList:
 			c.Assert(a.ReadOnlyHint, qt.IsTrue, qt.Commentf("%s", name))
 		case mcp.ToolTasksCreate:
+			c.Assert([]any{a.ReadOnlyHint, *a.DestructiveHint, a.IdempotentHint}, qt.DeepEquals, []any{false, false, false})
+		case mcp.ToolTasksSnooze:
+			// A snooze loses no planned alert, and with for or the default
+			// a repeat names a later end.
 			c.Assert([]any{a.ReadOnlyHint, *a.DestructiveHint, a.IdempotentHint}, qt.DeepEquals, []any{false, false, false})
 		default:
 			c.Assert(a.ReadOnlyHint, qt.IsFalse, qt.Commentf("%s", name))

@@ -64,6 +64,9 @@ type fakeService struct {
 	scopes   func(ctx context.Context, name string, s domain.Scopes) (application.Client, error)
 	rotate   func(ctx context.Context, name string) (application.IssuedClient, error)
 	revoke   func(ctx context.Context, name string) (application.Client, error)
+	snooze   func(ctx context.Context, cmd application.SnoozeTask) (application.MutationResult, error)
+	unsnooze func(ctx context.Context, cmd application.EndSnooze) (application.MutationResult, error)
+	ack      func(ctx context.Context, cmd application.AcknowledgeReminder) (application.MutationResult, error)
 	actors   []application.Actor
 	// GroupService serves the organizations and groups methods; nil fails
 	// the test that reaches one.
@@ -135,6 +138,32 @@ func (f *fakeService) RevokeClient(ctx context.Context, a application.Actor, nam
 		return application.Client{}, f.unexpected(ipc.MethodClientsRevoke)
 	}
 	return f.revoke(ctx, name)
+}
+
+func (f *fakeService) SnoozeTask(ctx context.Context, a application.Actor, cmd application.SnoozeTask) (application.MutationResult, error) {
+	f.record(a)
+	if f.snooze == nil {
+		return application.MutationResult{}, f.unexpected(ipc.MethodTasksSnooze)
+	}
+	return f.snooze(ctx, cmd)
+}
+
+func (f *fakeService) EndSnooze(ctx context.Context, a application.Actor, cmd application.EndSnooze) (application.MutationResult, error) {
+	f.record(a)
+	if f.unsnooze == nil {
+		return application.MutationResult{}, f.unexpected(ipc.MethodTasksEndSnooze)
+	}
+	return f.unsnooze(ctx, cmd)
+}
+
+func (f *fakeService) AcknowledgeReminder(
+	ctx context.Context, a application.Actor, cmd application.AcknowledgeReminder,
+) (application.MutationResult, error) {
+	f.record(a)
+	if f.ack == nil {
+		return application.MutationResult{}, f.unexpected(ipc.MethodRemindersAcknowledge)
+	}
+	return f.ack(ctx, cmd)
 }
 
 func (f *fakeService) record(a application.Actor) {
@@ -475,7 +504,7 @@ func (r *logRecorder) find(msg string) []logEntry {
 // cmpDomain compares domain values, which keep their fields unexported.
 var cmpDomain = cmpopts.EquateComparable(domain.Task{}, domain.TaskID{}, domain.WorkspaceID{}, domain.PrincipalID{},
 	domain.IdempotencyKey{}, domain.ClientID{}, domain.GroupID{}, domain.OrganizationID{}, domain.Patch[domain.TaskID]{},
-	application.Actor{})
+	domain.OccurrenceID{}, application.Actor{})
 
 func jsonSize(v any) (int, error) {
 	b, err := json.Marshal(v)

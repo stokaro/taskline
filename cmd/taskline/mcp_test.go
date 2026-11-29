@@ -167,7 +167,7 @@ func TestMCPBridgeProcess(t *testing.T) {
 			}
 			c.Assert(names, qt.DeepEquals, []string{
 				mcp.ToolGroupsList, mcp.ToolTasksCancel, mcp.ToolTasksComplete, mcp.ToolTasksCreate, mcp.ToolTasksGet, mcp.ToolTasksList,
-				mcp.ToolTasksMove, mcp.ToolTasksReopen, mcp.ToolTasksUpdate,
+				mcp.ToolTasksMove, mcp.ToolTasksReopen, mcp.ToolTasksSnooze, mcp.ToolTasksUpdate,
 			})
 
 			// A retry with the same key changes nothing; one without a key

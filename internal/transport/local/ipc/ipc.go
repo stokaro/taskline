@@ -60,6 +60,12 @@ const (
 	MethodClientsSetScopes = "clients.set_scopes"
 	MethodClientsRotate    = "clients.rotate"
 	MethodClientsRevoke    = "clients.revoke"
+	// The reminder methods of docs/data-model.md §7. Snooze and end
+	// snooze change the caller's reminders of a task and never the task;
+	// acknowledge comes from a notification.
+	MethodTasksSnooze          = "tasks.snooze"
+	MethodTasksEndSnooze       = "tasks.end_snooze"
+	MethodRemindersAcknowledge = "reminders.acknowledge"
 )
 
 // Methods returns every method of this version in a fixed order.
@@ -73,6 +79,7 @@ func Methods() []string {
 		MethodOrganizationsCreate, MethodOrganizationsRename, MethodOrganizationsList,
 		MethodGroupsCreate, MethodGroupsUpdate, MethodGroupsMove, MethodGroupsArchive, MethodGroupsUnarchive, MethodGroupsList,
 		MethodGroupsDelete,
+		MethodTasksSnooze, MethodTasksEndSnooze, MethodRemindersAcknowledge,
 	}
 }
 

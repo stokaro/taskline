@@ -108,6 +108,7 @@ func TestLimitsAndMethods(t *testing.T) {
 		"changes.subscribe",
 		"organizations.create", "organizations.rename", "organizations.list",
 		"groups.create", "groups.update", "groups.move", "groups.archive", "groups.unarchive", "groups.list", "groups.delete",
+		"tasks.snooze", "tasks.end_snooze", "reminders.acknowledge",
 	})
 	c.Assert(ipc.Notifications(), qt.DeepEquals, []string{"changes.committed", "changes.resync"})
 	c.Assert(ipc.Code("").Enum(), qt.DeepEquals, []string{
@@ -117,7 +118,12 @@ func TestLimitsAndMethods(t *testing.T) {
 	c.Assert(ipc.State("").Enum(), qt.DeepEquals, []string{"running", "draining"})
 	c.Assert(ipc.WorkspaceKind("").Enum(), qt.DeepEquals, []string{"local"})
 	c.Assert(ipc.Urgency("").Enum(), qt.DeepEquals, []string{"low", "normal", "high", "urgent"})
-	c.Assert(ipc.Outcome("").Enum(), qt.DeepEquals, []string{"applied", "unchanged", "already_applied"})
+	c.Assert(ipc.Outcome("").Enum(), qt.DeepEquals, []string{"applied", "unchanged", "already_applied", "stale_action"})
+	c.Assert(ipc.ReminderState("").Enum(), qt.DeepEquals, []string{"active", "disabled", "done", "canceled"})
+	c.Assert(ipc.OccurrenceState("").Enum(), qt.DeepEquals, []string{"pending", "snoozed", "acknowledged", "superseded", "canceled"})
+	c.Assert(ipc.StaleState("").Enum(), qt.DeepEquals, []string{
+		"pending", "snoozed", "acknowledged", "superseded", "canceled", "open", "in_progress", "waiting", "completed", "deleted",
+	}, qt.Commentf("canceled, an occurrence state and a status, is listed once"))
 	c.Assert(ipc.Status("").Enum(), qt.HasLen, 5)
 	c.Assert(ipc.ActiveStatus("").Enum(), qt.DeepEquals, []string{"open", "in_progress", "waiting"})
 	c.Assert(ipc.ListScope("").Enum(), qt.DeepEquals, []string{"working", "archived", "deleted"})
