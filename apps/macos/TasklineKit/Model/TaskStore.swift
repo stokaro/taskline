@@ -235,6 +235,17 @@ public final class TaskStore {
     /// they were folded at (TaskSearch). A cache that a view fills while it
     /// draws, so it is not observed.
     @ObservationIgnored var searchTexts: [String: (revision: Int64, text: String)] = [:]
+    /// The time Next is computed for (Attention.swift); a test sets its own.
+    @ObservationIgnored public var attentionClock: @Sendable () -> Date = { DisplayClock.now }
+    /// Counts the instants at which a deadline put a task into Next, so the
+    /// lists that read it are drawn again then (TaskStore+Attention.swift).
+    var attentionTick = 0
+    @ObservationIgnored var attentionWake: (at: Date, task: Task<Void, Never>)?
+    /// The core's matches of the search shown (TaskStore+CoreSearch.swift).
+    var coreMatches: CoreMatches?
+    @ObservationIgnored var coreSearchTask: Task<Void, Never>?
+    /// The search the core was last asked for; nil without one.
+    @ObservationIgnored var coreSearchQuery: String?
     /// The current context, resume notes, recent contexts and groups
     /// (TaskStore+Context.swift).
     var context = ContextState()

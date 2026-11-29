@@ -36,6 +36,7 @@ struct TaskCommands: Commands {
             MoveToGroupMenu(task: model.selectedTask, groups: model.store.groupRows) { group in
                 model.moveSelection(to: group)
             }
+            ReorderButtons(model: model)
         }
         CommandGroup(after: .help) {
             Button("Show Welcome Window") { model.showWelcome() }

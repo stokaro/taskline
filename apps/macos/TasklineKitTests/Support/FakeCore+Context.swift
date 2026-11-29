@@ -91,6 +91,15 @@ extension FakeCore {
                 contextChanged(&state)
                 return task
             }
+        case IPC.Method.contextRecent.rawValue:
+            state.calls.append(Call(method: method))
+            let contexts = state.context.resumed.compactMap { entry -> IPC.RecentContext? in
+                guard let task = state.tasks[entry.ref.id], task.deletedAt == nil else { return nil }
+                return IPC.RecentContext(
+                    kind: .task, id: task.id, title: task.title, status: task.status, archivedAt: task.archivedAt,
+                    resumedAt: entry.at, current: state.context.current == entry.ref)
+            }
+            return try JSONEncoder.ipc.encode(IPC.RecentContextsResult(contexts: Array(contexts.prefix(5))))
         case IPC.Method.contextGet.rawValue:
             state.calls.append(Call(method: method))
             let params = try decoder.decode(IPC.GetContextParams.self, from: params)

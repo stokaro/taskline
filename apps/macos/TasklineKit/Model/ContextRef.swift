@@ -60,12 +60,11 @@ public struct RecentContext: Hashable, Sendable, Identifiable {
         self.resumedAt = resumedAt
     }
 
-    /// The entry of a card, as the recent list and the current context
-    /// carry one.
-    public init(card: IPC.ContextCard) {
+    /// An entry of context.recent.
+    public init(_ recent: IPC.RecentContext) {
         self.init(
-            ref: card.ref, title: card.displayTitle, status: card.status, archived: card.archivedAt != nil,
-            resumedAt: card.resumedAt?.date)
+            ref: ContextRef(kind: recent.kind, id: recent.id), title: recent.title ?? recent.name ?? "",
+            status: recent.status, archived: recent.archivedAt != nil, resumedAt: recent.resumedAt.date)
     }
 }
 

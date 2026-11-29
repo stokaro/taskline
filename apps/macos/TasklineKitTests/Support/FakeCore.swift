@@ -50,6 +50,8 @@ final class FakeCore: Sendable {
         /// What a new session's hello answers. Without the feed index
         /// feature, changes.list refuses after_index, as an older core does.
         var hello = FakeCore.hello
+        /// The params of every tasks.search request (FakeCore+Search.swift).
+        var searched: [IPC.SearchTasksParams] = []
         /// Resume notes and the current context (FakeCore+Context.swift).
         var context = FakeContext()
     }
@@ -159,6 +161,7 @@ final class FakeCore: Sendable {
         return try state.withLock { state throws -> Data in
             if let result = try Self.mutation(method, params, decoder, &state) { return result }
             if let result = try Self.groupMethod(method, params, decoder, &state) { return result }
+            if let result = try Self.searchMethod(method, params, decoder, &state) { return result }
             switch method {
             case IPC.Method.tasksList.rawValue:
                 state.calls.append(Call(method: method))
