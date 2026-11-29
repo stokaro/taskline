@@ -34,9 +34,12 @@ lint:
 	golangci-lint run ./...
 	$(TOOL) nolintguard -require-justification -forbidden-linters=$(GUARDED_LINTERS) ./...
 
+## shell: format and lint the shell scripts, then self-test the go wrapper of
+## the mutation ratchet
 shell:
 	shfmt -d scripts
 	shellcheck --severity=style scripts/*.sh
+	scripts/mutation-shim-test.sh
 
 ## lint-selftest: prove the guardrail linters still fire on known violations
 lint-selftest:
