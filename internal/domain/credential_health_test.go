@@ -217,7 +217,7 @@ func TestCredentialHealthRetryNowAndRebind(t *testing.T) {
 
 	disabled, err := k.Disable(at, f.owner)
 	c.Assert(err, qt.IsNil)
-	rebound := probing.Rebind(disabled, at, false)
+	rebound := probing.Rebind(disabled, at)
 	c.Assert(rebound.Generation(), qt.Equals, disabled.Generation())
 	c.Assert(rebound.State(), qt.Equals, domain.HealthBackoff, qt.Commentf("the old generation's probe ends"))
 	c.Assert(domain.AvailabilityAt(disabled, rebound, at), qt.Equals, domain.CredentialAvailability{Reason: domain.ExcludedDisabled})
@@ -227,7 +227,7 @@ func TestCredentialHealthRetryNowAndRebind(t *testing.T) {
 
 	replaced, err := k.ReplaceSecret("credential/x/new", at, f.owner)
 	c.Assert(err, qt.IsNil)
-	reset := invalid.Rebind(replaced, at, true)
+	reset := invalid.Reset(replaced, at)
 	c.Assert(reset.State(), qt.Equals, domain.HealthUnknown)
 	c.Assert(reset.ConsecutiveFailures(), qt.Equals, 0)
 	c.Assert(reset.Record().LastFailure, qt.Equals, domain.FailureCredential, qt.Commentf("the last failure stays on record"))

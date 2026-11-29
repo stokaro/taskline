@@ -69,12 +69,12 @@ func (s *Service) LeaseCredential(ctx context.Context, ws domain.WorkspaceID, id
 func (s *Service) RecordCredentialOutcome(
 	ctx context.Context, ws domain.WorkspaceID, id domain.CredentialID, o domain.CredentialOutcome,
 ) (ManagedCredential, error) {
-	u, err := s.jitter()
-	if err != nil {
-		return ManagedCredential{}, err
+	u, jerr := s.jitter()
+	if jerr != nil {
+		return ManagedCredential{}, jerr
 	}
 	var out ManagedCredential
-	err = s.store.Update(ctx, func(ctx context.Context, tx Tx) error {
+	err := s.store.Update(ctx, func(ctx context.Context, tx Tx) error {
 		m, err := tx.ManagedCredential(ctx, ws, id)
 		if err != nil {
 			return err

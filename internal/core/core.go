@@ -587,7 +587,10 @@ func Run(ctx context.Context, paths config.Paths, stdout, stderr io.Writer) erro
 	}
 	log := slog.New(logredact.Handler(slog.NewTextHandler(stderr, nil), domain.RedactClientTokens))
 	store, err := defaultSecrets()
-	if err != nil {
+	switch {
+	case errors.Is(err, errNoSecretStore):
+		store = nil
+	case err != nil:
 		return err
 	}
 	return ServeLocal(ctx, Options{

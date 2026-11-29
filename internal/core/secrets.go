@@ -24,10 +24,13 @@ const KeychainService = "com.stokaro.taskline.core"
 // through the store it is given, nor the command layer a connector's
 // token.
 const (
-	credentialRefPrefix = "credential/"
-	connectorRefPrefix  = "connector/"
-	channelRefPrefix    = "channel/"
+	inferenceRefPrefix = "credential/"
+	connectorRefPrefix = "connector/"
+	channelRefPrefix   = "channel/"
 )
+
+// errNoSecretStore says that the platform has no persistent secret store.
+var errNoSecretStore = errors.New("this platform has no persistent secret store")
 
 // errForeignRef refuses a reference outside an adapter's prefix.
 var errForeignRef = errors.New("the reference belongs to another owner of the secret store")
@@ -50,14 +53,14 @@ type credentialSecrets struct {
 
 // item returns the store's reference for the control's reference ref.
 func (c credentialSecrets) item(ref string) (secrets.Ref, error) {
-	rest, ok := strings.CutPrefix(ref, credentialRefPrefix)
+	rest, ok := strings.CutPrefix(ref, inferenceRefPrefix)
 	if !ok {
 		return "", errForeignRef
 	}
 	return secrets.Ref(c.prefix() + rest), nil
 }
 
-func (c credentialSecrets) prefix() string { return credentialRefPrefix + c.scope + "/" }
+func (c credentialSecrets) prefix() string { return inferenceRefPrefix + c.scope + "/" }
 
 func (c credentialSecrets) Put(ctx context.Context, ref string, key []byte) error {
 	item, err := c.item(ref)
@@ -84,7 +87,7 @@ func (c credentialSecrets) List(ctx context.Context) ([]string, error) {
 	}
 	out := make([]string, 0, len(items))
 	for _, it := range items {
-		out = append(out, credentialRefPrefix+strings.TrimPrefix(string(it), c.prefix()))
+		out = append(out, inferenceRefPrefix+strings.TrimPrefix(string(it), c.prefix()))
 	}
 	return out, nil
 }

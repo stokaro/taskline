@@ -55,7 +55,8 @@ func Rank(grants []Grant, standing map[domain.CredentialID]Standing) Ranking {
 		usable []entry
 		out    Ranking
 	)
-	for _, g := range grants {
+	for i := range grants {
+		g := &grants[i]
 		s, ok := standing[g.CredentialID()]
 		switch {
 		case !ok:
@@ -65,7 +66,7 @@ func Rank(grants []Grant, standing map[domain.CredentialID]Standing) Ranking {
 				Credential: g.CredentialID(), Reason: s.Availability.Reason, Until: s.Availability.Until,
 			})
 		default:
-			usable = append(usable, entry{g: g, probe: s.Availability.Probe, prio: s.Priority})
+			usable = append(usable, entry{g: *g, probe: s.Availability.Probe, prio: s.Priority})
 		}
 	}
 	slices.SortStableFunc(usable, func(a, b entry) int {
@@ -77,8 +78,8 @@ func Rank(grants []Grant, standing map[domain.CredentialID]Standing) Ranking {
 		}
 		return cmp.Or(cmp.Compare(a.prio, b.prio), cmp.Compare(a.g.CredentialID().String(), b.g.CredentialID().String()))
 	})
-	for _, e := range usable {
-		out.Usable = append(out.Usable, e.g)
+	for i := range usable {
+		out.Usable = append(out.Usable, usable[i].g)
 	}
 	slices.SortFunc(out.Excluded, func(a, b Excluded) int {
 		return cmp.Compare(a.Credential.String(), b.Credential.String())

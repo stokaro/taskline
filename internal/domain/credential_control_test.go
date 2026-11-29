@@ -129,10 +129,10 @@ func TestCredentialControlRefusesTransitions(t *testing.T) {
 	f := fixed(c)
 	k := control(c)
 	at := created.Add(time.Hour)
-	disabled, err := k.Disable(at, f.owner)
-	c.Assert(err, qt.IsNil)
-	deleted, err := k.Delete(at, f.owner)
-	c.Assert(err, qt.IsNil)
+	disabled, derr := k.Disable(at, f.owner)
+	c.Assert(derr, qt.IsNil)
+	deleted, derr := k.Delete(at, f.owner)
+	c.Assert(derr, qt.IsNil)
 
 	for _, tc := range []struct {
 		name string
@@ -156,8 +156,8 @@ func TestCredentialControlRefusesTransitions(t *testing.T) {
 		c.Check(err, qt.ErrorIs, domain.ErrValidation, qt.Commentf("%s", tc.name))
 		c.Check(err, qt.ErrorMatches, tc.want, qt.Commentf("%s", tc.name))
 	}
-	_, err = k.Resume(at, f.owner)
-	c.Assert(err, qt.ErrorIs, domain.ErrInvalidTransition)
+	_, derr = k.Resume(at, f.owner)
+	c.Assert(derr, qt.ErrorIs, domain.ErrInvalidTransition)
 }
 
 func TestRestoreCredentialControl(t *testing.T) {

@@ -17,7 +17,7 @@ import (
 	"github.com/stokaro/taskline/internal/platform/ids"
 )
 
-const credentialKey = "sk-test-credential-0123456789"
+const keyMaterial = "sk-test-credential-0123456789"
 
 // memSecrets is a CredentialSecrets in memory that can be told to fail.
 type memSecrets struct {
@@ -88,12 +88,12 @@ func (e *credEnv) add(actor application.Actor, org domain.OrganizationID) (appli
 	res, err := e.svc.AddCredential(e.c.Context(), actor, application.AddCredential{
 		Workspace: e.ws, Key: e.key(), Name: "Team key", Provider: domain.ProviderAnthropic, Priority: 1,
 		Organization: org, Models: []string{"m"}, Endpoints: []string{"https://api.example.com"},
-		Secret: []byte(credentialKey),
+		Secret: []byte(keyMaterial),
 	})
 	if err != nil {
 		return application.ManagedCredential{}, err
 	}
-	return res.Entity.(application.CredentialEntity).Credential, nil
+	return credentialOf(e.c, res.Entity), nil
 }
 
 func (e *credEnv) mustAdd() application.ManagedCredential {
@@ -116,10 +116,12 @@ func (e *credEnv) change(do credentialChange, m application.ManagedCredential, c
 	if err != nil {
 		return application.ManagedCredential{}, res, err
 	}
-	return res.Entity.(application.CredentialEntity).Credential, res, nil
+	return credentialOf(e.c, res.Entity), res, nil
 }
 
-func (e *credEnv) mustChange(do credentialChange, m application.ManagedCredential, cmd application.ChangeCredential) application.ManagedCredential {
+func (e *credEnv) mustChange(
+	do credentialChange, m application.ManagedCredential, cmd application.ChangeCredential,
+) application.ManagedCredential {
 	e.c.Helper()
 	next, _, err := e.change(do, m, cmd)
 	e.c.Assert(err, qt.IsNil)
@@ -138,13 +140,21 @@ func (e *credEnv) outcome(id domain.CredentialID, o domain.CredentialOutcome) ap
 }
 
 // unavailable asserts that err refuses a lease for the reason.
-func unavailable(c *qt.C, err error, reason domain.CredentialExclusion) *application.CredentialUnavailableError {
+func unavailable(c *qt.C, err error, reason domain.CredentialExclusion) application.CredentialUnavailableError {
 	c.Helper()
 	c.Assert(err, qt.ErrorIs, application.ErrCredentialUnavailable)
 	u, ok := errors.AsType[*application.CredentialUnavailableError](err)
 	c.Assert(ok, qt.IsTrue)
 	c.Assert(u.Reason, qt.Equals, reason)
-	return u
+	return *u
+}
+
+// credentialOf returns the credential of a command's entity.
+func credentialOf(c *qt.C, e application.Entity) application.ManagedCredential {
+	c.Helper()
+	ce, ok := e.(application.CredentialEntity)
+	c.Assert(ok, qt.IsTrue, qt.Commentf("entity %T", e))
+	return ce.Credential
 }
 
 // TestAddCredential checks that a new credential keeps its key in the
@@ -158,12 +168,12 @@ func TestAddCredential(t *testing.T) {
 	key := e.key()
 	cmd := application.AddCredential{
 		Workspace: e.ws, Key: key, Name: "  Team key ", Provider: domain.ProviderOpenAI, Priority: 2,
-		Models: []string{"m"}, Endpoints: []string{"https://api.example.com"}, Secret: []byte(credentialKey),
+		Models: []string{"m"}, Endpoints: []string{"https://api.example.com"}, Secret: []byte(keyMaterial),
 	}
 	res, err := e.svc.AddCredential(t.Context(), e.actor, cmd)
 	c.Assert(err, qt.IsNil)
 	c.Assert(res.Outcome, qt.Equals, application.OutcomeApplied)
-	m := res.Entity.(application.CredentialEntity).Credential
+	m := credentialOf(c, res.Entity)
 	c.Assert(m.Control.Name(), qt.Equals, "Team key")
 	c.Assert(m.Control.State(), qt.Equals, domain.CredentialEnabled)
 	c.Assert(m.Health.State(), qt.Equals, domain.HealthUnknown)
@@ -177,13 +187,13 @@ func TestAddCredential(t *testing.T) {
 	c.Assert(last.CommandType, qt.Equals, application.CommandAddCredential)
 	c.Assert(last.Affected[0].Fields, qt.DeepEquals, []string{"name", "provider", "priority", "state", "secret_ref"})
 	for _, r := range state.receipts {
-		c.Assert(strings.Contains(string(r.Result), credentialKey), qt.IsFalse, qt.Commentf("a receipt never holds the key"))
+		c.Assert(strings.Contains(string(r.Result), keyMaterial), qt.IsFalse, qt.Commentf("a receipt never holds the key"))
 	}
 
 	again, err := e.svc.AddCredential(t.Context(), e.actor, cmd)
 	c.Assert(err, qt.IsNil)
 	c.Assert(again.Replayed, qt.IsTrue)
-	c.Assert(again.Entity.(application.CredentialEntity).Credential.Control.SecretRef(), qt.Equals, ref)
+	c.Assert(credentialOf(c, again.Entity).Control.SecretRef(), qt.Equals, ref)
 	c.Assert(e.secrets.refs(), qt.DeepEquals, []string{ref}, qt.Commentf("the replay's own key is dropped"))
 
 	status, err := e.svc.ListCredentials(t.Context(), e.actor, e.ws)
@@ -311,7 +321,7 @@ func TestResumeAfterRepairedCredential(t *testing.T) {
 		Workspace: e.ws, Key: e.key(), ID: m.Control.ID(), ExpectedRevision: m.Control.Revision(), Secret: []byte("sk-new"),
 	})
 	c.Assert(err, qt.IsNil)
-	m = res.Entity.(application.CredentialEntity).Credential
+	m = credentialOf(c, res.Entity)
 	c.Assert(m.Health.State(), qt.Equals, domain.HealthUnknown)
 	c.Assert(m.Control.SecretRef(), qt.Not(qt.Equals), old)
 	c.Assert(e.secrets.refs(), qt.DeepEquals, []string{m.Control.SecretRef()}, qt.Commentf("the old key is deleted"))
@@ -391,7 +401,7 @@ func TestCredentialRevisionConflict(t *testing.T) {
 	c.Assert(err, qt.ErrorIs, application.ErrRevisionConflict)
 	conflict, ok := errors.AsType[*application.RevisionConflictError](err)
 	c.Assert(ok, qt.IsTrue)
-	c.Assert(conflict.Current.(application.CredentialEntity).Credential.Control.State(), qt.Equals, domain.CredentialDisabled)
+	c.Assert(credentialOf(c, conflict.Current).Control.State(), qt.Equals, domain.CredentialDisabled)
 }
 
 // TestCredentialProbeIsLeasedOnce checks the half-open state: once a
@@ -422,13 +432,13 @@ func TestCredentialProbeIsLeasedOnce(t *testing.T) {
 	)
 	for range n {
 		wg.Go(func() {
-			l, err := e.lease(m.Control.ID())
+			l, lerr := e.lease(m.Control.ID())
 			mu.Lock()
 			defer mu.Unlock()
 			switch {
-			case err == nil && l.Probe:
+			case lerr == nil && l.Probe:
 				probes++
-			case errors.Is(err, application.ErrCredentialUnavailable):
+			case errors.Is(lerr, application.ErrCredentialUnavailable):
 				busy++
 			}
 		})

@@ -64,7 +64,9 @@ func TestManagedCredentials(t *testing.T) {
 		Organization: e.acme, Models: []string{"m"}, Endpoints: []string{"https://api.example.test"}, Secret: []byte("sk-acme"),
 	})
 	c.Assert(err, qt.IsNil)
-	m := res.Entity.(application.CredentialEntity).Credential
+	entity, ok := res.Entity.(application.CredentialEntity)
+	c.Assert(ok, qt.IsTrue)
+	m := entity.Credential
 	id := m.Control.ID()
 
 	// The sweep reads the references every control names from the store,
@@ -122,12 +124,12 @@ func TestManagedCredentials(t *testing.T) {
 	again := e.f.openAgain()
 	c.Cleanup(func() { c.Check(again.Close(), qt.IsNil) })
 	err = again.View(ctx, func(ctx context.Context, tx application.ReadTx) error {
-		all, err := tx.ManagedCredentials(ctx, e.ws)
+		all, lerr := tx.ManagedCredentials(ctx, e.ws)
 		c.Check(all, qt.HasLen, 1)
 		if len(all) == 1 {
 			c.Check(all[0].Control.State(), qt.Equals, domain.CredentialDeleted)
 		}
-		return err
+		return lerr
 	})
 	c.Assert(err, qt.IsNil)
 }

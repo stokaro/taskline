@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"log/slog"
 	"slices"
 
 	"github.com/go-extras/errx"
@@ -51,7 +52,8 @@ func (s *Service) SweepCredentialSecrets(ctx context.Context) (CredentialSweep, 
 		}
 		if err := s.secrets.Delete(ctx, ref); err != nil {
 			out.Failed++
-			s.log.WarnContext(ctx, "delete a credential key no credential names", "ref", ref, "error", err.Error())
+			s.log.LogAttrs(ctx, slog.LevelWarn, "delete a credential key no credential names",
+				slog.String("ref", ref), slog.String("error", err.Error()))
 			continue
 		}
 		out.Removed++

@@ -173,7 +173,7 @@ func TestSecretInAnUnexportedFieldDoesNotPrint(t *testing.T) {
 	}
 	var buf bytes.Buffer
 	for _, h := range []slog.Handler{slog.NewTextHandler(&buf, nil), slog.NewJSONHandler(&buf, nil)} {
-		slog.New(h).Info("holder", "h", holder, "p", &holder)
+		slog.New(h).Info("holder", slog.Any("h", holder), slog.Any("p", &holder))
 	}
 	c.Assert(strings.Contains(buf.String(), token), qt.IsFalse, qt.Commentf("%s", buf.String()))
 	c.Assert(string(holder.secret.Reveal()), qt.Equals, token)

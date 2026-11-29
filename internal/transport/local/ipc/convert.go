@@ -152,8 +152,11 @@ func MutationOf(res application.MutationResult, now time.Time) MutationResult {
 	case application.ChannelEntity:
 		// No method of this protocol returns a channel yet: the channel
 		// methods arrive with their own results.
+	case application.CredentialEntity:
+		// No method of this protocol returns a credential yet: the
+		// credential methods arrive with their own results.
 	case *application.TaskEntity, *application.GroupEntity, *application.OrganizationEntity, *application.ContactEntity,
-		*application.ProposalEntity, *application.ChannelEntity:
+		*application.ProposalEntity, *application.ChannelEntity, *application.CredentialEntity:
 	}
 	for _, r := range res.Refetch {
 		out.Refetch = append(out.Refetch, Ref(r))

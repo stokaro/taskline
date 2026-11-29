@@ -410,22 +410,30 @@ func (h CredentialHealth) RetryNow(at time.Time) (CredentialHealth, bool) {
 
 // Rebind returns the health of the control's new generation, after a
 // change by the user. A probe of the old generation ends, since its
-// outcome no longer counts, and the next attempt makes another. When reset
-// is set, as for a new secret, the health starts again as unknown; the
-// times of the last attempt, success and failure stay.
-func (h CredentialHealth) Rebind(c CredentialControl, at time.Time, reset bool) CredentialHealth {
-	at = Instant(at)
+// outcome no longer counts, and the next attempt makes another.
+func (h CredentialHealth) Rebind(c CredentialControl, at time.Time) CredentialHealth {
+	next := h.bind(c, at)
+	if h.r.State == HealthProbeInFlight {
+		next.r.State, next.r.NextRetryAt, next.r.ProbeUntil = HealthBackoff, next.r.UpdatedAt, time.Time{}
+	}
+	return next
+}
+
+// Reset returns the health of the control's new generation after a new
+// secret: it starts again as unknown, and the times of the last attempt,
+// success and failure stay.
+func (h CredentialHealth) Reset(c CredentialControl, at time.Time) CredentialHealth {
+	next := h.bind(c, at)
+	next.r.State, next.r.ConsecutiveFailures, next.r.BackoffAttempt = HealthUnknown, 0, 0
+	next.r.NextRetryAt, next.r.RetryAfterUntil, next.r.ProbeUntil = time.Time{}, time.Time{}, time.Time{}
+	return next
+}
+
+// bind returns the health at the control's generation, changed at at.
+func (h CredentialHealth) bind(c CredentialControl, at time.Time) CredentialHealth {
 	next := h
 	next.r.Revision++
-	next.r.UpdatedAt, next.r.Generation = at, c.Generation()
-	if reset {
-		next.r.State, next.r.ConsecutiveFailures, next.r.BackoffAttempt = HealthUnknown, 0, 0
-		next.r.NextRetryAt, next.r.RetryAfterUntil, next.r.ProbeUntil = time.Time{}, time.Time{}, time.Time{}
-		return next
-	}
-	if h.r.State == HealthProbeInFlight {
-		next.r.State, next.r.NextRetryAt, next.r.ProbeUntil = HealthBackoff, at, time.Time{}
-	}
+	next.r.UpdatedAt, next.r.Generation = Instant(at), c.Generation()
 	return next
 }
 

@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"strconv"
 	"time"
 
@@ -118,7 +119,7 @@ func (s *Service) AddCredential(ctx context.Context, actor Actor, cmd AddCredent
 	if err != nil {
 		return MutationResult{}, err
 	}
-	if err := s.checkScope(ctx, actor, domain.ScopeAdmin); err != nil {
+	if err = s.checkScope(ctx, actor, domain.ScopeAdmin); err != nil {
 		return MutationResult{}, s.refuse(ctx, actor, CommandAddCredential, target{}, err)
 	}
 	id, err := newID(s.ids, cmd.ID, domain.CredentialIDFrom, "a credential")
@@ -158,16 +159,16 @@ func addCredential(
 	scope := domain.CredentialGeneral
 	if !cmd.Organization.IsZero() {
 		scope = domain.CredentialOrganization
-		if _, err := tx.Organization(ctx, cmd.Workspace, cmd.Organization); err != nil {
+		if _, err = tx.Organization(ctx, cmd.Workspace, cmd.Organization); err != nil {
 			if errors.Is(err, ErrNotFound) {
 				return applied{}, domain.Invalid("organization_id", domain.ReasonInvalidValue, "the organization does not exist")
 			}
 			return applied{}, err
 		}
 	}
-	if ok, err := tx.IsMember(ctx, cmd.Workspace, principal); err != nil || !ok {
-		if err != nil {
-			return applied{}, err
+	if member, merr := tx.IsMember(ctx, cmd.Workspace, principal); merr != nil || !member {
+		if merr != nil {
+			return applied{}, merr
 		}
 		return applied{}, domain.Invalid("principal_id", domain.ReasonInvalidValue, "the execution principal is not a member of the workspace")
 	}
@@ -221,7 +222,7 @@ func (s *Service) ReplaceCredentialSecret(ctx context.Context, actor Actor, cmd 
 	if err != nil {
 		return MutationResult{}, err
 	}
-	if err := s.checkScope(ctx, actor, domain.ScopeAdmin); err != nil {
+	if err = s.checkScope(ctx, actor, domain.ScopeAdmin); err != nil {
 		return MutationResult{}, s.refuse(ctx, actor, CommandReplaceCredentialSecret, credentialTarget(cmd.ID), err)
 	}
 	ref, err := s.putSecret(ctx, cmd.ID, cmd.Secret)
@@ -233,14 +234,14 @@ func (s *Service) ReplaceCredentialSecret(ctx context.Context, actor Actor, cmd 
 		command: CommandReplaceCredentialSecret, workspace: cmd.Workspace, key: cmd.Key, hash: hash,
 		target: credentialTarget(cmd.ID), scope: domain.ScopeAdmin,
 		apply: func(ctx context.Context, tx Tx, now time.Time) (applied, error) {
-			return changeCredential(ctx, tx, cmd.Workspace, cmd.ID, cmd.ExpectedRevision, now,
+			return changeCredential(ctx, tx, cmd.Workspace, cmd.ID, cmd.ExpectedRevision,
 				func(m ManagedCredential) (ManagedCredential, error) {
 					old = m.Control.SecretRef()
-					c, err := m.Control.ReplaceSecret(ref, now, actor.Principal)
-					if err != nil {
-						return ManagedCredential{}, err
+					c, rerr := m.Control.ReplaceSecret(ref, now, actor.Principal)
+					if rerr != nil {
+						return ManagedCredential{}, rerr
 					}
-					return ManagedCredential{Control: c, Health: m.Health.Rebind(c, now, true)}, nil
+					return ManagedCredential{Control: c, Health: m.Health.Reset(c, now)}, nil
 				})
 		},
 	})
@@ -256,36 +257,44 @@ func (s *Service) ReplaceCredentialSecret(ctx context.Context, actor Actor, cmd 
 // cmd.Until. New dispatch stops at once; the credential is enabled again
 // at the end of the pause.
 func (s *Service) PauseCredential(ctx context.Context, actor Actor, cmd ChangeCredential) (MutationResult, error) {
-	return s.changeCredential(ctx, actor, CommandPauseCredential, cmd, func(m ManagedCredential, now time.Time) (ManagedCredential, error) {
+	return s.changeCredential(ctx, actor, CommandPauseCredential, cmd, func(
+		m ManagedCredential, now time.Time,
+	) (ManagedCredential, error) {
 		c, err := m.Control.Pause(cmd.Until, now, actor.Principal)
-		return rebound(m, c, err, now, false)
+		return rebound(m, c, err, now)
 	})
 }
 
 // ResumeCredential ends a pause. With cmd.Retry it also clears the
 // automatic delay and requests one probe, in the same change.
 func (s *Service) ResumeCredential(ctx context.Context, actor Actor, cmd ChangeCredential) (MutationResult, error) {
-	return s.changeCredential(ctx, actor, CommandResumeCredential, cmd, func(m ManagedCredential, now time.Time) (ManagedCredential, error) {
+	return s.changeCredential(ctx, actor, CommandResumeCredential, cmd, func(
+		m ManagedCredential, now time.Time,
+	) (ManagedCredential, error) {
 		c, err := m.Control.Resume(now, actor.Principal)
-		return rebound(m, c, err, now, cmd.Retry)
+		return cmd.retryIfAsked(rebound(m, c, err, now))
 	})
 }
 
 // DisableCredential disables an enabled or paused credential with no end.
 // Nothing automatic enables it again.
 func (s *Service) DisableCredential(ctx context.Context, actor Actor, cmd ChangeCredential) (MutationResult, error) {
-	return s.changeCredential(ctx, actor, CommandDisableCredential, cmd, func(m ManagedCredential, now time.Time) (ManagedCredential, error) {
+	return s.changeCredential(ctx, actor, CommandDisableCredential, cmd, func(
+		m ManagedCredential, now time.Time,
+	) (ManagedCredential, error) {
 		c, err := m.Control.Disable(now, actor.Principal)
-		return rebound(m, c, err, now, false)
+		return rebound(m, c, err, now)
 	})
 }
 
 // EnableCredential enables a disabled credential. With cmd.Retry it also
 // clears the automatic delay and requests one probe, in the same change.
 func (s *Service) EnableCredential(ctx context.Context, actor Actor, cmd ChangeCredential) (MutationResult, error) {
-	return s.changeCredential(ctx, actor, CommandEnableCredential, cmd, func(m ManagedCredential, now time.Time) (ManagedCredential, error) {
+	return s.changeCredential(ctx, actor, CommandEnableCredential, cmd, func(
+		m ManagedCredential, now time.Time,
+	) (ManagedCredential, error) {
 		c, err := m.Control.Enable(now, actor.Principal)
-		return rebound(m, c, err, now, cmd.Retry)
+		return cmd.retryIfAsked(rebound(m, c, err, now))
 	})
 }
 
@@ -295,7 +304,9 @@ func (s *Service) EnableCredential(ctx context.Context, actor Actor, cmd ChangeC
 // credential with no delay to clear, unknown or healthy, or whose probe
 // holds a live lease, is left as it is ([OutcomeUnchanged]).
 func (s *Service) RetryCredential(ctx context.Context, actor Actor, cmd ChangeCredential) (MutationResult, error) {
-	return s.changeCredential(ctx, actor, CommandRetryCredential, cmd, func(m ManagedCredential, now time.Time) (ManagedCredential, error) {
+	return s.changeCredential(ctx, actor, CommandRetryCredential, cmd, func(
+		m ManagedCredential, now time.Time,
+	) (ManagedCredential, error) {
 		c, err := m.Control.Retry(now, actor.Principal)
 		if err != nil {
 			return ManagedCredential{}, err
@@ -303,7 +314,8 @@ func (s *Service) RetryCredential(ctx context.Context, actor Actor, cmd ChangeCr
 		if _, due := m.Health.RetryNow(now); !due {
 			return m, nil
 		}
-		return rebound(m, c, nil, now, true)
+		next, err := rebound(m, c, nil, now)
+		return retried(next, now), err
 	})
 }
 
@@ -314,10 +326,12 @@ func (s *Service) RetryCredential(ctx context.Context, actor Actor, cmd ChangeCr
 // attributable.
 func (s *Service) DeleteCredential(ctx context.Context, actor Actor, cmd ChangeCredential) (MutationResult, error) {
 	var old string
-	res, err := s.changeCredential(ctx, actor, CommandDeleteCredential, cmd, func(m ManagedCredential, now time.Time) (ManagedCredential, error) {
+	res, err := s.changeCredential(ctx, actor, CommandDeleteCredential, cmd, func(
+		m ManagedCredential, now time.Time,
+	) (ManagedCredential, error) {
 		old = m.Control.SecretRef()
 		c, err := m.Control.Delete(now, actor.Principal)
-		return rebound(m, c, err, now, false)
+		return rebound(m, c, err, now)
 	})
 	if err == nil && !res.Replayed {
 		s.dropSecret(ctx, old)
@@ -347,7 +361,7 @@ func (s *Service) changeCredential(
 		command: command, workspace: cmd.Workspace, key: cmd.Key, hash: hash, target: credentialTarget(cmd.ID),
 		scope: domain.ScopeAdmin,
 		apply: func(ctx context.Context, tx Tx, now time.Time) (applied, error) {
-			return changeCredential(ctx, tx, cmd.Workspace, cmd.ID, cmd.ExpectedRevision, now,
+			return changeCredential(ctx, tx, cmd.Workspace, cmd.ID, cmd.ExpectedRevision,
 				func(m ManagedCredential) (ManagedCredential, error) { return change(m, now) })
 		},
 	})
@@ -356,7 +370,7 @@ func (s *Service) changeCredential(
 // changeCredential reads the credential, checks the expected revision,
 // applies the change and stores what changed.
 func changeCredential(
-	ctx context.Context, tx Tx, ws domain.WorkspaceID, id domain.CredentialID, expected domain.Revision, now time.Time,
+	ctx context.Context, tx Tx, ws domain.WorkspaceID, id domain.CredentialID, expected domain.Revision,
 	change func(ManagedCredential) (ManagedCredential, error),
 ) (applied, error) {
 	m, err := tx.ManagedCredential(ctx, ws, id)
@@ -387,17 +401,29 @@ func changeCredential(
 }
 
 // rebound returns the credential with the control c, after err of the
-// change that made it, and the health bound to c's generation. With retry
-// the health also clears its automatic delay and requests one probe.
-func rebound(m ManagedCredential, c domain.CredentialControl, err error, now time.Time, retry bool) (ManagedCredential, error) {
+// change that made it, and the health bound to c's generation.
+func rebound(m ManagedCredential, c domain.CredentialControl, err error, now time.Time) (ManagedCredential, error) {
 	if err != nil {
 		return ManagedCredential{}, err
 	}
-	h := m.Health.Rebind(c, now, false)
-	if retry {
-		h, _ = h.RetryNow(now)
+	return ManagedCredential{Control: c, Health: m.Health.Rebind(c, now)}, nil
+}
+
+// retried returns the credential with its automatic delay cleared and one
+// probe requested ([domain.CredentialHealth.RetryNow]).
+func retried(m ManagedCredential, now time.Time) ManagedCredential {
+	m.Health, _ = m.Health.RetryNow(now)
+	return m
+}
+
+// retryIfAsked applies cmd.Retry to the outcome of a change: the
+// credential m is retried at its health's update time when the change
+// succeeded and the user asked for a retry in it.
+func (cmd ChangeCredential) retryIfAsked(m ManagedCredential, err error) (ManagedCredential, error) {
+	if err != nil || !cmd.Retry {
+		return m, err
 	}
-	return ManagedCredential{Control: c, Health: h}, nil
+	return retried(m, m.Health.Record().UpdatedAt), nil
 }
 
 // ListCredentials returns the status of every managed credential of the
@@ -417,21 +443,22 @@ func (s *Service) ListCredentials(ctx context.Context, actor Actor, ws domain.Wo
 			return err
 		}
 		byID := make(map[domain.CredentialID]domain.CredentialEligibility, len(eligs))
-		for _, e := range eligs {
-			byID[e.ID()] = e
+		for i := range eligs {
+			byID[eligs[i].ID()] = eligs[i]
 		}
 		all, err := tx.ManagedCredentials(ctx, ws)
 		if err != nil {
 			return err
 		}
 		now := s.now()
-		for _, m := range all {
+		for i := range all {
+			m := &all[i]
 			e, ok := byID[m.Control.ID()]
 			if !ok {
 				return errx.ClassifyNew("the credential "+m.Control.ID().String()+" has no eligibility", domain.ErrCorruptRecord)
 			}
 			out = append(out, CredentialStatus{
-				Eligibility: e, Credential: m, Availability: domain.AvailabilityAt(m.Control, m.Health, now),
+				Eligibility: e, Credential: *m, Availability: domain.AvailabilityAt(m.Control, m.Health, now),
 			})
 		}
 		return nil
@@ -490,6 +517,7 @@ func (s *Service) dropSecret(ctx context.Context, ref string) {
 		return
 	}
 	if err := s.secrets.Delete(context.WithoutCancel(ctx), ref); err != nil {
-		s.log.WarnContext(ctx, "delete an unreferenced credential key", "ref", ref, "error", err.Error())
+		s.log.LogAttrs(ctx, slog.LevelWarn, "delete an unreferenced credential key",
+			slog.String("ref", ref), slog.String("error", err.Error()))
 	}
 }

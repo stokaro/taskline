@@ -310,7 +310,7 @@ func (c CredentialControl) Enable(at time.Time, by PrincipalID) (CredentialContr
 
 // Retry returns the control at its next generation, as the user's request
 // for one probe now ([CredentialHealth.RetryNow]). Only a credential
-// enabled at at may be retried; a pause that ended counts as enabled, and
+// that is enabled at that instant may be retried; a pause that ended counts as enabled, and
 // its stored state catches up.
 func (c CredentialControl) Retry(at time.Time, by PrincipalID) (CredentialControl, error) {
 	if c.StateAt(Instant(at)) != CredentialEnabled {

@@ -148,8 +148,8 @@ func (tx *memTx) ManagedCredentials(_ context.Context, ws domain.WorkspaceID) ([
 
 func (tx *memTx) CredentialSecretRefs(context.Context) ([]string, error) {
 	var out []string
-	for _, m := range tx.s.routing.managed {
-		if ref := m.Control.SecretRef(); ref != "" {
+	for id := range tx.s.routing.managed {
+		if ref := tx.s.routing.managed[id].Control.SecretRef(); ref != "" {
 			out = append(out, ref)
 		}
 	}
@@ -168,8 +168,8 @@ func (tx *memTx) InsertManagedCredential(_ context.Context, m application.Manage
 	if _, ok := tx.s.routing.managed[id]; ok {
 		return application.ErrDuplicate
 	}
-	for _, o := range tx.s.routing.managed {
-		if o.Control.SecretRef() != "" && o.Control.SecretRef() == m.Control.SecretRef() {
+	for other := range tx.s.routing.managed {
+		if ref := tx.s.routing.managed[other].Control.SecretRef(); ref != "" && ref == m.Control.SecretRef() {
 			return application.ErrDuplicate
 		}
 	}
