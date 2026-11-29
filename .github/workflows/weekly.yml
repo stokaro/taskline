@@ -1,8 +1,8 @@
-# Long-running lanes that would exceed the pull request budget of a private
-# repository: the mutation ratchet and long fuzzing. Manual dispatch runs them
-# on demand, for example before a checkpoint.
-# The mutation job checks the Linux baseline, quality/mutation-baseline-linux.json;
-# the darwin one is checked on macOS (docs/quality-and-testing.md).
+# Long-running lanes that do not belong in every pull request run: full
+# mutation sweeps and long fuzzing. Manual dispatch runs them on demand, for
+# example before a checkpoint. The mutation job checks the Linux baseline,
+# quality/mutation-baseline-linux.json, and mutation-darwin the darwin one on
+# a macOS runner (docs/quality-and-testing.md §10).
 name: weekly
 
 on:
@@ -20,7 +20,7 @@ jobs:
   mutation:
     name: mutation
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 360
     permissions:
       contents: read
     steps:
@@ -32,6 +32,26 @@ jobs:
           version: 2026.11.11
       - name: Mutation ratchet
         run: make mutation
+
+  mutation-darwin:
+    name: mutation-darwin
+    runs-on: xcode-27
+    timeout-minutes: 360
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          version: 2026.11.11
+          install_args: go
+      - name: Mutation ratchet
+        env:
+          GOWORK: "off"
+          GOFLAGS: -count=1
+        run: scripts/mutation.sh
 
   fuzz:
     name: fuzz
