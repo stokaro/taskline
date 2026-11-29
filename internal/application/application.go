@@ -420,6 +420,10 @@ type Actor struct {
 	// audit records of its commands keep it; it grants nothing. An actor
 	// with an MCP client is audited under the client's registered name.
 	LocalClient string
+	// channel is the notification channel the principal acts through,
+	// which only [Service.ReceiveChannelUpdate] sets, after it verified
+	// the channel's peer.
+	channel channelRef
 	// token is the hash of the token the client authenticated with. Its
 	// requests are refused once the client's token changes, so a rotation
 	// takes effect at once.
@@ -506,6 +510,9 @@ func authorize(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, actor Acto
 	c, err := checkClient(ctx, tx, actor, need)
 	if err != nil {
 		return Client{}, err
+	}
+	if channelErr := actor.channel.check(ctx, tx, ws); channelErr != nil {
+		return Client{}, channelErr
 	}
 	ok, err := tx.IsMember(ctx, ws, actor.Principal)
 	if err != nil {

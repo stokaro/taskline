@@ -145,7 +145,11 @@ func MutationOf(res application.MutationResult, now time.Time) MutationResult {
 	case application.ContactEntity:
 		contact := ContactOf(e.Contact)
 		out.Contact = &contact
-	case *application.TaskEntity, *application.GroupEntity, *application.OrganizationEntity, *application.ContactEntity:
+	case application.ChannelEntity:
+		// No method of this protocol returns a channel yet: the channel
+		// methods arrive with their own results.
+	case *application.TaskEntity, *application.GroupEntity, *application.OrganizationEntity, *application.ContactEntity,
+		*application.ChannelEntity:
 	}
 	for _, r := range res.Refetch {
 		out.Refetch = append(out.Refetch, Ref(r))
