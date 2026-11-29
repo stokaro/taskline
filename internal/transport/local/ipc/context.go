@@ -48,8 +48,10 @@ type ParkContextParams struct {
 	// revision_conflict and the stored task or group.
 	ExpectedRevision int64 `json:"expected_revision" jsonschema:"minimum=1"`
 	// ResumeNote is the new note, at most 1,000 characters of text that
-	// may hold line breaks; absent or empty clears it.
-	ResumeNote string `json:"resume_note,omitzero" jsonschema:"maxLength=1000"`
+	// may hold line breaks; the empty string clears it. It is required,
+	// and an absent or null note is refused, so that a client that forgets
+	// it never clears a note.
+	ResumeNote *string `json:"resume_note" jsonschema:"maxLength=1000"`
 }
 
 // ResumeContextParams makes a task or a group the principal's current

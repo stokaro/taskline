@@ -124,7 +124,7 @@ func contextParkCmd(env Env) *cobra.Command {
 		current: func(s *session, ctx context.Context, _ string) (int64, error) { return s.contextRevision(ctx, t) },
 		params: func(ch changeMembers, args []string) any {
 			p := ipc.ParkContextParams{
-				WorkspaceID: ch.ws, IdempotencyKey: ch.key, ExpectedRevision: ch.revision, ResumeNote: strings.Join(args, " "),
+				WorkspaceID: ch.ws, IdempotencyKey: ch.key, ExpectedRevision: ch.revision, ResumeNote: new(strings.Join(args, " ")),
 			}
 			if t.task != "" {
 				p.TaskID = ch.id

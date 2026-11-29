@@ -240,7 +240,7 @@ func runContextPark(ctx context.Context, b *bridge, args jsontext.Value) (any, e
 	}
 	return b.mutate(ctx, ipc.MethodContextPark, key, ipc.ParkContextParams{
 		WorkspaceID: b.workspaceOr(in.WorkspaceID), IdempotencyKey: key, TaskID: task, GroupID: group,
-		ExpectedRevision: int64(in.ExpectedRevision), ResumeNote: note,
+		ExpectedRevision: int64(in.ExpectedRevision), ResumeNote: &note,
 	})
 }
 

@@ -2227,7 +2227,8 @@
       "required": [
         "workspace_id",
         "idempotency_key",
-        "expected_revision"
+        "expected_revision",
+        "resume_note"
       ],
       "type": "object"
     },
