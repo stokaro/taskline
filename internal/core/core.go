@@ -89,15 +89,13 @@ type Options struct {
 	// the purge removes it ([application.Service.PurgeDeleted]). Zero
 	// means [application.DefaultRetention], 30 days.
 	Retention time.Duration
-	// Secrets keeps inference keys, source credentials and the secrets of
-	// the notification channels outside the store; nil refuses the
-	// commands that keep one.
+	// Secrets keeps inference keys and source credentials outside the
+	// store; nil refuses the commands that keep one.
 	Secrets secrets.Store
 	// ChannelSecrets keeps the secrets of the notification channels. With
 	// it the core runs the channels: it sends what is due and takes their
-	// updates. Nil means the channel part of Secrets, and with no Secrets
-	// either the core runs no channels, and the channel commands that need
-	// a secret fail.
+	// updates. Nil runs none, and the channel commands that need a secret
+	// fail.
 	ChannelSecrets channels.SecretStore
 	// ChannelAdapters are the adapters of the channel kinds; nil means the
 	// built-in ones. Tests hand in fakes, so no test reaches a provider.
@@ -130,9 +128,6 @@ func ServeLocal(ctx context.Context, opts Options) error {
 	}
 	if opts.Maintenance == nil {
 		opts.Maintenance = new(Maintenance)
-	}
-	if opts.ChannelSecrets == nil && opts.Secrets != nil {
-		opts.ChannelSecrets = channelSecrets(opts.Secrets)
 	}
 	if err := opts.Handoff.check(); err != nil {
 		return err
@@ -334,20 +329,15 @@ func serve(ctx context.Context, opts Options, ep *runtime.Endpoint) (target stri
 		Subscribe:  subscribeOn(hub),
 		StoreOps:   storeOps{store: store, svc: svc, maint: opts.Maintenance},
 	})
-	// The channels start before the announcement, so the log says
-	// whether they run by the time a supervisor learns the core is up.
-	stopChannels := func() {}
-	if opts.ChannelSecrets != nil {
-		log.InfoContext(ctx, "running the notification channels")
-		stopChannels = runChannels(ctx, channelRunner(opts, svc, info.Owner), log)
-	} else {
-		log.InfoContext(ctx, "no notification channels run: the core has no secret store")
-	}
 	log.InfoContext(ctx, "serving", slog.String("socket", ep.Socket), slog.String("store_id", info.StoreID))
 	if opts.Ready != nil {
 		opts.Ready(ep.Socket)
 	}
 	stopPurging := every(ctx, opts.Clock, purgeMinutes*time.Minute, pass)
+	stopChannels := func() {}
+	if opts.ChannelSecrets != nil {
+		stopChannels = runChannels(ctx, channelRunner(opts, svc, info.Owner), log)
+	}
 	err = srv.Serve(ctx, ep.Listener())
 	stopChannels()
 	// The server has drained, so no command runs any more, except those
