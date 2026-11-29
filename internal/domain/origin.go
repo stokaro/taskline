@@ -116,16 +116,20 @@ func (s OriginSet) onlyOrganization(id OrganizationID) bool {
 // in its acquisition role or a personal MCP connection
 // (docs/security-and-policy.md §1). Personal content always may; an
 // organization's content may only while allows reports its
-// personal_sources_allowed setting on; unknown content never may. Content
-// that spans several origins may only when each of them may, and an empty
-// set carries nothing to send. It decides channels only: no key
-// eligibility depends on personal_sources_allowed.
+// personal_sources_allowed setting on; unknown content, and an origin of
+// any other scope, never may. Content that spans several origins may only
+// when each of them may, and an empty set carries nothing to send. It
+// decides channels only: no key eligibility depends on
+// personal_sources_allowed.
 func (s OriginSet) PersonalChannelEligible(allows func(OrganizationID) bool) bool {
 	if len(s.origins) == 0 {
 		return false
 	}
 	for _, o := range s.origins {
-		if o.Scope == OriginUnknown || o.Scope == OriginOrganization && !allows(o.Organization) {
+		switch {
+		case o.Scope == OriginPersonal:
+		case o.Scope == OriginOrganization && allows(o.Organization):
+		default:
 			return false
 		}
 	}
@@ -166,24 +170,32 @@ func (n NoteOrigins) OrganizationKeyEligible(id OrganizationID) bool {
 	return n.Effective == id && n.Origins.onlyOrganization(id)
 }
 
-// TaskContent is what the provenance of a task says about its content.
+// TaskContent is what the provenance of a task says about its content
+// ([ContentOf]).
 type TaskContent struct {
-	// Typed reports whether the task has content its author typed
-	// ([HasTypedContent]).
+	// Typed reports whether the task has content its author typed.
 	Typed bool
+	// Unknown reports whether the task has content that its provenance
+	// does not attribute: no edge records its creation, or an edge records
+	// a summary or a derivation without naming what it came from.
+	Unknown bool
 	// Evidence is the origin of each piece of evidence collected from a
 	// source, which no move, assignment or edit changes.
 	Evidence []Origin
 }
 
 // TaskOrigins returns the origins of a task's content: the origin of each
-// piece of evidence and, when the task has typed content, the origin of
-// that content, which is the task's current effective organization (zero
-// for personal).
+// piece of evidence; when the task has typed content, the origin of that
+// content, which is the task's current effective organization (zero for
+// personal); and [UnknownOrigin] when some of its content is not
+// attributed, so that no organization key takes it.
 func TaskOrigins(effective OrganizationID, content TaskContent) NoteOrigins {
 	origins := slices.Clone(content.Evidence)
 	if content.Typed {
 		origins = append(origins, TypedOrigin(effective))
+	}
+	if content.Unknown {
+		origins = append(origins, UnknownOrigin())
 	}
 	return NoteOrigins{Effective: effective, Origins: NewOriginSet(origins...)}
 }

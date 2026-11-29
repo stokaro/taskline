@@ -321,7 +321,7 @@ func (e ProvenanceEdge) SourceOrigin() SourceOriginID { return e.r.SourceOrigin 
 // protects with a [FieldOverride]: the fields a person writes, the
 // status, the group and the organization ([FieldOrganization]).
 func OverrideFields() []string {
-	return []string{"title", "excerpt", "details", "urgency", "pinned", "deadline", fieldStatus, fieldGroup, FieldOrganization}
+	return []string{fieldTitle, fieldExcerpt, fieldDetails, "urgency", "pinned", "deadline", fieldStatus, fieldGroup, FieldOrganization}
 }
 
 // FieldOverrideRecord is the full state of a field override as plain
@@ -393,33 +393,51 @@ func (o FieldOverride) Field() string { return o.r.Field }
 // Revision returns the task revision the explicit edit produced.
 func (o FieldOverride) Revision() Revision { return o.r.Revision }
 
-// HasTypedContent reports whether a task has content its author typed,
-// from its provenance edges and field overrides: a manual creation edge,
-// an explicit edit of a field other than its group and its organization,
-// or no creation edge at all, which a task made before provenance was
-// recorded has, and every such task was typed. A categorization (a move
-// or an organization assignment) adds no content. Only a task whose
-// content all came from sources has none.
-func HasTypedContent(edges []ProvenanceEdge, overrides []FieldOverride) bool {
-	created := false
+// ContentOf returns what a task's provenance says about its content
+// (docs/data-model.md §8): its edges, its field overrides and evidence,
+// the origin of each source origin its edges name.
+//
+// The task has typed content when its creation edge is manual or an
+// explicit edit set its title, excerpt or details ([typedFields]). A
+// categorization (a move or an organization assignment) and an edit of
+// its status, urgency, pin or deadline add no content.
+//
+// The task has content of unknown origin when no edge records its
+// creation, or when a summarized or derived edge names no source origin.
+// Migration 0010 gave every task that existed a creation edge and the
+// core writes one with each new task, so a missing edge is a store this
+// build did not write; nothing records that an origin-less summary came
+// only from the task's own typed text. Either way key routing must not
+// assume the content is the task's organization's.
+func ContentOf(edges []ProvenanceEdge, overrides []FieldOverride, evidence []Origin) TaskContent {
+	created, typed, unattributed := false, false, false
 	for i := range edges {
-		if edges[i].Creation() {
-			if edges[i].TypedContent() {
-				return true
-			}
+		e := &edges[i]
+		if e.Creation() {
 			created = true
+			typed = typed || e.TypedContent()
+		}
+		if !e.TypedContent() && e.SourceOrigin().IsZero() {
+			unattributed = true
 		}
 	}
 	for i := range overrides {
-		if f := overrides[i].r.Field; f != FieldOrganization && f != fieldGroup {
-			return true
+		if slices.Contains(typedFields(), overrides[i].r.Field) {
+			typed = true
 		}
 	}
-	return !created
+	return TaskContent{Typed: typed, Unknown: !created || unattributed, Evidence: slices.Clone(evidence)}
 }
 
-// The wire names of a task's group and of its status.
+// typedFields returns the fields of a task whose explicit edit adds typed
+// content: the text a person writes.
+func typedFields() []string { return []string{fieldTitle, fieldExcerpt, fieldDetails} }
+
+// The wire names of a task's text, of its group and of its status.
 const (
-	fieldGroup  = "group_id"
-	fieldStatus = "status"
+	fieldTitle   = "title"
+	fieldExcerpt = "excerpt"
+	fieldDetails = "details"
+	fieldGroup   = "group_id"
+	fieldStatus  = "status"
 )

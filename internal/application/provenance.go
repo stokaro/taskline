@@ -246,8 +246,9 @@ func (s *Service) NoteOrigins(ctx context.Context, actor Actor, q GetTask) (doma
 }
 
 // noteOrigins reads the provenance of the task e names and returns its
-// origins: the origin of each piece of evidence, and its effective
-// organization when it has typed content ([domain.HasTypedContent]).
+// origins: the origin of each piece of evidence, its effective
+// organization when it has typed content, and the unknown origin when
+// some of its content is not attributed ([domain.ContentOf]).
 func noteOrigins(ctx context.Context, tx ReadTx, e TaskEntity) (domain.NoteOrigins, error) {
 	ws, id := e.Task.WorkspaceID(), e.Task.ID()
 	edges, err := tx.ProvenanceEdges(ctx, ws, id)
@@ -266,7 +267,7 @@ func noteOrigins(ctx context.Context, tx ReadTx, e TaskEntity) (domain.NoteOrigi
 	for i := range evidence {
 		origins = append(origins, evidence[i].Origin())
 	}
-	return domain.TaskOrigins(e.Organization, domain.TaskContent{Typed: domain.HasTypedContent(edges, overrides), Evidence: origins}), nil
+	return domain.TaskOrigins(e.Organization, domain.ContentOf(edges, overrides, origins)), nil
 }
 
 // taskConflict returns the revision conflict of a command that expected
