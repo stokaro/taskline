@@ -22,7 +22,14 @@
 #     holds that baseline. Such a pull request must not change the ratchet
 #     itself (scripts/mutation.sh, tools/go.mod, tools/go.sum or a
 #     gremlins configuration file .gremlins or .gremlins.<ext> at the root),
-#     since the run would then use its own copy of the ratchet.
+#     since the run would then use its own copy of the ratchet;
+#   - `mutation-darwin`, and changes to both quality/mutation-baseline-linux.json
+#     and quality/mutation-baseline-darwin.json, when the pull request
+#     changes the ratchet: scripts/mutation.sh, tools/go.mod or tools/go.sum.
+#     The job then sweeps every package and records the whole darwin
+#     baseline again, so the head's darwin baseline is the one that sweep
+#     wrote, and the Linux one is recorded on Linux. The guard decides this
+#     with the pattern below, the ratchet paths of scripts/ci-changes.sh.
 # A job that was skipped, failed, cancelled or is still running counts as
 # missing, and so does a run on another commit. The ci workflow runs from
 # the pull request's own copy, like every pull_request workflow, so a
@@ -170,6 +177,14 @@ if [[ $mutation_required == mutation=true ]]; then
 		fail "#$pr changes the mutation ratchet (scripts/mutation.sh, tools/go.mod or go.sum, or a root .gremlins file) together with files that need the macOS mutation run, which would then use the pull request's own ratchet; split the pull request and merge the ratchet change first"
 	fi
 	require_check mutation-darwin "commit the darwin baseline from the job's mutation-baseline-darwin artifact if it asks for one"
+fi
+
+if grep -qiE '^(scripts/mutation\.sh|tools/go\.(mod|sum))$' <<<"$files"; then
+	for baseline in quality/mutation-baseline-linux.json quality/mutation-baseline-darwin.json; do
+		grep -qixF "$baseline" <<<"$files" ||
+			fail "#$pr changes the mutation ratchet (scripts/mutation.sh, tools/go.mod or tools/go.sum) but not $baseline; a ratchet change records both baselines again: the Linux one with scripts/mutation.sh --update on Linux, the darwin one from the mutation-darwin job's artifact"
+	done
+	require_check mutation-darwin "the ratchet changed, so the job sweeps every package; commit the darwin baseline from its mutation-baseline-darwin artifact"
 fi
 
 if [[ $dry_run == true ]]; then
