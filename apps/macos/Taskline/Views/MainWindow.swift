@@ -4,6 +4,9 @@ import TasklineKit
 /// The main window: the lists in the sidebar, the capture field and the
 /// selected list in the content, and the selected task in the inspector.
 struct MainWindow: View {
+    /// The size of the window when it first opens.
+    static let defaultSize = CGSize(width: 720, height: 520)
+
     @Environment(AppModel.self) private var model
     @Environment(TaskStore.self) private var store
 
@@ -23,9 +26,11 @@ struct MainWindow: View {
             .hostingViewLabel(String(localized: "Lists"))
         } detail: {
             TaskListPane(filter: model.filter)
+                .columnHeight()
                 .navigationTitle(Text(model.filter.title))
                 .inspector(isPresented: $model.showsInspector) {
                     TaskInspector()
+                        .columnHeight()
                         .inspectorColumnWidth(min: 240, ideal: 300, max: 420)
                 }
                 .toolbar {
@@ -57,6 +62,27 @@ struct MainWindow: View {
         .onChange(of: store.hasLoaded, initial: true) { _, loaded in
             if loaded { Metrics.coldStart("list") }
         }
+    }
+}
+
+extension View {
+    /// Makes a column of the main window as tall as the split view makes it,
+    /// whatever its content (#78).
+    ///
+    /// The split view takes a column's minimum and ideal sizes from its
+    /// content. Text that wraps outside a scroll view, such as the status
+    /// banner above the list or the reason an empty list gives, is taller in
+    /// a narrower column, so the column's minimum height followed its
+    /// width. When the banner appeared in the list column beside the
+    /// inspector, after the core ended or while Quit closed the
+    /// connection, SwiftUI's split view changed that minimum on every
+    /// Update Constraints pass, until AppKit raised NSGenericException and
+    /// the app ended. A frame with a minimum, an ideal and a maximum height
+    /// takes the height proposed to it, clamped, and never its content's,
+    /// so the column asks for no height of its own and the window's minimum
+    /// applies.
+    func columnHeight() -> some View {
+        frame(minHeight: 0, idealHeight: MainWindow.defaultSize.height, maxHeight: .infinity)
     }
 }
 

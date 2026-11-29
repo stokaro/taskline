@@ -4,11 +4,12 @@ import TasklineKit
 /// The connection status above a list. It sits in the content layer: a
 /// tinted line, not glass (docs/ux.md §2).
 ///
-/// Its text, and a notice's, wraps without fixedSize: above the list it is
-/// outside any scroll view, so a height that follows the width would become
-/// the detail column's minimum height. On a 1024x768 screen (macOS 27.0.1)
-/// the split view then changed that minimum on every layout pass while the
-/// banner appeared, until AppKit raised an exception and the app ended.
+/// Its text, and a notice's, wraps without fixedSize. Above the list it is
+/// outside any scroll view, so its height, which follows the width, would
+/// become the list column's minimum height; the split view then changed
+/// that minimum on every layout pass while the banner appeared, until AppKit
+/// raised an exception and the app ended (#68, #78). The column therefore
+/// takes its height from the split view, not from this text (columnHeight).
 struct StatusBanner: View {
     let status: CoreStatus
 
