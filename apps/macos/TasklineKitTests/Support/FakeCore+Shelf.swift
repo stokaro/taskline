@@ -43,17 +43,46 @@ extension FakeCore {
         }
     }
 
+    /// Assigns an organization to a task, as an MCP client does.
+    func externalAssignment(_ id: String, to organization: String, by client: String) {
+        state.withLock { state in
+            guard var task = state.tasks[id] else { return }
+            task.organizationAssignment = .explicit
+            task.organizationID = organization
+            task.effectiveOrganizationID = organization
+            state.assignedBy[id] = IPC.OrganizationAssignedBy(
+                actorKind: .client, clientName: client, at: Timestamp(Date()))
+            Self.commit(&state, &task)
+        }
+    }
+
+    /// The answer of tasks.get: the task with its author of an explicit
+    /// organization.
+    static func detail(_ task: IPC.TaskSummary, _ state: State) -> IPC.TaskDetail {
+        IPC.TaskDetail(
+            task: full(task, state), contacts: state.references.contacts[task.id] ?? [],
+            links: state.references.links[task.id] ?? [],
+            organizationAssignedBy: task.organizationAssignment == .explicit ? state.assignedBy[task.id] : nil)
+    }
+
     static func shelfMethod(
         _ method: String, _ params: Data, _ decoder: JSONDecoder, _ state: inout State
     ) throws
         -> Data?
     {
         switch method {
-        case IPC.Method.tasksUnarchive.rawValue, IPC.Method.tasksRestore.rawValue:
+        case IPC.Method.tasksUnarchive.rawValue, IPC.Method.tasksRestore.rawValue, IPC.Method.tasksArchive.rawValue,
+            IPC.Method.tasksDelete.rawValue:
             let params = try decoder.decode(IPC.ChangeTaskParams.self, from: params)
             return try Self.mutate(&state, method, params.idempotencyKey) { state in
                 var task = try Self.task(state, method, params.id, params.expectedRevision)
-                if method == IPC.Method.tasksUnarchive.rawValue { task.archivedAt = nil } else { task.deletedAt = nil }
+                let now = Timestamp(Date())
+                switch method {
+                case IPC.Method.tasksArchive.rawValue: task.archivedAt = now
+                case IPC.Method.tasksDelete.rawValue: task.deletedAt = now
+                case IPC.Method.tasksUnarchive.rawValue: task.archivedAt = nil
+                default: task.deletedAt = nil
+                }
                 Self.commit(&state, &task)
                 return task
             }
@@ -67,6 +96,9 @@ extension FakeCore {
                     params.organizationAssignment == .explicit
                     ? params.organizationID
                     : task.groupID.flatMap { state.groups[$0]?.effectiveOrganizationID }
+                state.assignedBy[task.id] =
+                    params.organizationAssignment == .explicit
+                    ? IPC.OrganizationAssignedBy(actorKind: .user, at: Timestamp(Date())) : nil
                 Self.commit(&state, &task)
                 return task
             }

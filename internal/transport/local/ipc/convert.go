@@ -109,7 +109,28 @@ func TaskDetailOf(d application.TaskDetail, now time.Time) TaskDetail {
 		l.TargetDeleted = slices.Contains(d.DeletedTargets, d.Links[i].ID())
 		out.Links = append(out.Links, l)
 	}
+	out.OrganizationAssignedBy = assignedByOf(d.OrganizationOverride)
 	return out
+}
+
+// assignedByOf renders the author of an organization override: an MCP
+// client by its name, and a local program as the user, since its name
+// proves nothing. The core never assigns an organization on its own, so
+// a system author has no rendering and the member is left out.
+func assignedByOf(o *domain.FieldOverride) *OrganizationAssignedBy {
+	if o == nil {
+		return nil
+	}
+	r := o.Record()
+	switch r.Author.Kind {
+	case domain.ClientMCP:
+		return &OrganizationAssignedBy{ActorKind: AssignerClient, ClientName: r.Author.ClientName, At: r.At}
+	case domain.ClientLocal, domain.ClientChannel:
+		// A channel acts for its owner, whose peer the core verified.
+		return &OrganizationAssignedBy{ActorKind: AssignerUser, At: r.At}
+	case domain.ClientSystem:
+	}
+	return nil
 }
 
 // MutationOf renders a command result, a task in it as [TaskOf] does.

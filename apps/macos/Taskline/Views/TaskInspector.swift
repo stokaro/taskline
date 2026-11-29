@@ -400,6 +400,8 @@ extension TaskField {
         case .deadline: String(localized: "the deadline")
         case .group: String(localized: "the group")
         case .organization: String(localized: "the organization")
+        case .archived: String(localized: "archiving")
+        case .deleted: String(localized: "deleting")
         }
     }
 }

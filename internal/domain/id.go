@@ -37,6 +37,7 @@ type (
 	linkTag      struct{}
 	evidenceTag  struct{}
 	proposalTag  struct{}
+	sourceRunTag struct{}
 )
 
 // Identifier kinds. A distinct type per kind keeps a task ID from being
@@ -81,6 +82,8 @@ type (
 	EvidenceID = ID[evidenceTag]
 	// ProposalID identifies a capture proposal.
 	ProposalID = ID[proposalTag]
+	// SourceRunID identifies one attempt of a scheduled source scan.
+	SourceRunID = ID[sourceRunTag]
 )
 
 // String returns the lowercase canonical form, or "" for the zero ID.
@@ -282,3 +285,10 @@ func ParseProposalID(s string) (ProposalID, error) { return parseID[proposalTag]
 // ProposalIDFrom checks that u is a UUIDv4 and returns it as a proposal
 // ID.
 func ProposalIDFrom(u uuid.UUID) (ProposalID, error) { return idFrom[proposalTag](u) }
+
+// ParseSourceRunID parses a lowercase canonical UUIDv4 string.
+func ParseSourceRunID(s string) (SourceRunID, error) { return parseID[sourceRunTag](s) }
+
+// SourceRunIDFrom checks that u is a UUIDv4 and returns it as a source run
+// ID.
+func SourceRunIDFrom(u uuid.UUID) (SourceRunID, error) { return idFrom[sourceRunTag](u) }

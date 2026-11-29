@@ -473,4 +473,37 @@ final class AccessibilityAuditTests: XCTestCase {
         taskline.closeMenu()
         taskline.quit()
     }
+
+    /// Snoozed, and the inspector's links and contacts with the form that
+    /// adds a link.
+    @MainActor
+    func testSnoozedAndTheReferences() throws {
+        let taskline = try TestApp("audit-references", welcomeShown: true, seed: .states)
+        addTeardownBlock { @MainActor in taskline.finish() }
+        let app = taskline.app
+        app.launch()
+        XCTAssert(taskline.windowCapture.waitForExistence(timeout: 15))
+        taskline.showAllTasks()
+        let plants = taskline.rows("Water the plants").firstMatch
+        XCTAssert(plants.waitForExistence(timeout: 30), "the store did not load")
+        plants.click()
+        app.typeKey("i", modifierFlags: [.option, .command])
+        let addLink = app.buttons["inspector.addLink"]
+        XCTAssert(addLink.waitForExistence(timeout: 10), "the inspector cannot add a link")
+        addLink.click()
+        let address = app.textFields["reference.address"]
+        XCTAssert(address.waitForExistence(timeout: 5), "the form has no address field")
+        try audit(app, "the form that adds a link")
+        address.click()
+        address.typeText("https://example.com\r")
+        XCTAssert(
+            app.descendants(matching: .any)["inspector.link"].waitForExistence(timeout: 10), "the link did not show")
+        try audit(app, "inspector with a link")
+        app.menuBars.menuBarItems["Task"].click()
+        app.menuBars.menuItems["Snooze 1 Hour"].click()
+        app.descendants(matching: .any)["sidebar.snoozed"].click()
+        XCTAssert(app.buttons["shelf.bringBack"].firstMatch.waitForExistence(timeout: 10), "Snoozed is empty")
+        try audit(app, "Snoozed")
+        taskline.quit()
+    }
 }

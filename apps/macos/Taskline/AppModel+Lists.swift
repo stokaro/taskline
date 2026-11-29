@@ -50,6 +50,6 @@ extension AppModel {
     /// search has a word, the matching tasks of every list.
     var menuRows: [TaskStore.Row] {
         let search = TaskSearch(menuSearch)
-        return search.isEmpty ? store.rows(in: menuList) : store.rows(.all, matching: search)
+        return search.isEmpty ? store.rows(in: menuList) : store.rows(.all, matching: search, from: .menu)
     }
 }

@@ -158,7 +158,9 @@ extension TaskStore: AlertSource {
     /// core without alerts.list, as an older one met during a handoff, is
     /// not asked.
     func loadAlerts(_ session: any CoreCalling) async throws {
-        guard followsAlerts, alertsStale, session.hello.methods.contains(IPC.Method.alertsList.rawValue) else {
+        guard followsAlerts || shownShelf == .snoozed, alertsStale,
+            session.hello.methods.contains(IPC.Method.alertsList.rawValue)
+        else {
             return
         }
         let workspace = try workspace(session)
@@ -235,7 +237,7 @@ extension PendingMutation {
         switch kind {
         case .complete: true
         case .change(let command, _): command == .cancel || command == .archive || command == .delete
-        case .create, .reopen, .update, .setStatus, .move, .group, .reminder, .assign: false
+        case .create, .reopen, .update, .setStatus, .move, .group, .reminder, .assign, .reference: false
         }
     }
 }

@@ -5,9 +5,10 @@ import TasklineKit
 /// follows the task when it moves, personal, or one of the workspace's,
 /// set for the task. A line under it says where the organization comes
 /// from. Choosing one applies at once, with no confirmation, and Edit >
-/// Undo Change Organization puts the earlier one back. An assignment a CLI
-/// or MCP client makes arrives with the other changes of the task and asks
-/// for no approval here.
+/// Undo Change Organization puts the earlier one back. An assignment an MCP
+/// client makes arrives with the other changes of the task, asks for no
+/// approval here, and reads "Assigned by" the client; one the user makes,
+/// here or through the CLI, reads "Set by you".
 struct OrganizationField: View {
     let task: IPC.TaskSummary
     @Environment(AppModel.self) private var model
@@ -65,8 +66,14 @@ struct OrganizationField: View {
     }
 
     private var source: String {
-        if task.organizationAssignment == .explicit {
-            return String(localized: "Set for this task; moves do not change it.")
+        if case .task(let author) = store.organization(of: task.id)?.source
+            ?? (task.organizationAssignment == .explicit ? .task(by: nil) : .group(task.groupID))
+        {
+            switch author {
+            case .user: return String(localized: "Set by you; moves do not change it.")
+            case .client(let name): return String(localized: "Assigned by \(name); moves do not change it.")
+            case nil: return String(localized: "Set for this task; moves do not change it.")
+            }
         }
         if let group = task.groupID {
             let name = store.groupName(group) ?? ""

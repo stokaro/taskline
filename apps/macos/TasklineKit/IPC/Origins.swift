@@ -47,6 +47,42 @@ extension IPC {
         }
     }
 
+    /// Who set a task's organization on the task itself: the user, through
+    /// the app or the CLI, or a registered MCP client. The set is open, as
+    /// for ``ReminderState``: a newer core may name another kind.
+    public struct AssignerKind: RawRepresentable, Codable, Hashable, Sendable {
+        public var rawValue: String
+        public init(rawValue: String) { self.rawValue = rawValue }
+
+        public static let user = Self(rawValue: "user")
+        public static let client = Self(rawValue: "client")
+
+        /// The kinds this app knows.
+        public static let known: [Self] = [.user, .client]
+    }
+
+    /// The author of a task's explicit organization, as tasks.get carries
+    /// it. The core derives it from the organization's field override; no
+    /// method sets it.
+    public struct OrganizationAssignedBy: Codable, Hashable, Sendable {
+        public var actorKind: AssignerKind
+        /// The MCP client's registered name; absent for the user.
+        public var clientName: String?
+        public var at: Timestamp
+
+        public init(actorKind: AssignerKind, clientName: String? = nil, at: Timestamp) {
+            self.actorKind = actorKind
+            self.clientName = clientName
+            self.at = at
+        }
+
+        public enum CodingKeys: String, CodingKey, CaseIterable {
+            case actorKind = "actor_kind"
+            case clientName = "client_name"
+            case at
+        }
+    }
+
     /// A task as tasks.get returns it: the task's members, inlined, the
     /// summary of its origins, and its contacts and links in their order.
     public struct TaskDetail: Codable, Hashable, Sendable {
@@ -57,19 +93,25 @@ extension IPC {
         public var contacts: [TaskContact]?
         /// At most 100; absent from an older helper, which has no links.
         public var links: [TaskLink]?
+        /// Set only for an explicit organization; absent from an older
+        /// helper.
+        public var organizationAssignedBy: OrganizationAssignedBy?
 
         public init(
-            task: Task, originSummary: OriginSummary? = nil, contacts: [TaskContact]? = nil, links: [TaskLink]? = nil
+            task: Task, originSummary: OriginSummary? = nil, contacts: [TaskContact]? = nil, links: [TaskLink]? = nil,
+            organizationAssignedBy: OrganizationAssignedBy? = nil
         ) {
             self.task = task
             self.originSummary = originSummary
             self.contacts = contacts
             self.links = links
+            self.organizationAssignedBy = organizationAssignedBy
         }
 
         public enum CodingKeys: String, CodingKey, CaseIterable {
             case originSummary = "origin_summary"
             case contacts, links
+            case organizationAssignedBy = "organization_assigned_by"
         }
 
         /// The members of the schema's TaskDetail definition.
@@ -83,6 +125,8 @@ extension IPC {
             originSummary = try container.decodeIfPresent(OriginSummary.self, forKey: .originSummary)
             contacts = try container.decodeIfPresent([TaskContact].self, forKey: .contacts)
             links = try container.decodeIfPresent([TaskLink].self, forKey: .links)
+            organizationAssignedBy = try container.decodeIfPresent(
+                OrganizationAssignedBy.self, forKey: .organizationAssignedBy)
         }
 
         public func encode(to encoder: any Encoder) throws {
@@ -91,6 +135,7 @@ extension IPC {
             try container.encodeIfPresent(originSummary, forKey: .originSummary)
             try container.encodeIfPresent(contacts, forKey: .contacts)
             try container.encodeIfPresent(links, forKey: .links)
+            try container.encodeIfPresent(organizationAssignedBy, forKey: .organizationAssignedBy)
         }
     }
 }
