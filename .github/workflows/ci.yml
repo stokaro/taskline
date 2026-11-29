@@ -286,8 +286,10 @@ jobs:
   # and the merge guard lists every lowered number; there a higher number
   # fails the job too, so the committed baselines are exactly what the
   # sweeps of the new ratchet recorded. A baseline that HEAD lacks fails
-  # the job, so a pull request that deletes one cannot pass. A push to
-  # master has no change against master, so only pull requests run it.
+  # the job, so a pull request that deletes one cannot pass. The merge
+  # checks that the shards ran on the job's system and made the selection
+  # the job asks for. A push to master has no change against master, so
+  # only pull requests run it.
   mutation-shard:
     name: mutation-${{ matrix.system }}-shard-${{ matrix.shard }}
     needs: changes
@@ -408,12 +410,13 @@ jobs:
       - name: Merge the shards
         env:
           RATCHET: ${{ needs.changes.outputs.ratchet }}
+          SYSTEM: ${{ matrix.system }}
         run: |
           mkdir -p "$RUNNER_TEMP/partials"
           if [ "$RATCHET" = true ]; then
-            scripts/mutation.sh --merge "$RUNNER_TEMP/partials" --update --allow-drop
+            scripts/mutation.sh --merge "$RUNNER_TEMP/partials" --goos "$SYSTEM" --update --allow-drop
           else
-            scripts/mutation.sh --merge "$RUNNER_TEMP/partials" --update
+            scripts/mutation.sh --changed --merge "$RUNNER_TEMP/partials" --goos "$SYSTEM" --update
           fi
       - name: Require the committed baseline
         id: baseline
@@ -483,6 +486,18 @@ jobs:
           if-no-files-found: error
           retention-days: 14
           overwrite: true
+      # The merge used the newest partial result of each shard, which may
+      # come from an earlier attempt of the run when a later one failed.
+      # The shards of both systems count, since needs gives one result for
+      # the whole matrix; the artifact above is kept either way.
+      - name: Require every shard of this attempt
+        env:
+          SHARDS: ${{ needs.mutation-shard.result }}
+        run: |
+          if [ "$SHARDS" != success ]; then
+            echo "::error::The mutation shards are $SHARDS: a shard of either system failed, was cancelled or did not run in this attempt. Re-run the failed jobs."
+            exit 1
+          fi
 
   # It runs whatever happened before it, a cancellation included, so the
   # check never goes missing, and any cancelled lane fails it.
