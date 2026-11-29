@@ -130,5 +130,9 @@ struct TaskActions: View {
             .disabled(row.state != .saved)
         Button(row.pinned ? "Unpin from Next" : "Pin to Next") { store.setPinned(row.id, !row.pinned) }
             .disabled(row.state != .saved)
+        MoveToGroupMenu(task: store.task(row.id), groups: store.groupRows) { group in
+            model.move(row.id, to: group, undoManager: undoManager)
+        }
+        .disabled(row.state != .saved)
     }
 }

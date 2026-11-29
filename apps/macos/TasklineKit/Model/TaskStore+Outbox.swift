@@ -123,6 +123,12 @@ extension TaskStore {
             return try await session.call(.tasksSetStatus, params, as: IPC.MutationResult.self, timeout: timeout)
         case .change(let command, let params):
             return try await session.call(command.method, params, as: IPC.MutationResult.self, timeout: timeout)
+        case .move(let params):
+            return try await session.call(.tasksMove, params, as: IPC.MutationResult.self, timeout: timeout)
+        case .group(.create(let params)):
+            return try await session.call(.groupsCreate, params, as: IPC.MutationResult.self, timeout: timeout)
+        case .group(.update(let params)):
+            return try await session.call(.groupsUpdate, params, as: IPC.MutationResult.self, timeout: timeout)
         }
     }
 
@@ -137,9 +143,11 @@ extension TaskStore {
             upsert(task.summary)
             storeDetails(task)
         }
+        if let group = result.group { upsertGroup(group) }
         for ref in result.refetch ?? [] where ref.kind == "task" {
             try await reload(ref.id, session: session, workspace: workspace)
         }
+        if result.refetch?.contains(where: { $0.kind == "group" }) == true { try await loadGroups(session) }
         if case .create(let params) = entry.kind, let origin = entry.origin.flatMap(Surface.init(rawValue:)),
             let shown = feedback[origin], shown.taskID == params.id
         {
@@ -162,6 +170,10 @@ extension TaskStore {
     private func refused(
         _ entry: PendingMutation, _ refusal: Refusal, session: any CoreCalling, workspace: String
     ) async {
+        if case .group(let mutation) = entry.kind {
+            await refusedGroup(mutation, refusal, session: session)
+            return
+        }
         let title = tasks[entry.taskID]?.title ?? refusal.current?.summary.title ?? ""
         let kind: Notice.Kind
         switch entry.kind {
@@ -181,7 +193,7 @@ extension TaskStore {
             let count = draft.details.unicodeScalars.count
             if count > BodyCheck.detailsLimit { problems[origin] = .detailsTooLong(count: count) }
             kind = .captureRefused(title: params.title)
-        case .complete, .reopen, .update, .setStatus, .change:
+        case .complete, .reopen, .update, .setStatus, .change, .move, .group:
             let isUndo = entry.origin == Self.undoOrigin
             switch refusal.code {
             case .revisionConflict?:
