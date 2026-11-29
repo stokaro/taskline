@@ -127,6 +127,11 @@ struct ContextModelTests {
         #expect(content.activity.map(\.action) == [.resumed, .parked, .created])
         #expect(content.activity[0].viaMCP && content.activity[0].client == "codex-personal")
         #expect(content.activity.allSatisfy { $0.isOwn })
+        // A link without a label shows its target; only a web link opens.
+        #expect(content.links.map(\.title) == ["Appointment form", "mail:42"])
+        #expect(content.links.map(\.url) == [URL(string: "https://example.com/passport"), nil])
+        #expect(content.people.map(\.name) == ["Ada Lovelace"])
+        #expect(content.people.first?.role == .requester)
     }
 
     @Test func anArchivedGroupSaysSoAndHasNoTaskParts() throws {

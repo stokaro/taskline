@@ -40,21 +40,36 @@ final class ContextModel {
         model.isMainWindowOpen ? model.selectedTask : nil
     }
 
-    /// Context > Park: the selected task, or the current context.
-    var canPark: Bool { selectedTask != nil || store.currentContext != nil }
-
-    /// Context > Resume: the selected task, unless it is current already.
-    var canResume: Bool {
-        guard let task = selectedTask else { return false }
-        return store.currentContext?.ref != .task(task.id)
+    /// The group the sidebar selects while the main window is open.
+    private var selectedGroup: GroupRow? {
+        guard model.isMainWindowOpen, case .group(let id) = model.list else { return nil }
+        return store.groupRow(id).flatMap { $0.isSaving ? nil : $0 }
     }
 
-    /// Context > Park (Cmd+L).
+    /// What Context > Resume acts on: the selected task, or else the
+    /// selected group, with its title.
+    private var selectedContext: (ref: ContextRef, title: String)? {
+        if let task = selectedTask { return (.task(task.id), task.title) }
+        return selectedGroup.map { (.group($0.id), $0.name) }
+    }
+
+    /// Context > Park: the selected task or group, or the current context.
+    var canPark: Bool { selectedContext != nil || store.currentContext != nil }
+
+    /// Context > Resume: the selected task or group, unless it is current
+    /// already.
+    var canResume: Bool {
+        guard let selected = selectedContext else { return false }
+        return store.currentContext?.ref != selected.ref
+    }
+
+    /// Context > Park (Cmd+L): a task in the inspector, a group or the
+    /// current context on its card.
     func park() {
         if let task = selectedTask {
             parkInInspector(task.id)
-        } else if let current = store.currentContext {
-            switcher.showCard(current.ref, parking: true)
+        } else if let ref = selectedContext?.ref ?? store.currentContext?.ref {
+            switcher.showCard(ref, parking: true)
         }
     }
 
@@ -71,10 +86,10 @@ final class ContextModel {
         popoverParkRequest += 1
     }
 
-    /// Context > Resume (Cmd+R) on the selected task.
+    /// Context > Resume (Cmd+R) on the selected task or group.
     func resumeSelection() {
-        guard let task = selectedTask else { return }
-        resume(.task(task.id), title: task.title)
+        guard let selected = selectedContext else { return }
+        resume(selected.ref, title: selected.title)
     }
 
     /// Resumes ref from the main window or a row. A failure opens the card
