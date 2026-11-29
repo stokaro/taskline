@@ -29,7 +29,7 @@
 # runs them.
 set -euo pipefail
 
-native_paths='^(apps/|cmd/|internal/|api/|go\.(mod|sum)$|mise\.(toml|lock)$|Makefile$|\.xcode-version$|\.github/workflows/ci\.yml$|scripts/(native-(check|xcode)\.sh|ci-xcode\.sh|bundle-helper\.sh|check-string-catalog\.py)$)'
+native_paths='^(apps/|cmd/|internal/|api/|go\.(mod|sum)$|mise\.(toml|lock)$|Makefile$|\.xcode-version$|\.github/workflows/ci\.yml$|scripts/(native-(check|xcode)\.sh|ci-xcode\.sh|bundle-helper\.sh|check-string-catalog\.py|seed-store\.py)$)'
 mutation_paths='^(cmd/|internal/|go\.(mod|sum)$)'
 ratchet_paths='^(scripts/mutation\.sh|tools/go\.(mod|sum))$'
 
