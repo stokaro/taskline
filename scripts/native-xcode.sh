@@ -24,11 +24,19 @@
 #                  the test identifier; opens the app behind the front app
 #   ui             XCUITest workflows against the app built with the test
 #                  identifier; they take over the keyboard and mouse, so only
-#                  the owner runs them (make native-ui)
+#                  the owner runs them (make native-ui). For the run it
+#                  selects and holds a keyboard layout that types ASCII and
+#                  selects the previous input source again when it ends
 #   helper-repro   build the helper twice from empty caches and compare
 #   app            Release build of the signed app; prints its path
 #   run            Debug build of the app, then open it; it has its own
 #                  bundle identifier and the development store
+#   min-os-build   Debug build for testing of the app and its unit tests,
+#                  copied with the helpers to NATIVE_MIN_OS_DIR, for
+#                  min-os-test on the oldest supported macOS
+#   min-os-test    on any Xcode: the unit tests of those products without
+#                  building, then a launch of their app that waits for the
+#                  list and the core and quits it
 #
 # Exit status: 0 passed, 99 skipped because the subject does not exist yet,
 # anything else failed. lint and strings read what build left behind.
@@ -44,6 +52,13 @@
 #   NATIVE_PERF_SIZES    store sizes performance measures (default "0 1000 10000")
 #   NATIVE_PERF_RUNS     launches per size (default 5)
 #   NATIVE_PERF_IDLE     seconds of the idle sample (default 60)
+#   NATIVE_MIN_OS_DIR    the products of min-os-build, which min-os-test
+#                        reads (default build/native/min-os)
+#   NATIVE_UI_ONLY       ui runs only these test classes or methods,
+#                        separated by spaces or commas, such as
+#                        "MenuBarTests InspectorTests/testTheDeadlineEditor";
+#                        native-check refuses it, since a subset is no
+#                        evidence for the native-ui status
 #   TASKLINE_DATA_DIR    the store `run` opens (default: the Debug build's,
 #                        ~/Library/Application Support/Taskline Dev)
 #
@@ -68,7 +83,7 @@ helper=build/helper/taskline
 # bundled one; stripping the symbol table is enough to make it differ.
 helper_next=build/helper/taskline-next
 sources=("$app_dir/Taskline" "$app_dir/TasklineKit" "$app_dir/TasklineKitTests" "$app_dir/NotificationHost"
-	"$app_dir/NotificationTests" "$app_dir/TasklineUITests")
+	"$app_dir/NotificationTests" "$app_dir/TasklineUITests" "$app_dir/Tools")
 # Every scheme, so a build covers every target: the app and its unit tests,
 # the notification smoke tests and the UI tests.
 schemes=(Taskline Notifications TasklineUITests)
@@ -81,26 +96,52 @@ ui_app_id=com.stokaro.taskline.test.ui
 derived=${NATIVE_DERIVED_DATA:-$root/build/native/DerivedData}
 results=${NATIVE_RESULTS_DIR:-$root/build/native/results}
 packages=${NATIVE_PACKAGE_CACHE:-$root/build/native/SourcePackages}
+min_os_dir=${NATIVE_MIN_OS_DIR:-$root/build/native/min-os}
 
 scratch=()
+# The ui lane's input source tool, the input source it selects again when
+# it ends, the one that was current before the lane began, and the process
+# that holds the layout meanwhile (select_ascii_layout).
+input_source=
+previous_layout=
+saved_layout=
+hold_pid=
+hold_log=
 # Background processes a lane started, such as a log stream.
 background=()
-# Command lines of processes that a lane started through open(1), which are
-# not its children: the performance lane's app and the core it starts.
+# Command lines of processes that a lane started but that are not its
+# children: the app that the performance lane opens with open(1), the app
+# under test that XCTest starts, and the core each app starts.
 opened=()
 cleanup() {
 	local dir pid pattern
+	stop_xcodebuild
+	restore_layout || true
 	for pid in ${background[@]+"${background[@]}"}; do
 		kill "$pid" 2>/dev/null || true
 	done
 	for pattern in ${opened[@]+"${opened[@]}"}; do
 		pkill -KILL -f "$pattern" 2>/dev/null || true
 	done
+	settle_layout || true
 	for dir in ${scratch[@]+"${scratch[@]}"}; do
 		rm -rf "$dir"
 	done
 }
 trap cleanup EXIT
+
+# Ends an xcodebuild that the lane runs, before cleanup selects the previous
+# keyboard layout again: on SIGTERM, bash runs the EXIT trap at once, while
+# xcodebuild, its child, would go on running tests that type.
+stop_xcodebuild() {
+	local i
+	pkill -TERM -P $$ -x xcodebuild 2>/dev/null || return 0
+	for ((i = 0; i < 100; i++)); do
+		pgrep -P $$ -x xcodebuild >/dev/null || return 0
+		sleep 0.2
+	done
+	pkill -KILL -P $$ -x xcodebuild 2>/dev/null || true
+}
 
 die() {
 	echo "native-xcode: $*" >&2
@@ -353,6 +394,114 @@ unit() {
 	done
 }
 
+# XCTest types a character with the key that produces it in the current
+# keyboard layout, and a layout without Latin letters, such as Russian, has
+# them only with Command held: typeText("Renew") then presses Command+W,
+# which closes the window under test. So the ui lane selects a layout that
+# types ASCII for the run (apps/macos/Tools/input-source.swift) and holds
+# it while the tests run: with "Automatically switch to a document's input
+# source" on, macOS selects a window's own last source when the window
+# becomes active, and the tests activate the Finder and open windows. The
+# previous input source comes back when the tests end, or from cleanup on
+# any other exit. Only SIGKILL skips that (the holding process then ends
+# by itself); the lane prints the identifier to select again by hand.
+select_ascii_layout() {
+	local selected
+	new_scratch
+	xcrun --sdk macosx swiftc -swift-version 6 -O -warnings-as-errors -o "$scratch_dir/input-source" \
+		"$app_dir/Tools/input-source.swift"
+	input_source=$scratch_dir/input-source
+	previous_layout=$("$input_source" current)
+	[[ -n $previous_layout ]] || die "no current keyboard input source"
+	saved_layout=$previous_layout
+	# On a failure the previous source stays recorded: selecting it again
+	# is harmless if nothing changed.
+	selected=$("$input_source" ascii) || die "no keyboard layout that types ASCII could be selected"
+	hold_log=$scratch_dir/held
+	"$input_source" hold "$selected" >"$hold_log" 2>&1 &
+	hold_pid=$!
+	# The hold fails at once when it cannot select the source.
+	sleep 0.5
+	if ! kill -0 "$hold_pid" 2>/dev/null; then
+		wait "$hold_pid" || true
+		hold_pid=
+		die "keyboard: holding $selected failed: $(<"$hold_log")"
+	fi
+	if [[ $selected == "$previous_layout" ]]; then
+		note "keyboard: $selected types ASCII; held for the tests"
+		previous_layout=
+	else
+		note "keyboard: selected and held $selected for the tests instead of $previous_layout, which comes back when they end"
+		note "keyboard: if the lane is killed, select it again with System Settings > Keyboard > Input Sources"
+	fi
+}
+
+restore_layout() {
+	local i status=0
+	if [[ -n $hold_pid ]]; then
+		kill "$hold_pid" 2>/dev/null || true
+		for ((i = 0; i < 25; i++)); do
+			kill -0 "$hold_pid" 2>/dev/null || break
+			sleep 0.2
+		done
+		kill -KILL "$hold_pid" 2>/dev/null || true
+		wait "$hold_pid" 2>/dev/null || status=$?
+		hold_pid=
+		if ((status != 0)); then
+			note "keyboard: holding the layout failed during the tests: $(<"$hold_log")"
+		elif [[ -s $hold_log ]]; then
+			note "keyboard: $(<"$hold_log") while the tests ran"
+		fi
+	fi
+	[[ -n $previous_layout && -n $input_source ]] || return 0
+	local layout=$previous_layout
+	previous_layout=
+	if "$input_source" select "$layout"; then
+		note "keyboard: selected $layout again"
+	else
+		echo "native-xcode: could not select the keyboard input source $layout again; select it by hand" >&2
+		return 1
+	fi
+}
+
+# Once the app under test has ended, another window becomes active, and
+# with "Automatically switch to a document's input source" on, macOS may
+# select that window's own last source: after a lane stopped with SIGTERM
+# had selected the previous source again, U.S. was current a minute later.
+# So cleanup looks again once the windows have settled, and selects the
+# source of before the lane again if it changed.
+settle_layout() {
+	[[ -n $saved_layout && -x $input_source ]] || return 0
+	local layout=$saved_layout current
+	saved_layout=
+	sleep 2
+	current=$("$input_source" current) || return 1
+	if [[ $current == "$layout" ]]; then
+		note "keyboard: $layout is still selected after the tests"
+	elif "$input_source" select "$layout"; then
+		note "keyboard: $current was selected after the tests instead of $layout; selected $layout again"
+	else
+		echo "native-xcode: $current was selected after the tests, and $layout could not be selected again; select it by hand" >&2
+		return 1
+	fi
+}
+
+# The -only-testing options of NATIVE_UI_ONLY, in ui_only, and its names.
+ui_only=()
+ui_names=()
+ui_subset() {
+	local names name only=${NATIVE_UI_ONLY:-}
+	[[ $only != *$'\n'* ]] || die "NATIVE_UI_ONLY: put the names on one line"
+	read -ra names <<<"${only//,/ }"
+	for name in ${names[@]+"${names[@]}"}; do
+		[[ $name =~ ^[A-Za-z_][A-Za-z0-9_]*(/[A-Za-z_][A-Za-z0-9_]*)?$ ]] ||
+			die "NATIVE_UI_ONLY: \"$name\" is neither a test class nor Class/testMethod"
+		ui_only+=("-only-testing:TasklineUITests/$name")
+		ui_names+=("$name")
+	done
+	((${#ui_only[@]} == 0)) || note "only: ${names[*]}"
+}
+
 # The UI tests drive the app with its test identifier. Each test keeps its
 # store below a new directory of the UI tests' scratch tree, which the
 # runner gets as TASKLINE_UI_SCRATCH; the app never sees the real store or
@@ -374,13 +523,16 @@ refuse_running_taskline() {
 
 ui() {
 	refuse_running_taskline
+	ui_subset
 	build_helper
 	generate
-	local dd=$derived/ui log=$results/ui.log bundle=$results/ui.xcresult base stream
+	local dd=$derived/ui log=$results/ui.log build_log=$results/ui-build.log bundle=$results/ui.xcresult base stream name
 	local app=$dd/Build/Products/Debug/Taskline.app
 	local bundled=$app/Contents/Helpers/taskline
 	local metrics=$results/ui-metrics.log summary=$results/ui-metrics.txt
 	local leftover="${bundled#/private} core serve-local" before warm
+	# A run that ends early, on SIGTERM or a failed launch, can leave them.
+	opened+=("${app#/private}/Contents/MacOS/Taskline( |$)" "$leftover")
 	new_ui_scratch
 	base=$scratch_dir
 	mkdir -m 0700 "$base/run"
@@ -392,6 +544,14 @@ ui() {
 	# AccessibilityAuditTests audits the states a row can show.
 	seed_states "$base/seeds/states"
 	rm -rf "$bundle"
+	# The log stream writes there before xcodebuild makes it.
+	mkdir -p "$results"
+	# The build alone, so that the warning check reads only the compiler's
+	# and linker's diagnostics: during the run XCTest prints warnings of its
+	# own, such as one per test that a method "should not be called on the
+	# main thread", which no code here can change.
+	xcb TasklineUITests "$dd" "$build_log" -configuration Debug TASKLINE_BUNDLE_ID="$ui_app_id" build-for-testing
+	check_warnings "$build_log"
 	# Again, since an app may have started while the lane built and seeded.
 	refuse_running_taskline
 	# The menu timings of MenuPerformanceTests, from the app's log.
@@ -399,16 +559,27 @@ ui() {
 	stream=$!
 	background+=("$stream")
 	before=$(pgrep -f "$leftover" || true)
+	# CapturePanelTests takes the proposed quick capture shortcut, which the
+	# test app keeps in its defaults; each run starts from the proposal.
+	defaults delete "$ui_app_id" KeyboardShortcuts_quickCapture >/dev/null 2>&1 || true
+	select_ascii_layout
 	TEST_RUNNER_TASKLINE_UI_SCRATCH=$base TEST_RUNNER_TASKLINE_UI_APP_ID=$ui_app_id \
 		xcb TasklineUITests "$dd" "$log" -configuration Debug TASKLINE_BUNDLE_ID="$ui_app_id" \
-		-resultBundlePath "$bundle" test
+		-resultBundlePath "$bundle" ${ui_only[@]+"${ui_only[@]}"} test-without-building
+	restore_layout
 	stop_background "$stream"
-	check_warnings "$log"
-	# Several tests launch the app and open the menu. The first opening in
-	# each launch builds the popover and counts as a cold one. Of the warm
-	# ones, which docs/product.md budgets, the next three are warm-up runs
-	# and the rest are measured (docs/ux.md, section 8); only
-	# MenuPerformanceTests opens the menu that often.
+	# A name that selects no test runs nothing, which -only-testing accepts.
+	for name in ${ui_names[@]+"${ui_names[@]}"}; do
+		grep -qF -- "-[TasklineUITests.${name%%/*} ${name#*/}]" "$log" ||
+			grep -qF -- "-[TasklineUITests.$name " "$log" ||
+			echo "native-xcode: warning: NATIVE_UI_ONLY: $name ran no test" >&2
+	done
+	# A launch logs its menu openings only when it can see the click: on
+	# macOS 27 only a launch with TASKLINE_MENU_TIMING=1, which only
+	# MenuPerformanceTests sets (Taskline/Metrics.swift). The first opening
+	# in each launch builds the popover and counts as a cold one. Of the
+	# warm ones, which docs/product.md budgets, the next three are warm-up
+	# runs and the rest are measured (docs/ux.md, section 8).
 	sed -nE 's/.*\[([0-9]+):[0-9a-f]+\].*menu-open ms=([0-9.]+).*/\1 \2/p' "$metrics" | awk -v fixture="$seed_fixture" '
 		{ k = ++seen[$1] }
 		k == 1 { c[++nc] = $2; next }
@@ -837,6 +1008,110 @@ run() {
 	open ${env[@]+"${env[@]}"} "$bundle"
 }
 
+# The oldest macOS the app supports (MACOSX_DEPLOYMENT_TARGET) has no Xcode
+# of .xcode-version, so CI builds there with that Xcode and runs the result
+# on the older system without building. The products keep the .xctestrun
+# file next to Debug/, as xcodebuild writes it, and the second helper the
+# upgrade tests install.
+#
+# The test bundle uses Swift Testing of the Xcode that built it, and the
+# older Xcode's Testing.framework lacks symbols it needs, so the build's
+# Testing.framework, its cross-import overlays such as _Testing_Foundation
+# (loaded at run time, and the older ones need the older Testing) and its
+# lib_TestingInterop.dylib travel in Debug/, which the .xctestrun puts first
+# on the test process's framework and library paths. All support macOS 14
+# and later. The test runner and XCTest stay the older Xcode's.
+min_os_build() {
+	build_helper
+	build_helper_next
+	generate
+	local dd=$derived/min-os log=$results/min-os-build.log developer shared testing interop overlay
+	developer=${DEVELOPER_DIR:-$(xcode-select -p)}
+	shared=$developer/../SharedFrameworks
+	testing=$shared/Testing.framework
+	interop=$developer/Platforms/MacOSX.platform/Developer/usr/lib/lib_TestingInterop.dylib
+	[[ -d $testing && -f $interop ]] || die "no Testing.framework or lib_TestingInterop.dylib in $developer"
+	rm -rf "$dd" "$min_os_dir"
+	# Without the preview dylib, as the unit lanes build the app.
+	xcb Taskline "$dd" "$log" -configuration Debug ENABLE_DEBUG_DYLIB=NO build-for-testing
+	check_warnings "$log"
+	mkdir -p "$min_os_dir"
+	cp -R "$dd/Build/Products/." "$min_os_dir/"
+	cp "$helper_next" "$min_os_dir/taskline-next"
+	cp -R "$testing" "$min_os_dir/Debug/"
+	for overlay in "$shared"/_Testing_*.framework; do
+		[[ ! -d $overlay ]] || cp -R "$overlay" "$min_os_dir/Debug/"
+	done
+	cp "$interop" "$min_os_dir/Debug/"
+	note "products: $min_os_dir, with Swift Testing from $developer"
+}
+
+min_os_test() {
+	local runs=("$min_os_dir"/*.xctestrun) log=$results/min-os-unit.log bundle=$results/min-os-unit.xcresult
+	local app=$min_os_dir/Debug/Taskline.app rc=0 run base stream i app_pid core_pid
+	local bundled=$app/Contents/Helpers/taskline
+	local app_bin="${app#/private}/Contents/MacOS/Taskline" core_cmd="${bundled#/private} core serve-local"
+	[[ -f ${runs[0]} && ${#runs[@]} -eq 1 ]] || die "expected one .xctestrun in $min_os_dir; run min-os-build first"
+	[[ -x $bundled && -x $min_os_dir/taskline-next ]] || die "the helpers are missing from $min_os_dir"
+	note "macOS $(sw_vers -productVersion) ($(sw_vers -buildVersion)), $(xcodebuild -version | tr '\n' ' ')"
+	new_scratch
+	run=$scratch_dir
+	mkdir -m 0700 "$run/data" "$run/run"
+	rm -rf "$bundle"
+	mkdir -p "$results"
+	# The same environment as the unit lanes, with the helper the products'
+	# app bundles.
+	TASKLINE_DATA_DIR=$run/data TASKLINE_RUNTIME_DIR=$run/run \
+		TEST_RUNNER_TASKLINE_DATA_DIR=$run/data TEST_RUNNER_TASKLINE_RUNTIME_DIR=$run/run \
+		TEST_RUNNER_TASKLINE_TEST_HELPER=$bundled TEST_RUNNER_TASKLINE_TEST_HELPER_NEXT=$min_os_dir/taskline-next \
+		TEST_RUNNER_TASKLINE_REQUIRE_HELPER=1 \
+		xcodebuild test-without-building -xctestrun "${runs[0]}" -destination "$destination" \
+		-resultBundlePath "$bundle" >"$log" 2>&1 || rc=$?
+	grep -E '(error|warning): |^\s*✘|Test run with|\*\* [A-Z -]+ \*\*' "$log" | awk '!seen[$0]++' | head -100 || true
+	note "log: $log"
+	((rc == 0)) || die "the unit tests failed on macOS $(sw_vers -productVersion) (exit $rc)"
+	grep -qE 'Test run with [0-9]+ tests? in [0-9]+ suites? passed' "$log" || die "no passing Swift Testing run in $log"
+	if grep -E '^[^ ]* Test .* skipped' "$log"; then
+		die "tests were skipped"
+	fi
+
+	# Launch: the app opens its window behind the front app, shows the list
+	# from its core, and quits on SIGTERM.
+	if pgrep -f "$app_bin" >/dev/null; then
+		die "this build of Taskline is running; quit it first"
+	fi
+	opened+=("$app_bin( |$)" "$core_cmd")
+	new_scratch
+	base=$scratch_dir
+	mkdir -m 0700 "$base/data" "$base/data/app" "$base/run"
+	printf '%s' '{"version":1,"welcomeShown":true,"drafts":{},"outbox":[]}' >"$base/data/app/state.json"
+	chmod 0600 "$base/data/app/state.json"
+	log stream --style compact --level info --predicate "$(metrics_predicate "$app")" >"$base/metrics.log" 2>/dev/null &
+	stream=$!
+	background+=("$stream")
+	sleep 2
+	open -g -n --env "TASKLINE_DATA_DIR=$base/data" --env "TASKLINE_RUNTIME_DIR=$base/run" "$app" \
+		--args -ApplePersistenceIgnoreState YES
+	for ((i = 0; i < 1200; i++)); do
+		grep -q 'cold-start list' "$base/metrics.log" && break
+		sleep 0.1
+	done
+	grep -q 'cold-start list' "$base/metrics.log" || die "launch: no list within 120 s on macOS $(sw_vers -productVersion)"
+	note "launch: $(sed -nE 's/.*(cold-start (window|list) ms=[0-9.]+).*/\1/p' "$base/metrics.log" | tr '\n' ' ')"
+	app_pid=$(first_pid "$app_bin")
+	[[ -n $app_pid ]] || die "launch: the app is not running after its list appeared"
+	core_pid=$(first_pid "$core_cmd")
+	[[ -n $core_pid ]] || die "launch: the app's core is not running after its list appeared"
+	kill -TERM "$app_pid"
+	for ((i = 0; i < 100; i++)); do
+		kill -0 "$app_pid" 2>/dev/null || break
+		sleep 0.2
+	done
+	! kill -0 "$app_pid" 2>/dev/null || die "launch: the app did not quit within 20 s of SIGTERM"
+	stop_background "$stream"
+	note "launch: the list and the core came up, and the app quit"
+}
+
 case ${1:-} in
 helper) build_helper ;;
 generate) generate ;;
@@ -852,8 +1127,10 @@ ui) ui ;;
 helper-repro) helper_repro ;;
 app) app ;;
 run) run ;;
+min-os-build) min_os_build ;;
+min-os-test) min_os_test ;;
 *)
-	sed -n '6,31p' "$0" >&2
+	sed -n '6,39p' "$0" >&2
 	exit 2
 	;;
 esac

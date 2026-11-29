@@ -48,6 +48,9 @@ die() {
 
 [[ $(uname -s) == Darwin && $(uname -m) == arm64 ]] || die "requires macOS on Apple Silicon"
 [[ -z $(git status --porcelain) ]] || die "the working tree has uncommitted changes; evidence must describe a commit"
+# A subset of the UI tests is no evidence for the native-ui status.
+[[ $mode != ui || -z ${NATIVE_UI_ONLY:-} ]] ||
+	die "NATIVE_UI_ONLY is set; run a subset with scripts/native-xcode.sh ui, which publishes nothing"
 
 head=$(git rev-parse HEAD)
 tree=$(git rev-parse 'HEAD^{tree}')

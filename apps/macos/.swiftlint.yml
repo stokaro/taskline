@@ -9,6 +9,7 @@ included:
   - NotificationHost
   - NotificationTests
   - TasklineUITests
+  - Tools
 excluded:
   - Taskline.xcodeproj
 
