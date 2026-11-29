@@ -30,6 +30,20 @@ END;
 -- The purge reads the deleted tasks of a workspace by deletion time.
 CREATE INDEX tasks_by_deletion ON tasks (workspace_id, deleted_at, id) WHERE deleted_at IS NOT NULL;
 
+-- A task row goes only with its ledger entry, which the purge writes
+-- first, and only while the task is deleted.
+CREATE TRIGGER tasks_removed_by_purge BEFORE DELETE ON tasks
+WHEN OLD.deleted_at IS NULL
+  OR NOT EXISTS (SELECT 1 FROM deleted_ids WHERE workspace_id = OLD.workspace_id AND id = OLD.id)
+BEGIN
+    SELECT RAISE(ABORT, 'a task is removed only by the purge of a deleted task');
+END;
+
+-- The purge drops the stored results that hold a purged task. A result
+-- holds the entity of its command, which the affected list names first.
+CREATE INDEX command_receipts_by_result_entity ON command_receipts (workspace_id, json_extract(affected, '$[0].id'))
+    WHERE result IS NOT NULL;
+
 -- Migration 0009 refused every delete of a provenance edge and of a source
 -- origin, which left a deleted task with edges impossible to purge. An
 -- edge may now be removed only while its task is deleted, and an origin

@@ -183,7 +183,7 @@ type Tx interface {
 	UpdateGroup(ctx context.Context, g domain.Group, expected domain.Revision) error
 	// InsertProvenanceEdge stores a new provenance edge. The store never
 	// changes one, and removes one only with its purged task
-	// ([Tx.PurgeTask]).
+	// ([Tx.PurgeTasks]).
 	InsertProvenanceEdge(ctx context.Context, e domain.ProvenanceEdge) error
 	// SaveFieldOverride stores the override, replacing the one the task
 	// has for the field.
@@ -191,15 +191,17 @@ type Tx interface {
 	// DeleteFieldOverride removes the task's override of the field, if it
 	// has one.
 	DeleteFieldOverride(ctx context.Context, ws domain.WorkspaceID, task domain.TaskID, field string) error
-	// PurgeTask removes the deleted task t, which must still be at its
-	// revision, with the records that refer to it: its provenance edges,
-	// its field overrides, the source origins that only its edges named
-	// and the stored results of the receipts that name it. It records the
-	// task's ID in the deleted-ID ledger with the revision after the
-	// purge, so a later insert of the ID fails with [ErrPurged]. A task
+	// PurgeTasks removes the deleted tasks of ws, each of which must still
+	// be at its revision, with the records that refer to them: their
+	// provenance edges, their field overrides, the source origins that
+	// only those named and the stored results that hold them. It records
+	// each ID in the deleted-ID ledger with the revision after the task's
+	// last, so a later insert of the ID fails with [ErrPurged]. A task
 	// that is not deleted, or not at its revision, is refused with
-	// [ErrRevisionConflict].
-	PurgeTask(ctx context.Context, t domain.Task, after domain.Revision, at time.Time) error
+	// [ErrRevisionConflict]. The cost of pruning the stored results does
+	// not grow with the number of tasks: one indexed statement covers
+	// them all.
+	PurgeTasks(ctx context.Context, ws domain.WorkspaceID, tasks []domain.Task, at time.Time) error
 }
 
 // Clock reads the current time and makes the timers that end the bursts

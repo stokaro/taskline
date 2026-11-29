@@ -2,6 +2,7 @@ package core_test
 
 import (
 	"cmp"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -44,15 +45,24 @@ func TestStoreOperationsThroughTheCore(t *testing.T) {
 	c.Assert(i >= 0 && export.Tables[i].Rows == 1, qt.IsTrue, qt.Commentf("%+v", export.Tables))
 	c.Assert(slices.IsSortedFunc(export.Tables, func(a, b ipc.ExportedTable) int { return cmp.Compare(a.Name, b.Name) }), qt.IsTrue)
 
-	for _, path := range []string{backupPath, "relative.sqlite", filepath.Join(exportPath, "below-a-file.sqlite")} {
+	for _, path := range []string{
+		backupPath, "relative.sqlite", filepath.Join(exportPath, "below-a-file.sqlite"),
+		filepath.Join(dir, "missing", "missing", "backup.sqlite"),
+	} {
 		for _, method := range []string{ipc.MethodStoreBackup, ipc.MethodStoreExport} {
 			callErr := e.call(e.owner, method, ipc.StoreFileParams{Path: path}, nil)
 			c.Assert(code(callErr), qt.Equals, ipc.CodeValidationFailed, qt.Commentf("%s %s: %v", method, path, callErr))
 		}
 	}
+	callErr := e.call(e.owner, ipc.MethodStoreExport, ipc.StoreFileParams{Path: filepath.Join(dir, "missing", "export.json")}, nil)
+	c.Assert(callErr, qt.ErrorMatches, `.*the directory .*missing does not exist.*`)
+	c.Assert(code(callErr), qt.Equals, ipc.CodeValidationFailed)
 	entries, err := os.ReadDir(dir)
 	c.Assert(err, qt.IsNil)
 	c.Assert(entries, qt.HasLen, 2, qt.Commentf("nothing more is written"))
+	nested := filepath.Join(dir, "backups", "backup.sqlite")
+	c.Assert(e.call(e.owner, ipc.MethodStoreBackup, ipc.StoreFileParams{Path: nested}, nil), qt.IsNil,
+		qt.Commentf("a backup creates its directory"))
 
 	e.register("codex-personal")
 	agent := e.as("codex-personal")
@@ -80,9 +90,14 @@ func TestRestoreStore(t *testing.T) {
 			qt.IsNil)
 	}
 	create("aaaaaaaa-0000-4000-8000-000000000001", "Backed up")
+	for _, name := range []string{"kept", "revoked", "rotated"} {
+		c.Assert(cl.Call(c.Context(), ipc.MethodClientsRegister, ipc.RegisterClientParams{Name: name}, nil), qt.IsNil)
+	}
 	backup := filepath.Join(c.TempDir(), "backup.sqlite")
 	c.Assert(cl.Call(c.Context(), ipc.MethodStoreBackup, ipc.StoreFileParams{Path: backup}, nil), qt.IsNil)
 	create("aaaaaaaa-0000-4000-8000-000000000002", "Later")
+	c.Assert(cl.Call(c.Context(), ipc.MethodClientsRevoke, ipc.ClientParams{Name: "revoked"}, nil), qt.IsNil)
+	c.Assert(cl.Call(c.Context(), ipc.MethodClientsRotate, ipc.ClientParams{Name: "rotated"}, nil), qt.IsNil)
 	var before ipc.ListChangesResult
 	c.Assert(cl.Call(c.Context(), ipc.MethodChangesList, ipc.ListChangesParams{WorkspaceID: ws}, &before), qt.IsNil)
 
@@ -99,12 +114,25 @@ func TestRestoreStore(t *testing.T) {
 	c.Assert(filepath.Dir(report.Recovery), qt.Equals, filepath.Join(p.DataDir, "backups"))
 	i := slices.IndexFunc(report.Tables, func(t ipc.ExportedTable) bool { return t.Name == "tasks" })
 	c.Assert(report.Tables[i].Rows, qt.Equals, 1)
+	c.Assert(report.RevokedClients, qt.DeepEquals, []string{"revoked", "rotated"},
+		qt.Commentf("a client revoked or rotated after the backup does not get its old credential back"))
+	_, err = os.Stat(p.MCPTokenFile("rotated"))
+	c.Assert(err, qt.ErrorIs, fs.ErrNotExist, qt.Commentf("the token file of a revoked client is removed"))
+	_, err = os.Stat(p.MCPTokenFile("kept"))
+	c.Assert(err, qt.IsNil)
 
 	next := dial(c, serve(c, p).socket)
 	var page ipc.ListTasksResult
 	c.Assert(next.Call(c.Context(), ipc.MethodTasksList, ipc.ListTasksParams{WorkspaceID: ws}, &page), qt.IsNil)
 	c.Assert(page.Tasks, qt.HasLen, 1)
 	c.Assert(page.Tasks[0].Title, qt.Equals, "Backed up")
+	var clients ipc.ListClientsResult
+	c.Assert(next.Call(c.Context(), ipc.MethodClientsList, ipc.ListClientsParams{}, &clients), qt.IsNil)
+	var active []string
+	for _, cl := range clients.Clients {
+		active = append(active, cl.Name)
+	}
+	c.Assert(active, qt.DeepEquals, []string{"kept"})
 	var after ipc.ListChangesResult
 	c.Assert(next.Call(c.Context(), ipc.MethodChangesList, ipc.ListChangesParams{
 		WorkspaceID: ws, Epoch: before.Epoch, AfterSeq: before.NextSeq,

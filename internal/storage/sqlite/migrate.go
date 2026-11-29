@@ -55,7 +55,7 @@ func (s *Store) migrate(ctx context.Context, opts Options, migs []migrations.Mig
 		return "", nil
 	}
 	var backup string
-	if len(applied) > 0 {
+	if len(applied) > 0 && !opts.staged {
 		path, err := s.backUpForMigration(ctx, opts.Path, len(applied), len(migs))
 		if err != nil {
 			return "", err

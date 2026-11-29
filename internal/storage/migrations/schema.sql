@@ -407,6 +407,9 @@ CREATE INDEX audit_denials_by_client ON audit_records (client_id, created_at) WH
 
 CREATE INDEX command_receipts_by_age ON command_receipts (created_at);
 
+CREATE INDEX command_receipts_by_result_entity ON command_receipts (workspace_id, json_extract(affected, '$[0].id'))
+    WHERE result IS NOT NULL;
+
 CREATE UNIQUE INDEX command_receipts_key
     ON command_receipts (authority_lineage, actor_id, ifnull(client_id, ''), idempotency_key);
 
@@ -470,4 +473,11 @@ CREATE TRIGGER tasks_purged_ids_unused BEFORE INSERT ON tasks
 WHEN EXISTS (SELECT 1 FROM deleted_ids WHERE id = NEW.id)
 BEGIN
     SELECT RAISE(ABORT, 'the task ID belongs to a purged task');
+END;
+
+CREATE TRIGGER tasks_removed_by_purge BEFORE DELETE ON tasks
+WHEN OLD.deleted_at IS NULL
+  OR NOT EXISTS (SELECT 1 FROM deleted_ids WHERE workspace_id = OLD.workspace_id AND id = OLD.id)
+BEGIN
+    SELECT RAISE(ABORT, 'a task is removed only by the purge of a deleted task');
 END;

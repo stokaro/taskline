@@ -98,14 +98,14 @@ func (s *Service) purgeBatch(ctx context.Context, owner domain.PrincipalID, ws d
 		if err != nil || len(tasks) == 0 {
 			return err
 		}
+		err = tx.PurgeTasks(ctx, ws, tasks, now)
+		if err != nil {
+			return err
+		}
 		var a applied
 		for i := range tasks {
 			t := &tasks[i]
-			after := t.Revision() + 1
-			if perr := tx.PurgeTask(ctx, *t, after, now); perr != nil {
-				return perr
-			}
-			a.touched = append(a.touched, AuditEntry{Kind: KindTask, ID: t.ID().String(), Before: t.Revision(), After: after})
+			a.touched = append(a.touched, AuditEntry{Kind: KindTask, ID: t.ID().String(), Before: t.Revision(), After: t.Revision() + 1})
 		}
 		n = len(tasks)
 		committed, err := s.commitSystem(ctx, tx, owner, ws, CommandPurgeDeleted, ReasonRetentionExpired, a, now)

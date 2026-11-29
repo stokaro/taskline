@@ -1,6 +1,7 @@
 package sqlite
 
 import (
+	"database/sql"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -16,10 +17,12 @@ import (
 // TestRestoreSurvivesACrashAtEachStep is a white-box test: no caller can
 // kill a restore at a chosen step, so the test stops it there with
 // Options.crash: the restore runs on a goroutine that the step ends with
-// runtime.Goexit, which leaves the files as a killed process would. After a
-// crash at any step the store opens, as the old store before the rename
-// and as the backup after it, and the next restore removes the staging
-// file the crash left and completes.
+// runtime.Goexit, which leaves the files as a killed process would. The
+// live store is left as a crashed core leaves it, with a commit only in
+// its write-ahead log. After a crash at any step the store opens, as the
+// old store with that commit before the rename and as the backup after
+// it, and the next restore removes the staging directory the crash left
+// and completes.
 func TestRestoreSurvivesACrashAtEachStep(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -43,6 +46,7 @@ func TestRestoreSurvivesACrashAtEachStep(t *testing.T) {
 			c.Assert(err, qt.IsNil)
 			oldID := s.Info().StoreID
 			c.Assert(s.Close(), qt.IsNil)
+			commitInLog(c, live)
 			s, err = Open(boundedPlan(t), opts(filepath.Join(c.TempDir(), "other.sqlite")))
 			c.Assert(err, qt.IsNil)
 			backupID := s.Info().StoreID
@@ -59,7 +63,7 @@ func TestRestoreSurvivesACrashAtEachStep(t *testing.T) {
 			done := make(chan struct{})
 			go func() {
 				defer close(done)
-				_, restoreErr := Restore(boundedPlan(t), backup, o)
+				_, restoreErr := Restore(boundedPlan(t), backup, o, nil)
 				c.Errorf("the restore ended (%v) instead of stopping at %s", restoreErr, tc.step)
 			}()
 			<-done
@@ -72,14 +76,45 @@ func TestRestoreSurvivesACrashAtEachStep(t *testing.T) {
 				want = backupID
 			}
 			c.Assert(s.Info().StoreID, qt.Equals, want)
+			if !tc.restored {
+				var name string
+				c.Assert(s.reader.QueryRowContext(boundedPlan(t), `SELECT name FROM workspaces`).Scan(&name), qt.IsNil)
+				c.Assert(name, qt.Equals, "In the log", qt.Commentf("the commit in the log survives"))
+			}
 			c.Assert(s.Close(), qt.IsNil)
 
-			r, err := Restore(boundedPlan(t), backup, opts(live))
+			r, err := Restore(boundedPlan(t), backup, opts(live), nil)
 			c.Assert(err, qt.IsNil)
 			c.Assert(r.Info.StoreID, qt.Equals, backupID)
 			c.Assert(staging(c, dir), qt.IsFalse)
 		})
 	}
+}
+
+// commitInLog leaves the store at path as a core that crashed leaves it:
+// with a commit that only its write-ahead log holds. The files are copied
+// while the connection that wrote the commit is open, before its close
+// merges the log, and put back after it.
+func commitInLog(c *qt.C, path string) {
+	c.Helper()
+	db, err := sql.Open("sqlite", fileURI(path, nil))
+	c.Assert(err, qt.IsNil)
+	db.SetMaxOpenConns(1)
+	_, err = db.ExecContext(boundedPlan(c), `PRAGMA wal_autocheckpoint = 0`)
+	c.Assert(err, qt.IsNil)
+	_, err = db.ExecContext(boundedPlan(c), `UPDATE workspaces SET name = 'In the log'`)
+	c.Assert(err, qt.IsNil)
+	saved := c.TempDir()
+	for _, suffix := range []string{"", "-wal"} {
+		c.Assert(copyFile(path+suffix, filepath.Join(saved, "store"+suffix)), qt.IsNil)
+	}
+	c.Assert(db.Close(), qt.IsNil)
+	for _, suffix := range []string{"", "-wal"} {
+		c.Assert(os.Rename(filepath.Join(saved, "store"+suffix), path+suffix), qt.IsNil)
+	}
+	fi, err := os.Stat(path + "-wal")
+	c.Assert(err, qt.IsNil)
+	c.Assert(fi.Size() > 0, qt.IsTrue, qt.Commentf("the log holds frames"))
 }
 
 // staging reports whether dir holds a staging file of a restore.

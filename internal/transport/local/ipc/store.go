@@ -35,10 +35,27 @@ type ExportedTable struct {
 // (`taskline store restore`): the store, its schema version after any
 // migration, the recovery copy of the store it replaced, if there was
 // one, and the manifest of an export of the restored store, for a check
-// against the store the backup came from.
+// against the store the backup came from. RevokedClients names the MCP
+// clients the restore revoked because the backup held a credential that
+// is no longer in use; each needs a new registration. Organizations lists
+// the organizations whose personal-sources setting the restore changed,
+// with the restored value. Unmerged is the cause when the write-ahead log
+// of the replaced store could not be merged into it; the recovery copy
+// keeps both files.
 type RestoreReport struct {
-	StoreID       string          `json:"store_id"`
-	SchemaVersion int             `json:"schema_version"`
-	Recovery      string          `json:"recovery,omitzero"`
-	Tables        []ExportedTable `json:"tables"`
+	StoreID        string                `json:"store_id"`
+	SchemaVersion  int                   `json:"schema_version"`
+	Recovery       string                `json:"recovery,omitzero"`
+	Tables         []ExportedTable       `json:"tables"`
+	RevokedClients []string              `json:"revoked_clients,omitzero"`
+	Organizations  []OrganizationSetting `json:"organizations,omitzero"`
+	Unmerged       string                `json:"unmerged,omitzero"`
+}
+
+// OrganizationSetting is the personal-sources setting a restore gave an
+// organization.
+type OrganizationSetting struct {
+	ID                     string `json:"id" jsonschema:"format=uuid"`
+	Name                   string `json:"name" jsonschema:"minLength=1"`
+	PersonalSourcesAllowed bool   `json:"personal_sources_allowed"`
 }

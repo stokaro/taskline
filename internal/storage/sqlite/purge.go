@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"encoding/json/v2"
 	"errors"
 	"time"
 
@@ -46,29 +47,54 @@ const deleteOrphanOrigin = `DELETE FROM source_origins WHERE workspace_id = ?1 A
 		AND NOT EXISTS (SELECT 1 FROM field_overrides WHERE workspace_id = ?1 AND base_origin_id = ?2)`
 
 // purgeSteps are the statements that remove the task, in order: first the
-// rows that refer to it, then the stored results that hold it, then the
-// task.
+// rows that refer to it, then the task.
 func purgeSteps() []string {
 	return []string{
 		`DELETE FROM field_overrides WHERE workspace_id = ?1 AND task_id = ?2`,
 		`DELETE FROM provenance_edges WHERE workspace_id = ?1 AND task_id = ?2`,
-		// A pruned result keeps its key and hash, so a replay is still
-		// answered with already_applied, but no longer with the task.
-		`UPDATE command_receipts SET result = NULL
-		  WHERE workspace_id = ?1 AND result IS NOT NULL
-		    AND EXISTS (SELECT 1 FROM json_each(affected) WHERE json_extract(value, '$.id') = ?2)`,
 		`DELETE FROM tasks WHERE workspace_id = ?1 AND id = ?2`,
 	}
 }
 
-// PurgeTask writes the ledger entry first, from the task row, and only for
+// The statement pruneResults drops the stored results that hold one of
+// the tasks in the JSON list ?2. A result holds the entity of its command,
+// which its affected list names first, so the first ID decides, and the
+// index command_receipts_by_result_entity finds the rows without a scan
+// of the receipts. A pruned result keeps its key and hash, so a replay is
+// still answered with already_applied, but no longer with the task.
+const pruneResults = `UPDATE command_receipts SET result = NULL
+		WHERE workspace_id = ?1 AND result IS NOT NULL
+		  AND json_extract(affected, '$[0].id') IN (SELECT value FROM json_each(?2))`
+
+// PurgeTasks purges each task ([txn.purgeTask]) and then drops the stored
+// results that hold any of them in one statement.
+func (t txn) PurgeTasks(ctx context.Context, ws domain.WorkspaceID, tasks []domain.Task, at time.Time) error {
+	ids := make([]string, 0, len(tasks))
+	for i := range tasks {
+		if err := t.purgeTask(ctx, tasks[i], at); err != nil {
+			return err
+		}
+		ids = append(ids, tasks[i].ID().String())
+	}
+	list, err := json.Marshal(ids)
+	if err != nil {
+		return errx.Wrap("list the purged tasks", err)
+	}
+	if _, err := t.tx.ExecContext(ctx, pruneResults, ws.String(), string(list)); err != nil {
+		return errx.Wrap("drop the stored results of the purged tasks", err)
+	}
+	return nil
+}
+
+// purgeTask writes the ledger entry first, from the task row, and only for
 // a task that is deleted at its revision, so a task that a restore brought
 // back since it was read is refused before anything is removed. Then it
 // removes the task with the rows that refer to it ([purgeSteps]) and the
 // source origins that only those rows named. The triggers of migration
-// 0010 let the provenance edges go only while the task is deleted, and a
-// source origin only once no edge names it.
-func (t txn) PurgeTask(ctx context.Context, task domain.Task, after domain.Revision, at time.Time) error {
+// 0010 let the provenance edges go only while the task is deleted, a
+// source origin only once no edge names it, and the task only with its
+// ledger entry.
+func (t txn) purgeTask(ctx context.Context, task domain.Task, at time.Time) error {
 	r := task.Record()
 	ws, id := r.WorkspaceID.String(), r.ID.String()
 	what := "purge task " + id
@@ -76,7 +102,7 @@ func (t txn) PurgeTask(ctx context.Context, task domain.Task, after domain.Revis
 		`INSERT INTO deleted_ids (workspace_id, entity_kind, id, revision, deleted_at, purged_at)
 		 SELECT workspace_id, 'task', id, ?, deleted_at, ? FROM tasks
 		  WHERE workspace_id = ? AND id = ? AND revision = ? AND deleted_at IS NOT NULL`,
-		int64(after), formatTime(at), ws, id, int64(r.Revision))
+		int64(r.Revision+1), formatTime(at), ws, id, int64(r.Revision))
 	err = updated("deleted task "+id, r.Revision, res, err)
 	if err != nil {
 		return err

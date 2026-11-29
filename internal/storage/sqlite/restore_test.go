@@ -54,9 +54,10 @@ func TestRestoreBringsBackTheBackup(t *testing.T) {
 	commitTask(c, f, s, "Later")
 	c.Assert(s.Close(), qt.IsNil)
 
-	r, err := sqlite.Restore(bounded(t), backup, f.options(nil))
+	r, err := sqlite.Restore(bounded(t), backup, f.options(nil), keepAll)
 	c.Assert(err, qt.IsNil)
 	c.Assert(r.Manifest.Tables, qt.DeepEquals, want.Tables, qt.Commentf("the restored data is the backed-up data"))
+	c.Assert([]any{r.Revoked, r.Organizations, r.Unmerged}, qt.DeepEquals, []any{[]string(nil), []sqlite.OrganizationSetting(nil), ""})
 	c.Assert(r.Manifest.ChangeSeqs, qt.DeepEquals, want.ChangeSeqs)
 	c.Assert(r.Info.StoreID, qt.Equals, s.Info().StoreID)
 	c.Assert(taskTitles(c, f.path), qt.DeepEquals, []string{"Exported"})
@@ -71,6 +72,79 @@ func TestRestoreBringsBackTheBackup(t *testing.T) {
 	c.Assert(got.Tables, qt.DeepEquals, want.Tables, qt.Commentf("opening the restored store changes no data"))
 }
 
+// keepAll is a fence that keeps every client.
+func keepAll(string, string) bool { return true }
+
+// TestRestoreFencesCredentialsAndReportsSettings: the restore revokes in
+// the restored store every active MCP client whose credential the fence
+// says is no longer in use, and a nil fence revokes them all. It reports
+// the organizations whose personal-sources setting it changed.
+func TestRestoreFencesCredentialsAndReportsSettings(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	f := newFixture(c)
+	s := f.open()
+	seed(c, f, s)
+	f.exec(`INSERT INTO mcp_clients (id, principal_id, name, scopes, state, token_hash, created_at, token_issued_at)
+		SELECT 'aaaaaaaa-0000-4000-8000-0000000000c2', principal_id, 'rotated', scopes, state, '` + strings.Repeat("ab", 32) + `',
+		       created_at, token_issued_at FROM mcp_clients`)
+	hashes := map[string]string{}
+	rows := column[string](c, f.raw(), `SELECT name || ' ' || token_hash FROM mcp_clients`)
+	for _, row := range rows {
+		name, hash, _ := strings.Cut(row, " ")
+		hashes[name] = hash
+	}
+	backup := filepath.Join(c.TempDir(), "backup.sqlite")
+	c.Assert(s.Backup(bounded(t), backup), qt.IsNil)
+	f.exec(`UPDATE organizations SET personal_sources_allowed = 1`)
+	c.Assert(s.Close(), qt.IsNil)
+
+	var asked []string
+	fence := func(name, hash string) bool {
+		asked = append(asked, name)
+		return name == "codex-personal" && hash == hashes[name]
+	}
+	r, err := sqlite.Restore(bounded(t), backup, f.options(nil), fence)
+	c.Assert(err, qt.IsNil)
+	c.Assert(asked, qt.DeepEquals, []string{"codex-personal", "rotated"})
+	c.Assert(r.Revoked, qt.DeepEquals, []string{"rotated"})
+	c.Assert(column[string](c, f.raw(), `SELECT name || ' ' || state || ' ' || ifnull(token_hash, '-') FROM mcp_clients ORDER BY name`),
+		qt.DeepEquals, []string{"codex-personal active " + hashes["codex-personal"], "rotated revoked -"})
+	c.Assert(r.Organizations, qt.HasLen, 1)
+	c.Assert([]any{r.Organizations[0].Name, r.Organizations[0].PersonalSourcesAllowed}, qt.DeepEquals, []any{"Acme", false},
+		qt.Commentf("the backup has the setting off, the replaced store had it on"))
+
+	r, err = sqlite.Restore(bounded(t), backup, f.options(nil), nil)
+	c.Assert(err, qt.IsNil)
+	c.Assert(r.Revoked, qt.DeepEquals, []string{"codex-personal", "rotated"})
+	c.Assert(r.Organizations, qt.HasLen, 0, qt.Commentf("both stores have the setting off"))
+}
+
+// TestRestoreKeepsTheNewestRecoveryCopies: each restore keeps a recovery
+// copy, and the backups directory keeps the newest three of them.
+func TestRestoreKeepsTheNewestRecoveryCopies(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	f := newFixture(c)
+	s := f.open()
+	backup := filepath.Join(c.TempDir(), "backup.sqlite")
+	c.Assert(s.Backup(bounded(t), backup), qt.IsNil)
+	c.Assert(s.Close(), qt.IsNil)
+	var kept []string
+	for range 4 {
+		r, err := sqlite.Restore(bounded(t), backup, f.options(nil), keepAll)
+		c.Assert(err, qt.IsNil)
+		kept = append(kept, filepath.Base(r.Recovery))
+	}
+	entries, err := os.ReadDir(filepath.Join(filepath.Dir(f.path), "backups"))
+	c.Assert(err, qt.IsNil)
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	c.Assert(names, qt.DeepEquals, kept[1:])
+}
+
 // TestRestoreWithoutAStore: a restore into a data directory without a
 // store keeps no recovery copy.
 func TestRestoreWithoutAStore(t *testing.T) {
@@ -82,15 +156,16 @@ func TestRestoreWithoutAStore(t *testing.T) {
 	c.Assert(s.Backup(bounded(t), backup), qt.IsNil)
 	c.Assert(s.Close(), qt.IsNil)
 	empty := newFixture(c)
-	r, err := sqlite.Restore(bounded(t), backup, empty.options(nil))
+	r, err := sqlite.Restore(bounded(t), backup, empty.options(nil), nil)
 	c.Assert(err, qt.IsNil)
 	c.Assert(r.Recovery, qt.Equals, "")
 	c.Assert(empty.open().Info().StoreID, qt.Equals, s.Info().StoreID)
 }
 
 // TestRestoreMigratesAnOlderBackup: a backup of an older schema is
-// migrated in staging, with the usual pre-migration backup, and restored
-// at the newest schema.
+// migrated in staging and restored at the newest schema. The staged copy
+// gets no pre-migration backup, since the backup is one, so the backups
+// directory of the data directory gets nothing and is not pruned.
 func TestRestoreMigratesAnOlderBackup(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)
@@ -99,10 +174,13 @@ func TestRestoreMigratesAnOlderBackup(t *testing.T) {
 	backup := filepath.Join(c.TempDir(), "backup.sqlite")
 	c.Assert(s.Backup(bounded(t), backup), qt.IsNil)
 	f := newFixture(c)
-	r, err := sqlite.Restore(bounded(t), backup, f.options(nil))
+	r, err := sqlite.Restore(bounded(t), backup, f.options(nil), nil)
 	c.Assert(err, qt.IsNil)
 	c.Assert(r.Info.SchemaVersion, qt.Equals, newest(c))
-	c.Assert(r.Info.Backup, qt.Matches, `.*/backups/pre-migration-1-to-\d+-.*\.sqlite`)
+	c.Assert(r.Info.Backup, qt.Equals, "")
+	_, err = os.Stat(filepath.Join(filepath.Dir(f.path), "backups"))
+	c.Assert(err, qt.ErrorIs, os.ErrNotExist)
+	c.Assert(stagingFiles(c, filepath.Dir(f.path)), qt.HasLen, 0)
 	c.Assert(f.open().Info().StoreID, qt.Equals, s.Info().StoreID)
 }
 
@@ -134,6 +212,19 @@ func TestRestoreRefusesABadBackup(t *testing.T) {
 			backupOf(c, path)
 			(&fixture{c: c, path: path}).exec(`UPDATE tasks SET title = 'Pad' || char(1) || 'ding'`)
 		}, nil, `restore .*: .*the title contains a control character`},
+		// The staged copy is migrated before the record is refused, and no
+		// pre-migration backup reaches the data directory.
+		{"an older schema with a record the domain refuses", func(c *qt.C, path string) {
+			old := newUpgradeFixture(c)
+			s := old.open()
+			c.Assert(s.Close(), qt.IsNil)
+			old.exec(`INSERT INTO tasks (id, workspace_id, revision, title, status, urgency, created_at, created_by, updated_at, updated_by)
+				SELECT 'aaaaaaaa-0000-4000-8000-0000000000d1', w.id, 1, 'Pad' || char(1) || 'ding', 'open', 'normal',
+				       '2026-11-26T08:00:00.000000Z', p.id, '2026-11-26T08:00:00.000000Z', p.id FROM workspaces w, principals p`)
+			old.exec(`PRAGMA wal_checkpoint(TRUNCATE)`)
+			copyFile(c, old.path, path)
+		}, nil, `restore .*: the upgrade from schema version 1 to \d+ stopped: .*the title contains a control character\. ` +
+			`The store stays at schema version 1\. Keep using .*`},
 		{"a newer schema", func(c *qt.C, path string) {
 			f := &fixture{c: c, path: path, clock: newClock(), ids: newFixture(c).ids}
 			fsys := fstest.MapFS{fmt.Sprintf("%04d_later.sql", newest(c)+1): &fstest.MapFile{Data: []byte(`CREATE TABLE later (x INTEGER) STRICT;`)}}
@@ -159,7 +250,7 @@ func TestRestoreRefusesABadBackup(t *testing.T) {
 			backup := filepath.Join(c.TempDir(), "backup.sqlite")
 			tc.make(c, backup)
 
-			_, err := sqlite.Restore(bounded(t), backup, f.options(nil))
+			_, err := sqlite.Restore(bounded(t), backup, f.options(nil), nil)
 			c.Assert(err, qt.ErrorMatches, tc.msg)
 			if tc.class != nil {
 				c.Assert(err, qt.ErrorIs, tc.class)
@@ -197,7 +288,7 @@ func TestRestoreFailsBeforeActivation(t *testing.T) {
 	c.Assert(s.Close(), qt.IsNil)
 	c.Assert(os.WriteFile(filepath.Join(filepath.Dir(f.path), "backups"), nil, 0o600), qt.IsNil)
 
-	_, err := sqlite.Restore(bounded(t), backup, f.options(nil))
+	_, err := sqlite.Restore(bounded(t), backup, f.options(nil), nil)
 	c.Assert(err, qt.ErrorMatches, `restore .*: create the backup directory: .*`)
 	c.Assert(stagingFiles(c, filepath.Dir(f.path)), qt.HasLen, 0)
 	c.Assert(taskTitles(c, f.path), qt.DeepEquals, []string{"Live"})
@@ -207,15 +298,19 @@ func TestRestoreFailsBeforeActivation(t *testing.T) {
 	setMode(c, dir, 0o500)
 	c.Cleanup(func() { setMode(c, dir, 0o700) })
 	_, err = sqlite.Restore(bounded(t), backup,
-		sqlite.Options{Path: filepath.Join(dir, "taskline.sqlite"), BuildID: build, Clock: f.clock, IDs: f.ids})
-	c.Assert(err, qt.ErrorMatches, `create the staging file: .*`)
+		sqlite.Options{Path: filepath.Join(dir, "taskline.sqlite"), BuildID: build, Clock: f.clock, IDs: f.ids}, nil)
+	c.Assert(err, qt.ErrorMatches, `create the staging directory: .*`)
 	_, err = sqlite.Restore(bounded(t), backup,
-		sqlite.Options{Path: filepath.Join(dir, "missing", "taskline.sqlite"), BuildID: build, Clock: f.clock, IDs: f.ids})
+		sqlite.Options{Path: filepath.Join(dir, "missing", "taskline.sqlite"), BuildID: build, Clock: f.clock, IDs: f.ids}, nil)
 	c.Assert(err, qt.ErrorMatches, `look for staging files: .*`)
 
 	stuck := c.TempDir()
-	c.Assert(os.MkdirAll(filepath.Join(stuck, ".restore-1.sqlite", "inside"), 0o700), qt.IsNil)
+	inside := filepath.Join(stuck, ".restore-1", "inside")
+	c.Assert(os.MkdirAll(inside, 0o700), qt.IsNil)
+	c.Assert(os.WriteFile(filepath.Join(inside, "store.sqlite"), nil, 0o600), qt.IsNil)
+	setMode(c, inside, 0o500)
+	c.Cleanup(func() { setMode(c, inside, 0o700) })
 	_, err = sqlite.Restore(bounded(t), backup,
-		sqlite.Options{Path: filepath.Join(stuck, "taskline.sqlite"), BuildID: build, Clock: f.clock, IDs: f.ids})
-	c.Assert(err, qt.ErrorMatches, `remove a staging file: .*`)
+		sqlite.Options{Path: filepath.Join(stuck, "taskline.sqlite"), BuildID: build, Clock: f.clock, IDs: f.ids}, nil)
+	c.Assert(err, qt.ErrorMatches, `remove a staging directory: .*`)
 }

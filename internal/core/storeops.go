@@ -63,7 +63,8 @@ func exportedTables(m sqlite.Manifest) []ipc.ExportedTable {
 // cannot write, then starts the maintenance operation. The path must be
 // absolute, since the core does not run in the client's directory, and
 // free: the operation never replaces a file, and the check spares the
-// copy that would fail at the end.
+// copy that would fail at the end. Its directory must exist, or, for a
+// backup, which creates its directory, the directory's parent.
 func (o storeOps) begin(ctx context.Context, actor application.Actor, command, path string) (end func(), err error) {
 	err = o.svc.AuthorizeStoreOperation(ctx, actor, command)
 	if err != nil {
@@ -79,5 +80,26 @@ func (o storeOps) begin(ctx context.Context, actor application.Actor, command, p
 	if !errors.Is(err, fs.ErrNotExist) {
 		return nil, domain.Invalid("path", domain.ReasonInvalidValue, err.Error())
 	}
+	dir := filepath.Dir(path)
+	if _, err := os.Lstat(dir); errors.Is(err, fs.ErrNotExist) && command == application.CommandStoreBackup {
+		dir = filepath.Dir(dir)
+	}
+	if err := checkDir(dir); err != nil {
+		return nil, err
+	}
 	return o.maint.Begin()
+}
+
+// checkDir refuses a dir that is missing or not a directory.
+func checkDir(dir string) error {
+	fi, err := os.Stat(dir)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return domain.Invalid("path", domain.ReasonInvalidValue, "the directory "+dir+" does not exist")
+	case err != nil:
+		return domain.Invalid("path", domain.ReasonInvalidValue, err.Error())
+	case !fi.IsDir():
+		return domain.Invalid("path", domain.ReasonInvalidValue, dir+" is not a directory")
+	}
+	return nil
 }

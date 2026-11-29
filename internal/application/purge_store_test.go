@@ -25,10 +25,20 @@ func (tx *memTx) PurgeableTasks(_ context.Context, ws domain.WorkspaceID, delete
 	return out[:min(limit, len(out))], nil
 }
 
-// PurgeTask removes the task with its edges, its overrides and the origins
-// that only its edges named, drops the results of the receipts that name
-// it and records it in the ledger, as the SQLite store does.
-func (tx *memTx) PurgeTask(_ context.Context, t domain.Task, after domain.Revision, _ time.Time) error {
+// PurgeTasks purges each task in turn, as the SQLite store does.
+func (tx *memTx) PurgeTasks(_ context.Context, _ domain.WorkspaceID, tasks []domain.Task, _ time.Time) error {
+	for i := range tasks {
+		if err := tx.purgeTask(tasks[i]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// purgeTask removes the task with its edges, its overrides and the origins
+// that only its edges named, drops the results that hold it and records
+// it in the ledger.
+func (tx *memTx) purgeTask(t domain.Task) error {
 	cur, ok := tx.s.tasks[t.ID()]
 	if !ok || cur.Revision() != t.Revision() || cur.Record().DeletedAt.IsZero() {
 		return application.ErrRevisionConflict
@@ -57,12 +67,12 @@ func (tx *memTx) PurgeTask(_ context.Context, t domain.Task, after domain.Revisi
 	}
 	for k := range tx.s.receipts {
 		r := tx.s.receipts[k]
-		if slices.ContainsFunc(r.Affected, func(a application.Affected) bool { return a.ID == t.ID().String() }) {
+		if len(r.Affected) > 0 && r.Affected[0].ID == t.ID().String() {
 			r.Result = nil
 			tx.s.receipts[k] = r
 		}
 	}
 	delete(tx.s.tasks, t.ID())
-	tx.s.purged[t.ID()] = after
+	tx.s.purged[t.ID()] = t.Revision() + 1
 	return nil
 }

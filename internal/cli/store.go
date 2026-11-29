@@ -4,6 +4,7 @@ import (
 	"errors"
 	"path/filepath"
 	"strconv"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -83,7 +84,8 @@ func storeRestoreCmd(env Env) *cobra.Command {
 			"and refuses while a core holds it. The backup is copied and checked in isolation, and an older schema " +
 			"is migrated; only a copy that passes is put in place, atomically. The replaced store is kept in the " +
 			"backups directory of the data directory, and a newer schema than this build supports is refused. " +
-			"The restored store has a new change-feed epoch, so every client reads its data again.",
+			"The restored store has a new change-feed epoch, so every client reads its data again. " +
+			"An MCP client whose token was revoked or rotated since the backup is revoked and must be registered again.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if env.Restore == nil {
@@ -104,16 +106,36 @@ func storeRestoreCmd(env Env) *cobra.Command {
 			if asJSON {
 				return writeJSON(env.Stdout, res)
 			}
-			text := "Restored store " + res.StoreID + " (schema version " + strconv.Itoa(res.SchemaVersion) + ", " +
-				strconv.Itoa(rows(res.Tables)) + " rows) from " + path + "\n"
-			if res.Recovery != "" {
-				text += "The replaced store is kept in " + res.Recovery + "\n"
-			}
-			return write(env.Stdout, text)
+			return write(env.Stdout, restoreText(res, path))
 		},
 	}
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print the result as JSON")
 	return cmd
+}
+
+// restoreText describes a restore for a person.
+func restoreText(res ipc.RestoreReport, path string) string {
+	var b strings.Builder
+	b.WriteString("Restored store " + res.StoreID + " (schema version " + strconv.Itoa(res.SchemaVersion) + ", " +
+		strconv.Itoa(rows(res.Tables)) + " rows) from " + path + "\n")
+	if res.Recovery != "" {
+		b.WriteString("The replaced store is kept in " + res.Recovery + "\n")
+	}
+	if res.Unmerged != "" {
+		b.WriteString("The log of the replaced store could not be merged into it (" + res.Unmerged + "); the recovery copy keeps both\n")
+	}
+	for _, name := range res.RevokedClients {
+		b.WriteString("Revoked MCP client " + name + ": the backup held a token that is no longer in use; register it again with: " +
+			"taskline mcp register " + name + "\n")
+	}
+	for _, o := range res.Organizations {
+		state := "off"
+		if o.PersonalSourcesAllowed {
+			state = "on"
+		}
+		b.WriteString("Organization " + o.Name + " (" + o.ID + ") has personal sources allowed " + state + " again, as in the backup\n")
+	}
+	return b.String()
 }
 
 // rows counts the rows of the tables of a manifest.

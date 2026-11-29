@@ -47,16 +47,25 @@ func RestoreStore(ctx context.Context, opts RestoreOptions) (ipc.RestoreReport, 
 	if err != nil {
 		return ipc.RestoreReport{}, err
 	}
+	tokens := tokenFiles{paths: opts.Paths}
 	r, err := sqlite.Restore(ctx, opts.Backup, sqlite.Options{
 		Path: filepath.Join(opts.Paths.DataDir, StoreFile), BuildID: opts.BuildID, Clock: opts.Clock, IDs: opts.IDs,
-	})
+	}, tokens.current)
+	if err == nil {
+		err = tokens.removeRevoked(r.Revoked)
+	}
 	err = errors.Join(err, lock.Release())
 	if err != nil {
 		return ipc.RestoreReport{}, err
 	}
-	return ipc.RestoreReport{
+	out := ipc.RestoreReport{
 		StoreID: r.Info.StoreID, SchemaVersion: r.Info.SchemaVersion, Recovery: r.Recovery, Tables: exportedTables(r.Manifest),
-	}, nil
+		RevokedClients: r.Revoked, Unmerged: r.Unmerged,
+	}
+	for _, o := range r.Organizations {
+		out.Organizations = append(out.Organizations, ipc.OrganizationSetting(o))
+	}
+	return out, nil
 }
 
 // Restore is [RestoreStore] for the running executable, as `taskline store

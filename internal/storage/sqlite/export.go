@@ -181,6 +181,13 @@ func exportTable(ctx context.Context, tx *sql.Tx, out *exportWriter, table strin
 	if err != nil {
 		return TableDigest{}, err
 	}
+	// A rule that names a column the table lacks no longer leaves out what
+	// it was written for, so it fails the export.
+	for _, c := range rule.omit {
+		if !slices.Contains(cols, c) {
+			return TableDigest{}, errors.New(what + ": it has no column " + c + " to leave out")
+		}
+	}
 	cols = slices.DeleteFunc(cols, func(c string) bool { return slices.Contains(rule.omit, c) })
 	order, err := queryAll(ctx, tx, what, scanString, `SELECT name FROM pragma_table_info(?) WHERE pk > 0 ORDER BY pk`, table)
 	if err != nil {
@@ -290,9 +297,7 @@ func (s *Store) ExportFile(ctx context.Context, dst string) (Manifest, error) {
 	}
 	err = errors.Join(err, errx.Wrap("write the export", tmp.Close()))
 	if err == nil {
-		// Unlike a rename, a link does not replace a file created at dst
-		// while the export ran.
-		err = errx.Wrap("publish the export", os.Link(tmp.Name(), dst))
+		err = errx.Wrap("publish the export", publish(tmp.Name(), dst, os.Link))
 	}
 	err = errors.Join(err, errx.Wrap("remove the temporary export file", os.Remove(tmp.Name())))
 	if err == nil {

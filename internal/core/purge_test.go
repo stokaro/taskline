@@ -153,3 +153,45 @@ func TestServingCorePurgesEveryHour(t *testing.T) {
 	awaitArmed(c, k)
 	c.Assert(getTask(c, socket, ws, id), qt.Equals, ipc.CodeNotFound)
 }
+
+// TestHourlyPassBacksUpDaily: the hourly pass makes the daily backup in
+// the backups directory, restores it in isolation and records it, and
+// logs it under a request ID of its own; the next pass within the day
+// makes none, and a pass a day later makes the next one.
+func TestHourlyPassBacksUpDaily(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	p := paths(c)
+	plantDeleted(c, p, clock.Real{}.Now())
+	k := &purgeClock{armed: make(chan chan time.Time, 8)}
+	log := &syncBuffer{}
+	serveOpts(c, p, core.Options{Clock: k, Logger: slog.New(slog.NewJSONHandler(log, nil))})
+	dir := filepath.Join(p.DataDir, core.BackupsDir)
+	fire := awaitArmed(c, k)
+	_, err := os.Stat(dir)
+	c.Assert(err, qt.ErrorIs, os.ErrNotExist, qt.Commentf("no backup at start"))
+
+	fire <- k.Now()
+	fire = awaitArmed(c, k)
+	first, err := sqlite.ReadVerifiedRestore(dir)
+	c.Assert(err, qt.IsNil)
+	c.Assert(first.Manifest.Tables["tasks"].Rows, qt.Equals, 1)
+	c.Assert(log.String(), qt.Matches,
+		`(?s).*"msg":"made the daily backup, which a restore check passed","request_id":"[0-9a-f]{12}-0\.1","backup":".*`+
+			first.Backup+`","pruned":0}.*`)
+
+	fire <- k.Now()
+	fire = awaitArmed(c, k)
+	again, err := sqlite.ReadVerifiedRestore(dir)
+	c.Assert(err, qt.IsNil)
+	c.Assert(again, qt.DeepEquals, first)
+
+	k.offset.Store(int64(25 * time.Hour))
+	fire <- k.Now()
+	awaitArmed(c, k)
+	next, err := sqlite.ReadVerifiedRestore(dir)
+	c.Assert(err, qt.IsNil)
+	c.Assert(next.Backup, qt.Not(qt.Equals), first.Backup)
+	_, err = os.Stat(filepath.Join(dir, first.Backup))
+	c.Assert(err, qt.IsNil, qt.Commentf("a backup is kept for seven days"))
+}

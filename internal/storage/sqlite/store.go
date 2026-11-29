@@ -97,6 +97,9 @@ type Options struct {
 	// to stop a restore at a step, which leaves the files as a killed
 	// process would.
 	crash func(step string)
+	// staged marks the staged copy of a restore, which is migrated without
+	// a pre-migration backup: the backup being restored is that copy.
+	staged bool
 }
 
 // Info describes an open store.

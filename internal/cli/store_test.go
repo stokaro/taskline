@@ -61,7 +61,8 @@ func TestStoreBackupAndExport(t *testing.T) {
 
 // TestStoreRestore: the command passes the data directory's paths and the
 // absolute path of the backup to Env.Restore and reports the restore,
-// with the recovery copy when there is one.
+// with the recovery copy, the clients it revoked, the organization
+// settings it changed and a log it could not merge, when there are.
 func TestStoreRestore(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)
@@ -85,6 +86,15 @@ func TestStoreRestore(t *testing.T) {
 	report.Recovery = ""
 	c.Assert(h.ok("store", "restore", "/srv/backup/taskline.sqlite"), qt.Equals,
 		"Restored store "+storeID+" (schema version 10, 4 rows) from /srv/backup/taskline.sqlite\n")
+	report.RevokedClients = []string{"codex-personal"}
+	report.Organizations = []ipc.OrganizationSetting{{ID: "7a1c0000-0000-4000-8000-0000000000a1", Name: "Acme", PersonalSourcesAllowed: true}}
+	report.Unmerged = "database is locked"
+	c.Assert(h.ok("store", "restore", "/srv/backup/taskline.sqlite"), qt.Equals,
+		"Restored store "+storeID+" (schema version 10, 4 rows) from /srv/backup/taskline.sqlite\n"+
+			"The log of the replaced store could not be merged into it (database is locked); the recovery copy keeps both\n"+
+			"Revoked MCP client codex-personal: the backup held a token that is no longer in use; "+
+			"register it again with: taskline mcp register codex-personal\n"+
+			"Organization Acme (7a1c0000-0000-4000-8000-0000000000a1) has personal sources allowed on again, as in the backup\n")
 	var decoded ipc.RestoreReport
 	c.Assert(json.Unmarshal([]byte(h.ok("store", "restore", "--json", "backup.sqlite")), &decoded), qt.IsNil)
 	c.Assert(decoded, qt.DeepEquals, report)

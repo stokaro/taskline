@@ -122,6 +122,31 @@ func TestHighWaterMarkCatchesAStoreCopiedBehindIt(t *testing.T) {
 	c.Assert(m.Generation, qt.Not(qt.Equals), generation)
 }
 
+// TestHighWaterMarkBehindTheStore: a crash between a commit and the write
+// of the mark leaves the store ahead of its mark. That store is not a copy
+// of an older one, so it keeps its epoch, and the open raises the mark.
+func TestHighWaterMarkBehindTheStore(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	f := newFixture(c)
+	mark := filepath.Join(c.TempDir(), "high-water.json")
+	s := markedStore(c, f, mark)
+	ws := s.Info().Workspace.String()
+	commitTask(c, f, s, "First")
+	copyFile(c, mark, mark+".stale")
+	commitTask(c, f, s, "Second")
+	before := epochOf(c, f, s)
+	c.Assert(s.Close(), qt.IsNil)
+	c.Assert(os.Rename(mark+".stale", mark), qt.IsNil)
+	c.Assert(readMark(c, mark).Seqs[ws], qt.Equals, int64(1))
+
+	s = markedStore(c, f, mark)
+	defer func() { c.Check(s.Close(), qt.IsNil) }()
+	after := epochOf(c, f, s)
+	c.Assert([]any{after.Epoch, after.Next}, qt.DeepEquals, []any{before.Epoch, int64(2)})
+	c.Assert(readMark(c, mark).Seqs[ws], qt.Equals, int64(2), qt.Commentf("the open raises the mark"))
+}
+
 // TestHighWaterMarkThatDoesNotFit: a mark of another store, or one that
 // does not decode, makes the store draw a new generation; a missing mark
 // does not.

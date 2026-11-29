@@ -155,10 +155,11 @@ func TestPurgeRemovesADeletedTaskAndWhatRefersToIt(t *testing.T) {
 	c.Assert(column[string](c, db, `SELECT id FROM tasks`), qt.DeepEquals, []string{kept.String()})
 }
 
-// TestPurgeTaskRefusesATaskThatChanged: the store purges only a task that
+// TestPurgeTasksRefusesATaskThatChanged: the store purges only a task that
 // is deleted and still at the revision the purge read; anything else is a
-// revision conflict that removes nothing.
-func TestPurgeTaskRefusesATaskThatChanged(t *testing.T) {
+// revision conflict that removes nothing. A plain delete of a task row,
+// outside the purge, is refused, whether the task is deleted or not.
+func TestPurgeTasksRefusesATaskThatChanged(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)
 	e := newProvenanceEnv(c)
@@ -174,7 +175,7 @@ func TestPurgeTaskRefusesATaskThatChanged(t *testing.T) {
 	e.transition(c, id, deleted.Revision(), domain.ActionRestore)
 	for _, stale := range []domain.Task{live, deleted} {
 		purgeErr := e.s.Update(bounded(t), func(ctx context.Context, tx application.Tx) error {
-			return tx.PurgeTask(ctx, stale, stale.Revision()+1, e.f.clock.Now())
+			return tx.PurgeTasks(ctx, e.ws, []domain.Task{stale}, e.f.clock.Now())
 		})
 		c.Assert(purgeErr, qt.ErrorIs, application.ErrRevisionConflict)
 	}
@@ -185,7 +186,12 @@ func TestPurgeTaskRefusesATaskThatChanged(t *testing.T) {
 	// allowed once the task is deleted.
 	_, err = db.ExecContext(bounded(t), `DELETE FROM provenance_edges`)
 	c.Assert(err, qt.ErrorMatches, ".*a provenance edge is removed only with its deleted task.*")
+	_, err = db.ExecContext(bounded(t), `DELETE FROM tasks`)
+	c.Assert(err, qt.ErrorMatches, ".*a task is removed only by the purge of a deleted task.*")
 	e.transition(c, id, deleted.Revision()+1, domain.ActionDelete)
 	_, err = db.ExecContext(bounded(t), `DELETE FROM provenance_edges`)
 	c.Assert(err, qt.IsNil)
+	_, err = db.ExecContext(bounded(t), `DELETE FROM tasks`)
+	c.Assert(err, qt.ErrorMatches, ".*a task is removed only by the purge of a deleted task.*",
+		qt.Commentf("a deleted task without its ledger row stays"))
 }
