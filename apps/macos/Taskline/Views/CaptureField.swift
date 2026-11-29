@@ -16,6 +16,8 @@ struct CaptureField: View {
     @Environment(TaskStore.self) private var store
     @FocusState private var focused: Bool
     @State private var text = ""
+    /// The text was set by a save or by the store, not typed.
+    @State private var replaced = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -24,10 +26,17 @@ struct CaptureField: View {
                 .disabled(!store.canCapture)
                 .onChange(of: text) { _, new in
                     store.setDraft(new, for: surface)
+                    if replaced {
+                        replaced = false
+                        if focused { TypingUndo.forget() }
+                    }
                 }
                 // The store gives a refused capture's text back to its field.
                 .onChange(of: store.draft(surface)) { _, draft in
-                    if draft != text { text = draft }
+                    if draft != text {
+                        replaced = true
+                        text = draft
+                    }
                 }
                 // VoiceOver says why Return or a drop did nothing.
                 .onChange(of: store.captureProblem(surface)) { _, problem in
@@ -118,6 +127,7 @@ struct CaptureField: View {
     /// keeps the problem the field shows.
     private func submit() {
         if case .queued(let id) = store.capture(from: surface) {
+            replaced = true
             text = ""
             focused = true
             onCapture(id)
