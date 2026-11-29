@@ -20,6 +20,8 @@ final class AppModel {
     let notifications: TaskNotifications
     /// The delegate of the notification center, which holds it weakly.
     let notificationDelegate: TaskNotificationDelegate
+    /// The observers of the system's time events (AppModel+Reminders.swift).
+    @ObservationIgnored var timeObservers: [any NSObjectProtocol] = []
     /// Whether the app shows a Dock icon now.
     private(set) var dock = DockIconPolicy(defaults: .standard)
 
@@ -117,8 +119,8 @@ final class AppModel {
         }
         let store = store
         notifications = TaskNotifications(
-            center: UNUserNotificationCenter.current(), completeTitle: String(localized: "Complete"),
-            onComplete: { id, revision, key in store.complete(id, atRevision: revision, key: key) })
+            center: Self.notificationCenter(environment: environment, bundle: bundle), source: store,
+            texts: Self.notificationTexts)
         notificationDelegate = TaskNotificationDelegate(notifications: notifications)
         notifications.onOpen = { [weak self] id in self?.show(taskID: id) }
         store.onNotice = { notice in Self.announce(String(localized: notice.kind.message)) }
@@ -139,6 +141,7 @@ final class AppModel {
     func startNotifications() {
         UNUserNotificationCenter.current().delegate = notificationDelegate
         notifications.register()
+        startReminders()
     }
 
     // MARK: Dock icon

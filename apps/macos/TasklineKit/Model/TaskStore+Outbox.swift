@@ -91,6 +91,9 @@ extension TaskStore {
                 continue
             }
             dequeue(entry)
+            // Any change of a task or of its reminders may change what
+            // alerts.
+            alertsStale = true
             if let sent = entry.expectedRevision, let after = result.affected.first(where: { $0.id == entry.taskID }) {
                 // A change at the revision the chain left continues it;
                 // any other starts a new one, and the undos of the changes
@@ -132,6 +135,8 @@ extension TaskStore {
             return try await session.call(.groupsCreate, params, as: IPC.MutationResult.self, timeout: timeout)
         case .group(.update(let params)):
             return try await session.call(.groupsUpdate, params, as: IPC.MutationResult.self, timeout: timeout)
+        case .reminder(let mutation):
+            return try await send(mutation, session)
         }
     }
 
@@ -178,6 +183,10 @@ extension TaskStore {
             await refusedGroup(mutation, refusal, session: session)
             return
         }
+        if entry.isAlertCommand {
+            await refusedAlertCommand(entry, refusal, session: session, workspace: workspace)
+            return
+        }
         let title = tasks[entry.taskID]?.title ?? refusal.current?.summary.title ?? ""
         let kind: Notice.Kind
         switch entry.kind {
@@ -197,7 +206,7 @@ extension TaskStore {
             let count = draft.details.unicodeScalars.count
             if count > BodyCheck.detailsLimit { problems[origin] = .detailsTooLong(count: count) }
             kind = .captureRefused(title: params.title)
-        case .complete, .reopen, .update, .setStatus, .change, .move, .group, .assign:
+        case .complete, .reopen, .update, .setStatus, .change, .move, .group, .assign, .reminder:
             let isUndo = entry.origin == Self.undoOrigin
             switch refusal.code {
             case .revisionConflict?:

@@ -271,6 +271,7 @@ func TestChannelEnums(t *testing.T) {
 	c.Assert(domain.ContentLevels(), qt.DeepEquals, []domain.ContentLevel{"full", "title", "generic"})
 	c.Assert(domain.AudienceKinds(), qt.DeepEquals, []domain.AudienceKind{"personal", "organizations", "bound"})
 	c.Assert(domain.PairingStatuses(), qt.DeepEquals, []domain.PairingStatus{"unpaired", "pending", "paired"})
+	c.Assert(domain.UpdateKinds(), qt.DeepEquals, []domain.UpdateKind{"message", "pairing", "action", "other"})
 	c.Assert(domain.UpdateRefusals(), qt.DeepEquals, []domain.UpdateRefusal{
 		"unpaired", "spoofed", "stale", "duplicate", "direction", "forged", "malformed", "paused",
 	})

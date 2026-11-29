@@ -7,6 +7,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"math"
+	"strings"
 	"time"
 	"uuid"
 
@@ -52,6 +53,10 @@ var (
 	// ErrExpiredReference reports a reference that verifies but whose
 	// action expired.
 	ErrExpiredReference = errx.NewSentinel("expired reference")
+	// ErrStaleReference reports a reference that verifies but was made
+	// under another pairing of the channel than the current one: it is
+	// not the current peer's.
+	ErrStaleReference = errx.NewSentinel("stale reference")
 )
 
 // Reference is a verified reference: the action and what it acts on, as
@@ -118,16 +123,25 @@ func referenceMAC(key []byte, channel domain.ChannelID, body []byte) []byte {
 	return mac.Sum(nil)[:referenceTag]
 }
 
-// Open verifies a reference that came back to the channel and returns
-// what it names. A reference that does not verify under the channel's
-// key is [ErrForgedReference], whatever is wrong with it, and one that
-// verifies after its expiry is [ErrExpiredReference]. The tag is checked
-// first and in constant time, so nothing of a forged reference is
-// interpreted. The label of the returned action is empty: a reference
-// does not carry it.
-func Open(key []byte, channel domain.ChannelID, sealed string, now time.Time) (Reference, error) {
+// Open verifies a reference that came back to the channel, whose current
+// pairing generation is pairing, and returns what it names. A reference
+// that does not verify under the channel's key is [ErrForgedReference],
+// whatever is wrong with it; one that verifies but was made under another
+// pairing is [ErrStaleReference]; and one that verifies after its expiry
+// is [ErrExpiredReference]. The tag is checked first and in constant
+// time, so nothing of a forged reference is interpreted. A reference has
+// one spelling: exactly [ReferenceLength] characters of the URL-safe
+// alphabet with no unused bits set, so no variant of a sealed reference
+// verifies. The label of the returned action is empty: a reference does
+// not carry it.
+func Open(key []byte, channel domain.ChannelID, pairing int64, sealed string, now time.Time) (Reference, error) {
 	forged := errx.Classify(errors.New("the reference does not verify"), ErrForgedReference)
-	raw, err := base64.RawURLEncoding.DecodeString(sealed)
+	// The decoder skips line breaks, and without Strict it accepts set
+	// padding bits: both would give one reference several spellings.
+	if len(sealed) != ReferenceLength || strings.ContainsAny(sealed, "\r\n") {
+		return Reference{}, forged
+	}
+	raw, err := base64.RawURLEncoding.Strict().DecodeString(sealed)
 	if err != nil || len(raw) != referenceBody+referenceTag || len(key) < MinReferenceKey {
 		return Reference{}, forged
 	}
@@ -154,8 +168,12 @@ func Open(key []byte, channel domain.ChannelID, sealed string, now time.Time) (R
 	if err != nil {
 		return Reference{}, forged
 	}
+	made := int64(binary.BigEndian.Uint32(body[22:26]))
+	if made != pairing {
+		return Reference{}, errx.Classify(errors.New("the reference was made under another pairing"), ErrStaleReference)
+	}
 	if !now.Before(a.Expires) {
 		return Reference{}, errx.Classify(errors.New("the action of the reference expired"), ErrExpiredReference)
 	}
-	return Reference{Action: a, Pairing: int64(binary.BigEndian.Uint32(body[22:26]))}, nil
+	return Reference{Action: a, Pairing: made}, nil
 }

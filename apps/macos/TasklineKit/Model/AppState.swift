@@ -22,6 +22,8 @@ public struct PendingMutation: Codable, Hashable, Sendable, Identifiable {
         /// A task's organization: inherited from its group, or its own
         /// (TaskStore+Organizations.swift).
         case assign(IPC.AssignTaskOrganizationParams)
+        /// A command on the caller's reminders of a task.
+        case reminder(ReminderMutation)
     }
 
     public enum LifecycleCommand: String, Codable, Hashable, Sendable {
@@ -71,6 +73,7 @@ public struct PendingMutation: Codable, Hashable, Sendable, Identifiable {
         case .move(let params): params.expectedRevision
         case .assign(let params): params.expectedRevision
         case .group(let mutation): mutation.expectedRevision
+        case .reminder: nil
         }
     }
 
@@ -78,7 +81,7 @@ public struct PendingMutation: Codable, Hashable, Sendable, Identifiable {
     func expecting(_ revision: Int64) -> Self {
         var copy = self
         switch kind {
-        case .create: break
+        case .create, .reminder: break
         case .complete(var params):
             params.expectedRevision = revision
             copy.kind = .complete(params)
@@ -118,6 +121,16 @@ public struct PendingMutation: Codable, Hashable, Sendable, Identifiable {
         case .move(let params): params.id
         case .assign(let params): params.id
         case .group(let mutation): mutation.groupID
+        case .reminder(let mutation): mutation.taskID
+        }
+    }
+
+    /// The occurrence the change answers, when a notification asked for it.
+    var answeredOccurrence: String? {
+        switch kind {
+        case .complete(let params): params.occurrenceID
+        case .reminder(let mutation): mutation.occurrenceID
+        case .create, .reopen, .update, .setStatus, .change, .move, .group, .assign: nil
         }
     }
 
@@ -153,6 +166,8 @@ public struct PendingMutation: Codable, Hashable, Sendable, Identifiable {
             return .assign(params)
         case .group(let mutation):
             return .group(mutation.withWorkspace(workspace))
+        case .reminder(let mutation):
+            return .reminder(mutation.withWorkspace(workspace))
         }
     }
 }
@@ -385,13 +400,15 @@ public struct AppState: Codable, Hashable, Sendable {
     /// The list the menu popover shows; its selection is not used. Absent
     /// in files of earlier builds and while it shows Next.
     public var menu = WindowState()
+    /// What this Mac handed to the system as notifications.
+    public var deliveries = DeliveryLedger()
     /// How many queued changes in the file could not be read. Not written.
     public var unreadableChanges = 0
 
     public init() {}
 
     public enum CodingKeys: String, CodingKey {
-        case version, welcomeShown, drafts, outbox, window, menu
+        case version, welcomeShown, drafts, outbox, window, menu, deliveries
     }
 
     public init(from decoder: any Decoder) throws {
@@ -401,6 +418,7 @@ public struct AppState: Codable, Hashable, Sendable {
         drafts = (try? container.decodeIfPresent([String: Draft].self, forKey: .drafts)) ?? [:]
         window = (try? container.decodeIfPresent(WindowState.self, forKey: .window)) ?? WindowState()
         menu = (try? container.decodeIfPresent(WindowState.self, forKey: .menu)) ?? WindowState()
+        deliveries = (try? container.decodeIfPresent(DeliveryLedger.self, forKey: .deliveries)) ?? DeliveryLedger()
         let entries = try container.decodeIfPresent([Readable<PendingMutation>].self, forKey: .outbox) ?? []
         outbox = entries.compactMap(\.value)
         unreadableChanges = entries.count - outbox.count
@@ -416,6 +434,7 @@ public struct AppState: Codable, Hashable, Sendable {
         // version without it reads and writes back unchanged.
         if window != WindowState() { try container.encode(window, forKey: .window) }
         if menu != WindowState() { try container.encode(menu, forKey: .menu) }
+        if !deliveries.isEmpty { try container.encode(deliveries, forKey: .deliveries) }
     }
 }
 
