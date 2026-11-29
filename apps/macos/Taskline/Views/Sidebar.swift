@@ -94,6 +94,11 @@ private struct GroupSidebarRow: View {
             }
             Button("Rename Group…") { model.renameGroup(group.id) }
                 .disabled(group.isSaving)
+            Divider()
+            Button("Park…") { model.context.switcher.showCard(.group(group.id), parking: true) }
+                .disabled(group.isSaving)
+            Button("Resume") { model.context.resume(.group(group.id), title: group.name) }
+                .disabled(group.isSaving || model.store.currentContext?.ref == .group(group.id))
         }
     }
 

@@ -88,8 +88,41 @@ func (tx *memTx) UpdateReminder(_ context.Context, m domain.Reminder, expected d
 	return nil
 }
 
+// keepOccurrence stores the reminder's current occurrence and, as the
+// store does, supersedes an open one that it replaced.
 func (tx *memTx) keepOccurrence(m domain.Reminder) {
-	if o := m.Record().Current; !o.ID.IsZero() {
-		tx.s.occurrences[o.ID] = application.StoredOccurrence{Reminder: m.ID(), Task: m.Record().TaskID, OccurrenceRecord: o}
+	o := m.Record().Current
+	if o.ID.IsZero() {
+		return
 	}
+	for id := range tx.s.occurrences {
+		if old := tx.s.occurrences[id]; old.Reminder == m.ID() && id != o.ID && old.State.Open() {
+			old.State = domain.OccurrenceSuperseded
+			tx.s.occurrences[id] = old
+		}
+	}
+	tx.s.occurrences[o.ID] = application.StoredOccurrence{Reminder: m.ID(), Task: m.Record().TaskID, OccurrenceRecord: o}
+}
+
+func (tx *memTx) PendingAlerts(
+	_ context.Context, ws domain.WorkspaceID, recipient domain.PrincipalID, at time.Time, side application.AlertSide, limit int,
+) ([]application.PendingAlert, error) {
+	due := side == application.AlertsDue
+	var out []application.PendingAlert
+	for id := range tx.s.occurrences {
+		o := tx.s.occurrences[id]
+		r := tx.s.reminders[o.Reminder].Record()
+		if r.WorkspaceID != ws || r.Recipient != recipient || !o.State.Open() || o.Effective().After(at) == due {
+			continue
+		}
+		out = append(out, application.PendingAlert{StoredOccurrence: o, Title: tx.s.tasks[o.Task].Record().Title, BySnooze: r.BySnooze})
+	}
+	slices.SortFunc(out, func(a, b application.PendingAlert) int {
+		order := cmp.Or(a.Effective().Compare(b.Effective()), cmp.Compare(a.ID.String(), b.ID.String()))
+		if due {
+			return -order
+		}
+		return order
+	})
+	return out[:min(len(out), limit)], nil
 }

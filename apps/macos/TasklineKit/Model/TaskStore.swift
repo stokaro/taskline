@@ -15,6 +15,8 @@ public final class TaskStore {
         case menu, window, welcome
         /// The quick capture panel.
         case panel
+        /// Open Quickly.
+        case switcher
     }
 
     public enum Connection: Equatable, Sendable {
@@ -244,6 +246,9 @@ public final class TaskStore {
     @ObservationIgnored var coreSearchTask: Task<Void, Never>?
     /// The search the core was last asked for; nil without one.
     @ObservationIgnored var coreSearchQuery: String?
+    /// The current context, resume notes, recent contexts and groups
+    /// (TaskStore+Context.swift).
+    var context = ContextState()
 
     /// How often a visible list asks the core for changes.
     public var pollInterval: Duration = .seconds(2)

@@ -178,3 +178,13 @@ $ taskline context resume --group 7a1c0000-5555-4222-8333-444455556666
 ! taskline: context.resume: not found (not_found)
 exit 1
 
+$ taskline context recent
+KIND   ID                                    RESUMED               TARGET
+task   605c7185-0aa6-4831-87ab-5e64c52cdad8  2026-11-26T12:00:00Z  "Draft report" open, current
+group  aab95e2b-7872-43de-ad47-b68830e6b7af  2026-11-26T10:00:00Z  "Work"
+exit 0
+
+$ taskline context recent extra
+! taskline: unknown command "extra" for "taskline context recent"
+exit 1
+

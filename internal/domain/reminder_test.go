@@ -146,8 +146,8 @@ func TestReminderSnooze(t *testing.T) {
 	c.Assert(again.Record().Current.SnoozedUntil, qt.Equals, at.Add(2*time.Minute))
 	_, changed = later.Snooze(at, created)
 	c.Assert(changed, qt.IsFalse, qt.Commentf("a shorter snooze never moves an alert earlier"))
-	done, _ := m.Acknowledge(created)
-	_, changed = done.Snooze(at.Add(time.Hour), created)
+	done, _ := m.Acknowledge(at)
+	_, changed = done.Snooze(at.Add(time.Hour), at)
 	c.Assert(changed, qt.IsFalse)
 }
 
@@ -257,6 +257,22 @@ func TestReminderAcknowledge(t *testing.T) {
 		[]any{domain.ReminderDone, domain.OccurrenceAcknowledged, at, domain.Revision(2)})
 	_, changed = done.Acknowledge(at)
 	c.Assert(changed, qt.IsFalse)
+
+	// An alert that has not fired cannot be seen: before its time, and
+	// while it is snoozed until later, an acknowledgement changes nothing,
+	// so answering an old banner does not end a snooze.
+	early := planned(c, at)
+	c.Assert(early.Alerted(at.Add(-time.Microsecond)), qt.IsFalse)
+	_, changed = early.Acknowledge(at.Add(-time.Microsecond))
+	c.Assert(changed, qt.IsFalse)
+	snoozedOne, _ := early.Snooze(at.Add(time.Hour), at)
+	c.Assert([]any{snoozedOne.Alerted(at.Add(30 * time.Minute)), snoozedOne.Alerted(at.Add(time.Hour))}, qt.DeepEquals, []any{false, true})
+	same, changed := snoozedOne.Acknowledge(at.Add(30 * time.Minute))
+	c.Assert(changed, qt.IsFalse)
+	c.Assert(same, qt.Equals, snoozedOne)
+	seen, changed := snoozedOne.Acknowledge(at.Add(time.Hour))
+	c.Assert(changed, qt.IsTrue)
+	c.Assert(seen.Record().Current.SnoozedUntil.IsZero(), qt.IsTrue)
 }
 
 // TestReminderSuspendAndResume: leaving the alertable state cancels the
@@ -300,7 +316,8 @@ func TestReminderSuspendAndResume(t *testing.T) {
 	expired, _ := s.Resume(2, occurrence(c, secondUUID), at.Add(time.Hour))
 	c.Assert(expired.Record().State, qt.Equals, domain.ReminderDone)
 
-	acked, _ := pending.Acknowledge(created)
+	acked, _ := pending.Acknowledge(at)
+	c.Assert(acked.Record().State, qt.Equals, domain.ReminderDone)
 	_, changed = acked.Resume(2, occurrence(c, secondUUID), created)
 	c.Assert(changed, qt.IsFalse, qt.Commentf("a done reminder stays done"))
 	ended, _ := snoozed(c, at, created).EndSnooze(created)

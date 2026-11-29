@@ -52,6 +52,8 @@ final class FakeCore: Sendable {
         var hello = FakeCore.hello
         /// The params of every tasks.search request (FakeCore+Search.swift).
         var searched: [IPC.SearchTasksParams] = []
+        /// Resume notes and the current context (FakeCore+Context.swift).
+        var context = FakeContext()
     }
 
     let state = Mutex(State())
@@ -169,7 +171,7 @@ final class FakeCore: Sendable {
                 state.calls.append(Call(method: method))
                 let params = try decoder.decode(IPC.GetTaskParams.self, from: params)
                 guard let task = state.tasks[params.id] else { throw Self.refusal(method, "not_found") }
-                return try JSONEncoder.ipc.encode(IPC.Task(summary: task, details: state.details[task.id]))
+                return try JSONEncoder.ipc.encode(Self.full(task, state))
             case IPC.Method.changesList.rawValue:
                 state.calls.append(Call(method: method))
                 let params = try decoder.decode(IPC.ListChangesParams.self, from: params)
@@ -184,6 +186,7 @@ final class FakeCore: Sendable {
                 }
                 return try JSONEncoder.ipc.encode(Self.page(state, params))
             default:
+                if let result = try Self.context(method, params, decoder, &state) { return result }
                 throw Self.refusal(method, "not_found")
             }
         }
@@ -348,7 +351,7 @@ final class FakeCore: Sendable {
         let result = IPC.MutationResult(
             outcome: .applied, replayed: nil, command: method, commitSeq: state.seq,
             affected: [IPC.Affected(kind: "task", id: task.id, revision: task.revision)],
-            task: IPC.Task(summary: task, details: state.details[task.id]), refetch: nil)
+            task: Self.full(task, state), refetch: nil)
         state.replies[key] = (method, result)
         if state.loseReply.remove(method) != nil { throw LostReply() }
         return try JSONEncoder.ipc.encode(result)
@@ -360,7 +363,7 @@ final class FakeCore: Sendable {
         guard let task = state.tasks[id] else { throw refusal(method, "not_found") }
         // The stored task comes with its details, as the core's does.
         guard task.revision == expected else {
-            throw refusal(method, "revision_conflict", current: IPC.Task(summary: task, details: state.details[id]))
+            throw refusal(method, "revision_conflict", current: full(task, state))
         }
         return task
     }

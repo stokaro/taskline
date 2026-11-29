@@ -99,6 +99,28 @@
         }
       }
     },
+    "%@, through %@" : {
+      "comment" : "An activity of a context card and the MCP client that ran it.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@, через %@"
+          }
+        }
+      }
+    },
+    "%@: %@" : {
+      "comment" : "An activity of a group card and the task or subgroup it changed.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: %@"
+          }
+        }
+      }
+    },
     "A deadline must be from 1900 to 9999." : {
       "localizations" : {
         "ru" : {
@@ -254,6 +276,17 @@
         }
       }
     },
+    "Archived" : {
+      "comment" : "A task or group that is archived.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В архиве"
+          }
+        }
+      }
+    },
     "Archived Group" : {
       "comment" : "Stands for the name of an archived group the app could not read.",
       "localizations" : {
@@ -393,6 +426,17 @@
         }
       }
     },
+    "Command" : {
+      "comment" : "An Open Quickly row that runs a command.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Команда"
+          }
+        }
+      }
+    },
     "Complete" : {
       "comment" : "The button of a task notification that completes the task.",
       "localizations" : {
@@ -490,12 +534,56 @@
         }
       }
     },
+    "Context" : {
+      "comment" : "The Context menu; a task or group as Shortcuts picks it.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Контекст"
+          }
+        }
+      }
+    },
     "Create" : {
       "localizations" : {
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Создать"
+          }
+        }
+      }
+    },
+    "Created" : {
+      "comment" : "Recent activity: a task or group was created.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Создана"
+          }
+        }
+      }
+    },
+    "Current" : {
+      "comment" : "An Open Quickly row that is the current context.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Текущий"
+          }
+        }
+      }
+    },
+    "Current Context" : {
+      "comment" : "The context the user resumed last.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Текущий контекст"
           }
         }
       }
@@ -526,6 +614,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Срок"
+          }
+        }
+      }
+    },
+    "Deleted" : {
+      "comment" : "Recent activity: a task or group was deleted.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалена"
           }
         }
       }
@@ -598,6 +697,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Срок сегодня"
+          }
+        }
+      }
+    },
+    "Edited" : {
+      "comment" : "Recent activity: a task or group was edited.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изменена"
           }
         }
       }
@@ -805,6 +915,39 @@
         }
       }
     },
+    "Keep Saved Note" : {
+      "comment" : "Keeps the resume note that changed elsewhere.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оставить сохранённую"
+          }
+        }
+      }
+    },
+    "Links" : {
+      "comment" : "The links section of a task card.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ссылки"
+          }
+        }
+      }
+    },
+    "Links changed" : {
+      "comment" : "Recent activity: links of a task changed.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ссылки изменены"
+          }
+        }
+      }
+    },
     "Lists" : {
       "localizations" : {
         "ru" : {
@@ -835,6 +978,17 @@
         }
       }
     },
+    "Loading…" : {
+      "comment" : "A context card while the core reads it.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Загрузка…"
+          }
+        }
+      }
+    },
     "Low" : {
       "localizations" : {
         "ru" : {
@@ -851,6 +1005,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Создать группу для задач"
+          }
+        }
+      }
+    },
+    "Makes a task or a group the current context in Taskline." : {
+      "comment" : "What the Resume Context intent does.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Делает задачу или группу текущим контекстом в Taskline."
+          }
+        }
+      }
+    },
+    "Makes this the current context (%@)." : {
+      "comment" : "Help of the Resume button; the shortcut.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Делает это текущим контекстом (%@)."
           }
         }
       }
@@ -882,6 +1059,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Переместить в группу"
+          }
+        }
+      }
+    },
+    "Moved" : {
+      "comment" : "Recent activity: a task or group was moved.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перемещена"
           }
         }
       }
@@ -988,6 +1176,39 @@
         }
       }
     },
+    "No group, task or command matches." : {
+      "comment" : "Open Quickly found nothing.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подходящих групп, задач и команд нет."
+          }
+        }
+      }
+    },
+    "No note" : {
+      "comment" : "A version of a resume note that is empty.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Заметки нет"
+          }
+        }
+      }
+    },
+    "No resume note yet." : {
+      "comment" : "A task or group without a resume note.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Заметки для возврата пока нет."
+          }
+        }
+      }
+    },
     "None" : {
       "localizations" : {
         "ru" : {
@@ -1041,6 +1262,17 @@
         }
       }
     },
+    "Note saved" : {
+      "comment" : "Announced when Park saved the note.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Заметка сохранена"
+          }
+        }
+      }
+    },
     "Nothing Next" : {
       "localizations" : {
         "ru" : {
@@ -1057,6 +1289,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Нет ожидающих задач"
+          }
+        }
+      }
+    },
+    "Nothing is the current context. Resume a task or a group first." : {
+      "comment" : "Park Context ran with no current context.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Текущего контекста нет. Сначала продолжите задачу или группу."
+          }
+        }
+      }
+    },
+    "Nothing to switch to yet." : {
+      "comment" : "Open Quickly with nothing to list.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Переключаться пока не на что."
           }
         }
       }
@@ -1134,6 +1389,39 @@
         }
       }
     },
+    "Open Quickly" : {
+      "comment" : "The context switcher and command palette.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Быстрый переход"
+          }
+        }
+      }
+    },
+    "Open Quickly:" : {
+      "comment" : "The label of its global shortcut setting.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Быстрый переход:"
+          }
+        }
+      }
+    },
+    "Open Quickly…" : {
+      "comment" : "The File menu item.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Быстрый переход…"
+          }
+        }
+      }
+    },
     "Open Taskline" : {
       "localizations" : {
         "ru" : {
@@ -1155,6 +1443,17 @@
         }
       }
     },
+    "Opens Open Quickly from any app, to switch to a group or a task." : {
+      "comment" : "What the Open Quickly global shortcut does.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открывает быстрый переход из любой программы, чтобы переключиться на группу или задачу."
+          }
+        }
+      }
+    },
     "Opens Quick Capture from any app." : {
       "comment" : "Below the quick capture shortcut recorder.",
       "localizations" : {
@@ -1162,6 +1461,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Открывает быструю запись из любого приложения."
+          }
+        }
+      }
+    },
+    "Organization changed" : {
+      "comment" : "Recent activity: the organization changed.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Организация изменена"
           }
         }
       }
@@ -1183,6 +1493,119 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Просрочено, срок: %@"
+          }
+        }
+      }
+    },
+    "Park ${context} with ${note}" : {
+      "comment" : "The summary of Park Context in Shortcuts.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оставить заметку ${note} к ${context}"
+          }
+        }
+      }
+    },
+    "Park (%@)" : {
+      "comment" : "Help of the Park button; the shortcut.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оставить заметку (%@)"
+          }
+        }
+      }
+    },
+    "Park Context" : {
+      "comment" : "An App Intent and App Shortcut.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оставить заметку к контексту"
+          }
+        }
+      }
+    },
+    "Park Current Context" : {
+      "comment" : "An Open Quickly command.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оставить заметку к текущему контексту"
+          }
+        }
+      }
+    },
+    "Parked" : {
+      "comment" : "Recent activity: a resume note was saved.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оставлена заметка"
+          }
+        }
+      }
+    },
+    "Parked %@" : {
+      "comment" : "When the resume note was saved, as a relative date.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Записано %@"
+          }
+        }
+      }
+    },
+    "Parked “%@”" : {
+      "comment" : "What Siri or Shortcuts says after Park Context.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Заметка к «%@» сохранена"
+          }
+        }
+      }
+    },
+    "Park…" : {
+      "comment" : "Park: opens the resume note field.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оставить заметку…"
+          }
+        }
+      }
+    },
+    "People" : {
+      "comment" : "The people section of a task card.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Люди"
+          }
+        }
+      }
+    },
+    "People changed" : {
+      "comment" : "Recent activity: people of a task changed.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Люди изменены"
           }
         }
       }
@@ -1259,6 +1682,17 @@
         }
       }
     },
+    "Recent Activity" : {
+      "comment" : "The activity section of a context card.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Недавние действия"
+          }
+        }
+      }
+    },
     "Reconnecting to the Taskline core…" : {
       "localizations" : {
         "ru" : {
@@ -1310,6 +1744,17 @@
         }
       }
     },
+    "Reopened" : {
+      "comment" : "Recent activity: a task was reopened.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открыта снова"
+          }
+        }
+      }
+    },
     "Reopened “%@”" : {
       "comment" : "VoiceOver announcement after Undo Complete; the task's title.",
       "localizations" : {
@@ -1331,6 +1776,96 @@
         }
       }
     },
+    "Restored" : {
+      "comment" : "Recent activity: a task or group was restored.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Восстановлена"
+          }
+        }
+      }
+    },
+    "Resume" : {
+      "comment" : "Resume: makes a task or group the current context.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Продолжить"
+          }
+        }
+      }
+    },
+    "Resume ${context}" : {
+      "comment" : "The summary of Resume Context in Shortcuts.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Продолжить ${context}"
+          }
+        }
+      }
+    },
+    "Resume Context" : {
+      "comment" : "An App Intent and App Shortcut.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Продолжить контекст"
+          }
+        }
+      }
+    },
+    "Resume Note" : {
+      "comment" : "Where the work stopped and the next step.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Заметка для возврата"
+          }
+        }
+      }
+    },
+    "Resumed" : {
+      "comment" : "Recent activity: a task or group was resumed.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Продолжена"
+          }
+        }
+      }
+    },
+    "Resumed “%@”" : {
+      "comment" : "Announced, and said by Siri or Shortcuts, after Resume.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Продолжено: «%@»"
+          }
+        }
+      }
+    },
+    "Return saves the note. Escape closes the field." : {
+      "comment" : "The hint under the park field.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Return сохраняет заметку, Escape закрывает поле."
+          }
+        }
+      }
+    },
     "Save Task" : {
       "comment" : "Task menu: Cmd+Return while the capture field has text.",
       "localizations" : {
@@ -1342,12 +1877,46 @@
         }
       }
     },
+    "Saved Note" : {
+      "comment" : "The note that changed elsewhere, in a park conflict.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохранённая заметка"
+          }
+        }
+      }
+    },
     "Saved “%@”." : {
       "localizations" : {
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Задача «%@» сохранена."
+          }
+        }
+      }
+    },
+    "Saves where you stopped on a task or a group in Taskline, and the next step." : {
+      "comment" : "What the Park Context intent does.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохраняет в Taskline, где вы остановились в задаче или группе, и следующий шаг."
+          }
+        }
+      }
+    },
+    "Saving the Note…" : {
+      "comment" : "The park field while it saves.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Заметка сохраняется…"
           }
         }
       }
@@ -1412,6 +1981,17 @@
         }
       }
     },
+    "Search groups, tasks and commands" : {
+      "comment" : "Placeholder of Open Quickly.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Поиск групп, задач и команд"
+          }
+        }
+      }
+    },
     "Select a task to see and change it." : {
       "localizations" : {
         "ru" : {
@@ -1428,6 +2008,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Выбран"
+          }
+        }
+      }
+    },
+    "Sets the task to In Progress." : {
+      "comment" : "Help of the Start button.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Переводит задачу в работу."
           }
         }
       }
@@ -1449,6 +2040,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Настройки…"
+          }
+        }
+      }
+    },
+    "Show Current Context in Menu Bar" : {
+      "comment" : "A setting.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показывать текущий контекст в строке меню"
           }
         }
       }
@@ -1494,6 +2096,28 @@
         }
       }
     },
+    "Show in Taskline" : {
+      "comment" : "Shows the task of a card in the main window.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показать в Taskline"
+          }
+        }
+      }
+    },
+    "Show the context card" : {
+      "comment" : "Help of the current context in the menu.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показать карточку контекста"
+          }
+        }
+      }
+    },
     "Show the core log in the Finder" : {
       "localizations" : {
         "ru" : {
@@ -1534,6 +2158,17 @@
         }
       }
     },
+    "Snoozed" : {
+      "comment" : "Recent activity: a task was snoozed.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отложена"
+          }
+        }
+      }
+    },
     "Some queued changes were saved by another version of Taskline and cannot be sent by this one. A copy of the file was kept as “%@”." : {
       "comment" : "The name of the kept file.",
       "localizations" : {
@@ -1541,6 +2176,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Часть изменений в очереди сохранила другая версия Taskline, и эта версия не может их отправить. Копия файла сохранена как «%@»."
+          }
+        }
+      }
+    },
+    "Start" : {
+      "comment" : "Sets an open task to In Progress.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Начать"
           }
         }
       }
@@ -1565,6 +2211,17 @@
         }
       }
     },
+    "Status changed" : {
+      "comment" : "Recent activity: the status changed.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Статус изменён"
+          }
+        }
+      }
+    },
     "Stop the running core so that this version of Taskline can start its own" : {
       "localizations" : {
         "ru" : {
@@ -1581,6 +2238,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Краткое описание"
+          }
+        }
+      }
+    },
+    "Switch to a group or a task from any app." : {
+      "comment" : "A heading of the welcome window.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Переключайтесь на группу или задачу из любой программы."
           }
         }
       }
@@ -1699,6 +2367,17 @@
         }
       }
     },
+    "Taskline refused the change: %@" : {
+      "comment" : "The core refused park or resume; its reason.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Taskline отклонил изменение: %@"
+          }
+        }
+      }
+    },
     "Taskline uses %@ for one of its commands." : {
       "comment" : "The quick capture shortcut, as the recorder shows it.",
       "localizations" : {
@@ -1794,6 +2473,18 @@
         }
       }
     },
+    "That task or group is not in Taskline." : {
+      "comment" : "A context intent named a missing target.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Такой задачи или группы в Taskline нет."
+          }
+        }
+      }
+    },
     "The Taskline core did not start in time" : {
       "localizations" : {
         "ru" : {
@@ -1885,6 +2576,53 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Название слишком длинное: %1$lld из %2$lld символов."
+          }
+        }
+      }
+    },
+    "The note changed somewhere else meanwhile. Run the shortcut again to replace it." : {
+      "comment" : "Park Context lost a race with another change.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Тем временем заметку изменили в другом месте. Запустите быструю команду ещё раз, чтобы заменить её."
+          }
+        }
+      }
+    },
+    "The note changed somewhere else while you typed." : {
+      "comment" : "A park conflict.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пока вы печатали, заметку изменили в другом месте."
+          }
+        }
+      }
+    },
+    "The note holds a control character that cannot be saved." : {
+      "comment" : "Park Context got a bad note.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В заметке есть управляющий символ, такую заметку сохранить нельзя."
+          }
+        }
+      }
+    },
+    "The note is longer than 1,000 characters." : {
+      "comment" : "Park Context got a note past the limit.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Заметка длиннее 1000 символов."
           }
         }
       }
@@ -1986,6 +2724,17 @@
         }
       }
     },
+    "The title of what you resumed last, shortened to fit." : {
+      "comment" : "Explains the menu bar setting.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Название того, что вы продолжили последним, сокращённое по ширине."
+          }
+        }
+      }
+    },
     "This Mac does not know that time zone. Choose another one." : {
       "localizations" : {
         "ru" : {
@@ -2023,6 +2772,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Эта копия Taskline запущена с идентификатором «%@», а не с идентификатором самого приложения, и TASKLINE_DATA_DIR не указывает папку с данными, поэтому она не открывает ваши задачи. Откройте Taskline из папки «Программы». До тех пор ничего не сохраняется."
+          }
+        }
+      }
+    },
+    "This item was deleted." : {
+      "comment" : "A context card of a deleted target.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Этот элемент удалён."
           }
         }
       }
@@ -2103,6 +2863,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Введите название и нажмите Return."
+          }
+        }
+      }
+    },
+    "Unarchived" : {
+      "comment" : "Recent activity: taken out of the archive.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Возвращена из архива"
           }
         }
       }
@@ -2191,6 +2962,28 @@
         }
       }
     },
+    "Use %@ from Any App" : {
+      "comment" : "Takes the proposed global shortcut.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Использовать %@ в любой программе"
+          }
+        }
+      }
+    },
+    "Use My Note" : {
+      "comment" : "Saves the typed note over the one that changed.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Использовать мою"
+          }
+        }
+      }
+    },
     "Waiting" : {
       "localizations" : {
         "ru" : {
@@ -2223,6 +3016,29 @@
         }
       }
     },
+    "Where did you stop, and what is the next step?" : {
+      "comment" : "Siri or Shortcuts asks for a resume note.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Где вы остановились и какой следующий шаг?"
+          }
+        }
+      }
+    },
+    "Where you stopped and the next step" : {
+      "comment" : "Placeholder of the park field.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Где вы остановились и следующий шаг"
+          }
+        }
+      }
+    },
     "Without it, Taskline is in the menu bar. The main window and Settings show the icon while open." : {
       "comment" : "Settings: below the Dock icon toggle.",
       "localizations" : {
@@ -2240,6 +3056,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ваши изменения не применены"
+          }
+        }
+      }
+    },
+    "Your Note" : {
+      "comment" : "The typed note, in a park conflict.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваша заметка"
           }
         }
       }
@@ -2294,6 +3121,17 @@
         }
       }
     },
+    "an MCP client" : {
+      "comment" : "An MCP client that gave no name.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MCP-клиент"
+          }
+        }
+      }
+    },
     "filter.waiting" : {
       "comment" : "A list's name.",
       "localizations" : {
@@ -2307,6 +3145,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "В ожидании"
+          }
+        }
+      }
+    },
+    "in %@" : {
+      "comment" : "The root group of a subgroup in Open Quickly.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "в %@"
           }
         }
       }
@@ -2672,6 +3521,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Задача «%@» не сохранена: ядро её отклонило. Текст возвращён в поле ввода."
+          }
+        }
+      }
+    },
+    "↩ Open   ⌘R Resume   ⌘L Park   ⌘1–⌘5 Recent   ⎋ Close" : {
+      "comment" : "Keys of Open Quickly.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "↩ Открыть   ⌘R Продолжить   ⌘L Заметка   ⌘1–⌘5 Недавние   ⎋ Закрыть"
+          }
+        }
+      }
+    },
+    "⌘R Resume   ⌘L Park   ⎋ Back" : {
+      "comment" : "Keys of a context card.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⌘R Продолжить   ⌘L Заметка   ⎋ Назад"
           }
         }
       }

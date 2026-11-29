@@ -2,10 +2,12 @@ package application_test
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	qt "github.com/frankban/quicktest"
 	"pgregory.net/rapid"
@@ -481,6 +483,74 @@ func TestContextCardLinksAndPeople(t *testing.T) {
 	c.Assert([]int{len(card.Links), len(card.DeletedTargets), len(card.Contacts)}, qt.DeepEquals, []int{0, 0, 0})
 }
 
+// TestRecentContexts: the recent contexts are the targets the principal
+// resumed, the latest resume first, each once, at most five. A resume of
+// the current context again does not count, a deleted target is left out
+// and a completed one stays, and only the current context is marked so.
+func TestRecentContexts(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newEnv(c)
+	tasks := map[string]domain.Task{}
+	for _, title := range []string{"F", "A", "B", "C", "D", "E"} {
+		tasks[title] = e.create(title).Task()
+	}
+	g := e.root("G")
+	recent := func() []string {
+		c.Helper()
+		list, err := e.svc.RecentContexts(t.Context(), e.actor, e.ws)
+		c.Assert(err, qt.IsNil)
+		var out []string
+		for i := range list {
+			var name string
+			if task, isTask := list[i].Entity.(application.TaskEntity); isTask {
+				name = "task " + task.Task.Record().Title
+			} else {
+				name = "group " + groupOf(c, application.MutationResult{Entity: list[i].Entity}).Group.Record().Name
+			}
+			if list[i].Current {
+				name += " current"
+			}
+			if i > 0 {
+				c.Assert(list[i].ResumedAt.Before(list[i-1].ResumedAt), qt.IsTrue, qt.Commentf("%s", name))
+			}
+			out = append(out, name)
+		}
+		return out
+	}
+	c.Assert(recent(), qt.HasLen, 0)
+
+	for _, target := range []domain.ContextTarget{
+		domain.TaskContext(tasks["F"].ID()), domain.TaskContext(tasks["A"].ID()), domain.TaskContext(tasks["B"].ID()),
+		domain.GroupContext(g.ID()), domain.TaskContext(tasks["A"].ID()), domain.TaskContext(tasks["C"].ID()),
+		domain.TaskContext(tasks["D"].ID()), domain.TaskContext(tasks["E"].ID()),
+	} {
+		_, err := e.resume(target)
+		c.Assert(err, qt.IsNil)
+	}
+	c.Assert(recent(), qt.DeepEquals, []string{"task E current", "task D", "task C", "task A", "group G"})
+
+	res, err := e.resume(domain.TaskContext(tasks["D"].ID()))
+	c.Assert(err, qt.IsNil)
+	_, err = e.resume(domain.TaskContext(tasks["D"].ID()))
+	c.Assert(err, qt.IsNil)
+	e.deleteTask(res.Task())
+	_, err = e.transition(tasks["C"].ID(), 1, domain.Transition{Action: domain.ActionComplete})
+	c.Assert(err, qt.IsNil)
+	c.Assert(recent(), qt.DeepEquals, []string{"task E", "task C", "task A", "group G", "task B"},
+		qt.Commentf("the deleted D, the current context until its delete, is left out, and B comes back"))
+
+	_, err = e.resume(domain.GroupContext(g.ID()))
+	c.Assert(err, qt.IsNil)
+	list, err := e.svc.RecentContexts(t.Context(), e.actor, e.ws)
+	c.Assert(err, qt.IsNil)
+	card, _ := e.card(domain.ContextTarget{})
+	c.Assert([]any{list[0].Current, list[0].ResumedAt}, qt.DeepEquals, []any{true, card.ResumedAt})
+
+	_, err = e.svc.RecentContexts(t.Context(), e.actor, domain.WorkspaceID{})
+	c.Assert(err, qt.ErrorIs, domain.ErrValidation)
+}
+
 // TestContextCardActivity: a card lists the latest commands applied to its
 // target, the latest first, up to ten; for a group, those on its subgroups
 // and its tasks too. Unchanged commands, denials and the system's own
@@ -612,10 +682,35 @@ func TestContextCardShowsAnMCPClientItsOwnName(t *testing.T) {
 	})
 }
 
+// parkView is what a park may change in a task or a group, and the rest
+// of its record, which it may not.
+type parkView struct {
+	rest     any
+	revision domain.Revision
+	note     string
+}
+
+func taskView(t domain.Task) parkView {
+	r := t.Record()
+	v := parkView{revision: r.Revision, note: r.Resume.Text}
+	r.Revision, r.UpdatedAt, r.UpdatedBy, r.Resume = 0, time.Time{}, domain.PrincipalID{}, domain.ResumeNote{}
+	v.rest = r
+	return v
+}
+
+func groupView(g domain.Group) parkView {
+	r := g.Record()
+	v := parkView{revision: r.Revision, note: r.Resume.Text}
+	r.Revision, r.UpdatedAt, r.UpdatedBy, r.Resume = 0, time.Time{}, domain.PrincipalID{}, domain.ResumeNote{}
+	v.rest = r
+	return v
+}
+
 // TestParkAndResumeChangeNothingElse is a property: whatever note is
-// parked and whatever is resumed, a task keeps every field but its note,
-// and its revision grows by one exactly when the note changes. Resuming
-// leaves the task as it is.
+// parked on a task, a root group or its subgroup, completed, archived or
+// not, the target keeps every field but its note, and its revision grows
+// by one exactly when the note changes; the other task and groups stay
+// exactly as they were. Resuming any of them changes none of them.
 func TestParkAndResumeChangeNothingElse(t *testing.T) {
 	t.Parallel()
 	rapid.Check(t, func(rt *rapid.T) {
@@ -638,43 +733,57 @@ func TestParkAndResumeChangeNothingElse(t *testing.T) {
 			task = r.Task()
 		}
 		group := e.root("Group")
-		base := task.Record()
-		for i := range rapid.IntRange(1, 8).Draw(rt, "steps") {
-			before := e.current(task.ID())
-			switch rapid.IntRange(0, 2).Draw(rt, "op") {
-			case 0:
-				note := rapid.SampledFrom([]string{"", "a", "b\nnext", "ё"}).Draw(rt, "note")
-				if _, err := e.park(domain.TaskContext(task.ID()), before.Revision(), note); err != nil {
-					rt.Fatalf("step %d: park: %v", i, err)
-				}
-				after := e.current(task.ID())
-				want := before.Revision()
-				if note != before.Resume().Text {
-					want++
-				}
-				if after.Revision() != want || after.Resume().Text != note {
-					rt.Fatalf("step %d: park %q left revision %d and note %q", i, note, after.Revision(), after.Resume().Text)
-				}
-			case 1:
-				if _, err := e.resume(domain.TaskContext(task.ID())); err != nil {
-					rt.Fatalf("step %d: resume: %v", i, err)
-				}
-			default:
-				if _, err := e.resume(domain.GroupContext(group.ID())); err != nil {
-					rt.Fatalf("step %d: resume the group: %v", i, err)
-				}
-			}
-			after := e.current(task.ID()).Record()
-			got := after
-			got.Revision, got.UpdatedAt, got.UpdatedBy, got.Resume = base.Revision, base.UpdatedAt, base.UpdatedBy, base.Resume
-			if got != base {
-				rt.Fatalf("step %d changed more than the note:\n%+v\n%+v", i, after, base)
-			}
+		sub := e.sub(group, "Subgroup")
+		if rapid.Bool().Draw(rt, "archived") {
+			at := group.Record().CreatedAt.Add(time.Minute)
+			group = e.put(group, func(r *domain.GroupRecord) { r.ArchivedAt = at })
+			sub = e.put(sub, func(r *domain.GroupRecord) { r.ArchivedAt = at })
 		}
-		if e.stored(group.ID()) != group {
-			rt.Fatalf("resuming changed the group")
+		targets := []domain.ContextTarget{
+			domain.TaskContext(task.ID()), domain.GroupContext(group.ID()), domain.GroupContext(sub.ID()),
+		}
+		views := func() []parkView {
+			return []parkView{taskView(e.current(task.ID())), groupView(e.stored(group.ID())), groupView(e.stored(sub.ID()))}
+		}
+		for i := range rapid.IntRange(1, 8).Draw(rt, "steps") {
+			before := views()
+			which := rapid.IntRange(0, len(targets)-1).Draw(rt, "target")
+			parked, note := -1, ""
+			if rapid.Bool().Draw(rt, "park") {
+				parked, note = which, rapid.SampledFrom([]string{"", "a", "b\nnext", "ё"}).Draw(rt, "note")
+				if _, err := e.park(targets[which], before[which].revision, note); err != nil {
+					rt.Fatalf("step %d: park the %s: %v", i, targets[which].Kind(), err)
+				}
+			} else if _, err := e.resume(targets[which]); err != nil {
+				rt.Fatalf("step %d: resume the %s: %v", i, targets[which].Kind(), err)
+			}
+			if err := parkChangedOnlyTheNote(before, views(), parked, note); err != nil {
+				rt.Fatalf("step %d: %v", i, err)
+			}
 		}
 	})
+}
+
+// parkChangedOnlyTheNote compares the views before and after a step: the
+// target of a park, at index parked, has the new note and the next
+// revision when the note changed, and the rest of every view is as it was.
+func parkChangedOnlyTheNote(before, after []parkView, parked int, note string) error {
+	for j := range before {
+		if j != parked {
+			if after[j] != before[j] {
+				return fmt.Errorf("target %d changed:\n%+v\n%+v", j, after[j], before[j])
+			}
+			continue
+		}
+		want := before[j].revision
+		if note != before[j].note {
+			want++
+		}
+		if after[j].rest != before[j].rest || after[j].revision != want || after[j].note != note {
+			return fmt.Errorf("park %q of target %d changed more than the note:\n%+v\n%+v", note, j, after[j], before[j])
+		}
+	}
+	return nil
 }
 
 // TestContextCommandsOfAnMCPClient: a client with the write scope parks

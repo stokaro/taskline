@@ -244,7 +244,17 @@ func TestAcknowledgeReminder(t *testing.T) {
 	c := qt.New(t)
 	e := newEnv(c)
 	task := e.create("Seen").Task()
-	m := e.mustSnooze(task.ID(), e.now().Add(time.Hour))[0]
+	until := e.now().Add(time.Hour)
+	m := e.mustSnooze(task.ID(), until)[0]
+
+	// Before the snooze ends there is no alert to see: an acknowledgement
+	// from a banner of before the snooze is stale and leaves the snooze.
+	early, err := e.svc.AcknowledgeReminder(t.Context(), e.actor,
+		application.AcknowledgeReminder{Workspace: e.ws, Key: e.key(), ID: task.ID(), Alert: alertOf(m)})
+	c.Assert(err, qt.IsNil)
+	c.Assert([]any{early.Outcome, early.Stale}, qt.DeepEquals, []any{application.OutcomeStaleAction, "snoozed"})
+	c.Assert(e.reminders(task.ID()), qt.CmpEquals(cmpDomain), []domain.Reminder{m})
+	e.clock.advance(time.Hour)
 
 	ack := application.AcknowledgeReminder{Workspace: e.ws, Key: e.key(), ID: task.ID(), Alert: alertOf(m)}
 	res, err := e.svc.AcknowledgeReminder(t.Context(), e.actor, ack)

@@ -17,12 +17,13 @@ import (
 // fakeContexts is the context service of a test: it records the command
 // or the query it got and returns the answers set on it.
 type fakeContexts struct {
-	mu    sync.Mutex
-	got   any
-	res   application.MutationResult
-	card  application.ContextCard
-	found bool
-	err   error
+	mu     sync.Mutex
+	got    any
+	res    application.MutationResult
+	card   application.ContextCard
+	found  bool
+	recent []application.RecentContext
+	err    error
 }
 
 func (f *fakeContexts) record(v any) {
@@ -54,6 +55,15 @@ func (f *fakeContexts) ResumeContext(
 func (f *fakeContexts) GetContext(_ context.Context, _ application.Actor, q application.GetContext) (application.ContextCard, bool, error) {
 	f.record(q)
 	return f.card, f.found, f.err
+}
+
+func (f *fakeContexts) RecentContexts(
+	_ context.Context, _ application.Actor, ws domain.WorkspaceID,
+) ([]application.RecentContext, error) {
+	f.record(ws)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.recent, f.err
 }
 
 // contextPeer returns a connected peer of a server whose context service
@@ -118,6 +128,7 @@ func TestContextMethodsPassTheirCommands(t *testing.T) {
 			"get a group", ipc.MethodContextGet, `{"workspace_id":"` + wsID + `","group_id":"` + groupA + `"}`,
 			application.GetContext{Workspace: ws, Target: group},
 		},
+		{"list the recent contexts", ipc.MethodContextRecent, `{"workspace_id":"` + wsID + `"}`, ws},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -276,4 +287,30 @@ func TestContextResultsCarryTheEntityAndTheCard(t *testing.T) {
 	f.err = application.ErrNotFound
 	f.mu.Unlock()
 	c.Assert(code(c, p.call(7, ipc.MethodContextGet, get)), qt.Equals, ipc.CodeNotFound)
+
+	// The recent contexts: none is an empty list, and each names its
+	// task with its status or its group, archived or not.
+	f.mu.Lock()
+	f.err = nil
+	f.mu.Unlock()
+	c.Assert(string(p.call(8, ipc.MethodContextRecent, get).Result), qt.Equals, `{"contexts":[]}`)
+	archived, _, err := root.Group.Archive(at.Add(3*time.Minute), owner(c).Principal)
+	c.Assert(err, qt.IsNil)
+	f.mu.Lock()
+	f.recent = []application.RecentContext{
+		{Entity: entity, ResumedAt: at.Add(2 * time.Minute), Current: true},
+		{Entity: application.GroupEntity{Group: archived}, ResumedAt: at.Add(time.Minute)},
+	}
+	f.mu.Unlock()
+	c.Assert(result[ipc.RecentContextsResult](c, p.call(9, ipc.MethodContextRecent, get)), qt.DeepEquals, ipc.RecentContextsResult{
+		Contexts: []ipc.RecentContext{
+			{
+				Kind: "task", ID: parked.ID().String(), Title: parked.Record().Title, Status: "open",
+				ResumedAt: at.Add(2 * time.Minute), Current: true,
+			},
+			{Kind: "group", ID: groupA, Name: archived.Record().Name, ArchivedAt: at.Add(3 * time.Minute), ResumedAt: at.Add(time.Minute)},
+		},
+	})
+	r = p.call(10, ipc.MethodContextRecent, jsontext.Value(`{"workspace_id":"not a workspace"}`))
+	c.Assert(code(c, r), qt.Equals, ipc.CodeValidationFailed)
 }
