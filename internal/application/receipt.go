@@ -261,7 +261,7 @@ type taskDoc struct {
 	// longer applied ([OutcomeStaleAction]): the receipt's outcome is
 	// unchanged, and this member makes a replay answer the same.
 	StaleAction string `json:"stale_action,omitzero"`
-	// The resume note is absent from results stored before schema 12 and
+	// The resume note is absent from results stored before schema 17 and
 	// when the task has none.
 	ResumeNote      string    `json:"resume_note,omitzero"`
 	ResumeUpdatedAt time.Time `json:"resume_updated_at,omitzero"`

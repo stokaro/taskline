@@ -259,11 +259,11 @@
                     "type": "string"
                   },
                   "client_name": {
-                    "description": "The MCP client's registered name, or the name a local program gave for itself; absent when it gave none.",
+                    "description": "Your registered name, on a change you made; absent on the changes of the user and of other MCP clients.",
                     "type": "string"
                   },
                   "command": {
-                    "description": "The command that made the change, such as complete_task or park_context.",
+                    "description": "The command that made the change, such as tasks.complete or context.park.",
                     "type": "string"
                   },
                   "target": {

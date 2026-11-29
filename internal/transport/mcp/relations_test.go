@@ -24,16 +24,16 @@ func TestGetCarriesContactsAndLinks(t *testing.T) {
 		link     = "eeeeeeee-0000-4000-8000-000000000003"
 		ref      = "eeeeeeee-0000-4000-8000-000000000004"
 	)
-	at := time.Date(2026, 11, 27, 9, 0, 0, 0, time.UTC)
+	linkedAt := time.Date(2026, 11, 27, 9, 0, 0, 0, time.UTC)
 	detail := ipc.TaskDetail{
 		ID: id, WorkspaceID: wsID, Revision: 3, Title: "Renew the passport", Status: "open", Urgency: "normal",
-		Deadline: ipc.Deadline{Kind: "none"}, CreatedAt: at, CreatedBy: userID, UpdatedAt: at, UpdatedBy: userID,
+		Deadline: ipc.Deadline{Kind: "none"}, CreatedAt: linkedAt, CreatedBy: userID, UpdatedAt: linkedAt, UpdatedBy: userID,
 		ActivationSeq: 1, OrganizationAssignment: "inherited",
 		OriginSummary: ipc.OriginSummary{Origins: []ipc.Origin{{Scope: "personal"}}},
 		Contacts:      []ipc.TaskContact{{ID: relation, ContactID: contact, DisplayName: "Ada Lovelace", Role: "requester"}},
 		Links: []ipc.TaskLink{
-			{ID: link, Kind: "external_url", Target: "https://example.com/form", Label: "Form", CreatedAt: at, UpdatedAt: at},
-			{ID: ref, Kind: "task_reference", Target: "bbbbbbbb-0000-4000-8000-000000000002", CreatedAt: at, UpdatedAt: at},
+			{ID: link, Kind: "external_url", Target: "https://example.com/form", Label: "Form", CreatedAt: linkedAt, UpdatedAt: linkedAt},
+			{ID: ref, Kind: "task_reference", Target: "bbbbbbbb-0000-4000-8000-000000000002", CreatedAt: linkedAt, UpdatedAt: linkedAt},
 		},
 	}
 	core := newCore(c, readOnly)

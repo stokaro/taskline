@@ -7,13 +7,19 @@ const Module = "github.com/stokaro/taskline"
 
 // Import paths named by more than one rule.
 const (
-	pkgSQL     = "database/sql"
-	pkgSQLite  = "modernc.org/sqlite"
-	pkgExec    = "os/exec"
-	pkgUnsafe  = "unsafe"
-	pkgSyscall = "syscall"
-	pkgErrx    = "github.com/go-extras/errx"
+	pkgSQL    = "database/sql"
+	pkgSQLite = "modernc.org/sqlite"
+	pkgExec   = "os/exec"
+	pkgUnsafe = "unsafe"
+	pkgErrx   = "github.com/go-extras/errx"
 )
+
+// impure returns the imports a pure package may not have: a database, the
+// network, the file system, processes, system calls, unsafe memory and the
+// global logger.
+func impure() []string {
+	return []string{pkgSQL, "net", "os", pkgExec, "syscall", pkgUnsafe, "log"}
+}
 
 func m(rel string) string { return Module + "/" + rel }
 
@@ -52,7 +58,7 @@ func Rules() []Rule {
 			Scope:     []string{m("internal/domain")},
 			AllowOnly: []string{m("internal/domain"), m("internal/invariant"), pkgErrx},
 			AllowStd:  true,
-			Deny:      []string{pkgSQL, "net", "os", pkgExec, pkgSyscall, pkgUnsafe, "log"},
+			Deny:      impure(),
 		},
 		{
 			Name:   "application-has-no-drivers",
@@ -140,7 +146,25 @@ func Rules() []Rule {
 			Exempt: []string{m("internal/archtest")},
 			Deny:   []string{"golang.org/x/tools"},
 		},
-	}, slices.Concat(keyRoutingRules(), connectorRules())...)
+	}, slices.Concat(keyRoutingRules(), channelRules(), connectorRules())...)
+}
+
+// channelRules keep the choice of what leaves through a notification
+// channel in internal/channelrouting (docs/security-and-policy.md §1): the
+// router stays pure, so property tests check it without a store, and
+// [FuncRules] keeps its decisions in the command layer.
+func channelRules() []Rule {
+	return []Rule{
+		{
+			Name: "channelrouting-is-pure",
+			Reason: "channel routing decides only from the channel, the task and the origins it is given, so property " +
+				"tests check it without a store, and it builds every message a channel sends",
+			Scope:     []string{m("internal/channelrouting")},
+			AllowOnly: []string{m("internal/channelrouting"), m("internal/domain"), m("internal/invariant"), pkgErrx},
+			AllowStd:  true,
+			Deny:      impure(),
+		},
+	}
 }
 
 // connectorRules keep the connector contract (docs/connectors-and-agents.md
@@ -158,7 +182,7 @@ func connectorRules() []Rule {
 		Exempt:    []string{m("internal/connectors/contract/contracttest")},
 		AllowOnly: []string{m("internal/connectors/contract"), m("internal/domain"), m("internal/invariant"), pkgErrx},
 		AllowStd:  true,
-		Deny:      []string{pkgSQL, "net/http", "os", pkgExec, pkgSyscall, pkgUnsafe},
+		Deny:      []string{pkgSQL, "net/http", "os", pkgExec, "syscall", pkgUnsafe},
 	}}
 }
 
@@ -178,7 +202,7 @@ func keyRoutingRules() []Rule {
 			Scope:     []string{m("internal/keyrouting")},
 			AllowOnly: []string{m("internal/keyrouting"), m("internal/domain"), m("internal/invariant"), pkgErrx},
 			AllowStd:  true,
-			Deny:      []string{pkgSQL, "net", "os", pkgExec, pkgSyscall, pkgUnsafe, "log"},
+			Deny:      impure(),
 		},
 		{
 			Name: "inference-keys-through-keyrouting",
@@ -273,6 +297,11 @@ func MethodRules() []MethodRule {
 // store build credential records. The router's package and its tests are
 // allowed as well; its tests build candidates of their own.
 //
+// The decisions of internal/channelrouting trust their inputs in the same
+// way, and they alone make the messages a channel adapter sends, so only
+// the command layer calls them, after it read the channel, the task and
+// its origins in one transaction.
+//
 // The command layer in turn trusts its store, so only the core's wiring
 // and the command that starts it build a service: a package that built
 // one over a store of its own could report a personal task as Acme's and
@@ -280,7 +309,18 @@ func MethodRules() []MethodRule {
 func FuncRules() []FuncRule {
 	router := func(name string) string { return m("internal/keyrouting") + "." + name }
 	dom := func(name string) string { return m("internal/domain") + "." + name }
+	channel := func(name string) string { return m("internal/channelrouting") + "." + name }
 	return []FuncRule{
+		{
+			Name: "channel-messages-from-one-read",
+			Reason: "a channel decision trusts the channel, the task and the origins it is given, and only it makes a " +
+				"message an adapter sends; only the command layer reads all three in one transaction",
+			Funcs: []string{
+				channel("Reminder"), channel("DecideDigest"), channel("Captured"), channel("Opened"), channel("Answered"),
+				channel("Paired"), channel("Test"),
+			},
+			AllowIn: []string{m("internal/application"), m("internal/channelrouting")},
+		},
 		{
 			Name: "services-built-by-the-core",
 			Reason: "the command layer routes keys and sources from what its store reports; only the core's wiring, " +
