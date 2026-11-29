@@ -173,11 +173,12 @@ type ReadTx interface {
 	// by ID.
 	PassedReminders(ctx context.Context, ws domain.WorkspaceID, by time.Time, after domain.ReminderID, limit int) ([]domain.Reminder, error)
 	// PendingAlerts returns up to limit open occurrences, pending or
-	// snoozed, of the recipient's reminders in ws. With due they are the
-	// ones that alert at or before at, the latest first; otherwise the
-	// ones that alert after at, the earliest first. Occurrences that
-	// alert at the same time go by ID, in the same direction.
-	PendingAlerts(ctx context.Context, ws domain.WorkspaceID, recipient domain.PrincipalID, at time.Time, due bool, limit int) (
+	// snoozed, of the recipient's reminders in ws, on one side of the
+	// instant at: [AlertsDue] are the ones that alert at or before it,
+	// the latest first, and [AlertsUpcoming] the ones that alert after
+	// it, the earliest first. Occurrences that alert at the same time go
+	// by ID, in the same direction.
+	PendingAlerts(ctx context.Context, ws domain.WorkspaceID, recipient domain.PrincipalID, at time.Time, side AlertSide, limit int) (
 		[]PendingAlert, error)
 }
 
@@ -188,6 +189,17 @@ type StoredOccurrence struct {
 	Task     domain.TaskID
 	domain.OccurrenceRecord
 }
+
+// AlertSide is a side of an instant that open alerts are listed on.
+type AlertSide int
+
+// The sides of an alert listing.
+const (
+	// AlertsUpcoming are the alerts after the instant.
+	AlertsUpcoming AlertSide = iota
+	// AlertsDue are the alerts at or before the instant.
+	AlertsDue
+)
 
 // PendingAlert is an open occurrence with what a device needs to show its
 // alert: the title of its task and whether a snooze created its reminder.

@@ -101,6 +101,14 @@ private let codecs: [String: @Sendable (Data) throws -> Data] = [
     "GetContextResult": roundTrip(IPC.GetContextResult.self),
     "Contact": roundTrip(IPC.Contact.self),
     "ListContactsResult": roundTrip(IPC.ListContactsResult.self),
+    "SnoozeTaskParams": roundTrip(IPC.SnoozeTaskParams.self),
+    "EndSnoozeParams": roundTrip(IPC.EndSnoozeParams.self),
+    "AcknowledgeReminderParams": roundTrip(IPC.AcknowledgeReminderParams.self),
+    "CreateReminderParams": roundTrip(IPC.CreateReminderParams.self),
+    "UpdateReminderParams": roundTrip(IPC.UpdateReminderParams.self),
+    "DeleteReminderParams": roundTrip(IPC.DeleteReminderParams.self),
+    "ListAlertsParams": roundTrip(IPC.ListAlertsParams.self),
+    "ListAlertsResult": roundTrip(IPC.ListAlertsResult.self),
 ]
 
 @Suite("Golden messages")
@@ -499,6 +507,15 @@ struct SchemaTests {
             ("ListContactsResult", Self.keys(IPC.ListContactsResult.CodingKeys.self)),
             ("TaskContact", Self.keys(IPC.TaskContact.CodingKeys.self)),
             ("TaskLink", Self.keys(IPC.TaskLink.CodingKeys.self)),
+            ("SnoozeTaskParams", Self.keys(IPC.SnoozeTaskParams.CodingKeys.self)),
+            ("EndSnoozeParams", Self.keys(IPC.EndSnoozeParams.CodingKeys.self)),
+            ("AcknowledgeReminderParams", Self.keys(IPC.AcknowledgeReminderParams.CodingKeys.self)),
+            ("CreateReminderParams", Self.keys(IPC.CreateReminderParams.CodingKeys.self)),
+            ("UpdateReminderParams", Self.keys(IPC.UpdateReminderParams.CodingKeys.self)),
+            ("DeleteReminderParams", Self.keys(IPC.DeleteReminderParams.CodingKeys.self)),
+            ("ListAlertsParams", Self.keys(IPC.ListAlertsParams.CodingKeys.self)),
+            ("Alert", Self.keys(IPC.Alert.CodingKeys.self)),
+            ("ListAlertsResult", Self.keys(IPC.ListAlertsResult.CodingKeys.self)),
         ]
         for (name, swift) in types {
             let schema = try #require(properties(name), "the schema has no \(name)")

@@ -3,6 +3,7 @@ package local_test
 import (
 	"context"
 	"encoding/json/v2"
+	"maps"
 	"testing"
 	"time"
 
@@ -93,8 +94,7 @@ func TestListAlerts(t *testing.T) {
 	left := remindedTask(c, at.Add(time.Hour))
 	o := left.Reminders[0].Record().Current
 	alert := application.PendingAlert{
-		StoredOccurrence: application.StoredOccurrence{Reminder: left.Reminders[0].ID(), Task: left.Task.ID(), OccurrenceRecord: o},
-		Title:            left.Task.Record().Title,
+		Reminder: left.Reminders[0].ID(), Task: left.Task.ID(), OccurrenceRecord: o, Title: left.Task.Record().Title,
 	}
 	snoozed := alert
 	snoozed.State, snoozed.SnoozedUntil, snoozed.BySnooze = domain.OccurrenceSnoozed, at.Add(2*time.Hour), true
@@ -136,13 +136,8 @@ func TestPlanningMethodsCheckTheirParams(t *testing.T) {
 	t.Parallel()
 	base := map[string]any{"workspace_id": wsID, "idempotency_key": keyA, "id": taskA}
 	with := func(extra map[string]any) map[string]any {
-		out := map[string]any{}
-		for k, v := range base {
-			out[k] = v
-		}
-		for k, v := range extra {
-			out[k] = v
-		}
+		out := maps.Clone(base)
+		maps.Copy(out, extra)
 		return out
 	}
 	needsTime := ipc.FieldError{
@@ -166,7 +161,7 @@ func TestPlanningMethodsCheckTheirParams(t *testing.T) {
 			with(map[string]any{"remind_at": "2026-12-04T09:00:00Z", "reminder_id": "R-1"}),
 			[]ipc.FieldError{{Field: "reminder_id", Reason: "invalid_id", Message: "the reminder_id must be a lowercase canonical UUID"}},
 		},
-		{"update without a reminder or a time", ipc.MethodRemindersUpdate, base, []ipc.FieldError{needsReminder, needsTime}},
+		{"update without a reminder or a time", ipc.MethodRemindersUpdate, base, []ipc.FieldError{needsTime, needsReminder}},
 		{"delete without a reminder", ipc.MethodRemindersDelete, base, []ipc.FieldError{needsReminder}},
 		{"alerts without a workspace", ipc.MethodAlertsList, map[string]any{}, []ipc.FieldError{
 			{Field: "workspace_id", Reason: "required", Message: "the workspace_id is required"},

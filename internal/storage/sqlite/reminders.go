@@ -105,16 +105,16 @@ const alertFrom = ` FROM reminder_occurrences o INDEXED BY reminder_occurrences_
        CROSS JOIN tasks t ON t.workspace_id = r.workspace_id AND t.id = r.task_id`
 
 func (t txn) PendingAlerts(
-	ctx context.Context, ws domain.WorkspaceID, recipient domain.PrincipalID, at time.Time, due bool, limit int,
+	ctx context.Context, ws domain.WorkspaceID, recipient domain.PrincipalID, at time.Time, side application.AlertSide, limit int,
 ) ([]application.PendingAlert, error) {
-	side, order := `> ?3`, `ASC`
-	if due {
-		side, order = `<= ?3`, `DESC`
+	when, order := `> ?3`, `ASC`
+	if side == application.AlertsDue {
+		when, order = `<= ?3`, `DESC`
 	}
 	return queryAll(ctx, t.tx, "list the open alerts", scanAlert,
 		`SELECT `+occurrenceColumns+`, t.title, r.by_snooze`+alertFrom+`
 		 WHERE o.workspace_id = ?1 AND o.state IN ('pending', 'snoozed') AND r.recipient_id = ?2
-		   AND `+alertAt+` `+side+`
+		   AND `+alertAt+` `+when+`
 		 ORDER BY `+alertAt+` `+order+`, o.id `+order+` LIMIT ?4`,
 		ws.String(), recipient.String(), formatTime(at), limit)
 }

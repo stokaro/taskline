@@ -95,8 +95,8 @@ func (tx *memTx) keepOccurrence(m domain.Reminder) {
 	if o.ID.IsZero() {
 		return
 	}
-	for id, old := range tx.s.occurrences {
-		if old.Reminder == m.ID() && id != o.ID && old.State.Open() {
+	for id := range tx.s.occurrences {
+		if old := tx.s.occurrences[id]; old.Reminder == m.ID() && id != o.ID && old.State.Open() {
 			old.State = domain.OccurrenceSuperseded
 			tx.s.occurrences[id] = old
 		}
@@ -105,10 +105,12 @@ func (tx *memTx) keepOccurrence(m domain.Reminder) {
 }
 
 func (tx *memTx) PendingAlerts(
-	_ context.Context, ws domain.WorkspaceID, recipient domain.PrincipalID, at time.Time, due bool, limit int,
+	_ context.Context, ws domain.WorkspaceID, recipient domain.PrincipalID, at time.Time, side application.AlertSide, limit int,
 ) ([]application.PendingAlert, error) {
+	due := side == application.AlertsDue
 	var out []application.PendingAlert
-	for _, o := range tx.s.occurrences {
+	for id := range tx.s.occurrences {
+		o := tx.s.occurrences[id]
 		r := tx.s.reminders[o.Reminder].Record()
 		if r.WorkspaceID != ws || r.Recipient != recipient || !o.State.Open() || o.Effective().After(at) == due {
 			continue

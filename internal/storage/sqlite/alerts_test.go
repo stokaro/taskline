@@ -41,10 +41,12 @@ func listAlerts(c *qt.C, svc *application.Service, s *sqlite.Store) application.
 	return l
 }
 
-func pendingAlerts(c *qt.C, s *sqlite.Store, recipient domain.PrincipalID, at time.Time, due bool, limit int) []application.PendingAlert {
+func pendingAlerts(
+	c *qt.C, s *sqlite.Store, recipient domain.PrincipalID, at time.Time, side application.AlertSide, limit int,
+) []application.PendingAlert {
 	c.Helper()
 	return view(c, s, func(ctx context.Context, tx application.ReadTx) ([]application.PendingAlert, error) {
-		return tx.PendingAlerts(ctx, s.Info().Workspace, recipient, at, due, limit)
+		return tx.PendingAlerts(ctx, s.Info().Workspace, recipient, at, side, limit)
 	})
 }
 
@@ -88,22 +90,23 @@ func TestPendingAlerts(t *testing.T) {
 		}
 		return out
 	}
-	ahead := pendingAlerts(c, s, owner, base, false, 10)
+	ahead := pendingAlerts(c, s, owner, base, application.AlertsUpcoming, 10)
 	c.Assert(ids(ahead), qt.DeepEquals, []string{ties[0], ties[1], moved.Record().Current.ID.String()})
 	last := ahead[2]
 	c.Assert([]any{last.Title, last.BySnooze, last.State, last.Effective(), last.DueAt, last.Task == task.ID(), last.Reminder == moved.ID()},
 		qt.DeepEquals, []any{"Renew the lease", true, domain.OccurrenceSnoozed, base.Add(3 * time.Hour), base.Add(-time.Hour), true, true})
-	c.Assert(ids(pendingAlerts(c, s, owner, base, true, 10)), qt.DeepEquals, []string{early.Record().Current.ID.String()},
+	c.Assert(ids(pendingAlerts(c, s, owner, base, application.AlertsDue, 10)), qt.DeepEquals, []string{early.Record().Current.ID.String()},
 		qt.Commentf("an alert is due at its instant; a closed one is not listed"))
 
 	late := base.Add(4 * time.Hour)
-	c.Assert(ids(pendingAlerts(c, s, owner, late, true, 10)), qt.DeepEquals,
+	c.Assert(ids(pendingAlerts(c, s, owner, late, application.AlertsDue, 10)), qt.DeepEquals,
 		[]string{moved.Record().Current.ID.String(), ties[1], ties[0], early.Record().Current.ID.String()},
 		qt.Commentf("the latest first, ties by ID in the same direction"))
-	c.Assert(ids(pendingAlerts(c, s, owner, late, true, 2)), qt.DeepEquals, []string{moved.Record().Current.ID.String(), ties[1]})
-	c.Assert(pendingAlerts(c, s, owner, late, false, 10), qt.HasLen, 0)
+	c.Assert(ids(pendingAlerts(c, s, owner, late, application.AlertsDue, 2)), qt.DeepEquals,
+		[]string{moved.Record().Current.ID.String(), ties[1]})
+	c.Assert(pendingAlerts(c, s, owner, late, application.AlertsUpcoming, 10), qt.HasLen, 0)
 	stranger := fixtureID(f, domain.PrincipalIDFrom)
-	c.Assert(pendingAlerts(c, s, stranger, late, true, 10), qt.HasLen, 0, qt.Commentf("alerts are the recipient's own"))
+	c.Assert(pendingAlerts(c, s, stranger, late, application.AlertsDue, 10), qt.HasLen, 0, qt.Commentf("alerts are the recipient's own"))
 }
 
 // TestPendingAlertsReadTheOpenOccurrences: the listing walks the partial

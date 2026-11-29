@@ -97,14 +97,13 @@ func (s *Server) createReminder(ctx context.Context, actor application.Actor, pa
 	if err := decodeParams(params, &p); err != nil {
 		return nil, invalidParams(err)
 	}
-	ref, errs := taskRefOf(p.WorkspaceID, p.IdempotencyKey, p.ID)
-	cmd := application.CreateReminder{Workspace: ref.ws, Key: ref.key, ID: ref.id}
-	cmd.Reminder, errs = parseOptional(errs, "reminder_id", p.ReminderID, domain.ParseReminderID)
-	cmd.At, errs = parseRemindAt(errs, p.RemindAt)
+	r, errs := plannedOf(p.WorkspaceID, p.IdempotencyKey, p.ID, p.ReminderID, p.RemindAt)
 	if err := errors.Join(errs...); err != nil {
 		return nil, err
 	}
-	return s.mutated(s.cfg.Service.CreateReminder(ctx, actor, cmd))
+	return s.mutated(s.cfg.Service.CreateReminder(ctx, actor, application.CreateReminder{
+		Workspace: r.task.ws, Key: r.task.key, ID: r.task.id, Reminder: r.reminder, At: r.at,
+	}))
 }
 
 func (s *Server) updateReminder(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error) {
@@ -112,14 +111,34 @@ func (s *Server) updateReminder(ctx context.Context, actor application.Actor, pa
 	if err := decodeParams(params, &p); err != nil {
 		return nil, invalidParams(err)
 	}
-	ref, errs := taskRefOf(p.WorkspaceID, p.IdempotencyKey, p.ID)
-	cmd := application.UpdateReminder{Workspace: ref.ws, Key: ref.key, ID: ref.id}
-	cmd.Reminder, errs = parse(errs, "reminder_id", p.ReminderID, domain.ParseReminderID)
-	cmd.At, errs = parseRemindAt(errs, p.RemindAt)
+	r, errs := plannedOf(p.WorkspaceID, p.IdempotencyKey, p.ID, p.ReminderID, p.RemindAt)
+	if p.ReminderID == "" {
+		errs = append(errs, domain.Invalid("reminder_id", domain.ReasonRequired, "the reminder_id is required"))
+	}
 	if err := errors.Join(errs...); err != nil {
 		return nil, err
 	}
-	return s.mutated(s.cfg.Service.UpdateReminder(ctx, actor, cmd))
+	return s.mutated(s.cfg.Service.UpdateReminder(ctx, actor, application.UpdateReminder{
+		Workspace: r.task.ws, Key: r.task.key, ID: r.task.id, Reminder: r.reminder, At: r.at,
+	}))
+}
+
+// plannedReminder is what reminders.create and reminders.update name: the
+// task, the reminder, which a create may leave out, and its instant.
+type plannedReminder struct {
+	task     taskRef
+	reminder domain.ReminderID
+	at       time.Time
+}
+
+// plannedOf parses the members of a planned reminder and returns a field
+// error for each bad one. An absent reminder ID is the zero ID.
+func plannedOf(ws, key, id, reminder, remindAt string) (plannedReminder, []error) {
+	task, errs := taskRefOf(ws, key, id)
+	p := plannedReminder{task: task}
+	p.reminder, errs = parseOptional(errs, "reminder_id", reminder, domain.ParseReminderID)
+	p.at, errs = parseRemindAt(errs, remindAt)
+	return p, errs
 }
 
 func (s *Server) deleteReminder(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error) {

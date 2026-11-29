@@ -416,6 +416,17 @@ func fixtures(c *qt.C) []fixture {
 			Outcome: "applied", Command: ipc.MethodContextResume, CommitSeq: 15, Task: &parked,
 			Affected: []ipc.Affected{{Kind: "task", ID: fxTaskA, Revision: 2}, {Kind: "current_context", ID: fxOwner, Revision: 3}},
 		}},
+		{"SnoozeTaskParams/task", ipc.SnoozeTaskParams{
+			WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, ID: fxTaskA, Until: "2026-11-28T09:00:00+01:00",
+		}},
+		{"SnoozeTaskParams/notification", ipc.SnoozeTaskParams{
+			WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, ID: fxTaskA, Until: "2026-11-27T09:20:00.123Z",
+			OccurrenceID: fxOccurrence, Generation: 2,
+		}},
+		{"EndSnoozeParams/basic", ipc.EndSnoozeParams{WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, ID: fxTaskA}},
+		{"AcknowledgeReminderParams/basic", ipc.AcknowledgeReminderParams{
+			WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, ID: fxTaskA, OccurrenceID: fxOccurrence, Generation: 2,
+		}},
 		{"CreateReminderParams/basic", ipc.CreateReminderParams{
 			WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, ID: fxTaskA, RemindAt: "2026-12-03T09:00:00+01:00",
 		}},

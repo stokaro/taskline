@@ -65,11 +65,11 @@ func (s *Service) ListAlerts(ctx context.Context, actor Actor, q ListAlerts) (Al
 		if _, err := authorize(ctx, tx, q.Workspace, actor, domain.ScopeRead); err != nil {
 			return err
 		}
-		due, err := tx.PendingAlerts(ctx, q.Workspace, actor.Principal, out.At, true, limit+1)
+		due, err := tx.PendingAlerts(ctx, q.Workspace, actor.Principal, out.At, AlertsDue, limit+1)
 		if err != nil {
 			return err
 		}
-		upcoming, err := tx.PendingAlerts(ctx, q.Workspace, actor.Principal, out.At, false, limit+1)
+		upcoming, err := tx.PendingAlerts(ctx, q.Workspace, actor.Principal, out.At, AlertsUpcoming, limit+1)
 		if err != nil {
 			return err
 		}
