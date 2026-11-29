@@ -1,6 +1,7 @@
 package ipc
 
 import (
+	"slices"
 	"time"
 
 	"github.com/stokaro/taskline/internal/application"
@@ -48,8 +49,10 @@ type ParkContextParams struct {
 	// revision_conflict and the stored task or group.
 	ExpectedRevision int64 `json:"expected_revision" jsonschema:"minimum=1"`
 	// ResumeNote is the new note, at most 1,000 characters of text that
-	// may hold line breaks; absent or empty clears it.
-	ResumeNote string `json:"resume_note,omitzero" jsonschema:"maxLength=1000"`
+	// may hold line breaks; the empty string clears it. It is required,
+	// and an absent or null note is refused, so that a client that forgets
+	// it never clears a note.
+	ResumeNote *string `json:"resume_note" jsonschema:"maxLength=1000"`
 }
 
 // ResumeContextParams makes a task or a group the principal's current
@@ -119,6 +122,12 @@ type ContextCard struct {
 	// in them. A command that changed nothing, a refused one and the
 	// core's own jobs are left out.
 	Recent []ContextActivity `json:"recent" jsonschema:"maxItems=10"`
+	// Links are the first 3 links of a task by their sort order, as
+	// tasks.get returns them, and Contacts the people of the task, every
+	// contact related to it, in their order. Each is absent when the task
+	// has none, and on a group's card.
+	Links    []TaskLink    `json:"links,omitzero" jsonschema:"maxItems=3"`
+	Contacts []TaskContact `json:"contacts,omitzero" jsonschema:"maxItems=50"`
 }
 
 // ContextActivity is one command in the recent activity of a card.
@@ -128,6 +137,7 @@ type ContextActivity struct {
 	// ClientKind and ClientName say who ran it: the MCP client's
 	// registered name, or the name a local program gave for itself, which
 	// proves nothing; the name is absent when a local program gave none.
+	// The card of an MCP client names only the commands it ran itself.
 	ClientKind ClientKind `json:"client_kind"`
 	ClientName string     `json:"client_name,omitzero"`
 	// Target is the command's own entity at the revision it left.
@@ -153,17 +163,27 @@ func ContextCardOf(card application.ContextCard) ContextCard {
 		r := e.Group.Record()
 		out.Kind, out.ID, out.Name, out.ParentID = domain.ContextKindGroup, r.ID.String(), r.Name, r.ParentID.String()
 		out.Revision, out.ArchivedAt, out.DeletedAt, note = int64(r.Revision), r.ArchivedAt, r.DeletedAt, r.Resume
-	case application.OrganizationEntity, *application.TaskEntity, *application.GroupEntity, *application.OrganizationEntity:
+	case application.OrganizationEntity, application.ContactEntity,
+		*application.TaskEntity, *application.GroupEntity, *application.OrganizationEntity, *application.ContactEntity:
 	}
 	out.ResumeNote, out.ResumeUpdatedAt = note.Text, note.UpdatedAt
 	for i := range card.NextTasks {
 		out.NextTasks[i] = SummaryOf(card.NextTasks[i])
 	}
-	for i, a := range card.Recent {
+	for i := range card.Recent {
+		a := &card.Recent[i]
 		out.Recent[i] = ContextActivity{
 			At: a.At, Command: a.CommandType, ClientKind: ClientKind(a.ClientKind), ClientName: a.ClientName,
 			Target: Affected{Kind: a.Target.Kind, ID: a.Target.ID, Revision: int64(a.Target.Revision)},
 		}
+	}
+	for i := range card.Links {
+		l := TaskLinkOf(card.Links[i])
+		l.TargetDeleted = slices.Contains(card.DeletedTargets, card.Links[i].ID())
+		out.Links = append(out.Links, l)
+	}
+	for i := range card.Contacts {
+		out.Contacts = append(out.Contacts, TaskContactOf(card.Contacts[i]))
 	}
 	return out
 }

@@ -734,6 +734,13 @@
           "format": "date-time",
           "type": "string"
         },
+        "contacts": {
+          "items": {
+            "$ref": "#/$defs/TaskContact"
+          },
+          "maxItems": 50,
+          "type": "array"
+        },
         "current": {
           "type": "boolean"
         },
@@ -751,6 +758,13 @@
         },
         "kind": {
           "$ref": "#/$defs/ContextKind"
+        },
+        "links": {
+          "items": {
+            "$ref": "#/$defs/TaskLink"
+          },
+          "maxItems": 3,
+          "type": "array"
         },
         "name": {
           "maxLength": 200,
@@ -2227,7 +2241,8 @@
       "required": [
         "workspace_id",
         "idempotency_key",
-        "expected_revision"
+        "expected_revision",
+        "resume_note"
       ],
       "type": "object"
     },

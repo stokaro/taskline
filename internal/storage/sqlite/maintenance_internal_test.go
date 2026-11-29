@@ -112,7 +112,7 @@ func TestLeavingWALNamesTheCause(t *testing.T) {
 	c.Assert(err, qt.IsNil)
 	c.Cleanup(func() { c.Check(conn.Close(), qt.IsNil) })
 
-	err = toSingleFile(boundedPlan(c), path)
+	err = toSingleFile(boundedPlan(c), fileURI(path, nil))
 	c.Assert(err, qt.ErrorMatches, "leave WAL mode in the backup: .*")
 	c.Assert(sqliteCode(err), qt.Equals, sqlite3.SQLITE_BUSY, qt.Commentf("%v", err))
 }
@@ -271,7 +271,7 @@ func TestAFailedRebuildIsReported(t *testing.T) {
 	c := qt.New(t)
 	path := filepath.Join(c.TempDir(), "damaged.sqlite")
 	damaged := damagedSearchIndexDB(c, path)
-	readOnly, err := sql.Open("sqlite", readOnlyURI(path))
+	readOnly, err := sql.Open("sqlite", fileURI(path, readOnly()))
 	c.Assert(err, qt.IsNil)
 	c.Cleanup(func() { c.Check(readOnly.Close(), qt.IsNil) })
 

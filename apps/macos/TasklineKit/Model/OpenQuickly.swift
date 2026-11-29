@@ -77,13 +77,13 @@ public enum OpenQuickly {
         public var recent: [RecentContext]
         public var current: ContextRef?
         /// The groups in sidebar order.
-        public var groups: [IPC.Group]
+        public var groups: [GroupRow]
         /// The tasks that match a search, in display order.
         public var tasks: (TaskSearch) -> [TaskStore.Row]
         public var commands: [OpenQuicklyCommand]
 
         public init(
-            recent: [RecentContext], current: ContextRef?, groups: [IPC.Group],
+            recent: [RecentContext], current: ContextRef?, groups: [GroupRow],
             tasks: @escaping (TaskSearch) -> [TaskStore.Row], commands: [OpenQuicklyCommand]
         ) {
             self.recent = recent
@@ -114,11 +114,11 @@ public enum OpenQuickly {
         for entry in recents where search.matches(folded: TaskSearch.fold(entry.title)) {
             add(entry)
         }
-        for group in groups where search.matches(folded: TaskSearch.fold(group.name)) {
+        for group in groups where !group.isSaving && search.matches(folded: TaskSearch.fold(group.name)) {
             add(
                 ContextEntry(
                     ref: .group(group.id), title: group.name, parent: group.parentID.flatMap { names[$0] },
-                    archived: group.archivedAt != nil, isCurrent: .group(group.id) == current))
+                    isCurrent: .group(group.id) == current))
         }
         if !search.isEmpty {
             var count = 0

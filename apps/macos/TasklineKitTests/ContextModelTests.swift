@@ -16,11 +16,8 @@ struct ContextModelTests {
         }
     }
 
-    static func group(_ id: String, _ name: String, parent: String? = nil, archived: Bool = false) -> IPC.Group {
-        let now = Timestamp(Date())
-        return IPC.Group(
-            id: id, workspaceID: FakeCore.workspace, revision: 1, name: name, sortKey: id, parentID: parent,
-            createdAt: now, createdBy: "owner", updatedAt: now, updatedBy: "owner", archivedAt: archived ? now : nil)
+    static func group(_ id: String, _ name: String, parent: String? = nil) -> GroupRow {
+        GroupRow(id: id, name: name, parentID: parent)
     }
 
     static func row(_ id: String, _ title: String, state: TaskStore.Row.State = .saved) -> TaskStore.Row {
@@ -34,7 +31,7 @@ struct ContextModelTests {
 
     static func items(
         _ query: String, recent: [RecentContext] = recent(3), current: ContextRef? = nil,
-        groups: [IPC.Group] = [group("g1", "Paperwork"), group("g2", "Taxes", parent: "g1")],
+        groups: [GroupRow] = [group("g1", "Paperwork"), group("g2", "Taxes", parent: "g1")],
         rows: [TaskStore.Row] = [row("t1", "Renew the passport"), row("t2", "Call the landlord")]
     ) -> [OpenQuicklyItem] {
         let sources = OpenQuickly.Sources(

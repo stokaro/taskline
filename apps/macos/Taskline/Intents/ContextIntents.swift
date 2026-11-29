@@ -146,7 +146,7 @@ struct ContextEntityQuery: EntityStringQuery {
             let title =
                 switch ref.kind {
                 case .task: store.task(ref.id)?.title
-                case .group: store.group(ref.id)?.name
+                case .group: store.groupName(ref.id)
                 }
             let recent = store.recentContexts.first { $0.ref == ref }?.title
             return (title ?? recent).map { ContextEntity(ref: ref, title: $0) }

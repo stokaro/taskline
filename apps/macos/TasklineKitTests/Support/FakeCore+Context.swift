@@ -73,7 +73,7 @@ extension FakeCore {
                 var task = try Self.task(state, method, id, params.expectedRevision)
                 guard task.deletedAt == nil else { throw refusal(method, "not_found") }
                 let now = Timestamp(Date())
-                state.context.notes[id] = (params.resumeNote ?? "", now)
+                state.context.notes[id] = (params.resumeNote, now)
                 commit(&state, &task)
                 record(&state, method, task, at: now)
                 return task

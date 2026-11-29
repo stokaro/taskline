@@ -83,25 +83,39 @@ func (s *session) card(ctx context.Context, t targetFlags) (ipc.GetContextResult
 	return out, err
 }
 
-// contextRevision reads the current revision of the task or the group t
-// names from its card, which the core answers for either.
-func (s *session) contextRevision(ctx context.Context, t targetFlags) (int64, error) {
+// targetCard reads the card of the task or the group t names, which the
+// core answers for either.
+func (s *session) targetCard(ctx context.Context, t targetFlags) (*ipc.ContextCard, error) {
 	out, err := s.card(ctx, t)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
 	if out.Card == nil {
 		// The core refuses a target it does not have; a card is missing
 		// only for the current context, which t never asks for.
-		return 0, errors.New("the core returned no card for " + strconv.Quote(t.id()))
+		return nil, errors.New("the core returned no card for " + strconv.Quote(t.id()))
 	}
-	return out.Card.Revision, nil
+	return out.Card, nil
+}
+
+// unseenNote refuses to replace the note on card c with note when the
+// user, who named no revision, may not have seen it: a stored note that
+// differs from the new one.
+func unseenNote(c *ipc.ContextCard, note string) error {
+	if c.ResumeNote == "" || c.ResumeNote == note {
+		return nil
+	}
+	rev := strconv.FormatInt(c.Revision, 10)
+	return errors.New("the " + string(c.Kind) + " has another resume note, saved " + stamp(c.ResumeUpdatedAt) +
+		" at revision " + rev + ":\n" + noteText(c.ResumeNote) + "replace it with --revision " + rev + " or --force")
 }
 
 func contextParkCmd(env Env) *cobra.Command {
 	var (
 		t       targetFlags
 		cleared bool
+		force   bool
+		note    string
 	)
 	cmd := revisionedCmd(env, revisioned{
 		use: "park (--task ID | --group ID) (NOTE... | --clear)",
@@ -119,12 +133,22 @@ func contextParkCmd(env Env) *cobra.Command {
 			if !cleared && len(args) == 0 {
 				return errors.New("give the note, or --clear to remove it")
 			}
+			note = strings.Join(args, " ")
 			return nil
 		},
-		current: func(s *session, ctx context.Context, _ string) (int64, error) { return s.contextRevision(ctx, t) },
-		params: func(ch changeMembers, args []string) any {
+		current: func(s *session, ctx context.Context, _ string) (int64, error) {
+			c, err := s.targetCard(ctx, t)
+			if err != nil {
+				return 0, err
+			}
+			if !force {
+				err = unseenNote(c, note)
+			}
+			return c.Revision, err
+		},
+		params: func(ch changeMembers, _ []string) any {
 			p := ipc.ParkContextParams{
-				WorkspaceID: ch.ws, IdempotencyKey: ch.key, ExpectedRevision: ch.revision, ResumeNote: strings.Join(args, " "),
+				WorkspaceID: ch.ws, IdempotencyKey: ch.key, ExpectedRevision: ch.revision, ResumeNote: new(note),
 			}
 			if t.task != "" {
 				p.TaskID = ch.id
@@ -134,9 +158,13 @@ func contextParkCmd(env Env) *cobra.Command {
 			return p
 		},
 	})
+	cmd.Long += " A note stored at the revision it looked up that differs from the new one, which you may not have " +
+		"seen, is not replaced: park prints it and fails, and --revision or --force replaces it."
 	t.register(cmd)
 	requireTarget(cmd)
 	cmd.Flags().BoolVar(&cleared, "clear", false, "remove the note")
+	cmd.Flags().BoolVar(&force, "force", false,
+		"without --revision, replace a stored note that differs from the new one; without it the command refuses")
 	return cmd
 }
 
@@ -176,7 +204,8 @@ func contextResumeCmd(env Env) *cobra.Command {
 }
 
 // card writes a context card: a line that names its target, the resume
-// note, the next tasks and the recent changes.
+// note, a task's first links and its people, the next tasks and the
+// recent changes.
 func (p printer) card(out ipc.GetContextResult) error {
 	if p.json {
 		return writeJSON(p.w, out)
@@ -191,6 +220,13 @@ func (p printer) card(out ipc.GetContextResult) error {
 		b.WriteString("No resume note.\n")
 	} else {
 		b.WriteString("Resume note, saved " + stamp(c.ResumeUpdatedAt) + ":\n" + noteText(c.ResumeNote))
+	}
+	// A group's card has neither, and a task's only when it has some.
+	if len(c.Links) > 0 {
+		b.WriteString("\nLinks:\n" + subTable(linkRows(c.Links)))
+	}
+	if len(c.Contacts) > 0 {
+		b.WriteString("\nPeople:\n" + subTable(contactRows(c.Contacts)))
 	}
 	var next, recent strings.Builder
 	next.WriteString("ID\tSTATUS\tREVISION\tTITLE\n")

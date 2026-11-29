@@ -114,7 +114,8 @@ func activityQuery(ws domain.WorkspaceID, target domain.ContextTarget, limit int
 		scope, args = groupScope, groupScopeArgs(ws, g)
 	}
 	query := `WITH scope(entity) AS (` + scope + `)
-	          SELECT created_at, command_type, client_kind, ifnull(client_name, ''), json_extract(affected, '$[0].kind'),
+	          SELECT created_at, command_type, client_kind, ifnull(client_id, ''), ifnull(client_name, ''),
+	                 json_extract(affected, '$[0].kind'),
 	                 entity, ifnull(json_extract(affected, '$[0].after'), 0)
 	            FROM scope CROSS JOIN audit_records
 	           WHERE outcome = 'applied' AND workspace_id = ? AND json_extract(affected, '$[0].id') = entity
@@ -125,17 +126,22 @@ func activityQuery(ws domain.WorkspaceID, target domain.ContextTarget, limit int
 
 func scanActivity(row scanner) (application.Activity, error) {
 	var (
-		a                  application.Activity
-		at, kind, id       string
-		revision           int64
-		clientKind, client string
+		a                            application.Activity
+		at, kind, id                 string
+		revision                     int64
+		clientKind, clientID, client string
 	)
-	if err := row.Scan(&at, &a.CommandType, &clientKind, &client, &kind, &id, &revision); err != nil {
+	if err := row.Scan(&at, &a.CommandType, &clientKind, &clientID, &client, &kind, &id, &revision); err != nil {
 		return application.Activity{}, errx.Wrap("read the recent activity", err)
 	}
 	var err error
 	if a.At, err = parseTime(at); err != nil {
 		return application.Activity{}, err
+	}
+	if clientID != "" {
+		if a.Client, err = domain.ParseClientID(clientID); err != nil {
+			return application.Activity{}, corrupt("read the recent activity", err)
+		}
 	}
 	a.ClientKind, a.ClientName = application.ClientKind(clientKind), client
 	a.Target = application.Affected{Kind: kind, ID: id, Revision: domain.Revision(revision)}

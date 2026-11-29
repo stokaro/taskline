@@ -40,6 +40,45 @@
               "format": "date-time",
               "type": "string"
             },
+            "contacts": {
+              "description": "The people related to a task, in their order. Absent when the task has none, and for a group. A contact is a description of a person, not an account: relating one sends them nothing.",
+              "items": {
+                "properties": {
+                  "contact_id": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "display_name": {
+                    "description": "The contact's current display name.",
+                    "maxLength": 200,
+                    "type": "string"
+                  },
+                  "id": {
+                    "description": "The relation of the contact to the task.",
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "role": {
+                    "enum": [
+                      "assignee",
+                      "requester",
+                      "collaborator",
+                      "external"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "contact_id",
+                  "display_name",
+                  "role"
+                ],
+                "type": "object"
+              },
+              "maxItems": 50,
+              "type": "array"
+            },
             "current": {
               "description": "True when the task or group is the user's current context.",
               "type": "boolean"
@@ -64,6 +103,61 @@
                 "group"
               ],
               "type": "string"
+            },
+            "links": {
+              "description": "The first 3 links of a task, in their order; tasks_get returns all of them. Absent when the task has none, and for a group. Taskline never fetches a link's target; a task reference grants no access to that task.",
+              "items": {
+                "properties": {
+                  "created_at": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "id": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "kind": {
+                    "enum": [
+                      "external_url",
+                      "source_reference",
+                      "task_reference"
+                    ],
+                    "type": "string"
+                  },
+                  "label": {
+                    "maxLength": 200,
+                    "type": "string"
+                  },
+                  "source_origin_id": {
+                    "description": "The source origin of a source reference, present only for that kind.",
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "target": {
+                    "description": "An HTTP or HTTPS URL, a reference to a source object, or the ID of another task.",
+                    "maxLength": 2048,
+                    "type": "string"
+                  },
+                  "target_deleted": {
+                    "description": "Present and true on a task reference whose target task is deleted, in Recently Deleted or purged.",
+                    "type": "boolean"
+                  },
+                  "updated_at": {
+                    "format": "date-time",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "kind",
+                  "target",
+                  "created_at",
+                  "updated_at"
+                ],
+                "type": "object"
+              },
+              "maxItems": 3,
+              "type": "array"
             },
             "name": {
               "description": "The name of a group; absent for a task.",
@@ -259,11 +353,11 @@
                     "type": "string"
                   },
                   "client_name": {
-                    "description": "The MCP client's registered name, or the name a local program gave for itself; absent when it gave none.",
+                    "description": "Your registered name, on a change you made; absent on the changes of the user and of other MCP clients.",
                     "type": "string"
                   },
                   "command": {
-                    "description": "The command that made the change, such as complete_task or park_context.",
+                    "description": "The command that made the change, such as tasks.complete or context.park.",
                     "type": "string"
                   },
                   "target": {

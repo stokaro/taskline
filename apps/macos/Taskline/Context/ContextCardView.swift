@@ -164,7 +164,7 @@ private struct ActivityRow: View {
     private var description: String {
         var text = Self.title(activity.action)
         if kind == .group, !activity.isOwn, let target = activity.target {
-            let name = target.kind == .task ? store.title(of: target.id) : store.group(target.id)?.name
+            let name = target.kind == .task ? store.title(of: target.id) : store.groupName(target.id)
             if let name { text = String(localized: "\(text): \(name)") }
         }
         if activity.viaMCP {

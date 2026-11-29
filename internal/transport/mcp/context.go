@@ -8,6 +8,7 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/stokaro/taskline/internal/application"
+	"github.com/stokaro/taskline/internal/domain"
 	"github.com/stokaro/taskline/internal/transport/local/ipc"
 )
 
@@ -39,11 +40,11 @@ func targetArgs() schema {
 func activitySchema() schema {
 	return object(schema{
 		"at":      timestamp(),
-		"command": described(str(), "The command that made the change, such as complete_task or park_context."),
+		"command": described(str(), "The command that made the change, such as tasks.complete or context.park."),
 		"client_kind": described(enum(ipc.ClientKind("").Enum()),
 			"local: the command line or the app; mcp_client: an MCP client such as you."),
 		"client_name": described(str(),
-			"The MCP client's registered name, or the name a local program gave for itself; absent when it gave none."),
+			"Your registered name, on a change you made; absent on the changes of the user and of other MCP clients."),
 		"target": described(object(schema{
 			memberKind: str(), "id": uuidString(), memberRevision: integer(1),
 		}, memberKind, "id", memberRevision), "The task or group the command changed, at the revision it left."),
@@ -76,6 +77,11 @@ func cardSchema() schema {
 		"recent": described(array(activitySchema()).with("maxItems", application.MaxCardActivity),
 			"Up to "+strconv.Itoa(application.MaxCardActivity)+" of the latest changes, the latest first; for a group, those of its "+
 				"subgroups and their tasks too. Commands that changed nothing are left out."),
+		"links": described(array(taskLinkSchema()).with("maxItems", application.MaxCardLinks),
+			"The first "+strconv.Itoa(application.MaxCardLinks)+" links of a task, in their order; tasks_get returns all of them. "+
+				"Absent when the task has none, and for a group. "+linkRule),
+		"contacts": described(array(taskContactSchema()).with("maxItems", domain.MaxTaskContacts),
+			"The people related to a task, in their order. Absent when the task has none, and for a group. "+contactRule),
 	}, memberKind, "id", memberRevision, "current", "next_tasks", "recent")
 }
 
@@ -240,7 +246,7 @@ func runContextPark(ctx context.Context, b *bridge, args jsontext.Value) (any, e
 	}
 	return b.mutate(ctx, ipc.MethodContextPark, key, ipc.ParkContextParams{
 		WorkspaceID: b.workspaceOr(in.WorkspaceID), IdempotencyKey: key, TaskID: task, GroupID: group,
-		ExpectedRevision: int64(in.ExpectedRevision), ResumeNote: note,
+		ExpectedRevision: int64(in.ExpectedRevision), ResumeNote: &note,
 	})
 }
 

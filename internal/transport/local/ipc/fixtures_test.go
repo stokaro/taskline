@@ -418,10 +418,10 @@ func fixtures(c *qt.C) []fixture {
 		}},
 		{"ParkContextParams/task", ipc.ParkContextParams{
 			WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, TaskID: fxTaskA, ExpectedRevision: 1,
-			ResumeNote: "Stopped at the photo booth.\nNext: book the appointment.",
+			ResumeNote: new("Stopped at the photo booth.\nNext: book the appointment."),
 		}},
 		{"ParkContextParams/clear-group", ipc.ParkContextParams{
-			WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, GroupID: fxGroup, ExpectedRevision: 4,
+			WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, GroupID: fxGroup, ExpectedRevision: 4, ResumeNote: new(""),
 		}},
 		{"ResumeContextParams/task", ipc.ResumeContextParams{WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, TaskID: fxTaskA}},
 		{"ResumeContextParams/group", ipc.ResumeContextParams{WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, GroupID: fxGroup}},
@@ -443,6 +443,7 @@ func fixtures(c *qt.C) []fixture {
 				},
 				{At: fxTime(1), Command: ipc.MethodTasksCreate, ClientKind: "local", Target: ipc.Affected{Kind: "task", ID: fxTaskA, Revision: 1}},
 			},
+			Links: related.Links[:2], Contacts: related.Contacts,
 		}}},
 		// A subgroup that is archived and not current, without a note.
 		{"GetContextResult/archived-group", ipc.GetContextResult{Card: &ipc.ContextCard{
@@ -450,6 +451,22 @@ func fixtures(c *qt.C) []fixture {
 			NextTasks: []ipc.TaskSummary{}, Recent: []ipc.ContextActivity{},
 		}}},
 		{"GetContextResult/none", ipc.GetContextResult{}},
+		{"ListGroupsParams/active", ipc.ListGroupsParams{WorkspaceID: fxWorkspace}},
+		{"ListGroupsParams/with-archived", ipc.ListGroupsParams{WorkspaceID: fxWorkspace, IncludeArchived: true}},
+		// A root group of an organization, then its archived subgroup,
+		// which inherits the organization.
+		{"ListGroupsResult/sidebar", ipc.ListGroupsResult{Groups: []ipc.Group{
+			{
+				ID: fxRootGroup, WorkspaceID: fxWorkspace, Revision: 3, Name: "Work", SortKey: "V", OrganizationID: fxOrg,
+				EffectiveOrganizationID: fxOrg, CreatedAt: fxTime(1), CreatedBy: fxOwner, UpdatedAt: fxTime(2), UpdatedBy: fxOwner,
+			},
+			{
+				ID: fxGroup, WorkspaceID: fxWorkspace, Revision: 4, ParentID: fxRootGroup, Name: "Paperwork", SortKey: "V",
+				EffectiveOrganizationID: fxOrg, CreatedAt: fxTime(1), CreatedBy: fxOwner, UpdatedAt: fxTime(11), UpdatedBy: fxOwner,
+				ArchivedAt: fxTime(11),
+			},
+		}}},
+		{"ListGroupsResult/empty", ipc.ListGroupsResult{Groups: []ipc.Group{}}},
 		{"ListChangesParams/start", ipc.ListChangesParams{WorkspaceID: fxWorkspace}},
 		{"ListChangesParams/position", ipc.ListChangesParams{WorkspaceID: fxWorkspace, Epoch: fxEpoch, AfterSeq: 12, Limit: 100}},
 		{"ListChangesParams/inside-a-commit", ipc.ListChangesParams{

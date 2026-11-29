@@ -1,9 +1,9 @@
 import Foundation
 
 /// A change of one field of a task, as the inspector makes it and as Undo
-/// makes it back (docs/ux.md §1, "Undo instead of confirmation"). P1-02
-/// adds the group here, so that moving a task queues, shows and undoes the
-/// same way.
+/// makes it back (docs/ux.md §1, "Undo instead of confirmation"). Moving a
+/// task to a group or to another place queues, shows and undoes the same
+/// way.
 public enum TaskEdit: Hashable, Sendable {
     case title(String)
     /// A short summary of what must be done; empty removes it.
@@ -21,6 +21,10 @@ public enum TaskEdit: Hashable, Sendable {
     /// and an Undo sends the date or the instant the core stored, never a
     /// local time.
     case deadline(IPC.DeadlineSpec)
+    /// The group, nil for Inbox, and the place in its manual order: absent
+    /// puts the task last, or keeps it where it is when the group does not
+    /// change; null puts it first, and a task ID right after that task.
+    case group(String?, after: IPC.Patch<String> = .absent)
 
     public var field: TaskField {
         switch self {
@@ -31,13 +35,14 @@ public enum TaskEdit: Hashable, Sendable {
         case .pinned: .pinned
         case .status: .status
         case .deadline: .deadline
+        case .group: .group
         }
     }
 }
 
 /// A field of a task the user edits.
 public enum TaskField: String, CaseIterable, Hashable, Sendable {
-    case title, excerpt, details, urgency, pinned, status, deadline
+    case title, excerpt, details, urgency, pinned, status, deadline, group
 }
 
 /// The way back from a queued change: the edit that undoes it, and the
@@ -199,6 +204,7 @@ extension TaskStore {
         case .pinned: return .pinned(task.pinned)
         case .status: return .status(task.status)
         case .deadline: return .deadline(task.deadline.spec)
+        case .group: return .group(task.groupID)
         }
     }
 
@@ -215,12 +221,15 @@ extension TaskStore {
         case .excerpt(let text): BodyCheck.problem(text, limit: BodyCheck.excerptLimit)
         case .details(let text): BodyCheck.problem(text, limit: BodyCheck.detailsLimit)
         case .deadline(let spec): DeadlineCheck(spec).problem
-        case .urgency, .pinned, .status: nil
+        case .urgency, .pinned, .status, .group: nil
         }
     }
 
     private func queue(_ edit: TaskEdit, of id: String, at revision: Int64, origin: String? = nil) -> EditResult {
         if case .status(let status) = edit { return queueStatus(status, of: id, at: revision, origin: origin) }
+        if case .group(let group, let after) = edit {
+            return queueMove(of: id, to: group, after: after, at: revision, origin: origin)
+        }
         guard canEdit(id), var task = tasks[id] else { return .unavailable }
         let key = Self.newKey()
         var params = IPC.UpdateTaskParams(workspaceID: "", idempotencyKey: key, id: id, expectedRevision: revision)
@@ -266,7 +275,7 @@ extension TaskStore {
             case .changed(let deadlineUndo): undo = deadlineUndo
             case .kept(let result): return result
             }
-        case .status:
+        case .status, .group:
             return .unavailable
         }
         tasks[id] = task
@@ -317,7 +326,7 @@ extension TaskStore {
     /// Shows a task as the core returned it with the user's changes that
     /// wait in the outbox, in the order they were made.
     func applyPending(to task: inout IPC.TaskSummary) {
-        for entry in state.outbox where entry.taskID == task.id {
+        for (rank, entry) in state.outbox.enumerated() where entry.taskID == task.id {
             switch entry.kind {
             case .update(let params):
                 if case .set(let title) = params.title { task.title = title }
@@ -331,6 +340,8 @@ extension TaskStore {
                 Self.applyPendingDeadline(params.deadline, to: &task)
             case .setStatus(let params):
                 task.status = params.status
+            case .move(let params):
+                applyMove(params, rank: rank, to: &task)
             default:
                 continue
             }
@@ -397,6 +408,8 @@ extension TaskStore {
             edits.append(.status(params.status))
         case .change(.cancel, _):
             edits.append(.status(.canceled))
+        case .move(let params):
+            edits.append(.group(params.groupID, after: params.afterID))
         default:
             return
         }

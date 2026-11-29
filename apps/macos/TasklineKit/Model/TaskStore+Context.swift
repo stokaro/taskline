@@ -16,36 +16,28 @@ extension TaskStore {
     /// The contexts resumed last, latest first, as last read.
     public var recentContexts: [RecentContext] { context.recent }
 
-    /// The working groups in sidebar order, as last read.
-    public var groups: [IPC.Group] { context.groups }
-
-    public func group(_ id: String) -> IPC.Group? { context.groups.first { $0.id == id } }
-
     /// What Open Quickly lists, as last read, with the commands of the app.
     public func openQuicklySources(commands: [OpenQuicklyCommand]) -> OpenQuickly.Sources {
         OpenQuickly.Sources(
-            recent: recentContexts, current: currentContext?.ref, groups: groups,
+            recent: recentContexts, current: currentContext?.ref, groups: groupRows,
             tasks: { [weak self] in self?.rows(.all, matching: $0) ?? [] }, commands: commands)
     }
 
     /// The resume note of a task, as the app last read the task.
     public func resumeNote(of taskID: String) -> ResumeNote? { context.notes[taskID] }
 
-    /// Reads the recent contexts and the groups again, as Open Quickly does
-    /// when it opens.
+    /// Reads the recent contexts again, as Open Quickly does when it opens.
     public func refreshContexts() {
         Task { await refreshContextLists() }
     }
 
-    /// Reads the recent contexts and the groups again and waits for them,
-    /// as an App Intent does before it offers them.
+    /// Reads the recent contexts again and waits for them, as an App Intent
+    /// does before it offers them. The groups load with the tasks
+    /// (TaskStore+Groups.swift).
     public func refreshContextLists() async {
         guard let session = await contextSession(), let workspace = try? workspace(session) else { return }
         if let recent = try? await shielded({ try await ContextWire.recent(session, workspace: workspace) }) {
             context.recent = recent
-        }
-        if let groups = try? await shielded({ try await ContextWire.groups(session, workspace: workspace) }) {
-            context.groups = groups
         }
     }
 

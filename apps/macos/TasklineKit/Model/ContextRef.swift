@@ -100,7 +100,6 @@ struct ContextState {
     var currentStale = true
     var notes: [String: ResumeNote] = [:]
     var recent: [RecentContext] = []
-    var groups: [IPC.Group] = []
     /// Context requests that wait for a session.
     var waiting = 0
 }

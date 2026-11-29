@@ -35,7 +35,7 @@ struct OpenQuicklyView: View {
             Metrics.openQuicklyChanged(list.query) { controller.list.items.count }
         }
         .onChange(of: store.recentContexts) { controller.refresh(queryChanged: false) }
-        .onChange(of: store.groups) { controller.refresh(queryChanged: false) }
+        .onChange(of: store.groupRows) { controller.refresh(queryChanged: false) }
     }
 
     @ViewBuilder private var cardArea: some View {

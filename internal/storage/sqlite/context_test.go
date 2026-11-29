@@ -299,10 +299,28 @@ func TestActivityListsAppliedChangesInScope(t *testing.T) {
 	got := view(c, s, func(ctx context.Context, tx application.ReadTx) ([]application.Activity, error) {
 		return tx.Activity(ctx, ws, domain.TaskContext(inSub.ID()), 1)
 	})
-	c.Assert(got, qt.DeepEquals, []application.Activity{{
+	c.Assert(got, qt.CmpEquals(cmpDomain), []application.Activity{{
 		At: base.Add(3 * time.Second), CommandType: "in-sub changed again", ClientKind: application.ClientLocal,
 		ClientName: "taskline-cli", Target: application.Affected{Kind: application.KindTask, ID: inSub.ID().String(), Revision: 3},
 	}}, qt.Commentf("an activity names its time, its command, its client and the revision the command left"))
+
+	// The command of an MCP client names the client, so that a card can
+	// tell the caller's own commands from those of other clients.
+	agent := f.clientID()
+	c.Assert(write(c, s, func(ctx context.Context, tx application.Tx) error {
+		return tx.InsertAudit(ctx, application.AuditRecord{
+			ID: f.auditID(), Workspace: ws, CommitSeq: 9, CommandType: "inbox parked", Outcome: application.OutcomeApplied,
+			Actor: owner, ClientKind: application.ClientMCP, Client: agent, ClientName: "codex-personal", Key: f.key(),
+			Affected: []application.AuditEntry{taskEntry(inbox, 3)}, CreatedAt: base.Add(8 * time.Second),
+		})
+	}), qt.IsNil)
+	got = view(c, s, func(ctx context.Context, tx application.ReadTx) ([]application.Activity, error) {
+		return tx.Activity(ctx, ws, domain.TaskContext(inbox.ID()), 1)
+	})
+	c.Assert(got, qt.CmpEquals(cmpDomain), []application.Activity{{
+		At: base.Add(8 * time.Second), CommandType: "inbox parked", ClientKind: application.ClientMCP, Client: agent,
+		ClientName: "codex-personal", Target: application.Affected{Kind: application.KindTask, ID: inbox.ID().String(), Revision: 3},
+	}})
 }
 
 // TestNextOrderListsTasksAsNext: [application.OrderNext] lists pinned

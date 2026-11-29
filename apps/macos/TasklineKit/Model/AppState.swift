@@ -14,6 +14,11 @@ public struct PendingMutation: Codable, Hashable, Sendable, Identifiable {
         /// A lifecycle command that takes no more than the task and its
         /// revision.
         case change(command: LifecycleCommand, params: IPC.ChangeTaskParams)
+        /// A task's move to a group or to Inbox, or to another place in its
+        /// manual order.
+        case move(IPC.MoveTaskParams)
+        /// A change of a group.
+        case group(GroupMutation)
     }
 
     public enum LifecycleCommand: String, Codable, Hashable, Sendable {
@@ -60,6 +65,8 @@ public struct PendingMutation: Codable, Hashable, Sendable, Identifiable {
         case .update(let params): params.expectedRevision
         case .setStatus(let params): params.expectedRevision
         case .change(_, let params): params.expectedRevision
+        case .move(let params): params.expectedRevision
+        case .group(let mutation): mutation.expectedRevision
         }
     }
 
@@ -83,11 +90,16 @@ public struct PendingMutation: Codable, Hashable, Sendable, Identifiable {
         case .change(let command, var params):
             params.expectedRevision = revision
             copy.kind = .change(command: command, params: params)
+        case .move(var params):
+            params.expectedRevision = revision
+            copy.kind = .move(params)
+        case .group(let mutation):
+            copy.kind = .group(mutation.expecting(revision))
         }
         return copy
     }
 
-    /// The task the change is about.
+    /// The task the change is about, or for a change of a group the group.
     public var taskID: String {
         switch kind {
         case .create(let params): params.id ?? id
@@ -96,6 +108,8 @@ public struct PendingMutation: Codable, Hashable, Sendable, Identifiable {
         case .update(let params): params.id
         case .setStatus(let params): params.id
         case .change(_, let params): params.id
+        case .move(let params): params.id
+        case .group(let mutation): mutation.groupID
         }
     }
 
@@ -123,6 +137,11 @@ public struct PendingMutation: Codable, Hashable, Sendable, Identifiable {
         case .change(let command, var params):
             params.workspaceID = workspace
             return .change(command: command, params: params)
+        case .move(var params):
+            params.workspaceID = workspace
+            return .move(params)
+        case .group(let mutation):
+            return .group(mutation.withWorkspace(workspace))
         }
     }
 }
@@ -316,11 +335,18 @@ extension Draft {
 public struct WindowState: Codable, Hashable, Sendable {
     public var filter: TaskFilter
     public var selection: String?
+    /// The group the window shows in place of the filter. Absent in files
+    /// of earlier builds and while a filter shows.
+    public var group: String?
 
-    public init(filter: TaskFilter = .next, selection: String? = nil) {
+    public init(filter: TaskFilter = .next, selection: String? = nil, group: String? = nil) {
         self.filter = filter
         self.selection = selection
+        self.group = group
     }
+
+    /// The list the window shows.
+    public var list: TaskList { group.map(TaskList.group) ?? .filter(filter) }
 }
 
 /// What the app keeps between runs. It is the app's own state, separate from

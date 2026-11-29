@@ -127,6 +127,7 @@ extension TaskStore {
             loaded += page.tasks
             cursor = page.nextCursor
         } while cursor != nil
+        try await loadGroups(session)
         // Another epoch is another history, for example a store restored
         // from a backup: revisions seen before may be ahead of the store's.
         if let feed, feed.epoch != head.epoch {
@@ -171,6 +172,7 @@ extension TaskStore {
         // Without the feature, the next commit is read from its start; the
         // records of it read before are read again, which changes nothing.
         let indexed = Self.indexes(session)
+        var groupsChanged = false
         while true {
             let page: IPC.ListChangesResult
             do {
@@ -199,10 +201,14 @@ extension TaskStore {
             for id in changed.sorted() {
                 try await reload(id, session: session, workspace: workspace)
             }
+            // A group change of any kind, a derived one included, reads
+            // every group again: there are at most 500.
+            if page.changes.contains(where: { $0.kind == "group" }) { groupsChanged = true }
             position = FeedPosition(epoch: page.epoch, next: page.nextSeq, index: page.nextIndex ?? 0)
             feed = position
             if !page.more { break }
         }
+        if groupsChanged { try await loadGroups(session) }
         lastSynced = now()
         return true
     }

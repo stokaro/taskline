@@ -18,6 +18,9 @@ final class FakeCore: Sendable {
 
     struct State {
         var tasks: [String: IPC.TaskSummary] = [:]
+        /// Every group, archived and deleted ones included
+        /// (FakeCore+Groups.swift).
+        var groups: [String: IPC.Group] = [:]
         /// The details of each task that has some.
         var details: [String: String] = [:]
         var order: [String] = []
@@ -135,6 +138,11 @@ final class FakeCore: Sendable {
     }
 
     static func commit(_ state: inout State, _ task: inout IPC.TaskSummary, created: Bool = false) {
+        // A new task goes last in the manual order of its list, as in the
+        // core.
+        if created, task.sortKey == nil {
+            task.sortKey = try? place(.absent, in: task.groupID, state, excluding: task.id)
+        }
         task.revision += 1
         task.updatedAt = Timestamp(Date())
         state.tasks[task.id] = task
@@ -150,6 +158,7 @@ final class FakeCore: Sendable {
         let decoder = JSONDecoder()
         return try state.withLock { state throws -> Data in
             if let result = try Self.mutation(method, params, decoder, &state) { return result }
+            if let result = try Self.groupMethod(method, params, decoder, &state) { return result }
             switch method {
             case IPC.Method.tasksList.rawValue:
                 state.calls.append(Call(method: method))
@@ -218,6 +227,7 @@ final class FakeCore: Sendable {
                 }
                 var task = Self.newTask(id: params.id ?? UUID().uuidString.lowercased(), title: params.title)
                 task.pinned = params.pinned ?? false
+                task.groupID = params.groupID
                 state.order.append(task.id)
                 Self.commit(&state, &task, created: true)
                 return task

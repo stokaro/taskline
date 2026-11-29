@@ -50,6 +50,14 @@ example.com/m/compilekilled)
 	printf '# example.com/m/compilekilled\ncompilekilled/sum.go:7:14: syntax error: unexpected newline\ncompile: signal: killed\nFAIL\texample.com/m/compilekilled [build failed]\nFAIL\n'
 	exit 1
 	;;
+example.com/m/toolsignal)
+	printf '# example.com/m/toolsignal\ntoolsignal/sum.go:7:14: syntax error: unexpected newline\n%s\nFAIL\texample.com/m/toolsignal [build failed]\nFAIL\n' "$SIGNAL_LINE"
+	exit 1
+	;;
+example.com/m/signalword)
+	printf '# example.com/m/signalword\nsignalword/sum.go:7:14: invalid operation: "signal: " - n (mismatched types untyped string and int)\nFAIL\texample.com/m/signalword [build failed]\nFAIL\n'
+	exit 1
+	;;
 example.com/m/host)
 	printf '# example.com/m/host\nhost/sum.go:3:8: could not import fmt (open /tmp/fmt.a: %s)\nFAIL\texample.com/m/host [build failed]\nFAIL\n' "$HOST_ERROR"
 	exit 1
@@ -124,6 +132,12 @@ expect "a setup failure" 125 1 "${args[@]}" example.com/m/setup
 expect "a build failure without a diagnostic" 125 1 "${args[@]}" example.com/m/linker
 expect "a build failure without a diagnostic or a signal" 125 1 "${args[@]}" example.com/m/nodiagnostic
 expect "a diagnostic from a compiler that was killed" 125 1 "${args[@]}" example.com/m/compilekilled
+for line in "/usr/local/go/pkg/tool/darwin_arm64/compile: signal: segmentation fault (core dumped)" \
+	"/opt/go root/pkg/tool/linux_amd64/asm: signal: trace/breakpoint trap" \
+	"go build example.com/m/toolsignal: /usr/local/go/pkg/tool/linux_amd64/vet: signal: terminated"; do
+	SIGNAL_LINE=$line expect "a diagnostic next to \"$line\"" 125 1 "${args[@]}" example.com/m/toolsignal
+done
+expect "a compile error that quotes \"signal: \"" 2 0 "${args[@]}" example.com/m/signalword
 expect "a build failure on a full disk" 125 1 "${args[@]}" example.com/m/disk
 for error in "input/output error" "read-only file system" "disk quota exceeded" "too many open files" "cannot allocate memory"; do
 	HOST_ERROR=$error expect "a diagnostic with $error" 125 1 "${args[@]}" example.com/m/host

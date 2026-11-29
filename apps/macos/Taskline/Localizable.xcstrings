@@ -88,6 +88,17 @@
         }
       }
     },
+    "%@, in %@" : {
+      "comment" : "VoiceOver name of a subgroup: its name, then its root group's name.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, в группе %2$@"
+          }
+        }
+      }
+    },
     "%@, through %@" : {
       "comment" : "An activity of a context card and the MCP client that ran it.",
       "localizations" : {
@@ -126,6 +137,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "У срока должен быть часовой пояс. Выберите его."
+          }
+        }
+      }
+    },
+    "A group needs a name." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У группы должно быть название."
+          }
+        }
+      }
+    },
+    "A name cannot hold tabs, line breaks or other control characters." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Название не может содержать табуляцию, переводы строк и другие управляющие символы."
           }
         }
       }
@@ -205,6 +236,16 @@
         }
       }
     },
+    "Another group here already has this name." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Здесь уже есть группа с таким названием."
+          }
+        }
+      }
+    },
     "Another user can change %@, so Taskline does not connect to it. Your tasks are safe." : {
       "localizations" : {
         "ru" : {
@@ -242,6 +283,27 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "В архиве"
+          }
+        }
+      }
+    },
+    "Archived Group" : {
+      "comment" : "Stands for the name of an archived group the app could not read.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Группа в архиве"
+          }
+        }
+      }
+    },
+    "Cancel" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отменить"
           }
         }
       }
@@ -473,6 +535,16 @@
         }
       }
     },
+    "Create" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Создать"
+          }
+        }
+      }
+    },
     "Created" : {
       "comment" : "Recent activity: a task or group was created.",
       "localizations" : {
@@ -650,6 +722,28 @@
         }
       }
     },
+    "Group" : {
+      "comment" : "The inspector's field for a task's group.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Группа"
+          }
+        }
+      }
+    },
+    "Groups" : {
+      "comment" : "The sidebar section that lists the groups.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Группы"
+          }
+        }
+      }
+    },
     "HOME is not set, so Taskline cannot find your data folder. Open Taskline from the Finder or the Dock instead. Until then nothing can be saved." : {
       "localizations" : {
         "ru" : {
@@ -746,6 +840,27 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "По вашему времени: %@."
+          }
+        }
+      }
+    },
+    "Inbox" : {
+      "comment" : "The list of tasks in no group.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Входящие"
+          }
+        }
+      }
+    },
+    "Inbox Is Empty" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Во входящих пусто"
           }
         }
       }
@@ -874,6 +989,16 @@
         }
       }
     },
+    "Make a group for tasks" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Создать группу для задач"
+          }
+        }
+      }
+    },
     "Makes a task or a group the current context in Taskline." : {
       "comment" : "What the Resume Context intent does.",
       "extractionState" : "manual",
@@ -897,6 +1022,17 @@
         }
       }
     },
+    "Move to Group" : {
+      "comment" : "The menu of groups a task can be moved to.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Переместить в группу"
+          }
+        }
+      }
+    },
     "Moved" : {
       "comment" : "Recent activity: a task or group was moved.",
       "localizations" : {
@@ -904,6 +1040,58 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Перемещена"
+          }
+        }
+      }
+    },
+    "Name" : {
+      "comment" : "The field for a group's name.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Название"
+          }
+        }
+      }
+    },
+    "New Group" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новая группа"
+          }
+        }
+      }
+    },
+    "New Group…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новая группа…"
+          }
+        }
+      }
+    },
+    "New Subgroup in “%@”" : {
+      "comment" : "Title of the sheet that names a subgroup; the root group's name.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новая подгруппа в «%@»"
+          }
+        }
+      }
+    },
+    "New Subgroup…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новая подгруппа…"
           }
         }
       }
@@ -944,6 +1132,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Нет задач"
+          }
+        }
+      }
+    },
+    "No Tasks in This Group" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В группе нет задач"
           }
         }
       }
@@ -1051,6 +1249,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Очередь пуста"
+          }
+        }
+      }
+    },
+    "Nothing Waiting" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет ожидающих задач"
           }
         }
       }
@@ -1472,6 +1680,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Убрать подробности"
+          }
+        }
+      }
+    },
+    "Rename" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Переименовать"
+          }
+        }
+      }
+    },
+    "Rename Group" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Переименовать группу"
+          }
+        }
+      }
+    },
+    "Rename Group…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Переименовать группу…"
           }
         }
       }
@@ -2131,6 +2369,36 @@
         }
       }
     },
+    "Tasks in no group appear here." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Здесь появляются задачи без группы."
+          }
+        }
+      }
+    },
+    "Tasks waiting for something or someone appear here." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Здесь появляются задачи, которые чего-то или кого-то ждут."
+          }
+        }
+      }
+    },
+    "Tasks you add to this group appear here." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Здесь появляются задачи, добавленные в эту группу."
+          }
+        }
+      }
+    },
     "Tasks you capture appear here." : {
       "localizations" : {
         "ru" : {
@@ -2267,6 +2535,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Не удалось изменить объект входа: %@"
+          }
+        }
+      }
+    },
+    "The name is too long: %lld of %lld characters." : {
+      "comment" : "The length of the name typed, then the limit.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Название слишком длинное: %1$lld из %2$lld символов."
           }
         }
       }
@@ -2823,6 +3102,23 @@
         }
       }
     },
+    "filter.waiting" : {
+      "comment" : "A list's name.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В ожидании"
+          }
+        }
+      }
+    },
     "in %@" : {
       "comment" : "The root group of a subgroup in Open Quickly.",
       "localizations" : {
@@ -2871,6 +3167,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "подробности"
+          }
+        }
+      }
+    },
+    "the group" : {
+      "comment" : "A field in the list of changes that were not applied.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "группа"
           }
         }
       }
@@ -2979,6 +3286,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "изменение подробностей"
+          }
+        }
+      }
+    },
+    "undo.move" : {
+      "comment" : "Undo and Redo name the change.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move Task"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "перемещение задачи"
           }
         }
       }
