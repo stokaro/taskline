@@ -295,6 +295,19 @@ build() {
 		cat "$results/build-$name.log" >>"$log"
 	done
 	check_warnings "$log"
+	check_private_display "$dd/Build/Products/Debug/Taskline.app"
+}
+
+# check_private_display APP fails unless CGVirtualDisplay, a private API that
+# only the screenshot tests use, is named by no source but
+# TasklineUITests/Support/VirtualDisplay.swift, and by no file of APP, its
+# helper included.
+check_private_display() {
+	local spi=$app_dir/TasklineUITests/Support/VirtualDisplay.swift named
+	named=$(git grep -l -I CGVirtualDisplay -- apps cmd internal api || true)
+	[[ $named == "$spi" ]] || die "only $spi may name CGVirtualDisplay; named in: ${named:-no file}"
+	[[ -d $1 ]] || die "no app at $1"
+	! grep -rlaq CGVirtualDisplay "$1" || die "the app references CGVirtualDisplay: $(grep -rla CGVirtualDisplay "$1" | head -3)"
 }
 
 lint() {
