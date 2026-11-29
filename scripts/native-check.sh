@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Native macOS lanes that hosted Linux CI cannot run (docs/quality-and-testing.md §5.1).
+# The native macOS lanes (docs/quality-and-testing.md §5.1). The ci workflow
+# runs them on GitHub's macOS runners with --no-post; they also run on any
+# Apple Silicon Mac.
 #
 # Usage: scripts/native-check.sh fast|full|ui [--no-post]
 #
@@ -10,8 +12,8 @@
 #   full  fast plus the Address Sanitizer pass, notification integration,
 #         performance measurements and the helper reproducibility check.
 #         Used at checkpoints and weekly.
-#   ui    XCUITest and accessibility audits. They take over the keyboard and
-#         mouse, so the owner runs this lane on request.
+#   ui    XCUITest and accessibility audits. CI runs them in the native-ui
+#         job; run on a Mac in use, they take over its keyboard and mouse.
 #
 # scripts/native-xcode.sh implements the Xcode lanes and decides which of
 # them have nothing to run yet; such a step is recorded as skipped.
@@ -21,10 +23,12 @@
 # ignored input copied in is the local signing configuration, and its hash is
 # recorded. The result is written to build/evidence/native-<mode>-<tree>.json,
 # the logs and .xcresult bundles of the Xcode lanes next to it in
-# build/evidence/native-<mode>-<tree>/, and the result is published as a commit status on HEAD (`native-check` for fast and full,
-# `native-ui` for ui). A later commit with the same tree, for example after a
-# merge that changes nothing, reuses the evidence when the host toolchain is
-# unchanged.
+# build/evidence/native-<mode>-<tree>/. Without --no-post the result is also
+# published as a commit status on HEAD (`native-check` for fast and full,
+# `native-ui` for ui); the merge guard does not read those statuses, only the
+# check runs of the ci workflow. A later commit with the same tree, for
+# example after a merge that changes nothing, reuses the evidence when the
+# host toolchain is unchanged.
 set -euo pipefail
 
 mode=${1:-}

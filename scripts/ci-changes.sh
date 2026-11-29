@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Decide whether a change needs the native macOS lanes and the macOS
-# mutation run. Prints `native=true|false`, `mutation=true|false` and
+# Decide whether a change needs the native macOS lanes and the mutation
+# runs. Prints `native=true|false`, `mutation=true|false` and
 # `ratchet=true|false` for $GITHUB_OUTPUT.
 #
 # Usage: scripts/ci-changes.sh <base-sha> <head-sha>
@@ -10,11 +10,11 @@
 # The first form compares the merge base of base and head with head, so a
 # moving master does not count as a change of the pull request, and prints
 # all three lines. The ci workflow runs the native jobs (native-check,
-# native-ui and native-min-os) on native=true and mutation-darwin on
-# mutation=true or ratchet=true. ratchet=true means the change touches the
-# mutation ratchet itself (scripts/mutation.sh, tools/go.mod or
-# tools/go.sum), and mutation-darwin then sweeps every package instead of
-# the changed ones. An unknown base (a new branch, a force push) counts as
+# native-ui and native-min-os) on native=true and the mutation jobs
+# (mutation-darwin and mutation-linux) on mutation=true or ratchet=true.
+# ratchet=true means the change touches the mutation ratchet itself
+# (scripts/mutation.sh, tools/go.mod or tools/go.sum), and the mutation
+# jobs then sweep every package instead of the changed ones. An unknown base (a new branch, a force push) counts as
 # all three, so a lane is never skipped or narrowed by mistake. Any git failure is an error, never a "not
 # native".
 # The second form decides from a list of paths on standard input; the merge
@@ -22,14 +22,14 @@
 # list of a pull request, including the old names of renamed files.
 # The third form prints `mutation=true` or `mutation=false`: whether the
 # paths hold a file under cmd/ or internal/, or go.mod or go.sum, which
-# needs the macOS mutation run of the ci workflow's mutation-darwin job. The
-# merge guard uses it like the second.
+# needs the ci workflow's mutation jobs, mutation-darwin and mutation-linux.
+# The merge guard uses it like the second.
 #
 # The ci workflow itself is a native path, so a change to the macOS jobs
 # runs them.
 set -euo pipefail
 
-native_paths='^(apps/|cmd/|internal/|api/|go\.(mod|sum)$|mise\.(toml|lock)$|Makefile$|\.xcode-version$|\.github/workflows/ci\.yml$|scripts/(native-(check|xcode)\.sh|ci-xcode\.sh|bundle-helper\.sh|check-string-catalog\.py)$)'
+native_paths='^(apps/|cmd/|internal/|api/|go\.(mod|sum)$|mise\.(toml|lock)$|Makefile$|\.xcode-version$|\.github/workflows/ci\.yml$|scripts/(native-(check|xcode)\.sh|ci-xcode\.sh|bundle-helper\.sh|check-string-catalog\.py|seed-store\.py)$)'
 mutation_paths='^(cmd/|internal/|go\.(mod|sum)$)'
 ratchet_paths='^(scripts/mutation\.sh|tools/go\.(mod|sum))$'
 
