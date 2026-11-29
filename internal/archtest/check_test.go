@@ -324,3 +324,180 @@ func imports(vs []archtest.Violation) []string {
 	slices.Sort(out)
 	return out
 }
+
+// TestRulesKeepInferenceOnTheKeyRouter checks, on a synthetic graph of
+// the module, the two rules that keep key choice in internal/keyrouting:
+// an inference adapter may use the router but not reach storage, the
+// secret store or the wiring, directly or through a helper of its own;
+// and the router itself stays pure.
+func TestRulesKeepInferenceOnTheKeyRouter(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+
+	p := func(rel string) string { return archtest.Module + "/internal/" + rel }
+	cmd := func(rel string) string { return archtest.Module + "/cmd/" + rel }
+	graph := archtest.Graph{
+		p("ai/provider/viaapp"):  {p("application"), p("domain")},
+		p("connectors/llm"):      {p("storage/sqlite"), p("domain")},
+		p("transport/local"):     {p("application"), p("domain")},
+		p("application"):         {p("domain"), p("keyrouting")},
+		p("ai/provider/claude"):  {p("keyrouting"), p("domain"), "net/http"},
+		p("ai/provider/rogue"):   {p("ai/cache")},
+		p("ai/cache"):            {p("storage/sqlite")},
+		p("ai/provider/secrets"): {p("secrets")},
+		p("ai/provider/wired"):   {p("core")},
+		p("keyrouting"):          {p("domain"), "context", "github.com/go-extras/errx"},
+		p("keyrouting/cache"):    {p("storage/sqlite"), "os"},
+		p("storage/sqlite"):      {"database/sql"},
+		p("core"):                {p("storage/sqlite")},
+		p("secrets"):             {},
+		p("domain"):              {"errors"},
+		p("ai/provider/mirror"):  {p("keyrouting"), "reflect", "text/template"},
+		p("ai/provider/page"):    {p("keyrouting"), "html/template"},
+		p("ai/provider/render"):  {p("platform/render")},
+		p("platform/render"):     {"text/template"},
+		"text/template":          {"reflect"},
+		cmd("keytool"):           {p("storage/sqlite")},
+		cmd("taskline"):          {p("core"), p("storage/sqlite")},
+	}
+	got := map[string][]string{}
+	for _, v := range archtest.Check(archtest.Module, graph, archtest.Rules()) {
+		switch v.Rule {
+		case "inference-keys-through-keyrouting", "keyrouting-is-pure", "credentials-stay-in-the-core",
+			"inference-adapters-do-not-reflect", "inference-adapters-use-no-templates":
+			got[v.Rule] = append(got[v.Rule], v.String())
+		}
+	}
+	c.Assert(got["inference-adapters-do-not-reflect"], qt.DeepEquals, []string{
+		"inference-adapters-do-not-reflect: " + p("ai/provider/mirror") + " -> reflect",
+	}, qt.Commentf("reflect counts only when imported directly"))
+	const templates = "inference-adapters-use-no-templates: "
+	c.Assert(got["inference-adapters-use-no-templates"], qt.DeepEquals, []string{
+		templates + p("ai/provider/mirror") + " -> text/template",
+		templates + p("ai/provider/page") + " -> html/template",
+		templates + p("ai/provider/render") + " -> " + p("platform/render") + " -> text/template",
+	}, qt.Commentf("a template counts through a helper too"))
+	const inference = "inference-keys-through-keyrouting: "
+	c.Assert(got["inference-keys-through-keyrouting"], qt.DeepEquals, []string{
+		inference + p("ai/cache") + " -> " + p("storage/sqlite") + " -> database/sql",
+		inference + p("ai/cache") + " -> " + p("storage/sqlite"),
+		inference + p("ai/provider/rogue") + " -> " + p("ai/cache") + " -> " + p("storage/sqlite") + " -> database/sql",
+		inference + p("ai/provider/rogue") + " -> " + p("ai/cache") + " -> " + p("storage/sqlite"),
+		inference + p("ai/provider/secrets") + " -> " + p("secrets"),
+		inference + p("ai/provider/viaapp") + " -> " + p("application"),
+		inference + p("ai/provider/wired") + " -> " + p("core") + " -> " + p("storage/sqlite") + " -> database/sql",
+		inference + p("ai/provider/wired") + " -> " + p("core"),
+		inference + p("ai/provider/wired") + " -> " + p("core") + " -> " + p("storage/sqlite"),
+	}, qt.Commentf("the adapter that takes only the router's grant is not reported"))
+	c.Assert(got["keyrouting-is-pure"], qt.DeepEquals, []string{
+		"keyrouting-is-pure: " + p("keyrouting/cache") + " -> " + p("storage/sqlite"),
+		"keyrouting-is-pure: " + p("keyrouting/cache") + " -> os",
+	})
+	const core = "credentials-stay-in-the-core: "
+	c.Assert(got["credentials-stay-in-the-core"], qt.DeepEquals, []string{
+		core + cmd("keytool") + " -> " + p("storage/sqlite") + " -> database/sql",
+		core + cmd("keytool") + " -> " + p("storage/sqlite"),
+		core + p("ai/cache") + " -> " + p("storage/sqlite") + " -> database/sql",
+		core + p("ai/cache") + " -> " + p("storage/sqlite"),
+		core + p("ai/provider/rogue") + " -> " + p("ai/cache") + " -> " + p("storage/sqlite") + " -> database/sql",
+		core + p("ai/provider/rogue") + " -> " + p("ai/cache") + " -> " + p("storage/sqlite"),
+		core + p("ai/provider/secrets") + " -> " + p("secrets"),
+		core + p("ai/provider/wired") + " -> " + p("core") + " -> " + p("storage/sqlite") + " -> database/sql",
+		core + p("ai/provider/wired") + " -> " + p("core"),
+		core + p("ai/provider/wired") + " -> " + p("core") + " -> " + p("storage/sqlite"),
+		core + p("connectors/llm") + " -> " + p("storage/sqlite") + " -> database/sql",
+		core + p("connectors/llm") + " -> " + p("storage/sqlite"),
+	}, qt.Commentf("a connector outside internal/ai and a command other than cmd/taskline are caught too; "+
+		"the transport that uses the command layer is not"))
+}
+
+// TestCredentialMethodRule checks the method rules on a synthetic set of
+// calls: an adapter that declares its own port with a credential method,
+// or holds a read transaction, is reported, and so is one that redeems a
+// grant; the command layer, the store and their tests are not, nor the
+// core's wiring and the router's tests that redeem, and a package that
+// only declares a method calls nothing.
+func TestCredentialMethodRule(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	p := func(rel string) string { return archtest.Module + "/internal/" + rel }
+	calls := archtest.Calls{
+		p("ai/provider/viaport"):   {"Complete", "CredentialEligibilities"},
+		p("connectors/llm"):        {"CredentialEligibilities"},
+		p("application"):           {"CredentialEligibilities", "View"},
+		p("application/_test"):     {"CredentialEligibilities"},
+		p("storage/sqlite"):        {"CredentialEligibilities"},
+		p("storage/sqlite/_test"):  {"CredentialEligibilities"},
+		p("transport/local"):       {"RouteTasks"},
+		"example.com/other/module": {"CredentialEligibilities", "Redeem"},
+		p("ai/provider/dispatch"):  {"Complete", "Redeem"},
+		p("application/_test"):     {"CredentialEligibilities", "Redeem"},
+		p("core"):                  {"Redeem"},
+		p("keyrouting/_test"):      {"Redeem"},
+	}
+	var got []string
+	for _, v := range archtest.CheckMethods(archtest.Module, calls, archtest.MethodRules()) {
+		got = append(got, v.String())
+	}
+	const rule, redeem = "credential-records-through-the-router: ", "grants-redeemed-by-the-core: "
+	c.Assert(got, qt.DeepEquals, []string{
+		rule + p("ai/provider/viaport") + " -> CredentialEligibilities",
+		rule + p("connectors/llm") + " -> CredentialEligibilities",
+		redeem + p("ai/provider/dispatch") + " -> Redeem",
+		redeem + p("application/_test") + " -> Redeem",
+	})
+}
+
+// TestFuncRules checks the function rules on a synthetic set of uses: a
+// forging adapter and a connector that call the router's decisions or
+// build credential records are reported, and so is a package whose path
+// only begins like the router's, the router's own code that builds a
+// record and a test of another package that restores one; the command
+// layer, the store and the router's tests are not. A connector and a
+// command that build a service are reported; the core, cmd/taskline and
+// the tests of any package are not.
+func TestFuncRules(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	p := func(rel string) string { return archtest.Module + "/internal/" + rel }
+	router := func(name string) string { return p("keyrouting") + "." + name }
+	dom := func(name string) string { return p("domain") + "." + name }
+	create, restore := dom("CreateCredentialEligibility"), dom("RestoreCredentialEligibility")
+	newService := p("application") + ".New"
+	cmd := func(rel string) string { return archtest.Module + "/cmd/" + rel }
+	uses := archtest.Uses{
+		p("connectors/liar"):       {newService},
+		cmd("keytool"):             {newService},
+		cmd("taskline"):            {newService},
+		cmd("taskline/_test"):      {newService},
+		p("core"):                  {newService},
+		p("core/_test"):            {newService},
+		p("storage/sqlite/_test"):  {newService},
+		p("ai/provider/forger"):    {create, router("Decide")},
+		p("connectors/scan"):       {router("SelectAcquisition"), router("SelectProfile")},
+		p("application"):           {router("Decide"), router("SelectAcquisition")},
+		p("application/_test"):     {create},
+		p("storage/sqlite"):        {restore},
+		p("domain/_test"):          {create, restore},
+		p("keyrouting"):            {create, router("SelectProfile")},
+		p("keyrouting/_test"):      {create, router("Decide"), router("SelectProfile")},
+		p("keyroutingx"):           {router("Decide")},
+		p("transport/local/_test"): {restore},
+		"example.com/other/module": {router("Decide")},
+	}
+	var got []string
+	for _, v := range archtest.CheckFuncs(archtest.Module, uses, archtest.FuncRules()) {
+		got = append(got, v.String())
+	}
+	c.Assert(got, qt.DeepEquals, []string{
+		"acquisition-decisions-from-one-read: " + p("connectors/scan") + " -> " + router("SelectAcquisition"),
+		"acquisition-state-from-the-store: " + p("connectors/scan") + " -> " + router("SelectProfile"),
+		"credential-records-built-by-the-store: " + p("ai/provider/forger") + " -> " + create,
+		"credential-records-built-by-the-store: " + p("keyrouting") + " -> " + create,
+		"credential-records-built-by-the-store: " + p("transport/local/_test") + " -> " + restore,
+		"key-decisions-from-one-read: " + p("ai/provider/forger") + " -> " + router("Decide"),
+		"key-decisions-from-one-read: " + p("keyroutingx") + " -> " + router("Decide"),
+		"services-built-by-the-core: " + cmd("keytool") + " -> " + newService,
+		"services-built-by-the-core: " + p("connectors/liar") + " -> " + newService,
+	})
+}

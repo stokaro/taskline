@@ -23,7 +23,8 @@ func taskCmd(env Env) *cobra.Command {
 	cmd := &cobra.Command{Use: taskNoun, Short: "Create, list and change tasks through the running core"}
 	cmd.AddCommand(taskAddCmd(env), taskListCmd(env), taskSearchCmd(env), taskEditCmd(env), taskCompleteCmd(env),
 		taskCancelCmd(env), taskReopenCmd(env), taskStatusCmd(env), taskArchiveCmd(env), taskUnarchiveCmd(env),
-		taskDeleteCmd(env), taskRestoreCmd(env), taskMoveCmd(env))
+		taskDeleteCmd(env), taskRestoreCmd(env), taskMoveCmd(env), taskOrgCmd(env), taskShowCmd(env), taskLinkCmd(env),
+		taskContactCmd(env))
 	return cmd
 }
 
@@ -76,6 +77,13 @@ func key(env Env, given string) (string, error) {
 // the command succeeded but its result could not be printed, the error
 // says what happened, so the outcome is not lost with the output.
 func (s *session) mutate(ctx context.Context, p printer, exp expectation, method, retry string, params any) error {
+	return s.mutateAs(ctx, func(res ipc.MutationResult) error { return p.mutation(res, exp) }, exp, method, retry, params)
+}
+
+// mutateAs is mutate with the result printed by out.
+func (s *session) mutateAs(
+	ctx context.Context, out func(ipc.MutationResult) error, exp expectation, method, retry string, params any,
+) error {
 	var res ipc.MutationResult
 	err := s.cl.Call(ctx, method, params, &res)
 	ce, answered := errors.AsType[*local.CallError](err)
@@ -90,7 +98,7 @@ func (s *session) mutate(ctx context.Context, p printer, exp expectation, method
 	if err != nil {
 		return err
 	}
-	if err := p.mutation(res, exp); err != nil {
+	if err := out(res); err != nil {
 		return errx.Wrap(method+" done: "+summary(res, exp)+"; "+retry+" repeats it without effect; the output failed", err)
 	}
 	return nil
@@ -131,6 +139,13 @@ func (p printer) mutation(res ipc.MutationResult, exp expectation) error {
 	return write(p.w, summary(res, exp)+"\n")
 }
 
+// The markers of an archived and a deleted task or group in the text
+// output.
+const (
+	archivedMark = ", archived"
+	deletedMark  = ", deleted"
+)
+
 // summary is the one-line text form of a mutation result: the task's
 // status with a pinned, an archived and a deleted marker, the revision the
 // command expected and the one the task has now, and the outcome, for
@@ -159,6 +174,9 @@ func summary(res ipc.MutationResult, exp expectation) string {
 	if t.GroupID != "" {
 		line += ", in group " + t.GroupID
 	}
+	if org := taskOrganizationText(t); org != "" {
+		line += ", " + org
+	}
 	if t.Pinned {
 		line += ", pinned"
 	}
@@ -173,10 +191,10 @@ func summary(res ipc.MutationResult, exp expectation) string {
 func stateText(archivedAt, deletedAt time.Time) string {
 	var out string
 	if !archivedAt.IsZero() {
-		out += ", archived"
+		out += archivedMark
 	}
 	if !deletedAt.IsZero() {
-		out += ", deleted"
+		out += deletedMark
 	}
 	return out
 }
@@ -203,15 +221,17 @@ func taskAddCmd(env Env) *cobra.Command {
 		due                       dueFlags
 		place                     taskPlaceFlags
 		group                     string
+		org                       organizationFlags
 	)
 	cmd := &cobra.Command{
 		Use:   "add TITLE...",
 		Short: "Create a task; the words of TITLE are joined with spaces",
 		Long: "Create a task; the words of TITLE are joined with spaces. The task goes to Inbox, or with --group to an " +
-			"active group, last in its list unless --first or --after says otherwise.",
+			"active group, last in its list unless --first or --after says otherwise. It takes its group's organization " +
+			"unless --org or --personal sets one of its own.",
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := requireIDs(cmd, "group", "after"); err != nil {
+			if err := requireIDs(cmd, "group", "after", "org"); err != nil {
 				return err
 			}
 			k, err := key(env, flags.key)
@@ -226,15 +246,22 @@ func taskAddCmd(env Env) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			params := ipc.CreateTaskParams{
+				WorkspaceID: s.ws, IdempotencyKey: k, Title: strings.Join(args, " "),
+				Excerpt: excerpt, Details: details, Urgency: ipc.Urgency(urgency), Pinned: pin, Deadline: deadline,
+				GroupID: group, AfterID: place.patch(),
+			}
+			if org.org != "" || org.personal {
+				params.OrganizationAssignment, params.OrganizationID = assignmentExplicit, org.org
+			}
 			return s.close(s.mutate(cmd.Context(), printer{env.Stdout, flags.asJSON}, expectation{}, ipc.MethodTasksCreate, retryFlags(k),
-				ipc.CreateTaskParams{
-					WorkspaceID: s.ws, IdempotencyKey: k, Title: strings.Join(args, " "),
-					Excerpt: excerpt, Details: details, Urgency: ipc.Urgency(urgency), Pinned: pin, Deadline: deadline,
-					GroupID: group, AfterID: place.patch(),
-				}))
+				params))
 		},
 	}
 	flags.register(cmd)
+	cmd.Flags().StringVar(&org.org, "org", "", "the organization of the task, whatever its group's is")
+	cmd.Flags().BoolVar(&org.personal, "personal", false, "make the task personal, whatever its group's organization")
+	cmd.MarkFlagsMutuallyExclusive("org", "personal")
 	cmd.Flags().StringVar(&excerpt, "excerpt", "", "a short summary of what must be done")
 	cmd.Flags().StringVar(&details, "details", "", "longer plain text")
 	cmd.Flags().StringVar(&urgency, "urgency", "", "low, normal, high or urgent (default normal)")

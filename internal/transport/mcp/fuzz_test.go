@@ -26,7 +26,8 @@ import (
 func FuzzToolArguments(f *testing.F) {
 	tools := []string{
 		mcp.ToolTasksList, mcp.ToolTasksGet, mcp.ToolTasksCreate, mcp.ToolTasksUpdate, mcp.ToolTasksComplete, mcp.ToolTasksCancel,
-		mcp.ToolTasksReopen, mcp.ToolTasksMove, mcp.ToolTasksSearch, mcp.ToolContextGet, mcp.ToolContextPark, mcp.ToolContextResume,
+		mcp.ToolTasksReopen, mcp.ToolTasksMove, mcp.ToolTasksAssignOrganization, mcp.ToolTasksSearch, mcp.ToolContextGet,
+		mcp.ToolContextPark, mcp.ToolContextResume,
 	}
 	seeds := []string{
 		`{}`, `null`, `[]`, `"x"`, `7`, `{"title":"Buy milk"}`, `{"title":5}`, `{"owner":"me"}`, `{"title":"t","title":"u"}`,
@@ -49,6 +50,14 @@ func FuzzToolArguments(f *testing.F) {
 		`{"task_id":"bbbbbbbb-0000-4000-8000-000000000001","expected_revision":1}`, `{"task_id":""}`, `{"group_id":null}`,
 		`{"group_id":"cccccccc-0000-4000-8000-000000000001","expected_revision":1,"resume_note":null}`,
 		`{"task_id":"bbbbbbbb-0000-4000-8000-000000000001","group_id":"cccccccc-0000-4000-8000-000000000001"}`,
+		`{"id":"bbbbbbbb-0000-4000-8000-000000000001","expected_revision":1,"organization_assignment":"explicit"}`,
+		`{"id":"bbbbbbbb-0000-4000-8000-000000000001","expected_revision":1,"organization_assignment":"explicit",` +
+			`"organization_id":"DDDDDDDD-0000-4000-8000-000000000001"}`,
+		`{"id":"bbbbbbbb-0000-4000-8000-000000000001","expected_revision":1,"organization_assignment":"inherited",` +
+			`"organization_id":"dddddddd-0000-4000-8000-000000000001"}`,
+		`{"id":"bbbbbbbb-0000-4000-8000-000000000001","expected_revision":1,"organization_assignment":"explicit","organization_id":""}`,
+		`{"id":"bbbbbbbb-0000-4000-8000-000000000001","expected_revision":1,"organization_assignment":"explicit","organization_id":null}`,
+		`{"id":"bbbbbbbb-0000-4000-8000-000000000001","expected_revision":1,"organization_assignment":"sometimes"}`,
 	}
 	for i := range tools {
 		for _, s := range seeds {

@@ -47,7 +47,7 @@ struct TaskStoreTests {
     @Test func captureIsSavedOnceWithTheDraftKey() async throws {
         let (store, _) = await started()
         store.setDraft("  Buy stamps ", for: .menu)
-        let saved = await stateStore.loadAfterDebounce()
+        let saved = await stateStore.loadAfterDebounce(draftOf: .menu)
         let key = try #require(saved?.drafts["menu"]?.key, "the draft and its key are on disk")
         guard case .queued(let id) = store.capture(from: .menu) else {
             Issue.record("the capture was not queued")
@@ -532,14 +532,6 @@ struct TaskStoreTests {
             #expect(TaskStore.completedLinger(environment: environment, bundleID: test) == nil)
         }
         #expect(TaskStore.completedLinger(environment: [:], bundleID: test) == nil)
-    }
-}
-
-extension AppStateStore {
-    /// The state on disk after the draft debounce.
-    fileprivate func loadAfterDebounce() async -> AppState? {
-        try? await Task.sleep(for: .milliseconds(400))
-        return load()
     }
 }
 

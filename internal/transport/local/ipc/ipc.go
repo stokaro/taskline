@@ -53,6 +53,9 @@ const (
 	// The move method places a task in a group or in Inbox, or reorders
 	// it in its list (docs/data-model.md §5).
 	MethodTasksMove = "tasks.move"
+	// The assignment method sets a task's organization (docs/data-model.md
+	// §8). It applies at once, with no approval step.
+	MethodTasksAssignOrganization = "tasks.assign_organization"
 	// The clients methods manage registered MCP clients. Only the owner
 	// may call them; an MCP client session gets forbidden.
 	MethodClientsRegister  = "clients.register"
@@ -73,12 +76,15 @@ func Methods() []string {
 		MethodHello, MethodDrain, MethodTasksCreate, MethodTasksUpdate, MethodTasksList, MethodTasksGet, MethodTasksSearch,
 		MethodTasksComplete,
 		MethodTasksCancel, MethodTasksReopen, MethodTasksSetStatus, MethodTasksArchive, MethodTasksUnarchive,
-		MethodTasksDelete, MethodTasksRestore, MethodTasksMove,
+		MethodTasksDelete, MethodTasksRestore, MethodTasksMove, MethodTasksAssignOrganization,
 		MethodClientsRegister, MethodClientsList, MethodClientsSetScopes, MethodClientsRotate, MethodClientsRevoke,
 		MethodChangesList, MethodChangesSubscribe,
-		MethodOrganizationsCreate, MethodOrganizationsRename, MethodOrganizationsList,
+		MethodOrganizationsCreate, MethodOrganizationsRename, MethodOrganizationsUpdate, MethodOrganizationsList,
 		MethodGroupsCreate, MethodGroupsUpdate, MethodGroupsMove, MethodGroupsArchive, MethodGroupsUnarchive, MethodGroupsList,
-		MethodGroupsDelete, MethodContextPark, MethodContextResume, MethodContextGet, MethodStoreBackup, MethodStoreExport,
+		MethodGroupsDelete,
+		MethodContactsCreate, MethodContactsUpdate, MethodContactsDelete, MethodContactsList, MethodContactsGet,
+		MethodTasksAddLink, MethodTasksUpdateLink, MethodTasksRemoveLink, MethodTasksAddContact, MethodTasksRemoveContact,
+		MethodContextPark, MethodContextResume, MethodContextGet, MethodStoreBackup, MethodStoreExport,
 	}
 }
 
@@ -182,11 +188,17 @@ type ErrorData struct {
 	// Fields lists the invalid fields of a validation_failed error.
 	Fields []FieldError `json:"fields,omitzero"`
 	// Current is the stored task of a revision_conflict error over a task,
-	// CurrentGroup the stored group and CurrentOrganization the stored
-	// organization of one over those.
+	// CurrentGroup the stored group, CurrentOrganization the stored
+	// organization and CurrentContact the stored contact of one over
+	// those.
 	Current             *Task         `json:"current,omitzero"`
 	CurrentGroup        *Group        `json:"current_group,omitzero"`
 	CurrentOrganization *Organization `json:"current_organization,omitzero"`
+	CurrentContact      *Contact      `json:"current_contact,omitzero"`
+	// ConflictingFields lists, for a revision_conflict over a task, the
+	// fields the request sets that an explicit edit changed after its
+	// expected_revision; absent when none is known to have changed.
+	ConflictingFields []string `json:"conflicting_fields,omitzero"`
 	// Supported is the server's API range in an incompatible_version error.
 	Supported *VersionRange `json:"supported,omitzero"`
 }

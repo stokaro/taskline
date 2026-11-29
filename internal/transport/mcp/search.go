@@ -33,7 +33,7 @@ func searchTool() *mcpsdk.Tool {
 				"Finds only the tasks in one of these statuses; absent finds them all."),
 			memberGroup:         described(uuidString(), "Finds only the tasks of this group from groups_list."),
 			"include_subgroups": described(typed("boolean"), "With group_id, finds the tasks of its subgroups too."),
-			memberOrg:           described(uuidString(), "Finds only the tasks of this organization from groups_list."),
+			memberOrganization:  described(uuidString(), "Finds only the tasks of this organization from groups_list."),
 			"include_archived":  described(typed("boolean"), "Finds archived tasks too."),
 			memberLimit: described(integer(1).with("maximum", maxLimit).with("default", defaultLimit),
 				"The most tasks to return."),

@@ -15,11 +15,12 @@ import (
 // The org and group commands categorize: creating, renaming and moving
 // need the write scope and nothing else (docs/security-and-policy.md), so
 // a script or an agent can assign organizations without an approval
-// step. Archiving a group is the owner's.
+// step. Archiving a group and changing an organization's settings are the
+// owner's.
 
 func orgCmd(env Env) *cobra.Command {
-	cmd := &cobra.Command{Use: "org", Short: "Create, list and rename organizations through the running core"}
-	cmd.AddCommand(orgAddCmd(env), orgListCmd(env), orgRenameCmd(env))
+	cmd := &cobra.Command{Use: "org", Short: "Create, list, rename and set up organizations through the running core"}
+	cmd.AddCommand(orgAddCmd(env), orgListCmd(env), orgRenameCmd(env), orgSetCmd(env))
 	return cmd
 }
 
@@ -33,7 +34,7 @@ func groupCmd(env Env) *cobra.Command {
 func orgAddCmd(env Env) *cobra.Command {
 	var flags mutationFlags
 	cmd := &cobra.Command{
-		Use:   "add NAME...",
+		Use:   addNamesUse,
 		Short: "Create an organization; the words of NAME are joined with spaces",
 		Args:  cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -66,26 +67,44 @@ func orgRenameCmd(env Env) *cobra.Command {
 	})
 }
 
-func orgListCmd(env Env) *cobra.Command {
-	var asJSON bool
-	cmd := &cobra.Command{
-		Use:   listUse,
-		Short: "List the organizations by name",
-		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			s, err := open(cmd.Context(), env)
-			if err != nil {
-				return err
+// The values of --personal-sources.
+const (
+	sourcesAllow = "allow"
+	sourcesDeny  = "deny"
+)
+
+func orgSetCmd(env Env) *cobra.Command {
+	var sources string
+	cmd := revisionedCmd(env, revisioned{
+		use: "set ID --personal-sources (allow|deny)", short: "Change an organization's settings",
+		noun: "organization", verb: "changes the settings of", method: ipc.MethodOrganizationsUpdate,
+		args: cobra.ExactArgs(1), id: firstArg, current: (*session).organizationRevision,
+		check: func(cmd *cobra.Command, _ []string) error {
+			if !cmd.Flags().Changed("personal-sources") {
+				return errors.New("pass --personal-sources allow or deny: the setting to change")
 			}
-			out, err := s.organizations(cmd.Context())
-			if err != nil {
-				return s.close(err)
+			if sources != sourcesAllow && sources != sourcesDeny {
+				return errors.New("--personal-sources: pass allow or deny, not " + strconv.Quote(sources))
 			}
-			return s.close(printer{env.Stdout, asJSON}.organizations(out))
+			return nil
 		},
-	}
-	cmd.Flags().BoolVar(&asJSON, "json", false, "print the result as JSON")
+		params: func(ch changeMembers, _ []string) any {
+			return ipc.UpdateOrganizationParams{
+				WorkspaceID: ch.ws, IdempotencyKey: ch.key, ID: ch.id, ExpectedRevision: ch.revision,
+				PersonalSourcesAllowed: ipc.Set(sources == sourcesAllow),
+			}
+		},
+	})
+	cmd.Long += " --personal-sources allow lets personal connectors, CLI profiles and MCP connections receive the " +
+		"organization's content; deny, the default, keeps it to the organization's own. The setting decides channels " +
+		"only: it never makes a task eligible for the organization's AI keys. Only the owner changes it; an MCP client " +
+		"cannot."
+	cmd.Flags().StringVar(&sources, "personal-sources", "", "allow or deny: whether personal sources may receive the organization's content")
 	return cmd
+}
+
+func orgListCmd(env Env) *cobra.Command {
+	return readCmd(env, listUse, "List the organizations by name", (*session).organizations, printer.organizations)
 }
 
 // placeFlags place a group among its siblings: last by default, first
@@ -130,7 +149,7 @@ func groupAddCmd(env Env) *cobra.Command {
 		parent, org string
 	)
 	cmd := &cobra.Command{
-		Use:   "add NAME...",
+		Use:   addNamesUse,
 		Short: "Create a root group, or with --parent a subgroup; the words of NAME are joined with spaces",
 		Long: "Create a root group, or with --parent a subgroup of an active root group; the words of NAME are joined " +
 			"with spaces. Groups have two levels: a subgroup cannot have subgroups. The group goes last among its " +
@@ -370,12 +389,21 @@ func (p printer) organizations(out ipc.ListOrganizationsResult) error {
 		return writeJSON(p.w, out)
 	}
 	var rows strings.Builder
-	rows.WriteString("ID\tREVISION\tNAME\n")
+	rows.WriteString("ID\tREVISION\tPERSONAL SOURCES\tNAME\n")
 	for i := range out.Organizations {
 		o := &out.Organizations[i]
-		rows.WriteString(o.ID + "\t" + strconv.FormatInt(o.Revision, 10) + "\t" + display(o.Name) + "\n")
+		rows.WriteString(o.ID + "\t" + strconv.FormatInt(o.Revision, 10) + "\t" + personalSourcesText(o) + "\t" + display(o.Name) + "\n")
 	}
 	return p.table(rows.String())
+}
+
+// personalSourcesText says whether personal sources may receive the
+// organization's content.
+func personalSourcesText(o *ipc.Organization) string {
+	if o.PersonalSourcesAllowed {
+		return "allowed"
+	}
+	return "denied"
 }
 
 func (p printer) groups(out ipc.ListGroupsResult) error {
@@ -404,8 +432,19 @@ func entityText(res ipc.MutationResult) (string, int64) {
 	if res.Group != nil {
 		return groupText(res.Group), res.Group.Revision
 	}
-	if res.Organization != nil {
-		return res.Organization.ID + " " + strconv.Quote(res.Organization.Name), res.Organization.Revision
+	if o := res.Organization; o != nil {
+		line := o.ID + " " + strconv.Quote(o.Name)
+		if o.PersonalSourcesAllowed {
+			line += ", personal sources allowed"
+		}
+		return line, o.Revision
+	}
+	if c := res.Contact; c != nil {
+		line := contactText(c)
+		if res.Command == ipc.MethodContactsDelete {
+			line += deletedMark
+		}
+		return line, c.Revision
 	}
 	return "", 0
 }
@@ -416,7 +455,8 @@ func entityText(res ipc.MutationResult) (string, int64) {
 // siblings lists them after it.
 func prunedText(res ipc.MutationResult) (string, int64, bool) {
 	for _, a := range res.Affected {
-		if a.Kind == application.KindTask || a.Kind == application.KindGroup || a.Kind == application.KindOrganization {
+		switch a.Kind {
+		case application.KindTask, application.KindGroup, application.KindOrganization, application.KindContact:
 			return a.ID, a.Revision, true
 		}
 	}

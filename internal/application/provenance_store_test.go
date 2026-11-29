@@ -58,6 +58,15 @@ func (tx *memTx) EvidenceOrigins(_ context.Context, ws domain.WorkspaceID, task 
 			out = append(out, o)
 		}
 	}
+	for id := range tx.s.links {
+		r := tx.s.links[id].Record()
+		if r.WorkspaceID != ws || r.TaskID != task || r.SourceOrigin.IsZero() {
+			continue
+		}
+		if o := tx.s.origins[r.SourceOrigin]; !slices.ContainsFunc(out, func(x domain.SourceOrigin) bool { return x.ID() == o.ID() }) {
+			out = append(out, o)
+		}
+	}
 	slices.SortFunc(out, func(a, b domain.SourceOrigin) int { return cmp.Compare(a.ID().String(), b.ID().String()) })
 	return out, nil
 }

@@ -41,10 +41,15 @@ func TestStoredResultsOfEarlierBuilds(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)
 	schema2, schema3, schema5 := storedResults(c, "schema2"), storedResults(c, "schema3"), storedResults(c, "schema5")
-	// Schema 5 added tasks.update, schema 8 tasks.move and schema 9
-	// tasks.assign_organization; schema 3 stored a result for every other
-	// command type.
-	later := []string{application.CommandUpdateTask, application.CommandMoveTask, application.CommandAssignTaskOrganization}
+	// Schema 5 added tasks.update, schema 8 tasks.move, schema 9
+	// tasks.assign_organization and schema 12 the commands on a task's
+	// contacts and links; schema 3 stored a result for every other command
+	// type.
+	later := []string{
+		application.CommandUpdateTask, application.CommandMoveTask, application.CommandAssignTaskOrganization,
+		application.CommandAddTaskLink, application.CommandUpdateTaskLink, application.CommandRemoveTaskLink,
+		application.CommandAddTaskContact, application.CommandRemoveTaskContact,
+	}
 	c.Assert(slices.Sorted(maps.Keys(schema3)), qt.DeepEquals,
 		slices.DeleteFunc(application.ResultCommandTypes(), func(s string) bool {
 			return slices.Contains(later, s) || !strings.HasPrefix(s, "tasks.")

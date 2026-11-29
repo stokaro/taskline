@@ -34,6 +34,9 @@ const (
 	// ReasonNonexistentTime refuses a local time that a clock change skips;
 	// the candidate is the first instant after the gap.
 	ReasonNonexistentTime = "nonexistent_time"
+	// ReasonInUse refuses deleting a record that others still refer to;
+	// the message says how many do.
+	ReasonInUse = "in_use"
 )
 
 // FieldError reports the input field that broke a rule.

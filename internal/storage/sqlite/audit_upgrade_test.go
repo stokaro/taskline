@@ -111,7 +111,7 @@ func TestUpgradeFromSchema5KeepsTheAuditRecords(t *testing.T) {
 	c.Assert(err, qt.IsNil)
 	c.Cleanup(func() { c.Check(upgraded.Close(), qt.IsNil) })
 	c.Assert(upgraded.Info().SchemaVersion, qt.Equals, newest(c))
-	// Migration 0012 adds the index that the recent activity of a context
+	// Migration 0017 adds the index that the recent activity of a context
 	// card reads; everything of schema 5 stays.
 	want := maps.Clone(before)
 	want["indexes"] = slices.Sorted(slices.Values(append(slices.Clone(before["indexes"]),

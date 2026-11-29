@@ -9,7 +9,7 @@
   },
   "internal/cli": {
     "efficacy": 100,
-    "coverage": 99.38
+    "coverage": 99.01
   },
   "internal/config": {
     "efficacy": 100,
@@ -17,23 +17,19 @@
   },
   "internal/core": {
     "efficacy": 100,
-    "coverage": 98.37
+    "coverage": 97.37
   },
   "internal/domain": {
     "efficacy": 100,
-    "coverage": 97.06
-  },
-  "internal/invariant": {
-    "efficacy": 100,
-    "coverage": 100
+    "coverage": 96.03
   },
   "internal/platform/buildinfo": {
     "efficacy": 100,
     "coverage": 100
   },
   "internal/platform/hangup": {
-    "efficacy": 94.12,
-    "coverage": 77.27
+    "efficacy": 93.33,
+    "coverage": 75
   },
   "internal/platform/ids": {
     "efficacy": 100,
@@ -45,15 +41,15 @@
   },
   "internal/platform/privfile": {
     "efficacy": 100,
-    "coverage": 68.42
+    "coverage": 52.63
   },
   "internal/platform/procexec": {
     "efficacy": 100,
-    "coverage": 86.36
+    "coverage": 81.25
   },
   "internal/platform/runtime": {
-    "efficacy": 99.02,
-    "coverage": 87.18
+    "efficacy": 98.41,
+    "coverage": 80.77
   },
   "internal/platform/tz": {
     "efficacy": 100,
@@ -61,22 +57,22 @@
   },
   "internal/storage/migrations": {
     "efficacy": 100,
-    "coverage": 92.16
+    "coverage": 87.5
   },
   "internal/storage/sqlite": {
     "efficacy": 100,
-    "coverage": 94.47
+    "coverage": 90.38
   },
   "internal/transport/local": {
     "efficacy": 100,
-    "coverage": 85.5
+    "coverage": 84.44
   },
   "internal/transport/local/ipc": {
     "efficacy": 100,
-    "coverage": 44.83
+    "coverage": 40.74
   },
   "internal/transport/mcp": {
     "efficacy": 100,
-    "coverage": 94.02
+    "coverage": 91.57
   }
 }

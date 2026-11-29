@@ -356,7 +356,7 @@ func TestNextOrderListsTasksAsNext(t *testing.T) {
 	c.Assert(list(after, 2), qt.DeepEquals, []string{"pinned normal", "pinned low"}, qt.Commentf("the order has no pages"))
 }
 
-// TestResumeMigrationKeepsTasksAndGroups: migration 0012 adds the resume
+// TestResumeMigrationKeepsTasksAndGroups: migration 0017 adds the resume
 // columns empty to the tasks and the groups that exist, which then read
 // back without a note, and no current context.
 func TestResumeMigrationKeepsTasksAndGroups(t *testing.T) {
@@ -368,7 +368,7 @@ func TestResumeMigrationKeepsTasksAndGroups(t *testing.T) {
 	s := f.open()
 	ws, owner := s.Info().Workspace, s.Info().Owner
 	c.Assert(s.Close(), qt.IsNil)
-	// The rows are written with the columns of schema 11.
+	// The rows are written with the columns of schema 16.
 	const at = "2026-11-26T08:00:00.000000Z"
 	task, group := f.taskID(), f.groupID()
 	db := f.raw()

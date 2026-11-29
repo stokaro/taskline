@@ -37,32 +37,45 @@ type exportRule struct{ omit []string }
 //
 // No plain secret is ever stored; the hash of an MCP client's token is left
 // out as well, and the restore generation is a fact of the open store, not
-// of its data, so the export header carries it instead.
+// of its data, so the export header carries it instead. A credential
+// eligibility names the credential and where it may be used, never the
+// key, so the routing records go out whole.
 func exportRules() map[string]exportRule {
 	return map[string]exportRule{
-		"audit_records":     {},
-		"change_records":    {},
-		"command_receipts":  {},
-		"current_contexts":  {},
-		"deleted_ids":       {},
-		"effect_outbox":     {},
-		"field_overrides":   {},
-		"groups":            {},
-		"mcp_clients":       {omit: []string{"token_hash"}},
-		"organizations":     {},
-		"principals":        {},
-		"provenance_edges":  {},
-		"schema_migrations": {},
-		"source_origins":    {},
-		"store_metadata":    {omit: []string{"restore_generation"}},
-		"tasks":             {},
-		"workspace_members": {},
-		"workspaces":        {},
+		"audit_records":                      {},
+		"change_records":                     {},
+		"command_receipts":                   {},
+		"contact_methods":                    {},
+		"contacts":                           {},
+		"credential_eligibilities":           {},
+		"credential_endpoints":               {},
+		"credential_models":                  {},
+		"current_contexts":                   {},
+		"deleted_ids":                        {},
+		"effect_outbox":                      {},
+		"field_overrides":                    {},
+		"groups":                             {},
+		"mcp_clients":                        {omit: []string{"token_hash"}},
+		"organizations":                      {},
+		"principals":                         {},
+		"provenance_edges":                   {},
+		"schema_migrations":                  {},
+		"source_access_profile_capabilities": {},
+		"source_access_profiles":             {},
+		"source_connection_resources":        {},
+		"source_connections":                 {},
+		"source_origins":                     {},
+		"store_metadata":                     {omit: []string{"restore_generation"}},
+		"task_contacts":                      {},
+		"task_links":                         {},
+		"tasks":                              {},
+		"workspace_members":                  {},
+		"workspaces":                         {},
 	}
 }
 
 // derivedTables returns the tables an export leaves out because the store
-// derives them from the others: the search index of migration 0011 and
+// derives them from the others: the search index of migration 0016 and
 // the tables FTS5 keeps it in, which a rebuild makes again from tasks.
 func derivedTables() []string {
 	return []string{"task_search", "task_search_config", "task_search_data", "task_search_docsize", "task_search_idx"}

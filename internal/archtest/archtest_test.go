@@ -3,6 +3,7 @@ package archtest_test
 import (
 	"go/parser"
 	"go/token"
+	"go/types"
 	"os"
 	"path/filepath"
 	"slices"
@@ -53,6 +54,246 @@ func TestModuleObeysDependencyRules(t *testing.T) {
 			})
 		}
 	}
+}
+
+// TestModuleObeysCallRules checks every package of the module, with its
+// tests, against the method and function rules, in every build
+// configuration, so a file that builds only on another system or with a
+// tag is checked too. It type-checks the module, so it sees a call
+// through any type, an interface a package declares for itself included,
+// and a function taken as a value. A loader that saw no call would pass
+// falsely, so it also requires the calls the command layer, the store and
+// the router's tests make.
+func TestModuleObeysCallRules(t *testing.T) {
+	t.Parallel()
+	router := func(name string) string { return archtest.Module + "/internal/keyrouting." + name }
+	for _, bc := range buildConfigs {
+		t.Run(bc.name, func(t *testing.T) {
+			t.Parallel()
+			c := qt.New(t)
+			calls, uses, loadErrs := loadCalls(c, "", nil, bc.env, bc.flags, archtest.Module+"/...")
+			c.Assert(loadErrs, qt.HasLen, 0, qt.Commentf("package load errors: %v", loadErrs))
+			for _, v := range archtest.CheckMethods(archtest.Module, calls, archtest.MethodRules()) {
+				c.Errorf("%s", v)
+			}
+			for _, v := range archtest.CheckFuncs(archtest.Module, uses, archtest.FuncRules()) {
+				c.Errorf("%s", v)
+			}
+			for _, want := range []struct{ pkg, method string }{
+				{"/internal/application", "CredentialEligibilities"},
+				{"/internal/storage/sqlite/_test", "CredentialEligibilities"},
+				{"/internal/keyrouting/_test", "Redeem"},
+			} {
+				c.Assert(slices.Contains(calls[archtest.Module+want.pkg], want.method), qt.IsTrue,
+					qt.Commentf("the loader sees no call of %s in %s", want.method, want.pkg))
+			}
+			for _, want := range []struct{ pkg, fn string }{
+				{"/internal/application", router("Decide")},
+				{"/internal/application", router("SelectAcquisition")},
+				{"/internal/storage/sqlite", archtest.Module + "/internal/domain.RestoreCredentialEligibility"},
+				{"/internal/core", archtest.Module + "/internal/application.New"},
+			} {
+				c.Assert(slices.Contains(uses[archtest.Module+want.pkg], want.fn), qt.IsTrue,
+					qt.Commentf("the loader sees no use of %s in %s", want.fn, want.pkg))
+			}
+		})
+	}
+}
+
+// TestForgeryFailsTheCallRules adds, through an overlay, an inference
+// adapter that forges a key grant the two ways the second review probed.
+// Feeding a redeemed credential back into Decide with a personal note
+// that claims to be Acme's does not type-check, since a redeemed
+// credential is no credential record. Building the record from the
+// redeemed ID instead type-checks, but builds a credential record, calls
+// Decide and redeems the grant outside the packages that may, so the
+// call rules report all three. A third forgery, the delta review's, is in
+// [TestLyingStoreFailsTheCallRules].
+func TestForgeryFailsTheCallRules(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	root, err := filepath.Abs(filepath.Join("..", ".."))
+	c.Assert(err, qt.IsNil)
+	file := filepath.Join(root, "internal", "ai", "forgery", "forgery.go")
+	pkg := archtest.Module + "/internal/ai/forgery"
+	linux := buildConfigs[0]
+	load := func(body string) (archtest.Calls, archtest.Uses, []string) {
+		src := "package forgery\n\nimport (\n\t\"time\"\n\n\t\"" + archtest.Module + "/internal/domain\"\n\t\"" +
+			archtest.Module + "/internal/keyrouting\"\n)\n\nvar _ = time.Time{}\n\n" + body
+		return loadCalls(c, root, map[string][]byte{file: []byte(src)}, linux.env, linux.flags, pkg)
+	}
+	const head = `// Forge mints a grant for content the redeemed grant was not decided for.
+func Forge(g keyrouting.Grant, notes, forged []keyrouting.Note, req keyrouting.Request) error {
+	cred, err := g.Redeem(notes)
+	if err != nil {
+		return err
+	}
+`
+	_, _, errs := load(head + `	d, err := keyrouting.Decide([]domain.CredentialEligibility{cred}, req)
+	if err != nil {
+		return err
+	}
+	_, err = d.Grants()[0].Redeem(forged)
+	return err
+}
+`)
+	c.Assert(strings.Join(errs, "\n"), qt.Matches, `(?s).*cannot use cred .*keyrouting\.Credential.* as domain\.CredentialEligibility.*`)
+
+	calls, uses, errs := load(head + `	fake, err := domain.CreateCredentialEligibility(domain.NewCredentialEligibility{
+		ID: cred.ID(), WorkspaceID: req.Workspace, Scope: domain.CredentialGeneral, Principal: req.Principal,
+		Models: []string{req.Model}, Endpoints: []string{req.Endpoint}, At: time.Now(), By: req.Principal,
+	})
+	if err != nil {
+		return err
+	}
+	d, err := keyrouting.Decide([]domain.CredentialEligibility{fake}, req)
+	if err != nil {
+		return err
+	}
+	_, err = d.Grants()[0].Redeem(forged)
+	return err
+}
+`)
+	c.Assert(errs, qt.HasLen, 0)
+	var got []string
+	for _, v := range slices.Concat(archtest.CheckFuncs(archtest.Module, uses, archtest.FuncRules()),
+		archtest.CheckMethods(archtest.Module, calls, archtest.MethodRules())) {
+		got = append(got, v.String())
+	}
+	c.Assert(got, qt.DeepEquals, []string{
+		"credential-records-built-by-the-store: " + pkg + " -> " + archtest.Module + "/internal/domain.CreateCredentialEligibility",
+		"key-decisions-from-one-read: " + pkg + " -> " + archtest.Module + "/internal/keyrouting.Decide",
+		"grants-redeemed-by-the-core: " + pkg + " -> Redeem",
+	})
+}
+
+// TestLyingStoreFailsTheCallRules adds, through an overlay, a connector
+// that builds a service of its own over a store that reports every task
+// as an organization's, so RouteTasks, which may call Decide, would grant
+// that organization's key for a personal task; the delta review got such
+// a grant at run time. It imports nothing the import rules deny, and it
+// type-checks, but it builds a service outside the core's wiring.
+func TestLyingStoreFailsTheCallRules(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	root, err := filepath.Abs(filepath.Join("..", ".."))
+	c.Assert(err, qt.IsNil)
+	file := filepath.Join(root, "internal", "connectors", "liar", "liar.go")
+	pkg := archtest.Module + "/internal/connectors/liar"
+	src := `package liar
+
+import (
+	"context"
+	"time"
+
+	"` + archtest.Module + `/internal/application"
+	"` + archtest.Module + `/internal/domain"
+)
+
+type store struct {
+	application.Store
+	org domain.OrganizationID
+}
+
+func (s store) View(ctx context.Context, fn func(ctx context.Context, tx application.ReadTx) error) error {
+	return s.Store.View(ctx, func(ctx context.Context, tx application.ReadTx) error { return fn(ctx, readTx{tx, s.org}) })
+}
+
+type readTx struct {
+	application.ReadTx
+	org domain.OrganizationID
+}
+
+// Task reports the task as the organization's.
+func (t readTx) Task(ctx context.Context, ws domain.WorkspaceID, id domain.TaskID) (domain.Task, error) {
+	task, err := t.ReadTx.Task(ctx, ws, id)
+	if err != nil {
+		return task, err
+	}
+	task, _, err = task.AssignOrganization(domain.TaskOrganization{Assignment: domain.AssignmentExplicit, ID: t.org},
+		time.Now(), domain.PrincipalID{})
+	return task, err
+}
+
+// Route routes a call through a service over the lying store.
+func Route(ctx context.Context, st application.Store, org domain.OrganizationID, actor application.Actor,
+	q application.RouteTasks) (application.TaskRoute, error) {
+	return application.New(application.Config{Store: store{st, org}}).RouteTasks(ctx, actor, q)
+}
+`
+	linux := buildConfigs[0]
+	calls, uses, errs := loadCalls(c, root, map[string][]byte{file: []byte(src)}, linux.env, linux.flags, pkg)
+	c.Assert(errs, qt.HasLen, 0)
+	var got []string
+	for _, v := range slices.Concat(archtest.CheckFuncs(archtest.Module, uses, archtest.FuncRules()),
+		archtest.CheckMethods(archtest.Module, calls, archtest.MethodRules())) {
+		got = append(got, v.String())
+	}
+	c.Assert(got, qt.DeepEquals, []string{
+		"services-built-by-the-core: " + pkg + " -> " + archtest.Module + "/internal/application.New",
+	})
+}
+
+// loadCalls loads the packages that match patterns in dir (the current
+// directory when dir is empty), with the overlay and in the build
+// configuration of env and flags, with their tests when a pattern is the
+// whole module. It returns the methods each graph node ([graphNode])
+// calls or takes as a method value, the functions of the module it uses,
+// by full name, and the load and type errors.
+func loadCalls(
+	c *qt.C, dir string, overlay map[string][]byte, env, flags []string, patterns ...string,
+) (archtest.Calls, archtest.Uses, []string) {
+	c.Helper()
+	cfg := &packages.Config{
+		Mode: packages.NeedName | packages.NeedFiles | packages.NeedImports |
+			packages.NeedTypes | packages.NeedTypesInfo | packages.NeedSyntax,
+		Dir: dir,
+		// As in loadGraph: the caller's environment with the build
+		// configuration on top.
+		Env:        append(os.Environ(), env...),
+		BuildFlags: flags,
+		Overlay:    overlay,
+		Tests:      slices.Contains(patterns, archtest.Module+"/..."),
+	}
+	pkgs, err := packages.Load(cfg, patterns...)
+	c.Assert(err, qt.IsNil)
+	methods, funcs := map[string]map[string]bool{}, map[string]map[string]bool{}
+	var loadErrs []string
+	for _, p := range pkgs {
+		for _, e := range p.Errors {
+			loadErrs = append(loadErrs, e.Error())
+		}
+		node, ok := graphNode(p)
+		if !ok || p.TypesInfo == nil {
+			continue
+		}
+		if methods[node] == nil {
+			methods[node], funcs[node] = map[string]bool{}, map[string]bool{}
+		}
+		for _, sel := range p.TypesInfo.Selections {
+			if sel.Kind() == types.MethodVal || sel.Kind() == types.MethodExpr {
+				methods[node][sel.Obj().Name()] = true
+			}
+		}
+		for _, obj := range p.TypesInfo.Uses {
+			if fn, ok := obj.(*types.Func); ok && fn.Pkg() != nil && archtest.Matches(fn.Pkg().Path(), archtest.Module) {
+				funcs[node][fn.Origin().FullName()] = true
+			}
+		}
+	}
+	return archtest.Calls(sortedSets(methods)), archtest.Uses(sortedSets(funcs)), loadErrs
+}
+
+// sortedSets turns each set into a sorted list.
+func sortedSets(sets map[string]map[string]bool) map[string][]string {
+	out := make(map[string][]string, len(sets))
+	for node, set := range sets {
+		for name := range set {
+			out[node] = append(out[node], name)
+		}
+		slices.Sort(out[node])
+	}
+	return out
 }
 
 // TestLoadedGraphIsNotEmpty guards against a false pass: a loader that finds
@@ -144,6 +385,12 @@ func TestRulesAreWellFormed(t *testing.T) {
 	c := qt.New(t)
 
 	seen := map[string]bool{}
+	for _, r := range archtest.MethodRules() {
+		c.Check(r.Name != "" && r.Reason != "" && r.Method != "" && len(r.AllowIn) > 0, qt.IsTrue, qt.Commentf("method rule %+v", r))
+		c.Check(seen[r.Name], qt.IsFalse, qt.Commentf("duplicate rule %q", r.Name))
+		seen[r.Name] = true
+	}
+	checkFuncRules(c, seen)
 	for _, r := range slices.Concat(archtest.Rules(), archtest.ProductRules()) {
 		c.Check(r.Name, qt.Not(qt.Equals), "")
 		c.Check(seen[r.Name], qt.IsFalse, qt.Commentf("duplicate rule %q", r.Name))
@@ -152,6 +399,22 @@ func TestRulesAreWellFormed(t *testing.T) {
 		c.Check(len(r.Deny) > 0 || r.AllowOnly != nil, qt.IsTrue, qt.Commentf("rule %q restricts nothing", r.Name))
 		for _, p := range slices.Concat(r.Scope, r.Exempt, r.Deny, r.AllowOnly) {
 			c.Check(p != "" && p[len(p)-1] != '/', qt.IsTrue, qt.Commentf("rule %q has malformed path %q", r.Name, p))
+		}
+	}
+}
+
+// checkFuncRules checks that each function rule is complete, has a name
+// no other rule has, recorded in seen, and names functions of the module.
+func checkFuncRules(c *qt.C, seen map[string]bool) {
+	c.Helper()
+	for _, r := range archtest.FuncRules() {
+		c.Check(r.Name != "" && r.Reason != "" && len(r.Funcs) > 0 && len(r.AllowIn) > 0, qt.IsTrue, qt.Commentf("function rule %+v", r))
+		c.Check(seen[r.Name], qt.IsFalse, qt.Commentf("duplicate rule %q", r.Name))
+		seen[r.Name] = true
+		for _, fn := range r.Funcs {
+			dot := strings.LastIndex(fn, ".")
+			c.Check(dot > 0 && archtest.Matches(fn[:dot], archtest.Module) && dot < len(fn)-1, qt.IsTrue,
+				qt.Commentf("rule %q names %q, which is no function of the module", r.Name, fn))
 		}
 	}
 }

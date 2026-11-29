@@ -21,7 +21,7 @@ const searchRank = `bm25(task_search, 10.0, 4.0, 1.0)`
 // the last one a prefix. FTS5 joins the strings with AND, and splits each
 // into its tokens, which then must appear in a row next to each other.
 // Russian ё becomes е, as in the text the view task_search_text indexes
-// (migration 0011).
+// (migration 0016).
 func matchQuery(words []string) string {
 	quoted := make([]string, len(words))
 	for i, w := range words {
@@ -180,7 +180,7 @@ func rebuildSearchIndex(ctx context.Context, db execer) error {
 // integrity check of SQLite does not compare an external-content index
 // with its content, so it misses an index whose entries name the wrong
 // rows: one left by a migration that rebuilt tasks without keeping the
-// rowids (migration 0011), or by a VACUUM. A store without the index,
+// rowids (migration 0016), or by a VACUUM. A store without the index,
 // which only a test's migrations make, has nothing to compare.
 func matchSearchIndex(ctx context.Context, db database) (string, error) {
 	var indexes int

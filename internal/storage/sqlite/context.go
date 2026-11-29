@@ -106,7 +106,7 @@ func (t txn) Activity(
 // activityQuery builds the query of the recent activity of a target and
 // its arguments. It looks up the audit records of each ID in the scope of
 // the target through the partial index audit_records_by_entity (migration
-// 0012), so it repeats the condition and the expression of the index word
+// 0017), so it repeats the condition and the expression of the index word
 // for word, and the cross join keeps the scope the outer loop.
 func activityQuery(ws domain.WorkspaceID, target domain.ContextTarget, limit int) (string, []any) {
 	scope, args := `SELECT ?`, []any{target.ID()}

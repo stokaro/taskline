@@ -328,6 +328,9 @@ func TestConcurrentTransitionsAtOneRevision(t *testing.T) {
 	c.Assert(receipts, qt.Equals, 4, qt.Commentf("the completion and one change per round; a conflict stores no receipt"))
 }
 
+// mcpClientColumns are the columns of mcp_clients in every schema.
+const mcpClientColumns = `id, principal_id, name, scopes, state, token_hash, created_at, token_issued_at, last_used_at, revoked_at`
+
 // TestUpgradeFromSchema2 upgrades a store at schema 2 that holds open,
 // completed and canceled tasks, the receipts of the commands that made them
 // (one made through an MCP client) and the client. Every task reads back
@@ -395,7 +398,8 @@ func TestUpgradeFromSchema2(t *testing.T) {
 	c.Assert(err, qt.IsNil)
 	for _, stmt := range []string{
 		`ATTACH DATABASE '` + staging.path + `' AS staged`,
-		`INSERT INTO mcp_clients SELECT * FROM staged.mcp_clients`,
+		// Migration 0013 moved the scopes column, so the columns are named.
+		`INSERT INTO mcp_clients (` + mcpClientColumns + `) SELECT ` + mcpClientColumns + ` FROM staged.mcp_clients`,
 		// Schema 2 stores the canceled status the old way.
 		`INSERT INTO tasks (` + schema1TaskColumns + `) SELECT ` +
 			strings.Replace(schema1TaskColumns, "status", `CASE status WHEN 'canceled' THEN '`+storedCanceled+`' ELSE status END`, 1) +

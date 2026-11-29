@@ -31,6 +31,10 @@ const (
 	// assignment, and saves the override of the organization, or removes
 	// it on a reset to the inherited one.
 	provenanceAssignment
+	// Each task the command moved to another group gets an override of
+	// its group, at the revision the move produced, as a move of that task
+	// by the same author saves.
+	provenanceMoves
 )
 
 // provenanceRule is the provenance a command records for its task.
@@ -52,6 +56,8 @@ func provenanceRules() map[string]provenanceRule {
 	status := provenanceRule{kind: provenanceOverrides, fields: []string{"status"}}
 	visibility := none("archiving, deleting and restoring change which lists show a task, not what it says or whose it is")
 	noTask := none("the command changes no task")
+	relations := none("each contact and link of a task records its own author; a task that has any counts as typed content " +
+		"when its origins are read")
 	follows := none("the effective organization of an inherited task follows its group and is computed when it is read; " +
 		"each such task gets a derived change record")
 	return map[string]provenanceRule{
@@ -78,11 +84,24 @@ func provenanceRules() map[string]provenanceRule {
 		CommandMoveGroup:          follows,
 		CommandArchiveGroup:       noTask,
 		CommandUnarchiveGroup:     noTask,
-		CommandDeleteGroup: none("the tasks of a deleted group go to Inbox as a consequence of the delete, not by an edit of " +
-			"each task: the audit record lists what changed in each, and an inherited task becomes personal when it is read"),
+		// The owner picks the group, of any organization or Inbox, that
+		// takes the tasks of a deleted group: each move is the owner's, so
+		// automatic filing does not move the task back.
+		CommandDeleteGroup: {kind: provenanceMoves},
+
+		CommandCreateContact:     noTask,
+		CommandUpdateContact:     noTask,
+		CommandDeleteContact:     noTask,
+		CommandAddTaskLink:       relations,
+		CommandUpdateTaskLink:    relations,
+		CommandRemoveTaskLink:    relations,
+		CommandAddTaskContact:    relations,
+		CommandRemoveTaskContact: relations,
+
 		CommandParkContext: none("a resume note is the user's own note, never extracted from a source, and is not among " +
 			"the fields a source assigns"),
-		CommandResumeContext:      none("resuming changes the actor's current context, not the task or the group"),
+		CommandResumeContext: none("resuming changes the actor's current context, not the task or the group"),
+
 		CommandReconcileDeadlines: none("the overdue time is derived from the time zone rules; no one edited the deadline"),
 		CommandPurgeDeleted:       none("the purge removes the task's provenance with the task"),
 	}
@@ -106,12 +125,18 @@ func (a auditActor) author() domain.Author {
 	return domain.Author{Principal: a.principal, Kind: a.kind, Client: a.client, ClientName: a.name}
 }
 
-// recordProvenance writes what rule says about the task a command acted
-// on, in its transaction: nothing when the command left the task at its
-// revision.
-func (s *Service) recordProvenance(ctx context.Context, tx Tx, who auditActor, rule provenanceRule, a applied, now time.Time) error {
-	if rule.kind == provenanceNone {
+// recordProvenance writes what rule says about what a command did in the
+// workspace, in its transaction: about the task it acted on, nothing when
+// it left the task at its revision, or about each task it moved.
+func (s *Service) recordProvenance(
+	ctx context.Context, tx Tx, who auditActor, rule provenanceRule, ws domain.WorkspaceID, a applied, now time.Time,
+) error {
+	switch rule.kind {
+	case provenanceNone:
 		return nil
+	case provenanceMoves:
+		return recordMoves(ctx, tx, ws, who.author(), a.touched, now)
+	case provenanceCreation, provenanceOverrides, provenanceAssignment:
 	}
 	task, entry, err := touchedTask(a)
 	if err != nil {
@@ -122,6 +147,26 @@ func (s *Service) recordProvenance(ctx context.Context, tx Tx, who auditActor, r
 	}
 	p := provenanceWriter{s: s, tx: tx, task: task, author: who.author(), before: entry.Before, at: now}
 	return p.write(ctx, rule, entry.Fields)
+}
+
+// recordMoves saves an override of the group of each task among touched
+// that a command moved to another group, by the author at the revision
+// the move produced. A task the command only reordered keeps its group
+// and gets none.
+func recordMoves(ctx context.Context, tx Tx, ws domain.WorkspaceID, author domain.Author, touched []AuditEntry, at time.Time) error {
+	for _, t := range touched {
+		if t.Kind != KindTask || t.Before == t.After || !slices.Contains(t.Fields, "group_id") {
+			continue
+		}
+		id, err := domain.ParseTaskID(t.ID)
+		if err != nil {
+			return errors.New("record the provenance of task " + t.ID + ": " + err.Error())
+		}
+		if err := saveOverride(ctx, tx, ws, id, "group_id", author, t.After, at); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // touchedTask returns the task a command left and its entry among the
@@ -156,7 +201,7 @@ type provenanceWriter struct {
 func (p provenanceWriter) write(ctx context.Context, rule provenanceRule, changed []string) error {
 	explicit := p.task.Organization().Assignment == domain.AssignmentExplicit
 	switch rule.kind {
-	case provenanceNone:
+	case provenanceNone, provenanceMoves:
 	case provenanceCreation:
 		if err := p.edge(ctx, "", p.task.Organization()); err != nil {
 			return err
@@ -208,51 +253,170 @@ func (p provenanceWriter) edge(ctx context.Context, field string, assignment dom
 // override saves the override of the field by the author at the task's
 // new revision.
 func (p provenanceWriter) override(ctx context.Context, field string) error {
+	return saveOverride(ctx, p.tx, p.task.WorkspaceID(), p.task.ID(), field, p.author, p.task.Revision(), p.at)
+}
+
+// saveOverride saves the override of the field of the task by the author
+// at the revision.
+func saveOverride(
+	ctx context.Context, tx Tx, ws domain.WorkspaceID, task domain.TaskID, field string, author domain.Author, rev domain.Revision,
+	at time.Time,
+) error {
 	o, err := domain.NewFieldOverride(domain.FieldOverrideRecord{
-		WorkspaceID: p.task.WorkspaceID(), TaskID: p.task.ID(), Field: field, Author: p.author, Revision: p.task.Revision(), At: p.at,
+		WorkspaceID: ws, TaskID: task, Field: field, Author: author, Revision: rev, At: at,
 	})
 	if err != nil {
-		return errors.New("record the " + field + " override of task " + p.task.ID().String() + ": " + err.Error())
+		return errors.New("record the " + field + " override of task " + task.String() + ": " + err.Error())
 	}
-	return p.tx.SaveFieldOverride(ctx, o)
+	return tx.SaveFieldOverride(ctx, o)
+}
+
+// TaskDetail is a task with its effective organization, its contacts and
+// links, and what key routing knows about it, read in one transaction. It
+// is a query's answer, not an [Entity].
+type TaskDetail struct {
+	Task TaskEntity
+	// Origins are the task's current effective organization and the
+	// origins of its content ([domain.NoteOrigins]).
+	Origins domain.NoteOrigins
+	// Contacts are the task's contacts in their order, each with the
+	// contact's current display name.
+	Contacts []TaskContactSummary
+	// Links are the task's links in their order.
+	Links []domain.TaskLink
+	// DeletedTargets are the IDs of the task references among Links whose
+	// target task is deleted: in Recently Deleted, or purged after its
+	// retention window. Each reads as a deleted task. They are derived at
+	// read time, so deleting or restoring the target changes no revision
+	// of this task.
+	DeletedTargets []domain.TaskLinkID
+}
+
+// TaskContactSummary is a contact of a task as a task read shows it: the
+// relation and the contact's display name. The full contact is a read of
+// its own ([Service.GetContact]).
+type TaskContactSummary struct {
+	Relation    domain.TaskContact
+	DisplayName string
+}
+
+// GetTaskDetail returns one task as [Service.GetTask] does, with the
+// origins of its content, read in the same transaction: a command that
+// committed before it is in both.
+func (s *Service) GetTaskDetail(ctx context.Context, actor Actor, q GetTask) (TaskDetail, error) {
+	if err := checkGetTask(q); err != nil {
+		return TaskDetail{}, err
+	}
+	var out TaskDetail
+	err := s.store.View(ctx, func(ctx context.Context, tx ReadTx) error {
+		if _, err := authorize(ctx, tx, q.Workspace, actor, domain.ScopeRead); err != nil {
+			return err
+		}
+		var err error
+		out, err = readTaskDetail(ctx, tx, q.Workspace, q.ID)
+		return err
+	})
+	if err != nil {
+		return TaskDetail{}, err
+	}
+	return out, nil
+}
+
+// readTaskDetail reads the task, its links and contacts, and the origins
+// of its content within tx.
+func readTaskDetail(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, id domain.TaskID) (TaskDetail, error) {
+	var out TaskDetail
+	task, err := tx.Task(ctx, ws, id)
+	if err != nil {
+		return TaskDetail{}, err
+	}
+	if out.Task, err = taskEntity(ctx, tx, task); err != nil {
+		return TaskDetail{}, err
+	}
+	if out.Links, err = tx.TaskLinks(ctx, ws, id); err != nil {
+		return TaskDetail{}, err
+	}
+	if out.DeletedTargets, err = deletedTargets(ctx, tx, ws, out.Links); err != nil {
+		return TaskDetail{}, err
+	}
+	if out.Contacts, err = contactSummaries(ctx, tx, ws, id); err != nil {
+		return TaskDetail{}, err
+	}
+	if out.Origins, err = noteOrigins(ctx, tx, out.Task, len(out.Links)+len(out.Contacts) > 0); err != nil {
+		return TaskDetail{}, err
+	}
+	return out, nil
 }
 
 // NoteOrigins returns what key routing knows about a task: its current
 // effective organization and the origins of its content
 // ([domain.NoteOrigins]), from which [domain.NoteOrigins.OrganizationKeyEligible]
 // and [domain.NoteOrigins.GeneralKeyEligible] decide which keys may
-// process it. It is read in one transaction with the task, so a command
-// that committed before it is in it.
+// process it. It reads them as [Service.GetTaskDetail] does. Key routing
+// does not use it: [Service.RouteTasks] reads the origins and the
+// credentials in one transaction.
 func (s *Service) NoteOrigins(ctx context.Context, actor Actor, q GetTask) (domain.NoteOrigins, error) {
-	if err := checkGetTask(q); err != nil {
-		return domain.NoteOrigins{}, err
-	}
-	var out domain.NoteOrigins
-	err := s.store.View(ctx, func(ctx context.Context, tx ReadTx) error {
-		if _, err := authorize(ctx, tx, q.Workspace, actor, domain.ScopeRead); err != nil {
-			return err
-		}
-		task, err := tx.Task(ctx, q.Workspace, q.ID)
-		if err != nil {
-			return err
-		}
-		e, err := taskEntity(ctx, tx, task)
-		if err != nil {
-			return err
-		}
-		out, err = noteOrigins(ctx, tx, e)
-		return err
-	})
+	d, err := s.GetTaskDetail(ctx, actor, q)
 	if err != nil {
 		return domain.NoteOrigins{}, err
+	}
+	return d.Origins, nil
+}
+
+// deletedTargets returns the IDs of the task references among links whose
+// target is deleted or has no row. The purge keeps the references to a
+// task it removes, and no command makes a reference to a task that never
+// existed, so a target without a row is a purged one.
+func deletedTargets(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, links []domain.TaskLink) ([]domain.TaskLinkID, error) {
+	var out []domain.TaskLinkID
+	for i := range links {
+		r := links[i].Record()
+		if r.Kind != domain.LinkTaskReference {
+			continue
+		}
+		id, err := domain.ParseTaskID(r.Target)
+		if err != nil {
+			return nil, err
+		}
+		target, err := tx.Task(ctx, ws, id)
+		switch {
+		case errors.Is(err, ErrNotFound):
+			out = append(out, r.ID)
+		case err != nil:
+			return nil, err
+		case target.Deleted():
+			out = append(out, r.ID)
+		}
+	}
+	return out, nil
+}
+
+// contactSummaries returns the contacts of the task in their order, each
+// with the contact's display name.
+func contactSummaries(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, task domain.TaskID) ([]TaskContactSummary, error) {
+	relations, err := tx.TaskContacts(ctx, ws, task)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]TaskContactSummary, 0, len(relations))
+	for i := range relations {
+		c, err := tx.Contact(ctx, ws, relations[i].Record().ContactID)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, TaskContactSummary{Relation: relations[i], DisplayName: c.DisplayName()})
 	}
 	return out, nil
 }
 
 // noteOrigins reads the provenance of the task e names and returns its
-// origins: the origin of each piece of evidence, and its effective
-// organization when it has typed content ([domain.HasTypedContent]).
-func noteOrigins(ctx context.Context, tx ReadTx, e TaskEntity) (domain.NoteOrigins, error) {
+// origins: the origin of each piece of evidence, its links' source
+// origins among them, its effective organization when it has typed
+// content, and the unknown origin when some of its content is not
+// attributed ([domain.ContentOf]). Contacts and links are written by the
+// owner or an MCP client acting for them, so a task that has any has
+// typed content.
+func noteOrigins(ctx context.Context, tx ReadTx, e TaskEntity, related bool) (domain.NoteOrigins, error) {
 	ws, id := e.Task.WorkspaceID(), e.Task.ID()
 	edges, err := tx.ProvenanceEdges(ctx, ws, id)
 	if err != nil {
@@ -270,14 +434,20 @@ func noteOrigins(ctx context.Context, tx ReadTx, e TaskEntity) (domain.NoteOrigi
 	for i := range evidence {
 		origins = append(origins, evidence[i].Origin())
 	}
-	return domain.TaskOrigins(e.Organization, domain.TaskContent{Typed: domain.HasTypedContent(edges, overrides), Evidence: origins}), nil
+	content := domain.ContentOf(edges, overrides, origins)
+	content.Typed = content.Typed || related
+	return domain.TaskOrigins(e.Organization, content), nil
 }
 
 // taskConflict returns the revision conflict of a command that expected
-// another revision of task: the task as it is now, and the fields among
-// those the command sets whose latest explicit edit is newer than the
-// expected revision ([domain.FieldOverride]). A field edited before
-// provenance was recorded has no override, so it is not listed.
+// another revision of task: the task as it is now, and, in order of name,
+// the fields among those the command sets that an explicit edit changed
+// after the expected revision. A field's latest explicit edit is its
+// override ([domain.FieldOverride]). A reset of the organization to the
+// group removes the organization's override, so an edge of the
+// organization written after the expected revision names the field too.
+// A field edited before provenance was recorded has neither, so it is not
+// listed.
 func taskConflict(ctx context.Context, tx ReadTx, task domain.Task, expected domain.Revision, fields []string) error {
 	current, err := taskEntity(ctx, tx, task)
 	if err != nil {
@@ -287,12 +457,23 @@ func taskConflict(ctx context.Context, tx ReadTx, task domain.Task, expected dom
 	if err != nil {
 		return err
 	}
+	edges, err := tx.ProvenanceEdges(ctx, task.WorkspaceID(), task.ID())
+	if err != nil {
+		return err
+	}
 	var conflicting []string
 	for i := range overrides {
 		if o := &overrides[i]; o.Revision() > expected && slices.Contains(fields, o.Field()) {
 			conflicting = append(conflicting, o.Field())
 		}
 	}
-	return errx.Classify(&RevisionConflictError{Expected: expected, Current: current, ConflictingFields: conflicting},
+	for i := range edges {
+		if r := edges[i].Record(); r.Field != "" && r.OutputRevision > expected && slices.Contains(fields, r.Field) {
+			conflicting = append(conflicting, r.Field)
+		}
+	}
+	slices.Sort(conflicting)
+	return errx.Classify(
+		&RevisionConflictError{Expected: expected, Current: current, ConflictingFields: slices.Compact(conflicting)},
 		ErrRevisionConflict)
 }

@@ -38,18 +38,26 @@ const taskOrigins = `SELECT source_origin_id FROM provenance_edges
 		WHERE workspace_id = ?1 AND task_id = ?2 AND source_origin_id IS NOT NULL
 		UNION SELECT base_origin_id FROM field_overrides
 		WHERE workspace_id = ?1 AND task_id = ?2 AND base_origin_id IS NOT NULL
+		UNION SELECT source_origin_id FROM task_links
+		WHERE workspace_id = ?1 AND task_id = ?2 AND source_origin_id IS NOT NULL
 		ORDER BY 1`
 
 // The statement deleteOrphanOrigin deletes the source origin ?2 when no
-// row names it any more.
+// row names it any more. A link of another task that names the origin
+// keeps it, as an edge does: the foreign key of task_links would refuse
+// the delete otherwise.
 const deleteOrphanOrigin = `DELETE FROM source_origins WHERE workspace_id = ?1 AND id = ?2
 		AND NOT EXISTS (SELECT 1 FROM provenance_edges WHERE workspace_id = ?1 AND source_origin_id = ?2)
-		AND NOT EXISTS (SELECT 1 FROM field_overrides WHERE workspace_id = ?1 AND base_origin_id = ?2)`
+		AND NOT EXISTS (SELECT 1 FROM field_overrides WHERE workspace_id = ?1 AND base_origin_id = ?2)
+		AND NOT EXISTS (SELECT 1 FROM task_links WHERE workspace_id = ?1 AND source_origin_id = ?2)`
 
 // purgeSteps are the statements that remove the task, in order: first the
-// rows that refer to it, then the task.
+// rows that refer to it, then the task. The contacts the task relates
+// stay: a contact belongs to the workspace, not to one task.
 func purgeSteps() []string {
 	return []string{
+		`DELETE FROM task_contacts WHERE workspace_id = ?1 AND task_id = ?2`,
+		`DELETE FROM task_links WHERE workspace_id = ?1 AND task_id = ?2`,
 		`DELETE FROM field_overrides WHERE workspace_id = ?1 AND task_id = ?2`,
 		`DELETE FROM provenance_edges WHERE workspace_id = ?1 AND task_id = ?2`,
 		`DELETE FROM tasks WHERE workspace_id = ?1 AND id = ?2`,

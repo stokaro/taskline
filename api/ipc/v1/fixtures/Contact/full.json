@@ -1,0 +1,19 @@
+{
+  "id": "8c7b6a59-4837-4261-a5f4-e3d2c1b0a998",
+  "workspace_id": "0b8f3c1e-5d2a-4f6b-9c7d-1e2f3a4b5c6d",
+  "revision": 1,
+  "display_name": "Ada Lovelace",
+  "organization_name": "Acme",
+  "note": "Prefers mornings.",
+  "methods": [
+    {
+      "id": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5e",
+      "kind": "email",
+      "value": "ada@example.com"
+    }
+  ],
+  "created_at": "2026-11-27T09:05:00.123456Z",
+  "created_by": "6a1d2c3b-4e5f-4a7b-8c9d-0e1f2a3b4c5d",
+  "updated_at": "2026-11-27T09:05:00.123456Z",
+  "updated_by": "6a1d2c3b-4e5f-4a7b-8c9d-0e1f2a3b4c5d"
+}

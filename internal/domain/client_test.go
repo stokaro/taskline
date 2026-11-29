@@ -125,11 +125,18 @@ func TestScopes(t *testing.T) {
 	c.Assert(domain.ScopeRead.Has(domain.DefaultScopes), qt.IsFalse)
 	c.Assert(domain.ScopeWrite.Has(domain.ScopeRead), qt.IsFalse)
 
+	c.Assert(domain.ScopeAdmin.String(), qt.Equals, "admin")
+	c.Assert(domain.AllScopes.Names(), qt.DeepEquals, []string{"read", "write", "admin"})
+	c.Assert(domain.ScopeAdmin.Has(domain.ScopeRead), qt.IsFalse)
+
 	c.Assert(domain.ScopeRead.Valid(), qt.IsTrue)
 	c.Assert(domain.DefaultScopes.Valid(), qt.IsTrue)
+	c.Assert(domain.ScopeAdmin.Valid(), qt.IsTrue)
 	c.Assert(domain.ScopeWrite.Valid(), qt.IsFalse)
 	c.Assert(domain.Scopes(0).Valid(), qt.IsFalse)
-	c.Assert((domain.DefaultScopes | 4).Valid(), qt.IsFalse)
+	c.Assert((domain.ScopeRead | domain.ScopeAdmin).Valid(), qt.IsFalse)
+	c.Assert(domain.AllScopes.Valid(), qt.IsFalse)
+	c.Assert((domain.DefaultScopes | 8).Valid(), qt.IsFalse)
 }
 
 func TestParseScopes(t *testing.T) {
@@ -146,7 +153,10 @@ func TestParseScopes(t *testing.T) {
 		{"write without read", []string{"write"}, 0, false},
 		{"none", nil, 0, false},
 		{"repeated", []string{"read", "read"}, 0, false},
-		{"admin", []string{"read", "admin"}, 0, false},
+		{"admin", []string{"admin"}, domain.ScopeAdmin, true},
+		{"admin with read", []string{"read", "admin"}, 0, false},
+		{"admin with write", []string{"admin", "write"}, 0, false},
+		{"every scope", []string{"read", "write", "admin"}, 0, false},
 		{"uppercase", []string{"READ"}, 0, false},
 		{"empty name", []string{""}, 0, false},
 	}
@@ -172,10 +182,12 @@ func TestParseScopes(t *testing.T) {
 func TestScopesProperties(t *testing.T) {
 	t.Parallel()
 	rapid.Check(t, func(t *rapid.T) {
-		names := rapid.SliceOfDistinct(rapid.SampledFrom([]string{"read", "write"}), rapid.ID[string]).Draw(t, "names")
+		names := rapid.SliceOfDistinct(rapid.SampledFrom([]string{"read", "write", "admin"}), rapid.ID[string]).Draw(t, "names")
 		s, err := domain.ParseScopes(names)
-		hasRead := strings.Contains(strings.Join(names, " "), "read")
-		if hasRead != (err == nil) {
+		joined := " " + strings.Join(names, " ") + " "
+		admin := strings.Contains(joined, " admin ")
+		valid := admin && len(names) == 1 || !admin && strings.Contains(joined, " read ")
+		if valid != (err == nil) {
 			t.Fatalf("ParseScopes(%q) = %v, %v", names, s, err)
 		}
 		if err != nil {
@@ -188,19 +200,21 @@ func TestScopesProperties(t *testing.T) {
 		if len(s.Names()) != len(names) {
 			t.Fatalf("%v has names %q, parsed from %q", s, s.Names(), names)
 		}
-		want := domain.Scopes(rapid.Uint8Range(0, 3).Draw(t, "want"))
+		want := domain.Scopes(rapid.Uint8Range(0, 7).Draw(t, "want"))
 		if s.Has(want) != (s&want == want) {
 			t.Fatalf("%v.Has(%v) = %v", s, want, s.Has(want))
 		}
-		if !s.Has(domain.ScopeRead) {
-			t.Fatalf("%v lacks the read scope", s)
+		if !s.Valid() || s.Has(domain.ScopeRead) == s.Has(domain.ScopeAdmin) {
+			t.Fatalf("%v is not a set a client may hold", s)
 		}
 	})
 }
 
 func TestParseScopeStringRefusesNonCanonical(t *testing.T) {
 	t.Parallel()
-	for _, in := range []string{"", "write read", "read  write", " read", "read write ", "write", "read,write", "admin"} {
+	for _, in := range []string{
+		"", "write read", "read  write", " read", "read write ", "write", "read,write", "read admin", "admin read", "admin ",
+	} {
 		t.Run(in, func(t *testing.T) {
 			t.Parallel()
 			c := qt.New(t)

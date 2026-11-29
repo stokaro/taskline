@@ -60,6 +60,15 @@ const (
 	// CommandResumeContext makes one the actor's current context.
 	CommandParkContext   = "context.park"
 	CommandResumeContext = "context.resume"
+
+	CommandCreateContact     = "contacts.create"
+	CommandUpdateContact     = "contacts.update"
+	CommandDeleteContact     = "contacts.delete"
+	CommandAddTaskLink       = "tasks.add_link"
+	CommandUpdateTaskLink    = "tasks.update_link"
+	CommandRemoveTaskLink    = "tasks.remove_link"
+	CommandAddTaskContact    = "tasks.add_contact"
+	CommandRemoveTaskContact = "tasks.remove_contact"
 )
 
 // Entity kinds in [Affected], [Ref], [ChangeRecord] and [AuditEntry]
@@ -68,6 +77,7 @@ const (
 	KindTask         = "task"
 	KindGroup        = "group"
 	KindOrganization = "organization"
+	KindContact      = "contact"
 	// KindCurrentContext names a principal's current context in a
 	// workspace by the principal's ID.
 	KindCurrentContext = "current_context"
