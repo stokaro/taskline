@@ -60,8 +60,8 @@ final class ShelfAndOrganizationUITests: XCTestCase {
         field.click()
         app.menuItems["Personal"].click()
         XCTAssert(
-            taskline.waitForValue(source, "Set for this task; moves do not change it."),
-            "the line does not say the organization is set for the task")
+            taskline.waitForValue(source, "Set by you; moves do not change it."),
+            "the line does not say the user set the organization")
         app.typeKey("z", modifierFlags: .command)
         XCTAssert(
             taskline.waitForValue(source, "Inherited: tasks in Inbox are personal."), "Cmd+Z did not undo the choice")

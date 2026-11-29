@@ -316,7 +316,7 @@ final class AppModel {
     }
 
     /// Says text to VoiceOver (docs/ux.md §9).
-    private static func announce(_ text: String) {
+    static func announce(_ text: String) {
         AccessibilityNotification.Announcement(text).post()
     }
 
@@ -423,6 +423,17 @@ final class AppModel {
             String(
                 localized: "undo.organization", defaultValue: "Change Organization",
                 comment: "Undo and Redo name the change.")
+        case .archived(true):
+            String(localized: "undo.archive", defaultValue: "Archive Task", comment: "Undo and Redo name the change.")
+        case .archived(false):
+            String(
+                localized: "undo.unarchive", defaultValue: "Unarchive Task", comment: "Undo and Redo name the change.")
+        case .deleted(true):
+            String(
+                localized: "undo.delete", defaultValue: "Move to Recently Deleted",
+                comment: "Undo and Redo name the change.")
+        case .deleted(false):
+            String(localized: "undo.restore", defaultValue: "Restore Task", comment: "Undo and Redo name the change.")
         }
     }
 

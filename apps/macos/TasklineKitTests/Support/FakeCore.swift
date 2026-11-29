@@ -52,6 +52,9 @@ final class FakeCore: Sendable {
         var hello = FakeCore.hello
         /// The workspace's organizations (FakeCore+Shelf.swift).
         var organizations: [IPC.Organization] = []
+        var references = FakeReferences()
+        /// The author of each explicit organization, by task.
+        var assignedBy: [String: IPC.OrganizationAssignedBy] = [:]
         /// The params of every tasks.search request (FakeCore+Search.swift).
         var searched: [IPC.SearchTasksParams] = []
         /// Resume notes and the current context (FakeCore+Context.swift).
@@ -168,6 +171,7 @@ final class FakeCore: Sendable {
             if let result = try Self.reminderMethod(method, params, decoder, &state) { return result }
             if let result = try Self.searchMethod(method, params, decoder, &state) { return result }
             if let result = try Self.shelfMethod(method, params, decoder, &state) { return result }
+            if let result = try Self.referenceMethod(method, params, decoder, &state) { return result }
             switch method {
             case IPC.Method.tasksList.rawValue:
                 state.calls.append(Call(method: method))
@@ -178,7 +182,7 @@ final class FakeCore: Sendable {
                 state.calls.append(Call(method: method))
                 let params = try decoder.decode(IPC.GetTaskParams.self, from: params)
                 guard let task = state.tasks[params.id] else { throw Self.refusal(method, "not_found") }
-                return try JSONEncoder.ipc.encode(Self.full(task, state))
+                return try JSONEncoder.ipc.encode(Self.detail(task, state))
             case IPC.Method.changesList.rawValue:
                 state.calls.append(Call(method: method))
                 let params = try decoder.decode(IPC.ListChangesParams.self, from: params)

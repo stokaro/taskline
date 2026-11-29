@@ -134,6 +134,7 @@ extension TaskStore {
         } while cursor != nil
         try await loadGroups(session)
         try await loadOrganizations(session)
+        try await loadContacts(session)
         // Another epoch is another history, for example a store restored
         // from a backup: revisions seen before may be ahead of the store's.
         if let feed, feed.epoch != head.epoch {
@@ -183,6 +184,7 @@ extension TaskStore {
         // records of it read before are read again, which changes nothing.
         let indexed = Self.indexes(session)
         var groupsChanged = false
+        var contactsChanged = false
         var tasksChanged = false
         while true {
             let page: IPC.ListChangesResult
@@ -218,6 +220,7 @@ extension TaskStore {
             if page.changes.contains(where: { $0.kind == "group" || $0.kind == "organization" }) {
                 groupsChanged = true
             }
+            if page.changes.contains(where: { $0.kind == "contact" }) { contactsChanged = true }
             // A change of a reminder, or of a task that may have one,
             // changes what alerts.
             if page.changes.contains(where: { $0.kind == "task" || $0.kind == "reminder" }) { alertsStale = true }
@@ -229,6 +232,7 @@ extension TaskStore {
             try await loadGroups(session)
             try await loadOrganizations(session)
         }
+        if contactsChanged { try await loadContacts(session) }
         if tasksChanged {
             refreshCoreSearch()
             refreshShelf()
@@ -266,13 +270,25 @@ extension TaskStore {
         let reopening = lifecycle == .reopening
         if task.status == .completed { completedForUndo[task.id] = task }
         if task.status == .canceled, canceledForUndo[task.id] != nil { canceledForUndo[task.id] = task }
-        // A task the user canceled stays hidden until the core says so.
+        if shelvedForUndo[task.id] != nil { shelvedForUndo[task.id] = task }
+        // A task the user canceled, archived or deleted stays hidden until
+        // the core says so.
         guard lifecycle != .canceling else {
             if task.isWorking { canceledForUndo[task.id] = task }
             tasks[task.id] = nil
             return
         }
-        guard task.isWorking || (reopening && task.archivedAt == nil && task.deletedAt == nil) else {
+        guard lifecycle != .shelving else {
+            shelvedForUndo[task.id] = task
+            tasks[task.id] = nil
+            return
+        }
+        // One the user unarchived or restored shows at once, as reopening
+        // does.
+        let unshelving = lifecycle == .unshelving && task.status.isActive
+        guard
+            task.isWorking || unshelving || (reopening && task.archivedAt == nil && task.deletedAt == nil)
+        else {
             if tasks[task.id] != nil, task.status == .completed { remember(completed: task) }
             leave(task.id, title: task.title, deleted: task.deletedAt != nil)
             return
@@ -280,7 +296,9 @@ extension TaskStore {
         departed[task.id] = nil
         // A task the user reopened shows as open until the core says so, and
         // unacknowledged edits keep showing as the user made them.
-        var shown = task.isWorking ? task : Self.asWorking(task, status: statusBeforeEnd[task.id])
+        var shown =
+            task.isWorking
+            ? task : unshelving ? Self.unshelved(task) : Self.asWorking(task, status: statusBeforeEnd[task.id])
         applyPending(to: &shown)
         if let question = deadlineQuestions[task.id], let before = tasks[task.id],
             !shown.deadline.isSame(as: before.deadline)

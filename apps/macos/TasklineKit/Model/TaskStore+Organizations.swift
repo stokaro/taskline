@@ -28,15 +28,21 @@ public enum OrganizationChoice: Hashable, Sendable {
     }
 }
 
-/// Where a task's organization comes from, as the inspector says it. The
-/// core records who made an explicit assignment, the user or a CLI or MCP
-/// client, but does not return it yet, so an explicit one reads as set for
-/// the task.
+/// Who set a task's organization on the task itself, as tasks.get says it
+/// (organization_assigned_by): the user, here or through the CLI, or an
+/// MCP client by its registered name.
+public enum OrganizationAuthor: Hashable, Sendable {
+    case user
+    case client(String)
+}
+
+/// Where a task's organization comes from, as the inspector says it.
 public enum OrganizationSource: Hashable, Sendable {
     /// From the task's group, or personal in Inbox (groupID nil).
     case group(String?)
-    /// Set for the task: by the user here or elsewhere, or by a client.
-    case task
+    /// Set for the task. The author is nil until the task is read, and
+    /// from a core that does not say.
+    case task(by: OrganizationAuthor?)
 }
 
 // The organizations of the workspace and a task's assignment. An assignment
@@ -61,8 +67,30 @@ extension TaskStore {
     /// that comes from.
     public func organization(of id: String) -> (organizationID: String?, source: OrganizationSource)? {
         guard let task = tasks[id] else { return nil }
-        let source: OrganizationSource = task.organizationAssignment == .explicit ? .task : .group(task.groupID)
+        let source: OrganizationSource =
+            task.organizationAssignment == .explicit ? .task(by: organizationAuthor(of: task)) : .group(task.groupID)
         return (task.effectiveOrganizationID, source)
+    }
+
+    /// The author of the task's explicit organization: the user while an
+    /// assignment made here waits in the outbox, and otherwise the author
+    /// the last read of the task named, as long as the task still has the
+    /// organization it had then. An assignment since, by anyone, is read
+    /// again with the change feed's next page.
+    private func organizationAuthor(of task: IPC.TaskSummary) -> OrganizationAuthor? {
+        let queued = state.outbox.contains { entry in
+            if case .assign(let params) = entry.kind { return params.id == task.id }
+            return false
+        }
+        if queued { return .user }
+        guard let read = references[task.id], read.organization == OrganizationChoice(task),
+            let author = read.organizationAssignedBy
+        else { return nil }
+        switch author.actorKind {
+        case .user: return .user
+        case .client: return author.clientName.map(OrganizationAuthor.client)
+        default: return nil
+        }
     }
 
     /// Loads the organizations, when the core lists them.

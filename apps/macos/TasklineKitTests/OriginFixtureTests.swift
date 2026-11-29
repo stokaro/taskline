@@ -38,4 +38,34 @@ struct OriginFixtureTests {
         let plain = try JSONDecoder().decode(IPC.Task.self, from: Self.detail("mixed"))
         #expect(plain == mixed.task)
     }
+
+    /// A read of an explicit organization says who set it: an MCP client
+    /// by its name, or the user. An inherited one and an older helper leave
+    /// it out, and a newer kind still decodes.
+    @Test func readsSayWhoSetTheOrganization() throws {
+        let client = try JSONDecoder().decode(IPC.TaskDetail.self, from: Self.detail("organization"))
+        #expect(client.organizationAssignedBy?.actorKind == .client)
+        #expect(client.organizationAssignedBy?.clientName == "claude-personal")
+        let user = try JSONDecoder().decode(IPC.TaskDetail.self, from: Self.detail("relations"))
+        #expect(user.organizationAssignedBy?.actorKind == .user)
+        #expect(user.organizationAssignedBy?.clientName == nil)
+        #expect(try JSONDecoder().decode(IPC.TaskDetail.self, from: Self.detail("mixed")).organizationAssignedBy == nil)
+
+        let newer = try FixtureTests.decode(IPC.TaskDetail.self, from: Self.detail("organization")) { object in
+            object["organization_assigned_by"] = ["actor_kind": "robot", "at": "2026-11-27T09:00:00Z"]
+        }
+        #expect(newer.organizationAssignedBy?.actorKind == IPC.AssignerKind(rawValue: "robot"))
+        #expect(newer.task == client.task)
+    }
+
+    /// The author's members and kinds against the schema.
+    @Test func theAuthorMatchesTheSchema() throws {
+        let data = try Data(contentsOf: TestBundle.url("protocol.schema.json"))
+        let schema = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let defs = try #require(schema["$defs"] as? [String: [String: Any]])
+        let kinds = try #require(defs["AssignerKind"]?["enum"] as? [String])
+        #expect(Set(kinds) == Set(IPC.AssignerKind.known.map(\.rawValue)))
+        let members = try #require(defs["OrganizationAssignedBy"]?["properties"] as? [String: Any])
+        #expect(Set(members.keys) == Set(IPC.OrganizationAssignedBy.CodingKeys.allCases.map(\.rawValue)))
+    }
 }

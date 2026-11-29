@@ -85,6 +85,8 @@ struct ShelfTests {
             #expect(store.rows(in: .shelf(shelf)).isEmpty)
             await eventually("the task did not come back") { store.rows(.all).map(\.id).contains(id) }
         }
+        // An unarchived or restored task shows before the core answers.
+        await eventually { store.pendingCount == 0 }
         #expect(core.calls(.tasksReopen).count == 1)
         #expect(core.calls(.tasksUnarchive).count == 1)
         #expect(core.calls(.tasksRestore).count == 1)
@@ -137,7 +139,7 @@ struct OrganizationTests {
         let step = try #require(store.edit(id, .organization(.organization(acme))).undo)
         #expect(step.edit == .organization(.inherited))
         #expect(store.organization(of: id)?.organizationID == acme)
-        #expect(store.organization(of: id)?.source == .task)
+        #expect(store.organization(of: id)?.source == .task(by: .user))
         await eventually { store.pendingCount == 0 }
         #expect(core.tasks[id]?.organizationID == acme)
         #expect(store.edit(id, .organization(.organization(acme))) == .unchanged)
@@ -156,23 +158,21 @@ struct OrganizationTests {
         await store.prepareForQuit()
     }
 
-    /// An organization a client assigns shows as set for the task, with no
-    /// step for the user to approve it.
+    /// An organization a client assigns shows as assigned by that client,
+    /// with no step for the user to approve it.
     @Test func aClientsAssignmentShowsWithoutApproval() async throws {
         let id = core.external(title: "Review the contract")
         core.external(id) { $0.organizationAssignment = .inherited }
         let store = await started()
         let acme = core.externalOrganization("Acme")
-        core.external(id) { task in
-            task.organizationAssignment = .explicit
-            task.organizationID = acme
-            task.effectiveOrganizationID = acme
-        }
+        core.externalAssignment(id, to: acme, by: "claude-acme")
         // The organizations load again after the feed's page, the task in it.
         await eventually("the assignment did not arrive") {
             store.organization(of: id)?.organizationID == acme && store.organizationName(acme) == "Acme"
         }
-        #expect(store.organization(of: id)?.source == .task)
+        await eventually("the task was not read again") {
+            store.organization(of: id)?.source == .task(by: .client("claude-acme"))
+        }
         #expect(store.pendingCount == 0)
         #expect(store.notices.isEmpty)
         await store.prepareForQuit()

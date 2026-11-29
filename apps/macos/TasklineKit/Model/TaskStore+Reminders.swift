@@ -154,7 +154,9 @@ extension TaskStore: AlertSource {
     /// core without alerts.list, as an older one met during a handoff, is
     /// not asked.
     func loadAlerts(_ session: any CoreCalling) async throws {
-        guard followsAlerts, alertsStale, session.hello.methods.contains(IPC.Method.alertsList.rawValue) else {
+        guard followsAlerts || shownShelf == .snoozed, alertsStale,
+            session.hello.methods.contains(IPC.Method.alertsList.rawValue)
+        else {
             return
         }
         let workspace = try workspace(session)

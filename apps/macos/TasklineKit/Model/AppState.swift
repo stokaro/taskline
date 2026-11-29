@@ -24,6 +24,8 @@ public struct PendingMutation: Codable, Hashable, Sendable, Identifiable {
         case assign(IPC.AssignTaskOrganizationParams)
         /// A command on the caller's reminders of a task.
         case reminder(ReminderMutation)
+        /// A change of a task's links or contacts (TaskStore+References.swift).
+        case reference(ReferenceMutation)
     }
 
     public enum LifecycleCommand: String, Codable, Hashable, Sendable {
@@ -73,7 +75,7 @@ public struct PendingMutation: Codable, Hashable, Sendable, Identifiable {
         case .move(let params): params.expectedRevision
         case .assign(let params): params.expectedRevision
         case .group(let mutation): mutation.expectedRevision
-        case .reminder: nil
+        case .reminder, .reference: nil
         }
     }
 
@@ -81,7 +83,7 @@ public struct PendingMutation: Codable, Hashable, Sendable, Identifiable {
     func expecting(_ revision: Int64) -> Self {
         var copy = self
         switch kind {
-        case .create, .reminder: break
+        case .create, .reminder, .reference: break
         case .complete(var params):
             params.expectedRevision = revision
             copy.kind = .complete(params)
@@ -122,6 +124,7 @@ public struct PendingMutation: Codable, Hashable, Sendable, Identifiable {
         case .assign(let params): params.id
         case .group(let mutation): mutation.groupID
         case .reminder(let mutation): mutation.taskID
+        case .reference(let mutation): mutation.taskID
         }
     }
 
@@ -130,7 +133,7 @@ public struct PendingMutation: Codable, Hashable, Sendable, Identifiable {
         switch kind {
         case .complete(let params): params.occurrenceID
         case .reminder(let mutation): mutation.occurrenceID
-        case .create, .reopen, .update, .setStatus, .change, .move, .group, .assign: nil
+        case .create, .reopen, .update, .setStatus, .change, .move, .group, .assign, .reference: nil
         }
     }
 
@@ -168,6 +171,8 @@ public struct PendingMutation: Codable, Hashable, Sendable, Identifiable {
             return .group(mutation.withWorkspace(workspace))
         case .reminder(let mutation):
             return .reminder(mutation.withWorkspace(workspace))
+        case .reference(let mutation):
+            return .reference(mutation.withWorkspace(workspace))
         }
     }
 }

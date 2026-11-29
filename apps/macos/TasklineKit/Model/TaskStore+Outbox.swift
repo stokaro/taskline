@@ -137,6 +137,8 @@ extension TaskStore {
             return try await session.call(.groupsUpdate, params, as: IPC.MutationResult.self, timeout: timeout)
         case .reminder(let mutation):
             return try await send(mutation, session)
+        case .reference(let mutation):
+            return try await send(mutation, session)
         }
     }
 
@@ -157,6 +159,9 @@ extension TaskStore {
             try await reload(ref.id, session: session, workspace: workspace)
         }
         if result.refetch?.contains(where: { $0.kind == "group" }) == true { try await loadGroups(session) }
+        if case .reference(let mutation) = entry.kind {
+            try await applied(mutation, result, session: session, workspace: workspace)
+        }
         if case .create(let params) = entry.kind, let origin = entry.origin.flatMap(Surface.init(rawValue:)),
             let shown = feedback[origin], shown.taskID == params.id
         {
@@ -206,8 +211,12 @@ extension TaskStore {
             let count = draft.details.unicodeScalars.count
             if count > BodyCheck.detailsLimit { problems[origin] = .detailsTooLong(count: count) }
             kind = .captureRefused(title: params.title)
-        case .complete, .reopen, .update, .setStatus, .change, .move, .group, .assign, .reminder:
+        case .complete, .reopen, .update, .setStatus, .change, .move, .group, .assign, .reminder, .reference:
             let isUndo = entry.origin == Self.undoOrigin
+            if case .reference(let mutation) = entry.kind { refusedReference(mutation) }
+            if case .change(let command, _) = entry.kind, command == .archive || command == .delete {
+                shelvedForUndo[entry.taskID] = nil
+            }
             switch refusal.code {
             case .revisionConflict?:
                 if !isUndo { keepConflicted(entry) }
