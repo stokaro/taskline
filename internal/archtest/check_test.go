@@ -336,6 +336,10 @@ func TestRulesKeepInferenceOnTheKeyRouter(t *testing.T) {
 
 	p := func(rel string) string { return archtest.Module + "/internal/" + rel }
 	graph := archtest.Graph{
+		p("ai/provider/viaapp"):  {p("application"), p("domain")},
+		p("connectors/llm"):      {p("storage/sqlite"), p("domain")},
+		p("transport/local"):     {p("application"), p("domain")},
+		p("application"):         {p("domain"), p("keyrouting")},
 		p("ai/provider/claude"):  {p("keyrouting"), p("domain"), "net/http"},
 		p("ai/provider/rogue"):   {p("ai/cache")},
 		p("ai/cache"):            {p("storage/sqlite")},
@@ -350,7 +354,8 @@ func TestRulesKeepInferenceOnTheKeyRouter(t *testing.T) {
 	}
 	got := map[string][]string{}
 	for _, v := range archtest.Check(archtest.Module, graph, archtest.Rules()) {
-		if v.Rule == "inference-keys-through-keyrouting" || v.Rule == "keyrouting-is-pure" {
+		switch v.Rule {
+		case "inference-keys-through-keyrouting", "keyrouting-is-pure", "credentials-stay-in-the-core":
 			got[v.Rule] = append(got[v.Rule], v.String())
 		}
 	}
@@ -361,6 +366,7 @@ func TestRulesKeepInferenceOnTheKeyRouter(t *testing.T) {
 		inference + p("ai/provider/rogue") + " -> " + p("ai/cache") + " -> " + p("storage/sqlite") + " -> database/sql",
 		inference + p("ai/provider/rogue") + " -> " + p("ai/cache") + " -> " + p("storage/sqlite"),
 		inference + p("ai/provider/secrets") + " -> " + p("secrets"),
+		inference + p("ai/provider/viaapp") + " -> " + p("application"),
 		inference + p("ai/provider/wired") + " -> " + p("core") + " -> " + p("storage/sqlite") + " -> database/sql",
 		inference + p("ai/provider/wired") + " -> " + p("core"),
 		inference + p("ai/provider/wired") + " -> " + p("core") + " -> " + p("storage/sqlite"),
@@ -368,5 +374,48 @@ func TestRulesKeepInferenceOnTheKeyRouter(t *testing.T) {
 	c.Assert(got["keyrouting-is-pure"], qt.DeepEquals, []string{
 		"keyrouting-is-pure: " + p("keyrouting/cache") + " -> " + p("storage/sqlite"),
 		"keyrouting-is-pure: " + p("keyrouting/cache") + " -> os",
+	})
+	const core = "credentials-stay-in-the-core: "
+	c.Assert(got["credentials-stay-in-the-core"], qt.DeepEquals, []string{
+		core + p("ai/cache") + " -> " + p("storage/sqlite") + " -> database/sql",
+		core + p("ai/cache") + " -> " + p("storage/sqlite"),
+		core + p("ai/provider/rogue") + " -> " + p("ai/cache") + " -> " + p("storage/sqlite") + " -> database/sql",
+		core + p("ai/provider/rogue") + " -> " + p("ai/cache") + " -> " + p("storage/sqlite"),
+		core + p("ai/provider/secrets") + " -> " + p("secrets"),
+		core + p("ai/provider/wired") + " -> " + p("core") + " -> " + p("storage/sqlite") + " -> database/sql",
+		core + p("ai/provider/wired") + " -> " + p("core"),
+		core + p("ai/provider/wired") + " -> " + p("core") + " -> " + p("storage/sqlite"),
+		core + p("connectors/llm") + " -> " + p("storage/sqlite") + " -> database/sql",
+		core + p("connectors/llm") + " -> " + p("storage/sqlite"),
+	}, qt.Commentf("a connector outside internal/ai is caught too; the transport that uses the command layer is not"))
+}
+
+// TestCredentialMethodRule checks the method rule on a synthetic set of
+// calls: an adapter that declares its own port with the method, or holds
+// a read transaction, is reported; the command layer, the store and their
+// tests are not, and a package that only declares the method calls
+// nothing.
+func TestCredentialMethodRule(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	p := func(rel string) string { return archtest.Module + "/internal/" + rel }
+	calls := archtest.Calls{
+		p("ai/provider/viaport"):   {"Complete", "CredentialEligibilities"},
+		p("connectors/llm"):        {"CredentialEligibilities"},
+		p("application"):           {"CredentialEligibilities", "View"},
+		p("application/_test"):     {"CredentialEligibilities"},
+		p("storage/sqlite"):        {"CredentialEligibilities"},
+		p("storage/sqlite/_test"):  {"CredentialEligibilities"},
+		p("transport/local"):       {"RouteTasks"},
+		"example.com/other/module": {"CredentialEligibilities"},
+	}
+	var got []string
+	for _, v := range archtest.CheckMethods(archtest.Module, calls, archtest.MethodRules()) {
+		got = append(got, v.String())
+	}
+	const rule = "credential-records-through-the-router: "
+	c.Assert(got, qt.DeepEquals, []string{
+		rule + p("ai/provider/viaport") + " -> CredentialEligibilities",
+		rule + p("connectors/llm") + " -> CredentialEligibilities",
 	})
 }

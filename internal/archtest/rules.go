@@ -143,7 +143,10 @@ func Rules() []Rule {
 
 // keyRoutingRules keep the choice of an inference credential in
 // internal/keyrouting (docs/security-and-policy.md §1): the router stays
-// pure, and an inference adapter cannot reach credentials around it.
+// pure, an inference adapter reaches neither the command layer nor
+// storage, and no package outside the core reaches the store or the
+// secret store. [MethodRules] keeps the credential records themselves in
+// the command layer and the store.
 func keyRoutingRules() []Rule {
 	return []Rule{
 		{
@@ -158,12 +161,40 @@ func keyRoutingRules() []Rule {
 		{
 			Name: "inference-keys-through-keyrouting",
 			Reason: "an inference adapter uses only the credential of a grant the key router built; it never reads " +
-				"credentials or secrets from storage, the secret store or the core's wiring",
-			Scope:      []string{m("internal/ai")},
+				"credentials or secrets from the command layer, storage, the secret store or the core's wiring",
+			Scope: []string{m("internal/ai")},
+			Deny: []string{
+				m("internal/application"), m("internal/storage"), m("internal/secrets"), m("internal/core"), pkgSQL, pkgSQLite,
+			},
+			Transitive: true,
+		},
+		{
+			Name: "credentials-stay-in-the-core",
+			Reason: "only the core's wiring, the store, the command layer and the router hold credential records or " +
+				"secrets, so a package elsewhere, such as a connector, cannot pick a key around the router",
+			Scope:      []string{m("internal")},
+			Exempt:     []string{m("internal/keyrouting"), m("internal/storage"), m("internal/core"), m("internal/application")},
 			Deny:       []string{m("internal/storage"), m("internal/secrets"), m("internal/core"), pkgSQL, pkgSQLite},
 			Transitive: true,
 		},
 	}
+}
+
+// MethodRules returns the rules on method calls. The credential
+// eligibilities are read only by the command layer, which routes them
+// through internal/keyrouting in the same transaction as the notes'
+// origins (application.Service.RouteTasks), and by the store that
+// implements the read. A package that holds a store or a read transaction
+// for another reason, or declares an interface with the method, still
+// cannot list the keys.
+func MethodRules() []MethodRule {
+	return []MethodRule{{
+		Name: "credential-records-through-the-router",
+		Reason: "the credentials of a workspace reach an inference call only as a grant of internal/keyrouting, " +
+			"decided from one read with the notes' origins",
+		Method:  "CredentialEligibilities",
+		AllowIn: []string{m("internal/application"), m("internal/storage")},
+	}}
 }
 
 // ProductRules returns the rules that hold for the product graph only. The

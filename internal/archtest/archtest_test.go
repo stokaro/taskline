@@ -3,6 +3,7 @@ package archtest_test
 import (
 	"go/parser"
 	"go/token"
+	"go/types"
 	"os"
 	"path/filepath"
 	"slices"
@@ -53,6 +54,66 @@ func TestModuleObeysDependencyRules(t *testing.T) {
 			})
 		}
 	}
+}
+
+// TestModuleObeysMethodRules checks every package of the module, with its
+// tests, against the method rules. It type-checks the module, so it sees
+// a call through any type, an interface a package declares for itself
+// included. A loader that saw no call would pass falsely, so it also
+// requires the calls the command layer and the store make.
+func TestModuleObeysMethodRules(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	calls := loadCalls(c, archtest.Module)
+	for _, v := range archtest.CheckMethods(archtest.Module, calls, archtest.MethodRules()) {
+		c.Errorf("%s", v)
+	}
+	for _, pkg := range []string{"/internal/application", "/internal/storage/sqlite/_test"} {
+		c.Assert(slices.Contains(calls[archtest.Module+pkg], "CredentialEligibilities"), qt.IsTrue,
+			qt.Commentf("the loader sees no call of CredentialEligibilities in %s", pkg))
+	}
+}
+
+// loadCalls loads every package of module with its tests and returns the
+// methods each graph node ([graphNode]) calls or takes as a method value.
+func loadCalls(c *qt.C, module string) archtest.Calls {
+	c.Helper()
+	cfg := &packages.Config{
+		Mode: packages.NeedName | packages.NeedFiles | packages.NeedImports |
+			packages.NeedTypes | packages.NeedTypesInfo | packages.NeedSyntax,
+		Env:   os.Environ(),
+		Tests: true,
+	}
+	pkgs, err := packages.Load(cfg, module+"/...")
+	c.Assert(err, qt.IsNil)
+	sets := map[string]map[string]bool{}
+	var loadErrs []string
+	for _, p := range pkgs {
+		for _, e := range p.Errors {
+			loadErrs = append(loadErrs, e.Error())
+		}
+		node, ok := graphNode(p)
+		if !ok || p.TypesInfo == nil {
+			continue
+		}
+		if sets[node] == nil {
+			sets[node] = map[string]bool{}
+		}
+		for _, sel := range p.TypesInfo.Selections {
+			if sel.Kind() == types.MethodVal || sel.Kind() == types.MethodExpr {
+				sets[node][sel.Obj().Name()] = true
+			}
+		}
+	}
+	c.Assert(loadErrs, qt.HasLen, 0, qt.Commentf("package load errors: %v", loadErrs))
+	calls := archtest.Calls{}
+	for node, set := range sets {
+		for name := range set {
+			calls[node] = append(calls[node], name)
+		}
+		slices.Sort(calls[node])
+	}
+	return calls
 }
 
 // TestLoadedGraphIsNotEmpty guards against a false pass: a loader that finds
@@ -144,6 +205,11 @@ func TestRulesAreWellFormed(t *testing.T) {
 	c := qt.New(t)
 
 	seen := map[string]bool{}
+	for _, r := range archtest.MethodRules() {
+		c.Check(r.Name != "" && r.Reason != "" && r.Method != "" && len(r.AllowIn) > 0, qt.IsTrue, qt.Commentf("method rule %+v", r))
+		c.Check(seen[r.Name], qt.IsFalse, qt.Commentf("duplicate rule %q", r.Name))
+		seen[r.Name] = true
+	}
 	for _, r := range slices.Concat(archtest.Rules(), archtest.ProductRules()) {
 		c.Check(r.Name, qt.Not(qt.Equals), "")
 		c.Check(seen[r.Name], qt.IsFalse, qt.Commentf("duplicate rule %q", r.Name))
