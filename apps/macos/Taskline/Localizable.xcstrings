@@ -132,6 +132,28 @@
         }
       }
     },
+    "1 Hour" : {
+      "comment" : "An entry of the Snooze menu: for one hour.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На час"
+          }
+        }
+      }
+    },
+    "15 Minutes" : {
+      "comment" : "An entry of the Snooze menu: for 15 minutes.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На 15 минут"
+          }
+        }
+      }
+    },
     "A deadline must be from 1900 to 9999." : {
       "localizations" : {
         "ru" : {
@@ -192,6 +214,28 @@
         }
       }
     },
+    "Add Reminder" : {
+      "comment" : "The menu that adds a reminder to a task, and the title of its picker.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавить напоминание"
+          }
+        }
+      }
+    },
+    "Add a reminder for this task" : {
+      "comment" : "The tooltip of the Add Reminder menu.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавить напоминание об этой задаче"
+          }
+        }
+      }
+    },
     "Adds a task to Taskline." : {
       "comment" : "What the Capture Task intent does, in Shortcuts.",
       "extractionState" : "manual",
@@ -214,6 +258,17 @@
         }
       }
     },
+    "Allow Notifications" : {
+      "comment" : "A button that makes the system ask whether Taskline may show notifications.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разрешить уведомления"
+          }
+        }
+      }
+    },
     "Allow Taskline in Login Items to open it at login." : {
       "comment" : "Settings: the login item waits for the user's approval in System Settings.",
       "localizations" : {
@@ -221,6 +276,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Разрешите Taskline в разделе «Объекты входа», чтобы он открывался при входе в систему."
+          }
+        }
+      }
+    },
+    "Allow notifications to be alerted at %@." : {
+      "comment" : "A banner shown after the first reminder was saved; the day and time of the next reminder.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разрешите уведомления, чтобы получить напоминание: %@."
+          }
+        }
+      }
+    },
+    "Allow notifications to be alerted of reminders." : {
+      "comment" : "A banner shown when reminders are due and notifications were never asked for.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разрешите уведомления, чтобы получать напоминания."
           }
         }
       }
@@ -319,6 +396,28 @@
         }
       }
     },
+    "At 09:00 on that day." : {
+      "comment" : "A note in the reminder picker when no time is chosen.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В 09:00 в этот день."
+          }
+        }
+      }
+    },
+    "At a Time" : {
+      "comment" : "A switch in the reminder picker: on to choose a time of day, off for 09:00.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В определённое время"
+          }
+        }
+      }
+    },
     "Cancel" : {
       "localizations" : {
         "ru" : {
@@ -406,6 +505,39 @@
         }
       }
     },
+    "Change Reminder" : {
+      "comment" : "The title of the picker that moves a reminder to another time.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изменить напоминание"
+          }
+        }
+      }
+    },
+    "Change the reminder for %@" : {
+      "comment" : "The VoiceOver label of the button that changes a reminder's time; the reminder's day and time.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изменить напоминание на %@"
+          }
+        }
+      }
+    },
+    "Change the time" : {
+      "comment" : "The tooltip of the button that changes a reminder's time.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изменить время"
+          }
+        }
+      }
+    },
     "Changes you make are saved when the core is back." : {
       "localizations" : {
         "ru" : {
@@ -423,6 +555,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Проверка…"
+          }
+        }
+      }
+    },
+    "Choose a time that is still ahead." : {
+      "comment" : "Shown when the chosen reminder time has passed.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выберите время, которое ещё не прошло."
           }
         }
       }
@@ -639,6 +782,17 @@
         }
       }
     },
+    "Custom…" : {
+      "comment" : "A menu entry that opens a picker for any day and time.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Другое время…"
+          }
+        }
+      }
+    },
     "Date" : {
       "localizations" : {
         "ru" : {
@@ -655,6 +809,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Дата и время"
+          }
+        }
+      }
+    },
+    "Day" : {
+      "comment" : "The label of the day picker of a reminder.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "День"
           }
         }
       }
@@ -783,6 +948,17 @@
         }
       }
     },
+    "End Snooze" : {
+      "comment" : "A button and a menu item that end the snooze of a task.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отменить откладывание"
+          }
+        }
+      }
+    },
     "Files are not added to tasks. Drop text or a web link instead." : {
       "localizations" : {
         "ru" : {
@@ -902,6 +1078,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Если то же сочетание использует другое приложение, сработают оба."
+          }
+        }
+      }
+    },
+    "In One Hour" : {
+      "comment" : "An entry of the Add Reminder menu: a reminder one hour from now.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Через час"
           }
         }
       }
@@ -1280,6 +1467,17 @@
         }
       }
     },
+    "Next Week" : {
+      "comment" : "An entry of the Add Reminder menu: a reminder in seven days at 09:00.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Через неделю"
+          }
+        }
+      }
+    },
     "No Results" : {
       "localizations" : {
         "ru" : {
@@ -1348,6 +1546,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Заметки нет"
+          }
+        }
+      }
+    },
+    "No reminder of this task before the time you choose. The deadline stays." : {
+      "comment" : "The tooltip of the Snooze menu.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "До выбранного времени напоминаний об этой задаче не будет. Срок не меняется."
           }
         }
       }
@@ -1500,6 +1709,17 @@
         }
       }
     },
+    "Notifications are off, so reminders show only here." : {
+      "comment" : "A banner shown when the person did not allow notifications and a reminder exists.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Уведомления выключены, поэтому напоминания видны только здесь."
+          }
+        }
+      }
+    },
     "Notifications:" : {
       "comment" : "Settings: label of the notification permission.",
       "localizations" : {
@@ -1602,6 +1822,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Быстрый переход…"
+          }
+        }
+      }
+    },
+    "Open Settings" : {
+      "comment" : "A button that opens the notification page of System Settings.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открыть настройки"
           }
         }
       }
@@ -1917,6 +2148,17 @@
         }
       }
     },
+    "Remind Tomorrow" : {
+      "comment" : "An item of the Task menu: a reminder for the selected task tomorrow at 09:00.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Напомнить завтра"
+          }
+        }
+      }
+    },
     "Reminder" : {
       "comment" : "The body of a reminder notification, under the task's title.",
       "localizations" : {
@@ -1928,6 +2170,72 @@
         }
       }
     },
+    "Reminder due: %@" : {
+      "comment" : "A banner for a reminder whose time has come; the task's title.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Напоминание: %@"
+          }
+        }
+      }
+    },
+    "Reminder removed" : {
+      "comment" : "VoiceOver announcement after a reminder was removed.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Напоминание удалено"
+          }
+        }
+      }
+    },
+    "Reminder set for %@" : {
+      "comment" : "VoiceOver announcement after a reminder was added or moved; the day and time.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Напоминание назначено на %@"
+          }
+        }
+      }
+    },
+    "Reminders" : {
+      "comment" : "The header of the inspector's section with a task's reminders.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Напоминания"
+          }
+        }
+      }
+    },
+    "Reminders are due. Tasks: %lld" : {
+      "comment" : "A banner when several tasks have a reminder whose time has come; how many tasks.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Есть напоминания. Задач: %lld"
+          }
+        }
+      }
+    },
+    "Reminders do not alert while notifications are off. They still show in Taskline." : {
+      "comment" : "A note in Settings when notifications are not allowed.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пока уведомления выключены, напоминания не появляются на экране. В Taskline они по-прежнему видны."
+          }
+        }
+      }
+    },
     "Remove Details" : {
       "comment" : "Button that removes the text and links dropped on the capture panel.",
       "localizations" : {
@@ -1935,6 +2243,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Убрать подробности"
+          }
+        }
+      }
+    },
+    "Remove the reminder" : {
+      "comment" : "The tooltip of the button that removes a reminder.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить напоминание"
+          }
+        }
+      }
+    },
+    "Remove the reminder for %@" : {
+      "comment" : "The VoiceOver label of the button that removes a reminder; the reminder's day and time.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить напоминание на %@"
           }
         }
       }
@@ -2267,6 +2597,17 @@
         }
       }
     },
+    "Set" : {
+      "comment" : "The button that confirms the day and time of a reminder.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Назначить"
+          }
+        }
+      }
+    },
     "Set for this task; moves do not change it." : {
       "localizations" : {
         "ru" : {
@@ -2305,6 +2646,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Настройки…"
+          }
+        }
+      }
+    },
+    "Show" : {
+      "comment" : "A button that shows the task whose reminder is due.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показать"
           }
         }
       }
@@ -2423,6 +2775,17 @@
         }
       }
     },
+    "Snooze" : {
+      "comment" : "The menu that snoozes a task, and the button that confirms a custom snooze.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отложить"
+          }
+        }
+      }
+    },
     "Snooze 1 Hour" : {
       "comment" : "A notification action: snoozes the reminder for one hour.",
       "localizations" : {
@@ -2445,6 +2808,17 @@
         }
       }
     },
+    "Snooze Until" : {
+      "comment" : "The title of the picker of a custom snooze.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отложить до"
+          }
+        }
+      }
+    },
     "Snooze Until Tomorrow" : {
       "comment" : "A notification action: snoozes the reminder until 09:00 tomorrow.",
       "localizations" : {
@@ -2456,6 +2830,17 @@
         }
       }
     },
+    "Snooze ended" : {
+      "comment" : "VoiceOver announcement after the snooze of a task was ended.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Откладывание отменено"
+          }
+        }
+      }
+    },
     "Snoozed" : {
       "comment" : "Recent activity: a task was snoozed.",
       "localizations" : {
@@ -2463,6 +2848,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Отложена"
+          }
+        }
+      }
+    },
+    "Snoozed until %@" : {
+      "comment" : "The inspector's line for a snoozed task, and the VoiceOver announcement after a snooze; the day and time the snooze ends.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отложено до %@"
           }
         }
       }
@@ -3105,6 +3501,17 @@
         }
       }
     },
+    "Time" : {
+      "comment" : "The label of the time picker of a reminder.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Время"
+          }
+        }
+      }
+    },
     "Time Zone" : {
       "localizations" : {
         "ru" : {
@@ -3131,6 +3538,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Название"
+          }
+        }
+      }
+    },
+    "Tomorrow" : {
+      "comment" : "An entry of the Add Reminder menu: a reminder tomorrow at 09:00.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Завтра"
           }
         }
       }
@@ -3238,17 +3656,6 @@
         }
       }
     },
-    "Unknown" : {
-      "comment" : "Settings: a notification permission state this build does not know.",
-      "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Неизвестно"
-          }
-        }
-      }
-    },
     "Unknown Organization" : {
       "localizations" : {
         "ru" : {
@@ -3275,6 +3682,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Открепить"
+          }
+        }
+      }
+    },
+    "Until Tomorrow" : {
+      "comment" : "An entry of the Snooze menu: until 09:00 tomorrow.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "До завтра"
           }
         }
       }
@@ -3661,6 +4079,23 @@
         }
       }
     },
+    "undo.addReminder" : {
+      "comment" : "Undo and Redo name the change.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add Reminder"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "добавление напоминания"
+          }
+        }
+      }
+    },
     "undo.cancel" : {
       "comment" : "Undo and Redo name the change.",
       "localizations" : {
@@ -3729,6 +4164,23 @@
         }
       }
     },
+    "undo.endSnooze" : {
+      "comment" : "Undo and Redo name the change.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "End Snooze"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "отмену откладывания"
+          }
+        }
+      }
+    },
     "undo.move" : {
       "comment" : "Undo and Redo name the change.",
       "localizations" : {
@@ -3742,6 +4194,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "перемещение задачи"
+          }
+        }
+      }
+    },
+    "undo.moveReminder" : {
+      "comment" : "Undo and Redo name the change.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change Reminder"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "изменение напоминания"
           }
         }
       }
@@ -3793,6 +4262,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "удаление срока"
+          }
+        }
+      }
+    },
+    "undo.removeReminder" : {
+      "comment" : "Undo and Redo name the change.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove Reminder"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "удаление напоминания"
+          }
+        }
+      }
+    },
+    "undo.snooze" : {
+      "comment" : "Undo and Redo name the change.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Snooze"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "откладывание"
           }
         }
       }

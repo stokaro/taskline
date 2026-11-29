@@ -69,6 +69,7 @@ private struct TaskFields: View {
                     .accessibilityIdentifier("inspector.pinned")
             }
             DeadlineEditor(task: task)
+            ReminderEditor(task: task)
             Section("Details") {
                 if let details = store.details(of: task.id) {
                     DetailsEditor(value: details) {

@@ -19,6 +19,7 @@ struct MenuContent: View {
                 StatusBanner(status: status)
             }
             NoticeList()
+            ReminderBanner()
             if let current = store.currentContext {
                 CurrentContextRow(current: current).id(current.ref)
                 Divider()
