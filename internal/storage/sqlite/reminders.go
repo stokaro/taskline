@@ -91,12 +91,57 @@ func (t txn) Occurrence(ctx context.Context, ws domain.WorkspaceID, id domain.Oc
 	return o, err
 }
 
+// alertAt is the time an open occurrence alerts, as
+// [domain.OccurrenceRecord.Effective] gives it.
+const alertAt = `CASE WHEN o.state = 'snoozed' THEN o.snoozed_until ELSE o.due_at END`
+
+// alertFrom reads the open occurrences through their partial index and
+// then each one's reminder and task. The join order is fixed (CROSS JOIN)
+// and the index named, since the planner would otherwise walk every
+// occurrence or every reminder the workspace ever had; so the cost
+// follows the number of open occurrences, which are sorted in memory.
+const alertFrom = ` FROM reminder_occurrences o INDEXED BY reminder_occurrences_open
+       CROSS JOIN reminders r ON r.workspace_id = o.workspace_id AND r.id = o.reminder_id
+       CROSS JOIN tasks t ON t.workspace_id = r.workspace_id AND t.id = r.task_id`
+
+func (t txn) PendingAlerts(
+	ctx context.Context, ws domain.WorkspaceID, recipient domain.PrincipalID, at time.Time, due bool, limit int,
+) ([]application.PendingAlert, error) {
+	side, order := `> ?3`, `ASC`
+	if due {
+		side, order = `<= ?3`, `DESC`
+	}
+	return queryAll(ctx, t.tx, "list the open alerts", scanAlert,
+		`SELECT `+occurrenceColumns+`, t.title, r.by_snooze`+alertFrom+`
+		 WHERE o.workspace_id = ?1 AND o.state IN ('pending', 'snoozed') AND r.recipient_id = ?2
+		   AND `+alertAt+` `+side+`
+		 ORDER BY `+alertAt+` `+order+`, o.id `+order+` LIMIT ?4`,
+		ws.String(), recipient.String(), formatTime(at), limit)
+}
+
+func scanAlert(row scanner) (application.PendingAlert, error) {
+	var a application.PendingAlert
+	o, err := scanOccurrenceWith(row, &a.Title, &a.BySnooze)
+	a.StoredOccurrence = o
+	return a, err
+}
+
 func scanOccurrence(row scanner) (application.StoredOccurrence, error) {
+	return scanOccurrenceWith(row)
+}
+
+// scanOccurrenceWith reads the occurrence columns and then the columns a
+// query selects after them into more.
+func scanOccurrenceWith(row scanner, more ...any) (application.StoredOccurrence, error) {
 	var (
 		reminder, task string
 		s              storedOccurrence
 	)
-	err := row.Scan(&reminder, &task, &s.id, &s.generation, &s.activation, &s.dueAt, &s.snoozedUntil, &s.acknowledgedAt, &s.state)
+	dest := append([]any{
+		&reminder, &task, &s.id, &s.generation, &s.activation, &s.dueAt, &s.snoozedUntil, &s.acknowledgedAt,
+		&s.state,
+	}, more...)
+	err := row.Scan(dest...)
 	if err != nil {
 		return application.StoredOccurrence{}, errx.Wrap("read an occurrence", err)
 	}
@@ -142,13 +187,22 @@ func (t txn) UpdateReminder(ctx context.Context, m domain.Reminder, expected dom
 
 // saveOccurrence stores the current occurrence of the reminder, new or
 // changed. An occurrence keeps its reminder, generation, activation and
-// due time; only its state and its times change.
+// due time; only its state and its times change. An open occurrence that
+// is not the current one belongs to a generation that an explicit time
+// change replaced ([domain.Reminder.Reschedule]): it is superseded first,
+// since a reminder has at most one open occurrence.
 func (t txn) saveOccurrence(ctx context.Context, r domain.ReminderRecord) error {
 	o := r.Current
 	if o.ID.IsZero() {
 		return nil
 	}
-	_, err := t.tx.ExecContext(ctx, `INSERT INTO reminder_occurrences (workspace_id, id, reminder_id, generation, activation_seq,
+	_, err := t.tx.ExecContext(ctx, `UPDATE reminder_occurrences SET state = 'superseded'
+		 WHERE workspace_id = ? AND reminder_id = ? AND id <> ? AND state IN ('pending', 'snoozed')`,
+		r.WorkspaceID.String(), r.ID.String(), o.ID.String())
+	if err != nil {
+		return errx.Wrap("supersede the earlier occurrence of a reminder", err)
+	}
+	_, err = t.tx.ExecContext(ctx, `INSERT INTO reminder_occurrences (workspace_id, id, reminder_id, generation, activation_seq,
 		       due_at, snoozed_until, acknowledged_at, state)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (workspace_id, id) DO UPDATE SET

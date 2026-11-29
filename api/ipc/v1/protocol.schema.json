@@ -188,6 +188,64 @@
       ],
       "type": "object"
     },
+    "Alert": {
+      "properties": {
+        "activation_seq": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "alert_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "by_snooze": {
+          "type": "boolean"
+        },
+        "due_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "generation": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "occurrence_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "reminder_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "snoozed_until": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/OccurrenceState"
+        },
+        "task_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "task_id",
+        "title",
+        "reminder_id",
+        "occurrence_id",
+        "generation",
+        "activation_seq",
+        "alert_at",
+        "due_at",
+        "state",
+        "by_snooze"
+      ],
+      "type": "object"
+    },
     "AssignTaskOrganizationParams": {
       "additionalProperties": false,
       "properties": {
@@ -933,6 +991,38 @@
       ],
       "type": "object"
     },
+    "CreateReminderParams": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "remind_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "reminder_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "idempotency_key",
+        "id",
+        "remind_at"
+      ],
+      "type": "object"
+    },
     "CreateTaskParams": {
       "additionalProperties": false,
       "properties": {
@@ -1142,6 +1232,34 @@
         "id",
         "expected_revision",
         "move_tasks_to"
+      ],
+      "type": "object"
+    },
+    "DeleteReminderParams": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "reminder_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "idempotency_key",
+        "id",
+        "reminder_id"
       ],
       "type": "object"
     },
@@ -1610,6 +1728,60 @@
         "task_reference"
       ],
       "type": "string"
+    },
+    "ListAlertsParams": {
+      "additionalProperties": false,
+      "properties": {
+        "limit": {
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id"
+      ],
+      "type": "object"
+    },
+    "ListAlertsResult": {
+      "properties": {
+        "at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "due": {
+          "items": {
+            "$ref": "#/$defs/Alert"
+          },
+          "maxItems": 200,
+          "type": "array"
+        },
+        "due_more": {
+          "type": "boolean"
+        },
+        "upcoming": {
+          "items": {
+            "$ref": "#/$defs/Alert"
+          },
+          "maxItems": 200,
+          "type": "array"
+        },
+        "upcoming_more": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "at",
+        "due",
+        "due_more",
+        "upcoming",
+        "upcoming_more"
+      ],
+      "type": "object"
     },
     "ListChangesParams": {
       "additionalProperties": false,
@@ -3587,6 +3759,39 @@
       ],
       "type": "object"
     },
+    "UpdateReminderParams": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "remind_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "reminder_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "idempotency_key",
+        "id",
+        "reminder_id",
+        "remind_at"
+      ],
+      "type": "object"
+    },
     "UpdateTaskLinkParams": {
       "additionalProperties": false,
       "properties": {
@@ -3837,6 +4042,10 @@
     },
     "max_frame_bytes": 1048576,
     "methods": {
+      "alerts.list": {
+        "params": "#/$defs/ListAlertsParams",
+        "result": "#/$defs/ListAlertsResult"
+      },
       "changes.list": {
         "params": "#/$defs/ListChangesParams",
         "result": "#/$defs/ListChangesResult"
@@ -3951,6 +4160,18 @@
       },
       "reminders.acknowledge": {
         "params": "#/$defs/AcknowledgeReminderParams",
+        "result": "#/$defs/MutationResult"
+      },
+      "reminders.create": {
+        "params": "#/$defs/CreateReminderParams",
+        "result": "#/$defs/MutationResult"
+      },
+      "reminders.delete": {
+        "params": "#/$defs/DeleteReminderParams",
+        "result": "#/$defs/MutationResult"
+      },
+      "reminders.update": {
+        "params": "#/$defs/UpdateReminderParams",
         "result": "#/$defs/MutationResult"
       },
       "store.backup": {

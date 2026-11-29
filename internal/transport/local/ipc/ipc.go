@@ -75,6 +75,12 @@ const (
 	MethodTasksSnooze          = "tasks.snooze"
 	MethodTasksEndSnooze       = "tasks.end_snooze"
 	MethodRemindersAcknowledge = "reminders.acknowledge"
+	// The methods that plan the caller's reminders of a task, and the
+	// listing of the caller's open alerts that a device schedules.
+	MethodRemindersCreate = "reminders.create"
+	MethodRemindersUpdate = "reminders.update"
+	MethodRemindersDelete = "reminders.delete"
+	MethodAlertsList      = "alerts.list"
 )
 
 // Methods returns every method of this version in a fixed order.
@@ -93,6 +99,7 @@ func Methods() []string {
 		MethodTasksAddLink, MethodTasksUpdateLink, MethodTasksRemoveLink, MethodTasksAddContact, MethodTasksRemoveContact,
 		MethodContextPark, MethodContextResume, MethodContextGet,
 		MethodTasksSnooze, MethodTasksEndSnooze, MethodRemindersAcknowledge,
+		MethodRemindersCreate, MethodRemindersUpdate, MethodRemindersDelete, MethodAlertsList,
 		MethodStoreBackup, MethodStoreExport,
 	}
 }

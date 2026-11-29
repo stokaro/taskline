@@ -112,6 +112,7 @@ func TestLimitsAndMethods(t *testing.T) {
 		"tasks.add_link", "tasks.update_link", "tasks.remove_link", "tasks.add_contact", "tasks.remove_contact",
 		"context.park", "context.resume", "context.get",
 		"tasks.snooze", "tasks.end_snooze", "reminders.acknowledge",
+		"reminders.create", "reminders.update", "reminders.delete", "alerts.list",
 		"store.backup", "store.export",
 	})
 	c.Assert(ipc.Notifications(), qt.DeepEquals, []string{"changes.committed", "changes.resync"})

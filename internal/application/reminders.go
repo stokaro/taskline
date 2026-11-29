@@ -111,7 +111,7 @@ func (s *Service) SnoozeTask(ctx context.Context, actor Actor, cmd SnoozeTask) (
 	return s.mutate(ctx, actor, mutation{
 		command: CommandSnoozeTask, workspace: cmd.Workspace, key: cmd.Key, hash: hash, target: taskTarget(cmd.ID),
 		apply: func(ctx context.Context, tx Tx, now time.Time) (applied, error) {
-			return changeReminders(ctx, tx, actor, cmd.Workspace, cmd.ID, cmd.Alert, func(task domain.Task, rs []domain.Reminder) (
+			return changeReminders(ctx, tx, actor, cmd.Workspace, cmd.ID, cmd.Alert, nil, func(task domain.Task, rs []domain.Reminder) (
 				[]domain.Reminder, []domain.Reminder, error,
 			) {
 				if err := domain.CheckSnooze(task, until, now); err != nil {
@@ -145,7 +145,7 @@ func (s *Service) EndSnooze(ctx context.Context, actor Actor, cmd EndSnooze) (Mu
 	return s.mutate(ctx, actor, mutation{
 		command: CommandEndSnooze, workspace: cmd.Workspace, key: cmd.Key, hash: hash, target: taskTarget(cmd.ID),
 		apply: func(ctx context.Context, tx Tx, now time.Time) (applied, error) {
-			return changeReminders(ctx, tx, actor, cmd.Workspace, cmd.ID, Alert{}, func(_ domain.Task, rs []domain.Reminder) (
+			return changeReminders(ctx, tx, actor, cmd.Workspace, cmd.ID, Alert{}, nil, func(_ domain.Task, rs []domain.Reminder) (
 				[]domain.Reminder, []domain.Reminder, error,
 			) {
 				return reminderChanges(rs, func(m domain.Reminder) (domain.Reminder, bool) { return m.EndSnooze(now) }), nil, nil
@@ -156,7 +156,10 @@ func (s *Service) EndSnooze(ctx context.Context, actor Actor, cmd EndSnooze) (Mu
 
 // AcknowledgeReminder records that the caller has seen the occurrence that
 // cmd.Alert names; its reminder is then done. An occurrence that is no
-// longer open answers [OutcomeStaleAction] with its state.
+// longer open answers [OutcomeStaleAction] with its state, and so does one
+// that alerts later, such as one the person snoozed in the app while its
+// banner was still on screen: the banner is out of date, and answering it
+// must not end the snooze.
 func (s *Service) AcknowledgeReminder(ctx context.Context, actor Actor, cmd AcknowledgeReminder) (MutationResult, error) {
 	if err := requireTaskCommand(cmd.Workspace, cmd.Key, cmd.ID); err != nil {
 		return MutationResult{}, err
@@ -177,7 +180,8 @@ func (s *Service) AcknowledgeReminder(ctx context.Context, actor Actor, cmd Ackn
 	return s.mutate(ctx, actor, mutation{
 		command: CommandAcknowledgeReminder, workspace: cmd.Workspace, key: cmd.Key, hash: hash, target: taskTarget(cmd.ID),
 		apply: func(ctx context.Context, tx Tx, now time.Time) (applied, error) {
-			return changeReminders(ctx, tx, actor, cmd.Workspace, cmd.ID, cmd.Alert, func(_ domain.Task, rs []domain.Reminder) (
+			notYet := func(m domain.Reminder) bool { return !m.Alerted(now) }
+			return changeReminders(ctx, tx, actor, cmd.Workspace, cmd.ID, cmd.Alert, notYet, func(_ domain.Task, rs []domain.Reminder) (
 				[]domain.Reminder, []domain.Reminder, error,
 			) {
 				return reminderChanges(rs, func(m domain.Reminder) (domain.Reminder, bool) { return m.Acknowledge(now) }), nil, nil
@@ -218,9 +222,12 @@ type reminderChange func(task domain.Task, rs []domain.Reminder) (changed, creat
 // the task with the caller's reminders; the affected set is the task, at
 // its unchanged revision, and then each reminder written, and the task is
 // a derived invalidation when one was, since its snoozed_until is derived
-// from them.
+// from them. An alert whose open occurrence outdated reports true for,
+// when it is given, is stale with the occurrence's state, like one whose
+// occurrence is closed.
 func changeReminders(
-	ctx context.Context, tx Tx, actor Actor, ws domain.WorkspaceID, id domain.TaskID, alert Alert, change reminderChange,
+	ctx context.Context, tx Tx, actor Actor, ws domain.WorkspaceID, id domain.TaskID, alert Alert,
+	outdated func(domain.Reminder) bool, change reminderChange,
 ) (applied, error) {
 	task, err := tx.Task(ctx, ws, id)
 	if err != nil {
@@ -235,6 +242,9 @@ func changeReminders(
 		var m domain.Reminder
 		if m, stale, err = alerted(ctx, tx, ws, task.ID(), actor.Principal, alert); err != nil {
 			return applied{}, err
+		}
+		if stale == "" && outdated != nil && outdated(m) {
+			stale = string(m.Record().Current.State)
 		}
 		target = []domain.Reminder{m}
 	}
@@ -367,15 +377,14 @@ func alertsAt(rs []domain.Reminder, at time.Time) bool {
 func (s *Service) snoozeReminder(
 	task domain.Task, recipient domain.PrincipalID, rs []domain.Reminder, until, now time.Time,
 ) (domain.Reminder, error) {
-	if len(rs) >= domain.MaxReminders {
-		return domain.Reminder{}, domain.Invalid("id", domain.ReasonInvalidValue,
-			"a task has at most "+strconv.Itoa(domain.MaxReminders)+" reminders, and this one has them all")
+	if err := belowReminderCap(rs); err != nil {
+		return domain.Reminder{}, err
 	}
 	id, err := newID(s.ids, domain.ReminderID{}, domain.ReminderIDFrom, "a reminder")
 	if err != nil {
 		return domain.Reminder{}, err
 	}
-	occurrence, err := newID(s.ids, domain.OccurrenceID{}, domain.OccurrenceIDFrom, "an occurrence")
+	occurrence, err := s.occurrenceID()
 	if err != nil {
 		return domain.Reminder{}, err
 	}
@@ -402,7 +411,7 @@ func (s *Service) followTask(ctx context.Context, tx Tx, before, after domain.Ta
 			changed bool
 		)
 		if after.Alertable() {
-			occurrence, err := newID(s.ids, domain.OccurrenceID{}, domain.OccurrenceIDFrom, "an occurrence")
+			occurrence, err := s.occurrenceID()
 			if err != nil {
 				return nil, err
 			}
