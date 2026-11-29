@@ -195,6 +195,14 @@ func connectorRules() []Rule {
 		AllowOnly: []string{m("internal/connectors/contract"), m("internal/domain"), m("internal/invariant"), pkgErrx},
 		AllowStd:  true,
 		Deny:      []string{pkgSQL, "net/http", "os", pkgExec, "syscall", pkgUnsafe},
+	}, {
+		Name: "source-schedule-is-pure",
+		Reason: "when a scan is due, how missed slots coalesce and how retries back off are decided from values " +
+			"alone, so the scheduler, the store and the property tests share the rules without a clock",
+		Scope:     []string{m("internal/connectors/schedule")},
+		AllowOnly: []string{m("internal/connectors/schedule")},
+		AllowStd:  true,
+		Deny:      impure(),
 	}}
 }
 
