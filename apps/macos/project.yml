@@ -96,6 +96,7 @@ targets:
       - path: Taskline/Capture/CaptureTextField.swift
       - path: Taskline/Capture/AppShortcut+AppKit.swift
       - path: Taskline/Views/CaptureField.swift
+      - path: Taskline/Views/TypingUndo.swift
       # The app's named colors, which CaptureField uses and whose contrast
       # ColorContrastTests checks, compiled into this bundle as well.
       - path: Taskline/Assets.xcassets
