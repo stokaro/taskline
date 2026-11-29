@@ -808,6 +808,7 @@
         "group_id": {
           "description": "The group from groups_list that takes the task, which then takes the group's organization. Leave it out or send null to put the task in Inbox.",
           "format": "uuid",
+          "minLength": 1,
           "type": [
             "string",
             "null"

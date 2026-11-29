@@ -321,7 +321,7 @@ func createTool() *mcpsdk.Tool {
 			memberPinned:  described(typed("boolean"), pinRule("Pins the task to Next.")),
 			memberDeadline: described(schema{"oneOf": deadlineVariants()},
 				"When the task is due. Send it only when the user gave a date or a time; never invent one."),
-			memberGroup: described(uuidOrNull(),
+			memberGroup: described(nonEmpty(uuidOrNull()),
 				"The group from groups_list that takes the task, which then takes the group's organization. "+
 					"Leave it out or send null to put the task in Inbox."),
 			memberAfter: described(uuidOrNull(), afterRule),
@@ -421,6 +421,12 @@ func reopenTool() *mcpsdk.Tool {
 
 // uuidOrNull is a UUID argument that null sets apart from leaving it out.
 func uuidOrNull() schema { return uuidString().with("type", []string{"string", "null"}) }
+
+// nonEmpty refuses the empty string for an ID argument that the bridge
+// refuses empty, because the core would read it as the argument left out.
+// The SDK does not check the uuid format, so without it the schema would
+// accept what the bridge refuses.
+func nonEmpty(s schema) schema { return s.with("minLength", 1) }
 
 // afterRule describes the after_id argument of a task's place.
 const afterRule = "Where the task goes in the manual order of its group or of Inbox: leave it out to put the task last, " +

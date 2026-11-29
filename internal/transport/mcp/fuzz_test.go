@@ -44,7 +44,7 @@ func FuzzToolArguments(f *testing.F) {
 		`{"id":"bbbbbbbb-0000-4000-8000-000000000001","expected_revision":1,"group_id":"cccccccc-0000-4000-8000-000000000001",` +
 			`"after_id":null}`,
 		`{"title":"t","group_id":"CCCCCCCC-0000-4000-8000-000000000001","after_id":"bbbbbbbb-0000-4000-8000-000000000001"}`,
-		`{"title":"t","after_id":7}`, `{"title":"t","group_id":null}`,
+		`{"title":"t","after_id":7}`, `{"title":"t","group_id":null}`, `{"title":"t","group_id":""}`,
 	}
 	for i := range tools {
 		for _, s := range seeds {
