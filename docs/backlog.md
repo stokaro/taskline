@@ -4,7 +4,7 @@ Status: planned. Issue publication does not mean a feature is implemented or tes
 
 The canonical [plan](../planning/backlog.json) contains each work item's outcome, acceptance criteria, verification, dependencies and requirement IDs. The [publication map](../planning/github-issues.json) records actual GitHub issue numbers. Each linked issue contains the same implementation contract.
 
-Scope: 56 work items, 4 phase epics and 39 traced requirements. Published issues: 60.
+Scope: 57 work items, 4 phase epics and 39 traced requirements. Published issues: 61.
 
 Start with P1-01 [#5](https://github.com/stokaro/taskline/issues/5), then follow dependencies. Ship the usable 1A increment before advanced integrations. Each phase's release gate is a work item and cannot be waived by closing its feature issues.
 
@@ -34,8 +34,8 @@ Epic: [#1](https://github.com/stokaro/taskline/issues/1). [Milestone 1](https://
 | P1-16 | Run Claude and Codex CLI with isolated local profiles | 1B | P1-06, P1-13, P1-07 | [#20](https://github.com/stokaro/taskline/issues/20) |
 | P1-17 | Add evidence-backed AI capture, excerpt and prioritization | 1B | P1-07, P1-14, P1-15 | [#21](https://github.com/stokaro/taskline/issues/21) |
 | P1-18 | Create deterministic flow runtime and AI-assisted authoring | 1C | P1-07, P1-17 | [#22](https://github.com/stokaro/taskline/issues/22) |
-| P1-19 | Add Telegram bot pairing, escalation and snooze actions | 1C | P1-04, P1-06 | [#23](https://github.com/stokaro/taskline/issues/23) |
-| P1-20 | Release and verify the complete standalone desktop | 1C | P1-01, P1-02, P1-03, P1-04, P1-05, P1-06, P1-07, P1-08, P1-09, P1-10, P1-11, P1-12, P1-13, P1-14, P1-15, P1-16, P1-17, P1-18, P1-19, P1-21, P1-22, P1-23, P1-24, P1-25, P1-26, P1-27, P1-28, P1-29, P1-30 | [#24](https://github.com/stokaro/taskline/issues/24) |
+| P1-19 | Add Telegram bot pairing, escalation and snooze actions | 1C | P1-04, P1-06, P1-31 | [#23](https://github.com/stokaro/taskline/issues/23) |
+| P1-20 | Release and verify the complete standalone desktop | 1C | P1-01, P1-02, P1-03, P1-04, P1-05, P1-06, P1-07, P1-08, P1-09, P1-10, P1-11, P1-12, P1-13, P1-14, P1-15, P1-16, P1-17, P1-18, P1-19, P1-21, P1-22, P1-23, P1-24, P1-25, P1-26, P1-27, P1-28, P1-29, P1-30, P1-31 | [#24](https://github.com/stokaro/taskline/issues/24) |
 | P1-21 | Resume notes and the Open Quickly context switcher | 1A | P1-03, P1-06, P1-05 | [#52](https://github.com/stokaro/taskline/issues/52) |
 | P1-22 | Quick-note assistance: Off, Remind and Gather | 1B | P1-21, P1-17, P1-23, P1-16 | [#54](https://github.com/stokaro/taskline/issues/54) |
 | P1-23 | Use external MCP servers in API-model runs | 1B | P1-13, P1-15, P1-03, P1-06, P1-07, P1-16, P1-17 | [#53](https://github.com/stokaro/taskline/issues/53) |
@@ -46,6 +46,7 @@ Epic: [#1](https://github.com/stokaro/taskline/issues/1). [Milestone 1](https://
 | P1-28 | Schedule adaptive incremental refresh within shared budgets | 1C | P1-07, P1-14, P1-17, P1-25 | [#58](https://github.com/stokaro/taskline/issues/58) |
 | P1-29 | Bound the attention queue and preserve relevance feedback | 1C | P1-24, P1-26, P1-27, P1-17, P1-03, P1-04 | [#60](https://github.com/stokaro/taskline/issues/60) |
 | P1-30 | Expose source coverage and verify usefulness and refresh efficiency | 1C | P1-24, P1-25, P1-26, P1-27, P1-28, P1-29, P1-08, P1-09, P1-16 | [#61](https://github.com/stokaro/taskline/issues/61) |
+| P1-31 | Notification channels: several bots, each inbound, outbound or both | 1C | P1-04, P1-06, P1-13 | [#66](https://github.com/stokaro/taskline/issues/66) |
 
 ## Phase 2: Server, web and remote agents
 

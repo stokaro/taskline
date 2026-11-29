@@ -164,7 +164,7 @@ func TestCheckProperties(t *testing.T) {
 	t.Parallel()
 
 	rapid.Check(t, func(t *rapid.T) {
-		names := []string{mod + "/a", mod + "/a/b", mod + "/c", mod + "/d", "ext.org/x", "fmt", "os"}
+		names := []string{mod + "/a", mod + "/a/b", mod + "/c", mod + "/d", "ext.org/x", "fmt", "os", mod + "/a/_test"}
 		subset := func(label string) []string {
 			return rapid.SliceOfDistinct(rapid.SampledFrom(names), rapid.ID[string]).Draw(t, label)
 		}
@@ -175,12 +175,14 @@ func TestCheckProperties(t *testing.T) {
 		var rules []archtest.Rule
 		for i := range rapid.IntRange(1, 3).Draw(t, "rule count") {
 			r := archtest.Rule{
-				Name:       fmt.Sprintf("r%d", i),
-				Scope:      subset("scope"),
-				Exempt:     subset("exempt"),
-				Deny:       subset("deny"),
-				AllowStd:   rapid.Bool().Draw(t, "allow std"),
-				Transitive: rapid.Bool().Draw(t, "transitive"),
+				Name:   fmt.Sprintf("r%d", i),
+				Scope:  subset("scope"),
+				Exempt: subset("exempt"),
+				// Packages of the module only, whose tests are exempt with them.
+				ExemptPackages: rapid.SliceOfDistinct(rapid.SampledFrom(names[:4]), rapid.ID[string]).Draw(t, "exempt packages"),
+				Deny:           subset("deny"),
+				AllowStd:       rapid.Bool().Draw(t, "allow std"),
+				Transitive:     rapid.Bool().Draw(t, "transitive"),
 			}
 			if rapid.Bool().Draw(t, "has allowlist") {
 				r.AllowOnly = subset("allow only")
@@ -229,7 +231,8 @@ func referenceCheck(graph archtest.Graph, rules []archtest.Rule) []string {
 		}
 		for i := range rules {
 			r := &rules[i]
-			if (len(r.Scope) > 0 && !under(pkg, r.Scope)) || under(pkg, r.Exempt) {
+			if (len(r.Scope) > 0 && !under(pkg, r.Scope)) || under(pkg, r.Exempt) ||
+				slices.Contains(r.ExemptPackages, strings.TrimSuffix(pkg, "/_test")) {
 				continue
 			}
 			out = append(out, referenceViolations(graph, pkg, r)...)
@@ -409,6 +412,85 @@ func TestRulesKeepInferenceOnTheKeyRouter(t *testing.T) {
 		core + p("connectors/llm") + " -> " + p("storage/sqlite"),
 	}, qt.Commentf("a connector outside internal/ai and a command other than cmd/taskline are caught too; "+
 		"the transport that uses the command layer is not"))
+}
+
+// TestSecretStoreExemptsOnlyItsOwnTests checks, on a synthetic graph of
+// the module, that credentials-stay-in-the-core lets the secret store's
+// own tests import it, and still reports a package below it, another
+// internal package and that package's tests.
+func TestSecretStoreExemptsOnlyItsOwnTests(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+
+	p := func(rel string) string { return archtest.Module + "/internal/" + rel }
+	graph := archtest.Graph{
+		p("secrets"):                {"context"},
+		p("secrets/_test"):          {p("secrets"), "testing"},
+		p("secrets/keyring"):        {p("secrets")},
+		p("connectors/token"):       {p("secrets")},
+		p("connectors/token/_test"): {p("secrets"), "testing"},
+	}
+	var got []string
+	for _, v := range archtest.Check(archtest.Module, graph, archtest.Rules()) {
+		if v.Rule == "credentials-stay-in-the-core" {
+			got = append(got, v.String())
+		}
+	}
+	const core = "credentials-stay-in-the-core: "
+	c.Assert(got, qt.DeepEquals, []string{
+		core + p("connectors/token") + " -> " + p("secrets"),
+		core + p("connectors/token/_test") + " -> " + p("secrets"),
+		core + p("secrets/keyring") + " -> " + p("secrets"),
+	})
+}
+
+// TestChannelRules checks the channel rules on synthetic graphs: a router
+// that reaches the store or the file system is reported, and so is an
+// adapter or the channel runtime that makes a message by calling a
+// decision; the command layer and the router's own tests are not.
+func TestChannelRules(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	p := func(rel string) string { return archtest.Module + "/internal/" + rel }
+	decision := func(name string) string { return p("channelrouting") + "." + name }
+
+	graph := archtest.Graph{
+		p("channelrouting"):       {p("domain"), "crypto/hmac", "github.com/go-extras/errx"},
+		p("channelrouting/cache"): {p("storage/sqlite"), "os"},
+		p("channelrouting/_test"): {p("channelrouting"), p("domain"), "pgregory.net/rapid"},
+		p("storage/sqlite"):       {"database/sql"},
+		p("domain"):               {"errors"},
+	}
+	var got []string
+	for _, v := range archtest.Check(archtest.Module, graph, archtest.ForTests(archtest.Rules())) {
+		if v.Rule == "channelrouting-is-pure" {
+			got = append(got, v.String())
+		}
+	}
+	c.Assert(got, qt.DeepEquals, []string{
+		"channelrouting-is-pure: " + p("channelrouting/cache") + " -> " + p("storage/sqlite"),
+		"channelrouting-is-pure: " + p("channelrouting/cache") + " -> os",
+	})
+
+	uses := archtest.Uses{
+		p("application"):             {decision("Reminder"), decision("DecideDigest"), decision("Captured")},
+		p("channelrouting/_test"):    {decision("Reminder"), decision("Test")},
+		p("channels"):                {decision("Answered"), decision("Seal"), decision("Open")},
+		p("channels/telegram"):       {decision("Test")},
+		p("channels/telegram/_test"): {decision("Paired")},
+		p("transport/local"):         {decision("Opened")},
+	}
+	got = nil
+	for _, v := range archtest.CheckFuncs(archtest.Module, uses, archtest.FuncRules()) {
+		got = append(got, v.String())
+	}
+	const rule = "channel-messages-from-one-read: "
+	c.Assert(got, qt.DeepEquals, []string{
+		rule + p("channels") + " -> " + decision("Answered"),
+		rule + p("channels/telegram") + " -> " + decision("Test"),
+		rule + p("channels/telegram/_test") + " -> " + decision("Paired"),
+		rule + p("transport/local") + " -> " + decision("Opened"),
+	}, qt.Commentf("sealing and opening a reference is the runtime's, which holds the key"))
 }
 
 // TestCredentialMethodRule checks the method rules on a synthetic set of

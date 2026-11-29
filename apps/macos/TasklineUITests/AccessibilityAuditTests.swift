@@ -327,6 +327,52 @@ final class AccessibilityAuditTests: XCTestCase {
         taskline.quit()
     }
 
+    /// The sheet that names a group, with the reason a name is refused,
+    /// and the main window with a group and a subgroup in the sidebar and
+    /// the inspector's Group.
+    @MainActor
+    func testTheGroups() throws {
+        let taskline = try TestApp("audit-groups", welcomeShown: true)
+        addTeardownBlock { @MainActor in taskline.finish() }
+        let app = taskline.app
+        app.launch()
+        XCTAssert(taskline.windowCapture.waitForExistence(timeout: 15))
+        app.typeText("Send the report")
+        app.typeKey(.return, modifierFlags: .command)
+        XCTAssert(taskline.rows("Send the report").firstMatch.waitForExistence(timeout: 30), "the task was not saved")
+        let newGroup = app.descendants(matching: .any)["sidebar.newGroup"]
+        let name = app.textFields["group.name"]
+        for title in ["Work", "Home"] {
+            newGroup.click()
+            XCTAssert(name.waitForExistence(timeout: 10), "New Group did not ask for a name")
+            app.typeText(title + "\r")
+            XCTAssert(name.waitForNonExistence(timeout: 10))
+        }
+        let home = app.descendants(matching: .any).matching(identifier: "sidebar.group")
+            .matching(NSPredicate(format: "label == %@", "Home")).firstMatch
+        XCTAssert(home.waitForExistence(timeout: 10), "the sidebar does not show the group")
+        home.rightClick()
+        app.menuItems["New Subgroup…"].click()
+        XCTAssert(name.waitForExistence(timeout: 10))
+        app.typeText("Errands\r")
+        XCTAssert(name.waitForNonExistence(timeout: 10))
+
+        newGroup.click()
+        XCTAssert(name.waitForExistence(timeout: 10))
+        app.typeText("work\r")
+        XCTAssert(app.staticTexts["group.problem"].waitForExistence(timeout: 5), "a duplicate name gives no reason")
+        try audit(app, "group sheet")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssert(name.waitForNonExistence(timeout: 10))
+
+        taskline.showAllTasks()
+        taskline.rows("Send the report").firstMatch.click()
+        app.typeKey("i", modifierFlags: [.option, .command])
+        XCTAssert(app.popUpButtons["inspector.group"].waitForExistence(timeout: 10), "the inspector has no Group")
+        try audit(app, "main window with groups")
+        taskline.quit()
+    }
+
     /// The deadline section with a date and time, and its time zone list.
     @MainActor
     func testTheDeadlineEditor() throws {

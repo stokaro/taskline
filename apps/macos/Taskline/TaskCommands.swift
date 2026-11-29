@@ -14,6 +14,10 @@ struct TaskCommands: Commands {
             // The global shortcut, when one is set, opens the panel from
             // any app; the item has no key of its own.
             Button("Quick Capture") { model.capturePanel.show() }
+            Divider()
+            Button("New Group…") { model.newGroup() }
+            Button("Rename Group…") { model.renameGroup() }
+                .disabled(!model.canRenameGroup)
         }
         CommandGroup(after: .sidebar) {
             Button(model.showsInspector ? "Hide Inspector" : "Show Inspector") { model.showsInspector.toggle() }
@@ -29,6 +33,9 @@ struct TaskCommands: Commands {
                 model.togglePinSelection()
             }
             .disabled(model.selectedTask == nil)
+            MoveToGroupMenu(task: model.selectedTask, groups: model.store.groupRows) { group in
+                model.moveSelection(to: group)
+            }
         }
         CommandGroup(after: .help) {
             Button("Show Welcome Window") { model.showWelcome() }

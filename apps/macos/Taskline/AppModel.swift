@@ -23,8 +23,12 @@ final class AppModel {
     /// Whether the app shows a Dock icon now.
     private(set) var dock = DockIconPolicy(defaults: .standard)
 
-    /// The list the main window shows.
+    /// The filter the main window shows while it shows no group.
     var filter: TaskFilter = .next
+    /// The group the main window shows in place of the filter.
+    var group: String?
+    /// The new group or the new name the window asks for.
+    var groupSheet: GroupSheet?
     /// The selected row of the main window.
     var selection: String?
     /// Incremented to move the focus to the main window's capture field.
@@ -41,7 +45,21 @@ final class AppModel {
 
     /// What the main window shows, which the next launch restores.
     var windowState: WindowState {
-        WindowState(filter: filter, selection: selection)
+        WindowState(filter: filter, selection: selection, group: group)
+    }
+
+    /// The list the main window shows: a filter or a group.
+    var list: TaskList {
+        get { group.map(TaskList.group) ?? .filter(filter) }
+        set {
+            switch newValue {
+            case .filter(let shown):
+                filter = shown
+                group = nil
+            case .group(let id):
+                group = id
+            }
+        }
     }
 
     /// The task the user completed last, which Cmd+Z in the menu undoes.
@@ -93,6 +111,7 @@ final class AppModel {
         // The main window opens as it was left (docs/ux.md §10).
         let restored = store.windowState
         filter = restored.filter
+        group = restored.group
         selection = restored.selection
     }
 
@@ -163,7 +182,7 @@ final class AppModel {
     /// The main window with the task selected, as a click on its
     /// notification asks.
     func show(taskID: String) {
-        filter = .all
+        list = .filter(.all)
         selection = taskID
         showMainWindow()
     }
@@ -208,9 +227,8 @@ final class AppModel {
 
     func commandReturn() {
         if commandReturnSaves {
-            if case .queued(let id) = store.capture(from: .window) {
-                filter = .all
-                selection = id
+            if case .queued(let id) = store.capture(from: .window, into: group) {
+                showCaptured(id)
             }
             return
         }
@@ -375,6 +393,8 @@ final class AppModel {
             String(
                 localized: "undo.deadline", defaultValue: "Change Deadline",
                 comment: "Undo and Redo name the change.")
+        case .group:
+            String(localized: "undo.move", defaultValue: "Move Task", comment: "Undo and Redo name the change.")
         }
     }
 
@@ -389,7 +409,7 @@ final class AppModel {
     func menuCommandReturn() {
         if !store.draft(.menu).isEmpty {
             if case .queued(let id) = store.capture(from: .menu) {
-                filter = .all
+                list = .filter(.all)
                 selection = id
                 showMainWindow()
             }

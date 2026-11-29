@@ -25,20 +25,12 @@ struct MainWindow: View {
     var body: some View {
         @Bindable var model = model
         NavigationSplitView {
-            List(TaskFilter.allCases, id: \.self, selection: Binding($model.filter)) { filter in
-                Label {
-                    Text(filter.title)
-                } icon: {
-                    Image(systemName: filter.symbol)
-                }
-                .badge(store.rows(filter).count { $0.state != .completed })
-                .accessibilityIdentifier("sidebar.\(filter.rawValue)")
-            }
-            .navigationSplitViewColumnWidth(min: 160, ideal: 190, max: 260)
-            .hostingViewLabel(String(localized: "Lists"))
+            Sidebar()
+                .navigationSplitViewColumnWidth(min: 160, ideal: 190, max: 260)
+                .hostingViewLabel(String(localized: "Lists"))
         } detail: {
             HStack(spacing: 0) {
-                TaskListPane(filter: model.filter, search: TaskSearch(model.search))
+                TaskListPane(list: model.list, search: TaskSearch(model.search))
                     .frame(minWidth: Self.listWidth, idealWidth: Self.listWidth, maxWidth: .infinity)
                 if model.showsInspector {
                     Divider()
@@ -48,7 +40,7 @@ struct MainWindow: View {
                         .accessibilityLabel(Text("Inspector"))
                 }
             }
-            .navigationTitle(Text(model.filter.title))
+            .navigationTitle(listTitle)
             .searchable(text: $model.search, placement: .toolbar, prompt: Text("Search Tasks"))
             .searchFocused($searchFocused)
             .toolbar {
@@ -63,7 +55,7 @@ struct MainWindow: View {
                     .accessibilityIdentifier("toolbar.inspector")
                 }
             }
-            .hostingViewLabel(String(localized: model.filter.title))
+            .hostingViewLabel(listName)
         }
         .frame(minWidth: 560, minHeight: 360)
         .background {
@@ -98,10 +90,22 @@ struct MainWindow: View {
     }
 }
 
+extension MainWindow {
+    /// The name of the list the window shows: a filter's, or the group's.
+    private var listName: String {
+        switch model.list {
+        case .filter(let filter): String(localized: filter.title)
+        case .group(let id): store.groupName(id) ?? ""
+        }
+    }
+
+    private var listTitle: Text { Text(verbatim: listName) }
+}
+
 /// The capture field, the status and the rows of one list. While the search
 /// has a word, the rows are the matching tasks of every list.
 private struct TaskListPane: View {
-    let filter: TaskFilter
+    let list: TaskList
     let search: TaskSearch
     @Environment(AppModel.self) private var model
     @Environment(TaskStore.self) private var store
@@ -109,10 +113,12 @@ private struct TaskListPane: View {
 
     var body: some View {
         @Bindable var model = model
-        let rows = search.isEmpty ? store.rows(filter) : store.rows(.all, matching: search)
+        let rows = search.isEmpty ? store.rows(in: list) : store.rows(.all, matching: search)
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 8) {
-                CaptureField(surface: .window, focusRequest: model.captureFocusRequest) { focused in
+                CaptureField(
+                    surface: .window, group: list.groupID, focusRequest: model.captureFocusRequest
+                ) { focused in
                     model.windowCaptureFocused = focused
                 }
                 // Until a list is loaded, the list area itself shows the status.
@@ -129,7 +135,7 @@ private struct TaskListPane: View {
                     ContentUnavailableView.search(text: model.search)
                         .accessibilityIdentifier("search.empty")
                 } else if rows.isEmpty {
-                    EmptyListView(filter: filter)
+                    EmptyListView(list: list)
                 } else {
                     List(selection: $model.selection) {
                         ForEach(rows) { row in
@@ -138,7 +144,7 @@ private struct TaskListPane: View {
                         }
                     }
                     .animation(.default, value: rows)
-                    .accessibilityLabel(search.isEmpty ? Text(filter.title) : Text("Search Results"))
+                    .accessibilityLabel(search.isEmpty ? Text(verbatim: listName) : Text("Search Results"))
                     .accessibilityIdentifier("task.list")
                 }
             }
@@ -157,11 +163,20 @@ private struct TaskListPane: View {
     }
 }
 
+extension TaskListPane {
+    private var listName: String {
+        switch list {
+        case .filter(let filter): String(localized: filter.title)
+        case .group(let id): store.groupName(id) ?? ""
+        }
+    }
+}
+
 /// A list without rows: loading, the reason no list could be loaded, or
 /// the one sentence that explains the list with its one action
 /// (docs/ux.md §7).
 private struct EmptyListView: View {
-    let filter: TaskFilter
+    let list: TaskList
     @Environment(AppModel.self) private var model
     @Environment(TaskStore.self) private var store
 
@@ -192,17 +207,29 @@ private struct EmptyListView: View {
         } else {
             ContentUnavailableView {
                 Label {
-                    Text(filter.emptyTitle)
+                    Text(emptyTitle)
                 } icon: {
-                    Image(systemName: filter.symbol)
+                    Image(systemName: symbol)
                 }
             } description: {
-                Text(filter.emptyMessage)
+                Text(emptyMessage)
             } actions: {
                 Button("Capture a Task") { model.newTask() }
             }
             .accessibilityIdentifier("list.empty")
         }
+    }
+
+    private var emptyTitle: LocalizedStringResource {
+        if case .filter(let filter) = list { filter.emptyTitle } else { "No Tasks in This Group" }
+    }
+
+    private var emptyMessage: LocalizedStringResource {
+        if case .filter(let filter) = list { filter.emptyMessage } else { "Tasks you add to this group appear here." }
+    }
+
+    private var symbol: String {
+        if case .filter(let filter) = list { filter.symbol } else { "folder" }
     }
 
     private var loading: CoreStatus? {
