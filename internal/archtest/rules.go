@@ -145,10 +145,9 @@ func Rules() []Rule {
 // internal/keyrouting (docs/security-and-policy.md §1): the router stays
 // pure, an inference adapter reaches neither the command layer nor
 // storage, reflects on nothing and executes no template, and no package
-// outside the core
-// reaches the store or the secret store. [MethodRules] and [FuncRules]
-// keep the credential records and the router's decisions in the command
-// layer, the store and the core.
+// outside the core reaches the store or the secret store. [MethodRules]
+// and [FuncRules] keep the credential records and the router's decisions
+// in the command layer, the store and the core.
 func keyRoutingRules() []Rule {
 	return []Rule{
 		{

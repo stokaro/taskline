@@ -128,9 +128,10 @@ func setOptionalLabel(dst *string, s string) error {
 // [MaxLinkTargetLength] bytes on one line; for an external URL a web URL
 // ([CheckWebURL]); for a task reference the canonical ID of a task other
 // than the linking task itself. A source reference may be any reference a
-// connector understands, but one that is an http or https URL is checked
-// as a web URL too, so it carries no user name, password or credential
-// parameter either, and one of another scheme written as
+// connector understands, but one that is an http or https URL, or a
+// scheme-relative //host/path that resolves to one, is checked as a web
+// URL too, so it carries no user name, password or credential parameter
+// either, and one of another scheme written as
 // scheme://authority carries no user information and no credential
 // parameter ([checkReferenceURL]): a link target reaches a model as part
 // of the task's content.
