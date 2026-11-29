@@ -34,14 +34,23 @@
 # run's report is the package's result, and the output names every package
 # that was rerun and the budget its numbers come from.
 #
-# Usage: scripts/mutation.sh [--update [--allow-drop]] [PACKAGE...]
-#        scripts/mutation.sh --changed [--update [--allow-drop]]
-#        scripts/mutation.sh --changed [--update] --publish
+# Usage: scripts/mutation.sh [--update [--allow-drop] [--drop PACKAGE]...] [PACKAGE...]
+#        scripts/mutation.sh --changed [--update [--allow-drop] [--drop PACKAGE]...]
+#        scripts/mutation.sh --changed [--update [--drop PACKAGE]...] --publish
 #   --update      rewrite the baseline from this run to lock in an improvement;
-#                 refused if any number would go down, any mutant timed out
-#                 or the wrapper recorded a run it could not judge
+#                 refused if any number would go down, any mutant timed out,
+#                 the wrapper recorded a run it could not judge, or an entry
+#                 has no score now
 #   --allow-drop  with --update, accept lower numbers (say why in the commit);
 #                 the other refusals stay
+#   --drop PACKAGE
+#                 with --update, remove the baseline entry of PACKAGE, a
+#                 package directory such as internal/invariant. The run must
+#                 compare that entry and find no score for it: the package
+#                 was deleted or moved, or none of its mutants is scored.
+#                 Without --drop such an entry fails the run, --allow-drop or
+#                 not, so no entry disappears unnamed. Repeat it for each
+#                 entry.
 #   PACKAGE       a package directory relative to the module root, such as
 #                 internal/cli. With packages named, the run sweeps, compares
 #                 and updates only those and every package that encloses one
@@ -95,32 +104,48 @@
 # ratchet. The weekly CI run sweeps every package on Linux only.
 set -euo pipefail
 
-usage="usage: scripts/mutation.sh [--update [--allow-drop]] [PACKAGE...]
-       scripts/mutation.sh --changed [--update [--allow-drop]]
-       scripts/mutation.sh --changed [--update] --publish"
+usage="usage: scripts/mutation.sh [--update [--allow-drop] [--drop PACKAGE]...] [PACKAGE...]
+       scripts/mutation.sh --changed [--update [--allow-drop] [--drop PACKAGE]...]
+       scripts/mutation.sh --changed [--update [--drop PACKAGE]...] --publish"
 update=false
 allow_drop=false
 changed=false
 publish=false
 selected=()
-for arg in "$@"; do
-	case $arg in
+drops=()
+while (($# > 0)); do
+	case $1 in
 	--update) update=true ;;
 	--allow-drop) allow_drop=true ;;
 	--changed) changed=true ;;
 	--publish) publish=true ;;
+	--drop)
+		if (($# < 2)) || [[ -z $2 || $2 == -* ]]; then
+			echo "mutation: --drop takes the package directory of a baseline entry, such as internal/invariant" >&2
+			echo "$usage" >&2
+			exit 2
+		fi
+		shift
+		arg=${1#./}
+		drops+=("${arg%/}")
+		;;
 	-*)
 		echo "$usage" >&2
 		exit 2
 		;;
 	*)
-		arg=${arg#./}
+		arg=${1#./}
 		selected+=("${arg%/}")
 		;;
 	esac
+	shift
 done
 if [[ $allow_drop == true && $update != true ]]; then
 	echo "mutation: --allow-drop only makes sense with --update" >&2
+	exit 2
+fi
+if ((${#drops[@]} > 0)) && [[ $update != true ]]; then
+	echo "mutation: --drop removes a baseline entry, so it only makes sense with --update" >&2
 	exit 2
 fi
 if [[ $changed == true ]] && ((${#selected[@]} > 0)); then
@@ -369,6 +394,16 @@ print(sum(1 for f in report.get("files", []) for m in f.get("mutations", []) if 
 ' "$1"
 }
 
+# The entries of the baseline the run compares against, one per line.
+python3 -I - "$stored" >"$results/keys" <<'PY'
+import json, sys
+try:
+    with open(sys.argv[1], encoding="utf-8") as f:
+        print("\n".join(json.load(f)))
+except FileNotFoundError:
+    pass
+PY
+
 # The packages to sweep: all of them, or the ones named or changed plus every
 # package that encloses one. A name must be exactly one of the packages a
 # full sweep runs, never a pattern, a symlink or another spelling of one, so
@@ -473,14 +508,6 @@ if [[ $changed == true ]]; then
 	# any more, but its baseline entry must still be compared, so that it
 	# fails as missing: every baseline entry that is or encloses the
 	# directory of a changed path joins the compare set.
-	python3 -I - "$stored" >"$results/keys" <<'PY'
-import json, sys
-try:
-    with open(sys.argv[1], encoding="utf-8") as f:
-        print("\n".join(json.load(f)))
-except FileNotFoundError:
-    pass
-PY
 	while read -r dir; do
 		awk -v d="$dir" 'NF && (tolower($0) == tolower(d) || index(tolower(d), tolower($0) "/") == 1)' "$results/keys"
 	done <"$results/dirs" | sort -u >"$results/entries"
@@ -519,6 +546,22 @@ if [[ $changed == true ]] || ((${#selected[@]} > 0)); then
 	fi
 else
 	: >"$results/selected"
+fi
+# Every --drop must name an entry this run compares: it can only remove an
+# entry for which the run then finds no score.
+: >"$results/drops"
+if ((${#drops[@]} > 0)); then
+	for rel in "${drops[@]}"; do
+		if ! grep -qxF -- "$rel" "$results/keys"; then
+			echo "mutation: --drop $rel: $baseline has no entry $rel" >&2
+			exit 2
+		fi
+		if [[ -s $results/selected ]] && ! grep -qxF -- "$rel" "$results/selected"; then
+			echo "mutation: --drop $rel: this run does not compare $rel, so it cannot tell that the entry has no score" >&2
+			exit 2
+		fi
+		echo "$rel"
+	done | sort -u >"$results/drops"
 fi
 
 go build -modfile=tools/go.mod -o "$gremlins" github.com/go-gremlins/gremlins/cmd/gremlins
@@ -563,15 +606,17 @@ done <"$results/packages" >"$results/index"
 
 rc=0
 python3 -I - "$stored" "$results/index" "$update" "$allow_drop" "$results/selected" "$results/new.json" \
-	"$shim/broken.log" <<'PY' || rc=$?
+	"$results/drops" "$shim/broken.log" <<'PY' || rc=$?
 import json, sys
 baseline_path, index_path = sys.argv[1], sys.argv[2]
 update, allow_drop = sys.argv[3] == "true", sys.argv[4] == "true"
 with open(sys.argv[5], encoding="utf-8") as f:
     selected = {line.strip() for line in f if line.strip()}
 new_path = sys.argv[6]
+with open(sys.argv[7], encoding="utf-8") as f:
+    dropping = {line.strip() for line in f if line.strip()}
 try:
-    with open(sys.argv[7], encoding="utf-8", errors="replace") as f:
+    with open(sys.argv[8], encoding="utf-8", errors="replace") as f:
         broken = f.read()
 except FileNotFoundError:
     broken = ""
@@ -629,11 +674,22 @@ for line in open(index_path, encoding="utf-8"):
           f"coverage {now['coverage']}% (baseline {before.get('coverage')}%){note}")
 
 # A package with timed-out mutants has no numbers in this run; it is
-# reported above, not as missing.
+# reported above, not as missing. An entry without a score is removed only
+# when --drop names it.
 missing = sorted(set(baseline) - set(current) - timed_out_pkgs)
 for pkg in missing:
-    print(f"FAIL  {pkg}: in the baseline but has no scored mutants now (deleted, its code moved, "
-          "or all of its mutants are covered and none compiles)")
+    if pkg in dropping:
+        print(f"drop  {pkg}: in the baseline but has no scored mutants now; --drop removes its entry")
+    else:
+        print(f"FAIL  {pkg}: in the baseline but has no scored mutants now (deleted, its code moved, "
+              f"or all of its mutants are covered and none compiles); if so, remove the entry with "
+              f"--update --drop {pkg}")
+unnamed = [pkg for pkg in missing if pkg not in dropping]
+# --drop never removes an entry that has numbers, or one this run could not
+# score because it timed out.
+scored = sorted(dropping & (set(current) | timed_out_pkgs))
+for pkg in scored:
+    print(f"FAIL  --drop {pkg}: the package has mutants in this run, so its entry stays")
 
 # The wrapper records every go test it could not judge, such as a setup
 # failure, a full disk or a killed linker. gremlins reads such a run as
@@ -644,11 +700,11 @@ if runs:
           "a test failure or a compile error, so this run's numbers mean nothing; the first lines:")
     print("\n".join("      " + line for line in broken.splitlines()[:40]))
 
-failed = lowered or bool(timed_out_pkgs) or bool(missing) or bool(runs)
+failed = lowered or bool(timed_out_pkgs) or bool(unnamed) or bool(scored) or bool(runs)
 if update:
     # Writing current now would drop the entry of every package that timed
-    # out, so no flag allows it, and none allows a run the wrapper could not
-    # judge.
+    # out, so no flag allows it, and none allows the other refusals but a
+    # lower number.
     if timed_out_pkgs:
         print("refusing --update: mutants timed out in " + ", ".join(sorted(timed_out_pkgs)) +
               ", so this run has no numbers for them")
@@ -657,10 +713,15 @@ if update:
         print("refusing --update: the go wrapper recorded runs it could not judge; fix the host or the "
               "toolchain and run again")
         sys.exit(1)
-    if (lowered or missing) and not allow_drop:
+    if unnamed or scored:
+        print("refusing --update: every entry without a score must be named with --drop, and only such "
+              "an entry")
+        sys.exit(1)
+    if lowered and not allow_drop:
         print("refusing --update: a number went down; use --allow-drop and say why in the commit")
         sys.exit(1)
-    # The shell copies the rewrite into the working tree.
+    # The shell copies the rewrite into the working tree. An entry named by
+    # --drop is in neither kept nor current.
     with open(new_path, "w", encoding="utf-8") as f:
         json.dump(dict(sorted({**kept, **current}.items())), f, indent=2)
         f.write("\n")
