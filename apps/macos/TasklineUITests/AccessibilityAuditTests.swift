@@ -103,24 +103,30 @@ final class AccessibilityAuditTests: XCTestCase {
         /// and subheadline (11 pt) styles.
         static let smallTextHeights: Set<CGFloat> = [13, 14, 26, 28]
 
+        private let app: XCUIApplication
         private let editing: Bool
         /// The title and toolbar frame of each window that has a toolbar.
         private let titles: [(String, CGRect)]
         /// The frame of each popover and the frames of its texts, from one
-        /// snapshot each rather than a query per text.
-        private let popovers: [(frame: CGRect, texts: [CGRect])]
+        /// snapshot each rather than a query per text. They are taken at the
+        /// first text that cannot be hit, after the audit read the frames it
+        /// reports: taken before it, a popover still in its open animation,
+        /// or a list in it that scrolled since, would hold its texts at other
+        /// frames, and none of them would be recognized as the popover's.
+        private lazy var popovers: [(frame: CGRect, texts: [CGRect])] = app.popovers.allElementsBoundByIndex
+            .compactMap { popover in
+                // A popover without a snapshot covers nothing: its findings fail.
+                guard let snapshot = try? popover.snapshot() else { return nil }
+                return (snapshot.frame, Self.textFrames(in: snapshot))
+            }
         private var fieldEditorSkipped = false
 
         init(_ app: XCUIApplication) {
+            self.app = app
             editing = app.textFields.matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch.exists
             titles = app.windows.allElementsBoundByIndex.compactMap { window in
                 let toolbar = window.toolbars.firstMatch
                 return toolbar.exists ? (window.title, toolbar.frame) : nil
-            }
-            popovers = app.popovers.allElementsBoundByIndex.compactMap { popover in
-                // A popover without a snapshot covers nothing: its findings fail.
-                guard let snapshot = try? popover.snapshot() else { return nil }
-                return (snapshot.frame, Self.textFrames(in: snapshot))
             }
         }
 
@@ -170,7 +176,7 @@ final class AccessibilityAuditTests: XCTestCase {
         /// A text of the popover is recognized by its frame alone, so a
         /// covered text never passes for one by having the same words.
         private func covered(_ element: XCUIElement, _ frame: CGRect) -> Bool {
-            guard !popovers.isEmpty, !element.isHittable else { return false }
+            guard !element.isHittable, !popovers.isEmpty else { return false }
             return popovers.contains { popover in
                 popover.frame.contains(frame) && !popover.texts.contains(frame)
             }
