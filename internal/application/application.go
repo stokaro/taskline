@@ -178,6 +178,14 @@ type ReadTx interface {
 	// whose instant is at or before by and which have no open occurrence,
 	// by ID.
 	PassedReminders(ctx context.Context, ws domain.WorkspaceID, by time.Time, after domain.ReminderID, limit int) ([]domain.Reminder, error)
+	// PendingAlerts returns up to limit open occurrences, pending or
+	// snoozed, of the recipient's reminders in ws, on one side of the
+	// instant at: [AlertsDue] are the ones that alert at or before it,
+	// the latest first, and [AlertsUpcoming] the ones that alert after
+	// it, the earliest first. Occurrences that alert at the same time go
+	// by ID, in the same direction.
+	PendingAlerts(ctx context.Context, ws domain.WorkspaceID, recipient domain.PrincipalID, at time.Time, side AlertSide, limit int) (
+		[]PendingAlert, error)
 }
 
 // StoredOccurrence is an occurrence as the store keeps it, with the
@@ -186,6 +194,25 @@ type StoredOccurrence struct {
 	Reminder domain.ReminderID
 	Task     domain.TaskID
 	domain.OccurrenceRecord
+}
+
+// AlertSide is a side of an instant that open alerts are listed on.
+type AlertSide int
+
+// The sides of an alert listing.
+const (
+	// AlertsUpcoming are the alerts after the instant.
+	AlertsUpcoming AlertSide = iota
+	// AlertsDue are the alerts at or before the instant.
+	AlertsDue
+)
+
+// PendingAlert is an open occurrence with what a device needs to show its
+// alert: the title of its task and whether a snooze created its reminder.
+type PendingAlert struct {
+	StoredOccurrence
+	Title    string
+	BySnooze bool
 }
 
 // Tx reads and writes within a transaction.
@@ -283,7 +310,8 @@ type Tx interface {
 	InsertReminder(ctx context.Context, r domain.Reminder) error
 	// UpdateReminder replaces the stored reminder when its revision is
 	// still expected, and stores its current occurrence, new or changed;
-	// it reports [ErrRevisionConflict] otherwise.
+	// it reports [ErrRevisionConflict] otherwise. An open occurrence that
+	// is no longer the current one is superseded.
 	UpdateReminder(ctx context.Context, r domain.Reminder, expected domain.Revision) error
 	// SaveCurrentContext stores the current context: a new one when
 	// expected is 0, and otherwise in place of the stored one when its
