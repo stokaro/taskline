@@ -1,6 +1,7 @@
 package application_test
 
 import (
+	"context"
 	"errors"
 	"strconv"
 	"testing"
@@ -9,6 +10,7 @@ import (
 	qt "github.com/frankban/quicktest"
 
 	"github.com/stokaro/taskline/internal/application"
+	"github.com/stokaro/taskline/internal/connectors/collector"
 	"github.com/stokaro/taskline/internal/connectors/fake"
 	"github.com/stokaro/taskline/internal/connectors/schedule"
 	"github.com/stokaro/taskline/internal/domain"
@@ -454,4 +456,68 @@ func TestRestartResumesPendingProgress(t *testing.T) {
 		Workspace: e.ws, Run: first.ID, Generation: first.Generation,
 	})
 	c.Assert(errors.Is(err, application.ErrRunFenced), qt.IsTrue)
+}
+
+// Renewing the lease after each page keeps a long scan: a claim after the
+// first lease ended finds the scope held. A fenced run's renewal is
+// refused.
+func TestRenewKeepsALongRun(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newSchedEnv(c)
+	e.mustSet(0, hourly())
+	long, ok := e.claim(time.Minute)
+	c.Assert(ok, qt.IsTrue)
+	renew := func(r application.SourceRun) (time.Time, error) {
+		return e.svc.RenewSourceRun(c.Context(), e.actor.Principal, application.RenewSourceRun{
+			Workspace: e.ws, Run: r.ID, Generation: r.Generation, Lease: time.Minute,
+		})
+	}
+	e.clock.advance(50 * time.Second)
+	until, err := renew(long.Run)
+	c.Assert(err, qt.IsNil)
+	c.Assert(until, qt.Equals, e.clock.Now().Add(time.Minute))
+	e.clock.advance(30 * time.Second)
+	_, taken := e.claim(0)
+	c.Assert(taken, qt.IsFalse, qt.Commentf("a renewed run was fenced"))
+	c.Assert(e.schedule().LeaseUntil, qt.Equals, until)
+
+	e.clock.advance(2 * time.Minute)
+	next := e.mustClaim()
+	_, err = renew(long.Run)
+	c.Assert(err, qt.ErrorIs, application.ErrRunFenced)
+	_, err = renew(next)
+	c.Assert(err, qt.IsNil)
+}
+
+// The collector runs a job's renewal after each committed page, and a
+// failed renewal stops the scan before the next page.
+func TestCollectorRenewsAfterEachPage(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newEnv(c)
+	k := e.collect(e.addSource(e.createOrg("Acme").ID(), domain.EngineAPI), fake.Config{})
+	for i := range 5 {
+		k.put("o"+strconv.Itoa(i), "Task "+strconv.Itoa(i), 1)
+	}
+	col, err := collector.New(collector.Config{
+		Core: e.svc, Adapters: k.adapters(), Owner: e.actor, Clock: fixedClock(minute(10)), PageLimit: 2,
+	})
+	c.Assert(err, qt.IsNil)
+	fenced := errors.New("fenced")
+	renewals := 0
+	res, err := col.Scan(c.Context(), collector.Job{
+		Workspace: e.ws, Connection: k.conn.ID(), Resource: sourceResource, Capability: k.access.Capability,
+		Renew: func(context.Context) error {
+			renewals++
+			if renewals == 2 {
+				return fenced
+			}
+			return nil
+		},
+	})
+	c.Assert(err, qt.ErrorIs, fenced)
+	c.Assert(renewals, qt.Equals, 2)
+	c.Assert(res.Pages, qt.HasLen, 2)
+	c.Assert(k.position().Scanning, qt.IsTrue)
 }

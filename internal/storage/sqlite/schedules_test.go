@@ -180,3 +180,22 @@ func TestExportAndRestoreKeepTheSchedules(t *testing.T) {
 	})
 	c.Assert(err, qt.IsNil)
 }
+
+// A renewed lease reaches the run and the schedule in the store.
+func TestRenewedLeaseInTheStore(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newCollectionEnv(c, fake.Config{})
+	e.setSchedule(c, 0, schedule.Schedule{Kind: schedule.KindInterval, Every: time.Hour}, 0)
+	r := e.claimRun(c)
+	e.f.clock.advance(10 * time.Minute)
+	until, err := e.svc.RenewSourceRun(bounded(c), e.owner.Principal, application.RenewSourceRun{
+		Workspace: e.ws, Run: r.ID, Generation: r.Generation,
+	})
+	c.Assert(err, qt.IsNil)
+	c.Assert(until.After(r.LeaseUntil), qt.IsTrue)
+	c.Assert(e.runs(c, 1)[0].LeaseUntil, qt.Equals, until)
+	s := e.schedules(c)[0]
+	c.Assert(s.LeaseUntil, qt.Equals, until)
+	c.Assert(s.NextAt, qt.Equals, until)
+}

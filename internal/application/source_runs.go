@@ -154,6 +154,60 @@ type RunOutcome struct {
 	RetryAfter time.Duration
 }
 
+// RenewSourceRun asks to extend the lease of a claimed run.
+type RenewSourceRun struct {
+	Workspace  domain.WorkspaceID
+	Run        domain.SourceRunID
+	Generation int64
+	// Lease is the new lease from now; zero is [DefaultRunLease].
+	Lease time.Duration
+}
+
+// RenewSourceRun extends the lease of a run that still holds its scope at
+// the generation of its claim, and returns the end of the new lease. The
+// core renews after each committed page, so a long scan that makes
+// progress is never fenced for being long, and a stalled one is. A run
+// that no longer holds its scope is refused with [ErrRunFenced]; the
+// collector then stops reading.
+func (s *Service) RenewSourceRun(ctx context.Context, owner domain.PrincipalID, cmd RenewSourceRun) (time.Time, error) {
+	lease := cmd.Lease
+	if lease == 0 {
+		lease = DefaultRunLease
+	}
+	if lease < time.Second || lease > MaxRunLease {
+		return time.Time{}, domain.Invalid("lease", domain.ReasonInvalidValue, "the lease must be from 1s to "+MaxRunLease.String())
+	}
+	var until time.Time
+	err := s.store.Update(ctx, func(ctx context.Context, tx Tx) error {
+		if err := requireMember(ctx, tx, cmd.Workspace, owner); err != nil {
+			return err
+		}
+		run, err := tx.SourceRun(ctx, cmd.Workspace, cmd.Run)
+		if err != nil {
+			return err
+		}
+		c, found, err := tx.SourceSchedule(ctx, cmd.Workspace, run.Connection, run.Resource)
+		if err != nil {
+			return err
+		}
+		if !found || !holds(c, run, cmd.Generation) {
+			return errx.Classify(errors.New("the run "+run.ID.String()+" no longer holds "+strconv.Quote(run.Resource)), ErrRunFenced)
+		}
+		now := s.now()
+		until = domain.Instant(now.Add(lease))
+		run.LeaseUntil = until
+		c.LeaseUntil, c.NextAt, c.UpdatedAt = until, until, now
+		if serr := tx.SaveSourceRun(ctx, run); serr != nil {
+			return serr
+		}
+		return tx.SaveSourceSchedule(ctx, c)
+	})
+	if err != nil {
+		return time.Time{}, err
+	}
+	return until, nil
+}
+
 // FinishSourceRun asks to record the outcome of a claimed run.
 type FinishSourceRun struct {
 	Workspace  domain.WorkspaceID
