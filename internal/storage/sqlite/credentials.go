@@ -156,8 +156,12 @@ func scanManaged(row scanner) (application.ManagedCredential, error) {
 		dst *time.Time
 		src sql.NullString
 	}{
-		{&c.PausedUntil, pausedUntil}, {&h.LastAttemptAt, lastAttempt}, {&h.LastSuccessAt, lastSuccess},
-		{&h.LastFailureAt, lastFailure}, {&h.NextRetryAt, nextRetry}, {&h.RetryAfterUntil, retryAfter},
+		{&c.PausedUntil, pausedUntil},
+		{&h.LastAttemptAt, lastAttempt},
+		{&h.LastSuccessAt, lastSuccess},
+		{&h.LastFailureAt, lastFailure},
+		{&h.NextRetryAt, nextRetry},
+		{&h.RetryAfterUntil, retryAfter},
 		{&h.ProbeUntil, probeUntil},
 	} {
 		if f.src.Valid {
