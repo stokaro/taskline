@@ -48,11 +48,16 @@
 #   --drop PACKAGE
 #                 with --update, remove the baseline entry of PACKAGE, a
 #                 package directory such as internal/invariant. The run must
-#                 compare that entry and find no score for it: the package
-#                 was deleted or moved, or none of its mutants is scored.
+#                 compare that entry and find no score for it: none of its
+#                 mutants is scored, or its code was deleted or moved. Use
+#                 it with --changed, as in --changed --update --drop
+#                 PACKAGE, so that only the changed packages are swept.
 #                 Without --drop such an entry fails a run over named or
 #                 changed packages, --allow-drop or not, so no entry of a
-#                 partial run disappears unnamed. Repeat it for each entry.
+#                 partial run disappears unnamed, with one exception: a
+#                 --changed run removes, and prints, every entry whose
+#                 directory HEAD no longer has, since nothing of that
+#                 package is left to score. Repeat it for each entry.
 #   PACKAGE       a package directory relative to the module root, such as
 #                 internal/cli. With packages named, the run sweeps, compares
 #                 and updates only those and every package that encloses one
@@ -65,17 +70,20 @@
 #                 package of go list ./... that is or encloses the directory
 #                 of a file that differs between HEAD and its merge base with
 #                 origin/master, as for named packages, and every package
-#                 whose tests import the package of such a file, with the
-#                 packages that enclose it: a change to a test helper such as
-#                 internal/testlimit changes what those tests kill. A
-#                 _test.go file selects no importer, since other packages'
-#                 tests cannot use it. A change to go.mod or go.sum selects
-#                 every package. Baseline entries that are or enclose such a
-#                 directory are compared too, so the entry of a package that
-#                 moved away fails as missing. It fetches nothing, uses the
-#                 origin/master this clone has and prints the merge base.
-#                 Uncommitted changes select nothing. With nothing selected
-#                 it exits 0.
+#                 whose tests import the package of such a file directly,
+#                 with the packages that enclose it: a change to a test
+#                 helper such as internal/testlimit changes what those tests
+#                 kill. A package whose tests reach that package only
+#                 through another one is not added. A _test.go file selects
+#                 no importer, since other packages' tests cannot use it. A
+#                 change to go.mod or go.sum selects every package. Baseline
+#                 entries that are or enclose such a directory are compared
+#                 too: the entry of a package whose directory HEAD no longer
+#                 has is removed, and one whose directory is still there
+#                 but holds no scored package fails as missing. It fetches
+#                 nothing, uses the origin/master this clone has and prints
+#                 the merge base. Uncommitted changes select nothing. With
+#                 nothing selected it exits 0.
 #
 # A pull request that changes a package's code, or test code that other
 # packages' tests use, runs --changed --update on Linux, or --update with
@@ -353,12 +361,24 @@ if [[ $changed == true ]] || ((${#selected[@]} > 0)); then
 		if [[ -n $gone ]]; then
 			echo "mutation: comparing baseline entries without a package now: $(paste -s -d ' ' - <<<"$gone")"
 		fi
+		# An entry whose directory HEAD no longer has belongs to a package
+		# that was deleted or moved: nothing of it is left to score, so the
+		# run removes the entry. One whose directory is still there keeps
+		# failing as missing until --drop names it.
+		while IFS= read -r rel; do
+			if [[ -n $rel && $(git cat-file -t "HEAD:$rel" 2>/dev/null) != tree ]]; then
+				echo "$rel"
+			fi
+		done <<<"$gone" >"$results/removed"
 		sort -u "$results/swept" "$results/entries" >"$results/selected"
 	else
 		cp "$results/swept" "$results/selected"
 	fi
 else
 	: >"$results/selected"
+fi
+if [[ ! -e $results/removed ]]; then
+	: >"$results/removed"
 fi
 # Every --drop must name an entry this run compares: it can only remove an
 # entry for which the run then finds no score.
@@ -418,7 +438,7 @@ done <"$results/packages" >"$results/index"
 
 rc=0
 python3 -I - "$baseline" "$results/index" "$update" "$allow_drop" "$results/selected" "$results/new.json" \
-	"$results/drops" "$shim/broken.log" <<'PY' || rc=$?
+	"$results/drops" "$shim/broken.log" "$results/removed" "$changed" <<'PY' || rc=$?
 import json, sys
 baseline_path, index_path = sys.argv[1], sys.argv[2]
 update, allow_drop = sys.argv[3] == "true", sys.argv[4] == "true"
@@ -432,6 +452,9 @@ try:
         broken = f.read()
 except FileNotFoundError:
     broken = ""
+with open(sys.argv[9], encoding="utf-8") as f:
+    removed = {line.strip() for line in f if line.strip()}
+changed = sys.argv[10] == "true"
 try:
     with open(baseline_path, encoding="utf-8") as f:
         stored = json.load(f)
@@ -488,23 +511,28 @@ for line in open(index_path, encoding="utf-8"):
 
 # A package with timed-out mutants has no numbers in this run; it is
 # reported above, not as missing. An entry without a score is removed when
-# --drop names it, or by a full sweep with --update --allow-drop, which
-# records the whole baseline again and has no list of packages to name it
-# in. Such a sweep comes with a ratchet change, which commits both
-# baselines, so every removed entry is in the reviewed diff.
+# --drop names it, when a --changed run finds that HEAD no longer has its
+# directory, or by a full sweep with --update --allow-drop, which records
+# the whole baseline again and has no list of packages to name it in. Such
+# a sweep comes with a ratchet change, which commits both baselines, so
+# every removed entry is in the reviewed diff, and scripts/merge-pr.sh
+# lists every removal for --accept-baseline-drop.
 rerecord = full and update and allow_drop
 missing = sorted(set(baseline) - set(current) - timed_out_pkgs)
 for pkg in missing:
     if pkg in dropping:
         print(f"drop  {pkg}: in the baseline but has no scored mutants now; --drop removes its entry")
+    elif pkg in removed:
+        print(f"drop  {pkg}: in the baseline but HEAD no longer has its directory; --changed removes its entry")
     elif rerecord:
         print(f"drop  {pkg}: in the baseline but has no scored mutants now; the full sweep with "
               f"--update --allow-drop records the baseline again without it")
     else:
-        print(f"FAIL  {pkg}: in the baseline but has no scored mutants now (deleted, its code moved, "
-              f"or all of its mutants are covered and none compiles); if so, remove the entry with "
-              f"--update --drop {pkg}")
-unnamed = [] if rerecord else [pkg for pkg in missing if pkg not in dropping]
+        again = (f"--changed --update --drop {pkg}" if changed else
+                 f"--update --drop {pkg} and the same packages" if selected else f"--update --drop {pkg}")
+        print(f"FAIL  {pkg}: in the baseline but has no scored mutants now (deleted, its code moved, or all of its "
+              f"mutants are covered and none compiles); if so, remove the entry by running again with {again}")
+unnamed = [] if rerecord else [pkg for pkg in missing if pkg not in dropping and pkg not in removed]
 # --drop never removes an entry that has numbers, or one this run could not
 # score because it timed out.
 scored = sorted(dropping & (set(current) | timed_out_pkgs))
