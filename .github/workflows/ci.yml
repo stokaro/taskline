@@ -1,6 +1,6 @@
 # Hosted CI. Linux runs the Go, repository and planning lanes; GitHub's macOS
-# runners run the native lanes and the darwin half of the mutation ratchet,
-# Linux its other half, when scripts/ci-changes.sh says the change needs them
+# runners run the native lanes and the darwin shards of the mutation ratchet,
+# Linux its other shards, when scripts/ci-changes.sh says the change needs them
 # (docs/quality-and-testing.md §5.1). The `ci` job aggregates every lane and
 # is the check the repository ruleset requires; the merge guard
 # (scripts/merge-pr.sh) also checks the native jobs by name.
@@ -30,6 +30,7 @@ jobs:
       native: ${{ steps.diff.outputs.native }}
       mutation: ${{ steps.diff.outputs.mutation }}
       ratchet: ${{ steps.diff.outputs.ratchet }}
+      screenshots: ${{ steps.diff.outputs.screenshots }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -84,8 +85,8 @@ jobs:
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
           version: 2026.11.11
-      - name: Planning, workflows, secrets and spelling
-        run: make plan actions secrets spell
+      - name: Planning, workflows, secrets, spelling and image sizes
+        run: make plan actions secrets spell images
 
   # The native lanes run on the `xcode-27` runner, with the Xcode of
   # .xcode-version, signed ad hoc: no team, certificate or other secret.
@@ -146,6 +147,45 @@ jobs:
         with:
           name: native-ui-evidence
           path: build/evidence
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # The README screenshots (make screenshots), when a change touches them or
+  # what draws them (scripts/ci-changes.sh). The job uploads docs/screenshots
+  # as an artifact, and the pull request commits those files unedited.
+  screenshots:
+    name: screenshots
+    needs: changes
+    if: needs.changes.outputs.screenshots == 'true'
+    runs-on: xcode-27
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Select the Xcode of .xcode-version
+        run: scripts/ci-xcode.sh >> "$GITHUB_ENV"
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          version: 2026.11.11
+          install_args: go xcodegen oxipng
+      - name: Screenshots in light and dark mode
+        run: scripts/native-xcode.sh screenshots
+      - name: Keep the screenshots
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screenshots
+          path: docs/screenshots
+          if-no-files-found: error
+          retention-days: 30
+      - name: Keep the logs and the result bundles
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screenshots-logs
+          path: build/native/results
           if-no-files-found: ignore
           retention-days: 14
 
@@ -219,34 +259,87 @@ jobs:
           retention-days: 14
 
   # The mutation ratchet of the changed packages, on the pull request's
-  # head, once on a macOS runner against the darwin baseline and once on
-  # Linux against the Linux one; each leg's check run is named after its
-  # system, mutation-darwin and mutation-linux. Each leg compares what its
-  # run recorded with the baseline as committed in HEAD: it passes when the
-  # run has the same packages and no number below the committed one. A run
-  # that differs in any way uploads the baseline it wrote. A new or removed
-  # package or a lower number fails the leg until that file is committed,
-  # so nobody edits it by hand or runs the ratchet on a machine of their
-  # own; a higher number alone passes, so one flaky mutant cannot demand a
-  # commit on every push, and committing the higher numbers is optional. A
-  # change to the ratchet itself sweeps every package and records the whole
-  # baseline again, lower numbers included, and the merge guard lists every
-  # lowered number. A baseline that HEAD lacks fails the leg, so a pull
-  # request that deletes one cannot pass. A push to master has no change
-  # against master, so only pull requests run it.
-  mutation:
-    name: mutation-${{ matrix.system }}
+  # head, against the darwin baseline on macOS runners and against the Linux
+  # one on Linux. One runner cannot sweep many packages within the timeout,
+  # so the packages are swept in shards: 4 on macOS, where GitHub runs 5
+  # jobs at a time, and 8 on Linux. Every shard makes the same selection
+  # from the head and sweeps its part of it, largest package first into the
+  # lightest shard (scripts/mutation.sh --shard). For each system, the job
+  # whose check run is named after it, mutation-darwin or mutation-linux,
+  # then merges that system's shards and compares the result as one run;
+  # a shard that failed, was cancelled or never ran leaves no partial
+  # result, and the merge refuses to go on without it. The merge job
+  # compares what the run recorded with the baseline as committed in HEAD:
+  # it passes when the run has the same packages and no number below the
+  # committed one. A run that differs in any way uploads the baseline it
+  # wrote. A new or removed package or a lower number fails the job until
+  # that file is committed, so nobody edits it by hand or runs the ratchet
+  # on a machine of their own; a higher number alone passes, so one flaky
+  # mutant cannot demand a commit on every push, and committing the higher
+  # numbers is optional. A change to the ratchet itself sweeps every
+  # package and records the whole baseline again, lower numbers included,
+  # and the merge guard lists every lowered number; there a higher number
+  # fails the job too, so the committed baselines are exactly what the
+  # sweeps of the new ratchet recorded. A baseline that HEAD lacks fails
+  # the job, so a pull request that deletes one cannot pass. A push to
+  # master has no change against master, so only pull requests run it.
+  mutation-shard:
+    name: mutation-${{ matrix.system }}-shard-${{ matrix.shard }}
     needs: changes
     if: (needs.changes.outputs.mutation == 'true' || needs.changes.outputs.ratchet == 'true') && github.event_name == 'pull_request'
     strategy:
-      # Each leg's baseline artifact is wanted even when the other fails.
+      # Every shard's result is wanted even when another fails.
       fail-fast: false
       matrix:
         include:
           - system: darwin
             runner: xcode-27
+            shard: 1
+            shards: 4
+          - system: darwin
+            runner: xcode-27
+            shard: 2
+            shards: 4
+          - system: darwin
+            runner: xcode-27
+            shard: 3
+            shards: 4
+          - system: darwin
+            runner: xcode-27
+            shard: 4
+            shards: 4
           - system: linux
             runner: ubuntu-24.04
+            shard: 1
+            shards: 8
+          - system: linux
+            runner: ubuntu-24.04
+            shard: 2
+            shards: 8
+          - system: linux
+            runner: ubuntu-24.04
+            shard: 3
+            shards: 8
+          - system: linux
+            runner: ubuntu-24.04
+            shard: 4
+            shards: 8
+          - system: linux
+            runner: ubuntu-24.04
+            shard: 5
+            shards: 8
+          - system: linux
+            runner: ubuntu-24.04
+            shard: 6
+            shards: 8
+          - system: linux
+            runner: ubuntu-24.04
+            shard: 7
+            shards: 8
+          - system: linux
+            runner: ubuntu-24.04
+            shard: 8
+            shards: 8
     runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ needs.changes.outputs.ratchet == 'true' && 360 || 180 }}
     permissions:
@@ -261,22 +354,68 @@ jobs:
         with:
           version: 2026.11.11
           install_args: go
-      - name: Mutation ratchet
+      - name: Sweep the shard
         env:
           GOWORK: "off"
           GOFLAGS: -count=1
           RATCHET: ${{ needs.changes.outputs.ratchet }}
+          SHARD: ${{ matrix.shard }}/${{ matrix.shards }}
         run: |
           if [ "$RATCHET" = true ]; then
-            scripts/mutation.sh --update --allow-drop
+            scripts/mutation.sh --shard "$SHARD" --partial "$RUNNER_TEMP/partial"
           else
-            scripts/mutation.sh --changed --update
+            scripts/mutation.sh --changed --shard "$SHARD" --partial "$RUNNER_TEMP/partial"
+          fi
+      - name: Keep the partial result
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mutation-partial-${{ matrix.system }}-${{ matrix.shard }}
+          path: ${{ runner.temp }}/partial
+          if-no-files-found: error
+          retention-days: 14
+          overwrite: true
+
+  mutation:
+    name: mutation-${{ matrix.system }}
+    needs: [changes, mutation-shard]
+    # It runs when a shard failed too, so that the check run reports the
+    # missing shard instead of going missing itself.
+    if: "!cancelled() && (needs.changes.outputs.mutation == 'true' || needs.changes.outputs.ratchet == 'true') && github.event_name == 'pull_request'"
+    strategy:
+      # Each system's baseline artifact is wanted even when the other fails.
+      fail-fast: false
+      matrix:
+        system: [darwin, linux]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Fetch the partial results
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: mutation-partial-${{ matrix.system }}-*
+          path: ${{ runner.temp }}/partials
+      - name: Merge the shards
+        env:
+          RATCHET: ${{ needs.changes.outputs.ratchet }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/partials"
+          if [ "$RATCHET" = true ]; then
+            scripts/mutation.sh --merge "$RUNNER_TEMP/partials" --update --allow-drop
+          else
+            scripts/mutation.sh --merge "$RUNNER_TEMP/partials" --update
           fi
       - name: Require the committed baseline
         id: baseline
         env:
           BASELINE: quality/mutation-baseline-${{ matrix.system }}.json
           ARTIFACT: mutation-baseline-${{ matrix.system }}
+          RATCHET: ${{ needs.changes.outputs.ratchet }}
         run: |
           if ! git cat-file -e "HEAD:$BASELINE" 2>/dev/null; then
             echo "::error file=$BASELINE::HEAD has no $BASELINE; a pull request must not delete a mutation baseline."
@@ -321,7 +460,10 @@ jobs:
           if [ "$status" -ne 0 ]; then
             echo "differs=true" >>"$GITHUB_OUTPUT"
           fi
-          if [ "$status" -eq 3 ]; then
+          if [ "$status" -eq 3 ] && [ "$RATCHET" = true ]; then
+            echo "::error file=$BASELINE::This ratchet change recorded higher numbers than $BASELINE holds. A ratchet change commits exactly what its sweep recorded: commit the file from this run's $ARTIFACT artifact as $BASELINE and push."
+            exit 1
+          elif [ "$status" -eq 3 ]; then
             echo "::notice file=$BASELINE::This run recorded higher numbers than $BASELINE holds. Committing the file from its $ARTIFACT artifact locks them in; it is optional."
           elif [ "$status" -ne 0 ]; then
             echo "::error file=$BASELINE::$BASELINE is behind this run. Commit the file from this run's $ARTIFACT artifact as $BASELINE and push."
@@ -335,13 +477,14 @@ jobs:
           path: quality/mutation-baseline-${{ matrix.system }}.json
           if-no-files-found: error
           retention-days: 14
+          overwrite: true
 
   # It runs whatever happened before it, a cancellation included, so the
   # check never goes missing, and any cancelled lane fails it.
   ci:
     name: ci
     if: always()
-    needs: [changes, go, repo, native-check, native-ui, native-min-os-build, native-min-os, mutation]
+    needs: [changes, go, repo, native-check, native-ui, native-min-os-build, native-min-os, screenshots, mutation-shard, mutation]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
@@ -359,14 +502,18 @@ jobs:
           NATIVE: ${{ needs.changes.outputs.native }}
           MUTATION: ${{ needs.changes.outputs.mutation }}
           RATCHET: ${{ needs.changes.outputs.ratchet }}
+          SCREENSHOTS: ${{ needs.changes.outputs.screenshots }}
           EVENT: ${{ github.event_name }}
           NATIVE_CHECK: ${{ needs.native-check.result }}
           NATIVE_UI: ${{ needs.native-ui.result }}
           NATIVE_MIN_OS_BUILD: ${{ needs.native-min-os-build.result }}
           NATIVE_MIN_OS: ${{ needs.native-min-os.result }}
-          # Both legs, mutation-darwin and mutation-linux: success only
-          # when each succeeded.
+          # Every shard of both systems, and both merge jobs,
+          # mutation-darwin and mutation-linux: success only when each
+          # succeeded.
+          MUTATION_SHARDS: ${{ needs.mutation-shard.result }}
           MUTATION_LEGS: ${{ needs.mutation.result }}
+          SCREENSHOTS_JOB: ${{ needs.screenshots.result }}
         run: |
           failed=0
           # require NAME RESULT NEEDED
@@ -387,9 +534,9 @@ jobs:
           require changes "$CHANGES" true
           require go "$GO" true
           require repo "$REPO" true
-          for decision in "$NATIVE" "$MUTATION" "$RATCHET"; do
+          for decision in "$NATIVE" "$MUTATION" "$RATCHET" "$SCREENSHOTS"; do
             if [ "$decision" != true ] && [ "$decision" != false ]; then
-              echo "::error::changes decided native=\"$NATIVE\", mutation=\"$MUTATION\" and ratchet=\"$RATCHET\""
+              echo "::error::changes decided native=\"$NATIVE\", mutation=\"$MUTATION\", ratchet=\"$RATCHET\" and screenshots=\"$SCREENSHOTS\""
               exit 1
             fi
           done
@@ -401,6 +548,8 @@ jobs:
           require native-ui "$NATIVE_UI" "$NATIVE"
           require native-min-os-build "$NATIVE_MIN_OS_BUILD" "$NATIVE"
           require native-min-os "$NATIVE_MIN_OS" "$NATIVE"
+          require "the mutation shards" "$MUTATION_SHARDS" "$mutation"
           require "mutation-darwin and mutation-linux" "$MUTATION_LEGS" "$mutation"
-          echo "native=$NATIVE, mutation=$mutation, ratchet=$RATCHET; lanes: changes $CHANGES, go $GO, repo $REPO, native-check $NATIVE_CHECK, native-ui $NATIVE_UI, native-min-os-build $NATIVE_MIN_OS_BUILD, native-min-os $NATIVE_MIN_OS, mutation-darwin and mutation-linux $MUTATION_LEGS"
+          require screenshots "$SCREENSHOTS_JOB" "$SCREENSHOTS"
+          echo "native=$NATIVE, mutation=$mutation, ratchet=$RATCHET, screenshots=$SCREENSHOTS; lanes: changes $CHANGES, go $GO, repo $REPO, native-check $NATIVE_CHECK, native-ui $NATIVE_UI, native-min-os-build $NATIVE_MIN_OS_BUILD, native-min-os $NATIVE_MIN_OS, screenshots $SCREENSHOTS_JOB, mutation shards $MUTATION_SHARDS, mutation-darwin and mutation-linux $MUTATION_LEGS"
           exit "$failed"

@@ -6,6 +6,8 @@ PRODUCT_BUNDLE_IDENTIFIER = $(TASKLINE_BUNDLE_ID)
 MARKETING_VERSION = 0.1.0
 CURRENT_PROJECT_VERSION = 1
 GENERATE_INFOPLIST_FILE = YES
+// The Services entry, which no build setting generates; Xcode merges the two.
+INFOPLIST_FILE = Config/App-Info.plist
 INFOPLIST_KEY_CFBundleDisplayName = Taskline
 INFOPLIST_KEY_LSApplicationCategoryType = public.app-category.productivity
 INFOPLIST_KEY_NSHumanReadableCopyright = Copyright © 2026 Denis Vojťuk

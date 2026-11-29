@@ -17,13 +17,13 @@ ZONE_PACKAGES := ./internal/domain/ ./internal/platform/tz/ ./internal/config/ .
 ZONE_TESTS := Deadline|^TestUpgradeFromSchema
 ZONE_TEST_PACKAGES := ./internal/storage/sqlite/ ./internal/core/ ./cmd/taskline/
 
-.PHONY: check ci fmt lint lint-selftest shell test race fuzz-smoke arch mod vuln cross plan actions secrets spell mutation native-check native-check-full native-notifications-setup native-ui native-helper native-project native-app native-run native-lint native-test hooks print-guarded release-migrations
+.PHONY: check ci fmt lint lint-selftest shell test race fuzz-smoke arch mod vuln cross plan actions secrets spell mutation native-check native-check-full native-notifications-setup native-ui screenshots images native-helper native-project native-app native-run native-lint native-test hooks print-guarded release-migrations
 
 ## check: fast local loop (format check, lint, unit tests, planning)
 check: lint shell test plan
 
 ## ci: every Linux CI lane, in the order CI runs them
-ci: lint lint-selftest shell test race fuzz-smoke mod vuln cross plan actions secrets spell
+ci: lint lint-selftest shell test race fuzz-smoke mod vuln cross plan actions secrets spell images
 
 fmt:
 	golangci-lint fmt ./...
@@ -40,6 +40,7 @@ shell:
 	shfmt -d scripts
 	shellcheck --severity=style scripts/*.sh
 	scripts/mutation-shim-test.sh
+	scripts/mutation-test.sh
 
 ## lint-selftest: prove the guardrail linters still fire on known violations
 lint-selftest:
@@ -98,6 +99,10 @@ secrets:
 spell:
 	typos
 
+## images: the README screenshots within their size budget (scripts/screenshots.py)
+images:
+	python3 -I scripts/screenshots.py budget docs/screenshots
+
 ## native-check: macOS build and tests that do not take over the keyboard
 native-check:
 	scripts/native-check.sh fast
@@ -113,6 +118,10 @@ native-notifications-setup:
 ## native-ui: UI tests and accessibility audits; CI runs them on a macOS runner, and run here they take over keyboard and mouse
 native-ui:
 	scripts/native-check.sh ui
+
+## screenshots: the README screenshots in docs/screenshots; takes over the keyboard and mouse and switches the system appearance while it runs
+screenshots:
+	scripts/native-xcode.sh screenshots
 
 # The native-* targets below work in the working copy; native-check builds a
 # clean worktree of HEAD instead. CONTRIBUTING.md has the source build.

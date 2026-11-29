@@ -69,7 +69,7 @@ final class InspectorLayoutTests: XCTestCase {
             pause(0.3)
             assertRunning(taskline, "the core died, round \(round)")
             toggle(taskline, "the core restarting, round \(round)", times: 2)
-            XCTAssert(row.waitForExistence(timeout: 30), "the list did not come back, round \(round)")
+            waitForCore(taskline, "round \(round)")
         }
         zoom(taskline, back: true)
         taskline.quit()
@@ -133,6 +133,19 @@ final class InspectorLayoutTests: XCTestCase {
         } else {
             XCTAssertGreaterThan(window.frame.width, before, "Zoom did not widen the window")
         }
+    }
+
+    /// Waits until the store started a new core and the status above the
+    /// list went away. The rows stay while the core is gone, so they do not
+    /// show that it is back, and Quit expects a core to stop.
+    @MainActor
+    private func waitForCore(_ taskline: TestApp, _ step: String) {
+        let deadline = Date.now.addingTimeInterval(30)
+        while taskline.helperProcesses().isEmpty, Date.now < deadline { pause(0.5) }
+        XCTAssertFalse(taskline.helperProcesses().isEmpty, "no core came back, \(step)")
+        XCTAssert(
+            taskline.app.descendants(matching: .any)["core.status"].waitForNonExistence(timeout: 30),
+            "the status stayed after the core came back, \(step)")
     }
 
     @MainActor

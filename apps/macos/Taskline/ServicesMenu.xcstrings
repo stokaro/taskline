@@ -1,0 +1,17 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "New Task from Selection" : {
+      "comment" : "The Services menu item that opens the capture panel with the selected text or link.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новая задача из выделенного"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}
