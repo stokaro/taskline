@@ -25,7 +25,8 @@ var (
 		domain.IdempotencyKey{}, domain.ClientID{}, domain.ClientName{}, domain.ClientTokenHash{}, domain.AuditID{},
 		domain.EffectID{}, domain.Group{}, domain.GroupID{}, domain.Organization{}, domain.OrganizationID{},
 		domain.ProvenanceEdge{}, domain.FieldOverride{}, domain.SourceOrigin{}, domain.CurrentContext{}, domain.Reminder{},
-		domain.ReminderID{}, domain.OccurrenceID{})
+		domain.ReminderID{}, domain.OccurrenceID{}, domain.EvidenceID{}, domain.ProposalID{}, domain.SourceConnectionID{},
+		domain.CaptureProposal{})
 	cmpState = []gocmp.Option{gocmp.AllowUnexported(memState{}), cmpDomain}
 )
 
@@ -78,6 +79,9 @@ type memState struct {
 	orgs     map[domain.OrganizationID]domain.Organization
 	groups   map[domain.GroupID]domain.Group
 	routing  memRouting
+	// collection holds the records of source collection
+	// (sources_store_test.go).
+	collection memCollection
 	// edges and origins are only ever appended; overrides are keyed by
 	// task and field.
 	edges     []domain.ProvenanceEdge
@@ -141,6 +145,8 @@ func (s memState) clone() memState {
 		orgs:      maps.Clone(s.orgs),
 		groups:    maps.Clone(s.groups),
 		routing:   s.routing.clone(),
+
+		collection: s.collection.clone(),
 		edges:     slices.Clone(s.edges),
 		overrides: maps.Clone(s.overrides),
 		origins:   maps.Clone(s.origins),

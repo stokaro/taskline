@@ -140,6 +140,9 @@ func receiptResults() map[string]func([]byte) (Entity, error) {
 
 		CommandParkContext:   decodeContextEntity,
 		CommandResumeContext: decodeContextEntity,
+
+		CommandAcceptProposal:  decodeTaskEntity,
+		CommandDismissProposal: decodeProposalEntity,
 	}
 }
 

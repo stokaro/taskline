@@ -1,0 +1,153 @@
+package application
+
+import (
+	"errors"
+	"slices"
+	"strconv"
+	"time"
+
+	"github.com/stokaro/taskline/internal/connectors/contract"
+	"github.com/stokaro/taskline/internal/domain"
+)
+
+// EvidenceState says whether the source still has the object a piece of
+// evidence is of.
+type EvidenceState string
+
+// Evidence states.
+const (
+	// EvidencePresent is an object the source listed when it was last
+	// read.
+	EvidencePresent EvidenceState = "present"
+	// EvidenceDeleted is an object the source said is gone.
+	EvidenceDeleted EvidenceState = "deleted"
+	// EvidenceMissing is an object that a full scan with complete
+	// coverage no longer listed. It is unavailable, not proven deleted.
+	EvidenceMissing EvidenceState = "missing"
+)
+
+// EvidenceStates returns every evidence state.
+func EvidenceStates() []EvidenceState {
+	return []EvidenceState{EvidencePresent, EvidenceDeleted, EvidenceMissing}
+}
+
+// Evidence is what Taskline holds of one source object: its identity in
+// the source, its current state as the connector contract normalized it,
+// and whose it is (docs/data-model.md §8). One connection holds one piece
+// of evidence per external ID, whatever resource lists the object and
+// however many versions it had. The evidence is never erased by the
+// source: a deleted or missing object keeps the last content it had, and
+// only the retention of cached content removes that.
+type Evidence struct {
+	ID         domain.EvidenceID
+	Workspace  domain.WorkspaceID
+	Connection domain.SourceConnectionID
+	// Resource is the selected resource that listed the object. A full
+	// scan of that resource decides whether the object went missing.
+	Resource string
+	// Revision counts the material changes: it starts at 1 and moves when
+	// the content changed, or the object went away or came back. A new
+	// version with the same relevant content does not move it.
+	Revision domain.Revision
+	// Observation is the latest state: the version, the source's update
+	// time and, for an object that is there, its content. A deleted or
+	// missing object keeps the content it last had with the version and
+	// time of the latest state.
+	contract.Observation
+	State EvidenceState
+	// Engine is the acquisition engine that collected the evidence first.
+	Engine domain.AcquisitionEngine
+	// Origin is whose the evidence is: the organization of the source
+	// connection when it was collected, or personal. Nothing changes it.
+	Origin domain.Origin
+	// FirstSeenAt, ObservedAt and ChangedAt are when the evidence was
+	// first collected, last listed by a scan and last materially changed.
+	FirstSeenAt time.Time
+	ObservedAt  time.Time
+	ChangedAt   time.Time
+	// Generation is the scan of its resource that last listed the object
+	// ([contract.Progress]).
+	Generation int64
+	// ContentRemovedAt is when retention removed the cached content, or
+	// zero. The identity, the version and the fingerprint stay, so the
+	// object is still deduplicated.
+	ContentRemovedAt time.Time
+}
+
+// Known returns what deduplication needs of the evidence
+// ([contract.Compare]), without the record of seen versions.
+func (e Evidence) Known() contract.Known {
+	return contract.Known{
+		Exists: true, Version: e.Version, Fingerprint: e.Fingerprint, UpdatedAt: e.UpdatedAt,
+		Deleted: e.State == EvidenceDeleted, Missing: e.State == EvidenceMissing,
+	}
+}
+
+// supersededReason returns why the evidence no longer asks for anything,
+// or "" while it does: the source deleted or lost the object, or closed
+// it.
+func (e Evidence) supersededReason() domain.SupersededReason {
+	// Statements rather than the cases of a switch, so that the mutation
+	// ratchet sees each condition as covered.
+	if e.State == EvidenceDeleted {
+		return domain.SupersededDeleted
+	}
+	if e.State == EvidenceMissing {
+		return domain.SupersededMissing
+	}
+	if e.Status == contract.StatusDone {
+		return domain.SupersededClosed
+	}
+	return ""
+}
+
+// CheckEvidence checks the rules of a stored piece of evidence that the
+// store's constraints state and that this build gives meaning to. The
+// storage adapter reads every stored record through it after an upgrade
+// and a restore.
+func CheckEvidence(e Evidence) error {
+	if e.ID.IsZero() || e.Workspace.IsZero() || e.Connection.IsZero() {
+		return errors.New("the evidence ID, its workspace or its connection is missing")
+	}
+	if e.Resource == "" || e.ExternalID == "" || e.Version == "" {
+		return errors.New("the resource, the external ID or the version is missing")
+	}
+	if e.Revision < 1 || e.Generation < 1 {
+		return errors.New("the revision " + e.Revision.String() + " or the generation " + strconv.FormatInt(e.Generation, 10) +
+			" is below 1")
+	}
+	if !slices.Contains(EvidenceStates(), e.State) {
+		return errors.New("unknown evidence state " + strconv.Quote(string(e.State)))
+	}
+	if !slices.Contains(domain.AcquisitionEngines(), e.Engine) {
+		return errors.New("unknown acquisition engine " + strconv.Quote(string(e.Engine)))
+	}
+	if err := e.Origin.Check(); err != nil {
+		return err
+	}
+	if e.Origin.Scope == domain.OriginUnknown {
+		return errors.New("collected evidence has the origin of its source connection, never an unknown one")
+	}
+	if len(e.Fingerprint) != fingerprintLength {
+		return errors.New("the fingerprint is not a SHA-256 in hex")
+	}
+	if e.FirstSeenAt.IsZero() || e.ObservedAt.IsZero() || e.ChangedAt.IsZero() || e.UpdatedAt.IsZero() {
+		return errors.New("a time of the evidence is missing")
+	}
+	return nil
+}
+
+// fingerprintLength is the length of a fingerprint: a SHA-256 in hex.
+const fingerprintLength = 64
+
+// sourceKind returns the kind of source that an engine's evidence comes
+// from, as a source origin names it.
+func sourceKind(e domain.AcquisitionEngine) domain.SourceKind {
+	if e == domain.EngineAgentCLI {
+		return domain.SourceAgentCLI
+	}
+	if e == domain.EngineMCP {
+		return domain.SourceMCPConnection
+	}
+	return domain.SourceConnector
+}

@@ -350,6 +350,9 @@ func restoreAll(ctx context.Context, tx *sql.Tx) error {
 	if err := restoreRouting(ctx, tx); err != nil {
 		return err
 	}
+	if err := restoreCollection(ctx, tx); err != nil {
+		return err
+	}
 	return eachRecord(ctx, tx, "audit record",
 		`SELECT id, client_kind, outcome, ifnull(reason, '') FROM audit_records`, restoreAudit)
 }

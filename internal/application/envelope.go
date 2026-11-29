@@ -114,6 +114,10 @@ const (
 	// passed while their task was not alertable
 	// ([Service.ReconcileReminders]).
 	ReasonReminderPassed AuditReason = "reminder_passed"
+	// ReasonSourceCollected: the core stored a page of a source, and the
+	// proposals that follow from it changed
+	// ([Service.CommitSourcePage]).
+	ReasonSourceCollected AuditReason = "source_collected"
 )
 
 // CheckAuditRecord checks the rules of r that the store's constraints
@@ -157,7 +161,8 @@ func CheckAuditRecord(r AuditRecord) error {
 // systemReason reports whether reason is one a change the core made on its
 // own gives.
 func systemReason(reason AuditReason) bool {
-	return reason == ReasonTZRulesChanged || reason == ReasonRetentionExpired || reason == ReasonReminderPassed
+	return reason == ReasonTZRulesChanged || reason == ReasonRetentionExpired || reason == ReasonReminderPassed ||
+		reason == ReasonSourceCollected
 }
 
 // AuditRecord is the accountability record of one accepted command, or of
@@ -246,6 +251,9 @@ type applied struct {
 	// stale is set when a notification action no longer applied: the
 	// state that made it stale. The command then changed nothing.
 	stale string
+	// source is the source origin that the task of an accepted proposal
+	// was copied from ([provenanceAcceptance]).
+	source domain.SourceOriginID
 }
 
 // touchTask describes what a command did to a task that was before and

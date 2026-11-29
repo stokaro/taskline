@@ -35,6 +35,12 @@ const (
 	// its group, at the revision the move produced, as a move of that task
 	// by the same author saves.
 	provenanceMoves
+	// An accepted proposal adds an edge of the whole task that says it
+	// was copied from a source origin, so its content counts as collected
+	// evidence and never as typed text, and, for a task of an
+	// organization's source, a manual edge and an override of the
+	// organization that the acceptance assigned.
+	provenanceAcceptance
 )
 
 // provenanceRule is the provenance a command records for its task.
@@ -109,6 +115,11 @@ func provenanceRules() map[string]provenanceRule {
 		CommandEndSnooze:           none("ending a snooze changes when the recipient is reminded, never a field of the task"),
 		CommandAcknowledgeReminder: none("an acknowledgement records what the recipient saw, never a field of the task"),
 		CommandReconcileReminders:  none("a reminder whose time passed is done; no field of the task changes"),
+
+		CommandAcceptProposal:  {kind: provenanceAcceptance},
+		CommandDismissProposal: none("a dismissal decides a proposal; no task exists or changes"),
+		CommandCommitSourcePage: none("collection stores evidence and proposals; a task and its provenance exist only once " +
+			"a proposal is accepted"),
 	}
 }
 
@@ -141,7 +152,7 @@ func (s *Service) recordProvenance(
 		return nil
 	case provenanceMoves:
 		return recordMoves(ctx, tx, ws, who.author(), a.touched, now)
-	case provenanceCreation, provenanceOverrides, provenanceAssignment:
+	case provenanceCreation, provenanceOverrides, provenanceAssignment, provenanceAcceptance:
 	}
 	task, entry, err := touchedTask(a)
 	if err != nil {
@@ -150,7 +161,7 @@ func (s *Service) recordProvenance(
 	if entry.Before == entry.After {
 		return nil
 	}
-	p := provenanceWriter{s: s, tx: tx, task: task, author: who.author(), before: entry.Before, at: now}
+	p := provenanceWriter{s: s, tx: tx, task: task, author: who.author(), before: entry.Before, at: now, source: a.source}
 	return p.write(ctx, rule, entry.Fields)
 }
 
@@ -199,6 +210,8 @@ type provenanceWriter struct {
 	author domain.Author
 	before domain.Revision
 	at     time.Time
+	// source is the source origin of an accepted proposal's task.
+	source domain.SourceOriginID
 }
 
 // write records what rule says about the change, which changed the
@@ -231,8 +244,37 @@ func (p provenanceWriter) write(ctx context.Context, rule provenanceRule, change
 			return p.override(ctx, domain.FieldOrganization)
 		}
 		return p.tx.DeleteFieldOverride(ctx, p.task.WorkspaceID(), p.task.ID(), domain.FieldOrganization)
+	case provenanceAcceptance:
+		if err := p.copied(ctx); err != nil {
+			return err
+		}
+		if !explicit {
+			return nil
+		}
+		if err := p.edge(ctx, domain.FieldOrganization, p.task.Organization()); err != nil {
+			return err
+		}
+		return p.override(ctx, domain.FieldOrganization)
 	}
 	return nil
+}
+
+// copied adds the edge of the whole task that says it was copied from the
+// source origin: the creation edge of a task that an accepted proposal
+// made. It names no assignment; the organization has an edge of its own.
+func (p provenanceWriter) copied(ctx context.Context) error {
+	id, err := newID(p.s.ids, domain.ProvenanceEdgeID{}, domain.ProvenanceEdgeIDFrom, "a provenance edge")
+	if err != nil {
+		return err
+	}
+	e, err := domain.NewProvenanceEdge(domain.ProvenanceEdgeRecord{
+		ID: id, WorkspaceID: p.task.WorkspaceID(), TaskID: p.task.ID(), Relation: domain.RelationCopied, SourceOrigin: p.source,
+		Author: p.author, InputRevision: p.before, OutputRevision: p.task.Revision(), CreatedAt: p.at,
+	})
+	if err != nil {
+		return errors.New("record the provenance of task " + p.task.ID().String() + ": " + err.Error())
+	}
+	return p.tx.InsertProvenanceEdge(ctx, e)
 }
 
 // edge adds a manual edge of the field ("" for the whole task) that
