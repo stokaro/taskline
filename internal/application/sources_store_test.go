@@ -26,6 +26,8 @@ type memCollection struct {
 	evidence  map[domain.EvidenceID]application.Evidence
 	versions  map[versionKey]bool
 	proposals map[domain.ProposalID]domain.CaptureProposal
+	schedules map[progressKey]application.SourceSchedule
+	runs      map[domain.SourceRunID]application.SourceRun
 }
 
 type progressKey struct {
@@ -41,7 +43,7 @@ type versionKey struct {
 func (c memCollection) clone() memCollection {
 	return memCollection{
 		progress: maps.Clone(c.progress), evidence: maps.Clone(c.evidence), versions: maps.Clone(c.versions),
-		proposals: maps.Clone(c.proposals),
+		proposals: maps.Clone(c.proposals), schedules: maps.Clone(c.schedules), runs: maps.Clone(c.runs),
 	}
 }
 
@@ -62,6 +64,12 @@ func (c memCollection) printed() []string {
 	}
 	for id := range c.proposals {
 		out = append(out, fmt.Sprintf("proposal %+v", c.proposals[id].Record()))
+	}
+	for k := range c.schedules {
+		out = append(out, fmt.Sprintf("schedule %+v", c.schedules[k]))
+	}
+	for id := range c.runs {
+		out = append(out, fmt.Sprintf("run %+v", c.runs[id]))
 	}
 	slices.Sort(out)
 	return out
@@ -267,4 +275,111 @@ func (tx *memTx) forgetTask(id domain.TaskID) {
 			tx.s.collection.proposals[pid] = kept
 		}
 	}
+}
+
+func (tx *memTx) SourceSchedule(
+	_ context.Context, ws domain.WorkspaceID, c domain.SourceConnectionID, resource string,
+) (application.SourceSchedule, bool, error) {
+	sc, ok := tx.s.collection.schedules[progressKey{c, resource}]
+	if !ok || sc.Workspace != ws {
+		return application.SourceSchedule{}, false, nil
+	}
+	return sc, true, nil
+}
+
+func (tx *memTx) SourceSchedules(_ context.Context, ws domain.WorkspaceID) ([]application.SourceSchedule, error) {
+	var out []application.SourceSchedule
+	for _, sc := range tx.s.collection.schedules {
+		if sc.Workspace == ws {
+			out = append(out, sc)
+		}
+	}
+	slices.SortFunc(out, func(a, b application.SourceSchedule) int {
+		return cmp.Or(cmp.Compare(a.Connection.String(), b.Connection.String()), cmp.Compare(a.Resource, b.Resource))
+	})
+	return out, nil
+}
+
+func (tx *memTx) DueSourceSchedules(
+	ctx context.Context, ws domain.WorkspaceID, now time.Time, limit int,
+) ([]application.SourceSchedule, error) {
+	all, _ := tx.SourceSchedules(ctx, ws)
+	var out []application.SourceSchedule
+	for _, sc := range all {
+		if sc.Enabled && !sc.NextAt.IsZero() && !sc.NextAt.After(now) {
+			out = append(out, sc)
+		}
+	}
+	slices.SortStableFunc(out, func(a, b application.SourceSchedule) int { return a.NextAt.Compare(b.NextAt) })
+	return out[:min(limit, len(out))], nil
+}
+
+func (tx *memTx) SourceRun(_ context.Context, ws domain.WorkspaceID, id domain.SourceRunID) (application.SourceRun, error) {
+	r, ok := tx.s.collection.runs[id]
+	if !ok || r.Workspace != ws {
+		return application.SourceRun{}, errx.Classify(errors.New("the source run does not exist"), application.ErrNotFound)
+	}
+	return r, nil
+}
+
+func (tx *memTx) SourceRuns(
+	_ context.Context, ws domain.WorkspaceID, c domain.SourceConnectionID, resource string, limit int,
+) ([]application.SourceRun, error) {
+	out := tx.scopeRuns(ws, c, resource)
+	return out[:min(limit, len(out))], nil
+}
+
+// scopeRuns returns the runs of a scope, the latest started first.
+func (tx *memTx) scopeRuns(ws domain.WorkspaceID, c domain.SourceConnectionID, resource string) []application.SourceRun {
+	var out []application.SourceRun
+	for _, r := range tx.s.collection.runs {
+		if r.Workspace == ws && r.Connection == c && r.Resource == resource {
+			out = append(out, r)
+		}
+	}
+	slices.SortFunc(out, func(a, b application.SourceRun) int {
+		return cmp.Or(b.StartedAt.Compare(a.StartedAt), cmp.Compare(b.ID.String(), a.ID.String()))
+	})
+	return out
+}
+
+func (tx *memTx) SaveSourceSchedule(ctx context.Context, sc application.SourceSchedule) error {
+	if err := sc.Check(); err != nil {
+		return err
+	}
+	conn, err := tx.SourceConnection(ctx, sc.Workspace, sc.Connection)
+	if err != nil {
+		return err
+	}
+	if !conn.Selects(sc.Resource) {
+		return errors.New("the connection does not select the resource")
+	}
+	if tx.s.collection.schedules == nil {
+		tx.s.collection.schedules = map[progressKey]application.SourceSchedule{}
+	}
+	tx.s.collection.schedules[progressKey{sc.Connection, sc.Resource}] = sc
+	return nil
+}
+
+func (tx *memTx) SaveSourceRun(ctx context.Context, r application.SourceRun) error {
+	if err := r.Check(); err != nil {
+		return err
+	}
+	if _, ok, _ := tx.SourceSchedule(ctx, r.Workspace, r.Connection, r.Resource); !ok {
+		return errors.New("the run's scope has no schedule")
+	}
+	if tx.s.collection.runs == nil {
+		tx.s.collection.runs = map[domain.SourceRunID]application.SourceRun{}
+	}
+	tx.s.collection.runs[r.ID] = r
+	return nil
+}
+
+func (tx *memTx) TrimSourceRuns(_ context.Context, ws domain.WorkspaceID, c domain.SourceConnectionID, resource string, keep int) error {
+	for i, r := range tx.scopeRuns(ws, c, resource) {
+		if i >= keep && r.State != application.RunStateRunning {
+			delete(tx.s.collection.runs, r.ID)
+		}
+	}
+	return nil
 }
