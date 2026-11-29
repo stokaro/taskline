@@ -134,5 +134,10 @@ struct TaskActions: View {
             model.move(row.id, to: group, undoManager: undoManager)
         }
         .disabled(row.state != .saved)
+        Divider()
+        Button("Park…") { model.context.parkInInspector(row.id) }
+            .disabled(row.state == .saving)
+        Button("Resume") { model.context.resume(.task(row.id), title: row.title) }
+            .disabled(row.state == .saving || store.currentContext?.ref == .task(row.id))
     }
 }

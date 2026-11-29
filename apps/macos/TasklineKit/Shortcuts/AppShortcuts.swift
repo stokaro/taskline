@@ -14,12 +14,14 @@ public struct AppShortcut: Hashable, Sendable, Identifiable {
         case popover
         /// The quick capture panel, which handles its own keys.
         case panel
+        /// The Open Quickly panel, which handles its own keys.
+        case switcher
         /// A global hot key: in every app.
         case global
 
         /// Whether a key pressed in one scope can reach a shortcut of the
         /// other: the list is in the window that the main menu serves; the
-        /// popover and the panel are on their own; a hot key is
+        /// popover and the panels are on their own; a hot key is
         /// everywhere.
         public func overlaps(_ other: Self) -> Bool {
             if self == other || self == .global || other == .global { return true }
@@ -73,20 +75,48 @@ extension AppShortcut {
     /// shortcut (docs/ux.md §3).
     public static let inspector = Self(
         "inspector", KeyCombo("i", [.option, .command]), .menuBar, standard: "Inspector")
-    /// Open Quickly (P1-03b).
-    public static let openQuickly = Self(
-        "openQuickly", KeyCombo("o", [.shift, .command]), .menuBar, reserved: true)
-    /// Park and Resume (P1-21).
-    public static let park = Self("park", KeyCombo("l", [.command]), .menuBar, reserved: true)
-    public static let resume = Self("resume", KeyCombo("r", [.command]), .menuBar, reserved: true)
+    /// File > Open Quickly, as in Xcode (docs/ux.md §3).
+    public static let openQuickly = Self("openQuickly", KeyCombo("o", [.shift, .command]), .menuBar)
+    /// Context > Park and Context > Resume (docs/ux.md §4).
+    public static let park = Self("park", KeyCombo("l", [.command]), .menuBar)
+    public static let resume = Self("resume", KeyCombo("r", [.command]), .menuBar)
+    /// The popover parks the current context.
+    public static let popoverPark = Self("popover.park", KeyCombo("l", [.command]), .popover)
+    /// The Open Quickly panel: Return opens the selected row's card or runs
+    /// its command, Cmd+R resumes it, Cmd+L parks the context of the card,
+    /// Escape goes back or closes, and Cmd+1 to Cmd+5 open the card of a
+    /// recent context. The arrows move the selection.
+    public static let switcherOpen = Self("switcher.open", KeyCombo(.return), .switcher)
+    public static let switcherResume = Self("switcher.resume", KeyCombo("r", [.command]), .switcher)
+    public static let switcherPark = Self("switcher.park", KeyCombo("l", [.command]), .switcher)
+    public static let switcherClose = Self("switcher.close", KeyCombo(.escape), .switcher, standard: "Cancel")
+    public static let switcherUp = Self("switcher.up", KeyCombo(.upArrow), .switcher)
+    public static let switcherDown = Self("switcher.down", KeyCombo(.downArrow), .switcher)
+    public static let switcherRecent: [Self] = (1...5).map { index in
+        Self("switcher.recent\(index)", KeyCombo(Character("\(index)"), [.command]), .switcher)
+    }
+    /// The text editing keys of the panel's fields, which the main menu
+    /// does not get while the app is inactive.
+    public static let switcherCut = Self("switcher.cut", KeyCombo("x", [.command]), .switcher, standard: "Cut")
+    public static let switcherCopy = Self("switcher.copy", KeyCombo("c", [.command]), .switcher, standard: "Copy")
+    public static let switcherPaste = Self("switcher.paste", KeyCombo("v", [.command]), .switcher, standard: "Paste")
+    public static let switcherSelectAll = Self(
+        "switcher.selectAll", KeyCombo("a", [.command]), .switcher, standard: "Select All")
+    public static let switcherUndo = Self("switcher.undo", KeyCombo("z", [.command]), .switcher, standard: "Undo")
+    public static let switcherRedo = Self(
+        "switcher.redo", KeyCombo("z", [.shift, .command]), .switcher, standard: "Redo")
 
-    public static let all: [Self] = [
-        newTask, commandReturn, popoverCommandReturn, popoverUndo, panelSave, panelSaveAndShow, panelClose, panelCut,
-        panelCopy, panelPaste, panelSelectAll, panelUndo, panelRedo, inspector, openQuickly, park, resume,
-    ]
+    public static let all: [Self] =
+        [
+            newTask, commandReturn, popoverCommandReturn, popoverUndo, panelSave, panelSaveAndShow, panelClose,
+            panelCut, panelCopy, panelPaste, panelSelectAll, panelUndo, panelRedo, inspector, openQuickly, park,
+            resume, popoverPark, switcherOpen, switcherResume, switcherPark, switcherClose, switcherUp, switcherDown,
+            switcherCut, switcherCopy, switcherPaste, switcherSelectAll, switcherUndo, switcherRedo,
+        ] + switcherRecent
 
-    /// Global shortcuts the first run may propose for quick capture, in
-    /// order; the first one free on this Mac is proposed (docs/ux.md §3).
+    /// Global shortcuts the first run may propose for quick capture and for
+    /// Open Quickly, in order; the first one free on this Mac, and not the
+    /// other global shortcut, is proposed (docs/ux.md §3).
     /// A hot key takes its key before any app's menu does, so each one is
     /// a key that no menu uses in the scan of scripts/menu-keys.py and that
     /// the default keymaps of common apps leave alone. None holds Control

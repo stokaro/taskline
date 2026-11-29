@@ -41,6 +41,7 @@ private struct TaskFields: View {
             if !store.conflicts(of: task.id).isEmpty {
                 Section { ConflictBanner(task: task) }
             }
+            ResumeNoteSection(task: task)
             Section {
                 EditableText("Title", value: task.title, field: .title) {
                     model.edit(task.id, .title($0), over: .title($1), undoManager: undoManager)
