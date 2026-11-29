@@ -40,6 +40,10 @@ func ChannelMethods() []string {
 	}
 }
 
+// MaxTokenLength is the longest provider token in bytes, which is what a
+// secret store keeps.
+const MaxTokenLength = 16 << 10
+
 // Token is the provider token of a channel in a request. No result
 // carries one. Its text forms hide the value, so a token that reaches a
 // log or an error message by mistake does so as a placeholder; JSON

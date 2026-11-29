@@ -157,9 +157,8 @@ func checkToken(t ipc.Token) error {
 	switch {
 	case v == "":
 		return domain.Invalid("token", domain.ReasonRequired, "the token is required")
-	case len(v) > channels.MaxSecretValue:
-		return domain.Invalid("token", domain.ReasonTooLong,
-			"the token has at most "+strconv.Itoa(channels.MaxSecretValue)+" bytes")
+	case len(v) > ipc.MaxTokenLength:
+		return domain.Invalid("token", domain.ReasonTooLong, "the token has at most "+strconv.Itoa(ipc.MaxTokenLength)+" bytes")
 	}
 	for i := range len(v) {
 		if v[i] <= ' ' || v[i] == 0x7f {

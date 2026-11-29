@@ -375,7 +375,9 @@ func TestChannelMethodsPassTheirCommands(t *testing.T) {
 // store sees anything, and never quotes the token.
 func TestChannelMethodsReportEveryInvalidMember(t *testing.T) {
 	t.Parallel()
-	long := strings.Repeat("x", channels.MaxSecretValue+1)
+	// The protocol's limit is the secret store's.
+	qt.New(t).Assert(ipc.MaxTokenLength, qt.Equals, channels.MaxSecretValue)
+	long := strings.Repeat("x", ipc.MaxTokenLength+1)
 	tests := []struct {
 		name   string
 		method string
