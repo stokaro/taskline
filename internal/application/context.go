@@ -14,6 +14,9 @@ const (
 	MaxCardTasks = 5
 	// MaxCardActivity is the most activity entries a card lists.
 	MaxCardActivity = 10
+	// MaxCardLinks is the most links of a task its card lists. Its people
+	// all fit: a task has at most [domain.MaxTaskContacts].
+	MaxCardLinks = 3
 )
 
 // ParkContext saves the resume note of a task or a group at the expected
@@ -59,6 +62,15 @@ type ContextCard struct {
 	// Recent is up to [MaxCardActivity] of the latest commands applied to
 	// the target ([ReadTx.Activity]), the latest first.
 	Recent []Activity
+	// Links are the first [MaxCardLinks] links of a task by their sort
+	// order, and DeletedTargets the task references among them whose
+	// target is deleted, as in [TaskDetail]. Contacts are the people of
+	// the task, every contact related to it, in their order. A group's
+	// card has none of them. The read scope that reads the card reads them
+	// in [Service.GetTaskDetail] too.
+	Links          []domain.TaskLink
+	DeletedTargets []domain.TaskLinkID
+	Contacts       []TaskContactSummary
 }
 
 // Activity is one command in the recent activity of a context card.
@@ -369,7 +381,25 @@ func contextCard(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, target d
 	if card.Recent, err = tx.Activity(ctx, ws, target, MaxCardActivity); err != nil {
 		return ContextCard{}, err
 	}
-	return card, nil
+	if id := target.Task(); !id.IsZero() {
+		err = cardRelations(ctx, tx, ws, id, &card)
+	}
+	return card, err
+}
+
+// cardRelations reads the links and the people of the task id onto its
+// card.
+func cardRelations(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, id domain.TaskID, card *ContextCard) error {
+	links, err := tx.TaskLinks(ctx, ws, id)
+	if err != nil {
+		return err
+	}
+	card.Links = links[:min(len(links), MaxCardLinks)]
+	if card.DeletedTargets, err = deletedTargets(ctx, tx, ws, card.Links); err != nil {
+		return err
+	}
+	card.Contacts, err = contactSummaries(ctx, tx, ws, id)
+	return err
 }
 
 // cardScope is the target of a card and the list its next tasks come

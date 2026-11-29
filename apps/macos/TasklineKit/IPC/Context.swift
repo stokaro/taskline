@@ -126,6 +126,12 @@ extension IPC {
         public var nextTasks: [TaskSummary]
         /// Up to 10 of the latest commands, the latest first.
         public var recent: [ContextActivity]
+        /// The first 3 links of a task by their sort order; absent when the
+        /// task has none, and for a group. tasks.get returns them all.
+        public var links: [TaskLink]?
+        /// The people of a task, every contact related to it, in their
+        /// order; absent when the task has none, and for a group.
+        public var contacts: [TaskContact]?
 
         public enum CodingKeys: String, CodingKey, CaseIterable {
             case kind, id, title, name, status
@@ -139,7 +145,7 @@ extension IPC {
             case current
             case resumedAt = "resumed_at"
             case nextTasks = "next_tasks"
-            case recent
+            case recent, links, contacts
         }
     }
 

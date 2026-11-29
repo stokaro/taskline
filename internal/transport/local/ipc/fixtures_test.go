@@ -443,6 +443,7 @@ func fixtures(c *qt.C) []fixture {
 				},
 				{At: fxTime(1), Command: ipc.MethodTasksCreate, ClientKind: "local", Target: ipc.Affected{Kind: "task", ID: fxTaskA, Revision: 1}},
 			},
+			Links: related.Links[:2], Contacts: related.Contacts,
 		}}},
 		// A subgroup that is archived and not current, without a note.
 		{"GetContextResult/archived-group", ipc.GetContextResult{Card: &ipc.ContextCard{
