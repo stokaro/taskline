@@ -187,6 +187,14 @@ type ReadTx interface {
 	// ChannelRefusals returns how many updates the channel refused, by
 	// reason.
 	ChannelRefusals(ctx context.Context, ws domain.WorkspaceID, id domain.ChannelID) ([]RefusalCount, error)
+	// ChannelDelivery returns the delivery with the key, and whether
+	// there is one.
+	ChannelDelivery(ctx context.Context, key DeliveryKey) (ChannelDelivery, bool, error)
+	// OpenChannelDeliveries returns up to limit deliveries of ws in the
+	// state, scheduled or attempted, whose next decision is due at or
+	// before by, the earliest first.
+	OpenChannelDeliveries(ctx context.Context, ws domain.WorkspaceID, state domain.DeliveryState, by time.Time, limit int) (
+		[]ChannelDelivery, error)
 	// PendingAlerts returns up to limit open occurrences, pending or
 	// snoozed, of the recipient's reminders in ws, on one side of the
 	// instant at: [AlertsDue] are the ones that alert at or before it,
@@ -392,6 +400,10 @@ type Tx interface {
 	// CountChannelRefusal counts one more update the channel refused for
 	// the reason at the time.
 	CountChannelRefusal(ctx context.Context, ws domain.WorkspaceID, id domain.ChannelID, reason domain.UpdateRefusal, at time.Time) error
+	// SaveChannelDelivery stores the delivery, in place of the one with
+	// its key if there is one. [Tx.DeleteChannel] and [Tx.PurgeTasks]
+	// remove the deliveries of their channel and tasks.
+	SaveChannelDelivery(ctx context.Context, d ChannelDelivery) error
 }
 
 // Clock reads the current time and makes the timers that end the bursts

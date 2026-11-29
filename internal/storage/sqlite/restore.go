@@ -329,6 +329,17 @@ func (s *Store) unpairChannels(ctx context.Context) (unpaired []string, err erro
 	if err != nil {
 		return nil, errx.Wrap("unpair the channels", err)
 	}
+	// A delivery the backup had as waiting is not sent after the restore,
+	// and one it had as in flight has an unknown outcome: neither is sent
+	// blindly to a peer the channel no longer has.
+	_, err = tx.ExecContext(ctx,
+		`UPDATE channel_deliveries
+		    SET reason = CASE state WHEN 'scheduled' THEN 'restored' ELSE reason END,
+		        state = CASE state WHEN 'scheduled' THEN 'canceled' ELSE 'unknown' END
+		  WHERE state IN ('scheduled', 'attempted')`)
+	if err != nil {
+		return nil, errx.Wrap("close the deliveries of the backup", err)
+	}
 	if err := tx.Commit(); err != nil {
 		return nil, errx.Wrap("commit the unpaired channels", err)
 	}

@@ -107,6 +107,8 @@ type memState struct {
 	// updates each refused, by reason (channels_store_test.go).
 	channels map[domain.ChannelID]application.StoredChannel
 	refusals map[refusalKey]application.RefusalCount
+	// deliveries are the deliveries of alerts through channels.
+	deliveries map[application.DeliveryKey]application.ChannelDelivery
 }
 
 func newMemStore() *memStore {
@@ -130,6 +132,7 @@ func newMemStore() *memStore {
 		channels:  map[domain.ChannelID]application.StoredChannel{},
 		refusals:  map[refusalKey]application.RefusalCount{},
 
+		deliveries:  map[application.DeliveryKey]application.ChannelDelivery{},
 		reminders:   map[domain.ReminderID]domain.Reminder{},
 		occurrences: map[domain.OccurrenceID]application.StoredOccurrence{},
 	}}
@@ -162,6 +165,8 @@ func (s memState) clone() memState {
 		contexts:  maps.Clone(s.contexts),
 		channels:  maps.Clone(s.channels),
 		refusals:  maps.Clone(s.refusals),
+
+		deliveries: maps.Clone(s.deliveries),
 
 		reminders:   maps.Clone(s.reminders),
 		occurrences: maps.Clone(s.occurrences),

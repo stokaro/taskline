@@ -73,6 +73,29 @@ CREATE TABLE change_records (
     PRIMARY KEY (workspace_id, seq, ordinal)
 ) STRICT, WITHOUT ROWID;
 
+CREATE TABLE channel_deliveries (
+    workspace_id     TEXT    NOT NULL,
+    channel_id       TEXT    NOT NULL,
+    occurrence_id    TEXT    NOT NULL,
+    alert_at         TEXT    NOT NULL,
+    generation       INTEGER NOT NULL CHECK (generation >= 1),
+    task_id          TEXT    NOT NULL,
+    state            TEXT    NOT NULL
+        CHECK (state IN ('scheduled', 'attempted', 'provider_accepted', 'failed', 'unknown', 'canceled')),
+    reason           TEXT CHECK (reason IS NULL OR (length(reason) BETWEEN 1 AND 32 AND reason NOT GLOB '*[^a-z_]*')),
+    attempts         INTEGER NOT NULL CHECK (attempts >= 0),
+    not_before       TEXT    NOT NULL,
+    provider_message TEXT CHECK (provider_message IS NULL OR length(provider_message) BETWEEN 1 AND 128),
+    created_at       TEXT    NOT NULL,
+    updated_at       TEXT    NOT NULL,
+    CHECK (state <> 'canceled' OR reason IS NOT NULL),
+    CHECK (state <> 'failed' OR reason IS NOT NULL),
+    CHECK (state NOT IN ('attempted', 'provider_accepted', 'failed', 'unknown') OR attempts >= 1),
+    CHECK (provider_message IS NULL OR state = 'provider_accepted'),
+    PRIMARY KEY (workspace_id, channel_id, occurrence_id, alert_at),
+    FOREIGN KEY (workspace_id, channel_id) REFERENCES channels (workspace_id, id)
+) STRICT, WITHOUT ROWID;
+
 CREATE TABLE channel_organizations (
     workspace_id    TEXT NOT NULL,
     channel_id      TEXT NOT NULL,
@@ -793,6 +816,11 @@ CREATE INDEX audit_records_by_entity ON audit_records (workspace_id, json_extrac
 
 CREATE INDEX audit_resumes_by_actor ON audit_records (workspace_id, actor_id, seq)
     WHERE command_type = 'context.resume' AND outcome = 'applied';
+
+CREATE INDEX channel_deliveries_by_task ON channel_deliveries (workspace_id, task_id);
+
+CREATE INDEX channel_deliveries_open ON channel_deliveries (workspace_id, state, not_before)
+    WHERE state IN ('scheduled', 'attempted');
 
 CREATE INDEX channel_organizations_by_organization ON channel_organizations (workspace_id, organization_id);
 
