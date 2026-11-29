@@ -72,11 +72,12 @@
 #                 or internal/ but .DS_Store, no go.work or mise.local.toml,
 #                 GOWORK=off and GOFLAGS=-count=1, and only when
 #                 scripts/mutation.sh, scripts/mutation-shim.sh, tools/go.mod
-#                 and tools/go.sum are as on the merge base. It compares
-#                 against a private copy of the committed baseline. With
-#                 --update, success means the update went through, so no
-#                 number went down and no mutant timed out; the darwin
-#                 baseline is then
+#                 and tools/go.sum are as on origin/master, not only as on the
+#                 merge base, so a branch that forked before a ratchet change
+#                 cannot publish under the old ratchet. It compares against a
+#                 private copy of the committed baseline. With --update,
+#                 success means the update went through, so no number went
+#                 down and no mutant timed out; the darwin baseline is then
 #                 the only file the run may change, and the status says
 #                 whether it changed and must be committed. The status names
 #                 the blob of the darwin baseline after the run, which the
@@ -89,9 +90,9 @@
 # --changed --update --publish runs on the clean, pushed head, and the darwin
 # baseline it writes is committed and pushed after it. scripts/merge-pr.sh
 # requires mutation-darwin when the change holds a file under cmd/ or
-# internal/, or go.mod or go.sum, and accepts it from a commit after which
-# only the baselines changed. The weekly CI run sweeps every package on Linux
-# only.
+# internal/, or go.mod or go.sum, accepts it from a commit after which only
+# the baselines changed, and only when that commit holds the base branch's
+# ratchet. The weekly CI run sweeps every package on Linux only.
 set -euo pipefail
 
 usage="usage: scripts/mutation.sh [--update [--allow-drop]] [PACKAGE...]
@@ -389,11 +390,17 @@ if [[ $changed == true ]]; then
 		exit 2
 	fi
 	echo "mutation: --changed compares HEAD ($(git rev-parse --short=12 HEAD)) with $base, its merge base with origin/master (${master:0:12})"
-	# The evidence must come from master's ratchet and gremlins version.
-	# merge-pr.sh refuses such a branch too, with master's copy of the rule.
-	if [[ $publish == true ]] && ! git diff --quiet "$base" HEAD -- scripts/mutation.sh scripts/mutation-shim.sh tools/go.mod tools/go.sum; then
-		echo "mutation: --publish runs master's ratchet, and this branch changes scripts/mutation.sh, scripts/mutation-shim.sh, tools/go.mod or tools/go.sum; merge that change on its own first" >&2
-		exit 1
+	# The evidence must come from master's ratchet and gremlins version, so
+	# the ratchet must be as on origin/master itself: a branch that forked
+	# before a ratchet change has the merge base's copy, the old one.
+	# merge-pr.sh requires the same of the commit that holds the status,
+	# against the base branch it merges into.
+	if [[ $publish == true ]]; then
+		ratchet=$(git diff --name-only "$master" HEAD -- scripts/mutation.sh scripts/mutation-shim.sh tools/go.mod tools/go.sum)
+		if [[ -n $ratchet ]]; then
+			echo "mutation: --publish runs master's ratchet, and HEAD's $(paste -s -d ' ' - <<<"$ratchet") differ from origin/master (${master:0:12}); rebase onto origin/master, or merge a ratchet change on its own first" >&2
+			exit 1
+		fi
 	fi
 	# Old and new names of renamed files, and deleted files too: a deleted
 	# test lowers the score of the package whose code it tested. Any file

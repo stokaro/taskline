@@ -31,7 +31,11 @@
 #     ratchet itself (scripts/mutation.sh, scripts/mutation-shim.sh,
 #     tools/go.mod, tools/go.sum or a gremlins configuration file .gremlins
 #     or .gremlins.<ext> at the root), since the status would then come from
-#     its own copy of the ratchet.
+#     its own copy of the ratchet. The commit that holds the status must also
+#     hold the base branch's current scripts/mutation.sh,
+#     scripts/mutation-shim.sh, tools/go.mod and tools/go.sum, so a status
+#     from a branch that forked before a ratchet change, or one published
+#     before such a change merged, does not count.
 # The newest status of a context is the one the combined status names. The
 # file list must be complete: GitHub's count of changed files must equal the
 # entries listed and stay below the 3000 files the API lists. The pull
@@ -220,6 +224,16 @@ if [[ $mutation_required == mutation=true ]]; then
 		echo "merge-pr: taking mutation-darwin from $evidence; the commits after it change only the mutation baselines"
 	fi
 	require_native_run mutation-darwin "$hint" "$evidence"
+	# The run used the ratchet of the commit it ran on, which must be the
+	# base branch's current one: a branch that forked before a ratchet
+	# change still holds the old copy, as the merge base does.
+	for ratchet in scripts/mutation.sh scripts/mutation-shim.sh tools/go.mod tools/go.sum; do
+		want=$(base_blob "$ratchet")
+		have=$(gh api "repos/$repo/contents/$ratchet?ref=$evidence" --jq .sha) ||
+			fail "could not read $ratchet at $evidence"
+		[[ $have == "$want" ]] ||
+			fail "status mutation-darwin on $evidence comes from another ratchet than $base's: its $ratchet differs from $base ($base_commit); update the branch from $base, then $hint"
+	done
 	# The status names the blob of the darwin baseline the run compared
 	# against or wrote. The head must hold that blob, so a baseline edited
 	# after the run cannot pass as the one the run checked.
