@@ -37,6 +37,7 @@ type sourceCore interface {
 	SourceSchedules(ctx context.Context, owner domain.PrincipalID, ws domain.WorkspaceID) ([]application.SourceSchedule, error)
 	RecoverSourceRuns(ctx context.Context, owner domain.PrincipalID, ws domain.WorkspaceID) (int, error)
 	ClaimSourceRun(ctx context.Context, owner domain.PrincipalID, cmd application.ClaimSourceRun) (application.SourceRunClaim, bool, error)
+	RenewSourceRun(ctx context.Context, owner domain.PrincipalID, cmd application.RenewSourceRun) (time.Time, error)
 	FinishSourceRun(ctx context.Context, owner domain.PrincipalID, cmd application.FinishSourceRun) (application.SourceRun, error)
 	PruneEvidence(ctx context.Context, owner domain.PrincipalID, cmd application.PruneEvidence) (int, error)
 }
@@ -133,6 +134,14 @@ func (s *sourceScheduler) runOne(ctx context.Context, ws domain.WorkspaceID) (bo
 	r := claim.Run
 	res, scanErr := s.collector.Scan(ctx, collector.Job{
 		Workspace: ws, Connection: r.Connection, Resource: r.Resource, Capability: claim.Capability,
+		// Each committed page renews the lease, so only a stalled scan is
+		// fenced.
+		Renew: func(ctx context.Context) error {
+			_, rerr := s.core.RenewSourceRun(ctx, s.owner.Principal, application.RenewSourceRun{
+				Workspace: ws, Run: r.ID, Generation: r.Generation,
+			})
+			return rerr
+		},
 	})
 	if cerr := ctx.Err(); cerr != nil {
 		// The process ends: the run stays running, and the next start

@@ -113,6 +113,10 @@ type Job struct {
 	Resource   string
 	Capability domain.AcquisitionCapability
 	Resync     bool
+	// Renew, when set, runs after each committed page, such as to extend
+	// the lease of the scheduled run the scan serves. An error stops the
+	// scan before it reads another page and is returned.
+	Renew func(ctx context.Context) error
 }
 
 // Result is what one scan did, as far as it got.
@@ -244,6 +248,11 @@ func (s *scan) step(ctx context.Context, p contract.Progress) (contract.Progress
 		return contract.Progress{}, err
 	}
 	s.out.Pages, s.out.Changes = append(s.out.Pages, res), append(s.out.Changes, res.Changes...)
+	if s.job.Renew != nil {
+		if rerr := s.job.Renew(ctx); rerr != nil {
+			return contract.Progress{}, rerr
+		}
+	}
 	return res.Progress, nil
 }
 

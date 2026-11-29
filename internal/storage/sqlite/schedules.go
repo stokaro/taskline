@@ -157,7 +157,8 @@ func (t txn) SaveSourceRun(ctx context.Context, r application.SourceRun) error {
 	}
 	_, err := t.tx.ExecContext(ctx, `INSERT INTO source_runs (`+runColumns+`)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT (workspace_id, id) DO UPDATE SET state = excluded.state, finished_at = excluded.finished_at,
+		ON CONFLICT (workspace_id, id) DO UPDATE SET lease_until = excluded.lease_until, state = excluded.state,
+		    finished_at = excluded.finished_at,
 		    coverage = excluded.coverage, pages = excluded.pages, changes = excluded.changes,
 		    expirations = excluded.expirations, in_flight = excluded.in_flight, failure = excluded.failure,
 		    retry_at = excluded.retry_at`,
