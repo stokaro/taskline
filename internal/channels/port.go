@@ -108,7 +108,7 @@ type Receipt struct {
 // names the credentials of the channel it is for, and the adapter keeps
 // none. An adapter never logs, stores or returns a credential, and no
 // error it returns contains one, also not inside a wrapped transport
-// error. Every failure is a [*Fault].
+// error. Every failure is a [*FaultError].
 type Adapter interface {
 	// Kind is the kind of channel the adapter serves.
 	Kind() domain.ChannelKind
@@ -116,7 +116,7 @@ type Adapter interface {
 	// the test of a token.
 	Identify(ctx context.Context, auth Credentials) (Identity, error)
 	// Send sends one message to the peer. A failure after which the
-	// provider may have accepted the message has [Fault.Ambiguous] set.
+	// provider may have accepted the message has [FaultError.Ambiguous] set.
 	Send(ctx context.Context, auth Credentials, to domain.ChannelPeer, out Outgoing) (Receipt, error)
 	// Receive returns the updates with an ID after the offset, in ID
 	// order, waiting up to wait for the first. It returns none when the
@@ -129,10 +129,10 @@ type Adapter interface {
 	Answer(ctx context.Context, auth Credentials, actionID, text string) error
 }
 
-// Fault is the failure of an adapter call, classified for a channel's
+// FaultError is the failure of an adapter call, classified for a channel's
 // health. Its message holds the code, the operation and a provider status
 // and never a credential, a URL or text of a task.
-type Fault struct {
+type FaultError struct {
 	// Code classifies the failure.
 	Code domain.ChannelFault
 	// Op names the adapter operation that failed, such as "send".
@@ -148,7 +148,7 @@ type Fault struct {
 }
 
 // Error describes the fault without any secret.
-func (f *Fault) Error() string {
+func (f *FaultError) Error() string {
 	msg := "channel " + f.Op + ": " + string(f.Code)
 	if f.Status != 0 {
 		msg += " (status " + strconv.Itoa(f.Status) + ")"

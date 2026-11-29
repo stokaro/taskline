@@ -38,19 +38,21 @@ func TestCredentialsAreNeverPrinted(t *testing.T) {
 	}
 }
 
-func TestFaultError(t *testing.T) {
+func TestFaultErrorText(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)
 
 	for _, tc := range []struct {
-		fault channels.Fault
+		fault channels.FaultError
 		want  string
 	}{
-		{channels.Fault{Code: domain.FaultUnavailable, Op: "receive"}, "channel receive: unavailable"},
-		{channels.Fault{Code: domain.FaultBlocked, Op: "send", Status: 403}, "channel send: blocked (status 403)"},
-		{channels.Fault{Code: domain.FaultRateLimited, Op: "send", Status: 429, RetryAfter: 30 * time.Second},
-			"channel send: rate_limited (status 429)"},
-		{channels.Fault{Code: domain.FaultUnavailable, Op: "send", Ambiguous: true}, "channel send: unavailable, outcome unknown"},
+		{channels.FaultError{Code: domain.FaultUnavailable, Op: "receive"}, "channel receive: unavailable"},
+		{channels.FaultError{Code: domain.FaultBlocked, Op: "send", Status: 403}, "channel send: blocked (status 403)"},
+		{
+			channels.FaultError{Code: domain.FaultRateLimited, Op: "send", Status: 429, RetryAfter: 30 * time.Second},
+			"channel send: rate_limited (status 429)",
+		},
+		{channels.FaultError{Code: domain.FaultUnavailable, Op: "send", Ambiguous: true}, "channel send: unavailable, outcome unknown"},
 	} {
 		var err error = &tc.fault
 		c.Assert(err.Error(), qt.Equals, tc.want)
