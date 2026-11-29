@@ -144,14 +144,24 @@ func receiptResults() map[string]func([]byte) (Entity, error) {
 		CommandParkContext:   decodeContextEntity,
 		CommandResumeContext: decodeContextEntity,
 
+		CommandAddCredential:           decodeCredentialEntity,
+		CommandReplaceCredentialSecret: decodeCredentialEntity,
+		CommandPauseCredential:         decodeCredentialEntity,
+		CommandResumeCredential:        decodeCredentialEntity,
+		CommandDisableCredential:       decodeCredentialEntity,
+		CommandEnableCredential:        decodeCredentialEntity,
+		CommandRetryCredential:         decodeCredentialEntity,
+		CommandDeleteCredential:        decodeCredentialEntity,
+
 		CommandAcceptProposal:  decodeTaskEntity,
 		CommandDismissProposal: decodeProposalEntity,
-		CommandAddChannel:      decodeChannelEntity,
-		CommandUpdateChannel:   decodeChannelEntity,
-		CommandPauseChannel:    decodeChannelEntity,
-		CommandResumeChannel:   decodeChannelEntity,
-		CommandRemoveChannel:   decodeChannelEntity,
-		CommandUnpairChannel:   decodeChannelEntity,
+
+		CommandAddChannel:    decodeChannelEntity,
+		CommandUpdateChannel: decodeChannelEntity,
+		CommandPauseChannel:  decodeChannelEntity,
+		CommandResumeChannel: decodeChannelEntity,
+		CommandRemoveChannel: decodeChannelEntity,
+		CommandUnpairChannel: decodeChannelEntity,
 	}
 }
 

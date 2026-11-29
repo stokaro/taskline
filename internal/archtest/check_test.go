@@ -607,6 +607,7 @@ func TestFuncRules(t *testing.T) {
 	dom := func(name string) string { return p("domain") + "." + name }
 	create, restore := dom("CreateCredentialEligibility"), dom("RestoreCredentialEligibility")
 	newService := p("application") + ".New"
+	newKey := p("ai/inference") + ".NewKey"
 	cmd := func(rel string) string { return archtest.Module + "/cmd/" + rel }
 	uses := archtest.Uses{
 		p("connectors/liar"):       {newService},
@@ -627,6 +628,9 @@ func TestFuncRules(t *testing.T) {
 		p("keyroutingx"):           {router("Decide")},
 		p("transport/local/_test"): {restore},
 		"example.com/other/module": {router("Decide")},
+		p("connectors/llm"):        {newKey},
+		p("core/dispatch"):         {newKey},
+		p("ai/inference/openai"):   {newKey},
 	}
 	var got []string
 	for _, v := range archtest.CheckFuncs(archtest.Module, uses, archtest.FuncRules()) {
@@ -638,6 +642,7 @@ func TestFuncRules(t *testing.T) {
 		"credential-records-built-by-the-store: " + p("ai/provider/forger") + " -> " + create,
 		"credential-records-built-by-the-store: " + p("keyrouting") + " -> " + create,
 		"credential-records-built-by-the-store: " + p("transport/local/_test") + " -> " + restore,
+		"inference-keys-built-by-the-core: " + p("connectors/llm") + " -> " + newKey,
 		"key-decisions-from-one-read: " + p("ai/provider/forger") + " -> " + router("Decide"),
 		"key-decisions-from-one-read: " + p("keyroutingx") + " -> " + router("Decide"),
 		"services-built-by-the-core: " + cmd("keytool") + " -> " + newService,

@@ -26,6 +26,8 @@ type commands struct {
 	leases   int
 	received []application.ChannelInbound
 	health   []domain.ChannelFault
+	// sendHealth are the outcomes of answers the runner recorded.
+	sendHealth []domain.ChannelFault
 }
 
 func (c *commands) ConsumedChannels(context.Context, domain.PrincipalID) ([]application.StoredChannel, error) {
@@ -45,6 +47,13 @@ func (c *commands) RecordChannelReceive(
 	_ context.Context, _ domain.WorkspaceID, _ domain.ChannelID, f domain.ChannelFault, _ time.Time,
 ) error {
 	c.health = append(c.health, f)
+	return nil
+}
+
+func (c *commands) RecordChannelSend(
+	_ context.Context, _ domain.WorkspaceID, _ domain.ChannelID, f domain.ChannelFault, _ time.Time,
+) error {
+	c.sendHealth = append(c.sendHealth, f)
 	return nil
 }
 

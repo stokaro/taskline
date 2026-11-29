@@ -155,6 +155,16 @@ type ReadTx interface {
 	// CredentialEligibilities returns the credential eligibilities of ws
 	// by ID, each with its models and endpoints.
 	CredentialEligibilities(ctx context.Context, ws domain.WorkspaceID) ([]domain.CredentialEligibility, error)
+	// ManagedCredential returns the control and the health of a managed
+	// credential, a deleted one included, or an error classified
+	// [ErrNotFound].
+	ManagedCredential(ctx context.Context, ws domain.WorkspaceID, id domain.CredentialID) (ManagedCredential, error)
+	// ManagedCredentials returns the managed credentials of ws, deleted
+	// ones included, by ID.
+	ManagedCredentials(ctx context.Context, ws domain.WorkspaceID) ([]ManagedCredential, error)
+	// CredentialSecretRefs returns the secret references that the
+	// credentials of every workspace name, sorted.
+	CredentialSecretRefs(ctx context.Context) ([]string, error)
 	// SourceAccessProfiles returns the source access profiles of ws by
 	// ID, each with its capabilities.
 	SourceAccessProfiles(ctx context.Context, ws domain.WorkspaceID) ([]domain.SourceAccessProfile, error)
@@ -473,6 +483,18 @@ type Tx interface {
 	// with [ErrDuplicate]; an execution principal that is not a member of
 	// the workspace is refused.
 	InsertCredentialEligibility(ctx context.Context, c domain.CredentialEligibility) error
+	// InsertManagedCredential stores the control and the health of a
+	// credential whose eligibility is stored. A credential that has a
+	// control, or a secret reference in use, is reported with
+	// [ErrDuplicate].
+	InsertManagedCredential(ctx context.Context, m ManagedCredential) error
+	// UpdateCredentialControl replaces the stored control when its
+	// revision is still expected, and reports [ErrRevisionConflict]
+	// otherwise.
+	UpdateCredentialControl(ctx context.Context, c domain.CredentialControl, expected domain.Revision) error
+	// UpdateCredentialHealth replaces the stored health when its revision
+	// is still expected, and reports [ErrRevisionConflict] otherwise.
+	UpdateCredentialHealth(ctx context.Context, h domain.CredentialHealth, expected domain.Revision) error
 
 	// InsertChannel stores a new channel with the state of one that
 	// never ran ([domain.NewChannelState]). An ID or a name the workspace
@@ -497,6 +519,13 @@ type Tx interface {
 	// its key if there is one. [Tx.DeleteChannel] and [Tx.PurgeTasks]
 	// remove the deliveries of their channel and tasks.
 	SaveChannelDelivery(ctx context.Context, d ChannelDelivery) error
+}
+
+// ManagedCredential is what the user manages of an inference credential
+// and what the attempts showed of it.
+type ManagedCredential struct {
+	Control domain.CredentialControl
+	Health  domain.CredentialHealth
 }
 
 // Clock reads the current time and makes the timers that end the bursts
@@ -564,6 +593,26 @@ type Config struct {
 	// is durable, such as a [Hub] that pushes it to subscribers. Nil
 	// publishes nothing.
 	Publisher Publisher
+	// Secrets keeps the keys of managed credentials. Without it the
+	// commands that store a key fail.
+	Secrets CredentialSecrets
+	// HealthPolicy is how credential failures back off; a policy that
+	// fails [domain.HealthPolicy.Check], the zero one included, means
+	// [domain.DefaultHealthPolicy].
+	HealthPolicy domain.HealthPolicy
+}
+
+// CredentialSecrets keeps the key of each managed credential under the
+// reference its control holds. The core's wiring adapts its secret store
+// to it; the command layer never reads a key back. Put stores the key in
+// place of any value the reference held, and Delete of a reference
+// without a value is no error. List returns every reference that holds a
+// key, so that [Service.SweepCredentialSecrets] finds the keys no
+// credential names.
+type CredentialSecrets interface {
+	Put(ctx context.Context, ref string, key []byte) error
+	Delete(ctx context.Context, ref string) error
+	List(ctx context.Context) ([]string, error)
 }
 
 // Service runs commands and queries.
@@ -580,6 +629,8 @@ type Service struct {
 	buildID string
 	// publisher learns of every commit that changed something.
 	publisher Publisher
+	secrets   CredentialSecrets
+	health    domain.HealthPolicy
 	// clients serializes the commands that change a token file, so the
 	// file always holds the token whose hash committed last.
 	clients sync.Mutex
@@ -601,6 +652,7 @@ func New(cfg Config) *Service {
 	return &Service{
 		store: cfg.Store, clock: cfg.Clock, ids: cfg.IDs, lineage: cfg.Lineage, tokens: cfg.Tokens, random: random, log: log,
 		version: cfg.Version, buildID: cfg.BuildID, zones: cfg.Zones, publisher: cfg.Publisher,
+		secrets: cfg.Secrets, health: cfg.HealthPolicy,
 		denials: denialBursts{bursts: map[denialKey]*burst{}, stop: make(chan struct{})},
 	}
 }
