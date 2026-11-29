@@ -86,6 +86,10 @@ func methods() []method {
 		{ipc.MethodTasksSnooze, reflect.TypeFor[ipc.SnoozeTaskParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodTasksEndSnooze, reflect.TypeFor[ipc.EndSnoozeParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodRemindersAcknowledge, reflect.TypeFor[ipc.AcknowledgeReminderParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodRemindersCreate, reflect.TypeFor[ipc.CreateReminderParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodRemindersUpdate, reflect.TypeFor[ipc.UpdateReminderParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodRemindersDelete, reflect.TypeFor[ipc.DeleteReminderParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodAlertsList, reflect.TypeFor[ipc.ListAlertsParams](), reflect.TypeFor[ipc.ListAlertsResult]()},
 		{ipc.MethodStoreBackup, reflect.TypeFor[ipc.StoreFileParams](), reflect.TypeFor[ipc.BackupResult]()},
 		{ipc.MethodStoreExport, reflect.TypeFor[ipc.StoreFileParams](), reflect.TypeFor[ipc.ExportResult]()},
 	}
