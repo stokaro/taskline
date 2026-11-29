@@ -127,6 +127,7 @@ private struct TaskListPane: View {
                     StatusBanner(status: status)
                 }
                 NoticeList()
+                ReminderBanner()
             }
             .padding([.horizontal, .top], 16)
             .padding(.bottom, 8)
