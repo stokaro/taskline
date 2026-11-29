@@ -19,6 +19,7 @@ import (
 	"github.com/go-extras/errx"
 
 	"github.com/stokaro/taskline/internal/application"
+	"github.com/stokaro/taskline/internal/channels"
 	"github.com/stokaro/taskline/internal/config"
 	"github.com/stokaro/taskline/internal/domain"
 	"github.com/stokaro/taskline/internal/platform/buildinfo"
@@ -87,6 +88,14 @@ type Options struct {
 	// the purge removes it ([application.Service.PurgeDeleted]). Zero
 	// means [application.DefaultRetention], 30 days.
 	Retention time.Duration
+	// ChannelSecrets keeps the secrets of the notification channels. With
+	// it the core runs the channels: it sends what is due and takes their
+	// updates. Nil runs none, and the channel commands that need a secret
+	// fail.
+	ChannelSecrets channels.SecretStore
+	// ChannelAdapters are the adapters of the channel kinds; nil means the
+	// built-in ones. Tests hand in fakes, so no test reaches a provider.
+	ChannelAdapters []channels.Adapter
 
 	// wrapStore, when set, wraps the store that the command layer uses.
 	// Only the tests set it (export_internal_test.go), to watch what the
@@ -313,7 +322,12 @@ func serve(ctx context.Context, opts Options, ep *runtime.Endpoint) (target stri
 		opts.Ready(ep.Socket)
 	}
 	stopPurging := every(ctx, opts.Clock, purgeMinutes*time.Minute, pass)
+	stopChannels := func() {}
+	if opts.ChannelSecrets != nil {
+		stopChannels = runChannels(ctx, channelRunner(opts, svc, info.Owner), log)
+	}
 	err = srv.Serve(ctx, ep.Listener())
+	stopChannels()
 	// The server has drained, so no command runs any more, except those
 	// it abandoned, whose contexts are canceled; a purge that runs ends
 	// first. The denials that the service still counts in memory are
