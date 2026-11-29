@@ -43,24 +43,34 @@ extension AppModel {
             Task { await notifications.reconcile() }
         }
         notifications.onOpenDue = { [weak self] in self?.showMainWindow() }
-        // After a wake, a change of the time zone, a step of the clock or a
-        // new day, what is due may have changed without any command
-        // (docs/notifications.md, "Native macOS").
+        timeEvents = SystemEvents(Self.reminderEvents) { [notifications] name in
+            // Before a sleep the pending requests go, so that the wake does
+            // not show them all at once; every other event reads the
+            // alerts again.
+            if name == NSWorkspace.willSleepNotification {
+                notifications.prepareForSleep()
+            } else {
+                notifications.refresh()
+            }
+        }
+    }
+
+    /// The system events after which what is due may have changed without
+    /// any command (docs/notifications.md, "Native macOS"): a wake, a
+    /// change of the time zone, a step of the clock and a new day; the app
+    /// becoming active, since the person may have changed the permission in
+    /// System Settings; and a sleep, before which the requests are
+    /// withdrawn.
+    static var reminderEvents: [(center: NotificationCenter, name: Notification.Name)] {
         let workspace = NSWorkspace.shared.notificationCenter
-        let events: [(NotificationCenter, Notification.Name)] = [
+        return [
+            (workspace, NSWorkspace.willSleepNotification),
             (workspace, NSWorkspace.didWakeNotification),
             (.default, .NSSystemTimeZoneDidChange),
             (.default, .NSSystemClockDidChange),
             (.default, .NSCalendarDayChanged),
-            // The person may have changed the permission in System Settings.
             (.default, NSApplication.didBecomeActiveNotification),
         ]
-        for (center, name) in events {
-            timeObservers.append(
-                center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                    MainActor.assumeIsolated { self?.notifications.refresh() }
-                })
-        }
     }
 
     /// Stops reconciling for an explicit Quit (docs/architecture.md,
@@ -68,11 +78,8 @@ extension AppModel {
     /// delivered.
     func stopReminders() {
         notifications.stop()
-        for observer in timeObservers {
-            NSWorkspace.shared.notificationCenter.removeObserver(observer)
-            NotificationCenter.default.removeObserver(observer)
-        }
-        timeObservers = []
+        timeEvents?.stop()
+        timeEvents = nil
     }
 }
 

@@ -46,9 +46,14 @@ type exportRule struct{ omit []string }
 // the reference of its key in the secret store, never the key, so it and
 // its health go out whole too; a store restored on another machine
 // finds no key under the reference until the user replaces it.
+// Collected evidence, the versions seen, the positions and the proposals
+// go out whole too: an export is the owner's copy of the store, and a
+// restore that lost them would read every source again and propose again
+// what was dismissed.
 func exportRules() map[string]exportRule {
 	return map[string]exportRule{
 		"audit_records":                      {},
+		"capture_proposals":                  {},
 		"change_records":                     {},
 		"channel_organizations":              {},
 		"channel_refusals":                   {},
@@ -79,7 +84,10 @@ func exportRules() map[string]exportRule {
 		"source_access_profiles":             {},
 		"source_connection_resources":        {},
 		"source_connections":                 {},
+		"source_evidence":                    {},
+		"source_evidence_versions":           {},
 		"source_origins":                     {},
+		"source_progress":                    {},
 		"store_metadata":                     {omit: []string{"restore_generation"}},
 		"task_contacts":                      {},
 		"task_links":                         {},

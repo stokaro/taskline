@@ -103,6 +103,10 @@ extension TaskStore: AlertSource {
 
     public var answeredOccurrences: Set<String> { Set(state.outbox.compactMap(\.answeredOccurrence)) }
 
+    public var leavingTasks: Set<String> {
+        Set(state.outbox.filter(\.endsAlerts).map(\.taskID))
+    }
+
     public func refreshAlerts() {
         alertsStale = true
         poke()
@@ -203,7 +207,16 @@ extension TaskStore: AlertSource {
         alertsStale = true
         let title = tasks[entry.taskID]?.title ?? ""
         try? await reload(entry.taskID, session: session, workspace: workspace)
-        guard entry.origin != Self.notificationOrigin else { return }
+        guard entry.origin != Self.notificationOrigin else {
+            // The action did not reach the alert, so the alert is handed
+            // to the system again if the listing still has it as due.
+            if let occurrence = entry.answeredOccurrence {
+                var ledger = deliveryLedger
+                ledger.forget(occurrence: occurrence)
+                deliveryLedger = ledger
+            }
+            return
+        }
         notices.append(Notice(id: UUID(), kind: .refused(title: title, message: refusal.message)))
     }
 }
@@ -214,5 +227,15 @@ extension PendingMutation {
     var isAlertCommand: Bool {
         if case .reminder = kind { return true }
         return answeredOccurrence != nil
+    }
+
+    /// Whether the change takes the task out of the alertable state, which
+    /// cancels its alerts (docs/data-model.md §4).
+    var endsAlerts: Bool {
+        switch kind {
+        case .complete: true
+        case .change(let command, _): command == .cancel || command == .archive || command == .delete
+        case .create, .reopen, .update, .setStatus, .move, .group, .reminder, .assign: false
+        }
     }
 }

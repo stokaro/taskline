@@ -327,6 +327,7 @@ func TestReceiptsDecodeByCommandType(t *testing.T) {
 		application.CommandAddCredential, application.CommandReplaceCredentialSecret, application.CommandPauseCredential,
 		application.CommandResumeCredential, application.CommandDisableCredential, application.CommandEnableCredential,
 		application.CommandRetryCredential, application.CommandDeleteCredential,
+		application.CommandAcceptProposal, application.CommandDismissProposal,
 		application.CommandAddChannel, application.CommandUpdateChannel, application.CommandPauseChannel,
 		application.CommandResumeChannel, application.CommandRemoveChannel, application.CommandUnpairChannel,
 	})
