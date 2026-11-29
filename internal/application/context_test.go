@@ -2,6 +2,7 @@ package application_test
 
 import (
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -511,6 +512,56 @@ func TestContextCardActivity(t *testing.T) {
 	card, _ = e.card(domain.GroupContext(root.ID()))
 	c.Assert(card.Recent[0].CommandType, qt.Equals, application.CommandParkContext,
 		qt.Commentf("a purged task takes its activity with it"))
+}
+
+// TestContextCardShowsAnMCPClientItsOwnName: the names of MCP clients are
+// the owner's to list, so the card an MCP client reads names only the
+// commands it ran itself, and keeps the client kind of the others. The
+// owner sees every name.
+func TestContextCardShowsAnMCPClientItsOwnName(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newClientEnv(c)
+	e.actor.LocalClient = "taskline-cli"
+	task := e.create("Shared").Task()
+	_, tok := e.register("agent", domain.ScopeRead|domain.ScopeWrite)
+	agent := e.login("agent", tok)
+	_, tok = e.register("other", domain.ScopeRead|domain.ScopeWrite)
+	other := e.login("other", tok)
+	target := domain.TaskContext(task.ID())
+	// Both clients act for the owner, so each parks a note of its own: a
+	// second resume of the same target would change nothing.
+	for i, actor := range []application.Actor{agent, other} {
+		_, err := e.svc.ParkContext(t.Context(), actor, application.ParkContext{
+			Workspace: e.ws, Key: e.key(), Target: target, ExpectedRevision: domain.Revision(1 + i), Note: strconv.Itoa(i),
+		})
+		c.Assert(err, qt.IsNil)
+	}
+
+	type entry struct {
+		Kind application.ClientKind
+		Name string
+	}
+	names := func(actor application.Actor) []entry {
+		c.Helper()
+		card, found, err := e.svc.GetContext(t.Context(), actor, application.GetContext{Workspace: e.ws, Target: target})
+		c.Assert(err, qt.IsNil)
+		c.Assert(found, qt.IsTrue)
+		var out []entry
+		for _, a := range card.Recent {
+			out = append(out, entry{a.ClientKind, a.ClientName})
+		}
+		return out
+	}
+	c.Assert(names(e.actor), qt.DeepEquals, []entry{
+		{application.ClientMCP, "other"}, {application.ClientMCP, "agent"}, {application.ClientLocal, "taskline-cli"},
+	})
+	c.Assert(names(agent), qt.DeepEquals, []entry{
+		{application.ClientMCP, ""}, {application.ClientMCP, "agent"}, {application.ClientLocal, ""},
+	})
+	c.Assert(names(other), qt.DeepEquals, []entry{
+		{application.ClientMCP, "other"}, {application.ClientMCP, ""}, {application.ClientLocal, ""},
+	})
 }
 
 // TestParkAndResumeChangeNothingElse is a property: whatever note is

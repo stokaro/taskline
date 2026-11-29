@@ -64,12 +64,15 @@ func mmapSizeOf(conn msqlite.ExecQuerierContext) string {
 	return fmt.Sprint(v[0])
 }
 
-// TestEveryConnectionMapsTheFile: every connection the store opens maps
-// up to 256 MiB of the database file (ADR 0002). Those are the store's
-// writer and readers, the backup's connections to the copy it makes, and
-// the restore's connections to the backup, to the staged copy and to the
-// store it replaces.
-func TestEveryConnectionMapsTheFile(t *testing.T) {
+// TestOnlyTheStoreMapsTheFile: the connections to the store in the data
+// directory map up to 256 MiB of the database file (ADR 0002), and no
+// other connection maps a file. The store's are its writer and readers,
+// the restore's read-only reads of the store it replaces, and its
+// connections to the copy it stages next to that store, which replaces
+// it. The others reach files on volumes the owner chose: the copy a
+// backup makes, the backup a restore reads from, and the copy a restore
+// check stages in its own directory.
+func TestOnlyTheStoreMapsTheFile(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)
 	f := newFixture(c)
@@ -80,7 +83,14 @@ func TestEveryConnectionMapsTheFile(t *testing.T) {
 	c.Assert(s.Close(), qt.IsNil)
 	_, err := sqlite.Restore(bounded(t), backup, f.options(nil), keepAll)
 	c.Assert(err, qt.IsNil)
+	_, err = sqlite.VerifyRestore(bounded(t), backup, filepath.Dir(backup), f.options(nil))
+	c.Assert(err, qt.IsNil)
 
+	const mapped, unmapped = "268435456", "0"
+	want := map[string]string{
+		"writer": mapped, "readers": mapped, "store read-only": mapped, "staging": mapped,
+		"backup copy": unmapped, "restore source": unmapped, "restore check": unmapped,
+	}
 	seen := map[string]bool{}
 	opened.Lock()
 	defer opened.Unlock()
@@ -92,12 +102,13 @@ func TestEveryConnectionMapsTheFile(t *testing.T) {
 			continue
 		}
 		seen[kind] = true
-		c.Check(sizes, qt.DeepEquals, []string{"268435456"}, qt.Commentf("%s: %s", kind, dsn))
+		c.Check(sizes, qt.DeepEquals, []string{want[kind]}, qt.Commentf("%s: %s", kind, dsn))
 	}
-	c.Assert(seen, qt.DeepEquals, map[string]bool{
-		"writer": true, "readers": true, "store read-only": true, "backup copy": true, "backup read-only": true,
-		"staging": true,
-	})
+	wantSeen := map[string]bool{}
+	for kind := range want {
+		wantSeen[kind] = true
+	}
+	c.Assert(seen, qt.DeepEquals, wantSeen)
 }
 
 // connectionKind names the connection a DSN opened, or returns "" for a
@@ -107,8 +118,10 @@ func connectionKind(u *url.URL, store, backup string) string {
 	switch {
 	case strings.HasPrefix(filepath.Base(filepath.Dir(u.Path)), ".restore-"):
 		return "staging"
+	case strings.HasPrefix(filepath.Base(filepath.Dir(u.Path)), ".verify-"):
+		return "restore check"
 	case u.Path == backup:
-		return "backup read-only"
+		return "restore source"
 	case filepath.Dir(u.Path) == filepath.Dir(backup):
 		return "backup copy"
 	case u.Path != store:

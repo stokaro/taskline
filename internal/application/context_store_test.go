@@ -91,7 +91,7 @@ func (tx *memTx) Activity(
 		r := &records[i]
 		first := r.Affected[0]
 		out = append(out, application.Activity{
-			At: r.CreatedAt, CommandType: r.CommandType, ClientKind: r.ClientKind, ClientName: r.ClientName,
+			At: r.CreatedAt, CommandType: r.CommandType, ClientKind: r.ClientKind, Client: r.Client, ClientName: r.ClientName,
 			Target: application.Affected{Kind: first.Kind, ID: first.ID, Revision: first.After},
 		})
 	}

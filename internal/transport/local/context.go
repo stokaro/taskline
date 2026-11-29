@@ -57,11 +57,19 @@ func (s *Server) parkContext(ctx context.Context, actor application.Actor, param
 	if err := decodeParams(params, &p); err != nil {
 		return nil, invalidParams(err)
 	}
-	cmd := application.ParkContext{ExpectedRevision: domain.Revision(p.ExpectedRevision), Note: p.ResumeNote}
+	cmd := application.ParkContext{ExpectedRevision: domain.Revision(p.ExpectedRevision)}
 	var errs []error
 	cmd.Workspace, errs = parse(errs, "workspace_id", p.WorkspaceID, domain.ParseWorkspaceID)
 	cmd.Key, errs = parse(errs, "idempotency_key", p.IdempotencyKey, domain.ParseIdempotencyKey)
 	cmd.Target, errs = parseTarget(errs, p.TaskID, p.GroupID)
+	// An absent note is refused rather than read as the empty one, which
+	// clears the note.
+	if p.ResumeNote == nil {
+		errs = append(errs, domain.Invalid("resume_note", domain.ReasonRequired,
+			"the resume_note is required: the note to save, or an empty string to clear it"))
+	} else {
+		cmd.Note = *p.ResumeNote
+	}
 	if err := errors.Join(errs...); err != nil {
 		return nil, err
 	}

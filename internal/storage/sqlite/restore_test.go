@@ -218,6 +218,27 @@ func TestRestoreRefusesABadBackup(t *testing.T) {
 			f.exec(`INSERT INTO current_contexts (workspace_id, principal_id, revision, target_kind, target_id, resumed_at)
 				SELECT workspace_id, created_by, 1, 'task', id, 'yesterday' FROM tasks`)
 		}, nil, `restore .*: current context [0-9a-f-]+/[0-9a-f-]+ breaks a rule of this build: .*parse a stored time.*`},
+		// Deleting a target clears the contexts on it, so a context on a
+		// missing or deleted target is refused.
+		{"a current context on a missing task", func(c *qt.C, path string) {
+			seededBackup(c, path).exec(`UPDATE current_contexts SET target_id = 'aaaaaaaa-0000-4000-8000-0000000000c1'`)
+		}, nil, `restore .*: current context [0-9a-f-]+/[0-9a-f-]+ breaks a rule of this build: ` +
+			`its target, the task aaaaaaaa-0000-4000-8000-0000000000c1, is missing or deleted`},
+		{"a current context on a deleted task", func(c *qt.C, path string) {
+			seededBackup(c, path).exec(`UPDATE tasks SET deleted_at = updated_at`)
+		}, nil, `restore .*: current context [0-9a-f-]+/[0-9a-f-]+ breaks a rule of this build: ` +
+			`its target, the task [0-9a-f-]+, is missing or deleted`},
+		{"a current context on a missing group", func(c *qt.C, path string) {
+			seededBackup(c, path).exec(
+				`UPDATE current_contexts SET target_kind = 'group', target_id = 'aaaaaaaa-0000-4000-8000-0000000000c2'`)
+		}, nil, `restore .*: current context [0-9a-f-]+/[0-9a-f-]+ breaks a rule of this build: ` +
+			`its target, the group aaaaaaaa-0000-4000-8000-0000000000c2, is missing or deleted`},
+		{"a current context on a deleted group", func(c *qt.C, path string) {
+			f := seededBackup(c, path)
+			f.exec(`UPDATE current_contexts SET target_kind = 'group', target_id = (SELECT id FROM groups)`)
+			f.exec(`UPDATE groups SET deleted_at = updated_at`)
+		}, nil, `restore .*: current context [0-9a-f-]+/[0-9a-f-]+ breaks a rule of this build: ` +
+			`its target, the group [0-9a-f-]+, is missing or deleted`},
 		// The staged copy is migrated before the record is refused, and no
 		// pre-migration backup reaches the data directory.
 		{"an older schema with a record the domain refuses", func(c *qt.C, path string) {
@@ -268,6 +289,17 @@ func TestRestoreRefusesABadBackup(t *testing.T) {
 			c.Assert(got.Tables, qt.DeepEquals, want.Tables, qt.Commentf("the live store is untouched"))
 		})
 	}
+}
+
+// seededBackup writes a backup of a seeded store, whose owner's current
+// context is a task, at path and returns a fixture that changes it.
+func seededBackup(c *qt.C, path string) *fixture {
+	c.Helper()
+	f := newFixture(c)
+	s := f.open()
+	seed(c, f, s)
+	backUp(c, s, path)
+	return &fixture{c: c, path: path}
 }
 
 // backupOf writes a backup of a new store with a task at path.

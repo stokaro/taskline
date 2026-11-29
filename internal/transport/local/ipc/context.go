@@ -48,8 +48,10 @@ type ParkContextParams struct {
 	// revision_conflict and the stored task or group.
 	ExpectedRevision int64 `json:"expected_revision" jsonschema:"minimum=1"`
 	// ResumeNote is the new note, at most 1,000 characters of text that
-	// may hold line breaks; absent or empty clears it.
-	ResumeNote string `json:"resume_note,omitzero" jsonschema:"maxLength=1000"`
+	// may hold line breaks; the empty string clears it. It is required,
+	// and an absent or null note is refused, so that a client that forgets
+	// it never clears a note.
+	ResumeNote *string `json:"resume_note" jsonschema:"maxLength=1000"`
 }
 
 // ResumeContextParams makes a task or a group the principal's current
@@ -128,6 +130,7 @@ type ContextActivity struct {
 	// ClientKind and ClientName say who ran it: the MCP client's
 	// registered name, or the name a local program gave for itself, which
 	// proves nothing; the name is absent when a local program gave none.
+	// The card of an MCP client names only the commands it ran itself.
 	ClientKind ClientKind `json:"client_kind"`
 	ClientName string     `json:"client_name,omitzero"`
 	// Target is the command's own entity at the revision it left.
@@ -160,7 +163,8 @@ func ContextCardOf(card application.ContextCard) ContextCard {
 	for i := range card.NextTasks {
 		out.NextTasks[i] = SummaryOf(card.NextTasks[i])
 	}
-	for i, a := range card.Recent {
+	for i := range card.Recent {
+		a := &card.Recent[i]
 		out.Recent[i] = ContextActivity{
 			At: a.At, Command: a.CommandType, ClientKind: ClientKind(a.ClientKind), ClientName: a.ClientName,
 			Target: Affected{Kind: a.Target.Kind, ID: a.Target.ID, Revision: int64(a.Target.Revision)},

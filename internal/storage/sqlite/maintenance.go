@@ -309,16 +309,19 @@ func (s *Store) copyTo(ctx context.Context, path string) (string, error) {
 	if err != nil {
 		return "", errx.Wrap("reserve a connection for the backup", err)
 	}
-	err = conn.Raw(func(dc any) error { return onlineBackup(ctx, dc, fileURI(path, nil)) })
+	// The copy may be on any volume the owner chose, so none of its
+	// connections maps the file ([storeURI]).
+	uri := fileURI(path, nil)
+	err = conn.Raw(func(dc any) error { return onlineBackup(ctx, dc, uri) })
 	err = errors.Join(err, conn.Close())
 	if err != nil {
 		return "", errx.Wrap("copy the database", err)
 	}
-	err = toSingleFile(ctx, path)
+	err = toSingleFile(ctx, uri)
 	if err != nil {
 		return "", err
 	}
-	err = unopened(ctx, path)
+	err = unopened(ctx, uri)
 	if err != nil {
 		return "", err
 	}
@@ -356,11 +359,12 @@ func onlineBackup(ctx context.Context, dc any, dstURI string) error {
 	return errors.Join(err, bk.Finish())
 }
 
-// toSingleFile switches the copy from WAL, which the backup carries over
-// in the file header, to the rollback journal. A WAL database is not
-// complete without its -wal and -shm files; a backup should be one file.
-func toSingleFile(ctx context.Context, path string) error {
-	db, err := sql.Open("sqlite", fileURI(path, nil))
+// toSingleFile switches the copy that uri opens from WAL, which the backup
+// carries over in the file header, to the rollback journal. A WAL database
+// is not complete without its -wal and -shm files; a backup should be one
+// file.
+func toSingleFile(ctx context.Context, uri string) error {
+	db, err := sql.Open("sqlite", uri)
 	if err != nil {
 		return errx.Wrap("open the backup", err)
 	}
@@ -372,8 +376,8 @@ func toSingleFile(ctx context.Context, path string) error {
 	return errors.Join(errx.Wrap("leave WAL mode in the backup", err), db.Close())
 }
 
-// unopened marks the copy at path as a store that has not been opened as
-// itself, with restore generation 0, so the store that opens it draws a
+// unopened marks the copy that uri opens as a store that has not been
+// opened as itself, with restore generation 0, so the store that opens it draws a
 // generation of its own ([drawGeneration]). Restoring a copy that this
 // backup made is reopening the copy, so each such restore, as often as the
 // same backup is restored, gives the store a new change-feed epoch
@@ -382,8 +386,8 @@ func toSingleFile(ctx context.Context, path string) error {
 // A copy of the database file made another way is not marked and keeps
 // the generation of the store it was copied from, unless it opens behind
 // the high-water mark ([markFile.behind]), which draws a new one too.
-func unopened(ctx context.Context, path string) error {
-	db, err := sql.Open("sqlite", fileURI(path, nil))
+func unopened(ctx context.Context, uri string) error {
+	db, err := sql.Open("sqlite", uri)
 	if err != nil {
 		return errx.Wrap("open the backup", err)
 	}
@@ -405,18 +409,30 @@ func verifyBackup(ctx context.Context, path string) (string, error) {
 	return rebuilt, errors.Join(err, db.Close())
 }
 
-// readOnlyURI is the file URI that opens the database at path read-only.
-func readOnlyURI(path string) string { return fileURI(path, url.Values{"mode": {"ro"}}) }
+// readOnly is the parameter that opens a database read-only.
+func readOnly() url.Values { return url.Values{"mode": {"ro"}} }
 
 // fileURI is the file URI that opens the database at path with the
-// parameters q. Every connection it opens maps up to [mmapSize] bytes of
-// the file, whatever else q sets.
-func fileURI(path string, q url.Values) string {
+// parameters q. No connection it opens maps the file, whatever q sets:
+// the file may be a backup or a restore source on any volume the owner
+// chose, and a mapped page of a file on an exFAT drive that is unplugged
+// or on an SMB share that another host truncates reaches the process as
+// SIGBUS instead of an I/O error.
+func fileURI(path string, q url.Values) string { return mappedURI(path, q, "0") }
+
+// storeURI is [fileURI] for the store in the data directory and for the
+// copy a restore stages next to it: every connection it opens maps up to
+// [mmapSize] bytes of the file (ADR 0002).
+func storeURI(path string, q url.Values) string { return mappedURI(path, q, mmapSize) }
+
+// mappedURI is the file URI that opens the database at path with the
+// parameters q and maps size bytes of it.
+func mappedURI(path string, q url.Values, size string) string {
 	params := url.Values{}
 	for name, values := range q {
 		params[name] = slices.Clone(values)
 	}
-	params.Add("_pragma", "mmap_size("+mmapSize+")")
+	params.Add("_pragma", "mmap_size("+size+")")
 	u := url.URL{Scheme: "file", Path: path, RawQuery: params.Encode()}
 	return u.String()
 }
