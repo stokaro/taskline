@@ -136,10 +136,13 @@ final class OpenQuicklyController {
         list.show(items, queryChanged: queryChanged)
     }
 
-    /// The query changed: the list shows again in place of a card.
-    func queryChanged() {
+    /// The search field changed: the list shows again in place of a card.
+    func setQuery(_ query: String) {
+        guard query != list.query else { return }
+        list.query = query
         if cardRef != nil, parkEditor == nil { backToList() }
         refresh(queryChanged: true)
+        Metrics.openQuicklyChanged(query) { [list] in list.items.count }
     }
 
     /// The arrows of the search field.
