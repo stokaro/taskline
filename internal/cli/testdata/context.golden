@@ -103,7 +103,24 @@ AT                    COMMAND       CLIENT                     CHANGED          
 2026-11-26T09:00:00Z  tasks.create  local                      task 605c7185-0aa6-4831-87ab-5e64c52cdad8  1
 exit 0
 
+$ taskline context park --task 605c7185-0aa6-4831-87ab-5e64c52cdad8 Another note
+! taskline: the task has another resume note, saved 2026-11-26T11:00:00Z at revision 2:
+!   Stopped at the totals; next: the March column
+! replace it with --revision 2 or --force
+exit 1
+
+$ taskline context park --task 605c7185-0aa6-4831-87ab-5e64c52cdad8 Stopped at the totals; next: the March column
+605c7185-0aa6-4831-87ab-5e64c52cdad8 open, revision 2 (looked up) -> 2 (unchanged)
+! taskline: revision 2 looked up
+exit 0
+
 $ taskline context park --task 605c7185-0aa6-4831-87ab-5e64c52cdad8 --clear
+! taskline: the task has another resume note, saved 2026-11-26T11:00:00Z at revision 2:
+!   Stopped at the totals; next: the March column
+! replace it with --revision 2 or --force
+exit 1
+
+$ taskline context park --task 605c7185-0aa6-4831-87ab-5e64c52cdad8 --clear --force
 605c7185-0aa6-4831-87ab-5e64c52cdad8 open, revision 2 (looked up) -> 3 (applied)
 ! taskline: revision 2 looked up
 exit 0
