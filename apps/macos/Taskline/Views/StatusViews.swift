@@ -13,29 +13,10 @@ import TasklineKit
 struct StatusBanner: View {
     let status: CoreStatus
 
-    // PROBE (#78, reverted before review): which part of the banner makes
-    // the split view loop.
-    private var probe: String { ProcessInfo.processInfo.environment["TASKLINE_PROBE_BANNER"] ?? "" }
-
     var body: some View {
-        switch probe {
-        case "none":
-            EmptyView()
-        case "text":
-            Text(verbatim: "Reconnecting").frame(maxWidth: .infinity, alignment: .leading)
-        case "fixedHeight":
-            banner.frame(height: 64).clipped()
-        case "lineLimit":
-            banner.lineLimit(1)
-        default:
-            banner
-        }
-    }
-
-    private var banner: some View {
-        HStack(alignment: probe == "center" ? .center : .firstTextBaseline, spacing: 8) {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
             Group {
-                if status.inProgress, probe != "noSpinner" {
+                if status.inProgress {
                     ProgressView().controlSize(.small)
                 } else {
                     Image(systemName: status.symbol).foregroundStyle(.orange)
