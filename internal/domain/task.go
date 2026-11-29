@@ -2,6 +2,7 @@ package domain
 
 import (
 	"errors"
+	"slices"
 	"strconv"
 	"time"
 
@@ -60,6 +61,14 @@ func (u Urgency) Valid() bool {
 		return true
 	}
 	return false
+}
+
+// AtLeast reports whether u is as urgent as threshold or more. An unknown
+// urgency reaches no threshold, and an unknown threshold is reached by
+// none.
+func (u Urgency) AtLeast(threshold Urgency) bool {
+	i, j := slices.Index(Urgencies(), u), slices.Index(Urgencies(), threshold)
+	return j >= 0 && i >= j
 }
 
 // Revision is the optimistic concurrency revision of an aggregate. It starts

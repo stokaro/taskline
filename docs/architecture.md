@@ -88,6 +88,7 @@ Proposed directories are responsibilities, not an instruction to create all pack
 | `internal/transport/worker` | P2 bidirectional gRPC, token/epoch validation, worker session flow control | Canonical task mutations outside commands |
 | `cmd/taskline-worker` | Outbound worker connection, host profiles, isolated run execution and result spool | Independent canonical task database |
 | `internal/notifications` | Portable reminder calculation and delivery intents | Calls into macOS frameworks |
+| `internal/channelrouting` | The only decision of what leaves through a notification channel, when and at which content level; every message an adapter sends, and the sealed references of its actions | State of its own, a clock or I/O (enforced by the `channelrouting-is-pure` archtest rule); a caller other than the command layer (`channel-messages-from-one-read`) |
 | `internal/secrets` | `SecretStore` interface; the macOS Keychain implementation (cgo, `darwin && cgo`) and a test fake | Secret values in the database, logs, exports or IPC responses |
 | `apps/web` | P2 browser presentation and accessible interactions | Reimplementation of authorization or task invariants |
 
