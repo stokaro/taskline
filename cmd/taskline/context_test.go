@@ -1,6 +1,7 @@
 package main_test
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -42,10 +43,27 @@ func seen(r ipc.GetContextResult) *seenCard {
 	return out
 }
 
+// seenBy is the card an MCP client registered as client sees: the owner's
+// card r without the client names of the commands it did not run.
+func seenBy(r ipc.GetContextResult, client string) *seenCard {
+	if r.Card != nil {
+		card := *r.Card
+		card.Recent = slices.Clone(card.Recent)
+		for i := range card.Recent {
+			if a := &card.Recent[i]; a.ClientKind != "mcp_client" || a.ClientName != client {
+				a.ClientName = ""
+			}
+		}
+		r.Card = &card
+	}
+	return seen(r)
+}
+
 // TestContextThroughEverySurface parks, resumes and reads context cards
 // through the protocol, the command line and the MCP bridge against the
 // real core: each surface sees the changes of the others, all three show
-// the same card, and deleting the current task clears the context for
+// the same card, except that the bridge's client sees the name only of
+// its own commands, and deleting the current task clears the context for
 // all of them.
 func TestContextThroughEverySurface(t *testing.T) {
 	t.Parallel()
@@ -83,7 +101,7 @@ func TestContextThroughEverySurface(t *testing.T) {
 		br.ok(c, mcp.ToolContextGet, mcpArgs, &viaMCP)
 		got := seen(viaIPC)
 		c.Assert(seen(viaCLI), qt.DeepEquals, got, qt.Commentf("the command line differs from the protocol"))
-		c.Assert(seen(viaMCP), qt.DeepEquals, got, qt.Commentf("the bridge differs from the protocol"))
+		c.Assert(seen(viaMCP), qt.DeepEquals, seenBy(viaIPC, "codex-work"), qt.Commentf("the bridge differs from the protocol"))
 		return got
 	}
 
@@ -95,7 +113,7 @@ func TestContextThroughEverySurface(t *testing.T) {
 	card := read(report, "")
 	c.Assert([]any{card.Kind, card.Revision, card.Note, card.Current, card.Next}, qt.DeepEquals,
 		[]any{ipc.ContextKind("task"), int64(2), "Stopped at the totals", false, []string{bank}})
-	c.Assert(card.Recent[0], qt.Matches, `context\.park local .* `+report)
+	c.Assert(card.Recent[0], qt.Equals, "context.park local taskline-cli "+report)
 
 	var byAgent ipc.MutationResult
 	br.ok(c, mcp.ToolContextPark, map[string]any{
