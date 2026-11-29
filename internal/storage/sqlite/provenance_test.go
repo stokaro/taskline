@@ -188,8 +188,9 @@ func TestEvidenceKeepsItsOrigin(t *testing.T) {
 }
 
 // TestProvenanceIsKeptAsWritten checks the store's own guards: an origin
-// and an edge are never changed or removed, and an edge whose relation,
-// origin, field and assignment do not fit together is refused.
+// and an edge are never changed, an edge of a task that is not deleted is
+// never removed, nor an origin that an edge names, and an edge whose
+// relation, origin, field and assignment do not fit together is refused.
 func TestProvenanceIsKeptAsWritten(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)
@@ -202,16 +203,6 @@ func TestProvenanceIsKeptAsWritten(t *testing.T) {
 	_, err = db.ExecContext(bounded(t), `INSERT INTO source_origins (workspace_id, id, kind, source_ref, captured_at, scope)
 		VALUES (?, ?, 'agent_cli', 'cli:work', ?, 'personal')`, ws, origin, at)
 	c.Assert(err, qt.IsNil)
-
-	for _, q := range []struct{ sql, msg string }{
-		{`UPDATE source_origins SET scope = 'unknown'`, "a source origin is never changed"},
-		{`DELETE FROM source_origins`, "a source origin is never removed"},
-		{`UPDATE provenance_edges SET organization_id = NULL, organization_assignment = 'inherited'`, "a provenance edge is never changed"},
-		{`DELETE FROM provenance_edges`, "a provenance edge is never removed"},
-	} {
-		_, err = db.ExecContext(bounded(t), q.sql)
-		c.Assert(err, qt.ErrorMatches, ".*"+q.msg+".*", qt.Commentf("%s", q.sql))
-	}
 
 	insert := `INSERT INTO provenance_edges (workspace_id, id, task_id, field, relation, source_origin_id, actor_id, client_kind,
 		input_revision, output_revision, organization_assignment, organization_id, created_at)
@@ -248,6 +239,17 @@ func TestProvenanceIsKeptAsWritten(t *testing.T) {
 	c.Assert(err, qt.ErrorMatches, ".*FOREIGN KEY constraint failed.*", qt.Commentf("an edge of a task the workspace lacks"))
 	_, err = db.ExecContext(bounded(t), insert, ws, e.f.taskID().String(), id.String(), "details", "copied", origin, owner, null, null, at)
 	c.Assert(err, qt.IsNil, qt.Commentf("a copy that names its origin"))
+
+	// The task is not deleted, and an edge names the origin.
+	for _, q := range []struct{ sql, msg string }{
+		{`UPDATE source_origins SET scope = 'unknown'`, "a source origin is never changed"},
+		{`DELETE FROM source_origins`, "a source origin is removed only when no provenance edge refers to it"},
+		{`UPDATE provenance_edges SET organization_id = NULL, organization_assignment = 'inherited'`, "a provenance edge is never changed"},
+		{`DELETE FROM provenance_edges`, "a provenance edge is removed only with its deleted task"},
+	} {
+		_, err = db.ExecContext(bounded(t), q.sql)
+		c.Assert(err, qt.ErrorMatches, ".*"+q.msg+".*", qt.Commentf("%s", q.sql))
+	}
 }
 
 // TestCorruptProvenanceIsRefused reads an edge, an override and a source

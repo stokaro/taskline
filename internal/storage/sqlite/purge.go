@@ -1,0 +1,129 @@
+package sqlite
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"time"
+
+	"github.com/go-extras/errx"
+	msqlite "modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
+
+	"github.com/stokaro/taskline/internal/application"
+	"github.com/stokaro/taskline/internal/domain"
+)
+
+func (t txn) PurgeableTasks(ctx context.Context, ws domain.WorkspaceID, deletedBy time.Time, limit int) ([]domain.Task, error) {
+	// The conditions match the partial index tasks_by_deletion. Stored
+	// times have a fixed width, so text order is time order.
+	return queryAll(ctx, t.tx, "list the purgeable tasks", scanTask,
+		`SELECT `+taskColumns+` FROM tasks
+		  WHERE workspace_id = ? AND deleted_at IS NOT NULL AND deleted_at <= ?
+		  ORDER BY deleted_at, id LIMIT ?`, ws.String(), formatTime(deletedBy), limit)
+}
+
+// The purge of one task, as SQL over the workspace (?1) and the task (?2).
+// Every table that refers to tasks without a cascade takes part, and so
+// does every column that names a source origin. A migration that adds
+// such a table or column adds it here: a step that deletes the task's rows
+// to purgeSteps, a branch to taskOrigins when the rows name an origin, and
+// a clause to deleteOrphanOrigin. TestPurgeRemovesADeletedTaskAndWhatRefersToIt
+// lists both kinds of reference from the schema and fails on a new one.
+//
+// The query taskOrigins reads the source origins that the task's rows
+// name.
+const taskOrigins = `SELECT source_origin_id FROM provenance_edges
+		WHERE workspace_id = ?1 AND task_id = ?2 AND source_origin_id IS NOT NULL
+		UNION SELECT base_origin_id FROM field_overrides
+		WHERE workspace_id = ?1 AND task_id = ?2 AND base_origin_id IS NOT NULL
+		ORDER BY 1`
+
+// The statement deleteOrphanOrigin deletes the source origin ?2 when no
+// row names it any more.
+const deleteOrphanOrigin = `DELETE FROM source_origins WHERE workspace_id = ?1 AND id = ?2
+		AND NOT EXISTS (SELECT 1 FROM provenance_edges WHERE workspace_id = ?1 AND source_origin_id = ?2)
+		AND NOT EXISTS (SELECT 1 FROM field_overrides WHERE workspace_id = ?1 AND base_origin_id = ?2)`
+
+// purgeSteps are the statements that remove the task, in order: first the
+// rows that refer to it, then the stored results that hold it, then the
+// task.
+func purgeSteps() []string {
+	return []string{
+		`DELETE FROM field_overrides WHERE workspace_id = ?1 AND task_id = ?2`,
+		`DELETE FROM provenance_edges WHERE workspace_id = ?1 AND task_id = ?2`,
+		// A pruned result keeps its key and hash, so a replay is still
+		// answered with already_applied, but no longer with the task.
+		`UPDATE command_receipts SET result = NULL
+		  WHERE workspace_id = ?1 AND result IS NOT NULL
+		    AND EXISTS (SELECT 1 FROM json_each(affected) WHERE json_extract(value, '$.id') = ?2)`,
+		`DELETE FROM tasks WHERE workspace_id = ?1 AND id = ?2`,
+	}
+}
+
+// PurgeTask writes the ledger entry first, from the task row, and only for
+// a task that is deleted at its revision, so a task that a restore brought
+// back since it was read is refused before anything is removed. Then it
+// removes the task with the rows that refer to it ([purgeSteps]) and the
+// source origins that only those rows named. The triggers of migration
+// 0010 let the provenance edges go only while the task is deleted, and a
+// source origin only once no edge names it.
+func (t txn) PurgeTask(ctx context.Context, task domain.Task, after domain.Revision, at time.Time) error {
+	r := task.Record()
+	ws, id := r.WorkspaceID.String(), r.ID.String()
+	what := "purge task " + id
+	res, err := t.tx.ExecContext(ctx,
+		`INSERT INTO deleted_ids (workspace_id, entity_kind, id, revision, deleted_at, purged_at)
+		 SELECT workspace_id, 'task', id, ?, deleted_at, ? FROM tasks
+		  WHERE workspace_id = ? AND id = ? AND revision = ? AND deleted_at IS NOT NULL`,
+		int64(after), formatTime(at), ws, id, int64(r.Revision))
+	err = updated("deleted task "+id, r.Revision, res, err)
+	if err != nil {
+		return err
+	}
+	origins, err := queryAll(ctx, t.tx, what, scanString, taskOrigins, ws, id)
+	if err != nil {
+		return err
+	}
+	for _, stmt := range purgeSteps() {
+		if _, err := t.tx.ExecContext(ctx, stmt, ws, id); err != nil {
+			return errx.Wrap(what, err)
+		}
+	}
+	for _, origin := range origins {
+		if _, err := t.tx.ExecContext(ctx, deleteOrphanOrigin, ws, origin); err != nil {
+			return errx.Wrap(what, err)
+		}
+	}
+	return nil
+}
+
+func scanString(row scanner) (string, error) {
+	var s string
+	err := row.Scan(&s)
+	return s, err
+}
+
+// missingTask describes a task that has no row: one the purge removed,
+// which the deleted-ID ledger names, or one that never existed. Both are
+// [application.ErrNotFound].
+func (t txn) missingTask(ctx context.Context, ws domain.WorkspaceID, id domain.TaskID) error {
+	var one int
+	err := t.tx.QueryRowContext(ctx, `SELECT 1 FROM deleted_ids WHERE workspace_id = ? AND id = ?`, ws.String(), id.String()).
+		Scan(&one)
+	if errors.Is(err, sql.ErrNoRows) {
+		return errx.Classify(errors.New("the task "+id.String()+" does not exist"), application.ErrNotFound)
+	}
+	if err != nil {
+		return errx.Wrap("look up task "+id.String()+" in the deleted-ID ledger", err)
+	}
+	return errx.Classify(errors.New("the task "+id.String()+" was deleted and purged after its retention window"),
+		application.ErrNotFound)
+}
+
+// isTriggerAbort reports whether err is the abort of a trigger, such as
+// the refusal of an ID that the deleted-ID ledger holds.
+func isTriggerAbort(err error) bool {
+	var se *msqlite.Error
+	return errors.As(err, &se) && se.Code() == sqlite3.SQLITE_CONSTRAINT_TRIGGER
+}

@@ -36,6 +36,16 @@ import (
 // StoreFile is the name of the database in the data directory.
 const StoreFile = "taskline.sqlite"
 
+// HighWaterFile is the name of the file in the data directory that keeps
+// the store's high-water mark, outside the database file
+// (docs/migrations-and-sync.md §2). Its name does not start with the
+// database's, so a copy of the database files does not take it along.
+const HighWaterFile = "store-high-water-mark.json"
+
+// purgeMinutes is how often a serving core purges the deleted tasks whose
+// retention window has passed, after the pass at start.
+const purgeMinutes = 60
+
 // dataDirMode keeps the data directory private to its owner.
 const dataDirMode = 0o700
 
@@ -67,6 +77,10 @@ type Options struct {
 	// before the core abandons them ([local.Config.DrainGrace]). Zero
 	// means [local.DefaultDrainGrace].
 	DrainGrace time.Duration
+	// Retention is how long Recently Deleted keeps a deleted task before
+	// the purge removes it ([application.Service.PurgeDeleted]). Zero
+	// means [application.DefaultRetention], 30 days.
+	Retention time.Duration
 
 	// wrapStore, when set, wraps the store that the command layer uses.
 	// Only the tests set it (export_internal_test.go), to watch what the
@@ -210,6 +224,7 @@ func serve(ctx context.Context, opts Options, ep *runtime.Endpoint) (target stri
 	starting := local.AnswerStarting(ctx, ep.Listener(), local.StartingConfig{Clock: opts.Clock, Logger: log, Boot: boot})
 	store, err := sqlite.Open(ctx, sqlite.Options{
 		Path: filepath.Join(opts.Paths.DataDir, StoreFile), BuildID: opts.BuildID, Clock: opts.Clock, IDs: opts.IDs,
+		HighWaterMark: filepath.Join(opts.Paths.DataDir, HighWaterFile),
 	})
 	if err != nil {
 		return "", nil, errors.Join(err, starting.Stop())
@@ -234,8 +249,11 @@ func serve(ctx context.Context, opts Options, ep *runtime.Endpoint) (target stri
 		Logger: log, Version: opts.Version, BuildID: opts.BuildID, Zones: zones, Publisher: hub,
 	})
 	// The rules of a zone may have changed since the last start; while the
-	// pass runs, connections still get the starting answer.
+	// pass runs, connections still get the starting answer. So do they
+	// while the first purge of deleted tasks runs.
 	reconcileDeadlines(ctx, svc, info.Owner, boot, log)
+	purge := func(ctx context.Context) { purgeDeleted(ctx, svc, info.Owner, boot, retention(opts), log) }
+	purge(ctx)
 	// Clients wait in the listen backlog from here on, so none sees the
 	// starting answer once the marker is gone.
 	if serr := starting.Stop(); serr != nil {
@@ -271,16 +289,20 @@ func serve(ctx context.Context, opts Options, ep *runtime.Endpoint) (target stri
 		Drainer:    d,
 		DrainGrace: opts.DrainGrace,
 		Subscribe:  subscribeOn(hub),
+		StoreOps:   storeOps{store: store, svc: svc, maint: opts.Maintenance},
 	})
 	log.InfoContext(ctx, "serving", slog.String("socket", ep.Socket), slog.String("store_id", info.StoreID))
 	if opts.Ready != nil {
 		opts.Ready(ep.Socket)
 	}
+	stopPurging := every(ctx, opts.Clock, purgeMinutes*time.Minute, purge)
 	err = srv.Serve(ctx, ep.Listener())
 	// The server has drained, so no command runs any more, except those
-	// it abandoned, whose contexts are canceled. The denials that the
-	// service still counts in memory are written before the store closes,
-	// and before a handoff replaces the process.
+	// it abandoned, whose contexts are canceled; a purge that runs ends
+	// first. The denials that the service still counts in memory are
+	// written before the store closes, and before a handoff replaces the
+	// process.
+	stopPurging()
 	svc.Close()
 	log.InfoContext(ctx, "stopped")
 	return srv.Target(), srv.Abandoned(), err
@@ -303,6 +325,50 @@ func reconcileDeadlines(ctx context.Context, svc *application.Service, owner dom
 	}
 	if r.Moved > 0 || r.Skipped > 0 {
 		log.LogAttrs(ctx, slog.LevelInfo, "reconciled the overdue times of date deadlines", attrs...)
+	}
+}
+
+// retention is the retention window of Recently Deleted that opts set.
+func retention(opts Options) time.Duration {
+	if opts.Retention == 0 {
+		return application.DefaultRetention()
+	}
+	return opts.Retention
+}
+
+// purgeDeleted purges the deleted tasks whose retention window has passed
+// ([application.Service.PurgeDeleted]) under the request ID boot-0, as
+// the work at start does. A failure of the store ends the pass: the core
+// logs it and serves on, and the next pass tries again.
+func purgeDeleted(ctx context.Context, svc *application.Service, owner domain.PrincipalID, boot string, keep time.Duration,
+	log *slog.Logger,
+) {
+	ctx = application.WithRequestID(ctx, boot+"-0")
+	r, err := svc.PurgeDeleted(ctx, owner, keep)
+	attrs := application.RequestAttrs(ctx, slog.Int("purged", r.Tasks))
+	if err != nil {
+		log.LogAttrs(ctx, slog.LevelError, "stopped purging deleted tasks", append(attrs, slog.String("error", err.Error()))...)
+		return
+	}
+	if r.Tasks > 0 {
+		log.LogAttrs(ctx, slog.LevelInfo, "purged deleted tasks whose retention window passed", attrs...)
+	}
+}
+
+// every runs run each time interval has passed on clk, until ctx is done
+// or the returned function is called, which waits for a run in progress.
+func every(ctx context.Context, clk clock.Clock, interval time.Duration, run func(context.Context)) (stop func()) {
+	ctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for clock.Sleep(ctx, clk, interval) == nil {
+			run(ctx)
+		}
+	}()
+	return func() {
+		cancel()
+		<-done
 	}
 }
 

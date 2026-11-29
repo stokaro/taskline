@@ -1,0 +1,68 @@
+package application_test
+
+import (
+	"cmp"
+	"context"
+	"slices"
+	"time"
+
+	"github.com/stokaro/taskline/internal/application"
+	"github.com/stokaro/taskline/internal/domain"
+)
+
+func (tx *memTx) PurgeableTasks(_ context.Context, ws domain.WorkspaceID, deletedBy time.Time, limit int) ([]domain.Task, error) {
+	var out []domain.Task
+	for id := range tx.s.tasks {
+		t := tx.s.tasks[id]
+		at := t.Record().DeletedAt
+		if t.WorkspaceID() == ws && !at.IsZero() && !at.After(deletedBy) {
+			out = append(out, t)
+		}
+	}
+	slices.SortFunc(out, func(a, b domain.Task) int {
+		return cmp.Or(a.Record().DeletedAt.Compare(b.Record().DeletedAt), cmp.Compare(a.ID().String(), b.ID().String()))
+	})
+	return out[:min(limit, len(out))], nil
+}
+
+// PurgeTask removes the task with its edges, its overrides and the origins
+// that only its edges named, drops the results of the receipts that name
+// it and records it in the ledger, as the SQLite store does.
+func (tx *memTx) PurgeTask(_ context.Context, t domain.Task, after domain.Revision, _ time.Time) error {
+	cur, ok := tx.s.tasks[t.ID()]
+	if !ok || cur.Revision() != t.Revision() || cur.Record().DeletedAt.IsZero() {
+		return application.ErrRevisionConflict
+	}
+	named := map[domain.SourceOriginID]bool{}
+	tx.s.edges = slices.DeleteFunc(slices.Clone(tx.s.edges), func(e domain.ProvenanceEdge) bool {
+		r := e.Record()
+		if r.TaskID != t.ID() {
+			return false
+		}
+		if !r.SourceOrigin.IsZero() {
+			named[r.SourceOrigin] = true
+		}
+		return true
+	})
+	for i := range tx.s.edges {
+		delete(named, tx.s.edges[i].Record().SourceOrigin)
+	}
+	for id := range named {
+		delete(tx.s.origins, id)
+	}
+	for k := range tx.s.overrides {
+		if k.task == t.ID() {
+			delete(tx.s.overrides, k)
+		}
+	}
+	for k := range tx.s.receipts {
+		r := tx.s.receipts[k]
+		if slices.ContainsFunc(r.Affected, func(a application.Affected) bool { return a.ID == t.ID().String() }) {
+			r.Result = nil
+			tx.s.receipts[k] = r
+		}
+	}
+	delete(tx.s.tasks, t.ID())
+	tx.s.purged[t.ID()] = after
+	return nil
+}

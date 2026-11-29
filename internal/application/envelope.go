@@ -104,6 +104,9 @@ const (
 	// deadlines because the rules of their zones changed
 	// ([Service.ReconcileDeadlines]).
 	ReasonTZRulesChanged AuditReason = "tz_rules_changed"
+	// ReasonRetentionExpired: the core purged deleted tasks whose
+	// retention window had passed ([Service.PurgeDeleted]).
+	ReasonRetentionExpired AuditReason = "retention_expired"
 )
 
 // CheckAuditRecord checks the rules of r that the store's constraints
@@ -124,7 +127,7 @@ func CheckAuditRecord(r AuditRecord) error {
 	var ok bool
 	switch r.Outcome {
 	case OutcomeApplied:
-		ok = r.Reason == "" && r.ClientKind != ClientSystem || r.Reason == ReasonTZRulesChanged && r.ClientKind == ClientSystem
+		ok = r.Reason == "" && r.ClientKind != ClientSystem || systemReason(r.Reason) && r.ClientKind == ClientSystem
 	case OutcomeUnchanged:
 		ok = r.Reason == ReasonUnchanged && r.ClientKind != ClientSystem
 	case OutcomeDenied:
@@ -140,6 +143,12 @@ func CheckAuditRecord(r AuditRecord) error {
 			" and the client kind " + string(r.ClientKind))
 	}
 	return nil
+}
+
+// systemReason reports whether reason is one a change the core made on its
+// own gives.
+func systemReason(reason AuditReason) bool {
+	return reason == ReasonTZRulesChanged || reason == ReasonRetentionExpired
 }
 
 // AuditRecord is the accountability record of one accepted command, or of

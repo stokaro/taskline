@@ -49,6 +49,9 @@ func (s *Server) handler(method string) handlerFunc {
 		if h := s.groupHandler(method); h != nil {
 			return h
 		}
+		if h := s.storeHandler(method); h != nil {
+			return h
+		}
 		return s.lifecycleHandler(method)
 	}
 }

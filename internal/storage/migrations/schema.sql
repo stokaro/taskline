@@ -91,6 +91,19 @@ CREATE TABLE "command_receipts" (
 , affected_truncated INTEGER NOT NULL DEFAULT 0
     CHECK (affected_truncated IN (0, 1))) STRICT;
 
+CREATE TABLE deleted_ids (
+    workspace_id TEXT    NOT NULL REFERENCES workspaces (id),
+    entity_kind  TEXT    NOT NULL CHECK (entity_kind IN ('task')),
+    id           TEXT    NOT NULL UNIQUE
+        CHECK (id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-'
+                       || '[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-4[0-9a-f][0-9a-f][0-9a-f]-[89ab][0-9a-f][0-9a-f][0-9a-f]-'
+                       || '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'),
+    revision     INTEGER NOT NULL CHECK (revision >= 2),
+    deleted_at   TEXT    NOT NULL,
+    purged_at    TEXT    NOT NULL,
+    PRIMARY KEY (workspace_id, id)
+) STRICT, WITHOUT ROWID;
+
 CREATE TABLE effect_outbox (
     id           TEXT    PRIMARY KEY
         CHECK (id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-'
@@ -416,6 +429,8 @@ CREATE INDEX source_origins_by_organization ON source_origins (workspace_id, org
 CREATE INDEX tasks_archived ON tasks (workspace_id, created_at, id)
     WHERE archived_at IS NOT NULL AND deleted_at IS NULL;
 
+CREATE INDEX tasks_by_deletion ON tasks (workspace_id, deleted_at, id) WHERE deleted_at IS NOT NULL;
+
 CREATE INDEX tasks_deleted ON tasks (workspace_id, created_at, id)
     WHERE deleted_at IS NOT NULL;
 
@@ -434,8 +449,10 @@ BEGIN
 END;
 
 CREATE TRIGGER provenance_edges_kept BEFORE DELETE ON provenance_edges
+WHEN NOT EXISTS (SELECT 1 FROM tasks
+                  WHERE workspace_id = OLD.workspace_id AND id = OLD.task_id AND deleted_at IS NOT NULL)
 BEGIN
-    SELECT RAISE(ABORT, 'a provenance edge is never removed');
+    SELECT RAISE(ABORT, 'a provenance edge is removed only with its deleted task');
 END;
 
 CREATE TRIGGER source_origins_immutable BEFORE UPDATE ON source_origins
@@ -444,6 +461,13 @@ BEGIN
 END;
 
 CREATE TRIGGER source_origins_kept BEFORE DELETE ON source_origins
+WHEN EXISTS (SELECT 1 FROM provenance_edges WHERE workspace_id = OLD.workspace_id AND source_origin_id = OLD.id)
 BEGIN
-    SELECT RAISE(ABORT, 'a source origin is never removed');
+    SELECT RAISE(ABORT, 'a source origin is removed only when no provenance edge refers to it');
+END;
+
+CREATE TRIGGER tasks_purged_ids_unused BEFORE INSERT ON tasks
+WHEN EXISTS (SELECT 1 FROM deleted_ids WHERE id = NEW.id)
+BEGIN
+    SELECT RAISE(ABORT, 'the task ID belongs to a purged task');
 END;

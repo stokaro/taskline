@@ -305,8 +305,8 @@ func toSingleFile(ctx context.Context, path string) error {
 // ([feedEpoch]): a client's position from before the restore resets
 // instead of skipping the commits that the restored store numbers again.
 // A copy of the database file made another way is not marked and keeps
-// the generation of the store it was copied from; P1-05 adds the check of
-// a store opened behind its high-water mark.
+// the generation of the store it was copied from, unless it opens behind
+// the high-water mark ([markFile.behind]), which draws a new one too.
 func unopened(ctx context.Context, path string) error {
 	db, err := sql.Open("sqlite", fileURI(path, nil))
 	if err != nil {

@@ -60,6 +60,11 @@ const (
 	MethodClientsSetScopes = "clients.set_scopes"
 	MethodClientsRotate    = "clients.rotate"
 	MethodClientsRevoke    = "clients.revoke"
+
+	// The owner's store operations; they hold every record of the store,
+	// so an MCP client session cannot send them.
+	MethodStoreBackup = "store.backup"
+	MethodStoreExport = "store.export"
 )
 
 // Methods returns every method of this version in a fixed order.
@@ -72,7 +77,7 @@ func Methods() []string {
 		MethodChangesList, MethodChangesSubscribe,
 		MethodOrganizationsCreate, MethodOrganizationsRename, MethodOrganizationsList,
 		MethodGroupsCreate, MethodGroupsUpdate, MethodGroupsMove, MethodGroupsArchive, MethodGroupsUnarchive, MethodGroupsList,
-		MethodGroupsDelete,
+		MethodGroupsDelete, MethodStoreBackup, MethodStoreExport,
 	}
 }
 

@@ -35,6 +35,7 @@ until grep -qs '^serving ' .tmp/core.out; do sleep 0.1; done
 build/taskline task add Water the plants
 build/taskline task list
 build/taskline status
+build/taskline store backup .tmp/backup.sqlite   # a checked copy; `store restore` puts one back while no core runs
 build/taskline version   # build ID, protocol versions and store schema versions of this binary
 kill %1   # SIGTERM drains: running requests finish, or after 20 s are abandoned (exit status 3), then the core exits; a second signal stops it at once
 ```
