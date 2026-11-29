@@ -24,7 +24,9 @@
 #                  the test identifier; opens the app behind the front app
 #   ui             XCUITest workflows against the app built with the test
 #                  identifier; they take over the keyboard and mouse, so only
-#                  the owner runs them (make native-ui)
+#                  the owner runs them (make native-ui). For the run it
+#                  selects and holds a keyboard layout that types ASCII and
+#                  selects the previous input source again when it ends
 #   helper-repro   build the helper twice from empty caches and compare
 #   app            Release build of the signed app; prints its path
 #   run            Debug build of the app, then open it; it has its own
@@ -44,6 +46,11 @@
 #   NATIVE_PERF_SIZES    store sizes performance measures (default "0 1000 10000")
 #   NATIVE_PERF_RUNS     launches per size (default 5)
 #   NATIVE_PERF_IDLE     seconds of the idle sample (default 60)
+#   NATIVE_UI_ONLY       ui runs only these test classes or methods,
+#                        separated by spaces or commas, such as
+#                        "MenuBarTests InspectorTests/testTheDeadlineEditor";
+#                        native-check refuses it, since a subset is no
+#                        evidence for the native-ui status
 #   TASKLINE_DATA_DIR    the store `run` opens (default: the Debug build's,
 #                        ~/Library/Application Support/Taskline Dev)
 #
@@ -68,7 +75,7 @@ helper=build/helper/taskline
 # bundled one; stripping the symbol table is enough to make it differ.
 helper_next=build/helper/taskline-next
 sources=("$app_dir/Taskline" "$app_dir/TasklineKit" "$app_dir/TasklineKitTests" "$app_dir/NotificationHost"
-	"$app_dir/NotificationTests" "$app_dir/TasklineUITests")
+	"$app_dir/NotificationTests" "$app_dir/TasklineUITests" "$app_dir/Tools")
 # Every scheme, so a build covers every target: the app and its unit tests,
 # the notification smoke tests and the UI tests.
 schemes=(Taskline Notifications TasklineUITests)
@@ -83,6 +90,13 @@ results=${NATIVE_RESULTS_DIR:-$root/build/native/results}
 packages=${NATIVE_PACKAGE_CACHE:-$root/build/native/SourcePackages}
 
 scratch=()
+# The ui lane's input source tool, the input source it selects again when
+# it ends, and the process that holds the layout meanwhile
+# (select_ascii_layout).
+input_source=
+previous_layout=
+hold_pid=
+hold_log=
 # Background processes a lane started, such as a log stream.
 background=()
 # Command lines of processes that a lane started through open(1), which are
@@ -90,6 +104,7 @@ background=()
 opened=()
 cleanup() {
 	local dir pid pattern
+	restore_layout || true
 	for pid in ${background[@]+"${background[@]}"}; do
 		kill "$pid" 2>/dev/null || true
 	done
@@ -353,6 +368,70 @@ unit() {
 	done
 }
 
+# XCTest types a character with the key that produces it in the current
+# keyboard layout, and a layout without Latin letters, such as Russian, has
+# them only with Command held: typeText("Renew") then presses Command+W,
+# which closes the window under test. So the ui lane selects a layout that
+# types ASCII for the run (apps/macos/Tools/input-source.swift) and holds
+# it while the tests run: with "Automatically switch to a document's input
+# source" on, macOS selects a window's own last source when the window
+# becomes active, and the tests activate the Finder and open windows. The
+# previous input source comes back when the tests end, or from cleanup on
+# any other exit. Only SIGKILL skips that (the holding process then ends
+# by itself); the lane prints the identifier to select again by hand.
+select_ascii_layout() {
+	local selected
+	new_scratch
+	xcrun --sdk macosx swiftc -O -warnings-as-errors -o "$scratch_dir/input-source" "$app_dir/Tools/input-source.swift"
+	input_source=$scratch_dir/input-source
+	previous_layout=$("$input_source" current)
+	[[ -n $previous_layout ]] || die "no current keyboard input source"
+	# On a failure the previous source stays recorded: selecting it again
+	# is harmless if nothing changed.
+	selected=$("$input_source" ascii) || die "no keyboard layout that types ASCII could be selected"
+	hold_log=$scratch_dir/held
+	"$input_source" hold "$selected" >"$hold_log" &
+	hold_pid=$!
+	if [[ $selected == "$previous_layout" ]]; then
+		note "keyboard: $selected types ASCII; held for the tests"
+		previous_layout=
+	else
+		note "keyboard: selected and held $selected for the tests instead of $previous_layout, which comes back when they end"
+		note "keyboard: if the lane is killed, select it again with System Settings > Keyboard > Input Sources"
+	fi
+}
+
+restore_layout() {
+	if [[ -n $hold_pid ]]; then
+		kill "$hold_pid" 2>/dev/null || true
+		wait "$hold_pid" 2>/dev/null || true
+		hold_pid=
+		[[ ! -s $hold_log ]] || note "keyboard: $(<"$hold_log") while the tests ran"
+	fi
+	[[ -n $previous_layout && -n $input_source ]] || return 0
+	local layout=$previous_layout
+	previous_layout=
+	if "$input_source" select "$layout"; then
+		note "keyboard: selected $layout again"
+	else
+		echo "native-xcode: could not select the keyboard input source $layout again; select it by hand" >&2
+		return 1
+	fi
+}
+
+# The -only-testing options of NATIVE_UI_ONLY, in ui_only.
+ui_only=()
+ui_subset() {
+	local names name
+	read -ra names <<<"${NATIVE_UI_ONLY//,/ }"
+	for name in ${names[@]+"${names[@]}"}; do
+		[[ $name =~ ^[A-Za-z_][A-Za-z0-9_]*(/[A-Za-z_][A-Za-z0-9_]*)?$ ]] ||
+			die "NATIVE_UI_ONLY: \"$name\" is neither a test class nor Class/testMethod"
+		ui_only+=("-only-testing:TasklineUITests/$name")
+	done
+	((${#ui_only[@]} == 0)) || note "only: ${names[*]}"
+}
+
 # The UI tests drive the app with its test identifier. Each test keeps its
 # store below a new directory of the UI tests' scratch tree, which the
 # runner gets as TASKLINE_UI_SCRATCH; the app never sees the real store or
@@ -374,6 +453,7 @@ refuse_running_taskline() {
 
 ui() {
 	refuse_running_taskline
+	ui_subset
 	build_helper
 	generate
 	local dd=$derived/ui log=$results/ui.log bundle=$results/ui.xcresult base stream
@@ -392,6 +472,8 @@ ui() {
 	# AccessibilityAuditTests audits the states a row can show.
 	seed_states "$base/seeds/states"
 	rm -rf "$bundle"
+	# The log stream writes there before xcodebuild makes it.
+	mkdir -p "$results"
 	# Again, since an app may have started while the lane built and seeded.
 	refuse_running_taskline
 	# The menu timings of MenuPerformanceTests, from the app's log.
@@ -399,9 +481,11 @@ ui() {
 	stream=$!
 	background+=("$stream")
 	before=$(pgrep -f "$leftover" || true)
+	select_ascii_layout
 	TEST_RUNNER_TASKLINE_UI_SCRATCH=$base TEST_RUNNER_TASKLINE_UI_APP_ID=$ui_app_id \
 		xcb TasklineUITests "$dd" "$log" -configuration Debug TASKLINE_BUNDLE_ID="$ui_app_id" \
-		-resultBundlePath "$bundle" test
+		-resultBundlePath "$bundle" ${ui_only[@]+"${ui_only[@]}"} test
+	restore_layout
 	stop_background "$stream"
 	check_warnings "$log"
 	# Several tests launch the app and open the menu. The first opening in
