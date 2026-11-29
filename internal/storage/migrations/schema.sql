@@ -320,6 +320,20 @@ CREATE TABLE store_metadata (
     created_at          TEXT    NOT NULL
 ) STRICT;
 
+CREATE VIRTUAL TABLE task_search USING fts5 (
+    title, excerpt, details,
+    content = 'task_search_text', content_rowid = 'task_rowid',
+    tokenize = 'unicode61 remove_diacritics 2', prefix = '1 2 3'
+);
+
+CREATE TABLE 'task_search_config'(k PRIMARY KEY, v) WITHOUT ROWID;
+
+CREATE TABLE 'task_search_data'(id INTEGER PRIMARY KEY, block BLOB);
+
+CREATE TABLE 'task_search_docsize'(id INTEGER PRIMARY KEY, sz BLOB);
+
+CREATE TABLE 'task_search_idx'(segid, term, pgno, PRIMARY KEY(segid, term)) WITHOUT ROWID;
+
 CREATE TABLE "tasks" (
     workspace_id            TEXT    NOT NULL REFERENCES workspaces (id),
     id                      TEXT    NOT NULL UNIQUE
@@ -469,10 +483,30 @@ BEGIN
     SELECT RAISE(ABORT, 'a source origin is removed only when no provenance edge refers to it');
 END;
 
+CREATE VIEW task_search_text (task_rowid, title, excerpt, details) AS
+SELECT rowid,
+       replace(replace(title, 'ё', 'е'), 'Ё', 'Е'),
+       replace(replace(excerpt, 'ё', 'е'), 'Ё', 'Е'),
+       replace(replace(details, 'ё', 'е'), 'Ё', 'Е')
+  FROM tasks;
+
+CREATE TRIGGER tasks_indexed_for_search AFTER INSERT ON tasks
+BEGIN
+    INSERT INTO task_search (rowid, title, excerpt, details)
+    SELECT task_rowid, title, excerpt, details FROM task_search_text WHERE task_rowid = new.rowid;
+END;
+
 CREATE TRIGGER tasks_purged_ids_unused BEFORE INSERT ON tasks
 WHEN EXISTS (SELECT 1 FROM deleted_ids WHERE id = NEW.id)
 BEGIN
     SELECT RAISE(ABORT, 'the task ID belongs to a purged task');
+END;
+
+CREATE TRIGGER tasks_reindexed_after_edit AFTER UPDATE OF title, excerpt, details ON tasks
+WHEN old.title IS NOT new.title OR old.excerpt IS NOT new.excerpt OR old.details IS NOT new.details
+BEGIN
+    INSERT INTO task_search (rowid, title, excerpt, details)
+    SELECT task_rowid, title, excerpt, details FROM task_search_text WHERE task_rowid = new.rowid;
 END;
 
 CREATE TRIGGER tasks_removed_by_purge BEFORE DELETE ON tasks
@@ -480,4 +514,17 @@ WHEN OLD.deleted_at IS NULL
   OR NOT EXISTS (SELECT 1 FROM deleted_ids WHERE workspace_id = OLD.workspace_id AND id = OLD.id)
 BEGIN
     SELECT RAISE(ABORT, 'a task is removed only by the purge of a deleted task');
+END;
+
+CREATE TRIGGER tasks_unindexed_before_edit BEFORE UPDATE OF title, excerpt, details ON tasks
+WHEN old.title IS NOT new.title OR old.excerpt IS NOT new.excerpt OR old.details IS NOT new.details
+BEGIN
+    INSERT INTO task_search (task_search, rowid, title, excerpt, details)
+    SELECT 'delete', task_rowid, title, excerpt, details FROM task_search_text WHERE task_rowid = old.rowid;
+END;
+
+CREATE TRIGGER tasks_unindexed_before_purge BEFORE DELETE ON tasks
+BEGIN
+    INSERT INTO task_search (task_search, rowid, title, excerpt, details)
+    SELECT 'delete', task_rowid, title, excerpt, details FROM task_search_text WHERE task_rowid = old.rowid;
 END;

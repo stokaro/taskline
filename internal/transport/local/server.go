@@ -35,6 +35,7 @@ type Service interface {
 	CompleteTask(ctx context.Context, actor application.Actor, cmd application.CompleteTask) (application.MutationResult, error)
 	TransitionTask(ctx context.Context, actor application.Actor, cmd application.TransitionTask) (application.MutationResult, error)
 	ListTasks(ctx context.Context, actor application.Actor, q application.ListTasks) (application.TaskPage, error)
+	SearchTasks(ctx context.Context, actor application.Actor, q application.SearchTasks) ([]application.SearchHit, error)
 	GetTask(ctx context.Context, actor application.Actor, q application.GetTask) (application.TaskEntity, error)
 	MoveTask(ctx context.Context, actor application.Actor, cmd application.MoveTask) (application.MutationResult, error)
 	ListChanges(ctx context.Context, actor application.Actor, q application.ListChanges) (application.ChangePage, error)

@@ -280,7 +280,11 @@ type scanner interface {
 	Scan(dest ...any) error
 }
 
-func scanTask(row scanner) (domain.Task, error) {
+func scanTask(row scanner) (domain.Task, error) { return scanTaskWith(row) }
+
+// scanTaskWith reads the columns of [taskColumns], and then the columns
+// of extra, from row.
+func scanTaskWith(row scanner, extra ...any) (domain.Task, error) {
 	var (
 		id, ws, title, status, urgency string
 		createdAt, createdBy           string
@@ -293,11 +297,14 @@ func scanTask(row scanner) (domain.Task, error) {
 		deadline                       storedDeadline
 		place                          storedPlace
 	)
-	if err := row.Scan(&id, &ws, &revision, &title, &excerpt, &details, &status, &urgency,
+	dest := append([]any{
+		&id, &ws, &revision, &title, &excerpt, &details, &status, &urgency,
 		&createdAt, &createdBy, &updatedAt, &updatedBy, &completedAt, &canceledAt,
 		&archivedAt, &deletedAt, &activation, &pinned,
 		&deadline.kind, &deadline.date, &deadline.at, &deadline.zone, &deadline.overdueAt,
-		&place.group, &place.key, &place.assignment, &place.organization); err != nil {
+		&place.group, &place.key, &place.assignment, &place.organization,
+	}, extra...)
+	if err := row.Scan(dest...); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return domain.Task{}, err
 		}

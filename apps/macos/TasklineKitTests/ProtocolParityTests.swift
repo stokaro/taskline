@@ -86,6 +86,8 @@ private let codecs: [String: @Sendable (Data) throws -> Data] = [
     "ListTasksParams": roundTrip(IPC.ListTasksParams.self),
     "ListTasksResult": roundTrip(IPC.ListTasksResult.self),
     "GetTaskParams": roundTrip(IPC.GetTaskParams.self),
+    "SearchTasksParams": roundTrip(IPC.SearchTasksParams.self),
+    "SearchTasksResult": roundTrip(IPC.SearchTasksResult.self),
     "Task": roundTrip(IPC.Task.self),
     "MutationResult": roundTrip(IPC.MutationResult.self),
     "ListChangesParams": roundTrip(IPC.ListChangesParams.self),
@@ -444,6 +446,9 @@ struct SchemaTests {
             ("GetTaskParams", Self.keys(IPC.GetTaskParams.CodingKeys.self)),
             ("ListTasksParams", Self.keys(IPC.ListTasksParams.CodingKeys.self)),
             ("ListTasksResult", Self.keys(IPC.ListTasksResult.CodingKeys.self)),
+            ("SearchTasksParams", Self.keys(IPC.SearchTasksParams.CodingKeys.self)),
+            ("SearchHit", IPC.SearchHit.memberNames),
+            ("SearchTasksResult", Self.keys(IPC.SearchTasksResult.CodingKeys.self)),
             ("Affected", Self.keys(IPC.Affected.CodingKeys.self)),
             ("Ref", Self.keys(IPC.Ref.CodingKeys.self)),
             ("MutationResult", Self.keys(IPC.MutationResult.CodingKeys.self)),
@@ -584,6 +589,7 @@ struct SchemaTests {
             ("Code", IPC.ErrorCode.known.map(\.rawValue)),
             ("OrganizationAssignment", IPC.OrganizationAssignment.allCases.map(\.rawValue)),
             ("ListOrder", IPC.ListOrder.allCases.map(\.rawValue)),
+            ("SearchField", IPC.SearchField.allCases.map(\.rawValue)),
         ]
         for (name, swift) in enums {
             let schema = try #require(values(name), "the schema has no enum \(name)")

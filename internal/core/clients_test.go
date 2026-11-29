@@ -154,7 +154,7 @@ func TestClientsCoexist(t *testing.T) {
 		c.Assert(h.Actor.Kind, qt.Equals, ipc.ActorClient)
 		c.Assert(h.Actor.Client.Name, qt.Equals, name)
 		c.Assert(h.Methods, qt.DeepEquals, []string{
-			ipc.MethodHello, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodChangesList, ipc.MethodChangesSubscribe,
+			ipc.MethodHello, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodTasksSearch, ipc.MethodChangesList, ipc.MethodChangesSubscribe,
 			ipc.MethodOrganizationsList, ipc.MethodGroupsList,
 			ipc.MethodTasksCreate, ipc.MethodTasksUpdate, ipc.MethodTasksComplete, ipc.MethodTasksCancel, ipc.MethodTasksReopen,
 			ipc.MethodTasksSetStatus, ipc.MethodTasksMove, ipc.MethodOrganizationsCreate, ipc.MethodOrganizationsRename,
@@ -220,7 +220,7 @@ func TestClientsCoexist(t *testing.T) {
 	ended(c, e.call(sessions["claude-acme"], ipc.MethodTasksList, ipc.ListTasksParams{WorkspaceID: e.ws}, &page))
 	acme := e.as("claude-acme")
 	c.Assert(acme.Hello().Methods, qt.DeepEquals, []string{
-		ipc.MethodHello, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodChangesList, ipc.MethodChangesSubscribe,
+		ipc.MethodHello, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodTasksSearch, ipc.MethodChangesList, ipc.MethodChangesSubscribe,
 		ipc.MethodOrganizationsList, ipc.MethodGroupsList,
 	})
 	c.Assert(acme.Hello().Actor.Scopes, qt.DeepEquals, []ipc.Scope{"read"})

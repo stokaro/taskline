@@ -61,8 +61,11 @@ func exportRules() map[string]exportRule {
 }
 
 // derivedTables returns the tables an export leaves out because the store
-// derives them from the others. None is yet.
-func derivedTables() []string { return nil }
+// derives them from the others: the search index of migration 0011 and
+// the tables FTS5 keeps it in, which a rebuild makes again from tasks.
+func derivedTables() []string {
+	return []string{"task_search", "task_search_config", "task_search_data", "task_search_docsize", "task_search_idx"}
+}
 
 // Manifest sums up an export: the store it came from, the change
 // sequence of each workspace and, for each exported table, its rows and a

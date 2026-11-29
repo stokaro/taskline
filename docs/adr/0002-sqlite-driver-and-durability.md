@@ -39,7 +39,7 @@ Two constraints from the repository narrow the field before any measurement:
 | FTS5 folding with `unicode61 remove_diacritics 2` | Case folds for Latin and Cyrillic. Czech diacritics fold (`dvorakovi` finds `Dvořákovi`, `kun` finds `kůň`). Russian `ё` does **not** fold to `е` (`насчет` does not find `насчёт`), and `й` does not fold to `и`. There is no stemming: `dvorak` does not find `Dvořákovi`, only the prefix query `dvo*` does | same test: it runs the queries and compares the vocabulary the tokenizer stored, read through an `fts5vocab` table, with the expected terms |
 | License | BSD-3-Clause for the Go code; SQLite itself is public domain (`LICENSE`, `LICENSE-SQLITE` in the module) | module files |
 
-The FTS5 result matters for search: a person who types `насчет` does not find `насчёт`. No product table uses FTS5 in P1-01. When search arrives, it needs its own normalization of `ё` before indexing and querying, or a custom tokenizer; the test fixes today's behavior so that a driver update that changes it is noticed.
+The FTS5 result matters for search: a person who types `насчет` does not find `насчёт`. No product table uses FTS5 in P1-01. When search arrives, it needs its own normalization of `ё` before indexing and querying, or a custom tokenizer; the test fixes today's behavior so that a driver update that changes it is noticed. Search (migration 0011, issue #74) maps `ё` to `е` and `Ё` to `Е` in the text it indexes and in the query, and keeps the tokenizer.
 
 ## Options considered
 

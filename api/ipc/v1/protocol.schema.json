@@ -1645,6 +1645,192 @@
       ],
       "type": "string"
     },
+    "SearchField": {
+      "enum": [
+        "title",
+        "excerpt",
+        "details"
+      ],
+      "type": "string"
+    },
+    "SearchHit": {
+      "properties": {
+        "activation_seq": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "archived_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "canceled_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "completed_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "created_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "created_by": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "deadline": {
+          "$ref": "#/$defs/Deadline"
+        },
+        "deleted_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "effective_organization_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "excerpt": {
+          "maxLength": 500,
+          "type": "string"
+        },
+        "group_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "matched_field": {
+          "$ref": "#/$defs/SearchField"
+        },
+        "organization_assignment": {
+          "$ref": "#/$defs/OrganizationAssignment"
+        },
+        "organization_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "overdue_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "pinned": {
+          "type": "boolean"
+        },
+        "revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "sort_key": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/Status"
+        },
+        "title": {
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "updated_by": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "urgency": {
+          "$ref": "#/$defs/Urgency"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "workspace_id",
+        "revision",
+        "title",
+        "status",
+        "urgency",
+        "pinned",
+        "deadline",
+        "created_at",
+        "created_by",
+        "updated_at",
+        "updated_by",
+        "activation_seq",
+        "organization_assignment",
+        "matched_field"
+      ],
+      "type": "object"
+    },
+    "SearchTasksParams": {
+      "additionalProperties": false,
+      "properties": {
+        "group_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "include_archived": {
+          "type": "boolean"
+        },
+        "include_subgroups": {
+          "type": "boolean"
+        },
+        "limit": {
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "organization_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "query": {
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "statuses": {
+          "items": {
+            "$ref": "#/$defs/Status"
+          },
+          "maxItems": 5,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "query"
+      ],
+      "type": "object"
+    },
+    "SearchTasksResult": {
+      "properties": {
+        "tasks": {
+          "items": {
+            "$ref": "#/$defs/SearchHit"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "tasks"
+      ],
+      "type": "object"
+    },
     "ServerInfo": {
       "properties": {
         "build_id": {
@@ -2423,6 +2609,10 @@
       "tasks.restore": {
         "params": "#/$defs/ChangeTaskParams",
         "result": "#/$defs/MutationResult"
+      },
+      "tasks.search": {
+        "params": "#/$defs/SearchTasksParams",
+        "result": "#/$defs/SearchTasksResult"
       },
       "tasks.set_status": {
         "params": "#/$defs/SetTaskStatusParams",

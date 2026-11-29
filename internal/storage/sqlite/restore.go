@@ -231,6 +231,9 @@ func check(ctx context.Context, staging string, opts Options, fence Fence) (Rest
 	r := Restored{Info: s.Info()}
 	r.Revoked, err = s.fenceClients(ctx, fence)
 	if err == nil {
+		err = s.checkSearchIndex(ctx)
+	}
+	if err == nil {
 		err = s.scanRecords(ctx)
 	}
 	if err == nil {

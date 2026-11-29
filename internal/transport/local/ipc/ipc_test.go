@@ -101,7 +101,7 @@ func TestLimitsAndMethods(t *testing.T) {
 		MaxNotificationChanges: 1000,
 	})
 	c.Assert(ipc.Methods(), qt.DeepEquals, []string{
-		"hello", "drain", "tasks.create", "tasks.update", "tasks.list", "tasks.get", "tasks.complete",
+		"hello", "drain", "tasks.create", "tasks.update", "tasks.list", "tasks.get", "tasks.search", "tasks.complete",
 		"tasks.cancel", "tasks.reopen", "tasks.set_status", "tasks.archive", "tasks.unarchive", "tasks.delete", "tasks.restore",
 		"tasks.move",
 		"clients.register", "clients.list", "clients.set_scopes", "clients.rotate", "clients.revoke", "changes.list",
@@ -126,6 +126,7 @@ func TestLimitsAndMethods(t *testing.T) {
 	c.Assert(ipc.ActorKind("").Enum(), qt.DeepEquals, []string{"owner", "mcp_client"})
 	c.Assert(ipc.OrganizationAssignment("").Enum(), qt.DeepEquals, []string{"inherited", "explicit"})
 	c.Assert(ipc.ListOrder("").Enum(), qt.DeepEquals, []string{"created", "manual"})
+	c.Assert(ipc.SearchField("").Enum(), qt.DeepEquals, []string{"title", "excerpt", "details"})
 }
 
 func id[T any](c *qt.C, parse func(uuid.UUID) (T, error)) T {

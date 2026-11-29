@@ -31,21 +31,16 @@ func (s *Server) handler(method string) handlerFunc {
 		return s.listTasks
 	case ipc.MethodTasksGet:
 		return s.getTask
+	case ipc.MethodTasksSearch:
+		return s.searchTasks
 	case ipc.MethodTasksMove:
 		return s.moveTask
 	case ipc.MethodChangesList:
 		return s.listChanges
-	case ipc.MethodClientsRegister:
-		return s.registerClient
-	case ipc.MethodClientsList:
-		return s.listClients
-	case ipc.MethodClientsSetScopes:
-		return s.setClientScopes
-	case ipc.MethodClientsRotate:
-		return s.rotateClient
-	case ipc.MethodClientsRevoke:
-		return s.revokeClient
 	default:
+		if h := s.clientHandler(method); h != nil {
+			return h
+		}
 		if h := s.groupHandler(method); h != nil {
 			return h
 		}
@@ -63,7 +58,8 @@ func (s *Server) handler(method string) handlerFunc {
 func clientMethods(scopes domain.Scopes) []string {
 	out := []string{ipc.MethodHello}
 	if scopes.Has(domain.ScopeRead) {
-		out = append(out, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodChangesList, ipc.MethodChangesSubscribe,
+		out = append(out, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodTasksSearch, ipc.MethodChangesList,
+			ipc.MethodChangesSubscribe,
 			ipc.MethodOrganizationsList, ipc.MethodGroupsList)
 	}
 	// Creating and renaming organizations, creating, editing and moving
@@ -342,6 +338,29 @@ func (s *Server) listTasks(ctx context.Context, actor application.Actor, params 
 		return nil, err
 	}
 	return pageOf(page, q, ipc.PageBudget)
+}
+
+func (s *Server) searchTasks(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error) {
+	var p ipc.SearchTasksParams
+	if err := decodeParams(params, &p); err != nil {
+		return nil, invalidParams(err)
+	}
+	q := application.SearchTasks{
+		Query: p.Query, Statuses: statusesOf(p.Statuses), Subgroups: p.IncludeSubgroups, Archived: p.IncludeArchived,
+		Limit: p.Limit,
+	}
+	var errs []error
+	q.Workspace, errs = parse(errs, "workspace_id", p.WorkspaceID, domain.ParseWorkspaceID)
+	q.Group, errs = parseOptional(errs, "group_id", p.GroupID, domain.ParseGroupID)
+	q.Organization, errs = parseOptional(errs, "organization_id", p.OrganizationID, domain.ParseOrganizationID)
+	if err := errors.Join(errs...); err != nil {
+		return nil, err
+	}
+	hits, err := s.cfg.Service.SearchTasks(ctx, actor, q)
+	if err != nil {
+		return nil, err
+	}
+	return ipc.SearchResultOf(hits), nil
 }
 
 // pageOf renders a page of the list q and ends it early at the byte budget.

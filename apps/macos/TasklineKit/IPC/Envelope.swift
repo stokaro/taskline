@@ -210,6 +210,7 @@ extension IPC {
         case tasksUpdate = "tasks.update"
         case tasksList = "tasks.list"
         case tasksGet = "tasks.get"
+        case tasksSearch = "tasks.search"
         case tasksComplete = "tasks.complete"
         case tasksCancel = "tasks.cancel"
         case tasksReopen = "tasks.reopen"

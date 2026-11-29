@@ -40,6 +40,7 @@ func methods() []method {
 		{ipc.MethodTasksUpdate, reflect.TypeFor[ipc.UpdateTaskParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodTasksList, reflect.TypeFor[ipc.ListTasksParams](), reflect.TypeFor[ipc.ListTasksResult]()},
 		{ipc.MethodTasksGet, reflect.TypeFor[ipc.GetTaskParams](), reflect.TypeFor[ipc.Task]()},
+		{ipc.MethodTasksSearch, reflect.TypeFor[ipc.SearchTasksParams](), reflect.TypeFor[ipc.SearchTasksResult]()},
 		{ipc.MethodTasksComplete, reflect.TypeFor[ipc.CompleteTaskParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodTasksCancel, reflect.TypeFor[ipc.ChangeTaskParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodTasksReopen, reflect.TypeFor[ipc.ReopenTaskParams](), reflect.TypeFor[ipc.MutationResult]()},

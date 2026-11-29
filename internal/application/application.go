@@ -44,6 +44,9 @@ type ReadTx interface {
 	// after the cursor, in the order of the filter: creation time, then
 	// ID, or the sort key, then ID.
 	Tasks(ctx context.Context, ws domain.WorkspaceID, filter TaskFilter, after Cursor, limit int) ([]domain.Task, error)
+	// SearchTasks returns up to limit tasks of ws that the filter selects,
+	// best match first, ties in creation order and then by ID.
+	SearchTasks(ctx context.Context, ws domain.WorkspaceID, filter SearchFilter, limit int) ([]SearchMatch, error)
 	// DateDeadlineTasks returns up to limit tasks of ws with a date
 	// deadline whose ID sorts after the given one (from the first when it
 	// is zero), in ID order, deleted and archived ones included. The store

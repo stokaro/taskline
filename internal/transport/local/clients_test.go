@@ -67,10 +67,12 @@ func TestHelloAsClient(t *testing.T) {
 		methods []string
 	}{
 		{"read", domain.ScopeRead, []string{
-			ipc.MethodHello, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodChangesList, ipc.MethodOrganizationsList, ipc.MethodGroupsList,
+			ipc.MethodHello, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodTasksSearch, ipc.MethodChangesList,
+			ipc.MethodOrganizationsList, ipc.MethodGroupsList,
 		}},
 		{"read write", domain.DefaultScopes, []string{
-			ipc.MethodHello, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodChangesList, ipc.MethodOrganizationsList, ipc.MethodGroupsList,
+			ipc.MethodHello, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodTasksSearch, ipc.MethodChangesList,
+			ipc.MethodOrganizationsList, ipc.MethodGroupsList,
 			ipc.MethodTasksCreate, ipc.MethodTasksUpdate, ipc.MethodTasksComplete,
 			ipc.MethodTasksCancel, ipc.MethodTasksReopen, ipc.MethodTasksSetStatus, ipc.MethodTasksMove,
 			ipc.MethodOrganizationsCreate, ipc.MethodOrganizationsRename, ipc.MethodGroupsCreate, ipc.MethodGroupsUpdate, ipc.MethodGroupsMove,

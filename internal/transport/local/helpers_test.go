@@ -56,6 +56,7 @@ type fakeService struct {
 	update   func(ctx context.Context, cmd application.UpdateTask) (application.MutationResult, error)
 	list     func(ctx context.Context, q application.ListTasks) (application.TaskPage, error)
 	get      func(ctx context.Context, q application.GetTask) (application.TaskEntity, error)
+	search   func(ctx context.Context, q application.SearchTasks) ([]application.SearchHit, error)
 	move     func(ctx context.Context, cmd application.MoveTask) (application.MutationResult, error)
 	changes  func(ctx context.Context, q application.ListChanges) (application.ChangePage, error)
 	auth     func(ctx context.Context, name, token string) (application.Actor, application.Client, error)
@@ -189,6 +190,16 @@ func (f *fakeService) UpdateTask(ctx context.Context, a application.Actor, cmd a
 		return application.MutationResult{}, f.unexpected(ipc.MethodTasksUpdate)
 	}
 	return f.update(ctx, cmd)
+}
+
+func (f *fakeService) SearchTasks(
+	ctx context.Context, a application.Actor, q application.SearchTasks,
+) ([]application.SearchHit, error) {
+	f.record(a)
+	if f.search == nil {
+		return nil, f.unexpected(ipc.MethodTasksSearch)
+	}
+	return f.search(ctx, q)
 }
 
 func (f *fakeService) ListTasks(ctx context.Context, a application.Actor, q application.ListTasks) (application.TaskPage, error) {

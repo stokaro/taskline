@@ -251,6 +251,16 @@ func fixtures(c *qt.C) []fixture {
 		}},
 		{"ListTasksResult/last", ipc.ListTasksResult{Tasks: []ipc.TaskSummary{}}},
 		{"GetTaskParams/basic", ipc.GetTaskParams{WorkspaceID: fxWorkspace, ID: fxTaskB}},
+		{"SearchTasksParams/plain", ipc.SearchTasksParams{WorkspaceID: fxWorkspace, Query: "plants"}},
+		{"SearchTasksParams/filtered", ipc.SearchTasksParams{
+			WorkspaceID: fxWorkspace, Query: "насчёт dvořák", Statuses: []ipc.Status{"open", "waiting"}, GroupID: fxGroup,
+			IncludeSubgroups: true, OrganizationID: fxOrg, IncludeArchived: true, Limit: 100,
+		}},
+		{"SearchTasksResult/hits", ipc.SearchTasksResult{Tasks: []ipc.SearchHit{
+			{TaskSummary: fxTask(fxTaskB, "Water the plants"), MatchedField: "title"},
+			{TaskSummary: pinned, MatchedField: "details"},
+		}}},
+		{"SearchTasksResult/none", ipc.SearchTasksResult{Tasks: []ipc.SearchHit{}}},
 		{"Task/completed", done},
 		{"Task/canceled-archived-deleted", archived},
 		{"Task/legacy-replay", legacy},
