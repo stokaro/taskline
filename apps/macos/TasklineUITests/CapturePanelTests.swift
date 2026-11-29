@@ -24,13 +24,13 @@ final class CapturePanelTests: XCTestCase {
 
         taskline.openPanel(from: front)
         taskline.expect("opening the panel activated Taskline", timeout: 2) { !$0.isActive }
-        front.typeText("Call the bank\r")
+        taskline.type("Bank\r", in: front)
         XCTAssert(taskline.panelCapture.waitForNonExistence(timeout: 10), "Return did not close the panel")
         taskline.expect("saving activated Taskline", timeout: 2) { !$0.isActive }
 
         taskline.showWindowWithAllTasks()
-        XCTAssert(taskline.rows("Call the bank").firstMatch.waitForExistence(timeout: 30), "the task was not saved")
-        XCTAssertEqual(taskline.rows("Call the bank").count, 1)
+        XCTAssert(taskline.rows("Bank").firstMatch.waitForExistence(timeout: 30), "the task was not saved")
+        XCTAssertEqual(taskline.rows("Bank").count, 1)
         taskline.quit()
     }
 
@@ -90,11 +90,11 @@ final class CapturePanelTests: XCTestCase {
         var front = taskline.bringFinderToFront()
 
         taskline.openPanel(from: front)
-        front.typeText("Half a thought")
+        taskline.type("Idea", in: front)
         front.typeKey(.escape, modifierFlags: [])
         XCTAssert(taskline.panelCapture.waitForNonExistence(timeout: 10), "Escape did not close the panel")
         taskline.openPanel(from: front)
-        XCTAssert(taskline.waitForValue(taskline.panelCapture, "Half a thought"), "Escape lost the draft")
+        XCTAssert(taskline.waitForValue(taskline.panelCapture, "Idea"), "Escape lost the draft")
         front.typeKey(.escape, modifierFlags: [])
 
         taskline.quit()
@@ -103,15 +103,17 @@ final class CapturePanelTests: XCTestCase {
         taskline.app.typeKey("w", modifierFlags: .command)
         front = taskline.bringFinderToFront()
         taskline.openPanel(from: front)
-        XCTAssert(
-            taskline.waitForValue(taskline.panelCapture, "Half a thought"), "the draft did not survive a relaunch")
+        XCTAssert(taskline.waitForValue(taskline.panelCapture, "Idea"), "the draft did not survive a relaunch")
         front.typeKey(.escape, modifierFlags: [])
         taskline.quit()
     }
 
     /// The core is killed right after Return: the app sends the capture
     /// again with the same key once a core serves the store, and there is
-    /// exactly one task.
+    /// exactly one task. The kill has to follow Return at once, and XCTest
+    /// waits about ten seconds after each key typed through the Finder, so
+    /// this test types into the panel's field itself. That activates
+    /// Taskline, which this test does not check.
     @MainActor
     func testKillingTheCoreDuringASaveMakesOneTask() throws {
         let taskline = try TestApp("panel-kill", welcomeShown: true)
@@ -125,8 +127,8 @@ final class CapturePanelTests: XCTestCase {
         let front = taskline.bringFinderToFront()
 
         taskline.openPanel(from: front)
-        front.typeText("Pay the rent")
-        front.typeKey(.return, modifierFlags: [])
+        taskline.panelCapture.typeText("Pay the rent")
+        taskline.panelCapture.typeKey(.return, modifierFlags: [])
         for pid in cores { kill(pid, SIGKILL) }
 
         taskline.showWindowWithAllTasks()

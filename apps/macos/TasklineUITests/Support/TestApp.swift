@@ -142,6 +142,21 @@ final class TestApp {
             XCTWaiter().wait(for: [focused], timeout: 5), .completed, "the popover's field did not take the focus")
     }
 
+    /// Types text in front, one key at a time, into the popover or the
+    /// capture panel, which has the keyboard focus while front stays the
+    /// active app. XCTest then waits in vain for front to handle each key:
+    /// typeText fails after about 30 seconds, and typeKey goes on after
+    /// about ten seconds a key, so the texts are short. "\r" is Return.
+    func type(_ text: String, in front: XCUIApplication) {
+        for character in text {
+            if character == "\r" {
+                front.typeKey(.return, modifierFlags: [])
+            } else {
+                front.typeKey(String(character).lowercased(), modifierFlags: character.isUppercase ? .shift : [])
+            }
+        }
+    }
+
     /// Presses Escape in front, which the popover takes while it is open.
     /// XCTest then waits in vain for front to handle the key, about ten
     /// seconds, before it goes on.

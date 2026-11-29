@@ -62,9 +62,8 @@ final class MenuBarTests: XCTestCase {
 
         // The popover takes typing without activating the app. The keys go
         // to the Finder, as the user's do: XCTest would activate Taskline
-        // before it types into it. It then waits for the Finder to handle
-        // them, which it never does, so the typing is slow.
-        finder.typeText("Pay the rent\r")
+        // before it types into it.
+        taskline.type("Rent\r", in: finder)
         XCTAssertFalse(taskline.running?.isActive ?? true, "typing in the popover activated Taskline")
 
         taskline.closeMenu(over: finder)
@@ -79,8 +78,8 @@ final class MenuBarTests: XCTestCase {
         app.buttons["menu.open"].click()
         XCTAssert(taskline.windowCapture.waitForExistence(timeout: 10), "Open Taskline did not open the main window")
         taskline.showAllTasks()
-        XCTAssert(taskline.rows("Pay the rent").firstMatch.waitForExistence(timeout: 30), "the capture was not saved")
-        XCTAssertEqual(taskline.rows("Pay the rent").count, 1)
+        XCTAssert(taskline.rows("Rent").firstMatch.waitForExistence(timeout: 30), "the capture was not saved")
+        XCTAssertEqual(taskline.rows("Rent").count, 1)
         app.typeKey("w", modifierFlags: .command)
         XCTAssert(taskline.windowCapture.waitForNonExistence(timeout: 10))
         taskline.expect("closing the main window left another Dock policy") { $0.activationPolicy == policy }
