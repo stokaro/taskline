@@ -29,6 +29,8 @@ final class AppModel {
     var group: String?
     /// The new group or the new name the window asks for.
     var groupSheet: GroupSheet?
+    /// The list the menu popover shows; Next until the user picks another.
+    var menuList: TaskList = .filter(.next)
     /// The selected row of the main window.
     var selection: String?
     /// Incremented to move the focus to the main window's capture field.
@@ -405,7 +407,8 @@ final class AppModel {
 
     /// Cmd+Return in the menu: with text in its capture field, saves it and
     /// shows the task in the main window; otherwise completes the top task of
-    /// Next, the one-step completion of docs/ux.md §8.
+    /// the list the menu shows, Next by default, the one-step completion of
+    /// docs/ux.md §8.
     func menuCommandReturn() {
         if !store.draft(.menu).isEmpty {
             if case .queued(let id) = store.capture(from: .menu) {
@@ -415,7 +418,7 @@ final class AppModel {
             }
             return
         }
-        if let top = store.rows(.next).first(where: { $0.state == .saved }) {
+        if let top = store.rows(in: menuList).first(where: { $0.state == .saved }) {
             complete(top.id, undoManager: NSApp.keyWindow?.undoManager)
         }
     }

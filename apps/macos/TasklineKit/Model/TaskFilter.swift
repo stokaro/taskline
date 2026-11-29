@@ -3,8 +3,8 @@ import Foundation
 /// A list the menu and the window show. Every list holds active tasks that
 /// are neither archived nor deleted.
 public enum TaskFilter: String, CaseIterable, Codable, Hashable, Sendable {
-    /// Tasks that need attention (docs/data-model.md §4): pinned or urgent.
-    /// Overdue and due tasks join it once tasks carry deadlines (P1-02).
+    /// Tasks that need attention (docs/data-model.md §4): pinned, overdue,
+    /// due today, due within 24 hours or urgent (Attention.swift).
     case next
     /// The tasks in no group, in their manual order (docs/data-model.md §5).
     case inbox
@@ -13,10 +13,16 @@ public enum TaskFilter: String, CaseIterable, Codable, Hashable, Sendable {
     /// The tasks waiting for something or someone.
     case waiting
 
-    public func includes(_ task: IPC.TaskSummary) -> Bool {
+    /// Whether the list holds task at now, the time Next is computed for.
+    public func includes(_ task: IPC.TaskSummary, at now: Date = DisplayClock.now) -> Bool {
+        var time = AttentionTime(now)
+        return includes(task, &time)
+    }
+
+    func includes(_ task: IPC.TaskSummary, _ time: inout AttentionTime) -> Bool {
         guard task.isWorking else { return false }
         switch self {
-        case .next: return task.pinned || task.urgency == .urgent
+        case .next: return task.needsAttention(&time)
         case .inbox: return task.groupID == nil
         case .all: return true
         case .waiting: return task.status == .waiting
@@ -30,8 +36,9 @@ public enum TaskFilter: String, CaseIterable, Codable, Hashable, Sendable {
     /// The tasks of the list in display order. Inbox has its manual order;
     /// the others put pinned tasks first, then sort by urgency, then in
     /// creation order, with the ID as the last tiebreaker.
-    public func apply(to tasks: some Sequence<IPC.TaskSummary>) -> [IPC.TaskSummary] {
-        tasks.filter(includes).sorted(by: isManual ? Self.manuallyPrecedes : Self.precedes)
+    public func apply(to tasks: some Sequence<IPC.TaskSummary>, at now: Date = DisplayClock.now) -> [IPC.TaskSummary] {
+        var time = AttentionTime(now)
+        return tasks.filter { includes($0, &time) }.sorted(by: isManual ? Self.manuallyPrecedes : Self.precedes)
     }
 
     /// The manual order of a group or of Inbox: by sort key, compared by its

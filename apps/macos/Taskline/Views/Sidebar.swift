@@ -21,6 +21,7 @@ struct Sidebar: View {
                     Image(systemName: filter.symbol)
                 }
                 .badge(store.count(in: .filter(filter)))
+                .taskDrop(into: .filter(filter))
                 .tag(TaskList.filter(filter))
                 .accessibilityIdentifier("sidebar.\(filter.rawValue)")
             }
@@ -29,6 +30,7 @@ struct Sidebar: View {
                     ForEach(groups) { group in
                         GroupSidebarRow(group: group, parent: group.parentID.flatMap { store.groupRow($0) })
                             .badge(counts[group.id] ?? 0)
+                            .taskDrop(into: .group(group.id))
                             .tag(TaskList.group(group.id))
                     }
                 }

@@ -198,6 +198,13 @@ extension CorePaths.Failure {
     }
 }
 
+extension TaskList {
+    /// The one sentence an empty list says about itself (docs/ux.md §7).
+    var emptyMessage: LocalizedStringResource {
+        if case .filter(let filter) = self { filter.emptyMessage } else { "Tasks you add to this group appear here." }
+    }
+}
+
 extension TaskFilter {
     var title: LocalizedStringResource {
         switch self {
@@ -222,7 +229,7 @@ extension TaskFilter {
     /// The one sentence an empty list says about itself (docs/ux.md §7).
     var emptyMessage: LocalizedStringResource {
         switch self {
-        case .next: "Pinned and urgent tasks appear here."
+        case .next: "Pinned, due and urgent tasks appear here."
         case .inbox: "Tasks in no group appear here."
         case .all: "Tasks you capture appear here."
         case .waiting: "Tasks waiting for something or someone appear here."
