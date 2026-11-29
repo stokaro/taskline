@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 
 	"github.com/go-extras/errx"
 
@@ -150,29 +151,50 @@ func scanActivity(row scanner) (application.Activity, error) {
 
 func (t txn) RecentContexts(
 	ctx context.Context, ws domain.WorkspaceID, p domain.PrincipalID, limit int,
-) ([]application.ResumedTarget, error) {
-	return queryAll(ctx, t.tx, "read the recent contexts", scanResumed, recentContextsQuery,
-		ws.String(), p.String(), application.CommandResumeContext, ws.String(), ws.String(), limit)
+) (out []application.ResumedTarget, err error) {
+	const what = "read the recent contexts"
+	rows, err := t.tx.QueryContext(ctx, recentContextsQuery, ws.String(), p.String())
+	if err != nil {
+		return nil, errx.Wrap(what, err)
+	}
+	defer func() { err = errors.Join(err, rows.Close()) }()
+	// The rows come newest first, one per resume; the first of a target is
+	// its latest resume, and the walk stops at the limit, so it reads only
+	// as many resumes as it takes to find that many targets.
+	for len(out) < limit && rows.Next() {
+		r, err := scanResumed(rows)
+		if err != nil {
+			return nil, err
+		}
+		if !slices.ContainsFunc(out, func(seen application.ResumedTarget) bool { return seen.Target == r.Target }) {
+			out = append(out, r)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, errx.Wrap(what, err)
+	}
+	return out, nil
 }
 
-// recentContextsQuery reads the targets a principal resumed, each once.
-// The first entity of a resume's affected set is its target; its aliases
-// differ from every column of audit_records, whose own id the grouping
-// would otherwise take. With the aggregate max(seq), SQLite takes
-// created_at from the row of that maximum, the target's latest resume. No
-// index serves the scan, which reads every audit record of the
-// workspace; the targets it keeps are checked against their tables.
-const recentContextsQuery = `SELECT target_kind, target_id, resumed_at FROM (
-	SELECT json_extract(affected, '$[0].kind') AS target_kind, json_extract(affected, '$[0].id') AS target_id,
-	       max(seq) AS latest, created_at AS resumed_at
-	  FROM audit_records
-	 WHERE workspace_id = ? AND actor_id = ? AND command_type = ? AND outcome = 'applied'
-	 GROUP BY target_kind, target_id) AS r
-	WHERE (target_kind = 'task' AND EXISTS (SELECT 1 FROM tasks t
-	           WHERE t.workspace_id = ? AND t.id = r.target_id AND t.deleted_at IS NULL))
-	   OR (target_kind = 'group' AND EXISTS (SELECT 1 FROM groups g
-	           WHERE g.workspace_id = ? AND g.id = r.target_id AND g.deleted_at IS NULL))
-	ORDER BY latest DESC LIMIT ?`
+// recentContextsQuery reads the resumes a principal applied, the newest
+// first, through the partial index audit_resumes_by_actor (migration
+// 0018), in the index order with no sort. It repeats the condition of the
+// index word for word, with the command type as a literal, so that the
+// index applies whatever the planner makes of a bound value. The first
+// entity of a resume's affected set is its target, and a resume of a
+// target that is now deleted or purged is left out.
+const recentContextsQuery = `SELECT json_extract(affected, '$[0].kind'), json_extract(affected, '$[0].id'), created_at
+	  FROM audit_records AS a
+	 WHERE workspace_id = ? AND actor_id = ? AND command_type = 'context.resume' AND outcome = 'applied'
+	   AND CASE json_extract(affected, '$[0].kind')
+	         WHEN 'task' THEN EXISTS (SELECT 1 FROM tasks AS t
+	                 WHERE t.workspace_id = a.workspace_id AND t.id = json_extract(a.affected, '$[0].id')
+	                   AND t.deleted_at IS NULL)
+	         WHEN 'group' THEN EXISTS (SELECT 1 FROM groups AS g
+	                 WHERE g.workspace_id = a.workspace_id AND g.id = json_extract(a.affected, '$[0].id')
+	                   AND g.deleted_at IS NULL)
+	       END
+	 ORDER BY seq DESC`
 
 func scanResumed(row scanner) (application.ResumedTarget, error) {
 	var kind, id, at string
