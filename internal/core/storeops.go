@@ -30,10 +30,11 @@ func (o storeOps) Backup(ctx context.Context, actor application.Actor, path stri
 		return ipc.BackupResult{}, err
 	}
 	defer end()
-	if _, err := o.store.Backup(ctx, path); err != nil {
+	b, err := o.store.Backup(ctx, path)
+	if err != nil {
 		return ipc.BackupResult{}, err
 	}
-	return ipc.BackupResult{Path: path, SchemaVersion: o.store.Info().SchemaVersion}, nil
+	return ipc.BackupResult{Path: path, SchemaVersion: o.store.Info().SchemaVersion, SearchIndexRebuilt: b.SearchRebuilt}, nil
 }
 
 func (o storeOps) Export(ctx context.Context, actor application.Actor, path string) (ipc.ExportResult, error) {

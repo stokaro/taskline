@@ -16,12 +16,16 @@ import (
 	"github.com/stokaro/taskline/internal/transport/local/ipc"
 )
 
-// fakeStoreOps records the store operations the core runs.
-type fakeStoreOps struct{ paths []string }
+// fakeStoreOps records the store operations the core runs. A backup
+// reports rebuilt as the rebuild of the search index of its copy.
+type fakeStoreOps struct {
+	paths   []string
+	rebuilt string
+}
 
 func (o *fakeStoreOps) Backup(_ context.Context, _ application.Actor, path string) (ipc.BackupResult, error) {
 	o.paths = append(o.paths, path)
-	return ipc.BackupResult{Path: path, SchemaVersion: 10}, nil
+	return ipc.BackupResult{Path: path, SchemaVersion: 10, SearchIndexRebuilt: o.rebuilt}, nil
 }
 
 func (o *fakeStoreOps) Export(_ context.Context, _ application.Actor, path string) (ipc.ExportResult, error) {
@@ -32,7 +36,8 @@ func (o *fakeStoreOps) Export(_ context.Context, _ application.Actor, path strin
 }
 
 // TestStoreBackupAndExport: the commands send the absolute path of their
-// file to the running core and report what it wrote; without a core they
+// file to the running core and report what it wrote, and a backup reports
+// a damaged search index that it rebuilt in the copy; without a core they
 // say how to start one.
 func TestStoreBackupAndExport(t *testing.T) {
 	t.Parallel()
@@ -57,12 +62,21 @@ func TestStoreBackupAndExport(t *testing.T) {
 	c.Assert(ops.paths, qt.DeepEquals, []string{
 		"/srv/backup/taskline.sqlite", "/srv/export/taskline.json", filepath.Join(wd, "taskline.json"), filepath.Join(wd, "copy.sqlite"),
 	})
+
+	ops.rebuilt = `the integrity check found: fts5: corruption in table "task_search"`
+	c.Assert(h.ok("store", "backup", "/srv/backup/damaged.sqlite"), qt.Equals,
+		"Backed up the store (schema version 10) to /srv/backup/damaged.sqlite\n"+
+			`The search index of the store is damaged (the integrity check found: fts5: corruption in table "task_search"); `+
+			"the backup has it rebuilt from the tasks, and the store rebuilds its own when the core starts again\n")
+	c.Assert(json.Unmarshal([]byte(h.ok("store", "backup", "--json", "damaged.sqlite")), &backup), qt.IsNil)
+	c.Assert(backup.SearchIndexRebuilt, qt.Equals, ops.rebuilt)
 }
 
 // TestStoreRestore: the command passes the data directory's paths and the
 // absolute path of the backup to Env.Restore and reports the restore,
 // with the recovery copy, the clients it revoked, the organization
-// settings it changed and a log it could not merge, when there are.
+// settings it changed, a log it could not merge and a search index it
+// rebuilt, when there are.
 func TestStoreRestore(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)
@@ -89,9 +103,12 @@ func TestStoreRestore(t *testing.T) {
 	report.RevokedClients = []string{"codex-personal"}
 	report.Organizations = []ipc.OrganizationSetting{{ID: "7a1c0000-0000-4000-8000-0000000000a1", Name: "Acme", PersonalSourcesAllowed: true}}
 	report.Unmerged = "database is locked"
+	report.SearchIndexRebuilt = "the index did not match the tasks: database disk image is malformed"
 	c.Assert(h.ok("store", "restore", "/srv/backup/taskline.sqlite"), qt.Equals,
 		"Restored store "+storeID+" (schema version 10, 4 rows) from /srv/backup/taskline.sqlite\n"+
 			"The log of the replaced store could not be merged into it (database is locked); the recovery copy keeps both\n"+
+			"Rebuilt the search index of the restored store from its tasks "+
+			"(the index did not match the tasks: database disk image is malformed)\n"+
 			"Revoked MCP client codex-personal: the backup held a token that is no longer in use; "+
 			"register it again with: taskline mcp register codex-personal\n"+
 			"Organization Acme (7a1c0000-0000-4000-8000-0000000000a1) has personal sources allowed on again, as in the backup\n")

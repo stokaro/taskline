@@ -65,6 +65,9 @@
         "schema_version": {
           "minimum": 1,
           "type": "integer"
+        },
+        "search_index_rebuilt": {
+          "type": "string"
         }
       },
       "required": [
