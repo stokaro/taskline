@@ -84,6 +84,7 @@ func TestSearchFoldsCaseAndDiacritics(t *testing.T) {
 	e.add(c, "Позвонить Ёлкину", "насчёт счёта за ЁЖИКОВ", "", none)
 	e.add(c, "Pay the March invoice", "", "", none)
 	e.add(c, "Renew passports", "invoice copy for the embassy", "", none)
+	e.add(c, "Die Straße fegen", "", "", none)
 
 	tests := []struct {
 		query string
@@ -109,6 +110,9 @@ func TestSearchFoldsCaseAndDiacritics(t *testing.T) {
 		{"invoice embassy", []string{"Renew passports/excerpt"}},
 		{"invoice tax", []string{}},
 		{"дворак", []string{}},
+		// ß is a letter of its own: it is not folded to ss.
+		{"STRAẞE", []string{"Die Straße fegen/title"}},
+		{"strasse", []string{}},
 	}
 	for _, tc := range tests {
 		c.Run(tc.query, func(c *qt.C) {
@@ -260,6 +264,27 @@ func TestSearchFollowsTheTasks(t *testing.T) {
 	c.Assert(find("deposit"), qt.DeepEquals, []string{})
 	c.Assert(find("hall"), qt.DeepEquals, []string{"Book the hall/title"})
 	c.Assert(find("spring"), qt.DeepEquals, []string{"Book the hall/excerpt"})
+
+	// A change of the excerpt alone, then of the details alone, each
+	// replaces the task's row in the index.
+	res, err = e.svc.UpdateTask(bounded(c), e.owner, application.UpdateTask{
+		Workspace: e.ws, Key: e.f.key(), ID: task.ID(), ExpectedRevision: task.Revision(),
+		Patch: domain.TaskPatch{Excerpt: domain.Set("for the summer party")},
+	})
+	c.Assert(err, qt.IsNil)
+	task = res.Task()
+	checkIndex(c, e.f)
+	c.Assert(find("spring"), qt.DeepEquals, []string{})
+	c.Assert(find("summer"), qt.DeepEquals, []string{"Book the hall/excerpt"})
+	res, err = e.svc.UpdateTask(bounded(c), e.owner, application.UpdateTask{
+		Workspace: e.ws, Key: e.f.key(), ID: task.ID(), ExpectedRevision: task.Revision(),
+		Patch: domain.TaskPatch{Details: domain.Set("deposit by Monday")},
+	})
+	c.Assert(err, qt.IsNil)
+	task = res.Task()
+	checkIndex(c, e.f)
+	c.Assert(find("monday"), qt.DeepEquals, []string{"Book the hall/details"})
+	c.Assert(find("summer"), qt.DeepEquals, []string{"Book the hall/excerpt"})
 
 	task = e.transition(c, task.ID(), task.Revision(), domain.ActionArchive)
 	checkIndex(c, e.f)

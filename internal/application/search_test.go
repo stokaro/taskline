@@ -50,6 +50,12 @@ func TestSearchTasksRejectsARequest(t *testing.T) {
 			"the query is not valid UTF-8",
 		},
 		{
+			"control character",
+			application.SearchTasks{Workspace: e.ws, Query: "pay\x00"},
+			"query", domain.ReasonInvalidText,
+			"the query contains a control character",
+		},
+		{
 			"long query",
 			application.SearchTasks{Workspace: e.ws, Query: strings.Repeat("ё", application.MaxSearchQuery+1)},
 			"query", domain.ReasonTooLong, "the query has 201 characters; at most 200 are allowed",

@@ -145,6 +145,11 @@ func searchFilterOf(q SearchTasks) (SearchFilter, int, error) {
 	if !utf8.ValidString(q.Query) {
 		return SearchFilter{}, 0, domain.Invalid("query", domain.ReasonInvalidText, "the query is not valid UTF-8")
 	}
+	// White space separates words; any other control character, such as
+	// NUL, has no place in a query and the index would not take it.
+	if strings.ContainsFunc(q.Query, func(r rune) bool { return unicode.IsControl(r) && !unicode.IsSpace(r) }) {
+		return SearchFilter{}, 0, domain.Invalid("query", domain.ReasonInvalidText, "the query contains a control character")
+	}
 	if n := utf8.RuneCountInString(q.Query); n > MaxSearchQuery {
 		return SearchFilter{}, 0, domain.Invalid("query", domain.ReasonTooLong,
 			"the query has "+strconv.Itoa(n)+" characters; at most "+strconv.Itoa(MaxSearchQuery)+" are allowed")
