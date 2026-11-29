@@ -60,7 +60,7 @@ func RestoreStore(ctx context.Context, opts RestoreOptions) (ipc.RestoreReport, 
 	}
 	out := ipc.RestoreReport{
 		StoreID: r.Info.StoreID, SchemaVersion: r.Info.SchemaVersion, Recovery: r.Recovery, Tables: exportedTables(r.Manifest),
-		RevokedClients: r.Revoked, Unmerged: r.Unmerged,
+		RevokedClients: r.Revoked, Unmerged: r.Unmerged, SearchIndexRebuilt: r.Info.SearchRebuilt,
 	}
 	for _, o := range r.Organizations {
 		out.Organizations = append(out.Organizations, ipc.OrganizationSetting(o))

@@ -107,14 +107,22 @@ const (
 	// ReasonRetentionExpired: the core purged deleted tasks whose
 	// retention window had passed ([Service.PurgeDeleted]).
 	ReasonRetentionExpired AuditReason = "retention_expired"
+	// ReasonStaleAction: a notification action no longer applied, so the
+	// command changed nothing ([OutcomeStaleAction]).
+	ReasonStaleAction AuditReason = "stale_action"
+	// ReasonReminderPassed: the core made done the reminders whose instant
+	// passed while their task was not alertable
+	// ([Service.ReconcileReminders]).
+	ReasonReminderPassed AuditReason = "reminder_passed"
 )
 
 // CheckAuditRecord checks the rules of r that the store's constraints
 // state and that this build gives meaning to: a client kind it knows,
 // and a reason it knows for the outcome and the kind. An applied record
 // has a reason only when the core made the change on its own
-// ([ClientSystem]); an unchanged one has [ReasonUnchanged]; a denial has
-// [ReasonMissingScope] or [ReasonOwnerOnly]. The storage adapter reads
+// ([ClientSystem]); an unchanged one has [ReasonUnchanged], or
+// [ReasonStaleAction] for a notification action that no longer applied; a
+// denial has [ReasonMissingScope] or [ReasonOwnerOnly]. The storage adapter reads
 // every stored record through it after an upgrade, so a build that no
 // longer knows a kind or a reason refuses the upgrade instead of keeping
 // records it cannot explain.
@@ -129,11 +137,12 @@ func CheckAuditRecord(r AuditRecord) error {
 	case OutcomeApplied:
 		ok = r.Reason == "" && r.ClientKind != ClientSystem || systemReason(r.Reason) && r.ClientKind == ClientSystem
 	case OutcomeUnchanged:
-		ok = r.Reason == ReasonUnchanged && r.ClientKind != ClientSystem
+		ok = (r.Reason == ReasonUnchanged || r.Reason == ReasonStaleAction) && r.ClientKind != ClientSystem
 	case OutcomeDenied:
 		ok = (r.Reason == ReasonMissingScope || r.Reason == ReasonOwnerOnly) && r.ClientKind == ClientMCP
-	case OutcomeAlreadyApplied:
-		// A replay writes no audit record.
+	case OutcomeAlreadyApplied, OutcomeStaleAction:
+		// A replay writes no audit record, and a stale notification action
+		// is recorded as unchanged with the reason stale_action.
 		return errors.New("an audit record has no outcome " + string(r.Outcome))
 	default:
 		return errors.New("unknown outcome " + strconv.Quote(string(r.Outcome)))
@@ -148,7 +157,7 @@ func CheckAuditRecord(r AuditRecord) error {
 // systemReason reports whether reason is one a change the core made on its
 // own gives.
 func systemReason(reason AuditReason) bool {
-	return reason == ReasonTZRulesChanged || reason == ReasonRetentionExpired
+	return reason == ReasonTZRulesChanged || reason == ReasonRetentionExpired || reason == ReasonReminderPassed
 }
 
 // AuditRecord is the accountability record of one accepted command, or of
@@ -234,6 +243,9 @@ type applied struct {
 	// derived are the derived invalidations: entities at an unchanged
 	// revision whose derived fields changed.
 	derived []Affected
+	// stale is set when a notification action no longer applied: the
+	// state that made it stale. The command then changed nothing.
+	stale string
 }
 
 // touchTask describes what a command did to a task that was before and
@@ -281,6 +293,9 @@ func (s *Service) commit(
 		return MutationResult{}, nil, err
 	}
 	result, err := encodeResult(m.command, a.entity)
+	if err == nil && a.stale != "" {
+		result, err = staleResult(result, a.stale)
+	}
 	if err != nil {
 		return MutationResult{}, nil, err
 	}
@@ -295,6 +310,10 @@ func (s *Service) commit(
 	rec.Workspace, rec.CommitSeq, rec.Key = m.workspace, res.CommitSeq, m.key
 	if res.Outcome == OutcomeUnchanged {
 		rec.Reason = ReasonUnchanged
+	}
+	if a.stale != "" {
+		rec.Reason = ReasonStaleAction
+		res.Outcome, res.Stale = OutcomeStaleAction, a.stale
 	}
 	if err := s.audit(ctx, tx, rec); err != nil {
 		return MutationResult{}, nil, err

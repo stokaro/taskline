@@ -57,7 +57,7 @@ func TestChangesListOnTheCore(t *testing.T) {
 
 	var done ipc.MutationResult
 	c.Assert(e.call(e.owner, ipc.MethodTasksComplete, ipc.CompleteTaskParams{
-		WorkspaceID: e.ws, IdempotencyKey: "aaaaaaaa-0000-4000-8000-000000000004", ID: created[0].Task.ID, ExpectedRevision: 1,
+		WorkspaceID: e.ws, IdempotencyKey: "aaaaaaaa-0000-4000-8000-000000000004", ID: created[0].Task.ID, ExpectedRevision: new(int64(1)),
 	}, &done), qt.IsNil)
 	c.Assert(done.CommitSeq, qt.Equals, int64(4))
 

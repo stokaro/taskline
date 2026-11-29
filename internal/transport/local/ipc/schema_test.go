@@ -40,6 +40,7 @@ func methods() []method {
 		{ipc.MethodTasksUpdate, reflect.TypeFor[ipc.UpdateTaskParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodTasksList, reflect.TypeFor[ipc.ListTasksParams](), reflect.TypeFor[ipc.ListTasksResult]()},
 		{ipc.MethodTasksGet, reflect.TypeFor[ipc.GetTaskParams](), reflect.TypeFor[ipc.TaskDetail]()},
+		{ipc.MethodTasksSearch, reflect.TypeFor[ipc.SearchTasksParams](), reflect.TypeFor[ipc.SearchTasksResult]()},
 		{ipc.MethodTasksComplete, reflect.TypeFor[ipc.CompleteTaskParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodTasksCancel, reflect.TypeFor[ipc.ChangeTaskParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodTasksReopen, reflect.TypeFor[ipc.ReopenTaskParams](), reflect.TypeFor[ipc.MutationResult]()},
@@ -78,6 +79,12 @@ func methods() []method {
 		{ipc.MethodTasksRemoveLink, reflect.TypeFor[ipc.RemoveTaskRelationParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodTasksAddContact, reflect.TypeFor[ipc.AddTaskContactParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodTasksRemoveContact, reflect.TypeFor[ipc.RemoveTaskRelationParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodContextPark, reflect.TypeFor[ipc.ParkContextParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodContextResume, reflect.TypeFor[ipc.ResumeContextParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodContextGet, reflect.TypeFor[ipc.GetContextParams](), reflect.TypeFor[ipc.GetContextResult]()},
+		{ipc.MethodTasksSnooze, reflect.TypeFor[ipc.SnoozeTaskParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodTasksEndSnooze, reflect.TypeFor[ipc.EndSnoozeParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodRemindersAcknowledge, reflect.TypeFor[ipc.AcknowledgeReminderParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodStoreBackup, reflect.TypeFor[ipc.StoreFileParams](), reflect.TypeFor[ipc.BackupResult]()},
 		{ipc.MethodStoreExport, reflect.TypeFor[ipc.StoreFileParams](), reflect.TypeFor[ipc.ExportResult]()},
 	}
@@ -389,4 +396,14 @@ func TestSchemaCoversEveryMethodAndResolves(t *testing.T) {
 	c.Assert(move.Required, qt.Contains, "parent_id", qt.Commentf("a patch member without omitzero is required"))
 	c.Assert(move.Required, qt.Not(qt.Contains), "after_id")
 	c.Assert(string(doc.Defs["Group"]), qt.Contains, `"effective_organization_id"`)
+	var complete struct {
+		Required []string `json:"required"`
+	}
+	c.Assert(json.Unmarshal(doc.Defs["CompleteTaskParams"], &complete), qt.IsNil)
+	c.Assert(complete.Required, qt.DeepEquals, []string{"workspace_id", "idempotency_key", "id"},
+		qt.Commentf("a notification's Complete action sends no revision"))
+	c.Assert(string(doc.Defs["Task"]), qt.Contains, `"#/$defs/Reminder"`)
+	c.Assert(string(doc.Defs["TaskSummary"]), qt.Not(qt.Contains), `"reminders"`, qt.Commentf("list pages carry no reminders"))
+	c.Assert(string(doc.Defs["MutationResult"]), qt.Contains, `"#/$defs/StaleState"`)
+	c.Assert(string(doc.Defs["Outcome"]), qt.Contains, `"stale_action"`)
 }

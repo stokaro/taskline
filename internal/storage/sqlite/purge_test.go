@@ -51,14 +51,14 @@ func (e *provenanceEnv) addEvidence(c *qt.C, db *sql.Conn, task domain.TaskID, o
 // TestPurgeRemovesADeletedTaskAndWhatRefersToIt runs the purge end to end
 // on a real store. A task restored just before its window passed is kept;
 // deleted again, it is purged once the window passed, with its field
-// overrides, provenance edges, contact relations and links, the source
-// origins that only its edge, its override or its link named and the
-// results of its receipts, while an origin that another task's edge or
-// link names stays, and so does the contact. No row of a table whose
-// foreign key refers to tasks names it, the ledger holds it, another
-// task's reference to it still reads, and a read, an edit, a create with
-// a new key, a replay and a plain insert of its ID all fail to bring it
-// back.
+// overrides, its reminders and their occurrences, provenance edges,
+// contact relations and links, the source origins that only its edge, its
+// override or its link named and the results of its receipts, while an
+// origin that another task's edge or link names stays, and so does the
+// contact. No row of a table whose foreign key refers to tasks names it,
+// the ledger holds it, another task's reference to it still reads, and a
+// read, an edit, a create with a new key, a replay and a plain insert of
+// its ID all fail to bring it back.
 func TestPurgeRemovesADeletedTaskAndWhatRefersToIt(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)
@@ -71,6 +71,12 @@ func TestPurgeRemovesADeletedTaskAndWhatRefersToIt(t *testing.T) {
 	_, err = e.svc.CreateTask(bounded(t), e.owner, application.CreateTask{Workspace: e.ws, Key: e.f.key(), ID: kept, Title: "Kept"})
 	c.Assert(err, qt.IsNil)
 	e.assign(c, gone, 1, domain.TaskOrganization{Assignment: domain.AssignmentExplicit, ID: e.beta})
+	_, err = e.svc.SnoozeTask(bounded(t), e.owner, application.SnoozeTask{
+		Workspace: e.ws, Key: e.f.key(), ID: gone, Until: e.f.clock.Now().Add(time.Hour),
+	})
+	c.Assert(err, qt.IsNil)
+	reminders := column[string](c, db, `SELECT id FROM reminders WHERE task_id = ?`, gone.String())
+	c.Assert(reminders, qt.HasLen, 1)
 	only, shared := e.f.taskID().String(), e.f.taskID().String()
 	e.addEvidence(c, db, gone, only)
 	e.addEvidence(c, db, gone, shared)
@@ -136,8 +142,10 @@ func TestPurgeRemovesADeletedTaskAndWhatRefersToIt(t *testing.T) {
 	c.Assert(column[string](c, db, `SELECT id FROM tasks`), qt.DeepEquals, []string{kept.String()})
 	refs := column[string](c, db, `SELECT DISTINCT m.name FROM sqlite_schema AS m, pragma_foreign_key_list(m.name) AS fk
 		WHERE m.type = 'table' AND fk."table" = 'tasks' ORDER BY m.name`)
-	c.Assert(refs, qt.DeepEquals, []string{"field_overrides", "provenance_edges", "task_contacts", "task_links"},
+	c.Assert(refs, qt.DeepEquals, []string{"field_overrides", "provenance_edges", "reminders", "task_contacts", "task_links"},
 		qt.Commentf("a new reference needs a purge step"))
+	c.Assert(column[int](c, db, `SELECT count(*) FROM reminder_occurrences WHERE reminder_id = ?`, reminders[0]), qt.DeepEquals,
+		[]int{0}, qt.Commentf("the occurrences go with their reminder"))
 	originRefs := column[string](c, db, `SELECT DISTINCT m.name || '.' || fk."from"
 		FROM sqlite_schema AS m, pragma_foreign_key_list(m.name) AS fk
 		WHERE m.type = 'table' AND fk."table" = 'source_origins' AND fk."from" <> 'workspace_id' ORDER BY 1`)
@@ -159,7 +167,7 @@ func TestPurgeRemovesADeletedTaskAndWhatRefersToIt(t *testing.T) {
 	c.Assert(slices.Equal(d.DeletedTargets, []domain.TaskLinkID{d.Links[1].ID()}), qt.IsTrue, qt.Commentf("and reads as a deleted task"))
 	c.Assert(column[string](c, db, `SELECT ifnull(result, 'pruned') FROM command_receipts
 		WHERE EXISTS (SELECT 1 FROM json_each(affected) WHERE json_extract(value, '$.id') = ?)`, gone.String()),
-		qt.DeepEquals, slices.Repeat([]string{"pruned"}, 9), qt.Commentf("five task commands, three links, one contact"))
+		qt.DeepEquals, slices.Repeat([]string{"pruned"}, 10), qt.Commentf("six task commands, three links, one contact"))
 	c.Assert(column[int](c, db, `SELECT count(*) FROM command_receipts WHERE result IS NOT NULL`), qt.Not(qt.DeepEquals), []int{0},
 		qt.Commentf("the other receipts keep their results"))
 	var ledger struct {

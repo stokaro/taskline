@@ -62,8 +62,13 @@ type fakeCore struct {
 	changes    []application.TransitionTask
 	updates    []application.UpdateTask
 	lists      []application.ListTasks
+	searches   []application.SearchTasks
 	moves      []application.MoveTask
 	assigns    []application.AssignTaskOrganization
+	snoozes    []application.SnoozeTask
+	unsnoozes  []application.EndSnooze
+	// reminders are the caller's reminders by task.
+	reminders map[domain.TaskID][]domain.Reminder
 	// defaultPage is the page size for a request with no limit.
 	defaultPage int
 	ids         *ids.Sequence
@@ -75,11 +80,13 @@ type fakeCore struct {
 	// conflicting names the fields a revision conflict reports as edited
 	// since the expected revision.
 	conflicting []string
-	// GroupService serves the organizations and groups methods, and
+	// GroupService serves the organizations and groups methods,
 	// ContactService the contacts methods and those on a task's contacts
-	// and links; nil fails the test that reaches one. relations, when
-	// set, gives tasks.get the contacts and links of a task.
+	// and links, and ContextService the context methods; nil fails the
+	// test that reaches one. relations, when set, gives tasks.get the
+	// contacts and links of a task.
 	local.GroupService
+	local.ContextService
 	local.ContactService
 	relations *fakeContacts
 }
@@ -89,6 +96,7 @@ func newFakeCore(c *qt.C) *fakeCore {
 		c:           c,
 		workspaces:  []domain.WorkspaceID{must(c, wsID, domain.ParseWorkspaceID)},
 		results:     map[domain.IdempotencyKey]receipt{},
+		reminders:   map[domain.TaskID][]domain.Reminder{},
 		defaultPage: 2,
 		ids:         ids.NewSequence("fake-core"),
 	}
@@ -175,6 +183,71 @@ func (f *fakeCore) CompleteTask(_ context.Context, _ application.Actor, cmd appl
 	})
 }
 
+// SnoozeTask snoozes a task as the command layer does for a task without
+// reminders: it adds one reminder, already snoozed until the end. The end
+// must be after the current time, which is the clock of the test.
+func (f *fakeCore) SnoozeTask(_ context.Context, _ application.Actor, cmd application.SnoozeTask) (application.MutationResult, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.snoozes = append(f.snoozes, cmd)
+	req := request{method: ipc.MethodTasksSnooze, id: cmd.ID, until: cmd.Until.UTC()}
+	return f.keyed(cmd.Key, req, func() (application.MutationResult, error) {
+		i := slices.IndexFunc(f.tasks, func(t domain.Task) bool { return t.ID() == cmd.ID })
+		if i < 0 {
+			return application.MutationResult{}, application.ErrNotFound
+		}
+		m, err := domain.SnoozeReminder(
+			nextID(f, domain.ReminderIDFrom), nextID(f, domain.OccurrenceIDFrom), f.tasks[i], f.owner(), cmd.Until, clock.Real{}.Now().UTC())
+		if err != nil {
+			return application.MutationResult{}, err
+		}
+		f.reminders[cmd.ID] = append(f.reminders[cmd.ID], m)
+		return application.MutationResult{
+			Outcome: application.OutcomeApplied, CommandType: ipc.MethodTasksSnooze, Entity: f.entity(f.tasks[i]),
+		}, nil
+	})
+}
+
+// EndSnooze ends the snoozes of a task as the command layer does.
+func (f *fakeCore) EndSnooze(_ context.Context, _ application.Actor, cmd application.EndSnooze) (application.MutationResult, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.unsnoozes = append(f.unsnoozes, cmd)
+	return f.keyed(cmd.Key, request{method: ipc.MethodTasksEndSnooze, id: cmd.ID}, func() (application.MutationResult, error) {
+		i := slices.IndexFunc(f.tasks, func(t domain.Task) bool { return t.ID() == cmd.ID })
+		if i < 0 {
+			return application.MutationResult{}, application.ErrNotFound
+		}
+		outcome := application.OutcomeUnchanged
+		rs := f.reminders[cmd.ID]
+		for j := range rs {
+			var changed bool
+			if rs[j], changed = rs[j].EndSnooze(clock.Real{}.Now().UTC()); changed {
+				outcome = application.OutcomeApplied
+			}
+		}
+		return application.MutationResult{Outcome: outcome, CommandType: ipc.MethodTasksEndSnooze, Entity: f.entity(f.tasks[i])}, nil
+	})
+}
+
+// AcknowledgeReminder is not used by any command: only a notification
+// acknowledges an occurrence.
+func (*fakeCore) AcknowledgeReminder(context.Context, application.Actor, application.AcknowledgeReminder) (
+	application.MutationResult, error,
+) {
+	return application.MutationResult{}, errors.New("no command acknowledges a reminder")
+}
+
+// nextID draws the next ID of the fake core's sequence as an ID of kind
+// T. The caller holds the lock.
+func nextID[T any](f *fakeCore, from func(uuid.UUID) (T, error)) T {
+	u, err := f.ids.NewUUID()
+	f.c.Assert(err, qt.IsNil)
+	id, err := from(u)
+	f.c.Assert(err, qt.IsNil)
+	return id
+}
+
 // receipt is a stored result with the request it answered.
 type receipt struct {
 	request request
@@ -196,6 +269,7 @@ type request struct {
 	group    domain.GroupID
 	after    domain.Patch[domain.TaskID]
 	org      domain.TaskOrganization
+	until    time.Time
 }
 
 // keyed replays the stored result of key, refuses the key for another
@@ -302,6 +376,21 @@ func (f *fakeCore) ListTasks(_ context.Context, _ application.Actor, q applicati
 	}
 	end := min(start+limit, len(listed))
 	return application.TaskPage{Tasks: slices.Clone(listed[start:end]), More: end < len(listed)}, nil
+}
+
+// SearchTasks finds the active tasks whose title holds the query as it
+// is, in creation order; ranking is the store's.
+func (f *fakeCore) SearchTasks(_ context.Context, _ application.Actor, q application.SearchTasks) ([]application.SearchHit, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.searches = append(f.searches, q)
+	var hits []application.SearchHit
+	for i := range f.tasks {
+		if strings.Contains(f.tasks[i].Record().Title, q.Query) {
+			hits = append(hits, application.SearchHit{Entity: f.entity(f.tasks[i]), Field: application.FieldTitle})
+		}
+	}
+	return hits, nil
 }
 
 // ListChanges is not used by any command.

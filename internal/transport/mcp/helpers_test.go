@@ -39,14 +39,22 @@ const realLimit = 2 * time.Second * testlimit.Scale
 
 var (
 	readOnly = []string{
-		ipc.MethodHello, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodOrganizationsList, ipc.MethodGroupsList,
+		ipc.MethodHello, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodTasksSearch, ipc.MethodOrganizationsList,
+		ipc.MethodGroupsList, ipc.MethodContextGet,
 	}
-	readWrite = []string{
-		ipc.MethodHello, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodOrganizationsList, ipc.MethodGroupsList,
+	// The tools of a client with the read scope alone.
+	readOnlyTools = []string{mcp.ToolContextGet, mcp.ToolGroupsList, mcp.ToolTasksGet, mcp.ToolTasksList, mcp.ToolTasksSearch}
+	readWrite     = []string{
+		ipc.MethodHello, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodTasksSearch, ipc.MethodOrganizationsList,
+		ipc.MethodGroupsList, ipc.MethodContextGet,
 		ipc.MethodTasksCreate, ipc.MethodTasksUpdate, ipc.MethodTasksComplete, ipc.MethodTasksCancel, ipc.MethodTasksReopen,
-		ipc.MethodTasksSetStatus, ipc.MethodTasksMove, ipc.MethodTasksAssignOrganization,
+		ipc.MethodTasksSetStatus, ipc.MethodTasksMove, ipc.MethodTasksAssignOrganization, ipc.MethodContextPark,
+		ipc.MethodContextResume, ipc.MethodTasksSnooze, ipc.MethodTasksEndSnooze, ipc.MethodRemindersAcknowledge,
 	}
 )
+
+// zone is the local time zone of the bridges these tests start.
+const zone = "Europe/Prague"
 
 // call is one request the fake core received.
 type call struct {
@@ -75,6 +83,10 @@ type fakeCore struct {
 	groups   []ipc.Group
 	orgs     []ipc.Organization
 	results  map[string]ipc.MutationResult
+	// current is the ID of the task or group of the current context.
+	current string
+	// snoozes holds the until of each snooze by its idempotency key.
+	snoozes map[string]string
 	// answer, when set, answers instead of the task logic.
 	answer func(ctx context.Context, method string, params map[string]any) (any, error)
 	ids    *ids.Sequence
@@ -83,7 +95,9 @@ type fakeCore struct {
 }
 
 func newCore(c *qt.C, methods []string) *fakeCore {
-	return &fakeCore{c: c, methods: methods, results: map[string]ipc.MutationResult{}, ids: ids.NewSequence("fake-core")}
+	return &fakeCore{
+		c: c, methods: methods, results: map[string]ipc.MutationResult{}, snoozes: map[string]string{}, ids: ids.NewSequence("fake-core"),
+	}
 }
 
 func (f *fakeCore) set(fn func(f *fakeCore)) {
@@ -251,44 +265,62 @@ func (f *fakeCore) tasksLogic(method string, p map[string]any) (any, error) {
 			out.Tasks = append(out.Tasks, f.tasks[i].TaskSummary)
 		}
 		return out, nil
+	case ipc.MethodTasksSearch:
+		out := ipc.SearchTasksResult{Tasks: []ipc.SearchHit{}}
+		for i := range f.tasks {
+			if strings.Contains(f.tasks[i].Title, str("query")) {
+				out.Tasks = append(out.Tasks, ipc.SearchHit{TaskSummary: f.tasks[i].TaskSummary, MatchedField: "title"})
+			}
+		}
+		return out, nil
 	case ipc.MethodTasksGet:
 		if i := find(str("id")); i >= 0 {
 			return ipc.TaskDetail{Task: f.tasks[i], OriginSummary: typedOrigins(&f.tasks[i])}, nil
 		}
 		return nil, refusal(method, ipc.CodeNotFound, "the task "+str("id")+" does not exist")
 	case ipc.MethodTasksCreate:
-		if r, ok := f.results[str("idempotency_key")]; ok {
-			r.Replayed = true
-			return r, nil
-		}
-		u, err := f.ids.NewUUID()
-		f.c.Assert(err, qt.IsNil)
-		pinned, isBool := p["pinned"].(bool)
-		t := ipc.Task{
-			ID: u.String(), WorkspaceID: str("workspace_id"), Revision: 1, Title: str("title"), Status: "open", Urgency: "normal",
-			CreatedAt: at, CreatedBy: userID, UpdatedAt: at, UpdatedBy: userID, Details: str("details"),
-			ActivationSeq: 1, Pinned: pinned && isBool, Deadline: deadlineOf(p["deadline"]), GroupID: str("group_id"),
-			// The bridge leaves the key out of every answer
-			// (TestAnswersLeaveOutSortKeys).
-			SortKey: "V", OrganizationAssignment: "inherited",
-		}
-		f.tasks = append(f.tasks, t)
-		r := ipc.MutationResult{
-			Outcome: "applied", Command: method, CommitSeq: int64(len(f.tasks)), Task: &t,
-			Affected: []ipc.Affected{{Kind: "task", ID: t.ID, Revision: 1}},
-		}
-		f.results[str("idempotency_key")] = r
-		return r, nil
+		return f.create(method, p, str), nil
 	case ipc.MethodTasksComplete, ipc.MethodTasksCancel, ipc.MethodTasksReopen, ipc.MethodTasksUpdate, ipc.MethodTasksMove:
 		return f.transition(method, p, str("id"), find(str("id")), str("status"))
 	case ipc.MethodTasksAssignOrganization:
 		return f.assign(p, str("id"), find(str("id")), str("organization_assignment"), str("organization_id"))
+	case ipc.MethodTasksSnooze:
+		return f.snooze(method, str("idempotency_key"), str("id"), find(str("id")), str("until"))
 	case ipc.MethodGroupsList:
 		return ipc.ListGroupsResult{Groups: append([]ipc.Group{}, f.groups...)}, nil
 	case ipc.MethodOrganizationsList:
 		return ipc.ListOrganizationsResult{Organizations: append([]ipc.Organization{}, f.orgs...)}, nil
+	case ipc.MethodContextGet, ipc.MethodContextPark, ipc.MethodContextResume:
+		return f.contextLogic(method, p, str)
 	}
 	return nil, errors.New("the fake core has no method " + method)
+}
+
+// create is enough of a create to drive tasks_create: a new task, or the
+// stored result of its key. The caller holds the lock.
+func (f *fakeCore) create(method string, p map[string]any, str func(string) string) ipc.MutationResult {
+	if r, ok := f.results[str("idempotency_key")]; ok {
+		r.Replayed = true
+		return r
+	}
+	u, err := f.ids.NewUUID()
+	f.c.Assert(err, qt.IsNil)
+	pinned, isBool := p["pinned"].(bool)
+	t := ipc.Task{
+		ID: u.String(), WorkspaceID: str("workspace_id"), Revision: 1, Title: str("title"), Status: "open", Urgency: "normal",
+		CreatedAt: at, CreatedBy: userID, UpdatedAt: at, UpdatedBy: userID, Details: str("details"),
+		ActivationSeq: 1, Pinned: pinned && isBool, Deadline: deadlineOf(p["deadline"]), GroupID: str("group_id"),
+		// The bridge leaves the key out of every answer
+		// (TestAnswersLeaveOutSortKeys).
+		SortKey: "V", OrganizationAssignment: "inherited",
+	}
+	f.tasks = append(f.tasks, t)
+	r := ipc.MutationResult{
+		Outcome: "applied", Command: method, CommitSeq: int64(len(f.tasks)), Task: &t,
+		Affected: []ipc.Affected{{Kind: "task", ID: t.ID, Revision: 1}},
+	}
+	f.results[str("idempotency_key")] = r
+	return r
 }
 
 // typedOrigins is the origin summary of a task whose content its author
@@ -385,6 +417,40 @@ func (f *fakeCore) assign(p map[string]any, id string, i int, assignment, org st
 		Outcome: "applied", Command: method, CommitSeq: 9, Task: &out,
 		Affected: []ipc.Affected{{Kind: "task", ID: out.ID, Revision: out.Revision}},
 	}, nil
+}
+
+// snooze is enough of tasks.snooze to drive tasks_snooze: the task keeps
+// its revision and shows the end as snoozed_until, and a key answers its
+// first result again for the same until and idempotency_conflict for
+// another. The caller holds the lock.
+func (f *fakeCore) snooze(method, key, id string, i int, until string) (any, error) {
+	if sent, ok := f.snoozes[key]; ok {
+		if sent != until {
+			return nil, refusal(method, ipc.CodeIdempotencyConflict, "the idempotency key was already used for a different request")
+		}
+		r := f.results[key]
+		r.Replayed = true
+		return r, nil
+	}
+	if i < 0 {
+		return nil, refusal(method, ipc.CodeNotFound, "the task "+id+" does not exist")
+	}
+	end, err := time.Parse(time.RFC3339, until)
+	if err != nil {
+		return nil, refusal(method, ipc.CodeValidationFailed, "until: the instant must be RFC 3339 with an offset")
+	}
+	t := &f.tasks[i]
+	t.SnoozedUntil = end.UTC()
+	// The core answers with the caller's reminders, which the bridge
+	// leaves out (TestSnoozeTool).
+	t.Reminders = []ipc.Reminder{{ID: id, Revision: 1, RemindAt: t.SnoozedUntil, State: "active", Generation: 1, BySnooze: true}}
+	out := *t
+	r := ipc.MutationResult{
+		Outcome: "applied", Command: method, CommitSeq: 9, Task: &out,
+		Affected: []ipc.Affected{{Kind: "task", ID: out.ID, Revision: out.Revision}},
+	}
+	f.snoozes[key], f.results[key] = until, r
+	return r, nil
 }
 
 // applyEdit is enough of an edit to drive tasks_update: a member sets its
@@ -498,7 +564,7 @@ func startWith(c *qt.C, core *fakeCore, revision string, configure func(cfg *mcp
 	b := &bridge{changed: make(chan struct{}, 16), logs: &syncBuffer{}}
 	cfg := mcp.Config{
 		Client: "codex-personal", Dial: core.dial, IDs: ids.NewSequence("bridge"), Version: "test",
-		Logger: slog.New(slog.NewTextHandler(b.logs, nil)),
+		Logger: slog.New(slog.NewTextHandler(b.logs, nil)), Zone: func() (string, error) { return zone, nil },
 	}
 	if configure != nil {
 		configure(&cfg)
@@ -613,6 +679,7 @@ type toolError struct {
 	Current        *ipc.Task        `json:"current"`
 	RequestID      string           `json:"request_id"`
 	IdempotencyKey string           `json:"idempotency_key"`
+	Until          string           `json:"until"`
 }
 
 // mutation is the answer of a mutating tool.

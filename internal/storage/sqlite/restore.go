@@ -19,7 +19,9 @@ type Restored struct {
 	// Recovery is the copy of the store that the restore replaced, in the
 	// backups directory, or "" when there was no store.
 	Recovery string
-	// Info describes the restored store as it opened.
+	// Info describes the restored store as it opened. Its SearchRebuilt
+	// says why the restore rebuilt the search index of the copy, if it
+	// did.
 	Info Info
 	// Manifest is the manifest of an export of the restored store, which
 	// a check compares with one of the store the backup came from.
@@ -217,11 +219,12 @@ func stage(ctx context.Context, src, staging string) error {
 	return unopened(ctx, staging)
 }
 
-// check opens the staged store in isolation, which migrates it and runs
-// the integrity and foreign key checks, revokes the clients that fence
-// does not keep, reads every record back through the domain and exports
-// it for its manifest. It leaves the staging file closed, as a single
-// file, synced.
+// check opens the staged store in isolation, which migrates it, runs the
+// integrity and foreign key checks and compares the search index with the
+// tasks, rebuilding the index when it is damaged or differs
+// ([Info.SearchRebuilt]). It then revokes the clients that fence does not
+// keep, reads every record back through the domain and exports it for its
+// manifest. It leaves the staging file closed, as a single file, synced.
 func check(ctx context.Context, staging string, opts Options, fence Fence) (Restored, error) {
 	opts.Path, opts.HighWaterMark, opts.staged = staging, "", true
 	s, err := Open(ctx, opts)

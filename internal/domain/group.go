@@ -47,6 +47,8 @@ type GroupRecord struct {
 	// is deleted.
 	ArchivedAt time.Time
 	DeletedAt  time.Time
+	// Resume is the group's resume note, set only by [Group.Park].
+	Resume ResumeNote
 }
 
 // Group is a root group or a subgroup of one (docs/data-model.md §5). The
@@ -168,6 +170,7 @@ func RestoreGroup(r GroupRecord) (Group, error) {
 	}
 	r.CreatedAt, r.UpdatedAt = Instant(r.CreatedAt), Instant(r.UpdatedAt)
 	r.ArchivedAt, r.DeletedAt = optionalInstant(r.ArchivedAt), optionalInstant(r.DeletedAt)
+	r.Resume = r.Resume.restored()
 	return Group{r: r}, nil
 }
 
@@ -182,6 +185,9 @@ func checkGroupRecord(r GroupRecord) error {
 		return errors.New("the group is its own parent")
 	}
 	if err := checkStoredName(r.Name, r.NameKey); err != nil {
+		return err
+	}
+	if err := r.Resume.check(); err != nil {
 		return err
 	}
 	_, err := ParseSortKey(string(r.SortKey))
@@ -369,6 +375,8 @@ func (g Group) ChangedFields(next Group) []string {
 		{"organization_id", a.OrganizationID != b.OrganizationID},
 		{"archived_at", !a.ArchivedAt.Equal(b.ArchivedAt)},
 		{"deleted_at", !a.DeletedAt.Equal(b.DeletedAt)},
+		{FieldResumeNote, a.Resume.Text != b.Resume.Text},
+		{FieldResumeUpdatedAt, !a.Resume.UpdatedAt.Equal(b.Resume.UpdatedAt)},
 	}
 	var out []string
 	for _, f := range fields {

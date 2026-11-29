@@ -52,10 +52,14 @@ const deleteOrphanOrigin = `DELETE FROM source_origins WHERE workspace_id = ?1 A
 		AND NOT EXISTS (SELECT 1 FROM task_links WHERE workspace_id = ?1 AND source_origin_id = ?2)`
 
 // purgeSteps are the statements that remove the task, in order: first the
-// rows that refer to it, then the task. The contacts the task relates
-// stay: a contact belongs to the workspace, not to one task.
+// rows that refer to it, the occurrences of its reminders before the
+// reminders, then the task. The contacts the task relates stay: a contact
+// belongs to the workspace, not to one task.
 func purgeSteps() []string {
 	return []string{
+		`DELETE FROM reminder_occurrences WHERE workspace_id = ?1
+		    AND reminder_id IN (SELECT id FROM reminders WHERE workspace_id = ?1 AND task_id = ?2)`,
+		`DELETE FROM reminders WHERE workspace_id = ?1 AND task_id = ?2`,
 		`DELETE FROM task_contacts WHERE workspace_id = ?1 AND task_id = ?2`,
 		`DELETE FROM task_links WHERE workspace_id = ?1 AND task_id = ?2`,
 		`DELETE FROM field_overrides WHERE workspace_id = ?1 AND task_id = ?2`,

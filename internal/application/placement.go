@@ -22,6 +22,12 @@ const (
 	// OrderManual lists the tasks of one group, or of Inbox, in their
 	// manual order: the sort key, then ID.
 	OrderManual ListOrder = "manual"
+	// OrderNext lists tasks in the order of Next in the app
+	// (TaskFilter.precedes in apps/macos): pinned first, then by urgency
+	// from urgent to low, then by creation time, then by ID. Only the
+	// context card reads in it, one page from the start; tasks.list does
+	// not take it, and [ListOrders] does not name it.
+	OrderNext ListOrder = "next"
 )
 
 // ListOrders returns every list order, the default first.
@@ -470,7 +476,8 @@ func deleteGroup(ctx context.Context, tx Tx, actor Actor, cmd DeleteGroup, now t
 	if err != nil {
 		return applied{}, err
 	}
-	return applied{entity: e, touched: append([]AuditEntry{touchGroup(g, next)}, touched...)}, nil
+	a := applied{entity: e, touched: append([]AuditEntry{touchGroup(g, next)}, touched...)}
+	return clearContexts(ctx, tx, cmd.Workspace, domain.GroupContext(g.ID()), a)
 }
 
 // appendTasks moves tasks, in their order, to the end of the list of

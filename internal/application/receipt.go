@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"slices"
 	"time"
 
 	"github.com/go-extras/errx"
@@ -25,6 +26,13 @@ const (
 	// OutcomeAlreadyApplied means the request is a replay whose stored
 	// result was pruned; the caller refetches the entities it needs.
 	OutcomeAlreadyApplied Outcome = "already_applied"
+	// OutcomeStaleAction means a notification action no longer applies,
+	// such as Snooze of an occurrence a later change canceled; the
+	// command changed nothing, and [MutationResult.Stale] says why. Its
+	// receipt and audit record have the outcome unchanged, the audit
+	// record with the reason stale_action, and the stored result keeps the
+	// state, so a replay answers stale_action again.
+	OutcomeStaleAction Outcome = "stale_action"
 	// OutcomeDenied means policy refused the command to an MCP client. It
 	// appears only in audit records, never in a result or a receipt.
 	OutcomeDenied Outcome = "denied"
@@ -56,6 +64,11 @@ const (
 	CommandUnarchiveGroup     = "groups.unarchive"
 	CommandDeleteGroup        = "groups.delete"
 
+	// CommandParkContext saves the resume note of a task or a group, and
+	// CommandResumeContext makes one the actor's current context.
+	CommandParkContext   = "context.park"
+	CommandResumeContext = "context.resume"
+
 	CommandCreateContact     = "contacts.create"
 	CommandUpdateContact     = "contacts.update"
 	CommandDeleteContact     = "contacts.delete"
@@ -73,6 +86,9 @@ const (
 	KindGroup        = "group"
 	KindOrganization = "organization"
 	KindContact      = "contact"
+	// KindCurrentContext names a principal's current context in a
+	// workspace by the principal's ID.
+	KindCurrentContext = "current_context"
 	// KindClient names an MCP client by its ID; it appears only in audit
 	// records.
 	KindClient = "mcp_client"
@@ -149,6 +165,34 @@ type MutationResult struct {
 	Entity Entity
 	// Refetch lists what to read again after [OutcomeAlreadyApplied].
 	Refetch []Ref
+	// Stale is, with [OutcomeStaleAction], the state that made the action
+	// stale: the occurrence's state, or the task's status or
+	// [StaleDeleted]. [StaleStates] lists every value.
+	Stale string
+}
+
+// StaleDeleted is the stale state of a notification action on a deleted
+// task.
+const StaleDeleted = "deleted"
+
+// StaleStates lists every value of [MutationResult.Stale], once each: the
+// occurrence states, then the task statuses that are not occurrence
+// states too, then [StaleDeleted].
+func StaleStates() []string {
+	var out []string
+	add := func(v string) {
+		if !slices.Contains(out, v) {
+			out = append(out, v)
+		}
+	}
+	for _, st := range domain.OccurrenceStates() {
+		add(string(st))
+	}
+	for _, st := range domain.Statuses() {
+		add(string(st))
+	}
+	add(StaleDeleted)
+	return out
 }
 
 // requestHash returns the hex SHA-256 of the canonical JSON form of a
@@ -209,6 +253,18 @@ type taskDoc struct {
 	OrganizationAssignment  string `json:"organization_assignment,omitzero"`
 	OrganizationID          string `json:"organization_id,omitzero"`
 	EffectiveOrganizationID string `json:"effective_organization_id,omitzero"`
+	// Reminders are the caller's live reminders of the task, which every
+	// task result carries ([withReminders]). They are absent from results
+	// stored before schema 15 and when the task has none.
+	Reminders []reminderDoc `json:"reminders,omitzero"`
+	// StaleAction is set in the result of a notification action that no
+	// longer applied ([OutcomeStaleAction]): the receipt's outcome is
+	// unchanged, and this member makes a replay answer the same.
+	StaleAction string `json:"stale_action,omitzero"`
+	// The resume note is absent from results stored before schema 12 and
+	// when the task has none.
+	ResumeNote      string    `json:"resume_note,omitzero"`
+	ResumeUpdatedAt time.Time `json:"resume_updated_at,omitzero"`
 }
 
 // deadlineDoc is the stored form of a deadline in a receipt result, with
@@ -248,7 +304,12 @@ func (d *deadlineDoc) restore() (domain.Deadline, error) {
 
 func encodeTask(e TaskEntity) ([]byte, error) {
 	r := e.Task.Record()
+	var reminders []reminderDoc
+	for i := range e.Reminders {
+		reminders = append(reminders, reminderDocOf(e.Reminders[i]))
+	}
 	b, err := json.Marshal(taskDoc{
+		Reminders:   reminders,
 		ID:          r.ID.String(),
 		WorkspaceID: r.WorkspaceID.String(),
 		Revision:    int64(r.Revision),
@@ -275,6 +336,9 @@ func encodeTask(e TaskEntity) ([]byte, error) {
 		OrganizationAssignment:  string(r.Organization.Assignment),
 		OrganizationID:          r.Organization.ID.String(),
 		EffectiveOrganizationID: e.Organization.String(),
+
+		ResumeNote:      r.Resume.Text,
+		ResumeUpdatedAt: r.Resume.UpdatedAt,
 	}, json.Deterministic(true))
 	if err != nil {
 		return nil, errx.Wrap("encode the receipt result", err)
@@ -340,6 +404,7 @@ func restoreTaskDoc(b []byte) (TaskEntity, error) {
 		ActivationSeq: d.ActivationSeq,
 		SortKey:       domain.SortKey(d.SortKey),
 		Organization:  domain.TaskOrganization{Assignment: domain.OrganizationAssignment(d.OrganizationAssignment)},
+		Resume:        domain.ResumeNote{Text: d.ResumeNote, UpdatedAt: d.ResumeUpdatedAt},
 	}
 	if d.ActivationSeq == 0 {
 		r.ActivationSeq = 1
@@ -373,7 +438,24 @@ func restoreTaskDoc(b []byte) (TaskEntity, error) {
 	if e.Task, err = domain.RestoreTask(r); err != nil {
 		return TaskEntity{}, err
 	}
+	if e.Reminders, err = restoreReminders(d.Reminders); err != nil {
+		return TaskEntity{}, errx.Wrap("reminders", err)
+	}
 	return e, nil
+}
+
+// restoreReminders restores the reminders of a stored task result, nil
+// for none.
+func restoreReminders(docs []reminderDoc) ([]domain.Reminder, error) {
+	var out []domain.Reminder
+	for i := range docs {
+		m, err := docs[i].restore()
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, nil
 }
 
 // optionalID parses an ID that a stored document may leave out: absent,
@@ -429,4 +511,27 @@ func (a patchArg[T]) MarshalJSONTo(enc *jsontext.Encoder) error {
 		return json.MarshalEncode(enc, v)
 	}
 	return enc.WriteToken(jsontext.Null)
+}
+
+// staleResult adds to the stored result of a task command the state that
+// made a notification action stale.
+func staleResult(b []byte, stale string) ([]byte, error) {
+	var d taskDoc
+	if err := json.Unmarshal(b, &d, json.RejectUnknownMembers(true)); err != nil {
+		return nil, errx.Wrap("mark the receipt result stale", err)
+	}
+	d.StaleAction = stale
+	return json.Marshal(d, json.Deterministic(true))
+}
+
+// staleOf returns the state that made a notification action stale from a
+// stored result, or "" for any other result.
+func staleOf(b []byte) string {
+	var d struct {
+		StaleAction string `json:"stale_action"`
+	}
+	if err := json.Unmarshal(b, &d); err != nil {
+		return ""
+	}
+	return d.StaleAction
 }

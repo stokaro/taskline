@@ -98,8 +98,17 @@ func provenanceRules() map[string]provenanceRule {
 		CommandAddTaskContact:    relations,
 		CommandRemoveTaskContact: relations,
 
+		CommandParkContext: none("a resume note is the user's own note, never extracted from a source, and is not among " +
+			"the fields a source assigns"),
+		CommandResumeContext: none("resuming changes the actor's current context, not the task or the group"),
+
 		CommandReconcileDeadlines: none("the overdue time is derived from the time zone rules; no one edited the deadline"),
 		CommandPurgeDeleted:       none("the purge removes the task's provenance with the task"),
+
+		CommandSnoozeTask:          none("a snooze changes when the recipient is reminded, never a field of the task"),
+		CommandEndSnooze:           none("ending a snooze changes when the recipient is reminded, never a field of the task"),
+		CommandAcknowledgeReminder: none("an acknowledgement records what the recipient saw, never a field of the task"),
+		CommandReconcileReminders:  none("a reminder whose time passed is done; no field of the task changes"),
 	}
 }
 
@@ -296,9 +305,9 @@ type TaskContactSummary struct {
 	DisplayName string
 }
 
-// GetTaskDetail returns one task as [Service.GetTask] does, with the
-// origins of its content, read in the same transaction: a command that
-// committed before it is in both.
+// GetTaskDetail returns one task as [Service.GetTask] does, the caller's
+// reminders included, with the origins of its content, read in the same
+// transaction: a command that committed before it is in both.
 func (s *Service) GetTaskDetail(ctx context.Context, actor Actor, q GetTask) (TaskDetail, error) {
 	if err := checkGetTask(q); err != nil {
 		return TaskDetail{}, err
@@ -309,7 +318,10 @@ func (s *Service) GetTaskDetail(ctx context.Context, actor Actor, q GetTask) (Ta
 			return err
 		}
 		var err error
-		out, err = readTaskDetail(ctx, tx, q.Workspace, q.ID)
+		if out, err = readTaskDetail(ctx, tx, q.Workspace, q.ID); err != nil {
+			return err
+		}
+		out.Task.Reminders, err = tx.Reminders(ctx, q.Workspace, q.ID, actor.Principal)
 		return err
 	})
 	if err != nil {

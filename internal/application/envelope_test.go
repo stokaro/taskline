@@ -306,7 +306,10 @@ func TestReceiptsDecodeByCommandType(t *testing.T) {
 	for _, r := range e.store.snapshot().receipts {
 		stored = r
 	}
-	tasks := []string{application.CommandCreateTask, application.CommandUpdateTask}
+	tasks := []string{
+		application.CommandCreateTask, application.CommandUpdateTask,
+		application.CommandSnoozeTask, application.CommandEndSnooze, application.CommandAcknowledgeReminder,
+	}
 	for _, a := range domain.Actions() {
 		tasks = append(tasks, "tasks."+string(a))
 	}
@@ -316,6 +319,7 @@ func TestReceiptsDecodeByCommandType(t *testing.T) {
 		application.CommandCreateGroup, application.CommandUpdateGroup, application.CommandMoveGroup,
 		application.CommandArchiveGroup, application.CommandUnarchiveGroup,
 		application.CommandMoveTask, application.CommandDeleteGroup,
+		application.CommandParkContext, application.CommandResumeContext,
 		application.CommandCreateContact, application.CommandUpdateContact, application.CommandDeleteContact,
 		application.CommandAddTaskLink, application.CommandUpdateTaskLink, application.CommandRemoveTaskLink,
 		application.CommandAddTaskContact, application.CommandRemoveTaskContact,

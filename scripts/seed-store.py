@@ -2,6 +2,7 @@
 """Fill a store with synthetic tasks through a running core.
 
 Usage: scripts/seed-store.py <socket> <count>
+       scripts/seed-store.py <socket> demo <en|ru>
 
 The performance lanes of scripts/native-xcode.sh measure with 1,000 and
 10,000 tasks (docs/quality-and-testing.md, section 5.3). They start a core
@@ -14,6 +15,12 @@ task, one request at a time.
 The tasks are open and active, so the app loads every one of them, which is
 the costly case. One in fifty is pinned to Next, and the urgency cycles
 through the four levels, normal twice as often as the others. The titles are distinct and of ordinary length.
+
+The demo store is the one the README screenshots show (`make screenshots`,
+apps/macos/TasklineUITests/ScreenshotTests.swift): a few invented tasks in
+English or Russian, in the states a row and the inspector can show. Its
+deadlines fall around 10 December 2026, the instant the screenshot tests
+pin the app's clock to, so the same task is overdue on every run.
 
 The script refuses a store that already has a task, so a template never
 holds more than it says. A request the core turns away with a retryable
@@ -35,6 +42,58 @@ OBJECTS = (
     "the dentist", "the landlord", "the quarterly report", "the car service", "the electricity bill",
     "the conference talk", "the passport", "the printer ink", "the tax return", "the team offsite",
 )
+
+
+# The demo tasks, in the order they are created: title, then the members of
+# tasks.create, and "status" for a tasks.set_status that follows. The
+# screenshot tests select tasks by these titles.
+def _date(day, zone):
+    return {"kind": "date", "date": day, "time_zone": zone}
+
+
+def _local(when, zone):
+    return {"kind": "datetime", "local": when, "time_zone": zone}
+
+
+DEMO = {
+    "en": [
+        ("Send the venue deposit", {
+            "pinned": True, "urgency": "urgent", "deadline": _date("2026-12-11", "Europe/Berlin"),
+            "excerpt": "Invoice 2214 from the community hall"}),
+        ("Renew the domain name", {"urgency": "urgent", "deadline": _date("2026-12-08", "Europe/Berlin")}),
+        ("Prepare slides for the Thursday review", {
+            "pinned": True, "urgency": "high", "status": "in_progress",
+            "deadline": _local("2026-12-17T15:00", "Europe/Berlin"),
+            "excerpt": "Twelve slides, numbers from the November report",
+            "details": "Start with the three charts from the November report.\n"
+                       "Keep the budget slide for the end and leave five minutes for questions."}),
+        ("Book train tickets to Lyon", {"status": "waiting", "excerpt": "Waiting for the final dates"}),
+        ("Draft the winter newsletter", {"deadline": _date("2026-12-19", "Europe/Berlin")}),
+        ("Back up the photo library", {}),
+        ("Call the bike shop about the brakes", {"urgency": "high"}),
+        ("Order printer paper", {"urgency": "low"}),
+        ("Read the new lease before signing", {"urgency": "low", "deadline": _date("2027-01-05", "Europe/Berlin")}),
+    ],
+    "ru": [
+        ("Внести залог за зал", {
+            "pinned": True, "urgency": "urgent", "deadline": _date("2026-12-11", "Europe/Moscow"),
+            "excerpt": "Счёт 2214 от дома культуры"}),
+        ("Продлить доменное имя", {"urgency": "urgent", "deadline": _date("2026-12-08", "Europe/Moscow")}),
+        ("Подготовить слайды к обзору в четверг", {
+            "pinned": True, "urgency": "high", "status": "in_progress",
+            "deadline": _local("2026-12-17T15:00", "Europe/Moscow"),
+            "excerpt": "Двенадцать слайдов, цифры из ноябрьского отчёта",
+            "details": "Начать с трёх графиков из ноябрьского отчёта.\n"
+                       "Слайд с бюджетом оставить на конец, на вопросы — пять минут."}),
+        ("Купить билеты на поезд до Казани", {"status": "waiting", "excerpt": "Жду окончательных дат"}),
+        ("Написать зимнюю рассылку", {"deadline": _date("2026-12-19", "Europe/Moscow")}),
+        ("Сделать резервную копию фотографий", {}),
+        ("Позвонить в веломастерскую насчёт тормозов", {"urgency": "high"}),
+        ("Заказать бумагу для принтера", {"urgency": "low"}),
+        ("Прочитать новый договор аренды перед подписанием", {
+            "urgency": "low", "deadline": _date("2027-01-05", "Europe/Moscow")}),
+    ],
+}
 
 
 HELLO = {
@@ -144,15 +203,39 @@ def check_empty(path, session, workspace):
     return session
 
 
+def seed_demo(path, session, workspace, language):
+    """Creates the demo tasks of language and sets their statuses."""
+    for title, members in DEMO[language]:
+        params = {k: v for k, v in members.items() if k != "status"}
+        result, session = request(path, session, "tasks.create", {
+            "workspace_id": workspace, "idempotency_key": str(uuid.uuid4()), "title": title, **params}, title)
+        if result["outcome"] != "applied":
+            sys.exit(f"seed-store: {title}: {result['outcome']}")
+        if "status" in members:
+            task = result["task"]
+            result, session = request(path, session, "tasks.set_status", {
+                "workspace_id": workspace, "idempotency_key": str(uuid.uuid4()), "id": task["id"],
+                "expected_revision": task["revision"], "status": members["status"]}, title)
+            if result["outcome"] != "applied":
+                sys.exit(f"seed-store: {title}: status {result['outcome']}")
+    print(f"seed-store: created the {len(DEMO[language])} demo tasks in {language}")
+
+
 def main():
-    if len(sys.argv) != 3:
-        sys.exit(__doc__.strip().splitlines()[2])
-    path, count = sys.argv[1], int(sys.argv[2])
+    usage = "\n".join(__doc__.strip().splitlines()[2:4])
+    demo = len(sys.argv) == 4 and sys.argv[2] == "demo" and sys.argv[3] in DEMO
+    if not demo and (len(sys.argv) != 3 or not sys.argv[2].isdigit()):
+        sys.exit(usage)
+    path = sys.argv[1]
     session, hello = connect(path)
     if hello["actor"]["kind"] != "owner" or "write" not in hello["actor"]["scopes"]:
         sys.exit(f"seed-store: the core gives this session {hello['actor']}, not the owner's write scope")
     workspace = next(w["id"] for w in hello["workspaces"] if w["kind"] == "local")
     session = check_empty(path, session, workspace)
+    if demo:
+        seed_demo(path, session, workspace, sys.argv[3])
+        return
+    count = int(sys.argv[2])
     for i in range(count):
         title = f"{VERBS[i % len(VERBS)]} {OBJECTS[(i // len(VERBS)) % len(OBJECTS)]} #{i + 1}"
         result, session = request(path, session, "tasks.create", {

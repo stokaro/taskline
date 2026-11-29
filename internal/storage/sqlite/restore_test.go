@@ -50,7 +50,7 @@ func TestRestoreBringsBackTheBackup(t *testing.T) {
 	_, want := export(c, s)
 	before := epochOf(c, f, s)
 	backup := filepath.Join(c.TempDir(), "backup.sqlite")
-	c.Assert(s.Backup(bounded(t), backup), qt.IsNil)
+	backUp(c, s, backup)
 	commitTask(c, f, s, "Later")
 	c.Assert(s.Close(), qt.IsNil)
 
@@ -95,7 +95,7 @@ func TestRestoreFencesCredentialsAndReportsSettings(t *testing.T) {
 		hashes[name] = hash
 	}
 	backup := filepath.Join(c.TempDir(), "backup.sqlite")
-	c.Assert(s.Backup(bounded(t), backup), qt.IsNil)
+	backUp(c, s, backup)
 	f.exec(`UPDATE organizations SET personal_sources_allowed = 1`)
 	c.Assert(s.Close(), qt.IsNil)
 
@@ -128,7 +128,7 @@ func TestRestoreKeepsTheNewestRecoveryCopies(t *testing.T) {
 	f := newFixture(c)
 	s := f.open()
 	backup := filepath.Join(c.TempDir(), "backup.sqlite")
-	c.Assert(s.Backup(bounded(t), backup), qt.IsNil)
+	backUp(c, s, backup)
 	c.Assert(s.Close(), qt.IsNil)
 	var kept []string
 	for range 4 {
@@ -153,7 +153,7 @@ func TestRestoreWithoutAStore(t *testing.T) {
 	f := newFixture(c)
 	s := f.open()
 	backup := filepath.Join(c.TempDir(), "backup.sqlite")
-	c.Assert(s.Backup(bounded(t), backup), qt.IsNil)
+	backUp(c, s, backup)
 	c.Assert(s.Close(), qt.IsNil)
 	empty := newFixture(c)
 	r, err := sqlite.Restore(bounded(t), backup, empty.options(nil), nil)
@@ -172,7 +172,7 @@ func TestRestoreMigratesAnOlderBackup(t *testing.T) {
 	old := newUpgradeFixture(c)
 	s := old.open()
 	backup := filepath.Join(c.TempDir(), "backup.sqlite")
-	c.Assert(s.Backup(bounded(t), backup), qt.IsNil)
+	backUp(c, s, backup)
 	f := newFixture(c)
 	r, err := sqlite.Restore(bounded(t), backup, f.options(nil), nil)
 	c.Assert(err, qt.IsNil)
@@ -212,6 +212,12 @@ func TestRestoreRefusesABadBackup(t *testing.T) {
 			backupOf(c, path)
 			(&fixture{c: c, path: path}).exec(`UPDATE tasks SET title = 'Pad' || char(1) || 'ding'`)
 		}, nil, `restore .*: .*the title contains a control character`},
+		{"a current context the store cannot read", func(c *qt.C, path string) {
+			backupOf(c, path)
+			f := &fixture{c: c, path: path}
+			f.exec(`INSERT INTO current_contexts (workspace_id, principal_id, revision, target_kind, target_id, resumed_at)
+				SELECT workspace_id, created_by, 1, 'task', id, 'yesterday' FROM tasks`)
+		}, nil, `restore .*: current context [0-9a-f-]+/[0-9a-f-]+ breaks a rule of this build: .*parse a stored time.*`},
 		// The staged copy is migrated before the record is refused, and no
 		// pre-migration backup reaches the data directory.
 		{"an older schema with a record the domain refuses", func(c *qt.C, path string) {
@@ -270,7 +276,7 @@ func backupOf(c *qt.C, path string) {
 	f := newFixture(c)
 	s := f.open()
 	commitTask(c, f, s, "Backed up")
-	c.Assert(s.Backup(bounded(c), path), qt.IsNil)
+	backUp(c, s, path)
 }
 
 // TestRestoreFailsBeforeActivation: when the recovery copy cannot be

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	qt "github.com/frankban/quicktest"
 
@@ -139,4 +140,51 @@ func TestRestoreStore(t *testing.T) {
 	}, &after), qt.IsNil)
 	c.Assert(after.Reset, qt.IsTrue, qt.Commentf("a client of the replaced store reads everything again"))
 	c.Assert(after.Epoch, qt.Not(qt.Equals), before.Epoch)
+}
+
+// TestARestoredStoreReconcilesItsReminders: a backup holds a task archived
+// while snoozed, which keeps the snooze for its return. Once the snooze
+// ended, the pass at the start of the core after the restore makes that
+// reminder done, so the archived task shows it no more and unarchiving
+// brings nothing back.
+func TestARestoredStoreReconcilesItsReminders(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	p := paths(c)
+	r := serve(c, p)
+	cl := dial(c, r.socket)
+	ws := cl.Hello().Workspaces[0].ID
+	var created ipc.MutationResult
+	c.Assert(cl.Call(c.Context(), ipc.MethodTasksCreate, ipc.CreateTaskParams{
+		WorkspaceID: ws, IdempotencyKey: "aaaaaaaa-0000-4000-8000-000000000001", Title: "Snoozed",
+	}, &created), qt.IsNil)
+	id := created.Task.ID
+	until := clock.Real{}.Now().Add(time.Second)
+	c.Assert(cl.Call(c.Context(), ipc.MethodTasksSnooze, ipc.SnoozeTaskParams{
+		WorkspaceID: ws, IdempotencyKey: "aaaaaaaa-0000-4000-8000-000000000002", ID: id, Until: until.Format(time.RFC3339Nano),
+	}, nil), qt.IsNil)
+	c.Assert(cl.Call(c.Context(), ipc.MethodTasksArchive, ipc.ChangeTaskParams{
+		WorkspaceID: ws, IdempotencyKey: "aaaaaaaa-0000-4000-8000-000000000003", ID: id, ExpectedRevision: created.Task.Revision,
+	}, nil), qt.IsNil)
+	var held ipc.Task
+	c.Assert(cl.Call(c.Context(), ipc.MethodTasksGet, ipc.GetTaskParams{WorkspaceID: ws, ID: id}, &held), qt.IsNil)
+	c.Assert(held.Reminders, qt.HasLen, 1, qt.Commentf("the archived task keeps the snooze for its return"))
+	backup := filepath.Join(c.TempDir(), "backup.sqlite")
+	c.Assert(cl.Call(c.Context(), ipc.MethodStoreBackup, ipc.StoreFileParams{Path: backup}, nil), qt.IsNil)
+	r.cancel()
+	c.Assert(r.wait(c), qt.IsNil)
+
+	_, err := core.Restore(c.Context(), p, backup)
+	c.Assert(err, qt.IsNil)
+	c.Assert(clock.Sleep(c.Context(), clock.Real{}, until.Sub(clock.Real{}.Now())+time.Millisecond), qt.IsNil)
+
+	next := dial(c, serve(c, p).socket)
+	var got ipc.Task
+	c.Assert(next.Call(c.Context(), ipc.MethodTasksGet, ipc.GetTaskParams{WorkspaceID: ws, ID: id}, &got), qt.IsNil)
+	c.Assert([]any{got.Reminders, got.SnoozedUntil.IsZero()}, qt.DeepEquals, []any{[]ipc.Reminder(nil), true})
+	var back ipc.MutationResult
+	c.Assert(next.Call(c.Context(), ipc.MethodTasksUnarchive, ipc.ChangeTaskParams{
+		WorkspaceID: ws, IdempotencyKey: "aaaaaaaa-0000-4000-8000-000000000004", ID: id, ExpectedRevision: got.Revision,
+	}, &back), qt.IsNil)
+	c.Assert(back.Task.Reminders, qt.HasLen, 0)
 }

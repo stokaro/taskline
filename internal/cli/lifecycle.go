@@ -154,7 +154,13 @@ func revisionedCmd(env Env, rc revisioned) *cobra.Command {
 func taskCompleteCmd(env Env) *cobra.Command {
 	return transitionCmd(env, transition{
 		use: "complete ID", short: "Complete a task", verb: "completes", method: ipc.MethodTasksComplete, args: 1,
-		params: func(ch ipc.ChangeTaskParams, _ []string) any { return ipc.CompleteTaskParams(ch) },
+		// A person completes at a revision; the occurrence of a
+		// notification is the native app's to send.
+		params: func(ch ipc.ChangeTaskParams, _ []string) any {
+			return ipc.CompleteTaskParams{
+				WorkspaceID: ch.WorkspaceID, IdempotencyKey: ch.IdempotencyKey, ID: ch.ID, ExpectedRevision: new(ch.ExpectedRevision),
+			}
+		},
 	})
 }
 

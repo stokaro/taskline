@@ -1,3 +1,4 @@
+import AppIntents
 import AppKit
 import SwiftUI
 import TasklineKit
@@ -13,7 +14,7 @@ struct TasklineApp: App {
                 .environment(model)
                 .environment(model.store)
         }
-        .defaultSize(MainWindow.defaultSize)
+        .defaultSize(WindowSize.current)
         .defaultLaunchBehavior(model.store.welcomeShown ? .presented : .suppressed)
         .commands { TaskCommands(model: model) }
 
@@ -62,6 +63,15 @@ private struct MenuBarLabel: View {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let model = AppModel()
     private var quitting = false
+    private lazy var services = ServicesProvider(model: model)
+
+    /// Hands the store to the App Intents (Intents/TaskIntents.swift) as
+    /// early as the app starts: the system may launch the app to run one.
+    override init() {
+        super.init()
+        let store = model.store
+        AppDependencyManager.shared.add(dependency: store)
+    }
 
     /// Takes the notification callbacks before launching finishes, so a
     /// notification action that launched the app reaches it, and applies
@@ -77,6 +87,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         model.store.start()
         model.shortcut.start { [model] in model.capturePanel.toggle() }
+        NSApp.servicesProvider = services
+        NSUpdateDynamicServices()
     }
 
     /// Opening the app again from the Finder, Spotlight or the Dock shows

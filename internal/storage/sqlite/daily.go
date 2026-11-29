@@ -38,6 +38,9 @@ type DailyBackup struct {
 	Verified VerifiedRestore
 	// Pruned names the daily backups it removed.
 	Pruned []string
+	// SearchRebuilt names the findings for which the backup rebuilt the
+	// search index of its copy ([BackedUp.SearchRebuilt]), or is "".
+	SearchRebuilt string
 }
 
 // VerifiedRestore records a backup that a restore check passed: the file
@@ -82,7 +85,7 @@ func (s *Store) DailyBackup(ctx context.Context, dir string, opts Options) (Dail
 	}
 	name := dailyPrefix + now.Format(backupTimeLayout) + ".sqlite"
 	path := filepath.Join(dir, name)
-	err = s.Backup(ctx, path)
+	b, err := s.Backup(ctx, path)
 	if err != nil {
 		return DailyBackup{}, errx.Wrap("make the daily backup", err)
 	}
@@ -90,7 +93,10 @@ func (s *Store) DailyBackup(ctx context.Context, dir string, opts Options) (Dail
 	if err != nil {
 		return DailyBackup{}, errors.Join(err, errx.Wrap("remove the daily backup that failed", removeStore(path)))
 	}
-	out := DailyBackup{Path: path, Verified: VerifiedRestore{Backup: name, VerifiedAt: formatTime(s.clock.Now()), Manifest: m}}
+	out := DailyBackup{
+		Path: path, Verified: VerifiedRestore{Backup: name, VerifiedAt: formatTime(s.clock.Now()), Manifest: m},
+		SearchRebuilt: b.SearchRebuilt,
+	}
 	if err := writeRecord(dir, out.Verified); err != nil {
 		return DailyBackup{}, err
 	}

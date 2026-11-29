@@ -313,9 +313,11 @@ func TestABurstOfDenialsCostsOneWrite(t *testing.T) {
 
 // TestADenialFloodLeavesTheStoreToTheOwner has 16 goroutines refused
 // commands over and over within one second, while the owner creates
-// tasks, and counts the transactions the store runs: the owner's, one for
-// each burst of the flood, and a refused tasks.create's own, which checks
-// the scope and rolls back. Once the second has passed, one more
+// tasks, and counts the write transactions the store runs: the owner's
+// and one for each burst of the flood. A tasks.create refused for a
+// missing scope opens none, since the scope check runs before the
+// command's transaction, so the flood never holds the single writer that
+// the owner's commands wait for. Once the second has passed, one more
 // transaction for each burst counts the flood, and the audit accounts for
 // every denial.
 func TestADenialFloodLeavesTheStoreToTheOwner(t *testing.T) {
@@ -352,8 +354,8 @@ func TestADenialFloodLeavesTheStoreToTheOwner(t *testing.T) {
 		const creates = workers / 2 * rounds
 		nowRuns, nowCommits := e.store.transactions()
 		c.Assert(nowCommits-commits, qt.Equals, owned+2, qt.Commentf("the owner's commands and one write per burst"))
-		c.Assert(nowRuns-runs, qt.Equals, owned+2+creates,
-			qt.Commentf("besides those, only the transactions of the refused tasks.create run"))
+		c.Assert(nowRuns-runs, qt.Equals, owned+2,
+			qt.Commentf("no refused command begins a write transaction, not even one that rolls back"))
 
 		e.clock.hold(false)
 		e.pass(burstWindow)

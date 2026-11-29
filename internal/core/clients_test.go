@@ -154,15 +154,17 @@ func TestClientsCoexist(t *testing.T) {
 		c.Assert(h.Actor.Kind, qt.Equals, ipc.ActorClient)
 		c.Assert(h.Actor.Client.Name, qt.Equals, name)
 		c.Assert(h.Methods, qt.DeepEquals, []string{
-			ipc.MethodHello, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodChangesList, ipc.MethodChangesSubscribe,
-			ipc.MethodOrganizationsList, ipc.MethodGroupsList, ipc.MethodContactsList, ipc.MethodContactsGet,
+			ipc.MethodHello, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodTasksSearch, ipc.MethodChangesList,
+			ipc.MethodChangesSubscribe, ipc.MethodOrganizationsList, ipc.MethodGroupsList, ipc.MethodContactsList,
+			ipc.MethodContactsGet, ipc.MethodContextGet,
 			ipc.MethodTasksCreate, ipc.MethodTasksUpdate, ipc.MethodTasksComplete, ipc.MethodTasksCancel, ipc.MethodTasksReopen,
 			ipc.MethodTasksSetStatus, ipc.MethodTasksMove, ipc.MethodTasksAssignOrganization, ipc.MethodOrganizationsCreate,
 			ipc.MethodOrganizationsRename,
 			ipc.MethodGroupsCreate, ipc.MethodGroupsUpdate, ipc.MethodGroupsMove,
 			ipc.MethodContactsCreate, ipc.MethodContactsUpdate,
 			ipc.MethodTasksAddLink, ipc.MethodTasksUpdateLink, ipc.MethodTasksRemoveLink,
-			ipc.MethodTasksAddContact, ipc.MethodTasksRemoveContact,
+			ipc.MethodTasksAddContact, ipc.MethodTasksRemoveContact, ipc.MethodContextPark, ipc.MethodContextResume,
+			ipc.MethodTasksSnooze, ipc.MethodTasksEndSnooze, ipc.MethodRemindersAcknowledge,
 		})
 	}
 	c.Assert(names(e.clients()), qt.DeepEquals, all)
@@ -224,8 +226,9 @@ func TestClientsCoexist(t *testing.T) {
 	ended(c, e.call(sessions["claude-acme"], ipc.MethodTasksList, ipc.ListTasksParams{WorkspaceID: e.ws}, &page))
 	acme := e.as("claude-acme")
 	c.Assert(acme.Hello().Methods, qt.DeepEquals, []string{
-		ipc.MethodHello, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodChangesList, ipc.MethodChangesSubscribe,
-		ipc.MethodOrganizationsList, ipc.MethodGroupsList, ipc.MethodContactsList, ipc.MethodContactsGet,
+		ipc.MethodHello, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodTasksSearch, ipc.MethodChangesList,
+		ipc.MethodChangesSubscribe, ipc.MethodOrganizationsList, ipc.MethodGroupsList, ipc.MethodContactsList,
+		ipc.MethodContactsGet, ipc.MethodContextGet,
 	})
 	c.Assert(acme.Hello().Actor.Scopes, qt.DeepEquals, []ipc.Scope{"read"})
 	err = e.create(acme, "aaaaaaaa-0000-4000-8000-000000000004", "x")

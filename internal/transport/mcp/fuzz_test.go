@@ -26,7 +26,8 @@ import (
 func FuzzToolArguments(f *testing.F) {
 	tools := []string{
 		mcp.ToolTasksList, mcp.ToolTasksGet, mcp.ToolTasksCreate, mcp.ToolTasksUpdate, mcp.ToolTasksComplete, mcp.ToolTasksCancel,
-		mcp.ToolTasksReopen, mcp.ToolTasksMove, mcp.ToolTasksAssignOrganization,
+		mcp.ToolTasksReopen, mcp.ToolTasksMove, mcp.ToolTasksAssignOrganization, mcp.ToolTasksSearch, mcp.ToolContextGet,
+		mcp.ToolContextPark, mcp.ToolContextResume, mcp.ToolTasksSnooze,
 	}
 	seeds := []string{
 		`{}`, `null`, `[]`, `"x"`, `7`, `{"title":"Buy milk"}`, `{"title":5}`, `{"owner":"me"}`, `{"title":"t","title":"u"}`,
@@ -45,6 +46,10 @@ func FuzzToolArguments(f *testing.F) {
 			`"after_id":null}`,
 		`{"title":"t","group_id":"CCCCCCCC-0000-4000-8000-000000000001","after_id":"bbbbbbbb-0000-4000-8000-000000000001"}`,
 		`{"title":"t","after_id":7}`, `{"title":"t","group_id":null}`, `{"title":"t","group_id":""}`,
+		`{"task_id":"bbbbbbbb-0000-4000-8000-000000000001","expected_revision":1,"resume_note":"x"}`,
+		`{"task_id":"bbbbbbbb-0000-4000-8000-000000000001","expected_revision":1}`, `{"task_id":""}`, `{"group_id":null}`,
+		`{"group_id":"cccccccc-0000-4000-8000-000000000001","expected_revision":1,"resume_note":null}`,
+		`{"task_id":"bbbbbbbb-0000-4000-8000-000000000001","group_id":"cccccccc-0000-4000-8000-000000000001"}`,
 		`{"id":"bbbbbbbb-0000-4000-8000-000000000001","expected_revision":1,"organization_assignment":"explicit"}`,
 		`{"id":"bbbbbbbb-0000-4000-8000-000000000001","expected_revision":1,"organization_assignment":"explicit",` +
 			`"organization_id":"DDDDDDDD-0000-4000-8000-000000000001"}`,
@@ -53,6 +58,11 @@ func FuzzToolArguments(f *testing.F) {
 		`{"id":"bbbbbbbb-0000-4000-8000-000000000001","expected_revision":1,"organization_assignment":"explicit","organization_id":""}`,
 		`{"id":"bbbbbbbb-0000-4000-8000-000000000001","expected_revision":1,"organization_assignment":"explicit","organization_id":null}`,
 		`{"id":"bbbbbbbb-0000-4000-8000-000000000001","expected_revision":1,"organization_assignment":"sometimes"}`,
+		`{"id":"bbbbbbbb-0000-4000-8000-000000000001","for":"2h"}`, `{"id":"bbbbbbbb-0000-4000-8000-000000000001","for":"0h"}`,
+		`{"id":"bbbbbbbb-0000-4000-8000-000000000001","for":"10000m"}`, `{"id":"bbbbbbbb-0000-4000-8000-000000000001","for":""}`,
+		`{"id":"bbbbbbbb-0000-4000-8000-000000000001","for":"1h","until":"2026-12-04T09:00:00Z"}`,
+		`{"id":"bbbbbbbb-0000-4000-8000-000000000001","until":""}`, `{"id":"bbbbbbbb-0000-4000-8000-000000000001","until":null}`,
+		`{"id":"bbbbbbbb-0000-4000-8000-000000000001","until":"2026-12-04T09:00:00+01:00"}`, `{"for":7}`,
 	}
 	for i := range tools {
 		for _, s := range seeds {

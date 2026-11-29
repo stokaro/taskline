@@ -68,12 +68,12 @@ func TestHelloAsClient(t *testing.T) {
 	}{
 		{"admin", domain.ScopeAdmin, []string{ipc.MethodHello}},
 		{"read", domain.ScopeRead, []string{
-			ipc.MethodHello, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodChangesList, ipc.MethodOrganizationsList, ipc.MethodGroupsList,
-			ipc.MethodContactsList, ipc.MethodContactsGet,
+			ipc.MethodHello, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodTasksSearch, ipc.MethodChangesList,
+			ipc.MethodOrganizationsList, ipc.MethodGroupsList, ipc.MethodContactsList, ipc.MethodContactsGet, ipc.MethodContextGet,
 		}},
 		{"read write", domain.DefaultScopes, []string{
-			ipc.MethodHello, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodChangesList, ipc.MethodOrganizationsList, ipc.MethodGroupsList,
-			ipc.MethodContactsList, ipc.MethodContactsGet,
+			ipc.MethodHello, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodTasksSearch, ipc.MethodChangesList,
+			ipc.MethodOrganizationsList, ipc.MethodGroupsList, ipc.MethodContactsList, ipc.MethodContactsGet, ipc.MethodContextGet,
 			ipc.MethodTasksCreate, ipc.MethodTasksUpdate, ipc.MethodTasksComplete,
 			ipc.MethodTasksCancel, ipc.MethodTasksReopen, ipc.MethodTasksSetStatus, ipc.MethodTasksMove,
 			ipc.MethodTasksAssignOrganization, ipc.MethodOrganizationsCreate, ipc.MethodOrganizationsRename,
@@ -81,6 +81,8 @@ func TestHelloAsClient(t *testing.T) {
 			ipc.MethodContactsCreate, ipc.MethodContactsUpdate,
 			ipc.MethodTasksAddLink, ipc.MethodTasksUpdateLink, ipc.MethodTasksRemoveLink,
 			ipc.MethodTasksAddContact, ipc.MethodTasksRemoveContact,
+			ipc.MethodContextPark, ipc.MethodContextResume,
+			ipc.MethodTasksSnooze, ipc.MethodTasksEndSnooze, ipc.MethodRemindersAcknowledge,
 		}},
 	}
 	for _, tc := range tests {
@@ -239,7 +241,7 @@ func TestGetTask(t *testing.T) {
 
 	res := result[ipc.TaskDetail](c, p.call(1, ipc.MethodTasksGet, map[string]any{"workspace_id": wsID, "id": want.Task.ID().String()}))
 	c.Assert(res, qt.DeepEquals, ipc.TaskDetail{
-		Task:          ipc.TaskOf(want),
+		Task:          ipc.TaskOf(want, time.Time{}),
 		OriginSummary: ipc.OriginSummary{Origins: []ipc.Origin{{Scope: "organization", OrganizationID: orgA}, {Scope: "personal"}}},
 		Contacts:      []ipc.TaskContact{},
 		Links:         []ipc.TaskLink{},

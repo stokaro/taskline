@@ -154,7 +154,7 @@ const taskColumns = `id, workspace_id, revision, title, excerpt, details, status
        created_at, created_by, updated_at, updated_by, completed_at, canceled_at,
        archived_at, deleted_at, activation_seq, pinned,
        deadline_kind, deadline_date, deadline_at, deadline_zone, deadline_overdue_at,
-       group_id, sort_key, organization_assignment, organization_id`
+       group_id, sort_key, organization_assignment, organization_id, resume_note, resume_updated_at`
 
 func (t txn) Task(ctx context.Context, ws domain.WorkspaceID, id domain.TaskID) (domain.Task, error) {
 	row := t.tx.QueryRowContext(ctx, `SELECT `+taskColumns+` FROM tasks WHERE workspace_id = ? AND id = ?`,
@@ -244,6 +244,13 @@ func tasksQuery(ws domain.WorkspaceID, filter application.TaskFilter, after appl
 			args = append(args, g.String())
 		}
 	}
+	if filter.Order == application.OrderNext {
+		// The order of Next in the app (application.OrderNext); one page
+		// from the start.
+		query += ` ORDER BY pinned DESC, CASE urgency WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END,
+		                    created_at, id LIMIT ?`
+		return query, append(args, limit), nil
+	}
 	if filter.Order == application.OrderManual {
 		if !after.IsZero() {
 			query += ` AND (sort_key, id) > (?, ?)`
@@ -280,7 +287,11 @@ type scanner interface {
 	Scan(dest ...any) error
 }
 
-func scanTask(row scanner) (domain.Task, error) {
+func scanTask(row scanner) (domain.Task, error) { return scanTaskWith(row) }
+
+// scanTaskWith reads the columns of [taskColumns], and then the columns
+// of extra, from row.
+func scanTaskWith(row scanner, extra ...any) (domain.Task, error) {
 	var (
 		id, ws, title, status, urgency string
 		createdAt, createdBy           string
@@ -292,12 +303,16 @@ func scanTask(row scanner) (domain.Task, error) {
 		pinned                         bool
 		deadline                       storedDeadline
 		place                          storedPlace
+		resume                         storedResume
 	)
-	if err := row.Scan(&id, &ws, &revision, &title, &excerpt, &details, &status, &urgency,
+	dest := append([]any{
+		&id, &ws, &revision, &title, &excerpt, &details, &status, &urgency,
 		&createdAt, &createdBy, &updatedAt, &updatedBy, &completedAt, &canceledAt,
 		&archivedAt, &deletedAt, &activation, &pinned,
 		&deadline.kind, &deadline.date, &deadline.at, &deadline.zone, &deadline.overdueAt,
-		&place.group, &place.key, &place.assignment, &place.organization); err != nil {
+		&place.group, &place.key, &place.assignment, &place.organization, &resume.note, &resume.at,
+	}, extra...)
+	if err := row.Scan(dest...); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return domain.Task{}, err
 		}
@@ -345,6 +360,8 @@ func scanTask(row scanner) (domain.Task, error) {
 	}
 	r.Deadline, err = deadline.restore()
 	errs = append(errs, err, place.restore(&r))
+	r.Resume, err = resume.restore()
+	errs = append(errs, err)
 	if joined := errors.Join(errs...); joined != nil {
 		return domain.Task{}, corrupt("read task "+id, joined)
 	}
@@ -356,6 +373,24 @@ func scanTask(row scanner) (domain.Task, error) {
 }
 
 func nullable(s string) sql.NullString { return sql.NullString{String: s, Valid: s != ""} }
+
+// storedResume is a resume note as its two columns hold it, for a task
+// and for a group.
+type storedResume struct{ note, at sql.NullString }
+
+// resumeArgs returns the values of the resume columns: both NULL for no
+// note.
+func resumeArgs(n domain.ResumeNote) []any { return []any{nullable(n.Text), nullableTime(n.UpdatedAt)} }
+
+func (s storedResume) restore() (domain.ResumeNote, error) {
+	n := domain.ResumeNote{Text: s.note.String}
+	if !s.at.Valid {
+		return n, nil
+	}
+	var err error
+	n.UpdatedAt, err = parseTime(s.at.String)
+	return n, err
+}
 
 // storedDeadline is a deadline as the deadline columns hold it.
 type storedDeadline struct {
@@ -413,13 +448,13 @@ func (t txn) InsertTask(ctx context.Context, task domain.Task) error {
 	r := task.Record()
 	_, err := t.tx.ExecContext(ctx,
 		`INSERT INTO tasks (`+taskColumns+`)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		slices.Concat([]any{
 			r.ID.String(), r.WorkspaceID.String(), int64(r.Revision), r.Title, nullable(r.Excerpt), nullable(r.Details),
 			string(r.Status), string(r.Urgency), formatTime(r.CreatedAt), r.CreatedBy.String(),
 			formatTime(r.UpdatedAt), r.UpdatedBy.String(), nullableTime(r.CompletedAt), nullableTime(r.CanceledAt),
 			nullableTime(r.ArchivedAt), nullableTime(r.DeletedAt), r.ActivationSeq, r.Pinned,
-		}, deadlineArgs(r.Deadline), placeArgs(r))...)
+		}, deadlineArgs(r.Deadline), placeArgs(r), resumeArgs(r.Resume))...)
 	if isUniqueViolation(err) {
 		return errx.Wrap("insert task "+r.ID.String(), err, application.ErrDuplicate)
 	}
@@ -440,13 +475,15 @@ func (t txn) UpdateTask(ctx context.Context, task domain.Task, expected domain.R
 		        updated_at = ?, updated_by = ?, completed_at = ?, canceled_at = ?,
 		        archived_at = ?, deleted_at = ?, activation_seq = ?, pinned = ?,
 		        deadline_kind = ?, deadline_date = ?, deadline_at = ?, deadline_zone = ?, deadline_overdue_at = ?,
-		        group_id = ?, sort_key = ?, organization_assignment = ?, organization_id = ?
+		        group_id = ?, sort_key = ?, organization_assignment = ?, organization_id = ?,
+		        resume_note = ?, resume_updated_at = ?
 		  WHERE workspace_id = ? AND id = ? AND revision = ?`,
 		slices.Concat([]any{
 			int64(r.Revision), r.Title, nullable(r.Excerpt), nullable(r.Details), string(r.Status), string(r.Urgency),
 			formatTime(r.UpdatedAt), r.UpdatedBy.String(), nullableTime(r.CompletedAt), nullableTime(r.CanceledAt),
 			nullableTime(r.ArchivedAt), nullableTime(r.DeletedAt), r.ActivationSeq, r.Pinned,
-		}, deadlineArgs(r.Deadline), placeArgs(r), []any{r.WorkspaceID.String(), r.ID.String(), int64(expected)})...)
+		}, deadlineArgs(r.Deadline), placeArgs(r), resumeArgs(r.Resume),
+			[]any{r.WorkspaceID.String(), r.ID.String(), int64(expected)})...)
 	if err != nil {
 		return errx.Wrap("update task "+r.ID.String(), err)
 	}

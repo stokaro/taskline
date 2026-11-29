@@ -52,7 +52,8 @@ func TestExportAndRestoreKeepRelationsAndRouting(t *testing.T) {
 		c.Assert(want.Tables[table].Rows > 0, qt.IsTrue, qt.Commentf("%s", table))
 	}
 	backup := filepath.Join(c.TempDir(), "backup.sqlite")
-	c.Assert(e.s.Backup(bounded(t), backup), qt.IsNil)
+	_, err = e.s.Backup(bounded(t), backup)
+	c.Assert(err, qt.IsNil)
 	_, err = e.svc.RemoveTaskContact(bounded(t), e.owner, application.RemoveTaskContact{
 		Workspace: e.ws, Key: e.f.key(), Task: task, ID: contactRelation(c, e, task),
 	})

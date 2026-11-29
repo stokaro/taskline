@@ -53,12 +53,43 @@ func TestChangedFieldsNamesEveryField(t *testing.T) {
 		c.Assert(err, qt.IsNil)
 		return id
 	}
+	org, orgErr := ParseOrganizationID(other)
+	c.Assert(orgErr, qt.IsNil)
+	type change struct {
+		set  func(r *TaskRecord)
+		want []string
+	}
+	// The fields audited as several fields, each under its wire name: the
+	// assignment and its organization, and the note and its time.
+	composite := map[reflect.Type][]change{
+		reflect.TypeFor[TaskOrganization](): {
+			{func(r *TaskRecord) { r.Organization = TaskOrganization{Assignment: AssignmentExplicit} }, []string{"organization_assignment"}},
+			{func(r *TaskRecord) { r.Organization = TaskOrganization{Assignment: AssignmentInherited, ID: org} }, []string{"organization_id"}},
+			{
+				func(r *TaskRecord) { r.Organization = TaskOrganization{Assignment: AssignmentExplicit, ID: org} },
+				[]string{"organization_assignment", "organization_id"},
+			},
+		},
+		reflect.TypeFor[ResumeNote](): {
+			{func(r *TaskRecord) { r.Resume = ResumeNote{Text: "x"} }, []string{"resume_note"}},
+			{func(r *TaskRecord) { r.Resume = ResumeNote{UpdatedAt: at} }, []string{"resume_updated_at"}},
+			{func(r *TaskRecord) { r.Resume = ResumeNote{Text: "x", UpdatedAt: at} }, []string{"resume_note", "resume_updated_at"}},
+		},
+	}
 	typ := reflect.TypeFor[TaskRecord]()
 	seen := map[string]bool{}
 	for i := range typ.NumField() {
 		f := typ.Field(i)
 		name := snake(f.Name)
 		seen[name] = true
+		if changes, ok := composite[f.Type]; ok {
+			for _, ch := range changes {
+				next := base
+				ch.set(&next)
+				c.Assert(Task{r: base}.ChangedFields(Task{r: next}), qt.DeepEquals, ch.want)
+			}
+			continue
+		}
 		next := base
 		v := reflect.ValueOf(&next).Elem().Field(i)
 		switch {
@@ -80,23 +111,6 @@ func TestChangedFieldsNamesEveryField(t *testing.T) {
 			v.Set(reflect.ValueOf(Deadline{kind: DeadlineDatetime, at: at, zone: "UTC", overdueAt: at}))
 		case f.Type == reflect.TypeFor[GroupID]():
 			v.Set(reflect.ValueOf(must(ParseGroupID(other))))
-		case f.Type == reflect.TypeFor[TaskOrganization]():
-			// The assignment and its organization are audited as two
-			// fields, each under its wire name.
-			org, orgErr := ParseOrganizationID(other)
-			c.Assert(orgErr, qt.IsNil)
-			for _, tc := range []struct {
-				o    TaskOrganization
-				want []string
-			}{
-				{TaskOrganization{Assignment: AssignmentExplicit}, []string{"organization_assignment"}},
-				{TaskOrganization{Assignment: AssignmentInherited, ID: org}, []string{"organization_id"}},
-				{TaskOrganization{Assignment: AssignmentExplicit, ID: org}, []string{"organization_assignment", "organization_id"}},
-			} {
-				next.Organization = tc.o
-				c.Assert(Task{r: base}.ChangedFields(Task{r: next}), qt.DeepEquals, tc.want)
-			}
-			continue
 		default:
 			c.Fatalf("the test cannot change field %s of type %s; teach it", f.Name, f.Type)
 		}

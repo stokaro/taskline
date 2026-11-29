@@ -69,7 +69,7 @@ func (s *Server) createContact(ctx context.Context, actor application.Actor, par
 	if len(errs) > 0 {
 		return nil, domain.JoinInvalid(errs...)
 	}
-	return mutated(s.cfg.Service.CreateContact(ctx, actor, cmd))
+	return s.mutated(s.cfg.Service.CreateContact(ctx, actor, cmd))
 }
 
 func (s *Server) updateContact(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error) {
@@ -97,7 +97,7 @@ func (s *Server) updateContact(ctx context.Context, actor application.Actor, par
 	if len(errs) > 0 {
 		return nil, domain.JoinInvalid(errs...)
 	}
-	return mutated(s.cfg.Service.UpdateContact(ctx, actor, cmd))
+	return s.mutated(s.cfg.Service.UpdateContact(ctx, actor, cmd))
 }
 
 func (s *Server) deleteContact(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error) {
@@ -113,7 +113,7 @@ func (s *Server) deleteContact(ctx context.Context, actor application.Actor, par
 	if len(errs) > 0 {
 		return nil, domain.JoinInvalid(errs...)
 	}
-	return mutated(s.cfg.Service.DeleteContact(ctx, actor, cmd))
+	return s.mutated(s.cfg.Service.DeleteContact(ctx, actor, cmd))
 }
 
 // contactMethods converts the methods a client sends. An absent method ID
@@ -212,7 +212,7 @@ func (s *Server) addTaskLink(ctx context.Context, actor application.Actor, param
 	if len(errs) > 0 {
 		return nil, domain.JoinInvalid(errs...)
 	}
-	return mutated(s.cfg.Service.AddTaskLink(ctx, actor, cmd))
+	return s.mutated(s.cfg.Service.AddTaskLink(ctx, actor, cmd))
 }
 
 func (s *Server) updateTaskLink(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error) {
@@ -229,7 +229,7 @@ func (s *Server) updateTaskLink(ctx context.Context, actor application.Actor, pa
 	if len(errs) > 0 {
 		return nil, domain.JoinInvalid(errs...)
 	}
-	return mutated(s.cfg.Service.UpdateTaskLink(ctx, actor, cmd))
+	return s.mutated(s.cfg.Service.UpdateTaskLink(ctx, actor, cmd))
 }
 
 func (s *Server) removeTaskLink(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error) {
@@ -237,7 +237,7 @@ func (s *Server) removeTaskLink(ctx context.Context, actor application.Actor, pa
 	if err != nil {
 		return nil, err
 	}
-	return mutated(s.cfg.Service.RemoveTaskLink(ctx, actor, application.RemoveTaskLink{
+	return s.mutated(s.cfg.Service.RemoveTaskLink(ctx, actor, application.RemoveTaskLink{
 		Workspace: m.ws, Key: m.key, Task: m.task, ExpectedRevision: m.expected, ID: id,
 	}))
 }
@@ -275,7 +275,7 @@ func (s *Server) addTaskContact(ctx context.Context, actor application.Actor, pa
 	if len(errs) > 0 {
 		return nil, domain.JoinInvalid(errs...)
 	}
-	return mutated(s.cfg.Service.AddTaskContact(ctx, actor, cmd))
+	return s.mutated(s.cfg.Service.AddTaskContact(ctx, actor, cmd))
 }
 
 func (s *Server) removeTaskContact(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error) {
@@ -283,7 +283,7 @@ func (s *Server) removeTaskContact(ctx context.Context, actor application.Actor,
 	if err != nil {
 		return nil, err
 	}
-	return mutated(s.cfg.Service.RemoveTaskContact(ctx, actor, application.RemoveTaskContact{
+	return s.mutated(s.cfg.Service.RemoveTaskContact(ctx, actor, application.RemoveTaskContact{
 		Workspace: m.ws, Key: m.key, Task: m.task, ExpectedRevision: m.expected, ID: id,
 	}))
 }

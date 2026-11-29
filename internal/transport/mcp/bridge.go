@@ -116,6 +116,10 @@ type Config struct {
 	// ChaCha8 source seeded from crypto/rand. Serve uses it from one
 	// goroutine only.
 	Rand rand.Source
+	// Zone returns the IANA name of the local time zone, in which a
+	// snooze without an end ends at 09:00 tomorrow. Nil means the zone is
+	// unknown, and such a snooze fails.
+	Zone func() (string, error)
 }
 
 // Serve runs the bridge on transport until the client disconnects or ctx
@@ -208,8 +212,9 @@ func holdEarlyListChanged(next mcpsdk.MethodHandler) mcpsdk.MethodHandler {
 	}
 }
 
-const instructions = "Taskline keeps the user's tasks. Use tasks_list and tasks_get to read them, " +
-	"tasks_create and tasks_complete to change them. Every change is recorded as made by this MCP client. " +
+const instructions = "Taskline keeps the user's tasks. Use tasks_list and tasks_get to read them, tasks_search to find them, " +
+	"tasks_create and tasks_complete to change them. Use context_get to read where the work on a task or a group stopped, " +
+	"and context_park to save that note when you stop. Every change is recorded as made by this MCP client. " +
 	"Every answer and error of a change carries its idempotency_key. When you retry a change after an error " +
 	"or a timeout, send the same idempotency_key again, so the change happens once."
 

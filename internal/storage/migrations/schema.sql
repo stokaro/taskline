@@ -164,6 +164,22 @@ CREATE TABLE credential_models (
     FOREIGN KEY (workspace_id, credential_id) REFERENCES credential_eligibilities (workspace_id, id)
 ) STRICT;
 
+CREATE TABLE current_contexts (
+    workspace_id TEXT    NOT NULL,
+    principal_id TEXT    NOT NULL,
+    revision     INTEGER NOT NULL CHECK (revision >= 1),
+    target_kind  TEXT    CHECK (target_kind IN ('task', 'group')),
+    target_id    TEXT
+        CHECK (target_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-'
+                              || '[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-4[0-9a-f][0-9a-f][0-9a-f]-[89ab][0-9a-f][0-9a-f][0-9a-f]-'
+                              || '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'),
+    resumed_at   TEXT,
+    CHECK ((target_kind IS NULL) = (target_id IS NULL)),
+    CHECK ((target_kind IS NULL) = (resumed_at IS NULL)),
+    PRIMARY KEY (workspace_id, principal_id),
+    FOREIGN KEY (workspace_id, principal_id) REFERENCES workspace_members (workspace_id, principal_id)
+) STRICT, WITHOUT ROWID;
+
 CREATE TABLE deleted_ids (
     workspace_id TEXT    NOT NULL REFERENCES workspaces (id),
     entity_kind  TEXT    NOT NULL CHECK (entity_kind IN ('task')),
@@ -244,7 +260,9 @@ CREATE TABLE groups (
     updated_at      TEXT    NOT NULL,
     updated_by      TEXT    NOT NULL REFERENCES principals (id),
     archived_at     TEXT,
-    deleted_at      TEXT,
+    deleted_at      TEXT, resume_note TEXT
+    CHECK (resume_note IS NULL OR length(resume_note) BETWEEN 1 AND 1000), resume_updated_at TEXT
+    CHECK ((resume_updated_at IS NULL) = (resume_note IS NULL)),
     CHECK ((parent_id IS NULL) = (depth = 1)),
     CHECK ((parent_id IS NULL) = (parent_depth IS NULL)),
     CHECK (parent_id IS NULL OR parent_id <> id),
@@ -347,6 +365,47 @@ CREATE TABLE provenance_edges (
     FOREIGN KEY (workspace_id, source_origin_id) REFERENCES source_origins (workspace_id, id),
     FOREIGN KEY (workspace_id, organization_id) REFERENCES organizations (workspace_id, id)
 ) STRICT;
+
+CREATE TABLE reminder_occurrences (
+    workspace_id    TEXT    NOT NULL,
+    id              TEXT    NOT NULL UNIQUE
+        CHECK (id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-'
+                       || '[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-4[0-9a-f][0-9a-f][0-9a-f]-[89ab][0-9a-f][0-9a-f][0-9a-f]-'
+                       || '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'),
+    reminder_id     TEXT    NOT NULL,
+    generation      INTEGER NOT NULL CHECK (generation >= 1),
+    activation_seq  INTEGER NOT NULL CHECK (activation_seq >= 1),
+    due_at          TEXT    NOT NULL,
+    snoozed_until   TEXT,
+    acknowledged_at TEXT,
+    state           TEXT    NOT NULL
+        CHECK (state IN ('pending', 'snoozed', 'acknowledged', 'superseded', 'canceled')),
+    CHECK (state <> 'snoozed' OR snoozed_until IS NOT NULL),
+    CHECK ((state = 'acknowledged') = (acknowledged_at IS NOT NULL)),
+    PRIMARY KEY (workspace_id, id),
+    UNIQUE (workspace_id, reminder_id, generation),
+    FOREIGN KEY (workspace_id, reminder_id) REFERENCES reminders (workspace_id, id)
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE reminders (
+    workspace_id TEXT    NOT NULL REFERENCES workspaces (id),
+    id           TEXT    NOT NULL UNIQUE
+        CHECK (id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-'
+                       || '[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-4[0-9a-f][0-9a-f][0-9a-f]-[89ab][0-9a-f][0-9a-f][0-9a-f]-'
+                       || '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'),
+    task_id      TEXT    NOT NULL,
+    recipient_id TEXT    NOT NULL REFERENCES principals (id),
+    remind_at    TEXT    NOT NULL,
+    state        TEXT    NOT NULL CHECK (state IN ('active', 'disabled', 'done', 'canceled')),
+    generation   INTEGER NOT NULL CHECK (generation >= 1),
+    by_snooze    INTEGER NOT NULL CHECK (by_snooze IN (0, 1)),
+    revision     INTEGER NOT NULL CHECK (revision >= 1),
+    created_at   TEXT    NOT NULL,
+    created_by   TEXT    NOT NULL REFERENCES principals (id),
+    updated_at   TEXT    NOT NULL,
+    PRIMARY KEY (workspace_id, id),
+    FOREIGN KEY (workspace_id, task_id) REFERENCES tasks (workspace_id, id)
+) STRICT, WITHOUT ROWID;
 
 CREATE TABLE schema_migrations (
     version          INTEGER PRIMARY KEY CHECK (version >= 1),
@@ -514,6 +573,20 @@ CREATE TABLE task_links (
     FOREIGN KEY (workspace_id, source_origin_id) REFERENCES source_origins (workspace_id, id)
 ) STRICT;
 
+CREATE VIRTUAL TABLE task_search USING fts5 (
+    title, excerpt, details,
+    content = 'task_search_text', content_rowid = 'task_rowid',
+    tokenize = 'unicode61 remove_diacritics 2', prefix = '1 2 3'
+);
+
+CREATE TABLE 'task_search_config'(k PRIMARY KEY, v) WITHOUT ROWID;
+
+CREATE TABLE 'task_search_data'(id INTEGER PRIMARY KEY, block BLOB);
+
+CREATE TABLE 'task_search_docsize'(id INTEGER PRIMARY KEY, sz BLOB);
+
+CREATE TABLE 'task_search_idx'(segid, term, pgno, PRIMARY KEY(segid, term)) WITHOUT ROWID;
+
 CREATE TABLE "tasks" (
     workspace_id            TEXT    NOT NULL REFERENCES workspaces (id),
     id                      TEXT    NOT NULL UNIQUE
@@ -552,7 +625,9 @@ CREATE TABLE "tasks" (
     organization_assignment TEXT    NOT NULL CHECK (organization_assignment IN ('inherited', 'explicit')),
     -- Set only for an explicit organization; NULL with 'explicit' is
     -- explicitly personal.
-    organization_id         TEXT,
+    organization_id         TEXT, resume_note TEXT
+    CHECK (resume_note IS NULL OR length(resume_note) BETWEEN 1 AND 1000), resume_updated_at TEXT
+    CHECK ((resume_updated_at IS NULL) = (resume_note IS NULL)),
     CHECK (activation_seq >= 1 AND activation_seq <= revision),
     CHECK (CASE deadline_kind
         WHEN 'none' THEN deadline_date IS NULL AND deadline_at IS NULL AND deadline_zone IS NULL
@@ -599,6 +674,9 @@ CREATE INDEX audit_denials ON audit_records (client_id, command_type, reason, af
 
 CREATE INDEX audit_denials_by_client ON audit_records (client_id, created_at) WHERE outcome = 'denied';
 
+CREATE INDEX audit_records_by_entity ON audit_records (workspace_id, json_extract(affected, '$[0].id'), created_at)
+    WHERE outcome = 'applied';
+
 CREATE INDEX command_receipts_by_age ON command_receipts (created_at);
 
 CREATE INDEX command_receipts_by_result_entity ON command_receipts (workspace_id, json_extract(affected, '$[0].id'))
@@ -624,6 +702,13 @@ CREATE INDEX provenance_edges_by_origin ON provenance_edges (workspace_id, sourc
     WHERE source_origin_id IS NOT NULL;
 
 CREATE INDEX provenance_edges_by_task ON provenance_edges (workspace_id, task_id, output_revision);
+
+CREATE UNIQUE INDEX reminder_occurrences_open ON reminder_occurrences (workspace_id, reminder_id)
+    WHERE state IN ('pending', 'snoozed');
+
+CREATE INDEX reminders_by_task ON reminders (workspace_id, task_id, recipient_id);
+
+CREATE INDEX reminders_due ON reminders (workspace_id, remind_at) WHERE state = 'active';
 
 CREATE INDEX source_access_profiles_by_organization ON source_access_profiles (workspace_id, organization_id);
 
@@ -681,10 +766,30 @@ BEGIN
     SELECT RAISE(ABORT, 'a source origin is removed only when no provenance edge refers to it');
 END;
 
+CREATE VIEW task_search_text (task_rowid, title, excerpt, details) AS
+SELECT rowid,
+       replace(replace(title, 'ё', 'е'), 'Ё', 'Е'),
+       replace(replace(excerpt, 'ё', 'е'), 'Ё', 'Е'),
+       replace(replace(details, 'ё', 'е'), 'Ё', 'Е')
+  FROM tasks;
+
+CREATE TRIGGER tasks_indexed_for_search AFTER INSERT ON tasks
+BEGIN
+    INSERT INTO task_search (rowid, title, excerpt, details)
+    SELECT task_rowid, title, excerpt, details FROM task_search_text WHERE task_rowid = new.rowid;
+END;
+
 CREATE TRIGGER tasks_purged_ids_unused BEFORE INSERT ON tasks
 WHEN EXISTS (SELECT 1 FROM deleted_ids WHERE id = NEW.id)
 BEGIN
     SELECT RAISE(ABORT, 'the task ID belongs to a purged task');
+END;
+
+CREATE TRIGGER tasks_reindexed_after_edit AFTER UPDATE OF title, excerpt, details ON tasks
+WHEN old.title IS NOT new.title OR old.excerpt IS NOT new.excerpt OR old.details IS NOT new.details
+BEGIN
+    INSERT INTO task_search (rowid, title, excerpt, details)
+    SELECT task_rowid, title, excerpt, details FROM task_search_text WHERE task_rowid = new.rowid;
 END;
 
 CREATE TRIGGER tasks_removed_by_purge BEFORE DELETE ON tasks
@@ -692,4 +797,17 @@ WHEN OLD.deleted_at IS NULL
   OR NOT EXISTS (SELECT 1 FROM deleted_ids WHERE workspace_id = OLD.workspace_id AND id = OLD.id)
 BEGIN
     SELECT RAISE(ABORT, 'a task is removed only by the purge of a deleted task');
+END;
+
+CREATE TRIGGER tasks_unindexed_before_edit BEFORE UPDATE OF title, excerpt, details ON tasks
+WHEN old.title IS NOT new.title OR old.excerpt IS NOT new.excerpt OR old.details IS NOT new.details
+BEGIN
+    INSERT INTO task_search (task_search, rowid, title, excerpt, details)
+    SELECT 'delete', task_rowid, title, excerpt, details FROM task_search_text WHERE task_rowid = old.rowid;
+END;
+
+CREATE TRIGGER tasks_unindexed_before_purge BEFORE DELETE ON tasks
+BEGIN
+    INSERT INTO task_search (task_search, rowid, title, excerpt, details)
+    SELECT 'delete', task_rowid, title, excerpt, details FROM task_search_text WHERE task_rowid = old.rowid;
 END;

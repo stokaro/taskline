@@ -48,6 +48,10 @@ type groupDoc struct {
 	UpdatedBy  string    `json:"updated_by"`
 	ArchivedAt time.Time `json:"archived_at,omitzero"`
 	DeletedAt  time.Time `json:"deleted_at,omitzero"`
+	// The resume note is absent from results stored before schema 12 and
+	// when the group has none.
+	ResumeNote      string    `json:"resume_note,omitzero"`
+	ResumeUpdatedAt time.Time `json:"resume_updated_at,omitzero"`
 }
 
 func encodeOrganization(o domain.Organization) ([]byte, error) {
@@ -67,6 +71,7 @@ func encodeGroup(e GroupEntity) ([]byte, error) {
 		Effective: e.Organization.String(),
 		CreatedAt: r.CreatedAt, CreatedBy: r.CreatedBy.String(), UpdatedAt: r.UpdatedAt, UpdatedBy: r.UpdatedBy.String(),
 		ArchivedAt: r.ArchivedAt, DeletedAt: r.DeletedAt,
+		ResumeNote: r.Resume.Text, ResumeUpdatedAt: r.Resume.UpdatedAt,
 	})
 }
 
@@ -125,6 +130,7 @@ func restoreGroupDoc(b []byte) (GroupEntity, error) {
 	r := domain.GroupRecord{
 		Revision: domain.Revision(d.Revision), Name: d.Name, NameKey: d.NameKey, SortKey: domain.SortKey(d.SortKey),
 		CreatedAt: d.CreatedAt, UpdatedAt: d.UpdatedAt, ArchivedAt: d.ArchivedAt, DeletedAt: d.DeletedAt,
+		Resume: domain.ResumeNote{Text: d.ResumeNote, UpdatedAt: d.ResumeUpdatedAt},
 	}
 	var ids idParser
 	r.ID = parseIDOf(&ids, "id", d.ID, domain.ParseGroupID)

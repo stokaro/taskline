@@ -54,7 +54,16 @@ func newLaunchPath(c *qt.C, prelude string) *launchPath {
 	dir := c.TempDir()
 	lp := &launchPath{path: filepath.Join(dir, "taskline"), report: filepath.Join(dir, "report.json")}
 	script := "#!/bin/sh\n" + prelude + "\nexec /bin/cat " + lp.report + "\n"
-	c.Assert(os.WriteFile(lp.path, []byte(script), 0o600), qt.IsNil)
+	// The core executes the script. Linux refuses to execute a file that
+	// any process holds open for writing (ETXTBSY), close-on-exec or not,
+	// and a child that another test forks while the file is open holds
+	// a copy of the descriptor until the child executes its own program.
+	// Every fork takes syscall.ForkLock for writing, so none copies the
+	// descriptor while the write holds it for reading.
+	syscall.ForkLock.RLock()
+	err := os.WriteFile(lp.path, []byte(script), 0o600)
+	syscall.ForkLock.RUnlock()
+	c.Assert(err, qt.IsNil)
 	setMode(c, lp.path, 0o700)
 	id, err := buildinfo.IDOf(lp.path)
 	c.Assert(err, qt.IsNil)

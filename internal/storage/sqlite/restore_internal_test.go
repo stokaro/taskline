@@ -51,7 +51,8 @@ func TestRestoreSurvivesACrashAtEachStep(t *testing.T) {
 			c.Assert(err, qt.IsNil)
 			backupID := s.Info().StoreID
 			backup := filepath.Join(c.TempDir(), "backup.sqlite")
-			c.Assert(s.Backup(boundedPlan(t), backup), qt.IsNil)
+			_, err = s.Backup(boundedPlan(t), backup)
+			c.Assert(err, qt.IsNil)
 			c.Assert(s.Close(), qt.IsNil)
 
 			o := opts(live)
@@ -105,7 +106,8 @@ func TestRestoreMergesTheLogOfACrashedCore(t *testing.T) {
 	s, err := Open(boundedPlan(t), opts(live))
 	c.Assert(err, qt.IsNil)
 	backup := filepath.Join(c.TempDir(), "backup.sqlite")
-	c.Assert(s.Backup(boundedPlan(t), backup), qt.IsNil)
+	_, err = s.Backup(boundedPlan(t), backup)
+	c.Assert(err, qt.IsNil)
 	c.Assert(s.Close(), qt.IsNil)
 	commitInLog(c, live)
 

@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"maps"
 	"strconv"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -35,6 +36,11 @@ const (
 	memberName      = "name"
 	memberGroup     = "group_id"
 	memberAfter     = "after_id"
+	memberLimit     = "limit"
+	memberStatus    = "status"
+	memberTask      = "task_id"
+	memberNote      = "resume_note"
+	memberNoteAt    = "resume_updated_at"
 	// The organization members of a task.
 	memberAssignment   = "organization_assignment"
 	memberOrganization = "organization_id"
@@ -119,11 +125,11 @@ func summaryProps() schema {
 		"id":            uuidString(),
 		memberWorkspace: uuidString(),
 		memberRevision: described(integer(1),
-			"Goes up with every change; tasks_update, tasks_move, tasks_assign_organization, tasks_complete, tasks_cancel and "+
-				"tasks_reopen need the current one."),
+			"Goes up with every change; tasks_update, tasks_move, tasks_assign_organization, tasks_complete, tasks_cancel, "+
+				"tasks_reopen and context_park need the current one."),
 		memberTitle:   text(200),
 		memberExcerpt: text(500),
-		"status":      enum(ipc.Status("").Enum()),
+		memberStatus:  enum(ipc.Status("").Enum()),
 		memberUrgency: enum(ipc.Urgency("").Enum()),
 		memberPinned: described(typed("boolean"),
 			"A pinned task shows in Next while it is active and neither archived nor deleted. "+
@@ -193,7 +199,7 @@ func deadlineVariants() []any {
 
 func summaryRequired() []string {
 	return append([]string{
-		"id", memberWorkspace, memberRevision, memberTitle, "status", memberUrgency, memberPinned, memberDeadline,
+		"id", memberWorkspace, memberRevision, memberTitle, memberStatus, memberUrgency, memberPinned, memberDeadline,
 	}, stampMembers()...)
 }
 
@@ -202,6 +208,12 @@ func summarySchema() schema { return object(summaryProps(), summaryRequired()...
 func taskProps() schema {
 	props := summaryProps()
 	props[memberDetails] = text(10000)
+	props[memberNote] = described(text(1000),
+		"Where the work on the task stopped and the next step, saved with context_park; absent when there is no note.")
+	props[memberNoteAt] = described(timestamp(), "When the resume note was saved.")
+	props["snoozed_until"] = described(timestamp(),
+		"When the next snoozed reminder of the task alerts the user; absent when none is snoozed. tasks_snooze sets it; "+
+			"it is derived, not part of the revision.")
 	return props
 }
 
@@ -247,14 +259,27 @@ func taskDetailSchema() schema {
 	return object(props, append(summaryRequired(), "origin_summary", "contacts", "links")...)
 }
 
-func mutationSchema() schema {
-	return object(schema{
+func mutationSchema() schema { return mutationOf(schema{}) }
+
+// mutationOf is the answer of a mutating tool, with the members of the
+// entities other than a task that it may carry.
+func mutationOf(entities schema) schema {
+	props := mutationProps()
+	maps.Copy(props, entities)
+	return object(props, "outcome", "command", "commit_seq", "affected", memberKey)
+}
+
+// mutationProps are the members of a mutating tool's answer.
+func mutationProps() schema {
+	return schema{
 		"outcome": described(enum(ipc.Outcome("").Enum()),
 			"applied: the change was made. unchanged: the task already was so. "+
-				"already_applied: an earlier call with this key made the change; read the task again."),
-		"replayed":   described(typed("boolean"), "The answer is the stored one of an earlier call with this key."),
-		"command":    str(),
-		"commit_seq": integer(0),
+				"already_applied: an earlier call with this key made the change; read the task again. "+
+				"stale_action: a notification's action came too late and changed nothing; only the user's devices send those."),
+		"stale_state": described(enum(ipc.StaleState("").Enum()), "With stale_action, the state that made the action stale."),
+		"replayed":    described(typed("boolean"), "The answer is the stored one of an earlier call with this key."),
+		"command":     str(),
+		"commit_seq":  integer(0),
 		"affected": array(object(schema{
 			"kind": str(), "id": str(), memberRevision: integer(1),
 		}, "kind", "id", memberRevision)),
@@ -265,7 +290,7 @@ func mutationSchema() schema {
 		"refetch": array(object(schema{"kind": str(), "id": str()}, "kind", "id")),
 		memberKey: described(uuidString(),
 			"The key of this change, the one you sent or the one the bridge made. Send it again to retry the change."),
-	}, "outcome", "command", "commit_seq", "affected", memberKey)
+	}
 }
 
 func listTool() *mcpsdk.Tool {
@@ -279,7 +304,7 @@ func listTool() *mcpsdk.Tool {
 			"statuses": described(array(enum(ipc.Status("").Enum())).with("maxItems", len(ipc.Status("").Enum())).with("uniqueItems", true),
 				"Lists only the tasks in one of these statuses; absent lists them all."),
 			"cursor": described(text(200), "The next_cursor of the previous page."),
-			"limit": described(integer(1).with("maximum", maxLimit).with("default", defaultLimit),
+			memberLimit: described(integer(1).with("maximum", maxLimit).with("default", defaultLimit),
 				"The most tasks to return."),
 		}),
 		OutputSchema: object(schema{
@@ -326,7 +351,7 @@ func groupsListTool() *mcpsdk.Tool {
 			"without a cursor.",
 		InputSchema: inputOf("groups", schema{
 			"cursor": described(text(200), "The next_cursor of the previous page."),
-			"limit": described(integer(1).with("maximum", maxLimit).with("default", groupsDefaultLimit),
+			memberLimit: described(integer(1).with("maximum", maxLimit).with("default", groupsDefaultLimit),
 				"The most groups to return."),
 		}),
 		OutputSchema: object(schema{
@@ -452,7 +477,7 @@ func cancelTool() *mcpsdk.Tool {
 
 func reopenTool() *mcpsdk.Tool {
 	args := changeArgs()
-	args["status"] = described(enum(ipc.ActiveStatus("").Enum()), "The status to reopen the task to. Defaults to open.")
+	args[memberStatus] = described(enum(ipc.ActiveStatus("").Enum()), "The status to reopen the task to. Defaults to open.")
 	return &mcpsdk.Tool{
 		Name:  ToolTasksReopen,
 		Title: "Reopen a task",
@@ -512,6 +537,39 @@ func assignTool() *mcpsdk.Tool {
 		InputSchema:  input(args, "id", "expected_revision", memberAssignment),
 		OutputSchema: mutationSchema(),
 		Annotations:  changeAnnotations(),
+	}
+}
+
+// snoozeUntil describes the until argument and answer member of
+// tasks_snooze.
+const snoozeUntil = "When the snooze ends: an instant with an explicit offset, such as 2026-12-04T09:00:00+01:00, after the current time."
+
+func snoozeTool() *mcpsdk.Tool {
+	output := mutationProps()
+	output["until"] = described(str(), "The end of the snooze as the bridge sent it: the until you gave, or the instant "+
+		"that for or the default named. To retry the call, send this until with the same idempotency_key.")
+	return &mcpsdk.Tool{
+		Name:  ToolTasksSnooze,
+		Title: "Snooze a task's reminders",
+		Description: "Silences the user's reminders of an active task until a time, so no alert for it fires before then. " +
+			"The task itself does not change: its deadline, status and revision stay. Give until, or for, a duration from now; " +
+			"with neither, the snooze ends at 09:00 tomorrow in the user's time zone. Snooze only when the user asks. " +
+			"When no reminder would alert before the end, the snooze adds one that alerts at the end. " +
+			"A deleted, archived, completed or canceled task cannot be snoozed. " +
+			"for and the default name a later end at each call, so to retry send the until of the answer or the error " +
+			"with the same idempotency_key.",
+		InputSchema: input(schema{
+			memberKey: idempotencyArg(),
+			"id":      described(uuidString(), "The ID of the task."),
+			"until":   described(timestamp().with("minLength", 1), snoozeUntil),
+			"for": described(str().with("pattern", ipc.SnoozeForPattern),
+				"How long the snooze lasts from now: a whole number from 1 to 9999 and m for minutes, h for hours or d for "+
+					"days of 24 hours, such as 30m, 2h or 3d."),
+		}, "id").with("not", schema{"required": []string{"until", "for"}}),
+		OutputSchema: object(output, "outcome", "command", "commit_seq", "affected", memberKey, "until"),
+		// A snooze changes only when alerts fire and never loses a planned
+		// one; with for or the default, a repeat names a later end.
+		Annotations: &mcpsdk.ToolAnnotations{DestructiveHint: new(false), OpenWorldHint: new(false)},
 	}
 }
 

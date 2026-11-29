@@ -238,9 +238,7 @@ func serve(ctx context.Context, opts Options, ep *runtime.Endpoint) (target stri
 	}
 	defer func() { err = errors.Join(err, store.Close()) }()
 	info := store.Info()
-	if info.Backup != "" {
-		log.InfoContext(ctx, "migrated the store", slog.String("backup", info.Backup), slog.Int("schema", info.SchemaVersion))
-	}
+	logOpened(ctx, log, info)
 	// One database for the process: the zones a request resolves in are
 	// read from disk once.
 	zones := tz.NewDatabase()
@@ -259,6 +257,7 @@ func serve(ctx context.Context, opts Options, ep *runtime.Endpoint) (target stri
 	// pass runs, connections still get the starting answer. So do they
 	// while the first purge of deleted tasks runs.
 	reconcileDeadlines(ctx, svc, info.Owner, boot, log)
+	reconcileReminders(ctx, svc, info.Owner, boot, log)
 	purgeDeleted(ctx, svc, info.Owner, boot+"-0", retention(opts), log)
 	// Each hourly pass has a request ID of its own, boot-0.n, which no
 	// request takes either. One goroutine runs the passes, one at a time.
@@ -381,9 +380,34 @@ func backUpDaily(ctx context.Context, store *sqlite.Store, opts sqlite.Options, 
 		log.LogAttrs(ctx, slog.LevelError, "the daily backup failed", application.RequestAttrs(ctx, slog.String("error", err.Error()))...)
 		return
 	}
+	logDailyBackup(ctx, log, r)
+}
+
+// logOpened logs what opening the store did besides opening it: the
+// migration and its backup, and the rebuild of a damaged search index
+// ([sqlite.Info.SearchRebuilt]). A rebuilt index is a warning: the store
+// serves, but something damaged its file.
+func logOpened(ctx context.Context, log *slog.Logger, info sqlite.Info) {
+	if info.Backup != "" {
+		log.InfoContext(ctx, "migrated the store", slog.String("backup", info.Backup), slog.Int("schema", info.SchemaVersion))
+	}
+	if info.SearchRebuilt != "" {
+		log.WarnContext(ctx, "rebuilt the search index from the tasks", slog.String("cause", info.SearchRebuilt))
+	}
+}
+
+// logDailyBackup logs the daily backup the hourly pass made, if it made
+// one, under the pass's request ID. A backup that rebuilt the search
+// index of its copy is also a warning: the store's own index is damaged
+// and is rebuilt when the core starts again.
+func logDailyBackup(ctx context.Context, log *slog.Logger, r sqlite.DailyBackup) {
 	if r.Path != "" {
 		log.LogAttrs(ctx, slog.LevelInfo, "made the daily backup, which a restore check passed",
 			application.RequestAttrs(ctx, slog.String("backup", r.Path), slog.Int("pruned", len(r.Pruned)))...)
+	}
+	if r.SearchRebuilt != "" {
+		log.LogAttrs(ctx, slog.LevelWarn, "rebuilt the search index of the daily backup; the store rebuilds its own when the core starts again",
+			application.RequestAttrs(ctx, slog.String("backup", r.Path), slog.String("cause", r.SearchRebuilt))...)
 	}
 }
 
@@ -401,6 +425,23 @@ func every(ctx context.Context, clk clock.Clock, interval time.Duration, run fun
 	return func() {
 		cancel()
 		<-done
+	}
+}
+
+// reconcileReminders makes done the reminders whose time passed while
+// their task was not alertable ([application.Service.ReconcileReminders]),
+// under the same request ID as reconcileDeadlines. A failure is logged and
+// the core serves; the next start tries again.
+func reconcileReminders(ctx context.Context, svc *application.Service, owner domain.PrincipalID, boot string, log *slog.Logger) {
+	ctx = application.WithRequestID(ctx, boot+"-0")
+	n, err := svc.ReconcileReminders(ctx, owner)
+	attrs := application.RequestAttrs(ctx, slog.Int("done", n))
+	if err != nil {
+		log.LogAttrs(ctx, slog.LevelError, "stopped closing the reminders whose time passed", append(attrs, slog.String("error", err.Error()))...)
+		return
+	}
+	if n > 0 {
+		log.LogAttrs(ctx, slog.LevelInfo, "closed the reminders whose time passed", attrs...)
 	}
 }
 

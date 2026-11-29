@@ -29,6 +29,9 @@ type toolError struct {
 	// IdempotencyKey is the key of a failed change, the agent's or the
 	// one the bridge made, to retry it with.
 	IdempotencyKey string `json:"idempotency_key,omitzero"`
+	// Until is the end of a failed snooze as the bridge sent it, to retry
+	// it with under the same key.
+	Until string `json:"until,omitzero"`
 	// cause is what the bridge logs and the agent does not see.
 	cause error
 }
@@ -79,7 +82,7 @@ func invalid(field, message string) *toolError {
 func toolErrorOf(err error, client string) *toolError {
 	e := describe(err, client)
 	if ke, ok := errors.AsType[*keyedError](err); ok {
-		e.IdempotencyKey = ke.key
+		e.IdempotencyKey, e.Until = ke.key, ke.until
 	}
 	return &e
 }
@@ -116,7 +119,7 @@ func describe(err error, client string) toolError {
 		e.Retryable, e.Fields, e.RequestID = d.Retryable, d.Fields, d.RequestID
 		if d.Current != nil {
 			current := *d.Current
-			withoutSortKey(&current.TaskSummary)
+			forAgent(&current)
 			e.Current = &current
 		}
 	}

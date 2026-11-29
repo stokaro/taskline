@@ -1,0 +1,154 @@
+$ taskline context get
+no current context; resume a task or a group with taskline context resume
+exit 0
+
+$ taskline context park --task 605c7185-0aa6-4831-87ab-5e64c52cdad8 Stopped at the totals; next: the March column
+605c7185-0aa6-4831-87ab-5e64c52cdad8 open, revision 1 (looked up) -> 2 (applied)
+! taskline: revision 1 looked up
+exit 0
+
+$ taskline context park --task 605c7185-0aa6-4831-87ab-5e64c52cdad8 --revision 2 Stopped at the totals; next: the March column
+605c7185-0aa6-4831-87ab-5e64c52cdad8 open, revision 2 -> 2 (unchanged)
+exit 0
+
+$ taskline context park --task 605c7185-0aa6-4831-87ab-5e64c52cdad8 --revision 1 Another note
+! taskline: context.park: expected revision 1, but the task is at revision 2 (revision_conflict)
+exit 1
+
+$ taskline context get --task 605c7185-0aa6-4831-87ab-5e64c52cdad8
+task 605c7185-0aa6-4831-87ab-5e64c52cdad8 "Draft report" open, revision 2
+
+Resume note, saved 2026-11-26T11:00:00Z:
+  Stopped at the totals; next: the March column
+
+Next tasks:
+ID                                    STATUS  REVISION  TITLE
+81e91378-001c-452d-9049-f0daf9fc755e  open    1         Call \u202eIvana
+
+Recent changes:
+AT                    COMMAND       CLIENT                     CHANGED                                    REVISION
+2026-11-26T11:00:00Z  context.park  mcp_client codex-personal  task 605c7185-0aa6-4831-87ab-5e64c52cdad8  2
+2026-11-26T09:00:00Z  tasks.create  local                      task 605c7185-0aa6-4831-87ab-5e64c52cdad8  1
+exit 0
+
+$ taskline context resume --task 605c7185-0aa6-4831-87ab-5e64c52cdad8
+605c7185-0aa6-4831-87ab-5e64c52cdad8 open, revision 2 (applied)
+exit 0
+
+$ taskline context resume --task 605c7185-0aa6-4831-87ab-5e64c52cdad8
+605c7185-0aa6-4831-87ab-5e64c52cdad8 open, revision 2 (unchanged)
+exit 0
+
+$ taskline context get
+task 605c7185-0aa6-4831-87ab-5e64c52cdad8 "Draft report" open, revision 2, current since 2026-11-26T12:00:00Z
+
+Resume note, saved 2026-11-26T11:00:00Z:
+  Stopped at the totals; next: the March column
+
+Next tasks:
+ID                                    STATUS  REVISION  TITLE
+81e91378-001c-452d-9049-f0daf9fc755e  open    1         Call \u202eIvana
+
+Recent changes:
+AT                    COMMAND       CLIENT                     CHANGED                                    REVISION
+2026-11-26T11:00:00Z  context.park  mcp_client codex-personal  task 605c7185-0aa6-4831-87ab-5e64c52cdad8  2
+2026-11-26T09:00:00Z  tasks.create  local                      task 605c7185-0aa6-4831-87ab-5e64c52cdad8  1
+exit 0
+
+$ taskline context park --group aab95e2b-7872-43de-ad47-b68830e6b7af Pick the venue
+aab95e2b-7872-43de-ad47-b68830e6b7af "Work", organization 47617d86-9761-49c1-b1af-a7e112cd61fb, revision 1 (looked up) -> 2 (applied)
+! taskline: revision 1 looked up
+exit 0
+
+$ taskline context get --group aab95e2b-7872-43de-ad47-b68830e6b7af
+group aab95e2b-7872-43de-ad47-b68830e6b7af "Work", revision 2
+
+Resume note, saved 2026-11-26T11:00:00Z:
+  Pick the venue
+
+Next tasks:
+ID  STATUS  REVISION  TITLE
+
+Recent changes:
+AT                    COMMAND       CLIENT                     CHANGED                                    REVISION
+2026-11-26T11:00:00Z  context.park  mcp_client codex-personal  task 605c7185-0aa6-4831-87ab-5e64c52cdad8  2
+2026-11-26T09:00:00Z  tasks.create  local                      task 605c7185-0aa6-4831-87ab-5e64c52cdad8  1
+exit 0
+
+$ taskline context get --group e0ef2e61-9eae-4357-8e0c-793fcbe47e0a
+group e0ef2e61-9eae-4357-8e0c-793fcbe47e0a "Clients", under aab95e2b-7872-43de-ad47-b68830e6b7af, revision 1
+
+No resume note.
+
+Next tasks:
+ID  STATUS  REVISION  TITLE
+
+Recent changes:
+AT                    COMMAND       CLIENT                     CHANGED                                    REVISION
+2026-11-26T11:00:00Z  context.park  mcp_client codex-personal  task 605c7185-0aa6-4831-87ab-5e64c52cdad8  2
+2026-11-26T09:00:00Z  tasks.create  local                      task 605c7185-0aa6-4831-87ab-5e64c52cdad8  1
+exit 0
+
+$ taskline context get --task faf1f4af-980a-450e-9a82-c95c59165416
+task faf1f4af-980a-450e-9a82-c95c59165416 "Renew contract" open, in group e0ef2e61-9eae-4357-8e0c-793fcbe47e0a, revision 1
+
+No resume note.
+
+Next tasks:
+ID  STATUS  REVISION  TITLE
+
+Recent changes:
+AT                    COMMAND       CLIENT                     CHANGED                                    REVISION
+2026-11-26T11:00:00Z  context.park  mcp_client codex-personal  task 605c7185-0aa6-4831-87ab-5e64c52cdad8  2
+2026-11-26T09:00:00Z  tasks.create  local                      task 605c7185-0aa6-4831-87ab-5e64c52cdad8  1
+exit 0
+
+$ taskline context park --task 605c7185-0aa6-4831-87ab-5e64c52cdad8 --clear
+605c7185-0aa6-4831-87ab-5e64c52cdad8 open, revision 2 (looked up) -> 3 (applied)
+! taskline: revision 2 looked up
+exit 0
+
+$ taskline context park --task 605c7185-0aa6-4831-87ab-5e64c52cdad8
+! taskline: give the note, or --clear to remove it
+exit 1
+
+$ taskline context park --task 605c7185-0aa6-4831-87ab-5e64c52cdad8 --clear words
+! taskline: --clear removes the note; give no note with it
+exit 1
+
+$ taskline context park Note
+! taskline: at least one of the flags in the group [task group] is required
+exit 1
+
+$ taskline context park --task 605c7185-0aa6-4831-87ab-5e64c52cdad8 --group aab95e2b-7872-43de-ad47-b68830e6b7af Note
+! taskline: if any flags in the group [task group] are set none of the others can be; [group task] were all set
+exit 1
+
+$ taskline context park --task 605c7185-0aa6-4831-87ab-5e64c52cdad8 --revision 0 Note
+! taskline: --revision: the revision must be 1 or more
+exit 1
+
+$ taskline context park --task 7a1c0000-5555-4222-8333-444455556666 Note
+! taskline: context.get: not found (not_found)
+exit 1
+
+$ taskline context get --task=
+! taskline: --task: the flag needs an ID; leave it out instead
+exit 1
+
+$ taskline context get --task 7a1c0000-5555-4222-8333-444455556666
+! taskline: context.get: not found (not_found)
+exit 1
+
+$ taskline context get extra
+! taskline: unknown command "extra" for "taskline context get"
+exit 1
+
+$ taskline context resume
+! taskline: at least one of the flags in the group [task group] is required
+exit 1
+
+$ taskline context resume --group 7a1c0000-5555-4222-8333-444455556666
+! taskline: context.resume: not found (not_found)
+exit 1
+

@@ -1,8 +1,10 @@
 package application
 
 import (
+	"encoding/json/v2"
 	"errors"
 	"strconv"
+	"time"
 
 	"github.com/go-extras/errx"
 
@@ -30,6 +32,24 @@ type TaskEntity struct {
 	// ([domain.Task.EffectiveOrganization]): the explicit one, else its
 	// group's, else zero, which means personal.
 	Organization domain.OrganizationID
+	// Reminders are the caller's reminders of the task, by creation time,
+	// in a task that [Service.GetTask] or a command returns; a page of
+	// [Service.ListTasks] leaves them out.
+	Reminders []domain.Reminder
+}
+
+// SnoozedUntil returns the earliest end of a snooze after now among the
+// caller's open occurrences: the next time a snoozed alert of the task
+// fires. It is the zero time when none is snoozed until after now, and
+// always in a list page, which carries no reminders.
+func (e TaskEntity) SnoozedUntil(now time.Time) time.Time {
+	var out time.Time
+	for i := range e.Reminders {
+		if t := e.Reminders[i].SnoozedUntil(); t.After(now) && (out.IsZero() || t.Before(out)) {
+			out = t
+		}
+	}
+	return out
 }
 
 func (e TaskEntity) encode() ([]byte, error) { return encodeTask(e) }
@@ -95,6 +115,10 @@ func receiptResults() map[string]func([]byte) (Entity, error) {
 
 		CommandAssignTaskOrganization: decodeTaskEntity,
 
+		CommandSnoozeTask:          decodeTaskEntity,
+		CommandEndSnooze:           decodeTaskEntity,
+		CommandAcknowledgeReminder: decodeTaskEntity,
+
 		CommandCreateOrganization: decodeOrganizationEntity,
 		CommandRenameOrganization: decodeOrganizationEntity,
 		CommandUpdateOrganization: decodeOrganizationEntity,
@@ -113,7 +137,25 @@ func receiptResults() map[string]func([]byte) (Entity, error) {
 		CommandRemoveTaskLink:    decodeTaskEntity,
 		CommandAddTaskContact:    decodeTaskEntity,
 		CommandRemoveTaskContact: decodeTaskEntity,
+
+		CommandParkContext:   decodeContextEntity,
+		CommandResumeContext: decodeContextEntity,
 	}
+}
+
+// decodeContextEntity restores the target that a context command stored:
+// a task, whose stored form has a title, or a group.
+func decodeContextEntity(b []byte) (Entity, error) {
+	var probe struct {
+		Title *string `json:"title"`
+	}
+	if err := json.Unmarshal(b, &probe); err != nil {
+		return nil, errx.ClassifyNew("decode the receipt result: "+err.Error(), domain.ErrCorruptRecord)
+	}
+	if probe.Title != nil {
+		return decodeTaskEntity(b)
+	}
+	return decodeGroupEntity(b)
 }
 
 func decodeTaskEntity(b []byte) (Entity, error) {

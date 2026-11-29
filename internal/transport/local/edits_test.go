@@ -5,6 +5,7 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"testing"
+	"time"
 
 	qt "github.com/frankban/quicktest"
 
@@ -74,7 +75,7 @@ func TestUpdateMethod(t *testing.T) {
 				ExpectedRevision: 4,
 				Patch:            tc.want,
 			})
-			want := ipc.TaskOf(application.TaskEntity{Task: changed})
+			want := ipc.TaskOf(application.TaskEntity{Task: changed}, time.Time{})
 			c.Assert(res, qt.DeepEquals, ipc.MutationResult{
 				Outcome: "applied", Command: ipc.MethodTasksUpdate, CommitSeq: 9, Task: &want,
 				Affected: []ipc.Affected{{Kind: "task", ID: changed.ID().String(), Revision: 1}},

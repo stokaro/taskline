@@ -74,7 +74,7 @@ func (s *Server) transition(ctx context.Context, actor application.Actor, p ipc.
 	if err != nil {
 		return nil, err
 	}
-	return ipc.MutationOf(res), nil
+	return ipc.MutationOf(res, s.cfg.Clock.Now()), nil
 }
 
 // change holds the members every change of an existing task names.

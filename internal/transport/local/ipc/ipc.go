@@ -68,12 +68,20 @@ const (
 	// so an MCP client session cannot send them.
 	MethodStoreBackup = "store.backup"
 	MethodStoreExport = "store.export"
+
+	// The reminder methods of docs/data-model.md §7. Snooze and end
+	// snooze change the caller's reminders of a task and never the task;
+	// acknowledge comes from a notification.
+	MethodTasksSnooze          = "tasks.snooze"
+	MethodTasksEndSnooze       = "tasks.end_snooze"
+	MethodRemindersAcknowledge = "reminders.acknowledge"
 )
 
 // Methods returns every method of this version in a fixed order.
 func Methods() []string {
 	return []string{
-		MethodHello, MethodDrain, MethodTasksCreate, MethodTasksUpdate, MethodTasksList, MethodTasksGet, MethodTasksComplete,
+		MethodHello, MethodDrain, MethodTasksCreate, MethodTasksUpdate, MethodTasksList, MethodTasksGet, MethodTasksSearch,
+		MethodTasksComplete,
 		MethodTasksCancel, MethodTasksReopen, MethodTasksSetStatus, MethodTasksArchive, MethodTasksUnarchive,
 		MethodTasksDelete, MethodTasksRestore, MethodTasksMove, MethodTasksAssignOrganization,
 		MethodClientsRegister, MethodClientsList, MethodClientsSetScopes, MethodClientsRotate, MethodClientsRevoke,
@@ -83,6 +91,8 @@ func Methods() []string {
 		MethodGroupsDelete,
 		MethodContactsCreate, MethodContactsUpdate, MethodContactsDelete, MethodContactsList, MethodContactsGet,
 		MethodTasksAddLink, MethodTasksUpdateLink, MethodTasksRemoveLink, MethodTasksAddContact, MethodTasksRemoveContact,
+		MethodContextPark, MethodContextResume, MethodContextGet,
+		MethodTasksSnooze, MethodTasksEndSnooze, MethodRemindersAcknowledge,
 		MethodStoreBackup, MethodStoreExport,
 	}
 }

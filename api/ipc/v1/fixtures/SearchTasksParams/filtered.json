@@ -1,0 +1,13 @@
+{
+  "workspace_id": "0b8f3c1e-5d2a-4f6b-9c7d-1e2f3a4b5c6d",
+  "query": "насчёт dvořák",
+  "statuses": [
+    "open",
+    "waiting"
+  ],
+  "group_id": "4a3b2c1d-0e9f-4a8b-b7c6-d5e4f3a2b1c0",
+  "include_subgroups": true,
+  "organization_id": "5d4c3b2a-1908-4f7e-8d6c-5b4a39281706",
+  "include_archived": true,
+  "limit": 100
+}

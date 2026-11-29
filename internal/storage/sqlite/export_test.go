@@ -18,6 +18,7 @@ import (
 	qt "github.com/frankban/quicktest"
 
 	"github.com/stokaro/taskline/internal/application"
+	"github.com/stokaro/taskline/internal/domain"
 	"github.com/stokaro/taskline/internal/storage/migrations"
 	"github.com/stokaro/taskline/internal/storage/sqlite"
 )
@@ -67,8 +68,17 @@ func seed(c *qt.C, f *fixture, s *sqlite.Store) {
 	group := f.groupID()
 	_, err = svc.CreateGroup(bounded(c), owner, application.CreateGroup{Workspace: ws, Key: f.key(), ID: group, Name: "Work"})
 	c.Assert(err, qt.IsNil)
+	task := f.taskID()
 	_, err = svc.CreateTask(bounded(c), owner,
-		application.CreateTask{Workspace: ws, Key: f.key(), ID: f.taskID(), Title: "Exported", Group: group})
+		application.CreateTask{Workspace: ws, Key: f.key(), ID: task, Title: "Exported", Group: group})
+	c.Assert(err, qt.IsNil)
+	// A resume note and a current context.
+	_, err = svc.ParkContext(bounded(c), owner, application.ParkContext{
+		Workspace: ws, Key: f.key(), Target: domain.TaskContext(task), ExpectedRevision: 1, Note: "Check the totals",
+	})
+	c.Assert(err, qt.IsNil)
+	_, err = svc.ResumeContext(bounded(c), owner,
+		application.ResumeContext{Workspace: ws, Key: f.key(), Target: domain.TaskContext(task)})
 	c.Assert(err, qt.IsNil)
 	_, err = svc.RegisterClient(bounded(c), owner, application.RegisterClient{Name: "codex-personal"})
 	c.Assert(err, qt.IsNil)
@@ -94,9 +104,16 @@ func TestExportHoldsEveryTable(t *testing.T) {
 	c.Assert(doc.Header.ExportedAt, qt.Not(qt.Equals), "")
 	c.Assert(doc.Manifest, qt.DeepEquals, m)
 	c.Assert([]any{m.StoreID, m.SchemaVersion, m.ChangeSeqs}, qt.DeepEquals,
-		[]any{info.StoreID, newest(c), map[string]int64{info.Workspace.String(): 3}})
+		[]any{info.StoreID, newest(c), map[string]int64{info.Workspace.String(): 5}})
 
 	tables := column[string](c, f.raw(), `SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite%' ORDER BY name`)
+	// The search index and the tables FTS5 keeps it in are derived: the
+	// store rebuilds them from tasks, so the export leaves them out.
+	derived := []string{"task_search", "task_search_config", "task_search_data", "task_search_docsize", "task_search_idx"}
+	for _, table := range derived {
+		c.Assert(slices.Contains(tables, table), qt.IsTrue, qt.Commentf("the schema has no table %s", table))
+	}
+	tables = slices.DeleteFunc(tables, func(table string) bool { return slices.Contains(derived, table) })
 	var names []string
 	for _, table := range doc.Tables {
 		names = append(names, table.Name)
@@ -118,7 +135,9 @@ func TestExportHoldsEveryTable(t *testing.T) {
 	}
 	c.Assert(names, qt.DeepEquals, tables)
 	c.Assert(slices.Sorted(maps.Keys(m.Tables)), qt.DeepEquals, tables)
-	for _, table := range []string{"tasks", "groups", "organizations", "mcp_clients", "provenance_edges", "change_records"} {
+	for _, table := range []string{
+		"tasks", "groups", "organizations", "mcp_clients", "provenance_edges", "change_records", "current_contexts",
+	} {
 		c.Assert(m.Tables[table].Rows > 0, qt.IsTrue, qt.Commentf("%s", table))
 	}
 
@@ -134,7 +153,7 @@ func TestExportRefusesAnUnclassifiedTable(t *testing.T) {
 	c := qt.New(t)
 	f := newFixture(c)
 	extra := fmt.Sprintf("%04d_unclassified.sql", newest(c)+1)
-	fsys := fstest.MapFS{extra: &fstest.MapFile{Data: []byte(`CREATE TABLE reminders (id TEXT PRIMARY KEY) STRICT;`)}}
+	fsys := fstest.MapFS{extra: &fstest.MapFile{Data: []byte(`CREATE TABLE attachments (id TEXT PRIMARY KEY) STRICT;`)}}
 	for _, m := range builtIn(c) {
 		fsys[m.File] = &fstest.MapFile{Data: []byte(m.SQL)}
 	}
@@ -145,7 +164,7 @@ func TestExportRefusesAnUnclassifiedTable(t *testing.T) {
 	defer func() { c.Check(s.Close(), qt.IsNil) }()
 	var buf bytes.Buffer
 	_, err = s.Export(bounded(t), &buf)
-	c.Assert(err, qt.ErrorMatches, "the table reminders is neither exported nor declared derived")
+	c.Assert(err, qt.ErrorMatches, "the table attachments is neither exported nor declared derived")
 	c.Assert(buf.Len(), qt.Equals, 0, qt.Commentf("nothing is written"))
 }
 

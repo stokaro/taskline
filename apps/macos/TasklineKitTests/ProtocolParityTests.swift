@@ -88,11 +88,17 @@ private let codecs: [String: @Sendable (Data) throws -> Data] = [
     "ListTasksParams": roundTrip(IPC.ListTasksParams.self),
     "ListTasksResult": roundTrip(IPC.ListTasksResult.self),
     "GetTaskParams": roundTrip(IPC.GetTaskParams.self),
+    "SearchTasksParams": roundTrip(IPC.SearchTasksParams.self),
+    "SearchTasksResult": roundTrip(IPC.SearchTasksResult.self),
     "Task": roundTrip(IPC.Task.self),
     "TaskDetail": roundTrip(IPC.TaskDetail.self),
     "MutationResult": roundTrip(IPC.MutationResult.self),
     "ListChangesParams": roundTrip(IPC.ListChangesParams.self),
     "ListChangesResult": roundTrip(IPC.ListChangesResult.self),
+    "ParkContextParams": roundTrip(IPC.ParkContextParams.self),
+    "ResumeContextParams": roundTrip(IPC.ResumeContextParams.self),
+    "GetContextParams": roundTrip(IPC.GetContextParams.self),
+    "GetContextResult": roundTrip(IPC.GetContextResult.self),
     "Contact": roundTrip(IPC.Contact.self),
     "ListContactsResult": roundTrip(IPC.ListContactsResult.self),
 ]
@@ -110,6 +116,20 @@ struct FixtureTests {
     func roundTripsUnchanged(_ fixture: Fixture) throws {
         let codec = try #require(codecs[fixture.type])
         #expect(try canonicalJSON(codec(fixture.data)) == canonicalJSON(fixture.data))
+    }
+
+    /// A newer core can send a reminder or occurrence state this app does
+    /// not know: the task still decodes and keeps the state's text.
+    @Test func aNewerReminderStateDecodes() throws {
+        let fixture = try #require(Fixture.all.first { $0.type == "Task" && $0.name == "with-reminders" })
+        let text = try #require(String(data: fixture.data, encoding: .utf8))
+            .replacingOccurrences(of: "\"state\": \"active\"", with: "\"state\": \"paused\"")
+            .replacingOccurrences(of: "\"state\": \"pending\"", with: "\"state\": \"delivered\"")
+        let task = try JSONDecoder().decode(IPC.Task.self, from: Data(text.utf8))
+        let reminder = try #require(task.reminders?.first)
+        #expect(reminder.state.rawValue == "paused")
+        #expect(reminder.occurrence?.state.rawValue == "delivered")
+        #expect(!IPC.ReminderState.known.contains(reminder.state))
     }
 
     @Test func timestampsKeepTheirText() throws {
@@ -439,6 +459,8 @@ struct SchemaTests {
             ("DeadlineSpec", Self.keys(IPC.DeadlineSpec.CodingKeys.self)),
             ("TaskSummary", Self.keys(IPC.TaskSummary.CodingKeys.self)),
             ("Task", IPC.Task.memberNames),
+            ("Reminder", Self.keys(IPC.Reminder.CodingKeys.self)),
+            ("Occurrence", Self.keys(IPC.Occurrence.CodingKeys.self)),
             ("TaskDetail", IPC.TaskDetail.memberNames),
             ("OriginSummary", Self.keys(IPC.OriginSummary.CodingKeys.self)),
             ("Origin", Self.keys(IPC.Origin.CodingKeys.self)),
@@ -454,6 +476,9 @@ struct SchemaTests {
             ("GetTaskParams", Self.keys(IPC.GetTaskParams.CodingKeys.self)),
             ("ListTasksParams", Self.keys(IPC.ListTasksParams.CodingKeys.self)),
             ("ListTasksResult", Self.keys(IPC.ListTasksResult.CodingKeys.self)),
+            ("SearchTasksParams", Self.keys(IPC.SearchTasksParams.CodingKeys.self)),
+            ("SearchHit", IPC.SearchHit.memberNames),
+            ("SearchTasksResult", Self.keys(IPC.SearchTasksResult.CodingKeys.self)),
             ("Affected", Self.keys(IPC.Affected.CodingKeys.self)),
             ("Ref", Self.keys(IPC.Ref.CodingKeys.self)),
             ("MutationResult", Self.keys(IPC.MutationResult.CodingKeys.self)),
@@ -462,6 +487,12 @@ struct SchemaTests {
             ("ListChangesResult", Self.keys(IPC.ListChangesResult.CodingKeys.self)),
             ("Group", Self.keys(IPC.Group.CodingKeys.self)),
             ("Organization", Self.keys(IPC.Organization.CodingKeys.self)),
+            ("ParkContextParams", Self.keys(IPC.ParkContextParams.CodingKeys.self)),
+            ("ResumeContextParams", Self.keys(IPC.ResumeContextParams.CodingKeys.self)),
+            ("GetContextParams", Self.keys(IPC.GetContextParams.CodingKeys.self)),
+            ("GetContextResult", Self.keys(IPC.GetContextResult.CodingKeys.self)),
+            ("ContextCard", Self.keys(IPC.ContextCard.CodingKeys.self)),
+            ("ContextActivity", Self.keys(IPC.ContextActivity.CodingKeys.self)),
             ("Contact", Self.keys(IPC.Contact.CodingKeys.self)),
             ("ContactMethod", Self.keys(IPC.ContactMethod.CodingKeys.self)),
             ("ContactSummary", Self.keys(IPC.ContactSummary.CodingKeys.self)),
@@ -595,6 +626,9 @@ struct SchemaTests {
             ("Urgency", IPC.Urgency.allCases.map(\.rawValue)),
             ("ListScope", IPC.ListScope.allCases.map(\.rawValue)),
             ("Outcome", IPC.Outcome.allCases.map(\.rawValue)),
+            ("ReminderState", IPC.ReminderState.known.map(\.rawValue)),
+            ("OccurrenceState", IPC.OccurrenceState.known.map(\.rawValue)),
+            ("StaleState", IPC.StaleState.known.map(\.rawValue)),
             ("DeadlineKind", IPC.DeadlineKind.allCases.map(\.rawValue)),
             ("ChangeOp", IPC.ChangeOp.known.map(\.rawValue)),
             ("State", IPC.ServerState.allCases.map(\.rawValue)),
@@ -606,6 +640,9 @@ struct SchemaTests {
             ("OrganizationAssignment", IPC.OrganizationAssignment.allCases.map(\.rawValue)),
             ("OriginScope", IPC.OriginScope.allCases.map(\.rawValue)),
             ("ListOrder", IPC.ListOrder.allCases.map(\.rawValue)),
+            ("SearchField", IPC.SearchField.allCases.map(\.rawValue)),
+            ("ContextKind", IPC.ContextKind.allCases.map(\.rawValue)),
+            ("ClientKind", IPC.ClientKind.allCases.map(\.rawValue)),
             ("ContactMethodKind", IPC.ContactMethodKind.allCases.map(\.rawValue)),
             ("ContactRole", IPC.ContactRole.allCases.map(\.rawValue)),
             ("LinkKind", IPC.LinkKind.allCases.map(\.rawValue)),
