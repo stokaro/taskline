@@ -255,7 +255,8 @@
         "P1-27",
         "P1-28",
         "P1-29",
-        "P1-30"
+        "P1-30",
+        "P1-31"
       ]
     },
     {
@@ -1190,7 +1191,8 @@
       "area": "ops",
       "dependencies": [
         "P1-04",
-        "P1-06"
+        "P1-06",
+        "P1-31"
       ],
       "requirements": [
         "R14",
@@ -1254,7 +1256,8 @@
         "P1-27",
         "P1-28",
         "P1-29",
-        "P1-30"
+        "P1-30",
+        "P1-31"
       ],
       "requirements": [
         "R24",
@@ -1799,6 +1802,48 @@
       "labels": [
         "enhancement",
         "area:qa"
+      ]
+    },
+    {
+      "id": "P1-31",
+      "kind": "task",
+      "title": "Notification channels: several bots, each inbound, outbound or both",
+      "phase": 1,
+      "stage": "1C",
+      "area": "ops",
+      "dependencies": [
+        "P1-04",
+        "P1-06",
+        "P1-13"
+      ],
+      "requirements": [
+        "R14",
+        "R05"
+      ],
+      "outcome": "Leave tasks through a messaging bot and get Taskline notifications through it. Any number of channels can be set up, and each one receives, sends, or does both.",
+      "acceptance": [
+        "A notification channel is a record separate from its adapter: a kind (Telegram bot first; email or a webhook can follow), its own secrets in the Keychain, and a direction: inbound (capture), outbound (notify) or both.",
+        "Several channels of the same kind can coexist, for example two Telegram bots with different tokens and chats. Each has its own pairing, update consumer, offset and health.",
+        "Inbound: a message from a paired sender becomes a task through the shared command layer, with provenance that names the channel as the client. Messages from unpaired or spoofed senders are refused and recorded. The bot replies with what it created and a way to undo it.",
+        "Inbound tasks are personal by default. A channel can be bound to one organization; its tasks then take that organization without manual approval, the same way CLI and MCP clients may assign one. The AI-credential rules apply to these tasks like to any other.",
+        "Outbound: reminder occurrences and digests go to the channels whose direction includes outbound, under per-channel urgency, quiet hours and content level (full text, title only, or a generic notice). A channel can be limited to personal tasks or to named organizations, so an organization's tasks never leave through a channel that organization does not allow.",
+        "Actions on an outbound message (Open, Acknowledge, Complete, Snooze) work only on channels that also accept inbound messages, and share occurrence IDs with native notifications.",
+        "Settings, the CLI and admin-scoped MCP tools add, pair, test, pause and remove channels. Errors such as a blocked bot, a revoked token or rate limits are visible per channel."
+      ],
+      "verification": [
+        "Direction matrix tests: an inbound-only channel never sends, an outbound-only channel ignores incoming updates, a two-way channel does both.",
+        "Two Telegram bots in one store, with separate pairing, offsets and failures.",
+        "Bot API contract fixtures for capture and callbacks; spoofed, stale and duplicate update tests.",
+        "Routing tests: an organization's tasks never reach a channel that organization does not allow, and the content level is honored."
+      ],
+      "documents": [
+        "docs/notifications.md",
+        "docs/security-and-policy.md",
+        "docs/api-and-mcp.md"
+      ],
+      "labels": [
+        "enhancement",
+        "area:ops"
       ]
     },
     {

@@ -36,8 +36,8 @@
 #
 # Usage: scripts/mutation.sh [--update [--allow-drop] [--drop PACKAGE]...] [PACKAGE...]
 #        scripts/mutation.sh --changed [--update [--allow-drop] [--drop PACKAGE]...]
-#        scripts/mutation.sh [--changed] --shard I/N --partial DIR [PACKAGE...]
-#        scripts/mutation.sh --merge DIR [--update [--allow-drop] [--drop PACKAGE]...]
+#        scripts/mutation.sh [--changed] --shard I/N --partial DIR
+#        scripts/mutation.sh [--changed] --merge DIR --goos GOOS [--update [--allow-drop] [--drop PACKAGE]...]
 #   --update      rewrite the baseline from this run to lock in an improvement;
 #                 refused if any number would go down, any mutant timed out,
 #                 the wrapper recorded a run it could not judge, or an entry
@@ -58,8 +58,9 @@
 #                 changed packages, --allow-drop or not, so no entry of a
 #                 partial run disappears unnamed, with one exception: a
 #                 --changed run removes, and prints, every entry whose
-#                 directory HEAD no longer has, since nothing of that
-#                 package is left to score. Repeat it for each entry.
+#                 directory holds no package that go list ./... lists at
+#                 HEAD, since this system can never score it again. Repeat
+#                 it for each entry.
 #   PACKAGE       a package directory relative to the module root, such as
 #                 internal/cli. With packages named, the run sweeps, compares
 #                 and updates only those and every package that encloses one
@@ -80,13 +81,15 @@
 #                 no importer, since other packages' tests cannot use it. A
 #                 change to go.mod or go.sum selects every package. Baseline
 #                 entries that are or enclose such a directory are compared
-#                 too: the entry of a package whose directory HEAD no longer
-#                 has is removed, and one whose directory is still there
-#                 but holds no scored package fails as missing. It fetches
+#                 too: an entry whose directory holds no package of go list
+#                 ./... at HEAD, because its code was deleted or moved or
+#                 builds only on other systems, is removed, and the entry
+#                 of a package without a score fails as missing. It fetches
 #                 nothing, uses the origin/master this clone has and prints
 #                 the merge base. Uncommitted changes select nothing. With
 #                 nothing selected it exits 0.
-#   --shard I/N   select the packages as without it, split them into N
+#   --shard I/N   select the packages as a run without it does, with
+#                 --changed or every package, split them into N
 #                 shards and sweep only shard I, numbered from 1. The split
 #                 is the same on every run of the same commit: largest
 #                 package first, each to the shard with the fewest lines so
@@ -96,19 +99,24 @@
 #                 selection, the split and this shard's reports to the empty
 #                 or missing directory --partial DIR names, and exits 0 once
 #                 gremlins has run on every package of the shard
-#   --merge DIR   read the partial results that every shard of one run wrote
-#                 to a directory of its own under DIR and compare them as one
-#                 run, with --update and the other flags as usual. It refuses
-#                 to merge unless every shard from 1 to N is there exactly
-#                 once, all of them made the same selection and split for
-#                 the commit at HEAD, and each holds a result for every
+#   --merge DIR   read the partial results that every shard of one run wrote,
+#                 each to a directory of its own under DIR, or to DIR itself
+#                 for a lone shard, and compare them as one run, with
+#                 --update and the other flags as usual. It refuses to merge
+#                 unless every shard from 1 to N is there exactly once, all
+#                 of them ran on --goos GOOS, made the same selection and
+#                 split for the commit at HEAD, with --changed exactly when
+#                 the merge has it, and each holds a result for every
 #                 package of its shard and nothing else. It runs no go
 #                 command, so it needs no toolchain.
+#   --goos GOOS   with --merge, the system the shards ran on, such as linux;
+#                 the merge compares quality/mutation-baseline-GOOS.json
 #
 # The ci workflow sweeps a pull request's head in shards on each system,
 # with --changed --shard I/N, or --shard I/N alone for a change to the
-# ratchet, and its mutation-darwin and mutation-linux jobs merge each
-# system's shards with --merge --update. When a baseline changes, the job
+# ratchet or a manual run of the workflow, and its mutation-darwin and
+# mutation-linux jobs merge each system's shards with the same --changed or
+# none, --merge and --update. When a baseline changes, the job
 # uploads the file as an artifact and fails until that file is committed.
 # scripts/merge-pr.sh requires both jobs' check runs on the head commit
 # when the change holds a file under cmd/ or internal/, or go.mod or
@@ -117,14 +125,15 @@ set -euo pipefail
 
 usage="usage: scripts/mutation.sh [--update [--allow-drop] [--drop PACKAGE]...] [PACKAGE...]
        scripts/mutation.sh --changed [--update [--allow-drop] [--drop PACKAGE]...]
-       scripts/mutation.sh [--changed] --shard I/N --partial DIR [PACKAGE...]
-       scripts/mutation.sh --merge DIR [--update [--allow-drop] [--drop PACKAGE]...]"
+       scripts/mutation.sh [--changed] --shard I/N --partial DIR
+       scripts/mutation.sh [--changed] --merge DIR --goos GOOS [--update [--allow-drop] [--drop PACKAGE]...]"
 update=false
 allow_drop=false
 changed=false
 shard=""
 partial=""
 merge=""
+merge_goos=""
 selected=()
 drops=()
 while (($# > 0)); do
@@ -132,7 +141,7 @@ while (($# > 0)); do
 	--update) update=true ;;
 	--allow-drop) allow_drop=true ;;
 	--changed) changed=true ;;
-	--shard | --partial | --merge)
+	--shard | --partial | --merge | --goos)
 		if (($# < 2)) || [[ -z $2 || $2 == -* ]]; then
 			echo "mutation: $1 takes a value" >&2
 			echo "$usage" >&2
@@ -142,6 +151,7 @@ while (($# > 0)); do
 		--shard) shard=$2 ;;
 		--partial) partial=$2 ;;
 		--merge) merge=$2 ;;
+		--goos) merge_goos=$2 ;;
 		esac
 		shift
 		;;
@@ -194,14 +204,24 @@ if [[ -n $shard || -n $partial ]]; then
 		echo "mutation: a shard compares nothing; --merge takes --update and its flags" >&2
 		exit 2
 	fi
+	if ((${#selected[@]} > 0)); then
+		echo "mutation: a shard selects with --changed or sweeps every package, not named ones" >&2
+		echo "$usage" >&2
+		exit 2
+	fi
 	if [[ -e $partial ]] && [[ ! -d $partial || -n $(ls -A "$partial") ]]; then
 		echo "mutation: --partial $partial must name an empty or missing directory" >&2
 		exit 2
 	fi
 fi
 if [[ -n $merge ]]; then
-	if [[ $changed == true || -n $shard ]] || ((${#selected[@]} > 0)); then
-		echo "mutation: --merge takes the selection from the shards, not from --changed, --shard or names" >&2
+	if [[ -n $shard ]] || ((${#selected[@]} > 0)); then
+		echo "mutation: --merge takes the selection from the shards, not from --shard or names" >&2
+		echo "$usage" >&2
+		exit 2
+	fi
+	if ! [[ $merge_goos =~ ^[a-z][a-z0-9]*$ ]]; then
+		echo "mutation: --merge takes --goos GOOS, the system the shards ran on, such as linux" >&2
 		echo "$usage" >&2
 		exit 2
 	fi
@@ -209,6 +229,10 @@ if [[ -n $merge ]]; then
 		echo "mutation: --merge $merge is not a directory" >&2
 		exit 2
 	fi
+elif [[ -n $merge_goos ]]; then
+	echo "mutation: --goos only goes with --merge; other runs use the system of go env GOOS" >&2
+	echo "$usage" >&2
+	exit 2
 fi
 
 # gremlins reads every GREMLINS_* variable as a setting, ahead of any file.
@@ -233,25 +257,38 @@ if [[ -n $merge ]]; then
 	# The shards' results, checked and joined into what one run over all
 	# their packages would have produced: the selection, the index of
 	# reports and the wrapper's log. A merge compares the commit at HEAD,
-	# so the shards must have swept that commit.
-	python3 -I - "$merge" "$(git rev-parse HEAD)" "$results" <<'PY'
+	# so the shards must have swept that commit, on the system whose
+	# baseline it compares, with the selection its --changed asks for.
+	mode=full
+	if [[ $changed == true ]]; then
+		mode=changed
+	fi
+	python3 -I - "$merge" "$(git rev-parse HEAD)" "$results" "$merge_goos" "$mode" <<'PY'
 import json, os, sys
 
-merge_dir, head, results = sys.argv[1:4]
+merge_dir, head, results, goos, mode = sys.argv[1:6]
 
 
 def fail(message):
     sys.exit(f"mutation: --merge {merge_dir}: {message}")
 
 
-names = sorted(os.listdir(merge_dir))
-if not names:
-    fail("it holds no partial result")
+if os.path.lexists(os.path.join(merge_dir, "plan.json")):
+    # A lone shard's result, which actions/download-artifact may extract
+    # into the directory itself.
+    parts = {".": merge_dir}
+else:
+    parts = {}
+    for name in sorted(os.listdir(merge_dir)):
+        part = os.path.join(merge_dir, name)
+        if not os.path.isdir(part) or os.path.islink(part):
+            fail(f"{name} is not the directory of a partial result")
+        parts[name] = part
+    if not parts:
+        fail("it holds no partial result")
+names = sorted(parts)
 plans = {}
-for name in names:
-    part = os.path.join(merge_dir, name)
-    if not os.path.isdir(part) or os.path.islink(part):
-        fail(f"{name} is not the directory of a partial result")
+for name, part in parts.items():
     try:
         with open(os.path.join(part, "plan.json"), encoding="utf-8") as f:
             plans[name] = json.load(f)
@@ -266,6 +303,11 @@ for name, plan in plans.items():
         fail(f"{name} made another selection or split than {names[0]}")
 if first["head"] != head:
     fail(f"the shards swept {first['head']}, not HEAD ({head})")
+if first["goos"] != goos:
+    fail(f"the shards ran on {first['goos']}, not on {goos}")
+if first["mode"] != mode:
+    fail(f"the shards made the {first['mode']} selection, and this merge takes the {mode} one; "
+         "give the merge --changed exactly when the shards had it")
 count = first["shards"]
 numbers = sorted(plan["shard"] for plan in plans.values())
 missing = sorted(set(range(1, count + 1)) - set(numbers))
@@ -279,7 +321,7 @@ if len(assignment) != count or sorted(assigned) != sorted(packages) or len(set(a
     fail("the split does not hold every package exactly once")
 index, broken = [], []
 for name, plan in sorted(plans.items(), key=lambda item: item[1]["shard"]):
-    part = os.path.join(merge_dir, name)
+    part = parts[name]
     seen = []
     try:
         lines = open(os.path.join(part, "index"), encoding="utf-8").read().splitlines()
@@ -300,8 +342,10 @@ for name, plan in sorted(plans.items(), key=lambda item: item[1]["shard"]):
             path = report
         index.append(" ".join([pkg, path, *rerun]))
         seen.append(pkg)
+    # The split holds every package once, so a shard's list has no
+    # repeats, and neither has a list equal to it.
     want = assignment[plan["shard"] - 1]
-    if sorted(seen) != sorted(want) or len(set(seen)) != len(seen):
+    if sorted(seen) != sorted(want):
         fail(f"shard {plan['shard']} ({name}) has results for {sorted(seen)}, not for its packages {sorted(want)}")
 
 
@@ -313,15 +357,13 @@ def write(name, lines):
 write("index", index)
 write("selected", first["selected"])
 write("removed", first["removed"])
-write("goos", [first["goos"]])
-write("mode", [first["mode"]])
 with open(os.path.join(results, "broken.log"), "w", encoding="utf-8") as f:
     f.write("".join(broken))
 print(f"mutation: merging {count} shard(s) of the {first['mode']} sweep of {head[:12]} on {first['goos']}: "
       f"{len(packages)} package(s)")
 PY
-	goos=$(cat "$results/goos")
-	if [[ $(cat "$results/mode") == changed && ! -s $results/selected ]]; then
+	goos=$merge_goos
+	if [[ $changed == true && ! -s $results/selected ]]; then
 		echo "mutation: no Go package changed"
 		exit 0
 	fi
@@ -518,8 +560,8 @@ if [[ -z $merge ]]; then
 			fi
 		fi
 		# A package that moved or was deleted has no directory in go list ./...
-		# any more, but its baseline entry must still be compared, so that it
-		# fails as missing: every baseline entry that is or encloses the
+		# any more, but its baseline entry must still be compared, so that the
+		# run removes it: every baseline entry that is or encloses the
 		# directory of a changed path joins the compare set.
 		while read -r dir; do
 			awk -v d="$dir" 'NF && (tolower($0) == tolower(d) || index(tolower(d), tolower($0) "/") == 1)' "$results/keys"
@@ -554,15 +596,14 @@ if [[ -z $merge ]]; then
 			if [[ -n $gone ]]; then
 				echo "mutation: comparing baseline entries without a package now: $(paste -s -d ' ' - <<<"$gone")"
 			fi
-			# An entry whose directory HEAD no longer has belongs to a package
-			# that was deleted or moved: nothing of it is left to score, so the
-			# run removes the entry. One whose directory is still there keeps
-			# failing as missing until --drop names it.
-			while IFS= read -r rel; do
-				if [[ -n $rel && $(git cat-file -t "HEAD:$rel" 2>/dev/null) != tree ]]; then
-					echo "$rel"
-				fi
-			done <<<"$gone" >"$results/removed"
+			# Such an entry has no package of go list ./... in its directory
+			# at HEAD: the package was deleted or moved, or builds only on
+			# other systems. This system can never score it again, and the
+			# ci workflow cannot pass --drop, so the run removes the entry and
+			# prints it; scripts/merge-pr.sh lists every removal for
+			# --accept-baseline-drop. The entry of a package without a score
+			# is swept, and fails as missing until --drop names it.
+			sed '/^$/d' <<<"$gone" >"$results/removed"
 			sort -u "$results/swept" "$results/entries" >"$results/selected"
 		else
 			cp "$results/swept" "$results/selected"
@@ -583,8 +624,6 @@ if [[ -z $merge ]]; then
 		mode=full
 		if [[ $changed == true ]]; then
 			mode=changed
-		elif ((${#selected[@]} > 0)); then
-			mode=named
 		fi
 		python3 -I - "$module" "$results" "$shard_index" "$shard_count" "$goos" "$(git rev-parse HEAD)" "$mode" <<'PY'
 import json, os, sys
@@ -652,13 +691,8 @@ if ((${#drops[@]} > 0)); then
 fi
 
 broken_log=$shim/broken.log
-compare_changed=$changed
 if [[ -n $merge ]]; then
 	broken_log=$results/broken.log
-	compare_changed=false
-	if [[ $(cat "$results/mode") == changed ]]; then
-		compare_changed=true
-	fi
 else
 	# A shard or a --changed run may have no package to sweep, and then
 	# needs neither gremlins nor the wrapper.
@@ -731,7 +765,7 @@ fi
 
 rc=0
 python3 -I - "$baseline" "$results/index" "$update" "$allow_drop" "$results/selected" "$results/new.json" \
-	"$results/drops" "$broken_log" "$results/removed" "$compare_changed" <<'PY' || rc=$?
+	"$results/drops" "$broken_log" "$results/removed" "$changed" <<'PY' || rc=$?
 import json, sys
 baseline_path, index_path = sys.argv[1], sys.argv[2]
 update, allow_drop = sys.argv[3] == "true", sys.argv[4] == "true"
@@ -804,8 +838,8 @@ for line in open(index_path, encoding="utf-8"):
 
 # A package with timed-out mutants has no numbers in this run; it is
 # reported above, not as missing. An entry without a score is removed when
-# --drop names it, when a --changed run finds that HEAD no longer has its
-# directory, or by a full sweep with --update --allow-drop, which records
+# --drop names it, when a --changed run finds no package in its directory
+# at HEAD, or by a full sweep with --update --allow-drop, which records
 # the whole baseline again and has no list of packages to name it in. Such
 # a sweep comes with a ratchet change, which commits both baselines, so
 # every removed entry is in the reviewed diff, and scripts/merge-pr.sh
@@ -816,7 +850,8 @@ for pkg in missing:
     if pkg in dropping:
         print(f"drop  {pkg}: in the baseline but has no scored mutants now; --drop removes its entry")
     elif pkg in removed:
-        print(f"drop  {pkg}: in the baseline but HEAD no longer has its directory; --changed removes its entry")
+        print(f"drop  {pkg}: in the baseline but go list ./... lists no package in its directory at HEAD; "
+              "--changed removes its entry")
     elif rerecord:
         print(f"drop  {pkg}: in the baseline but has no scored mutants now; the full sweep with "
               f"--update --allow-drop records the baseline again without it")

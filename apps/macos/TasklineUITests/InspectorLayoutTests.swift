@@ -52,9 +52,12 @@ final class InspectorLayoutTests: XCTestCase {
     }
 
     /// The core dies with the inspector open, so the status shows above the
-    /// list, in the narrow list column, while the core restarts. Before the
-    /// columns took their height from the split view, this ended the app in
-    /// the first round (#78).
+    /// list, in the narrow list column, while the core restarts. With
+    /// SwiftUI's inspector this ended the app in the first round (#78). The
+    /// app starts the helper at most three times in two minutes
+    /// (HelperLauncher.Configuration.maxStarts), so after the third death the
+    /// status says that the core keeps stopping and offers Try Again: the
+    /// widest status, here in the zoomed window.
     @MainActor
     func testTheCoreDyingWithTheInspectorOpen() throws {
         let taskline = try launched("layout-core", seed: .states)
@@ -69,8 +72,13 @@ final class InspectorLayoutTests: XCTestCase {
             pause(0.3)
             assertRunning(taskline, "the core died, round \(round)")
             toggle(taskline, "the core restarting, round \(round)", times: 2)
-            waitForCore(taskline, "round \(round)")
+            if round < 3 { waitForCore(taskline, "round \(round)") }
         }
+        let tryAgain = taskline.app.buttons["core.status.tryAgain"].firstMatch
+        XCTAssert(tryAgain.waitForExistence(timeout: 30), "no Try Again after the core died three times")
+        toggle(taskline, "the core stopped for good", times: 2)
+        tryAgain.click()
+        waitForCore(taskline, "after Try Again")
         zoom(taskline, back: true)
         taskline.quit()
     }
@@ -124,15 +132,28 @@ final class InspectorLayoutTests: XCTestCase {
     private func zoom(_ taskline: TestApp, back: Bool = false) {
         let window = taskline.app.windows["main"]
         let before = window.frame.width
-        taskline.app.menuBars.menuBarItems["Window"].click()
-        taskline.app.menuBars.menuItems["Zoom"].click()
-        pause(1)
+        clickZoom(taskline)
+        if !back {
+            // The window keeps its frame for the next launch, so a test that
+            // fails while zoomed must not leave the next one starting zoomed.
+            addTeardownBlock { @MainActor in
+                guard taskline.app.state == .runningForeground, window.frame.width > before else { return }
+                self.clickZoom(taskline)
+            }
+        }
         assertRunning(taskline, back ? "zooming the window back" : "zooming the window")
         if back {
             XCTAssertLessThan(window.frame.width, before, "Zoom did not return the window to its size")
         } else {
             XCTAssertGreaterThan(window.frame.width, before, "Zoom did not widen the window")
         }
+    }
+
+    @MainActor
+    private func clickZoom(_ taskline: TestApp) {
+        taskline.app.menuBars.menuBarItems["Window"].click()
+        taskline.app.menuBars.menuItems["Zoom"].click()
+        pause(1)
     }
 
     /// Waits until the store started a new core and the status above the
