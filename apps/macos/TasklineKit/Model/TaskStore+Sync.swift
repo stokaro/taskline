@@ -22,8 +22,10 @@ extension TaskStore {
     }
 
     /// Whether the store needs a session now: something is visible or
-    /// queued, or nothing was loaded yet.
-    var needsSession: Bool { !hasLoaded || !visible.isEmpty || !state.outbox.isEmpty || context.waiting > 0 }
+    /// queued, nothing was loaded yet, or it follows the alerts.
+    var needsSession: Bool {
+        !hasLoaded || !visible.isEmpty || !state.outbox.isEmpty || context.waiting > 0 || followsAlerts
+    }
 
     func run() async {
         while !Task.isCancelled {
@@ -43,9 +45,10 @@ extension TaskStore {
     func sync(_ session: any CoreCalling) async {
         do {
             try await flush(session)
-            if !visible.isEmpty { try await follow(session) }
+            if !visible.isEmpty || followsAlerts { try await follow(session) }
             try await loadWantedDetails(session)
             if context.currentStale { try await refreshCurrentContext(session) }
+            try await loadAlerts(session)
         } catch {
             if session.isBroken {
                 connectionLost()
@@ -55,7 +58,9 @@ extension TaskStore {
         let pending = !state.outbox.isEmpty
         let retry: Duration? = pending ? nextBackoff() : nil
         if !pending { backoff = .milliseconds(500) }
-        let timeout = visible.isEmpty ? retry : min(retry ?? pollInterval, pollInterval)
+        // A hidden store that follows the alerts asks again, slowly.
+        let poll: Duration? = visible.isEmpty ? (followsAlerts ? hiddenPollInterval : nil) : pollInterval
+        let timeout = poll.map { min(retry ?? $0, $0) } ?? retry
         await wake.wait(timeout: timeout)
     }
 
@@ -149,10 +154,13 @@ extension TaskStore {
         detailsCache = detailsCache.filter { tasks[$0.key] != nil }
         detailsRead = detailsRead.filter { detailsCache[$0.key] != nil }
         detailsWanted.formUnion(detailsCache.keys)
+        remindersCache = remindersCache.filter { detailsCache[$0.key] != nil }
+        alertsStale = true
         feed = FeedPosition(epoch: head.epoch, next: head.nextSeq, index: 0)
         context.currentStale = true
         hasLoaded = true
         lastSynced = now()
+        refreshCoreSearch()
     }
 
     /// Reads the commits after the last position and the tasks they changed,
@@ -173,6 +181,7 @@ extension TaskStore {
         // records of it read before are read again, which changes nothing.
         let indexed = Self.indexes(session)
         var groupsChanged = false
+        var tasksChanged = false
         while true {
             let page: IPC.ListChangesResult
             do {
@@ -198,17 +207,22 @@ extension TaskStore {
                 }
                 .map(\.id))
             guard changed.count <= 50 else { return false }
+            tasksChanged = tasksChanged || !changed.isEmpty
             for id in changed.sorted() {
                 try await reload(id, session: session, workspace: workspace)
             }
             // A group change of any kind, a derived one included, reads
             // every group again: there are at most 500.
             if page.changes.contains(where: { $0.kind == "group" }) { groupsChanged = true }
+            // A change of a reminder, or of a task that may have one,
+            // changes what alerts.
+            if page.changes.contains(where: { $0.kind == "task" || $0.kind == "reminder" }) { alertsStale = true }
             position = FeedPosition(epoch: page.epoch, next: page.nextSeq, index: page.nextIndex ?? 0)
             feed = position
             if !page.more { break }
         }
         if groupsChanged { try await loadGroups(session) }
+        if tasksChanged { refreshCoreSearch() }
         lastSynced = now()
         return true
     }
@@ -276,6 +290,7 @@ extension TaskStore {
         detailsCache[id] = nil
         detailsRead[id] = nil
         detailsWanted.remove(id)
+        remindersCache[id] = nil
     }
 
     func remember(completed task: IPC.TaskSummary) {

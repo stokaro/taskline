@@ -419,9 +419,15 @@ func logDailyBackup(ctx context.Context, log *slog.Logger, r sqlite.DailyBackup)
 func every(ctx context.Context, clk clock.Clock, interval time.Duration, run func(context.Context)) (stop func()) {
 	ctx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
+	// The context is checked at the head of the loop and a failed sleep
+	// ends it, so after a cancellation no inverted condition can keep the
+	// loop calling run and leave stop waiting forever.
 	go func() {
 		defer close(done)
-		for clock.Sleep(ctx, clk, interval) == nil {
+		for ctx.Err() == nil {
+			if clock.Sleep(ctx, clk, interval) != nil {
+				return
+			}
 			run(ctx)
 		}
 	}()

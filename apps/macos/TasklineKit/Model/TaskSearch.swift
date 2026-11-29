@@ -7,8 +7,9 @@ import Foundation
 /// "dvorak" finds "Dvořák". "й" stays apart from "и", since in Russian the
 /// two make different words, such as "мой" and "мои".
 ///
-/// The app searches the tasks it holds, so details are not searched; the
-/// core's full-text search will add them.
+/// The app searches the titles and summaries of the tasks it holds, at
+/// once; the core's full-text search adds the tasks whose details match
+/// (TaskStore.searchCore).
 public struct TaskSearch: Hashable, Sendable {
     /// The folded words of the query.
     public let words: [String]

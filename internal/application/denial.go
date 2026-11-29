@@ -72,8 +72,13 @@ type target struct {
 	group   domain.GroupID
 	org     domain.OrganizationID
 	contact domain.ContactID
+	channel domain.ChannelID
 	name    domain.ClientName
 }
+
+// channelTarget is the target of a command on the channel id; none for a
+// zero ID.
+func channelTarget(id domain.ChannelID) target { return target{channel: id} }
 
 // taskTarget is the target of a command on the task id; none for a zero
 // ID.
@@ -118,6 +123,9 @@ func (t target) kind() string {
 	if !t.contact.IsZero() {
 		return KindContact
 	}
+	if !t.channel.IsZero() {
+		return KindChannel
+	}
 	if !t.name.IsZero() {
 		return KindClientName
 	}
@@ -144,6 +152,9 @@ func (t target) affected(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, 
 	case KindContact:
 		_, err := tx.Contact(ctx, ws, t.contact)
 		return existing(err, KindContact, t.contact.String())
+	case KindChannel:
+		_, err := tx.Channel(ctx, ws, t.channel)
+		return existing(err, KindChannel, t.channel.String())
 	case KindClientName:
 		registered, err := tx.HasClient(ctx, principal, t.name)
 		if err != nil || !registered {
