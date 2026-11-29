@@ -226,6 +226,10 @@ public final class TaskStore {
     var draftSave: Task<Void, Never>?
     /// Whether the last save failed; the notice is shown once per failure.
     var saveFailed = false
+    /// The folded title and summary of each task searched, at the revision
+    /// they were folded at (TaskSearch). A cache that a view fills while it
+    /// draws, so it is not observed.
+    @ObservationIgnored var searchTexts: [String: (revision: Int64, text: String)] = [:]
 
     /// How often a visible list asks the core for changes.
     public var pollInterval: Duration = .seconds(2)

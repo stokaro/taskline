@@ -48,25 +48,27 @@ struct MenuContent: View {
             // its menu bar item still counts it as open until the next mouse
             // click: after Open Taskline and Cmd+W, the first click on the
             // item only closed the hidden popover, and the second opened it.
-            HStack {
-                Button("Quick Capture") {
-                    dismiss()
-                    model.capturePanel.show()
+            // One row when the four titles fit and two otherwise, so no
+            // title is cut; at this width English and Russian take two.
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    quickCapture
+                    open
+                    settings
+                    Spacer()
+                    quit
                 }
-                .accessibilityIdentifier("menu.quickCapture")
-                Button("Open Taskline") {
-                    dismiss()
-                    model.showMainWindow()
+                Grid(alignment: .leading, verticalSpacing: 6) {
+                    GridRow {
+                        quickCapture
+                        open
+                    }
+                    GridRow {
+                        settings
+                        quit
+                    }
                 }
-                .accessibilityIdentifier("menu.open")
-                Button("Settings…") {
-                    dismiss()
-                    openSettings()
-                }
-                .accessibilityIdentifier("menu.settings")
-                Spacer()
-                Button("Quit Taskline") { NSApp.terminate(nil) }
-                    .accessibilityIdentifier("menu.quit")
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .buttonStyle(.borderless)
         }
@@ -96,6 +98,35 @@ struct MenuContent: View {
             Metrics.menuShown()
         }
         .onDisappear { store.setVisible(.menu, false) }
+    }
+
+    private var quickCapture: some View {
+        Button("Quick Capture") {
+            dismiss()
+            model.capturePanel.show()
+        }
+        .accessibilityIdentifier("menu.quickCapture")
+    }
+
+    private var open: some View {
+        Button("Open Taskline") {
+            dismiss()
+            model.showMainWindow()
+        }
+        .accessibilityIdentifier("menu.open")
+    }
+
+    private var settings: some View {
+        Button("Settings…") {
+            dismiss()
+            openSettings()
+        }
+        .accessibilityIdentifier("menu.settings")
+    }
+
+    private var quit: some View {
+        Button("Quit Taskline") { NSApp.terminate(nil) }
+            .accessibilityIdentifier("menu.quit")
     }
 
     @ViewBuilder private var emptyState: some View {

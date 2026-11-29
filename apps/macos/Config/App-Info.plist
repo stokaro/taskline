@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- The keys Xcode cannot generate from build settings; it adds the
+     generated ones (App.xcconfig). NSServices offers New Task from
+     Selection in the Services menu of every app (docs/ux.md §10,
+     ServicesProvider.swift); ServicesMenu.xcstrings has its Russian title.
+     The exported type marks a task dragged out of a list (TaskDrag.swift). -->
+<plist version="1.0">
+<dict>
+	<key>NSServices</key>
+	<array>
+		<dict>
+			<key>NSMenuItem</key>
+			<dict>
+				<key>default</key>
+				<string>New Task from Selection</string>
+			</dict>
+			<key>NSMessage</key>
+			<string>newTaskFromSelection</string>
+			<key>NSPortName</key>
+			<string>Taskline</string>
+			<key>NSRequiredContext</key>
+			<dict/>
+			<key>NSSendTypes</key>
+			<array>
+				<string>public.url</string>
+				<string>public.utf8-plain-text</string>
+			</array>
+		</dict>
+	</array>
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Taskline Task</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.stokaro.taskline.task</string>
+		</dict>
+	</array>
+</dict>
+</plist>
