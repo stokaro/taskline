@@ -16,7 +16,8 @@ import (
 // decision of the commit step that the exported API shows only through
 // their effects, one command at a time. It enumerates the command types
 // whose results the envelope stores, the same list a replay decodes by,
-// and the reconciliation of deadlines, which commits as the system. Each
+// and the reconciliation of deadlines and the purge of deleted tasks,
+// which commit as the system. Each
 // must have exactly one rule: a rule that records nothing says why, a rule
 // of overrides names the fields it records, by the names an override
 // takes, and the other kinds name neither. A rule for a command type the
@@ -24,7 +25,7 @@ import (
 func TestEveryCommandHasAProvenanceRule(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)
-	commands := append(slices.Sorted(maps.Keys(receiptResults())), CommandReconcileDeadlines)
+	commands := append(slices.Sorted(maps.Keys(receiptResults())), CommandReconcileDeadlines, CommandPurgeDeleted)
 	rules := provenanceRules()
 	c.Assert(slices.Sorted(maps.Keys(rules)), qt.DeepEquals, slices.Sorted(slices.Values(commands)),
 		qt.Commentf("a command type without a rule, or a rule without a command type"))

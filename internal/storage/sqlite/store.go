@@ -86,6 +86,20 @@ type Options struct {
 	// Migrations overrides the built-in migrations; tests use it to apply
 	// an upgrade.
 	Migrations []migrations.Migration
+	// HighWaterMark is the path of the file that keeps the store's
+	// high-water mark, outside the database file, or "" for none. A store
+	// opened behind its mark draws a new restore generation
+	// (docs/migrations-and-sync.md §2). The file's directory must exist.
+	HighWaterMark string
+
+	// crash, when set, is called at each step of [Restore] that a crash
+	// could interrupt. Only the tests set it (restore_internal_test.go),
+	// to stop a restore at a step, which leaves the files as a killed
+	// process would.
+	crash func(step string)
+	// staged marks the staged copy of a restore, which is migrated without
+	// a pre-migration backup: the backup being restored is that copy.
+	staged bool
 }
 
 // Info describes an open store.
@@ -110,6 +124,8 @@ type Store struct {
 	clock  Clock
 	// maxSchema is the newest schema this build knows.
 	maxSchema int
+	// mark keeps the high-water mark, or is nil without a mark file.
+	mark *markFile
 	// mu guards closed and running: the transactions that run, which
 	// Close cancels ([Store.bind]).
 	mu      sync.Mutex
@@ -158,6 +174,9 @@ func Open(ctx context.Context, opts Options) (*Store, error) {
 		return nil, err
 	}
 	s := &Store{writer: writer, clock: opts.Clock, maxSchema: len(migs), running: map[*running]struct{}{}}
+	if opts.HighWaterMark != "" {
+		s.mark = &markFile{path: filepath.Clean(opts.HighWaterMark)}
+	}
 	err = s.init(ctx, opts, migs)
 	if err != nil {
 		return nil, errors.Join(err, writer.Close())
@@ -183,6 +202,9 @@ func (s *Store) init(ctx context.Context, opts Options, migs []migrations.Migrat
 	if err != nil {
 		return err
 	}
+	if err := s.writeMark(ctx); err != nil {
+		return err
+	}
 	info.SchemaVersion = len(migs)
 	info.Backup = backup
 	s.info = info
@@ -194,7 +216,7 @@ func (s *Store) Info() Info { return s.info }
 
 // Close cancels the transactions that still run, which makes database/sql
 // roll them back whether or not the function that runs in them returns,
-// and closes all connections. The last connection to close checkpoints
+// writes the high-water mark, synced, and closes all connections. The last connection to close checkpoints
 // the WAL into the database file; the connection of a transaction that
 // still runs closes once its rollback is done.
 func (s *Store) Close() error {
@@ -205,8 +227,11 @@ func (s *Store) Close() error {
 	}
 	s.mu.Unlock()
 	var err error
+	if s.mark != nil {
+		err = s.mark.close()
+	}
 	if s.reader != nil {
-		err = s.reader.Close()
+		err = errors.Join(err, s.reader.Close())
 	}
 	return errors.Join(err, s.writer.Close())
 }

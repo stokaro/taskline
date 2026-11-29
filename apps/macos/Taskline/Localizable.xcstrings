@@ -1030,6 +1030,16 @@
         }
       }
     },
+    "Search Time Zones" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Поиск часового пояса"
+          }
+        }
+      }
+    },
     "Select a task to see and change it." : {
       "localizations" : {
         "ru" : {
@@ -1527,6 +1537,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Часовой пояс"
+          }
+        }
+      }
+    },
+    "Time Zones" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Часовые пояса"
           }
         }
       }

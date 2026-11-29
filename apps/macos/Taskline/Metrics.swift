@@ -18,20 +18,45 @@ enum Metrics {
     static let subsystem = "com.stokaro.taskline"
     private static let log = Logger(subsystem: subsystem, category: "metrics")
     private static var reported: Set<String> = []
-    private static var menuClick: ContinuousClock.Instant?
+    /// The time of the last click on the menu bar item, in seconds of
+    /// system uptime, the clock of an event's timestamp.
+    private static var menuClick: TimeInterval?
     private static var panelRequest: ContinuousClock.Instant?
-    private static var monitor: Any?
+    private static var monitors: [Any] = []
 
     /// Watches for clicks on the menu bar item. A click there reaches the
-    /// app as a mouse-down in its status bar window.
-    static func start() {
-        guard monitor == nil else { return }
-        monitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { event in
-            if let window = event.window, String(describing: type(of: window)).contains("StatusBar") {
-                menuClick = .now
+    /// app as a mouse-down in its status bar window. On macOS 27 a process
+    /// of the system takes the click and only tells the app; only a global
+    /// monitor of mouse events sees it then, at the item's place on the
+    /// screen. That monitor sees every click on the screen, so the app
+    /// installs it only when clicksElsewhere is set, in a test build that
+    /// asks for it (MenuTiming). The timing starts at the event's own
+    /// time, so a busy main thread that sees the event late still counts.
+    static func start(clicksElsewhere: Bool) {
+        guard monitors.isEmpty else { return }
+        let local = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { event in
+            if let window = event.window, isStatusBar(window) {
+                menuClick = event.timestamp
             }
             return event
         }
+        monitors = [local].compactMap(\.self)
+        guard clicksElsewhere else { return }
+        let global = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDown) { event in
+            // Another app's event: its location is on the screen.
+            let location = event.locationInWindow
+            let timestamp = event.timestamp
+            MainActor.assumeIsolated {
+                if NSApp.windows.contains(where: { isStatusBar($0) && $0.frame.contains(location) }) {
+                    menuClick = timestamp
+                }
+            }
+        }
+        monitors += [global].compactMap(\.self)
+    }
+
+    private static func isStatusBar(_ window: NSWindow) -> Bool {
+        String(describing: type(of: window)).contains("StatusBar")
     }
 
     /// Records the first time event ("window" or "list") happened in this run.
@@ -48,10 +73,9 @@ enum Metrics {
         guard let click = menuClick else { return }
         menuClick = nil
         Task { @MainActor in
-            let elapsed = click.duration(to: .now)
-            guard elapsed < .seconds(5) else { return }
-            let milliseconds = Double(elapsed.components.attoseconds) / 1e15 + Double(elapsed.components.seconds) * 1e3
-            log.info("menu-open ms=\(milliseconds, format: .fixed(precision: 1), privacy: .public)")
+            let elapsed = ProcessInfo.processInfo.systemUptime - click
+            guard elapsed >= 0, elapsed < 5 else { return }
+            log.info("menu-open ms=\(elapsed * 1e3, format: .fixed(precision: 1), privacy: .public)")
         }
     }
 

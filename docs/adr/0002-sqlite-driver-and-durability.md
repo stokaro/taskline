@@ -56,7 +56,7 @@ The FTS5 result matters for search: a person who types `насчет` does not f
 - A store that fails `integrity_check` stops the core. Recovery from a backup is an explicit operator action, not something the core attempts on its own.
 - A stored value that fails a domain check when it is read back, in a task row or in a receipt, is reported as corrupt data: the adapter's `ErrCorrupt`, which is a `domain.ErrCorruptRecord`, or `domain.ErrCorruptRecord` alone when the application decodes a receipt result. The error carries no validation class, so a transport cannot report it as the caller's invalid input.
 - Every migration pays for a `quick_check` of the whole store inside the upgrade's transaction, on top of the full `integrity_check` after it, and an upgrade to the newest schema for a read of every task, MCP client and receipt.
-- A record the domain refuses stops the upgrade, and the core does not start until the user fixes or deletes it with the previous build or restores the backup. P1-05 is to give a repair path that needs neither, such as a store check that lists refused records and an export and import that carry them.
+- A record the domain refuses stops the upgrade, and the core does not start until the user fixes or deletes it with the previous build or restores the backup. P1-05 does not give a repair path that needs neither: its export runs in a serving core and its restore refuses a backup with such a record. A store check that lists refused records, and an import, remain open.
 - The pinned driver version is part of the durability contract: an upgrade must pass the pragma read-back, the FTS5 test and the durability test before it lands.
 
 ## Unverified

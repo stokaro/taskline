@@ -40,8 +40,8 @@ func (t txn) ChangeFeed(ctx context.Context, ws domain.WorkspaceID) (application
 // made ([unopened]). A store restored from such a copy therefore has a new
 // epoch, and the positions clients kept from before the restore reset.
 // A copy of the database file made another way keeps the generation, and
-// so the epoch, of the store it was copied from; P1-05 adds the check of
-// a store opened behind its high-water mark.
+// so the epoch, of the store it was copied from, unless it opens behind
+// the high-water mark ([markFile.behind]), which draws a new generation.
 func feedEpoch(storeID string, generation int64) string {
 	sum := sha256.Sum256([]byte(storeID + "/" + strconv.FormatInt(generation, 10)))
 	return hex.EncodeToString(sum[:16])

@@ -104,6 +104,23 @@ func TestDenialsUseTheirIndex(t *testing.T) {
 		`SEARCH audit_records USING COVERING INDEX audit_denials_by_client \(client_id=\? AND created_at>\?\)`)
 }
 
+// TestPurgeFindsResultsByIndex is a white-box test for the same reason as
+// TestListsUseTheirIndexes: the purge drops the stored results of a batch
+// of tasks in one statement, which must search
+// command_receipts_by_result_entity, or every purge scans every receipt.
+func TestPurgeFindsResultsByIndex(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	s, err := Open(boundedPlan(t), Options{
+		Path: filepath.Join(c.TempDir(), "plan.sqlite"), BuildID: "sha256:synthetic-build",
+		Clock: fixedClock{}, IDs: ids.NewSequence(c.Name()),
+	})
+	c.Assert(err, qt.IsNil)
+	c.Cleanup(func() { c.Check(s.Close(), qt.IsNil) })
+	got := queryPlan(c, s, pruneResults, []any{s.Info().Workspace.String(), `["aaaaaaaa-0000-4000-8000-000000000001"]`})
+	c.Assert(got, qt.Matches, `SEARCH command_receipts USING INDEX command_receipts_by_result_entity \(workspace_id=\? AND <expr>=\?\).*`)
+}
+
 // queryPlan returns the details of the plan of query, joined by "; ".
 func queryPlan(c *qt.C, s *Store, query string, args []any) string {
 	c.Helper()
