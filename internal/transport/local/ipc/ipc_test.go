@@ -113,12 +113,16 @@ func TestLimitsAndMethods(t *testing.T) {
 		"context.park", "context.resume", "context.get", "context.recent",
 		"tasks.snooze", "tasks.end_snooze", "reminders.acknowledge",
 		"reminders.create", "reminders.update", "reminders.delete", "alerts.list",
+		"channels.list", "channels.get", "channels.add", "channels.set_token", "channels.update", "channels.pause",
+		"channels.resume", "channels.pair", "channels.unpair", "channels.test", "channels.remove",
 		"store.backup", "store.export",
 	})
+	end := len(ipc.Methods()) - 2
+	c.Assert(ipc.Methods()[end-len(ipc.ChannelMethods()):end], qt.DeepEquals, ipc.ChannelMethods())
 	c.Assert(ipc.Notifications(), qt.DeepEquals, []string{"changes.committed", "changes.resync"})
 	c.Assert(ipc.Code("").Enum(), qt.DeepEquals, []string{
 		"validation_failed", "unauthenticated", "forbidden", "not_found", "revision_conflict", "idempotency_conflict", "incompatible_version",
-		"canceled", "temporarily_unavailable", "internal",
+		"canceled", "temporarily_unavailable", "internal", "secret_unavailable",
 	})
 	c.Assert(ipc.State("").Enum(), qt.DeepEquals, []string{"running", "draining"})
 	c.Assert(ipc.WorkspaceKind("").Enum(), qt.DeepEquals, []string{"local"})

@@ -1,0 +1,24 @@
+{
+  "workspace_id": "0b8f3c1e-5d2a-4f6b-9c7d-1e2f3a4b5c6d",
+  "idempotency_key": "5b4a3928-1706-4f5e-8d4c-3b2a19087f6e",
+  "id": "7a6b5c4d-3e2f-4a1b-8c9d-0e1f2a3b4c5d",
+  "name": "work-bot",
+  "kind": "telegram",
+  "direction": "both",
+  "content_level": "generic",
+  "min_urgency": "high",
+  "grace_seconds": 0,
+  "quiet_hours": {
+    "start": "22:00",
+    "end": "07:00"
+  },
+  "time_zone": "Europe/Prague",
+  "audience": {
+    "kind": "organizations",
+    "personal": true,
+    "organizations": [
+      "5d4c3b2a-1908-4f7e-8d6c-5b4a39281706"
+    ]
+  },
+  "token": "fixture-token"
+}

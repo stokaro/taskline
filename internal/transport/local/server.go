@@ -47,6 +47,7 @@ type Service interface {
 	ContextService
 	ContactService
 	ReminderService
+	ChannelService
 }
 
 // ClientService manages and authenticates registered MCP clients.
@@ -168,6 +169,12 @@ type Config struct {
 	// StoreOps runs store.backup and store.export. Nil leaves the methods
 	// out.
 	StoreOps StoreOperations
+	// ChannelSecrets keeps the provider tokens of the notification
+	// channels, as the channel runner does. Nil means the core keeps no
+	// channel secrets: channels.add, channels.set_token, channels.test and
+	// channels.remove then fail with secret_unavailable and change
+	// nothing, and the other channels methods work.
+	ChannelSecrets ChannelSecrets
 }
 
 // StoreOperations writes a copy of the store to a new file for the owner:
@@ -234,6 +241,10 @@ type Server struct {
 	// sessions are the connections being served.
 	sessionsMu sync.Mutex
 	sessions   map[*session]struct{}
+
+	// channelOps holds one token while a request changes a channel or its
+	// secrets ([Server.lockChannels]).
+	channelOps chan struct{}
 }
 
 // NewServer returns a server for cfg.
@@ -257,7 +268,7 @@ func NewServer(cfg Config) *Server {
 	}
 	return &Server{
 		cfg: cfg, log: log, requests: map[*call]struct{}{}, drained: make(chan struct{}), abandoned: make(chan struct{}),
-		sessions: map[*session]struct{}{},
+		sessions: map[*session]struct{}{}, channelOps: make(chan struct{}, 1),
 	}
 }
 

@@ -1,0 +1,96 @@
+{
+  "channels": [
+    {
+      "id": "1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e",
+      "workspace_id": "0b8f3c1e-5d2a-4f6b-9c7d-1e2f3a4b5c6d",
+      "revision": 1,
+      "name": "home",
+      "kind": "telegram",
+      "direction": "outbound",
+      "paused": false,
+      "content_level": "title",
+      "min_urgency": "urgent",
+      "grace_seconds": 0,
+      "audience": {
+        "kind": "personal",
+        "organizations": []
+      },
+      "owner_id": "6a1d2c3b-4e5f-4a7b-8c9d-0e1f2a3b4c5d",
+      "created_at": "2026-11-27T09:01:00.123456Z",
+      "updated_at": "2026-11-27T09:01:00.123456Z",
+      "updated_by": "6a1d2c3b-4e5f-4a7b-8c9d-0e1f2a3b4c5d",
+      "pairing": {
+        "status": "unpaired",
+        "generation": 0
+      },
+      "update_offset": 0,
+      "receive": {
+        "failures": 0
+      },
+      "send": {
+        "failures": 0
+      },
+      "refusals": []
+    },
+    {
+      "id": "7a6b5c4d-3e2f-4a1b-8c9d-0e1f2a3b4c5d",
+      "workspace_id": "0b8f3c1e-5d2a-4f6b-9c7d-1e2f3a4b5c6d",
+      "revision": 4,
+      "name": "work-bot",
+      "kind": "telegram",
+      "direction": "both",
+      "paused": false,
+      "content_level": "generic",
+      "min_urgency": "high",
+      "grace_seconds": 300,
+      "quiet_hours": {
+        "start": "22:00",
+        "end": "07:00"
+      },
+      "time_zone": "Europe/Prague",
+      "audience": {
+        "kind": "bound",
+        "organizations": [
+          "5d4c3b2a-1908-4f7e-8d6c-5b4a39281706"
+        ]
+      },
+      "owner_id": "6a1d2c3b-4e5f-4a7b-8c9d-0e1f2a3b4c5d",
+      "created_at": "2026-11-27T09:01:00.123456Z",
+      "updated_at": "2026-11-27T09:09:00.123456Z",
+      "updated_by": "6a1d2c3b-4e5f-4a7b-8c9d-0e1f2a3b4c5d",
+      "pairing": {
+        "status": "paired",
+        "conversation": "4242",
+        "sender": "4242",
+        "paired_at": "2026-11-27T09:03:00.123456Z",
+        "generation": 2
+      },
+      "update_offset": 1207,
+      "receive": {
+        "last_ok_at": "2026-11-27T09:12:00.123456Z",
+        "failures": 0
+      },
+      "send": {
+        "last_ok_at": "2026-11-27T09:08:00.123456Z",
+        "last_fault_at": "2026-11-27T09:11:00.123456Z",
+        "fault": "rate_limited",
+        "failures": 2,
+        "retry_at": "2026-11-27T09:13:00.123456Z"
+      },
+      "refusals": [
+        {
+          "reason": "spoofed",
+          "count": 3,
+          "first_at": "2026-11-27T09:04:00.123456Z",
+          "last_at": "2026-11-27T09:10:00.123456Z"
+        },
+        {
+          "reason": "duplicate",
+          "count": 1,
+          "first_at": "2026-11-27T09:06:00.123456Z",
+          "last_at": "2026-11-27T09:06:00.123456Z"
+        }
+      ]
+    }
+  ]
+}

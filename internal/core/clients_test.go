@@ -296,9 +296,9 @@ func ended(c *qt.C, err error) {
 }
 
 // TestAdminClient registers an admin client through the local protocol:
-// its session binds the workspace, offers hello alone and reaches no
-// task, and a scope change neither takes the admin scope away nor grants
-// it to another client.
+// its session binds the workspace, offers hello and the channels methods
+// and reaches no task, and a scope change neither takes the admin scope
+// away nor grants it to another client.
 func TestAdminClient(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)
@@ -310,7 +310,7 @@ func TestAdminClient(t *testing.T) {
 	cl := e.as("keys")
 	h := cl.Hello()
 	c.Assert(h.Actor.Scopes, qt.DeepEquals, []ipc.Scope{"admin"})
-	c.Assert(h.Methods, qt.DeepEquals, []string{ipc.MethodHello})
+	c.Assert(h.Methods, qt.DeepEquals, append([]string{ipc.MethodHello}, ipc.ChannelMethods()...))
 	c.Assert(h.Workspaces, qt.HasLen, 1)
 	c.Assert(h.Workspaces[0].ID, qt.Equals, e.ws)
 

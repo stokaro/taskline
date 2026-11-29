@@ -66,7 +66,7 @@ func TestHelloAsClient(t *testing.T) {
 		scopes  domain.Scopes
 		methods []string
 	}{
-		{"admin", domain.ScopeAdmin, []string{ipc.MethodHello}},
+		{"admin", domain.ScopeAdmin, append([]string{ipc.MethodHello}, ipc.ChannelMethods()...)},
 		{"read", domain.ScopeRead, []string{
 			ipc.MethodHello, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodTasksSearch, ipc.MethodChangesList,
 			ipc.MethodOrganizationsList, ipc.MethodGroupsList, ipc.MethodContactsList, ipc.MethodContactsGet, ipc.MethodContextGet,

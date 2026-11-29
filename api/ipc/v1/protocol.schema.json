@@ -69,6 +69,69 @@
       ],
       "type": "string"
     },
+    "AddChannelParams": {
+      "additionalProperties": false,
+      "properties": {
+        "audience": {
+          "$ref": "#/$defs/AudienceSpec"
+        },
+        "content_level": {
+          "$ref": "#/$defs/ContentLevel"
+        },
+        "direction": {
+          "$ref": "#/$defs/ChannelDirection"
+        },
+        "grace_seconds": {
+          "maximum": 86400,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/ChannelKind"
+        },
+        "min_urgency": {
+          "$ref": "#/$defs/Urgency"
+        },
+        "name": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        },
+        "quiet_hours": {
+          "$ref": "#/$defs/QuietHoursSpec"
+        },
+        "time_zone": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        },
+        "token": {
+          "maxLength": 16384,
+          "minLength": 1,
+          "type": "string"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "idempotency_key",
+        "name",
+        "kind",
+        "token"
+      ],
+      "type": "object"
+    },
     "AddTaskContactParams": {
       "additionalProperties": false,
       "properties": {
@@ -282,6 +345,36 @@
       ],
       "type": "object"
     },
+    "AudienceKind": {
+      "enum": [
+        "personal",
+        "organizations",
+        "bound"
+      ],
+      "type": "string"
+    },
+    "AudienceSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/AudienceKind"
+        },
+        "organizations": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 50,
+          "type": "array"
+        },
+        "personal": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "type": "object"
+    },
     "BackupResult": {
       "properties": {
         "path": {
@@ -329,6 +422,34 @@
         "id",
         "revision",
         "op"
+      ],
+      "type": "object"
+    },
+    "ChangeChannelParams": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "idempotency_key",
+        "id",
+        "expected_revision"
       ],
       "type": "object"
     },
@@ -462,6 +583,284 @@
       ],
       "type": "object"
     },
+    "Channel": {
+      "properties": {
+        "audience": {
+          "$ref": "#/$defs/ChannelAudience"
+        },
+        "content_level": {
+          "$ref": "#/$defs/ContentLevel"
+        },
+        "created_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "direction": {
+          "$ref": "#/$defs/ChannelDirection"
+        },
+        "grace_seconds": {
+          "maximum": 86400,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/ChannelKind"
+        },
+        "min_urgency": {
+          "$ref": "#/$defs/Urgency"
+        },
+        "name": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        },
+        "owner_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "pairing": {
+          "$ref": "#/$defs/ChannelPairing"
+        },
+        "paused": {
+          "type": "boolean"
+        },
+        "quiet_hours": {
+          "$ref": "#/$defs/QuietHours"
+        },
+        "receive": {
+          "$ref": "#/$defs/ChannelHealth"
+        },
+        "refusals": {
+          "items": {
+            "$ref": "#/$defs/ChannelRefusal"
+          },
+          "maxItems": 16,
+          "type": "array"
+        },
+        "revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "send": {
+          "$ref": "#/$defs/ChannelHealth"
+        },
+        "time_zone": {
+          "maxLength": 64,
+          "type": "string"
+        },
+        "update_offset": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "updated_by": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "workspace_id",
+        "revision",
+        "name",
+        "kind",
+        "direction",
+        "paused",
+        "content_level",
+        "min_urgency",
+        "grace_seconds",
+        "audience",
+        "owner_id",
+        "created_at",
+        "updated_at",
+        "updated_by",
+        "pairing",
+        "update_offset",
+        "receive",
+        "send"
+      ],
+      "type": "object"
+    },
+    "ChannelAudience": {
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/AudienceKind"
+        },
+        "organizations": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 50,
+          "type": "array"
+        },
+        "personal": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "kind",
+        "organizations"
+      ],
+      "type": "object"
+    },
+    "ChannelDirection": {
+      "enum": [
+        "inbound",
+        "outbound",
+        "both"
+      ],
+      "type": "string"
+    },
+    "ChannelFault": {
+      "enum": [
+        "unauthorized",
+        "blocked",
+        "rate_limited",
+        "conflict",
+        "rejected",
+        "unavailable",
+        "secret_missing",
+        "secret_unavailable"
+      ],
+      "type": "string"
+    },
+    "ChannelHealth": {
+      "properties": {
+        "failures": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "fault": {
+          "$ref": "#/$defs/ChannelFault"
+        },
+        "last_fault_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "last_ok_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "retry_at": {
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "required": [
+        "failures"
+      ],
+      "type": "object"
+    },
+    "ChannelIdentity": {
+      "properties": {
+        "handle": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "ChannelKind": {
+      "enum": [
+        "telegram"
+      ],
+      "type": "string"
+    },
+    "ChannelPairing": {
+      "properties": {
+        "conversation": {
+          "maxLength": 128,
+          "type": "string"
+        },
+        "expires_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "generation": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "paired_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "sender": {
+          "maxLength": 128,
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/PairingStatus"
+        }
+      },
+      "required": [
+        "status",
+        "generation"
+      ],
+      "type": "object"
+    },
+    "ChannelParams": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "id"
+      ],
+      "type": "object"
+    },
+    "ChannelRefusal": {
+      "properties": {
+        "count": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "first_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "last_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "reason": {
+          "$ref": "#/$defs/UpdateRefusal"
+        }
+      },
+      "required": [
+        "reason",
+        "count",
+        "first_at",
+        "last_at"
+      ],
+      "type": "object"
+    },
     "Client": {
       "properties": {
         "created_at": {
@@ -573,7 +972,8 @@
         "incompatible_version",
         "canceled",
         "temporarily_unavailable",
-        "internal"
+        "internal",
+        "secret_unavailable"
       ],
       "type": "string"
     },
@@ -759,6 +1159,14 @@
         "display_name"
       ],
       "type": "object"
+    },
+    "ContentLevel": {
+      "enum": [
+        "full",
+        "title",
+        "generic"
+      ],
+      "type": "string"
     },
     "ContextActivity": {
       "properties": {
@@ -1374,6 +1782,9 @@
         "current": {
           "$ref": "#/$defs/Task"
         },
+        "current_channel": {
+          "$ref": "#/$defs/Channel"
+        },
         "current_contact": {
           "$ref": "#/$defs/Contact"
         },
@@ -1865,6 +2276,34 @@
       ],
       "type": "object"
     },
+    "ListChannelsParams": {
+      "additionalProperties": false,
+      "properties": {
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id"
+      ],
+      "type": "object"
+    },
+    "ListChannelsResult": {
+      "properties": {
+        "channels": {
+          "items": {
+            "$ref": "#/$defs/Channel"
+          },
+          "maxItems": 20,
+          "type": "array"
+        }
+      },
+      "required": [
+        "channels"
+      ],
+      "type": "object"
+    },
     "ListClientsParams": {
       "additionalProperties": false,
       "properties": {},
@@ -2163,6 +2602,9 @@
         "affected_truncated": {
           "type": "boolean"
         },
+        "channel": {
+          "$ref": "#/$defs/Channel"
+        },
         "command": {
           "type": "string"
         },
@@ -2383,6 +2825,41 @@
       ],
       "type": "string"
     },
+    "PairChannelResult": {
+      "properties": {
+        "channel": {
+          "$ref": "#/$defs/Channel"
+        },
+        "code": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        },
+        "commit_seq": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "expires_at": {
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "required": [
+        "channel",
+        "code",
+        "expires_at",
+        "commit_seq"
+      ],
+      "type": "object"
+    },
+    "PairingStatus": {
+      "enum": [
+        "unpaired",
+        "pending",
+        "paired"
+      ],
+      "type": "string"
+    },
     "ParkContextParams": {
       "additionalProperties": false,
       "properties": {
@@ -2416,6 +2893,45 @@
         "idempotency_key",
         "expected_revision",
         "resume_note"
+      ],
+      "type": "object"
+    },
+    "QuietHours": {
+      "properties": {
+        "end": {
+          "maxLength": 5,
+          "minLength": 5,
+          "type": "string"
+        },
+        "start": {
+          "maxLength": 5,
+          "minLength": 5,
+          "type": "string"
+        }
+      },
+      "required": [
+        "start",
+        "end"
+      ],
+      "type": "object"
+    },
+    "QuietHoursSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "end": {
+          "maxLength": 5,
+          "minLength": 5,
+          "type": "string"
+        },
+        "start": {
+          "maxLength": 5,
+          "minLength": 5,
+          "type": "string"
+        }
+      },
+      "required": [
+        "start",
+        "end"
       ],
       "type": "object"
     },
@@ -2992,6 +3508,41 @@
       "required": [
         "build_id",
         "pid"
+      ],
+      "type": "object"
+    },
+    "SetChannelTokenParams": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "token": {
+          "maxLength": 16384,
+          "minLength": 1,
+          "type": "string"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "id",
+        "token"
+      ],
+      "type": "object"
+    },
+    "SetChannelTokenResult": {
+      "properties": {
+        "channel": {
+          "$ref": "#/$defs/Channel"
+        }
+      },
+      "required": [
+        "channel"
       ],
       "type": "object"
     },
@@ -3678,6 +4229,140 @@
       ],
       "type": "object"
     },
+    "TestChannelResult": {
+      "properties": {
+        "fault": {
+          "$ref": "#/$defs/ChannelFault"
+        },
+        "identity": {
+          "$ref": "#/$defs/ChannelIdentity"
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "status": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "ok"
+      ],
+      "type": "object"
+    },
+    "UpdateChannelParams": {
+      "additionalProperties": false,
+      "properties": {
+        "audience": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/AudienceSpec"
+            }
+          ]
+        },
+        "content_level": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/ContentLevel"
+            }
+          ]
+        },
+        "direction": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/ChannelDirection"
+            }
+          ]
+        },
+        "expected_revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "grace_seconds": {
+          "maximum": 86400,
+          "minimum": 0,
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "min_urgency": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/Urgency"
+            }
+          ]
+        },
+        "name": {
+          "maxLength": 64,
+          "minLength": 1,
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "quiet_hours": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/QuietHoursSpec"
+            }
+          ]
+        },
+        "time_zone": {
+          "maxLength": 64,
+          "minLength": 1,
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "idempotency_key",
+        "id",
+        "expected_revision"
+      ],
+      "type": "object"
+    },
     "UpdateContactParams": {
       "additionalProperties": false,
       "properties": {
@@ -3842,6 +4527,19 @@
         "expected_revision"
       ],
       "type": "object"
+    },
+    "UpdateRefusal": {
+      "enum": [
+        "unpaired",
+        "spoofed",
+        "stale",
+        "duplicate",
+        "direction",
+        "forged",
+        "malformed",
+        "paused"
+      ],
+      "type": "string"
     },
     "UpdateReminderParams": {
       "additionalProperties": false,
@@ -4137,6 +4835,50 @@
       "changes.subscribe": {
         "params": "#/$defs/SubscribeChangesParams",
         "result": "#/$defs/SubscribeChangesResult"
+      },
+      "channels.add": {
+        "params": "#/$defs/AddChannelParams",
+        "result": "#/$defs/MutationResult"
+      },
+      "channels.get": {
+        "params": "#/$defs/ChannelParams",
+        "result": "#/$defs/Channel"
+      },
+      "channels.list": {
+        "params": "#/$defs/ListChannelsParams",
+        "result": "#/$defs/ListChannelsResult"
+      },
+      "channels.pair": {
+        "params": "#/$defs/ChannelParams",
+        "result": "#/$defs/PairChannelResult"
+      },
+      "channels.pause": {
+        "params": "#/$defs/ChangeChannelParams",
+        "result": "#/$defs/MutationResult"
+      },
+      "channels.remove": {
+        "params": "#/$defs/ChangeChannelParams",
+        "result": "#/$defs/MutationResult"
+      },
+      "channels.resume": {
+        "params": "#/$defs/ChangeChannelParams",
+        "result": "#/$defs/MutationResult"
+      },
+      "channels.set_token": {
+        "params": "#/$defs/SetChannelTokenParams",
+        "result": "#/$defs/SetChannelTokenResult"
+      },
+      "channels.test": {
+        "params": "#/$defs/ChannelParams",
+        "result": "#/$defs/TestChannelResult"
+      },
+      "channels.unpair": {
+        "params": "#/$defs/ChangeChannelParams",
+        "result": "#/$defs/MutationResult"
+      },
+      "channels.update": {
+        "params": "#/$defs/UpdateChannelParams",
+        "result": "#/$defs/MutationResult"
       },
       "clients.list": {
         "params": "#/$defs/ListClientsParams",

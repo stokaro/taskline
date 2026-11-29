@@ -150,8 +150,8 @@ func MutationOf(res application.MutationResult, now time.Time) MutationResult {
 		// come with the IPC of source collection, and until then the
 		// affected set names the proposal and its revision.
 	case application.ChannelEntity:
-		// No method of this protocol returns a channel yet: the channel
-		// methods arrive with their own results.
+		channel := ChannelOf(e)
+		out.Channel = &channel
 	case *application.TaskEntity, *application.GroupEntity, *application.OrganizationEntity, *application.ContactEntity,
 		*application.ProposalEntity, *application.ChannelEntity:
 	}
