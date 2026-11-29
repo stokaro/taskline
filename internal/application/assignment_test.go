@@ -253,11 +253,26 @@ func TestCreateTaskWithOrganization(t *testing.T) {
 	again, err := e.svc.CreateTask(t.Context(), e.actor, cmd)
 	c.Assert(err, qt.IsNil)
 	c.Assert(again.Replayed, qt.IsTrue)
-	for _, o := range []domain.TaskOrganization{explicitOrg(beta.ID()), {}} {
+	for _, o := range []domain.TaskOrganization{explicitOrg(beta.ID()), {}, domain.Inherited()} {
 		other := cmd
 		other.Organization = o
 		_, err = e.svc.CreateTask(t.Context(), e.actor, other)
 		c.Assert(err, qt.ErrorIs, application.ErrIdempotencyConflict, qt.Commentf("%+v", o))
+	}
+
+	// The inherited assignment and none create the same task, so a request
+	// with either repeats one with the other.
+	for _, first := range []domain.TaskOrganization{domain.Inherited(), {}} {
+		inherit := application.CreateTask{Workspace: e.ws, Key: e.key(), ID: e.taskID(), Title: "Plan", Organization: first}
+		_, err = e.svc.CreateTask(t.Context(), e.actor, inherit)
+		c.Assert(err, qt.IsNil)
+		inherit.Organization = domain.Inherited()
+		if first == domain.Inherited() {
+			inherit.Organization = domain.TaskOrganization{}
+		}
+		again, err = e.svc.CreateTask(t.Context(), e.actor, inherit)
+		c.Assert(err, qt.IsNil)
+		c.Assert(again.Replayed, qt.IsTrue, qt.Commentf("first %+v", first))
 	}
 }
 
@@ -296,8 +311,8 @@ func TestCreateTaskReportsTheOrganizationWithTheOtherFields(t *testing.T) {
 // TestTaskCommandsRecordTheirProvenance runs the other task commands and
 // checks what each rule records: an override for each field an explicit
 // edit changed, every one of them when it changed several, none for a
-// field set to its value, and nothing for a change of visibility or a
-// group delete.
+// field set to its value, nothing for a change of visibility, and the
+// group of a task that a group delete moved, as a move records it.
 func TestTaskCommandsRecordTheirProvenance(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)
@@ -326,8 +341,69 @@ func TestTaskCommandsRecordTheirProvenance(t *testing.T) {
 
 	edges, overrides := e.provenanceOf(task.ID())
 	c.Assert(edges, qt.DeepEquals, []string{"* manual inherited - 0-1 local "})
-	c.Assert(overrides, qt.DeepEquals, []string{"group_id 3 local ", "status 4 local ", "title 2 local ", "urgency 2 local "},
-		qt.Commentf("no excerpt: it was empty already; no archive; no delete"))
+	c.Assert(overrides, qt.DeepEquals, []string{"group_id 6 local ", "status 4 local ", "title 2 local ", "urgency 2 local "},
+		qt.Commentf("no excerpt: it was empty already; no archive; the group the delete moved the task to"))
+}
+
+// TestGroupCommandsRouteTheirTasks reads the origins of tasks after the
+// group commands that change their effective organization. A change of a
+// group's organization and a move of a group route its inherited tasks at
+// once and record nothing for them. A group delete moves each task to the
+// group the owner picked, here of another organization, as the owner's
+// move: the task gets an override of its group at its new revision and
+// routes by the destination.
+func TestGroupCommandsRouteTheirTasks(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newEnv(c)
+	acme, beta := e.createOrg("Acme"), e.createOrg("Beta")
+	work := e.newGroup(application.CreateGroup{Name: "Work", Organization: acme.ID()}).Group
+	passports := e.sub(e.root("Home"), "Passports")
+	plan := e.addIn(work.ID(), domain.Patch[domain.TaskID]{}, "Plan")
+	renew := e.addIn(passports.ID(), domain.Patch[domain.TaskID]{}, "Renew")
+	c.Assert(keys(e.originsOf(plan.ID()), acme, beta), qt.DeepEquals, []bool{true, false})
+	n := e.originsOf(renew.ID())
+	c.Assert(n.Effective.IsZero(), qt.IsTrue)
+	c.Assert(slices.Equal(n.Origins.Origins(), []domain.Origin{domain.PersonalOrigin()}), qt.IsTrue, qt.Commentf("%+v", n))
+
+	res, err := e.svc.UpdateGroup(t.Context(), e.actor, application.UpdateGroup{
+		Workspace: e.ws, Key: e.key(), ID: work.ID(), ExpectedRevision: work.Revision(),
+		Patch: domain.GroupPatch{Organization: domain.Set(beta.ID())},
+	})
+	c.Assert(err, qt.IsNil)
+	work = groupOf(c, res).Group
+	c.Assert(keys(e.originsOf(plan.ID()), acme, beta), qt.DeepEquals, []bool{false, true}, qt.Commentf("Work is Beta's"))
+
+	_, err = e.svc.MoveGroup(t.Context(), e.actor, application.MoveGroup{
+		Workspace: e.ws, Key: e.key(), ID: passports.ID(), ExpectedRevision: passports.Revision(), Parent: work.ID(),
+	})
+	c.Assert(err, qt.IsNil)
+	n = e.originsOf(renew.ID())
+	c.Assert(n.Effective == beta.ID(), qt.IsTrue, qt.Commentf("Passports inherits Work's organization"))
+	c.Assert(keys(n, acme, beta), qt.DeepEquals, []bool{false, true})
+	for _, task := range []domain.Task{plan, renew} {
+		edges, overrides := e.provenanceOf(task.ID())
+		c.Assert(edges, qt.DeepEquals, []string{"* manual inherited - 0-1 local "}, qt.Commentf("%s", task.Record().Title))
+		c.Assert(overrides, qt.IsNil, qt.Commentf("%s: a group change edits no task", task.Record().Title))
+		c.Assert(e.current(task.ID()).Revision(), qt.Equals, domain.Revision(1))
+	}
+
+	ops := e.newGroup(application.CreateGroup{Name: "Acme ops", Organization: acme.ID()}).Group
+	_, err = e.svc.DeleteGroup(t.Context(), e.actor, application.DeleteGroup{
+		Workspace: e.ws, Key: e.key(), ID: passports.ID(), ExpectedRevision: e.stored(passports.ID()).Revision(), MoveTasksTo: ops.ID(),
+	})
+	c.Assert(err, qt.IsNil)
+	moved := e.current(renew.ID())
+	c.Assert(moved.GroupID(), qt.Equals, ops.ID())
+	c.Assert(moved.Revision(), qt.Equals, domain.Revision(2))
+	_, overrides := e.provenanceOf(renew.ID())
+	c.Assert(overrides, qt.DeepEquals, []string{"group_id 2 local "})
+	n = e.originsOf(renew.ID())
+	c.Assert(n.Effective == acme.ID(), qt.IsTrue)
+	c.Assert(slices.Equal(n.Origins.Origins(), []domain.Origin{domain.OrganizationOrigin(acme.ID())}), qt.IsTrue, qt.Commentf("%+v", n))
+	c.Assert(keys(n, acme, beta), qt.DeepEquals, []bool{true, false}, qt.Commentf("Acme's key takes the task the owner moved to Acme"))
+	_, overrides = e.provenanceOf(plan.ID())
+	c.Assert(overrides, qt.IsNil, qt.Commentf("a task in another group is not moved"))
 }
 
 // TestConflictsNameTheFieldsEditedSince: a stale command's conflict lists
@@ -401,6 +477,25 @@ func TestConflictsNameTheFieldsEditedSince(t *testing.T) {
 		c.Assert(err, qt.ErrorIs, application.ErrRevisionConflict, qt.Commentf("%s", tc.name))
 		c.Assert(conflicting(c, err), qt.DeepEquals, tc.want, qt.Commentf("%s", tc.name))
 	}
+
+	// A reset to the inherited organization removes the organization's
+	// override; its edge still names the field, so a stale assignment
+	// that would undo the reset conflicts on it.
+	beta := e.createOrg("Beta")
+	_, resetErr := e.assignOrg(e.actor, id, 6, domain.Inherited())
+	c.Assert(resetErr, qt.IsNil)
+	afterReset := func(c *qt.C, err error) []string {
+		c.Helper()
+		conflict, ok := errors.AsType[*application.RevisionConflictError](err)
+		c.Assert(ok, qt.IsTrue, qt.Commentf("%v", err))
+		return conflict.ConflictingFields
+	}
+	for _, expected := range []domain.Revision{5, 6} {
+		_, staleErr := e.assignOrg(e.actor, id, expected, explicitOrg(beta.ID()))
+		c.Assert(afterReset(c, staleErr), qt.DeepEquals, []string{"organization"}, qt.Commentf("expected %d", expected))
+	}
+	_, titleErr := e.update(e.key(), id, 6, domain.TaskPatch{Title: domain.Set("Other")})
+	c.Assert(afterReset(c, titleErr), qt.IsNil, qt.Commentf("an edit of the title does not set the organization"))
 }
 
 // TestUpdateOrganization sets and clears personal_sources_allowed as the

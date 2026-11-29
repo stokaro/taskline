@@ -31,6 +31,10 @@ const (
 	// assignment, and saves the override of the organization, or removes
 	// it on a reset to the inherited one.
 	provenanceAssignment
+	// Each task the command moved to another group gets an override of
+	// its group, at the revision the move produced, as a move of that task
+	// by the same author saves.
+	provenanceMoves
 )
 
 // provenanceRule is the provenance a command records for its task.
@@ -78,8 +82,10 @@ func provenanceRules() map[string]provenanceRule {
 		CommandMoveGroup:          follows,
 		CommandArchiveGroup:       noTask,
 		CommandUnarchiveGroup:     noTask,
-		CommandDeleteGroup: none("the tasks of a deleted group go to Inbox as a consequence of the delete, not by an edit of " +
-			"each task: the audit record lists what changed in each, and an inherited task becomes personal when it is read"),
+		// The owner picks the group, of any organization or Inbox, that
+		// takes the tasks of a deleted group: each move is the owner's, so
+		// automatic filing does not move the task back.
+		CommandDeleteGroup:        {kind: provenanceMoves},
 		CommandReconcileDeadlines: none("the overdue time is derived from the time zone rules; no one edited the deadline"),
 	}
 }
@@ -102,12 +108,18 @@ func (a auditActor) author() domain.Author {
 	return domain.Author{Principal: a.principal, Kind: a.kind, Client: a.client, ClientName: a.name}
 }
 
-// recordProvenance writes what rule says about the task a command acted
-// on, in its transaction: nothing when the command left the task at its
-// revision.
-func (s *Service) recordProvenance(ctx context.Context, tx Tx, who auditActor, rule provenanceRule, a applied, now time.Time) error {
-	if rule.kind == provenanceNone {
+// recordProvenance writes what rule says about what a command did in the
+// workspace, in its transaction: about the task it acted on, nothing when
+// it left the task at its revision, or about each task it moved.
+func (s *Service) recordProvenance(
+	ctx context.Context, tx Tx, who auditActor, rule provenanceRule, ws domain.WorkspaceID, a applied, now time.Time,
+) error {
+	switch rule.kind {
+	case provenanceNone:
 		return nil
+	case provenanceMoves:
+		return recordMoves(ctx, tx, ws, who.author(), a.touched, now)
+	case provenanceCreation, provenanceOverrides, provenanceAssignment:
 	}
 	task, entry, err := touchedTask(a)
 	if err != nil {
@@ -118,6 +130,26 @@ func (s *Service) recordProvenance(ctx context.Context, tx Tx, who auditActor, r
 	}
 	p := provenanceWriter{s: s, tx: tx, task: task, author: who.author(), before: entry.Before, at: now}
 	return p.write(ctx, rule, entry.Fields)
+}
+
+// recordMoves saves an override of the group of each task among touched
+// that a command moved to another group, by the author at the revision
+// the move produced. A task the command only reordered keeps its group
+// and gets none.
+func recordMoves(ctx context.Context, tx Tx, ws domain.WorkspaceID, author domain.Author, touched []AuditEntry, at time.Time) error {
+	for _, t := range touched {
+		if t.Kind != KindTask || t.Before == t.After || !slices.Contains(t.Fields, "group_id") {
+			continue
+		}
+		id, err := domain.ParseTaskID(t.ID)
+		if err != nil {
+			return errors.New("record the provenance of task " + t.ID + ": " + err.Error())
+		}
+		if err := saveOverride(ctx, tx, ws, id, "group_id", author, t.After, at); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // touchedTask returns the task a command left and its entry among the
@@ -152,7 +184,7 @@ type provenanceWriter struct {
 func (p provenanceWriter) write(ctx context.Context, rule provenanceRule, changed []string) error {
 	explicit := p.task.Organization().Assignment == domain.AssignmentExplicit
 	switch rule.kind {
-	case provenanceNone:
+	case provenanceNone, provenanceMoves:
 	case provenanceCreation:
 		if err := p.edge(ctx, "", p.task.Organization()); err != nil {
 			return err
@@ -204,13 +236,22 @@ func (p provenanceWriter) edge(ctx context.Context, field string, assignment dom
 // override saves the override of the field by the author at the task's
 // new revision.
 func (p provenanceWriter) override(ctx context.Context, field string) error {
+	return saveOverride(ctx, p.tx, p.task.WorkspaceID(), p.task.ID(), field, p.author, p.task.Revision(), p.at)
+}
+
+// saveOverride saves the override of the field of the task by the author
+// at the revision.
+func saveOverride(
+	ctx context.Context, tx Tx, ws domain.WorkspaceID, task domain.TaskID, field string, author domain.Author, rev domain.Revision,
+	at time.Time,
+) error {
 	o, err := domain.NewFieldOverride(domain.FieldOverrideRecord{
-		WorkspaceID: p.task.WorkspaceID(), TaskID: p.task.ID(), Field: field, Author: p.author, Revision: p.task.Revision(), At: p.at,
+		WorkspaceID: ws, TaskID: task, Field: field, Author: author, Revision: rev, At: at,
 	})
 	if err != nil {
-		return errors.New("record the " + field + " override of task " + p.task.ID().String() + ": " + err.Error())
+		return errors.New("record the " + field + " override of task " + task.String() + ": " + err.Error())
 	}
-	return p.tx.SaveFieldOverride(ctx, o)
+	return tx.SaveFieldOverride(ctx, o)
 }
 
 // NoteOrigins returns what key routing knows about a task: its current
@@ -271,10 +312,14 @@ func noteOrigins(ctx context.Context, tx ReadTx, e TaskEntity) (domain.NoteOrigi
 }
 
 // taskConflict returns the revision conflict of a command that expected
-// another revision of task: the task as it is now, and the fields among
-// those the command sets whose latest explicit edit is newer than the
-// expected revision ([domain.FieldOverride]). A field edited before
-// provenance was recorded has no override, so it is not listed.
+// another revision of task: the task as it is now, and, in order of name,
+// the fields among those the command sets that an explicit edit changed
+// after the expected revision. A field's latest explicit edit is its
+// override ([domain.FieldOverride]). A reset of the organization to the
+// group removes the organization's override, so an edge of the
+// organization written after the expected revision names the field too.
+// A field edited before provenance was recorded has neither, so it is not
+// listed.
 func taskConflict(ctx context.Context, tx ReadTx, task domain.Task, expected domain.Revision, fields []string) error {
 	current, err := taskEntity(ctx, tx, task)
 	if err != nil {
@@ -284,12 +329,23 @@ func taskConflict(ctx context.Context, tx ReadTx, task domain.Task, expected dom
 	if err != nil {
 		return err
 	}
+	edges, err := tx.ProvenanceEdges(ctx, task.WorkspaceID(), task.ID())
+	if err != nil {
+		return err
+	}
 	var conflicting []string
 	for i := range overrides {
 		if o := &overrides[i]; o.Revision() > expected && slices.Contains(fields, o.Field()) {
 			conflicting = append(conflicting, o.Field())
 		}
 	}
-	return errx.Classify(&RevisionConflictError{Expected: expected, Current: current, ConflictingFields: conflicting},
+	for i := range edges {
+		if r := edges[i].Record(); r.Field != "" && r.OutputRevision > expected && slices.Contains(fields, r.Field) {
+			conflicting = append(conflicting, r.Field)
+		}
+	}
+	slices.Sort(conflicting)
+	return errx.Classify(
+		&RevisionConflictError{Expected: expected, Current: current, ConflictingFields: slices.Compact(conflicting)},
 		ErrRevisionConflict)
 }
