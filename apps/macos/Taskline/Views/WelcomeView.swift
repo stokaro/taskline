@@ -47,7 +47,13 @@ struct WelcomeView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Capture from any app with a shortcut.")
                     .font(.headline)
-                QuickCaptureShortcutSetting()
+                GlobalShortcutSetting(kind: .quickCapture)
+            }
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Switch to a group or a task from any app.")
+                    .font(.headline)
+                GlobalShortcutSetting(kind: .openQuickly)
             }
 
             HStack {

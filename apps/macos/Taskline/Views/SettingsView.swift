@@ -16,7 +16,15 @@ struct SettingsView: View {
     var body: some View {
         Form {
             Section {
-                QuickCaptureShortcutSetting()
+                GlobalShortcutSetting(kind: .quickCapture)
+                GlobalShortcutSetting(kind: .openQuickly)
+            }
+            Section {
+                Toggle("Show Current Context in Menu Bar", isOn: showsContext)
+                    .accessibilityIdentifier("settings.contextInMenuBar")
+                Text("The title of what you resumed last, shortened to fit.")
+                    .font(.caption)
+                    .foregroundStyle(Color(.secondaryText))
             }
             Section {
                 Toggle("Show Dock Icon", isOn: dockIcon)
@@ -72,6 +80,10 @@ struct SettingsView: View {
             loginItem = SMAppService.mainApp.status
         }
         .task { notifications = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus }
+    }
+
+    private var showsContext: Binding<Bool> {
+        Binding(get: { model.context.showsInMenuBar }, set: { model.context.showsInMenuBar = $0 })
     }
 
     private var dockIcon: Binding<Bool> {

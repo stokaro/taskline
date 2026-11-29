@@ -8,6 +8,8 @@ extension KeyboardShortcuts.Name {
     /// Opens the quick capture panel from any app. It has no default: the
     /// first run proposes one (docs/ux.md §3).
     static let quickCapture = Self("quickCapture")
+    /// Opens Open Quickly from any app; no default either.
+    static let openQuickly = Self("openQuickly")
 }
 
 extension KeyboardShortcuts.Shortcut {
@@ -50,7 +52,7 @@ enum ShortcutFinding: Equatable {
     case voiceOverCommand
     /// One of Apple's standard shortcuts.
     case standard
-    /// One of the app's own shortcuts.
+    /// One of the app's own shortcuts, the other global one included.
     case app
     /// A system shortcut, as the user set them in System Settings.
     case system
@@ -58,56 +60,91 @@ enum ShortcutFinding: Equatable {
     case registeredElsewhere
 }
 
-/// The global shortcut of quick capture: it opens the panel, and while none
-/// is set it holds the shortcut to propose. Nothing is registered until the
-/// user takes the proposal or records one, so a shortcut is never set
-/// behind the user's back. A recorded shortcut gets the checks a proposal
-/// gets, and the setting shows what they found.
+/// A global shortcut of the app, quick capture or Open Quickly: it runs its
+/// command from any app, and while none is set it holds the shortcut to
+/// propose. Nothing is registered until the user takes the proposal or
+/// records one, so a shortcut is never set behind the user's back. A
+/// recorded shortcut gets the checks a proposal gets, and the setting shows
+/// what they found. The two never propose the same key: the one created
+/// after another skips the key the other has or proposes.
 @MainActor
 @Observable
-final class QuickCaptureShortcut {
+final class GlobalShortcut {
+    let name: KeyboardShortcuts.Name
+    /// The other global shortcut, which this one gives way to.
+    @ObservationIgnored private let after: GlobalShortcut?
+    /// The global shortcuts that give way to this one.
+    @ObservationIgnored private var before: [GlobalShortcut] = []
     /// The shortcut to propose, or nil when one is set or none is free.
     private(set) var proposal: KeyboardShortcuts.Shortcut?
     /// What the checks found about the shortcut that is set, or nil when
     /// none is.
     private(set) var finding: ShortcutFinding?
 
-    /// Registers the handler, which runs on key down so the panel shows as
-    /// soon as possible, and looks for a proposal.
+    init(_ name: KeyboardShortcuts.Name, after: GlobalShortcut? = nil) {
+        self.name = name
+        self.after = after
+        after?.before.append(self)
+    }
+
+    /// The shortcut that is set, if any.
+    var shortcut: KeyboardShortcuts.Shortcut? { KeyboardShortcuts.getShortcut(for: name) }
+
+    /// Registers the handler, which runs on key down so the command shows
+    /// as soon as possible, and looks for a proposal.
     func start(onPress: @escaping @MainActor () -> Void) {
-        KeyboardShortcuts.onKeyDown(for: .quickCapture) { onPress() }
+        KeyboardShortcuts.onKeyDown(for: name) { onPress() }
         refresh()
     }
 
     /// Checks the shortcut that is set, or looks for a proposal while none
-    /// is, after the shortcut changed or when the setting appears.
+    /// is, after the shortcut changed or when the setting appears. The
+    /// shortcuts that give way to this one look again too.
     func refresh() {
-        if let shortcut = KeyboardShortcuts.getShortcut(for: .quickCapture) {
+        defer {
+            for other in before { other.refresh() }
+        }
+        if let shortcut {
             proposal = nil
             // The app's own registration would hide another app's.
-            KeyboardShortcuts.disable(.quickCapture)
-            finding = Self.check(shortcut)
-            KeyboardShortcuts.enable(.quickCapture)
+            KeyboardShortcuts.disable(name)
+            finding = check(shortcut)
+            KeyboardShortcuts.enable(name)
             return
         }
         finding = nil
         let layouts = [KeyboardLayout.current].compactMap(\.self)
+        let others = otherCombos(withProposal: true)
         let combo = ShortcutProposal.propose(layouts: layouts) { combo in
             guard let shortcut = KeyboardShortcuts.Shortcut(combo) else { return true }
-            return shortcut.isTakenBySystem || Self.isRegisteredElsewhere(shortcut)
+            return others.contains(combo) || shortcut.isTakenBySystem || Self.isRegisteredElsewhere(shortcut)
         }
         proposal = combo.flatMap(KeyboardShortcuts.Shortcut.init)
     }
 
-    /// The checks of the proposal for any shortcut.
-    private static func check(_ shortcut: KeyboardShortcuts.Shortcut) -> ShortcutFinding {
+    /// The keys of the other global shortcuts: those set, and with
+    /// withProposal the proposal of the one this one gives way to.
+    private func otherCombos(withProposal: Bool) -> Set<KeyCombo> {
+        var combos = Set((before + [after].compactMap(\.self)).compactMap { $0.shortcut.flatMap(KeyCombo.init) })
+        if withProposal, let proposal = after?.proposal.flatMap(KeyCombo.init) { combos.insert(proposal) }
+        return combos
+    }
+
+    /// The checks of the proposal for any shortcut, with the other global
+    /// shortcuts that are set as app shortcuts.
+    private func check(_ shortcut: KeyboardShortcuts.Shortcut) -> ShortcutFinding {
         if let combo = KeyCombo(shortcut) {
             if combo.modifiers.isSuperset(of: .voiceOver) { return .voiceOverModifier }
             if let layout = KeyboardLayout.current {
-                let candidate = AppShortcut("quickCapture", combo, .global)
+                let candidate = AppShortcut(name.rawValue, combo, .global)
+                let others = otherCombos(withProposal: false).enumerated().map { index, other in
+                    AppShortcut("global\(index)", other, .global)
+                }
                 let standard = StandardShortcut.all + StandardShortcut.voiceOver
-                let conflict = ShortcutConflicts.find(AppShortcut.all + [candidate], standard: standard, on: layout)
-                    .first { $0.shortcut == candidate.id || $0.other == candidate.id }
+                let conflict = ShortcutConflicts.find(
+                    AppShortcut.all + others + [candidate], standard: standard, on: layout
+                )
+                .first { $0.shortcut == candidate.id || $0.other == candidate.id }
                 if let conflict {
                     let other = conflict.shortcut == candidate.id ? conflict.other : conflict.shortcut
                     if StandardShortcut.voiceOver.contains(where: { $0.name == other }) { return .voiceOverCommand }
@@ -116,14 +153,20 @@ final class QuickCaptureShortcut {
             }
         }
         if shortcut.isTakenBySystem { return .system }
-        return isRegisteredElsewhere(shortcut) ? .registeredElsewhere : .clear
+        return Self.isRegisteredElsewhere(shortcut) ? .registeredElsewhere : .clear
+    }
+
+    /// Checks this shortcut and the other global one again, after either
+    /// changed.
+    func refreshAll() {
+        (after ?? self).refresh()
     }
 
     /// Sets the proposal as the shortcut.
     func useProposal() {
         guard let proposal else { return }
-        KeyboardShortcuts.setShortcut(proposal, for: .quickCapture)
-        refresh()
+        KeyboardShortcuts.setShortcut(proposal, for: name)
+        refreshAll()
     }
 
     /// Whether another app reserved shortcut as an exclusive hot key. The
