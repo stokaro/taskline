@@ -496,6 +496,9 @@ func changeTask(
 // receipt and the audit record carry the same time.
 func (s *Service) mutate(ctx context.Context, actor Actor, m mutation) (MutationResult, error) {
 	key := ReceiptKey{Lineage: s.lineage, Actor: actor.Principal, Client: actor.Client, Key: m.key}
+	if err := s.checkWriteScope(ctx, actor); err != nil {
+		return MutationResult{}, s.refuse(ctx, actor, m.command, m.target, err)
+	}
 	var (
 		out     MutationResult
 		changes []ChangeRecord
@@ -531,6 +534,22 @@ func (s *Service) mutate(ctx context.Context, actor Actor, m mutation) (Mutation
 	// wrote no change records, so they publish nothing.
 	s.publish(Commit{Workspace: m.workspace, Seq: out.CommitSeq, Changes: changes})
 	return out, nil
+}
+
+// checkWriteScope refuses a command to an MCP client without the write
+// scope in a read transaction, before the command's write transaction
+// begins: a client with only the read scope that sends commands over and
+// over then never holds the store's single writer, which the owner's
+// commands wait for. The command's transaction checks again
+// ([authorizeChange]), since the scopes can change in between.
+func (s *Service) checkWriteScope(ctx context.Context, actor Actor) error {
+	if actor.Client.IsZero() {
+		return nil
+	}
+	return s.store.View(ctx, func(ctx context.Context, tx ReadTx) error {
+		_, err := checkClient(ctx, tx, actor, domain.ScopeWrite)
+		return err
+	})
 }
 
 // authorizeChange authorizes a change in the workspace and records it as

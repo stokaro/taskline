@@ -41,9 +41,9 @@ func (s *Server) groupHandler(method string) handlerFunc {
 	case ipc.MethodGroupsMove:
 		return s.moveGroup
 	case ipc.MethodGroupsArchive:
-		return changeGroup(s.cfg.Service.ArchiveGroup)
+		return s.changeGroup(s.cfg.Service.ArchiveGroup)
 	case ipc.MethodGroupsUnarchive:
-		return changeGroup(s.cfg.Service.UnarchiveGroup)
+		return s.changeGroup(s.cfg.Service.UnarchiveGroup)
 	case ipc.MethodGroupsList:
 		return s.listGroups
 	case ipc.MethodGroupsDelete:
@@ -68,7 +68,7 @@ func (s *Server) createOrganization(ctx context.Context, actor application.Actor
 		// reported here with the identifiers.
 		return nil, withName(errs, p.Name)
 	}
-	return mutated(s.cfg.Service.CreateOrganization(ctx, actor, cmd))
+	return s.mutated(s.cfg.Service.CreateOrganization(ctx, actor, cmd))
 }
 
 func (s *Server) renameOrganization(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error) {
@@ -84,7 +84,7 @@ func (s *Server) renameOrganization(ctx context.Context, actor application.Actor
 	if len(errs) > 0 {
 		return nil, withName(errs, p.Name)
 	}
-	return mutated(s.cfg.Service.RenameOrganization(ctx, actor, cmd))
+	return s.mutated(s.cfg.Service.RenameOrganization(ctx, actor, cmd))
 }
 
 func (s *Server) listOrganizations(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error) {
@@ -123,7 +123,7 @@ func (s *Server) createGroup(ctx context.Context, actor application.Actor, param
 	if len(errs) > 0 {
 		return nil, withName(errs, p.Name)
 	}
-	return mutated(s.cfg.Service.CreateGroup(ctx, actor, cmd))
+	return s.mutated(s.cfg.Service.CreateGroup(ctx, actor, cmd))
 }
 
 func (s *Server) updateGroup(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error) {
@@ -145,7 +145,7 @@ func (s *Server) updateGroup(ctx context.Context, actor application.Actor, param
 		_, err := domain.NormalizeNamePatch(cmd.Patch.Name)
 		return nil, domain.JoinInvalid(append(errs, err)...)
 	}
-	return mutated(s.cfg.Service.UpdateGroup(ctx, actor, cmd))
+	return s.mutated(s.cfg.Service.UpdateGroup(ctx, actor, cmd))
 }
 
 func (s *Server) moveGroup(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error) {
@@ -165,7 +165,7 @@ func (s *Server) moveGroup(ctx context.Context, actor application.Actor, params 
 	if err := errors.Join(errs...); err != nil {
 		return nil, err
 	}
-	return mutated(s.cfg.Service.MoveGroup(ctx, actor, cmd))
+	return s.mutated(s.cfg.Service.MoveGroup(ctx, actor, cmd))
 }
 
 func (s *Server) deleteGroup(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error) {
@@ -184,11 +184,11 @@ func (s *Server) deleteGroup(ctx context.Context, actor application.Actor, param
 	if err := errors.Join(errs...); err != nil {
 		return nil, err
 	}
-	return mutated(s.cfg.Service.DeleteGroup(ctx, actor, cmd))
+	return s.mutated(s.cfg.Service.DeleteGroup(ctx, actor, cmd))
 }
 
 // changeGroup returns the handler of groups.archive or groups.unarchive.
-func changeGroup(
+func (s *Server) changeGroup(
 	run func(context.Context, application.Actor, application.ChangeGroup) (application.MutationResult, error),
 ) handlerFunc {
 	return func(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error) {
@@ -200,7 +200,7 @@ func changeGroup(
 		if err := errors.Join(errs...); err != nil {
 			return nil, err
 		}
-		return mutated(run(ctx, actor, application.ChangeGroup{Workspace: ch.ws, Key: ch.key, ID: ch.id, ExpectedRevision: ch.revision}))
+		return s.mutated(run(ctx, actor, application.ChangeGroup{Workspace: ch.ws, Key: ch.key, ID: ch.id, ExpectedRevision: ch.revision}))
 	}
 }
 
@@ -272,9 +272,9 @@ func withName(errs []error, name string) error {
 }
 
 // mutated renders the result of a command, or passes its error on.
-func mutated(res application.MutationResult, err error) (any, error) {
+func (s *Server) mutated(res application.MutationResult, err error) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return ipc.MutationOf(res), nil
+	return ipc.MutationOf(res, s.cfg.Clock.Now()), nil
 }

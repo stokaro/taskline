@@ -106,9 +106,15 @@ type ReadTx interface {
 	// EvidenceOrigins returns the source origins that the task's
 	// provenance edges name, each once, by ID.
 	EvidenceOrigins(ctx context.Context, ws domain.WorkspaceID, task domain.TaskID) ([]domain.SourceOrigin, error)
-	// Reminders returns the reminders of the task for the recipient, or
-	// for every recipient when it is zero, by creation time and then ID.
+	// Reminders returns the live reminders of the task, active or
+	// disabled, for the recipient, or for every recipient when it is zero,
+	// by creation time and then ID. Done and canceled ones stay in the
+	// store, for the notification actions that name their occurrences
+	// ([ReadTx.Reminder]), but no task shows them.
 	Reminders(ctx context.Context, ws domain.WorkspaceID, task domain.TaskID, recipient domain.PrincipalID) ([]domain.Reminder, error)
+	// Reminder returns a reminder in any state, and [ErrNotFound] for an
+	// ID the workspace does not have.
+	Reminder(ctx context.Context, ws domain.WorkspaceID, id domain.ReminderID) (domain.Reminder, error)
 	// Occurrence returns a stored occurrence, of any generation, with the
 	// reminder and the task it belongs to, and [ErrNotFound] for an ID the
 	// workspace does not have.

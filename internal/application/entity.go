@@ -37,14 +37,14 @@ type TaskEntity struct {
 	Reminders []domain.Reminder
 }
 
-// SnoozedUntil returns the earliest end of a snooze among the caller's
-// open occurrences: the next time a snoozed alert of the task fires. It is
-// the zero time when none is snoozed, and always in a list page, which
-// carries no reminders.
-func (e TaskEntity) SnoozedUntil() time.Time {
+// SnoozedUntil returns the earliest end of a snooze after now among the
+// caller's open occurrences: the next time a snoozed alert of the task
+// fires. It is the zero time when none is snoozed until after now, and
+// always in a list page, which carries no reminders.
+func (e TaskEntity) SnoozedUntil(now time.Time) time.Time {
 	var out time.Time
 	for i := range e.Reminders {
-		if t := e.Reminders[i].SnoozedUntil(); !t.IsZero() && (out.IsZero() || t.Before(out)) {
+		if t := e.Reminders[i].SnoozedUntil(); t.After(now) && (out.IsZero() || t.Before(out)) {
 			out = t
 		}
 	}

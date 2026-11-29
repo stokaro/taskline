@@ -1,6 +1,8 @@
 package ipc
 
 import (
+	"time"
+
 	"github.com/stokaro/taskline/internal/application"
 	"github.com/stokaro/taskline/internal/domain"
 )
@@ -68,18 +70,18 @@ func InputOf(s DeadlineSpec) domain.DeadlineInput {
 }
 
 // TaskOf renders a complete task with the caller's reminders that it
-// carries.
-func TaskOf(e application.TaskEntity) Task {
+// carries, and the end of a snooze when it is after now.
+func TaskOf(e application.TaskEntity, now time.Time) Task {
 	return Task{
 		TaskSummary:  SummaryOf(e),
 		Details:      e.Task.Record().Details,
-		SnoozedUntil: e.SnoozedUntil(),
+		SnoozedUntil: e.SnoozedUntil(now),
 		Reminders:    RemindersOf(e.Reminders),
 	}
 }
 
-// MutationOf renders a command result.
-func MutationOf(res application.MutationResult) MutationResult {
+// MutationOf renders a command result, a task in it as [TaskOf] does.
+func MutationOf(res application.MutationResult, now time.Time) MutationResult {
 	out := MutationResult{
 		Outcome:   Outcome(res.Outcome),
 		Replayed:  res.Replayed,
@@ -100,7 +102,7 @@ func MutationOf(res application.MutationResult) MutationResult {
 	// nothing.
 	switch e := res.Entity.(type) {
 	case application.TaskEntity:
-		task := TaskOf(e)
+		task := TaskOf(e, now)
 		out.Task = &task
 	case application.GroupEntity:
 		group := GroupOf(e)

@@ -230,8 +230,8 @@ type CompleteTaskParams struct {
 	IdempotencyKey string `json:"idempotency_key" jsonschema:"format=uuid"`
 	ID             string `json:"id" jsonschema:"format=uuid"`
 	// ExpectedRevision is required without an occurrence and refused
-	// with one.
-	ExpectedRevision int64 `json:"expected_revision,omitzero" jsonschema:"minimum=1"`
+	// with one, whatever its value: it is nil when the member is absent.
+	ExpectedRevision *int64 `json:"expected_revision,omitzero" jsonschema:"minimum=1"`
 	// OccurrenceID and Generation name the occurrence of the
 	// notification; each needs the other.
 	OccurrenceID string `json:"occurrence_id,omitzero" jsonschema:"format=uuid"`

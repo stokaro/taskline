@@ -237,7 +237,7 @@ func (s *Server) createTask(ctx context.Context, actor application.Actor, params
 	if err != nil {
 		return nil, err
 	}
-	return ipc.MutationOf(res), nil
+	return ipc.MutationOf(res, s.cfg.Clock.Now()), nil
 }
 
 // createPatch is the patch that sets the members of a create, so that
@@ -260,17 +260,22 @@ func (s *Server) completeTask(ctx context.Context, actor application.Actor, para
 		return nil, invalidParams(err)
 	}
 	ref, errs := taskRefOf(p.WorkspaceID, p.IdempotencyKey, p.ID)
-	cmd := application.CompleteTask{Workspace: ref.ws, Key: ref.key, ID: ref.id, ExpectedRevision: domain.Revision(p.ExpectedRevision)}
+	cmd := application.CompleteTask{Workspace: ref.ws, Key: ref.key, ID: ref.id}
+	if p.ExpectedRevision != nil {
+		cmd.ExpectedRevision = domain.Revision(*p.ExpectedRevision)
+	}
 	cmd.Alert, errs = optionalAlert(errs, p.OccurrenceID, p.Generation)
 	// The revision is optional in the schema only for a notification's
 	// action, which takes none; the command layer refuses the same, and
-	// this reports it with the other bad members.
+	// this reports it with the other bad members. A revision sent with an
+	// occurrence is refused even when it is 0, which the command layer
+	// cannot tell from none.
 	alerted := p.OccurrenceID != "" || p.Generation != 0
-	if !alerted && p.ExpectedRevision == 0 {
+	if !alerted && p.ExpectedRevision == nil {
 		errs = append(errs, domain.Invalid("expected_revision", domain.ReasonRequired,
 			"the expected_revision is required, unless occurrence_id and generation name the notification the action comes from"))
 	}
-	if alerted && p.ExpectedRevision != 0 {
+	if alerted && p.ExpectedRevision != nil {
 		errs = append(errs, domain.Invalid("expected_revision", domain.ReasonInvalidValue,
 			"a Complete action from a notification names its occurrence instead of a revision"))
 	}
@@ -281,7 +286,7 @@ func (s *Server) completeTask(ctx context.Context, actor application.Actor, para
 	if err != nil {
 		return nil, err
 	}
-	return ipc.MutationOf(res), nil
+	return ipc.MutationOf(res, s.cfg.Clock.Now()), nil
 }
 
 func (s *Server) moveTask(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error) {
@@ -304,7 +309,7 @@ func (s *Server) moveTask(ctx context.Context, actor application.Actor, params j
 	if err := errors.Join(errs...); err != nil {
 		return nil, err
 	}
-	return mutated(s.cfg.Service.MoveTask(ctx, actor, cmd))
+	return s.mutated(s.cfg.Service.MoveTask(ctx, actor, cmd))
 }
 
 func (s *Server) getTask(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error) {
@@ -323,7 +328,7 @@ func (s *Server) getTask(ctx context.Context, actor application.Actor, params js
 	if err != nil {
 		return nil, err
 	}
-	return ipc.TaskOf(task), nil
+	return ipc.TaskOf(task, s.cfg.Clock.Now()), nil
 }
 
 func (s *Server) listTasks(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error) {
@@ -429,7 +434,7 @@ func (s *Server) failed(ctx context.Context, req ipc.Request, rid string, err er
 		data.Supported = &supported
 	case errors.As(err, &rc):
 		data.Code = ipc.CodeRevisionConflict
-		current := ipc.MutationOf(application.MutationResult{Entity: rc.Current})
+		current := ipc.MutationOf(application.MutationResult{Entity: rc.Current}, s.cfg.Clock.Now())
 		data.Current, data.CurrentGroup, data.CurrentOrganization = current.Task, current.Group, current.Organization
 	case errors.Is(err, application.ErrIdempotencyConflict):
 		data.Code = ipc.CodeIdempotencyConflict

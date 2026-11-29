@@ -47,7 +47,7 @@ func (s *Server) snoozeTask(ctx context.Context, actor application.Actor, params
 	if err := errors.Join(errs...); err != nil {
 		return nil, err
 	}
-	return mutated(s.cfg.Service.SnoozeTask(ctx, actor, cmd))
+	return s.mutated(s.cfg.Service.SnoozeTask(ctx, actor, cmd))
 }
 
 func (s *Server) endSnooze(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error) {
@@ -59,7 +59,7 @@ func (s *Server) endSnooze(ctx context.Context, actor application.Actor, params 
 	if err := errors.Join(errs...); err != nil {
 		return nil, err
 	}
-	return mutated(s.cfg.Service.EndSnooze(ctx, actor, application.EndSnooze{Workspace: ref.ws, Key: ref.key, ID: ref.id}))
+	return s.mutated(s.cfg.Service.EndSnooze(ctx, actor, application.EndSnooze{Workspace: ref.ws, Key: ref.key, ID: ref.id}))
 }
 
 func (s *Server) acknowledgeReminder(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error) {
@@ -77,7 +77,7 @@ func (s *Server) acknowledgeReminder(ctx context.Context, actor application.Acto
 	if err := errors.Join(errs...); err != nil {
 		return nil, err
 	}
-	return mutated(s.cfg.Service.AcknowledgeReminder(ctx, actor, cmd))
+	return s.mutated(s.cfg.Service.AcknowledgeReminder(ctx, actor, cmd))
 }
 
 // taskRef holds the identifiers every command on a task names.

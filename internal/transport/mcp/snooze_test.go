@@ -164,6 +164,8 @@ func TestSnoozeToolArguments(t *testing.T) {
 			"the until must be an RFC 3339 instant with an offset, such as 2026-12-04T09:00:00+01:00",
 		},
 		{"number", map[string]any{"id": id, "for": 2}, "for", "the argument for has the wrong type"},
+		{"null until", map[string]any{"id": id, "until": nil}, "until", "the argument until has the wrong type"},
+		{"null for", map[string]any{"id": id, "for": nil}, "for", "the argument for has the wrong type"},
 		{
 			"revision",
 			map[string]any{"id": id, "expected_revision": 1},

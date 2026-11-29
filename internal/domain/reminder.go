@@ -238,8 +238,26 @@ func (m Reminder) Snooze(until, now time.Time) (Reminder, bool) {
 // snooze created is canceled, with its occurrence. Any other occurrence
 // is pending again at its due time, or acknowledged when that time has
 // passed, since the person is acting on the task now.
+//
+// A snooze that the task's exit from the alertable state canceled, and
+// that [Reminder.Resume] would bring back, ends too: a reminder that a
+// snooze created is canceled, and any other forgets the snooze's end, so
+// the task's return brings back only the reminder's own instant; when
+// that has passed, the reminder is done, as [Reminder.Expire] would make
+// it.
 func (m Reminder) EndSnooze(now time.Time) (Reminder, bool) {
 	o := m.r.Current
+	if m.heldSnooze() {
+		o.SnoozedUntil = time.Time{}
+		state := m.r.State
+		if !m.r.At.After(now) {
+			state = ReminderDone
+		}
+		if m.r.BySnooze {
+			state = ReminderCanceled
+		}
+		return m.with(o, state, now), true
+	}
 	if !m.Open() || o.State != OccurrenceSnoozed {
 		return m, false
 	}
@@ -315,6 +333,14 @@ func (m Reminder) Expire(now time.Time) (Reminder, bool) {
 		return m, false
 	}
 	return m.with(m.r.Current, ReminderDone, now), true
+}
+
+// heldSnooze reports whether the task's last exit from the alertable
+// state canceled a snoozed occurrence of the active reminder, whose end
+// [Reminder.Resume] would bring back.
+func (m Reminder) heldSnooze() bool {
+	o := m.r.Current
+	return m.r.State == ReminderActive && o.State == OccurrenceCanceled && o.Generation == m.r.Generation && !o.SnoozedUntil.IsZero()
 }
 
 // lastAlert is the latest time the reminder can still alert at: its

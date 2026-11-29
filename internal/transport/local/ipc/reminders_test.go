@@ -37,8 +37,11 @@ func TestReminderConversions(t *testing.T) {
 	ended, changed := ended.EndSnooze(at)
 	c.Assert(changed, qt.IsTrue)
 
-	got := ipc.TaskOf(application.TaskEntity{Task: task, Reminders: []domain.Reminder{later, ended, sooner}})
+	got := ipc.TaskOf(application.TaskEntity{Task: task, Reminders: []domain.Reminder{later, ended, sooner}}, at)
 	c.Assert(got.SnoozedUntil, qt.Equals, at.Add(time.Hour), qt.Commentf("the earliest snooze"))
+	all := application.TaskEntity{Task: task, Reminders: []domain.Reminder{later, ended, sooner}}
+	c.Assert(ipc.TaskOf(all, at.Add(time.Hour)).SnoozedUntil, qt.Equals, at.Add(2*time.Hour),
+		qt.Commentf("a snooze that ended is not reported"))
 	r := later.Record()
 	c.Assert(got.Reminders, qt.DeepEquals, []ipc.Reminder{
 		{
@@ -58,7 +61,7 @@ func TestReminderConversions(t *testing.T) {
 		`"occurrence":{"id":"`+r.Current.ID.String()+`","generation":1,"activation_seq":1,"due_at":"2026-11-26T12:00:00Z",`+
 		`"snoozed_until":"2026-11-26T12:00:00Z","state":"snoozed"}}`)
 
-	bare := ipc.TaskOf(application.TaskEntity{Task: task, Reminders: []domain.Reminder{ended}})
+	bare := ipc.TaskOf(application.TaskEntity{Task: task, Reminders: []domain.Reminder{ended}}, at)
 	b, err = json.Marshal(bare)
 	c.Assert(err, qt.IsNil)
 	c.Assert(string(b), qt.Not(qt.Contains), `"reminders"`)
@@ -67,11 +70,11 @@ func TestReminderConversions(t *testing.T) {
 	stale := ipc.MutationOf(application.MutationResult{
 		Outcome: application.OutcomeStaleAction, CommandType: "reminders.acknowledge", Stale: "superseded",
 		Entity: application.TaskEntity{Task: task},
-	})
+	}, at)
 	c.Assert([]any{stale.Outcome, stale.StaleState}, qt.DeepEquals, []any{ipc.Outcome("stale_action"), ipc.StaleState("superseded")})
 	fresh := ipc.MutationOf(application.MutationResult{
 		Outcome: application.OutcomeApplied, CommandType: "tasks.snooze", Stale: "superseded", Entity: application.TaskEntity{Task: task},
-	})
+	}, at)
 	c.Assert(fresh.StaleState, qt.Equals, ipc.StaleState(""), qt.Commentf("only stale_action has a stale state"))
 }
 

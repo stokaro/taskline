@@ -171,7 +171,7 @@ func TestConversions(t *testing.T) {
 	// An explicit organization is the effective one whatever the group's.
 	entity := application.TaskEntity{Task: task, Organization: rec.Organization.ID}
 
-	full := ipc.TaskOf(entity)
+	full := ipc.TaskOf(entity, at)
 	c.Assert(full, qt.DeepEquals, ipc.Task{
 		ID: rec.ID.String(), WorkspaceID: rec.WorkspaceID.String(), Revision: 5, Title: "Synthetic", Excerpt: "Short",
 		Status: ipc.Status(domain.StatusCanceled), Urgency: "low", Deadline: ipc.Deadline{Kind: "none"},
@@ -194,7 +194,7 @@ func TestConversions(t *testing.T) {
 		Outcome: application.OutcomeApplied, Replayed: true, CommandType: "tasks.complete", CommitSeq: 9,
 		Entity:   entity,
 		Affected: []application.Affected{{Kind: "task", ID: rec.ID.String(), Revision: 3}},
-	})
+	}, at)
 	c.Assert(res, qt.DeepEquals, ipc.MutationResult{
 		Outcome: "applied", Replayed: true, Command: "tasks.complete", CommitSeq: 9, Task: &full,
 		Affected: []ipc.Affected{{Kind: "task", ID: rec.ID.String(), Revision: 3}},
@@ -206,7 +206,7 @@ func TestConversions(t *testing.T) {
 	capped := ipc.MutationOf(application.MutationResult{
 		Outcome: application.OutcomeApplied, CommandType: "groups.delete", AffectedTruncated: true,
 		Affected: []application.Affected{{Kind: "group", ID: rec.ID.String(), Revision: 2}},
-	})
+	}, at)
 	c.Assert(capped.AffectedTruncated, qt.IsTrue)
 	b, err = json.Marshal(capped)
 	c.Assert(err, qt.IsNil)
@@ -216,7 +216,7 @@ func TestConversions(t *testing.T) {
 	pruned := ipc.MutationOf(application.MutationResult{
 		Outcome: application.OutcomeAlreadyApplied, CommandType: "tasks.create",
 		Refetch: []application.Ref{{Kind: "task", ID: rec.ID.String()}},
-	})
+	}, at)
 	c.Assert(pruned, qt.DeepEquals, ipc.MutationResult{
 		Outcome: "already_applied", Command: "tasks.create", Affected: []ipc.Affected{},
 		Refetch: []ipc.Ref{{Kind: "task", ID: rec.ID.String()}},

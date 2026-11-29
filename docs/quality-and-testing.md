@@ -169,7 +169,7 @@ Track delivery attempts with the states defined in the [data model](data-model.m
 
 ### 6.2 Scheduler matrix
 
-- Schedule, edit deadline, cancel, complete, reopen, archive/unarchive, delete/restore, snooze (including snoozing a task without a reminder and snoozing while a future reminder exists), End Snooze of a snooze-created reminder and of an ordinary occurrence, a deadline edit while archived, reactivation after reminders whose time has passed, and change the user's quiet hours. Recurring successors join this list when recurrence is introduced.
+- Schedule, edit deadline, cancel, complete, reopen, archive/unarchive, delete/restore, snooze (including snoozing a task without a reminder and snoozing while a future reminder exists), End Snooze of a snooze-created reminder and of an ordinary occurrence, End Snooze of an archived task followed by unarchive, a deadline edit while archived, reactivation after reminders whose time has passed, and change the user's quiet hours. Recurring successors join this list when recurrence is introduced.
 - Restart between database commit and OS submission, and between OS submission and recording the acknowledgement.
 - Submit the same reminder twice; reconcile by stable reminder/occurrence/channel identity and schedule generation.
 - Complete or snooze through the notification while another client edits the task; actions follow the stale-action rules in the data model, including Complete on an old banner after complete and reopen, and Snooze after completion.

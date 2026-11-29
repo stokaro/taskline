@@ -31,8 +31,18 @@ func (t txn) Reminders(
 	return queryAll(ctx, t.tx, "list the reminders of task "+task.String(), scanReminder,
 		`SELECT `+reminderColumns+reminderFrom+`
 		 WHERE r.workspace_id = ?1 AND r.task_id = ?2 AND (?3 = '' OR r.recipient_id = ?3)
+		   AND r.state IN ('active', 'disabled')
 		 ORDER BY r.created_at, r.id`,
 		ws.String(), task.String(), recipientArg(recipient))
+}
+
+func (t txn) Reminder(ctx context.Context, ws domain.WorkspaceID, id domain.ReminderID) (domain.Reminder, error) {
+	m, err := scanReminder(t.tx.QueryRowContext(ctx, `SELECT `+reminderColumns+reminderFrom+`
+		 WHERE r.workspace_id = ? AND r.id = ?`, ws.String(), id.String()))
+	if errors.Is(err, sql.ErrNoRows) {
+		return domain.Reminder{}, errx.Classify(errors.New("the reminder does not exist"), application.ErrNotFound)
+	}
+	return m, err
 }
 
 // recipientArg is the recipient as a query argument: "" for every one.

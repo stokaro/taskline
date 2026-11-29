@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"errors"
+	"slices"
 	"strconv"
 	"time"
 
@@ -232,7 +233,7 @@ func changeReminders(
 	target, stale := rs, ""
 	if !alert.IsZero() {
 		var m domain.Reminder
-		if m, stale, err = alerted(ctx, tx, ws, task, rs, alert); err != nil {
+		if m, stale, err = alerted(ctx, tx, ws, task.ID(), actor.Principal, alert); err != nil {
 			return applied{}, err
 		}
 		target = []domain.Reminder{m}
@@ -291,35 +292,46 @@ func touchReminder(before domain.Revision, m domain.Reminder) AuditEntry {
 	return AuditEntry{Kind: KindReminder, ID: m.ID().String(), Before: before, After: m.Revision()}
 }
 
-// alerted finds the caller's reminder whose occurrence the alert names. An
-// occurrence of another task, or of a reminder that is not the caller's,
-// is not found; one that is not the reminder's current open occurrence
-// makes the action stale, with the stored state.
+// alerted finds the caller's reminder whose occurrence the alert names
+// ([alertedOccurrence]), in any state. The occurrence of a reminder that
+// is not the caller's is not found; one that is not the reminder's
+// current open occurrence makes the action stale, with the stored state,
+// even when the reminder is done or canceled.
 func alerted(
-	ctx context.Context, tx ReadTx, ws domain.WorkspaceID, task domain.Task, rs []domain.Reminder, alert Alert,
+	ctx context.Context, tx ReadTx, ws domain.WorkspaceID, task domain.TaskID, recipient domain.PrincipalID, alert Alert,
 ) (m domain.Reminder, stale string, err error) {
-	o, err := tx.Occurrence(ctx, ws, alert.Occurrence)
-	if err == nil && o.Task != task.ID() {
-		err = notTheTasks(alert.Occurrence)
-	}
+	o, err := alertedOccurrence(ctx, tx, ws, task, alert)
 	if err != nil {
 		return domain.Reminder{}, "", err
 	}
+	if m, err = tx.Reminder(ctx, ws, o.Reminder); err != nil {
+		return domain.Reminder{}, "", err
+	}
+	if m.Record().Recipient != recipient {
+		return domain.Reminder{}, "", notTheTasks(alert.Occurrence)
+	}
+	if m.Record().Current.ID != o.ID || !m.Open() {
+		return m, string(o.State), nil
+	}
+	return m, "", nil
+}
+
+// alertedOccurrence returns the occurrence the alert names. An occurrence
+// of another task is not found, and one of another generation than the
+// alert's is refused, before any check of whether the action is stale.
+func alertedOccurrence(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, task domain.TaskID, alert Alert) (StoredOccurrence, error) {
+	o, err := tx.Occurrence(ctx, ws, alert.Occurrence)
+	if err == nil && o.Task != task {
+		err = notTheTasks(alert.Occurrence)
+	}
+	if err != nil {
+		return StoredOccurrence{}, err
+	}
 	if o.Generation != alert.Generation {
-		return domain.Reminder{}, "", domain.Invalid("generation", domain.ReasonInvalidValue,
+		return StoredOccurrence{}, domain.Invalid("generation", domain.ReasonInvalidValue,
 			"the occurrence "+alert.Occurrence.String()+" is of generation "+strconv.FormatInt(o.Generation, 10))
 	}
-	for i := range rs {
-		r := &rs[i]
-		if r.ID() != o.Reminder {
-			continue
-		}
-		if r.Record().Current.ID != o.ID || !r.Open() {
-			return *r, string(o.State), nil
-		}
-		return *r, "", nil
-	}
-	return domain.Reminder{}, "", notTheTasks(alert.Occurrence)
+	return o, nil
 }
 
 // notTheTasks is the error of an alert whose occurrence is not one of the
@@ -351,17 +363,11 @@ func alertsAt(rs []domain.Reminder, at time.Time) bool {
 }
 
 // snoozeReminder creates the one-off reminder of a snooze, within the cap
-// of reminders a task has for one recipient.
+// of live reminders, rs, that a task has for one recipient.
 func (s *Service) snoozeReminder(
 	task domain.Task, recipient domain.PrincipalID, rs []domain.Reminder, until, now time.Time,
 ) (domain.Reminder, error) {
-	live := 0
-	for i := range rs {
-		if st := rs[i].Record().State; st == domain.ReminderActive || st == domain.ReminderDisabled {
-			live++
-		}
-	}
-	if live >= domain.MaxReminders {
+	if len(rs) >= domain.MaxReminders {
 		return domain.Reminder{}, domain.Invalid("id", domain.ReasonInvalidValue,
 			"a task has at most "+strconv.Itoa(domain.MaxReminders)+" reminders, and this one has them all")
 	}
@@ -416,12 +422,13 @@ func (s *Service) followTask(ctx context.Context, tx Tx, before, after domain.Ta
 }
 
 // completeFromAlert completes the task from a notification's Complete
-// action (docs/data-model.md §7). The action is stale when the task is
-// deleted, completed or canceled, or was reactivated after the occurrence
-// was created, so an old banner cannot undo a later reopen; otherwise it
-// completes the task, even when a newer generation replaced the
-// occurrence. It needs no expected revision: the activation sequence
-// guards it instead.
+// action (docs/data-model.md §7). The occurrence must be one of the
+// task's, of the alert's generation ([alertedOccurrence]). The action is
+// stale when the task is deleted, completed or canceled, or was
+// reactivated after the occurrence was created, so an old banner cannot
+// undo a later reopen; otherwise it completes the task, even when a newer
+// generation replaced the occurrence. It needs no expected revision: the
+// activation sequence guards it instead.
 func (s *Service) completeFromAlert(ctx context.Context, tx Tx, ws domain.WorkspaceID, id domain.TaskID, alert Alert, actor Actor,
 	now time.Time,
 ) (applied, error) {
@@ -429,10 +436,7 @@ func (s *Service) completeFromAlert(ctx context.Context, tx Tx, ws domain.Worksp
 	if err != nil {
 		return applied{}, err
 	}
-	o, err := tx.Occurrence(ctx, ws, alert.Occurrence)
-	if err == nil && o.Task != id {
-		err = notTheTasks(alert.Occurrence)
-	}
+	o, err := alertedOccurrence(ctx, tx, ws, id, alert)
 	if err != nil {
 		return applied{}, err
 	}
@@ -507,7 +511,8 @@ type expiredBatch struct {
 }
 
 // expireBatch makes done the passed reminders of the next batch of ws
-// after the cursor, in one transaction.
+// after the cursor, in one transaction. Each task of such a reminder is a
+// derived invalidation, once, since the reminders a task shows changed.
 func (s *Service) expireBatch(
 	ctx context.Context, owner domain.PrincipalID, ws domain.WorkspaceID, after domain.ReminderID, now time.Time,
 ) (expiredBatch, error) {
@@ -529,11 +534,14 @@ func (s *Service) expireBatch(
 			if !changed {
 				continue
 			}
-			if err := tx.UpdateReminder(ctx, next, m.Revision()); err != nil {
-				return err
+			if uerr := tx.UpdateReminder(ctx, next, m.Revision()); uerr != nil {
+				return uerr
 			}
 			b.done++
 			a.touched = append(a.touched, touchReminder(m.Revision(), next))
+			if a.derived, err = withTask(ctx, tx, ws, m.Record().TaskID, a.derived); err != nil {
+				return err
+			}
 		}
 		if b.done == 0 {
 			return nil
@@ -547,6 +555,19 @@ func (s *Service) expireBatch(
 	}
 	s.publish(commit)
 	return b, nil
+}
+
+// withTask adds the task id, at its current revision, to the derived
+// invalidations refs unless they have it.
+func withTask(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, id domain.TaskID, refs []Affected) ([]Affected, error) {
+	if slices.ContainsFunc(refs, func(r Affected) bool { return r.ID == id.String() }) {
+		return refs, nil
+	}
+	task, err := tx.Task(ctx, ws, id)
+	if err != nil {
+		return nil, err
+	}
+	return append(refs, Affected{Kind: KindTask, ID: id.String(), Revision: task.Revision()}), nil
 }
 
 // withReminders adds the actor's reminders to the task a command left, so

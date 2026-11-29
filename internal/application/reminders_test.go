@@ -2,6 +2,7 @@ package application_test
 
 import (
 	"testing"
+	"testing/synctest"
 	"time"
 
 	qt "github.com/frankban/quicktest"
@@ -63,7 +64,7 @@ func TestSnoozeTask(t *testing.T) {
 	c.Assert(got.Task, qt.Equals, task, qt.Commentf("a snooze never changes the task"))
 	c.Assert(got.Reminders, qt.HasLen, 1)
 	m := got.Reminders[0].Record()
-	c.Assert([]any{m.BySnooze, m.At, m.Recipient == e.actor.Principal, m.Current.State, got.SnoozedUntil()}, qt.DeepEquals,
+	c.Assert([]any{m.BySnooze, m.At, m.Recipient == e.actor.Principal, m.Current.State, got.SnoozedUntil(e.now())}, qt.DeepEquals,
 		[]any{true, until, true, domain.OccurrenceSnoozed, until})
 	c.Assert(res.Affected, qt.DeepEquals, []application.Affected{
 		{Kind: application.KindTask, ID: task.ID().String(), Revision: 1},
@@ -98,7 +99,9 @@ func TestSnoozeTask(t *testing.T) {
 
 	sooner := e.mustSnooze(task.ID(), until)
 	c.Assert(sooner, qt.HasLen, 2, qt.Commentf("nothing moves earlier, so a one-off reminder at the target is made"))
-	c.Assert(application.TaskEntity{Task: task, Reminders: sooner}.SnoozedUntil(), qt.Equals, until)
+	c.Assert(application.TaskEntity{Task: task, Reminders: sooner}.SnoozedUntil(e.now()), qt.Equals, until)
+	c.Assert(application.TaskEntity{Task: task, Reminders: sooner}.SnoozedUntil(until), qt.Equals, later,
+		qt.Commentf("only a snooze that ends after now counts"))
 	c.Assert(e.reminders(task.ID()), qt.CmpEquals(cmpDomain), sooner)
 }
 
@@ -163,14 +166,15 @@ func TestEndSnooze(t *testing.T) {
 	c := qt.New(t)
 	e := newEnv(c)
 	task := e.create("Snoozed").Task()
-	e.mustSnooze(task.ID(), e.now().Add(time.Hour))
+	m := e.mustSnooze(task.ID(), e.now().Add(time.Hour))[0]
 
 	res, err := e.svc.EndSnooze(t.Context(), e.actor, application.EndSnooze{Workspace: e.ws, Key: e.key(), ID: task.ID()})
 	c.Assert(err, qt.IsNil)
 	c.Assert(res.Outcome, qt.Equals, application.OutcomeApplied)
 	got := entityOf(c, res)
-	c.Assert([]any{got.Reminders[0].Record().State, got.SnoozedUntil().IsZero(), got.Task.Revision()}, qt.DeepEquals,
-		[]any{domain.ReminderCanceled, true, domain.Revision(1)})
+	c.Assert([]any{got.Reminders, got.SnoozedUntil(e.now()).IsZero(), got.Task.Revision()}, qt.DeepEquals,
+		[]any{[]domain.Reminder(nil), true, domain.Revision(1)}, qt.Commentf("a task shows only its live reminders"))
+	c.Assert(e.store.snapshot().reminders[m.ID()].Record().State, qt.Equals, domain.ReminderCanceled)
 
 	res, err = e.svc.EndSnooze(t.Context(), e.actor, application.EndSnooze{Workspace: e.ws, Key: e.key(), ID: task.ID()})
 	c.Assert(err, qt.IsNil)
@@ -246,13 +250,15 @@ func TestAcknowledgeReminder(t *testing.T) {
 	res, err := e.svc.AcknowledgeReminder(t.Context(), e.actor, ack)
 	c.Assert(err, qt.IsNil)
 	c.Assert(res.Outcome, qt.Equals, application.OutcomeApplied)
-	r := entityOf(c, res).Reminders[0].Record()
+	c.Assert(entityOf(c, res).Reminders, qt.HasLen, 0)
+	r := e.store.snapshot().reminders[m.ID()].Record()
 	c.Assert([]any{r.State, r.Current.State}, qt.DeepEquals, []any{domain.ReminderDone, domain.OccurrenceAcknowledged})
 
 	ack.Key = e.key()
 	res, err = e.svc.AcknowledgeReminder(t.Context(), e.actor, ack)
 	c.Assert(err, qt.IsNil)
-	c.Assert([]any{res.Outcome, res.Stale}, qt.DeepEquals, []any{application.OutcomeStaleAction, "acknowledged"})
+	c.Assert([]any{res.Outcome, res.Stale}, qt.DeepEquals, []any{application.OutcomeStaleAction, "acknowledged"},
+		qt.Commentf("the action on a done reminder, which the task no longer shows, is stale"))
 
 	_, err = e.svc.AcknowledgeReminder(t.Context(), e.actor,
 		application.AcknowledgeReminder{Workspace: e.ws, Key: e.key(), ID: task.ID()})
@@ -313,6 +319,13 @@ func TestCompleteFromANotification(t *testing.T) {
 		return res
 	}
 
+	wrong := alertOf(m)
+	wrong.Generation += 7
+	_, err := e.svc.CompleteTask(t.Context(), e.actor, application.CompleteTask{Workspace: e.ws, Key: e.key(), ID: task.ID(), Alert: wrong})
+	assertFieldError(c, err, "generation", domain.ReasonInvalidValue)
+	c.Assert(e.store.snapshot().tasks[task.ID()].Record().Status, qt.Equals, domain.StatusOpen,
+		qt.Commentf("an alert of a generation the occurrence never had completes nothing"))
+
 	res := complete(alertOf(m))
 	c.Assert(res.Outcome, qt.Equals, application.OutcomeApplied)
 	c.Assert(res.Task().Record().Status, qt.Equals, domain.StatusCompleted)
@@ -321,7 +334,7 @@ func TestCompleteFromANotification(t *testing.T) {
 	res = complete(alertOf(m))
 	c.Assert([]any{res.Outcome, res.Stale}, qt.DeepEquals, []any{application.OutcomeStaleAction, "completed"})
 
-	_, err := e.transition(task.ID(), 2, domain.Transition{Action: domain.ActionReopen})
+	_, err = e.transition(task.ID(), 2, domain.Transition{Action: domain.ActionReopen})
 	c.Assert(err, qt.IsNil)
 	res = complete(alertOf(m))
 	c.Assert([]any{res.Outcome, res.Stale}, qt.DeepEquals, []any{application.OutcomeStaleAction, "open"},
@@ -339,14 +352,17 @@ func TestCompleteFromANotification(t *testing.T) {
 
 // TestReconcileReminders: a reminder whose time passed while its task was
 // not alertable is made done at start, as the system, once; one whose
-// time is still ahead is left for the task's return.
+// time is still ahead is left for the task's return. The task, whose
+// reminders changed, gets one derived change record.
 func TestReconcileReminders(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)
 	e := newEnv(c)
 	task := e.create("Later").Task()
 	until := e.now().Add(time.Hour)
-	m := e.mustSnooze(task.ID(), until)[0]
+	e.mustSnooze(task.ID(), until)
+	ms := e.mustSnooze(task.ID(), until.Add(-time.Minute))
+	c.Assert(ms, qt.HasLen, 2)
 	_, err := e.transition(task.ID(), 1, domain.Transition{Action: domain.ActionComplete})
 	c.Assert(err, qt.IsNil)
 
@@ -358,11 +374,22 @@ func TestReconcileReminders(t *testing.T) {
 	changes := len(e.store.snapshot().changes)
 	n, err = e.svc.ReconcileReminders(t.Context(), e.actor.Principal)
 	c.Assert(err, qt.IsNil)
-	c.Assert(n, qt.Equals, 1)
-	c.Assert(e.reminders(task.ID())[0].Record().State, qt.Equals, domain.ReminderDone)
-	got := e.changesSince(changes)
-	c.Assert(got, qt.HasLen, 1)
-	c.Assert([]any{got[0].Kind, got[0].ID}, qt.DeepEquals, []any{application.KindReminder, m.ID().String()})
+	c.Assert(n, qt.Equals, 2)
+	for _, m := range ms {
+		c.Assert(e.store.snapshot().reminders[m.ID()].Record().State, qt.Equals, domain.ReminderDone)
+	}
+	c.Assert(e.reminders(task.ID()), qt.HasLen, 0)
+	var got []any
+	for _, r := range e.changesSince(changes) {
+		got = append(got, []any{r.Kind, r.Op})
+	}
+	c.Assert(got, qt.DeepEquals, []any{
+		[]any{application.KindReminder, application.ChangeChanged},
+		[]any{application.KindReminder, application.ChangeChanged},
+		[]any{application.KindTask, application.ChangeDerived},
+	}, qt.Commentf("the task no longer shows the reminders, and gets one record for both"))
+	last := e.changesSince(changes)[2]
+	c.Assert([]any{last.ID, last.Revision}, qt.DeepEquals, []any{task.ID().String(), domain.Revision(2)})
 	audit := e.lastAudit()
 	c.Assert([]any{audit.CommandType, audit.ClientKind, audit.Reason}, qt.DeepEquals,
 		[]any{application.CommandReconcileReminders, application.ClientSystem, application.ReasonReminderPassed})
@@ -371,6 +398,40 @@ func TestReconcileReminders(t *testing.T) {
 	n, err = e.svc.ReconcileReminders(t.Context(), e.actor.Principal)
 	c.Assert(err, qt.IsNil)
 	c.Assert(n, qt.Equals, 0)
+}
+
+// TestEndSnoozeOfASuspendedTask: End Snooze of an archived task ends the
+// snooze that the archive held, so unarchiving does not bring it back. It
+// answers applied, with a derived change record of the task, whose
+// revision stays.
+func TestEndSnoozeOfASuspendedTask(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newEnv(c)
+	task := e.create("Archived").Task()
+	m := e.mustSnooze(task.ID(), e.now().Add(time.Hour))[0]
+	_, err := e.transition(task.ID(), 1, domain.Transition{Action: domain.ActionArchive})
+	c.Assert(err, qt.IsNil)
+	changes := len(e.store.snapshot().changes)
+
+	res, err := e.svc.EndSnooze(t.Context(), e.actor, application.EndSnooze{Workspace: e.ws, Key: e.key(), ID: task.ID()})
+	c.Assert(err, qt.IsNil)
+	c.Assert(res.Outcome, qt.Equals, application.OutcomeApplied)
+	c.Assert(e.store.snapshot().reminders[m.ID()].Record().State, qt.Equals, domain.ReminderCanceled)
+	var got []any
+	for _, r := range e.changesSince(changes) {
+		got = append(got, []any{r.Kind, r.ID, r.Op})
+	}
+	c.Assert(got, qt.DeepEquals, []any{
+		[]any{application.KindReminder, m.ID().String(), application.ChangeChanged},
+		[]any{application.KindTask, task.ID().String(), application.ChangeDerived},
+	})
+
+	res, err = e.transition(task.ID(), 2, domain.Transition{Action: domain.ActionUnarchive})
+	c.Assert(err, qt.IsNil)
+	back := entityOf(c, res)
+	c.Assert([]any{back.Reminders, back.SnoozedUntil(e.now()).IsZero()}, qt.DeepEquals, []any{[]domain.Reminder(nil), true},
+		qt.Commentf("the snooze does not come back"))
 }
 
 // TestReconcileRemindersInEveryWorkspace: the pass goes on to the next
@@ -416,47 +477,55 @@ func TestListsLeaveRemindersOut(t *testing.T) {
 // TestReminderCommandsNeedTheWriteScope: a snooze, its end, an
 // acknowledgement and a notification's Complete change state, so a client
 // with the read scope only is refused each of them, and the task and its
-// reminders stay as they were.
+// reminders stay as they were. No refusal begins a write transaction of
+// its own: the only ones are the four that record the first denial of
+// each command type.
 func TestReminderCommandsNeedTheWriteScope(t *testing.T) {
 	t.Parallel()
-	c := qt.New(t)
-	e := newClientEnv(c)
-	task := e.create("Read only").Task()
-	m := e.mustSnooze(task.ID(), e.now().Add(time.Hour))[0]
-	_, tok := e.register("reader", domain.ScopeRead)
-	reader := e.login("reader", tok)
-	ctx := t.Context()
+	synctest.Test(t, func(t *testing.T) {
+		c := qt.New(t)
+		e := newClientEnv(c)
+		task := e.create("Read only").Task()
+		m := e.mustSnooze(task.ID(), e.now().Add(time.Hour))[0]
+		_, tok := e.register("reader", domain.ScopeRead)
+		reader := e.login("reader", tok)
+		ctx := t.Context()
 
-	refused := map[string]func() error{
-		"snooze": func() error {
-			_, err := e.svc.SnoozeTask(ctx, reader, application.SnoozeTask{
-				Workspace: e.ws, Key: e.key(), ID: task.ID(), Until: e.now().Add(2 * time.Hour),
-			})
-			return err
-		},
-		"end snooze": func() error {
-			_, err := e.svc.EndSnooze(ctx, reader, application.EndSnooze{Workspace: e.ws, Key: e.key(), ID: task.ID()})
-			return err
-		},
-		"acknowledge": func() error {
-			_, err := e.svc.AcknowledgeReminder(ctx, reader, application.AcknowledgeReminder{
-				Workspace: e.ws, Key: e.key(), ID: task.ID(), Alert: alertOf(m),
-			})
-			return err
-		},
-		"complete from a notification": func() error {
-			_, err := e.svc.CompleteTask(ctx, reader, application.CompleteTask{Workspace: e.ws, Key: e.key(), ID: task.ID(), Alert: alertOf(m)})
-			return err
-		},
-	}
-	for name, call := range refused {
-		err := call()
-		c.Assert(err, qt.ErrorIs, application.ErrForbidden, qt.Commentf("%s", name))
-		c.Assert(err, qt.ErrorMatches, "the MCP client reader does not have the write scope", qt.Commentf("%s", name))
-	}
-	got, err := e.svc.GetTask(ctx, e.actor, application.GetTask{Workspace: e.ws, ID: task.ID()})
-	c.Assert(err, qt.IsNil)
-	c.Assert(got.Task, qt.Equals, task)
-	c.Assert(got.Reminders, qt.HasLen, 1)
-	c.Assert(got.Reminders[0] == m, qt.IsTrue, qt.Commentf("the reminder changed: %+v", got.Reminders[0].Record()))
+		refused := map[string]func() error{
+			"snooze": func() error {
+				_, err := e.svc.SnoozeTask(ctx, reader, application.SnoozeTask{
+					Workspace: e.ws, Key: e.key(), ID: task.ID(), Until: e.now().Add(2 * time.Hour),
+				})
+				return err
+			},
+			"end snooze": func() error {
+				_, err := e.svc.EndSnooze(ctx, reader, application.EndSnooze{Workspace: e.ws, Key: e.key(), ID: task.ID()})
+				return err
+			},
+			"acknowledge": func() error {
+				_, err := e.svc.AcknowledgeReminder(ctx, reader, application.AcknowledgeReminder{
+					Workspace: e.ws, Key: e.key(), ID: task.ID(), Alert: alertOf(m),
+				})
+				return err
+			},
+			"complete from a notification": func() error {
+				_, err := e.svc.CompleteTask(ctx, reader, application.CompleteTask{Workspace: e.ws, Key: e.key(), ID: task.ID(), Alert: alertOf(m)})
+				return err
+			},
+		}
+		runs, _ := e.store.transactions()
+		for name, call := range refused {
+			err := call()
+			c.Assert(err, qt.ErrorIs, application.ErrForbidden, qt.Commentf("%s", name))
+			c.Assert(err, qt.ErrorMatches, "the MCP client reader does not have the write scope", qt.Commentf("%s", name))
+			synctest.Wait()
+		}
+		now, _ := e.store.transactions()
+		c.Assert(now-runs, qt.Equals, len(refused), qt.Commentf("one write per denial record, none per refused command"))
+		got, err := e.svc.GetTask(ctx, e.actor, application.GetTask{Workspace: e.ws, ID: task.ID()})
+		c.Assert(err, qt.IsNil)
+		c.Assert(got.Task, qt.Equals, task)
+		c.Assert(got.Reminders, qt.HasLen, 1)
+		c.Assert(got.Reminders[0] == m, qt.IsTrue, qt.Commentf("the reminder changed: %+v", got.Reminders[0].Record()))
+	})
 }

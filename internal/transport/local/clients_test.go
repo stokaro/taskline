@@ -228,7 +228,7 @@ func TestGetTask(t *testing.T) {
 	p.hello()
 
 	res := result[ipc.Task](c, p.call(1, ipc.MethodTasksGet, map[string]any{"workspace_id": wsID, "id": want.ID().String()}))
-	c.Assert(res, qt.DeepEquals, ipc.TaskOf(application.TaskEntity{Task: want}))
+	c.Assert(res, qt.DeepEquals, ipc.TaskOf(application.TaskEntity{Task: want}, time.Time{}))
 	c.Assert(got.Workspace.String(), qt.Equals, wsID)
 
 	r := p.call(2, ipc.MethodTasksGet, map[string]any{"workspace_id": wsID, "id": taskA})

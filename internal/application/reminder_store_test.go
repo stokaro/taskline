@@ -18,12 +18,21 @@ func (tx *memTx) Reminders(
 	for id := range tx.s.reminders {
 		m := tx.s.reminders[id]
 		r := m.Record()
-		if r.WorkspaceID == ws && r.TaskID == task && (recipient.IsZero() || r.Recipient == recipient) {
+		live := r.State == domain.ReminderActive || r.State == domain.ReminderDisabled
+		if r.WorkspaceID == ws && r.TaskID == task && (recipient.IsZero() || r.Recipient == recipient) && live {
 			out = append(out, m)
 		}
 	}
 	slices.SortFunc(out, byCreation)
 	return out, nil
+}
+
+func (tx *memTx) Reminder(_ context.Context, ws domain.WorkspaceID, id domain.ReminderID) (domain.Reminder, error) {
+	m, ok := tx.s.reminders[id]
+	if !ok || m.Record().WorkspaceID != ws {
+		return domain.Reminder{}, application.ErrNotFound
+	}
+	return m, nil
 }
 
 func byCreation(a, b domain.Reminder) int {

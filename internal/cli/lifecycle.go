@@ -155,7 +155,7 @@ func taskCompleteCmd(env Env) *cobra.Command {
 		// notification is the native app's to send.
 		params: func(ch ipc.ChangeTaskParams, _ []string) any {
 			return ipc.CompleteTaskParams{
-				WorkspaceID: ch.WorkspaceID, IdempotencyKey: ch.IdempotencyKey, ID: ch.ID, ExpectedRevision: ch.ExpectedRevision,
+				WorkspaceID: ch.WorkspaceID, IdempotencyKey: ch.IdempotencyKey, ID: ch.ID, ExpectedRevision: new(ch.ExpectedRevision),
 			}
 		},
 	})

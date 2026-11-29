@@ -183,6 +183,69 @@ func TestReminderEndSnooze(t *testing.T) {
 	c.Assert(changed, qt.IsFalse)
 }
 
+// TestReminderEndSnoozeOfASuspendedTask: End Snooze while the task is not
+// alertable ends the snooze that the task's exit canceled, so the task's
+// return does not bring it back. A reminder that a snooze created is
+// canceled; any other keeps its own instant, or is done when that passed.
+// A suspended reminder with no snooze, or a pending occurrence of an
+// earlier generation, has nothing to end.
+func TestReminderEndSnoozeOfASuspendedTask(t *testing.T) {
+	t.Parallel()
+	at := created.Add(2 * time.Hour)
+	until := created.Add(3 * time.Hour)
+	held := func(c *qt.C, m domain.Reminder) domain.Reminder {
+		c.Helper()
+		off, changed := m.Suspend(created)
+		c.Assert(changed, qt.IsTrue)
+		return off
+	}
+	for _, tc := range []struct {
+		name  string
+		make  func(c *qt.C) domain.Reminder
+		now   time.Time
+		state domain.ReminderState
+	}{
+		{"made by a snooze", func(c *qt.C) domain.Reminder { return held(c, snoozed(c, until, created)) }, created, domain.ReminderCanceled},
+		{
+			"made by a snooze, its end passed", func(c *qt.C) domain.Reminder { return held(c, snoozed(c, until, created)) }, until,
+			domain.ReminderCanceled,
+		},
+		{"its instant ahead", func(c *qt.C) domain.Reminder {
+			s, _ := planned(c, at).Snooze(until, created)
+			return held(c, s)
+		}, created, domain.ReminderActive},
+		{"its instant passed", func(c *qt.C) domain.Reminder {
+			s, _ := planned(c, at).Snooze(until, created)
+			return held(c, s)
+		}, at, domain.ReminderDone},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			c := qt.New(t)
+			off := tc.make(c)
+			ended, changed := off.EndSnooze(tc.now)
+			c.Assert(changed, qt.IsTrue)
+			r := ended.Record()
+			c.Assert([]any{r.State, r.Current.State, r.Current.SnoozedUntil.IsZero(), r.Revision}, qt.DeepEquals,
+				[]any{tc.state, domain.OccurrenceCanceled, true, off.Revision() + 1})
+			_, changed = ended.EndSnooze(tc.now)
+			c.Assert(changed, qt.IsFalse, qt.Commentf("nothing is left to end"))
+			back, changed := ended.Resume(2, occurrence(c, secondUUID), tc.now)
+			if tc.state != domain.ReminderActive {
+				c.Assert(changed, qt.IsFalse, qt.Commentf("a reminder that is no longer active stays as it is"))
+				return
+			}
+			c.Assert(changed, qt.IsTrue)
+			c.Assert([]any{back.Record().Current.State, back.Record().Current.Effective()}, qt.DeepEquals,
+				[]any{domain.OccurrencePending, at}, qt.Commentf("the return brings back the instant, not the snooze"))
+		})
+	}
+
+	c := qt.New(t)
+	_, changed := held(c, planned(c, at)).EndSnooze(created)
+	c.Assert(changed, qt.IsFalse, qt.Commentf("a canceled pending occurrence had no snooze"))
+}
+
 func TestReminderAcknowledge(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)

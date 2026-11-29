@@ -466,18 +466,45 @@ func runComplete(ctx context.Context, b *bridge, args jsontext.Value) (any, erro
 	// An agent completes at a revision; the occurrence of a notification
 	// is the native app's, so the bridge never sends one.
 	return b.mutate(ctx, ipc.MethodTasksComplete, p.IdempotencyKey, ipc.CompleteTaskParams{
-		WorkspaceID: p.WorkspaceID, IdempotencyKey: p.IdempotencyKey, ID: p.ID, ExpectedRevision: p.ExpectedRevision,
+		WorkspaceID: p.WorkspaceID, IdempotencyKey: p.IdempotencyKey, ID: p.ID, ExpectedRevision: new(p.ExpectedRevision),
 	})
 }
 
-// snoozeInput holds the arguments of tasks_snooze. Until and For are nil
-// when left out.
+// snoozeInput holds the arguments of tasks_snooze.
 type snoozeInput struct {
-	WorkspaceID    string  `json:"workspace_id,omitzero"`
-	IdempotencyKey string  `json:"idempotency_key,omitzero"`
-	ID             string  `json:"id,omitzero"`
-	Until          *string `json:"until,omitzero"`
-	For            *string `json:"for,omitzero"`
+	WorkspaceID    string       `json:"workspace_id,omitzero"`
+	IdempotencyKey string       `json:"idempotency_key,omitzero"`
+	ID             string       `json:"id,omitzero"`
+	Until          optionalText `json:"until,omitzero"`
+	For            optionalText `json:"for,omitzero"`
+}
+
+// optionalText is a string argument that may be left out but not sent as
+// null, as the input schema says: read into a pointer, null would mean
+// absent, and a snooze with until null would end at the preset time.
+type optionalText struct {
+	value string
+	set   bool
+}
+
+// errNull is the decode error of null for a string argument; decode
+// reports it as an argument of the wrong type.
+var errNull = errors.New("null is not a string")
+
+func (t *optionalText) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	if dec.PeekKind() == 'n' {
+		return errNull
+	}
+	t.set = true
+	return json.UnmarshalDecode(dec, &t.value)
+}
+
+// ptr returns the argument, or nil when it was left out.
+func (t *optionalText) ptr() *string {
+	if !t.set {
+		return nil
+	}
+	return &t.value
 }
 
 // snoozeOutput is the answer of tasks_snooze: a mutating tool's answer and
@@ -497,7 +524,7 @@ func runSnooze(ctx context.Context, b *bridge, args jsontext.Value) (any, error)
 	if err := decode(args, &in); err != nil {
 		return nil, err
 	}
-	until, err := ipc.SnoozeUntil(in.Until, in.For, b.clock.Now(), b.zone)
+	until, err := ipc.SnoozeUntil(in.Until.ptr(), in.For.ptr(), b.clock.Now(), b.zone)
 	if fe, ok := errors.AsType[*domain.FieldError](err); ok {
 		return nil, invalid(fe.Field, fe.Message)
 	}

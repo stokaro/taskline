@@ -45,8 +45,11 @@ func applied(command string, e application.TaskEntity) application.MutationResul
 // under their wire names.
 func TestSnoozeTask(t *testing.T) {
 	t.Parallel()
-	until := time.Date(2026, 11, 27, 8, 0, 0, 0, time.UTC)
-	base := ipc.SnoozeTaskParams{WorkspaceID: wsID, IdempotencyKey: keyA, ID: taskA, Until: "2026-11-27T09:00:00+01:00"}
+	// The server runs on the real clock and reports only a snooze that
+	// ends after it, so the snooze ends far ahead, after the time at that
+	// the expected task is rendered at too.
+	until := time.Date(2126, 11, 27, 8, 0, 0, 0, time.UTC)
+	base := ipc.SnoozeTaskParams{WorkspaceID: wsID, IdempotencyKey: keyA, ID: taskA, Until: "2126-11-27T09:00:00+01:00"}
 	alerted := base
 	alerted.OccurrenceID, alerted.Generation = occurrenceA, 2
 	tests := []struct {
@@ -81,7 +84,7 @@ func TestSnoozeTask(t *testing.T) {
 			}
 			c.Assert(got, qt.CmpEquals(cmpDomain), want)
 			res := result[ipc.MutationResult](c, r)
-			task := ipc.TaskOf(left)
+			task := ipc.TaskOf(left, at)
 			c.Assert(res, qt.DeepEquals, ipc.MutationResult{
 				Outcome: "applied", Command: ipc.MethodTasksSnooze, CommitSeq: 7, Task: &task,
 				Affected: []ipc.Affected{{Kind: "task", ID: left.Task.ID().String(), Revision: 1}},
@@ -107,13 +110,13 @@ func TestSnoozeTask(t *testing.T) {
 				} `json:"task"`
 			}
 			c.Assert(json.Unmarshal(r.Result, &wire), qt.IsNil)
-			c.Assert(wire.Task.SnoozedUntil, qt.Equals, "2026-11-27T08:00:00Z")
+			c.Assert(wire.Task.SnoozedUntil, qt.Equals, "2126-11-27T08:00:00Z")
 			c.Assert(wire.Task.Reminders, qt.HasLen, 1)
 			m := wire.Task.Reminders[0]
 			c.Assert([]any{m.ID, m.RemindAt, m.State, m.Generation, m.BySnooze}, qt.DeepEquals,
-				[]any{reminderA, "2026-11-27T08:00:00Z", "active", int64(1), true})
+				[]any{reminderA, "2126-11-27T08:00:00Z", "active", int64(1), true})
 			c.Assert([]string{m.Occurrence.ID, m.Occurrence.State, m.Occurrence.DueAt, m.Occurrence.SnoozedUntil}, qt.DeepEquals,
-				[]string{occurrenceA, "snoozed", "2026-11-27T08:00:00Z", "2026-11-27T08:00:00Z"})
+				[]string{occurrenceA, "snoozed", "2126-11-27T08:00:00Z", "2126-11-27T08:00:00Z"})
 		})
 	}
 }
@@ -200,7 +203,9 @@ func TestCompleteFromANotification(t *testing.T) {
 	fake.complete = func(context.Context, application.CompleteTask) (application.MutationResult, error) {
 		return applied(application.CommandCompleteTask, application.TaskEntity{Task: done}), nil
 	}
-	r = p.call(3, ipc.MethodTasksComplete, ipc.CompleteTaskParams{WorkspaceID: wsID, IdempotencyKey: keyA, ID: taskA, ExpectedRevision: 1})
+	r = p.call(3, ipc.MethodTasksComplete, ipc.CompleteTaskParams{
+		WorkspaceID: wsID, IdempotencyKey: keyA, ID: taskA, ExpectedRevision: new(int64(1)),
+	})
 	c.Assert(string(r.Result), qt.Not(qt.Contains), `"stale_state"`, qt.Commentf("only a stale action has a stale state"))
 }
 
@@ -254,6 +259,15 @@ func TestReminderMethodsCheckTheirParams(t *testing.T) {
 			"complete with a revision and an occurrence",
 			ipc.MethodTasksComplete,
 			ids(map[string]any{"expected_revision": 2, "occurrence_id": occurrenceA, "generation": 1}),
+			[]ipc.FieldError{{
+				Field: "expected_revision", Reason: "invalid_value",
+				Message: "a Complete action from a notification names its occurrence instead of a revision",
+			}},
+		},
+		{
+			"complete with a revision of 0 and an occurrence",
+			ipc.MethodTasksComplete,
+			ids(map[string]any{"expected_revision": 0, "occurrence_id": occurrenceA, "generation": 1}),
 			[]ipc.FieldError{{
 				Field: "expected_revision", Reason: "invalid_value",
 				Message: "a Complete action from a notification names its occurrence instead of a revision",

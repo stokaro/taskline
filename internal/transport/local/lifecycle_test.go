@@ -4,6 +4,7 @@ import (
 	"context"
 	"maps"
 	"testing"
+	"time"
 
 	qt "github.com/frankban/quicktest"
 
@@ -64,7 +65,7 @@ func TestLifecycleMethods(t *testing.T) {
 				ExpectedRevision: 4,
 				Transition:       tc.want,
 			})
-			want := ipc.TaskOf(application.TaskEntity{Task: changed})
+			want := ipc.TaskOf(application.TaskEntity{Task: changed}, time.Time{})
 			c.Assert(res, qt.DeepEquals, ipc.MutationResult{
 				Outcome: "applied", Command: tc.method, CommitSeq: 9, Task: &want,
 				Affected: []ipc.Affected{{Kind: "task", ID: changed.ID().String(), Revision: 1}},

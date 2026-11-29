@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 	"uuid"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/stokaro/taskline/internal/application"
 	"github.com/stokaro/taskline/internal/domain"
+	"github.com/stokaro/taskline/internal/platform/tz"
 	"github.com/stokaro/taskline/internal/storage/sqlite"
 )
 
@@ -85,7 +87,8 @@ func sameReminders(c *qt.C, got, want []domain.Reminder) {
 // TestReminderRoundTrip stores reminders with and without an occurrence,
 // changes them at their revisions and reads them back: the latest
 // occurrence comes with its reminder, and an older one stays readable by
-// its ID with the state it closed in.
+// its ID with the state it closed in. A done reminder leaves the task's
+// list and stays readable by its ID.
 func TestReminderRoundTrip(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)
@@ -140,12 +143,27 @@ func TestReminderRoundTrip(t *testing.T) {
 	done, changed := resumed.Acknowledge(f.clock.Now())
 	c.Assert(changed, qt.IsTrue)
 	c.Assert(f.updateReminder(s, done, resumed.Revision()), qt.IsNil)
-	sameReminders(c, remindersOf(c, s, task.ID(), s.Info().Owner), []domain.Reminder{done, bare})
+	sameReminders(c, remindersOf(c, s, task.ID(), s.Info().Owner), []domain.Reminder{bare})
+	sameReminders(c, remindersOf(c, s, task.ID(), domain.PrincipalID{}), []domain.Reminder{bare})
 	c.Assert(done.Record().Current.AcknowledgedAt.IsZero(), qt.IsFalse)
+	reminder := func(id domain.ReminderID) (domain.Reminder, error) {
+		var m domain.Reminder
+		err := s.View(bounded(c), func(ctx context.Context, tx application.ReadTx) error {
+			var err error
+			m, err = tx.Reminder(ctx, ws, id)
+			return err
+		})
+		return m, err
+	}
+	got, err := reminder(done.ID())
+	c.Assert(err, qt.IsNil)
+	sameReminders(c, []domain.Reminder{got}, []domain.Reminder{done})
+	_, err = reminder(fixtureID(f, domain.ReminderIDFrom))
+	c.Assert(err, qt.ErrorIs, application.ErrNotFound)
 
-	err := s.View(bounded(c), func(ctx context.Context, tx application.ReadTx) error {
-		_, err := tx.Occurrence(ctx, ws, fixtureID(f, domain.OccurrenceIDFrom))
-		return err
+	err = s.View(bounded(c), func(ctx context.Context, tx application.ReadTx) error {
+		_, oerr := tx.Occurrence(ctx, ws, fixtureID(f, domain.OccurrenceIDFrom))
+		return oerr
 	})
 	c.Assert(err, qt.ErrorIs, application.ErrNotFound)
 }
@@ -274,13 +292,132 @@ func TestPassedRemindersPages(t *testing.T) {
 	}), qt.HasLen, 0, qt.Commentf("nothing passed before the earliest instant"))
 }
 
+// heldStore holds the write transaction of the first command open until
+// a second command asks for its own, so the two overlap and the first
+// commits first, whatever the scheduler does.
+type heldStore struct {
+	*sqlite.Store
+	calls  atomic.Int32
+	held   chan struct{} // closed once the first command's transaction did its work
+	second chan struct{} // closed once the second command asks for a transaction
+}
+
+func newHeldStore(s *sqlite.Store) *heldStore {
+	return &heldStore{Store: s, held: make(chan struct{}), second: make(chan struct{})}
+}
+
+func (h *heldStore) Update(ctx context.Context, fn func(ctx context.Context, tx application.Tx) error) error {
+	switch h.calls.Add(1) {
+	case 1:
+		return h.Store.Update(ctx, func(ctx context.Context, tx application.Tx) error {
+			err := fn(ctx, tx)
+			close(h.held)
+			<-h.second
+			return err
+		})
+	case 2:
+		close(h.second)
+	}
+	return h.Store.Update(ctx, fn)
+}
+
+// TestCompleteAndSnoozeInEitherOrder forces each order of a completion
+// and a snooze of the same task that overlap on a real store. A snooze
+// that commits first applies, moving the pending reminder or adding one,
+// and the completion then suspends it, keeping the end of the snooze for
+// a reopen. A snooze that commits after the completion is refused, since
+// a completed task has nothing to snooze, and leaves the reminders as the
+// completion left them.
+func TestCompleteAndSnoozeInEitherOrder(t *testing.T) {
+	t.Parallel()
+	until := time.Date(2026, 11, 27, 9, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name                 string
+		snoozeFirst, pending bool
+	}{
+		{"snooze first, moving a reminder", true, true},
+		{"snooze first, adding a reminder", true, false},
+		{"complete first, with a reminder", false, true},
+		{"complete first, without one", false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			c := qt.New(t)
+			f := newFixture(c)
+			s := f.open()
+			h := newHeldStore(s)
+			svc := application.New(application.Config{
+				Store: h, Clock: f.clock, IDs: f.ids, Lineage: s.Info().AuthorityLineage, Zones: tz.Database{},
+			})
+			owner := application.Actor{Principal: s.Info().Owner, LocalClient: "taskline-cli"}
+			ws := s.Info().Workspace
+			task := f.newTask(s, "Raced")
+			f.insert(s, task)
+			if tc.pending {
+				f.insertReminders(s, f.reminder(s, task, time.Date(2026, 11, 26, 20, 0, 0, 0, time.UTC), nil))
+			}
+			complete := func() error {
+				_, err := svc.CompleteTask(bounded(t), owner, application.CompleteTask{Workspace: ws, Key: f.key(), ID: task.ID(), ExpectedRevision: 1})
+				return err
+			}
+			snooze := func() error {
+				_, err := svc.SnoozeTask(bounded(t), owner, application.SnoozeTask{Workspace: ws, Key: f.key(), ID: task.ID(), Until: until})
+				return err
+			}
+			first, second := complete, snooze
+			if tc.snoozeFirst {
+				first, second = snooze, complete
+			}
+			done := make(chan error, 1)
+			go func() { done <- first() }()
+			<-h.held
+			secondErr := second()
+			c.Assert(<-done, qt.IsNil)
+
+			stored := view(c, s, func(ctx context.Context, tx application.ReadTx) (domain.Task, error) {
+				return tx.Task(ctx, ws, task.ID())
+			})
+			c.Assert([]any{stored.Status(), stored.Revision()}, qt.DeepEquals, []any{domain.StatusCompleted, domain.Revision(2)},
+				qt.Commentf("a snooze leaves the task's revision"))
+			rs := remindersOf(c, s, task.ID(), domain.PrincipalID{})
+			for _, m := range rs {
+				c.Assert([]any{m.Open(), m.Record().Current.State}, qt.DeepEquals, []any{false, domain.OccurrenceCanceled},
+					qt.Commentf("no occurrence of a completed task stays open"))
+			}
+			if !tc.snoozeFirst {
+				c.Assert(secondErr, qt.ErrorIs, domain.ErrInvalidTransition)
+				c.Assert(secondErr, qt.ErrorMatches, `.*this one is completed`)
+				if !tc.pending {
+					c.Assert(rs, qt.HasLen, 0, qt.Commentf("a refused snooze adds nothing"))
+					return
+				}
+				c.Assert(rs, qt.HasLen, 1)
+				c.Assert([]any{rs[0].Revision(), rs[0].Record().Current.SnoozedUntil.IsZero()}, qt.DeepEquals,
+					[]any{domain.Revision(2), true}, qt.Commentf("canceled by the completion only"))
+				return
+			}
+			c.Assert(secondErr, qt.IsNil)
+			c.Assert(rs, qt.HasLen, 1)
+			// Moved (2) or added (1) by the snooze, then canceled by the
+			// completion, which keeps the end of the snooze.
+			want := []any{domain.Revision(3), false, until}
+			if !tc.pending {
+				want = []any{domain.Revision(2), true, until}
+			}
+			r := rs[0].Record()
+			c.Assert([]any{r.Revision, r.BySnooze, r.Current.SnoozedUntil}, qt.DeepEquals, want)
+		})
+	}
+}
+
 // TestCompleteRacesSnooze completes tasks while it snoozes them, through
-// the service on a real store, every pair at once. Whatever order a pair
-// commits in, the completion applies; the snooze applies only before it,
-// and is then suspended with the task, or is refused after it because a
-// completed task has nothing to snooze. No occurrence stays open and no
-// change is lost: each reminder has the revisions of the changes that
-// applied.
+// the service on a real store, every pair at once, and leaves the order
+// to the scheduler; TestCompleteAndSnoozeInEitherOrder forces each one.
+// Whatever order a pair commits in, the completion applies; the snooze
+// applies only before it, and is then suspended with the task, or is
+// refused after it because a completed task has nothing to snooze. No
+// occurrence stays open and no change is lost: each reminder has the
+// revisions of the changes that applied.
 func TestCompleteRacesSnooze(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)
@@ -359,4 +496,47 @@ func TestCompleteRacesSnooze(t *testing.T) {
 		c.Assert(rs[0].Record().Current.SnoozedUntil, qt.Equals, until, qt.Commentf("task %d", i))
 	}
 	c.Logf("%d snoozes committed before the completion, %d after it", before, after)
+}
+
+// TestUpgradeFromSchema9 upgrades a store with a task that schema 9
+// holds, written with its columns. The task has no reminders, so it shows
+// none and no snooze; a snooze after the upgrade adds the first one,
+// snoozed until the time given, and leaves the task's revision.
+func TestUpgradeFromSchema9(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	f := newFixture(c)
+	f.base = builtIn(c)[:9]
+	v9, err := sqlite.Open(bounded(t), f.options(nil))
+	c.Assert(err, qt.IsNil)
+	info := v9.Info()
+	c.Assert(v9.Close(), qt.IsNil)
+	c.Assert(info.SchemaVersion, qt.Equals, 9)
+
+	ws, owner, at := info.Workspace.String(), info.Owner.String(), "2026-11-26T08:00:00.000000Z"
+	id := f.taskID()
+	_, err = foreignKeys(c, f).ExecContext(bounded(t), `INSERT INTO tasks (workspace_id, id, revision, title, status, urgency,
+		created_at, created_by, updated_at, updated_by, activation_seq, pinned, deadline_kind, sort_key, organization_assignment)
+		VALUES (?, ?, 1, 'Old', 'open', 'normal', ?, ?, ?, ?, 1, 0, 'none', 'V', 'inherited')`, ws, id.String(), at, owner, at, owner)
+	c.Assert(err, qt.IsNil)
+
+	upgraded, err := sqlite.Open(bounded(t), f.options(builtIn(c)))
+	c.Assert(err, qt.IsNil)
+	c.Cleanup(func() { c.Check(upgraded.Close(), qt.IsNil) })
+	c.Assert(upgraded.Info().SchemaVersion, qt.Equals, newest(c))
+	svc := f.service(upgraded)
+	actor := application.Actor{Principal: info.Owner, LocalClient: "taskline-cli"}
+	got, err := svc.GetTask(bounded(t), actor, application.GetTask{Workspace: info.Workspace, ID: id})
+	c.Assert(err, qt.IsNil)
+	c.Assert([]any{got.Reminders, got.SnoozedUntil(f.clock.Now()).IsZero()}, qt.DeepEquals, []any{[]domain.Reminder(nil), true})
+
+	until := f.clock.Now().Add(time.Hour).UTC().Truncate(time.Microsecond)
+	res, err := svc.SnoozeTask(bounded(t), actor, application.SnoozeTask{Workspace: info.Workspace, Key: f.key(), ID: id, Until: until})
+	c.Assert(err, qt.IsNil)
+	c.Assert(res.Outcome, qt.Equals, application.OutcomeApplied)
+	snoozed, ok := res.Entity.(application.TaskEntity)
+	c.Assert(ok, qt.IsTrue)
+	c.Assert([]any{snoozed.Task.Revision(), len(snoozed.Reminders), snoozed.SnoozedUntil(f.clock.Now())}, qt.DeepEquals,
+		[]any{domain.Revision(1), 1, until})
+	c.Assert(remindersOf(c, upgraded, id, info.Owner), qt.HasLen, 1)
 }
