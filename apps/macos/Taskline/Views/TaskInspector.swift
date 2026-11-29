@@ -28,7 +28,6 @@ struct TaskInspector: View {
                 .accessibilityIdentifier("inspector.empty")
             }
         }
-        .hostingViewLabel(String(localized: "Inspector"))
     }
 }
 

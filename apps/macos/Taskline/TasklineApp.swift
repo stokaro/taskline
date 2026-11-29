@@ -13,7 +13,7 @@ struct TasklineApp: App {
                 .environment(model)
                 .environment(model.store)
         }
-        .defaultSize(width: 720, height: 520)
+        .defaultSize(MainWindow.defaultSize)
         .defaultLaunchBehavior(model.store.welcomeShown ? .presented : .suppressed)
         .commands { TaskCommands(model: model) }
 
