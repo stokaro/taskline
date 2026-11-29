@@ -16,8 +16,11 @@ final class AccessibilityAuditTests: XCTestCase {
         let known = KnownFindings(app)
         try app.performAccessibilityAudit { issue in
             let element =
-                issue.element.map { "\($0.elementType) \"\($0.identifier)\" \"\($0.label)\" frame=\($0.frame)" }
-                ?? "no element"
+                issue.element.map { element in
+                    let text = (element.value as? String).map { " value \"\($0)\"" } ?? ""
+                    let names = "\"\(element.identifier)\" \"\(element.label)\"\(text)"
+                    return "\(element.elementType) \(names) frame=\(element.frame)"
+                } ?? "no element"
             let finding = "accessibility audit, \(surface): \(issue.compactDescription) at \(element)"
             switch known.verdict(on: issue) {
             case .appKit:
