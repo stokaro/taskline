@@ -220,8 +220,11 @@ func keyRoutingRules() []Rule {
 			Exempt: []string{
 				m("internal/keyrouting"), m("internal/storage"), m("internal/core"), m("internal/application"), m("cmd/taskline"),
 			},
-			Deny:       []string{m("internal/storage"), m("internal/secrets"), m("internal/core"), pkgSQL, pkgSQLite},
-			Transitive: true,
+			// The secret store's own tests import it. A package below it
+			// is not exempt: it would be one more holder of secrets.
+			ExemptPackages: []string{m("internal/secrets")},
+			Deny:           []string{m("internal/storage"), m("internal/secrets"), m("internal/core"), pkgSQL, pkgSQLite},
+			Transitive:     true,
 		},
 	}
 }

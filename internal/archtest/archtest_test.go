@@ -6,6 +6,7 @@ import (
 	"go/types"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -24,9 +25,14 @@ var buildConfigs = []struct {
 	name  string
 	env   []string
 	flags []string
+	// typeCheckHost is the only host system that can type-check the
+	// configuration, or empty for any. Type-checking a cgo file runs cgo,
+	// which needs a C toolchain for the target, so the darwin helper with
+	// cgo type-checks only on darwin. Its import graph loads on any host.
+	typeCheckHost string
 }{
 	{name: "linux", env: []string{"GOOS=linux", "GOARCH=amd64", "CGO_ENABLED=0"}},
-	{name: "darwin-cgo", env: []string{"GOOS=darwin", "GOARCH=arm64", "CGO_ENABLED=1"}},
+	{name: "darwin-cgo", env: []string{"GOOS=darwin", "GOARCH=arm64", "CGO_ENABLED=1"}, typeCheckHost: "darwin"},
 	{name: "darwin-crosscheck", env: []string{"GOOS=darwin", "GOARCH=arm64", "CGO_ENABLED=0"}, flags: []string{"-tags=crosscheck"}},
 }
 
@@ -64,13 +70,29 @@ func TestModuleObeysDependencyRules(t *testing.T) {
 // and a function taken as a value. A loader that saw no call would pass
 // falsely, so it also requires the calls the command layer, the store and
 // the router's tests make.
+//
+// A configuration that type-checks only on another host system is skipped
+// on this one, and only for that reason: the native-check lane runs the
+// darwin helper with cgo on macOS, and the darwin cross-check build still
+// checks the rest of the darwin graph on every host. On darwin nothing is
+// skipped, and a cgo file that does not type-check there fails the test.
 func TestModuleObeysCallRules(t *testing.T) {
 	t.Parallel()
+	anyHost := false
+	for _, bc := range buildConfigs {
+		anyHost = anyHost || slices.Contains(bc.env, "GOOS=darwin") && bc.typeCheckHost == ""
+	}
+	qt.Assert(t, anyHost, qt.IsTrue, qt.Commentf("a darwin configuration must type-check on every host"))
 	router := func(name string) string { return archtest.Module + "/internal/keyrouting." + name }
 	for _, bc := range buildConfigs {
 		t.Run(bc.name, func(t *testing.T) {
 			t.Parallel()
 			c := qt.New(t)
+			if bc.typeCheckHost != "" && runtime.GOOS != bc.typeCheckHost {
+				c.Skipf("%s type-checks only on %s, where cgo can run for it: the native-check lane runs it "+
+					"(CGO_ENABLED=1 go test ./...), and darwin-crosscheck checks the rest of the darwin graph here",
+					bc.name, bc.typeCheckHost)
+			}
 			calls, uses, loadErrs := loadCalls(c, "", nil, bc.env, bc.flags, archtest.Module+"/...")
 			c.Assert(loadErrs, qt.HasLen, 0, qt.Commentf("package load errors: %v", loadErrs))
 			for _, v := range archtest.CheckMethods(archtest.Module, calls, archtest.MethodRules()) {
@@ -95,6 +117,13 @@ func TestModuleObeysCallRules(t *testing.T) {
 			} {
 				c.Assert(slices.Contains(uses[archtest.Module+want.pkg], want.fn), qt.IsTrue,
 					qt.Commentf("the loader sees no use of %s in %s", want.fn, want.pkg))
+			}
+			if bc.typeCheckHost != "" {
+				// The Keychain wrapper is the configuration's reason to exist;
+				// a loader that dropped its cgo file would pass falsely.
+				keychain := archtest.Module + "/internal/secrets.statusError"
+				c.Assert(slices.Contains(uses[archtest.Module+"/internal/secrets"], keychain), qt.IsTrue,
+					qt.Commentf("the loader did not type-check the Keychain wrapper in %s", bc.name))
 			}
 		})
 	}
@@ -397,7 +426,7 @@ func TestRulesAreWellFormed(t *testing.T) {
 		seen[r.Name] = true
 		c.Check(r.Reason, qt.Not(qt.Equals), "", qt.Commentf("rule %q has no reason", r.Name))
 		c.Check(len(r.Deny) > 0 || r.AllowOnly != nil, qt.IsTrue, qt.Commentf("rule %q restricts nothing", r.Name))
-		for _, p := range slices.Concat(r.Scope, r.Exempt, r.Deny, r.AllowOnly) {
+		for _, p := range slices.Concat(r.Scope, r.Exempt, r.ExemptPackages, r.Deny, r.AllowOnly) {
 			c.Check(p != "" && p[len(p)-1] != '/', qt.IsTrue, qt.Commentf("rule %q has malformed path %q", r.Name, p))
 		}
 	}

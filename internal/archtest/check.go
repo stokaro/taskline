@@ -26,6 +26,10 @@ type Rule struct {
 	Scope []string
 	// Exempt lists package path prefixes excluded from Scope.
 	Exempt []string
+	// ExemptPackages lists packages excluded from Scope by their exact
+	// path, each with its own tests (the path with "/_test"), but not the
+	// packages below them.
+	ExemptPackages []string
 	// Deny lists import path prefixes that packages in scope must not import.
 	// Deny wins over AllowOnly.
 	Deny []string
@@ -98,7 +102,7 @@ func (r Rule) applies(pkg string) bool {
 	if len(r.Scope) > 0 && !matchesAny(pkg, r.Scope) {
 		return false
 	}
-	return !matchesAny(pkg, r.Exempt)
+	return !matchesAny(pkg, r.Exempt) && !slices.Contains(r.ExemptPackages, strings.TrimSuffix(pkg, "/_test"))
 }
 
 func (r Rule) check(pkg string, graph Graph) []Violation {
