@@ -1,0 +1,31 @@
+{
+  "outcome": "applied",
+  "command": "tasks.create",
+  "commit_seq": 12,
+  "affected": [
+    {
+      "kind": "task",
+      "id": "3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f",
+      "revision": 1
+    }
+  ],
+  "task": {
+    "id": "3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f",
+    "workspace_id": "0b8f3c1e-5d2a-4f6b-9c7d-1e2f3a4b5c6d",
+    "revision": 1,
+    "title": "Renew the passport",
+    "status": "open",
+    "urgency": "normal",
+    "pinned": false,
+    "deadline": {
+      "kind": "none"
+    },
+    "created_at": "2026-11-27T09:01:00.123456Z",
+    "created_by": "6a1d2c3b-4e5f-4a7b-8c9d-0e1f2a3b4c5d",
+    "updated_at": "2026-11-27T09:01:00.123456Z",
+    "updated_by": "6a1d2c3b-4e5f-4a7b-8c9d-0e1f2a3b4c5d",
+    "activation_seq": 1,
+    "sort_key": "V",
+    "organization_assignment": "inherited"
+  }
+}

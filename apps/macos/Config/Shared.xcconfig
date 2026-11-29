@@ -1,0 +1,66 @@
+// Build settings shared by every target. project.yml turns XcodeGen's
+// presets off, so these files are the whole configuration. Local.xcconfig,
+// which Git ignores, comes last and holds the signing team of this Mac.
+
+SDKROOT = macosx
+SUPPORTED_PLATFORMS = macosx
+MACOSX_DEPLOYMENT_TARGET = 26.0
+// Apple Silicon only (docs/release-operations.md §1).
+ARCHS = arm64
+VALID_ARCHS = arm64
+ONLY_ACTIVE_ARCH = YES
+
+SWIFT_VERSION = 6.0
+SWIFT_STRICT_CONCURRENCY = complete
+SWIFT_TREAT_WARNINGS_AS_ERRORS = YES
+GCC_TREAT_WARNINGS_AS_ERRORS = YES
+SWIFT_UPCOMING_FEATURE_EXISTENTIAL_ANY = YES
+SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES
+SWIFT_EMIT_LOC_STRINGS = YES
+LOCALIZATION_PREFERS_STRING_CATALOGS = YES
+ENABLE_STRICT_OBJC_MSGSEND = YES
+ENABLE_USER_SCRIPT_SANDBOXING = YES
+DEAD_CODE_STRIPPING = YES
+CLANG_ENABLE_MODULES = YES
+CLANG_ENABLE_OBJC_ARC = YES
+COPY_PHASE_STRIP = NO
+ALWAYS_SEARCH_USER_PATHS = NO
+
+SWIFT_OPTIMIZATION_LEVEL[config=Debug] = -Onone
+SWIFT_OPTIMIZATION_LEVEL[config=Release] = -O
+SWIFT_COMPILATION_MODE[config=Release] = wholemodule
+SWIFT_ACTIVE_COMPILATION_CONDITIONS[config=Debug] = DEBUG
+GCC_PREPROCESSOR_DEFINITIONS[config=Debug] = DEBUG=1
+GCC_OPTIMIZATION_LEVEL[config=Debug] = 0
+ENABLE_TESTABILITY[config=Debug] = YES
+DEBUG_INFORMATION_FORMAT[config=Debug] = dwarf
+DEBUG_INFORMATION_FORMAT[config=Release] = dwarf-with-dsym
+ENABLE_NS_ASSERTIONS[config=Release] = NO
+VALIDATE_PRODUCT[config=Release] = YES
+
+// Manual signing without a provisioning profile (docs/release-operations.md
+// §3). Without a team the build signs ad hoc; Local.xcconfig names the team
+// of the Apple Development certificate in this Mac's keychain, and the
+// identity follows from it.
+CODE_SIGN_STYLE = Manual
+PROVISIONING_PROFILE_SPECIFIER =
+ENABLE_HARDENED_RUNTIME = YES
+DEVELOPMENT_TEAM =
+TASKLINE_SIGN_IDENTITY_NOTEAM = -
+CODE_SIGN_IDENTITY = $(TASKLINE_SIGN_IDENTITY_$(DEVELOPMENT_TEAM:default=NOTEAM):default=Apple Development)
+// Xcode leaves the hardened runtime out of an ad hoc signature; ask for it,
+// so both signing modes run the app under the same restrictions.
+TASKLINE_RUNTIME_FLAG_NOTEAM = --options=runtime
+OTHER_CODE_SIGN_FLAGS = $(inherited) $(TASKLINE_RUNTIME_FLAG_$(DEVELOPMENT_TEAM:default=NOTEAM))
+
+// The helper that the app embeds. The Makefile builds it, because Xcode has
+// no Go toolchain on its PATH; scripts/native-xcode.sh passes the path.
+TASKLINE_HELPER = $(SRCROOT)/../../build/helper/taskline
+
+// A Debug build is another app to the system: its own settings, saved
+// windows and notification permission, never the release app's.
+TASKLINE_BUNDLE_ID = com.stokaro.taskline
+TASKLINE_BUNDLE_ID[config=Debug] = com.stokaro.taskline.dev
+TASKLINE_HELPER_ID = $(TASKLINE_BUNDLE_ID).helper
+
+#include? "Local.xcconfig"

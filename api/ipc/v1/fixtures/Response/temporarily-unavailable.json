@@ -1,0 +1,13 @@
+{
+  "jsonrpc": "2.0",
+  "id": null,
+  "error": {
+    "code": -32000,
+    "message": "the core is opening its store",
+    "data": {
+      "code": "temporarily_unavailable",
+      "retryable": true,
+      "request_id": "b7c1-42"
+    }
+  }
+}

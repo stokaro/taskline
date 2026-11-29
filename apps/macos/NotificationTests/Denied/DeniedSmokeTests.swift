@@ -1,0 +1,44 @@
+import Foundation
+import TasklineKit
+import Testing
+import UserNotifications
+
+/// With notifications denied, the adapter asks for nothing and posts
+/// nothing, and the system would refuse a request anyway, so the in-app
+/// list stays the way to see what is due (docs/notifications.md, "Native
+/// macOS").
+/// The fixed test identifier whose notification permission the owner
+/// denied once (`make native-notifications-setup`).
+private let denied = "com.stokaro.taskline.test.denied"
+
+@MainActor
+@Suite("Notification smoke, permission denied", .serialized)
+struct DeniedSmokeTests {
+    @Test func postsNothing() async throws {
+        #expect(Bundle.main.bundleIdentifier == denied, "the tests run in another host")
+        let center = UNUserNotificationCenter.current()
+        let permission = await center.permission()
+        try #require(
+            permission == .denied,
+            Comment(
+                rawValue: "notifications are \(permission) for \(denied); "
+                    + "run make native-notifications-setup and deny them"))
+
+        try await SmokeCore.run { core in
+            let notifications = TaskNotifications(
+                center: center, completeTitle: "Complete",
+                onComplete: { _, _, _ in Issue.record("no notification was shown, so none can be acted on") })
+            notifications.register()
+            let task = try await core.capture("Call the plumber")
+            #expect(try await notifications.post(task, after: .seconds(1)) == .notAllowed(.denied))
+            #expect(await center.pendingNotificationRequests().isEmpty)
+
+            let content = UNMutableNotificationContent()
+            content.title = "Probe"
+            await #expect(throws: (any Error).self, "the system accepted a notification without permission") {
+                try await center.add(UNNotificationRequest(identifier: "probe", content: content, trigger: nil))
+            }
+            center.removeAllPendingNotificationRequests()
+        }
+    }
+}

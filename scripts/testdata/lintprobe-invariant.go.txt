@@ -1,0 +1,4 @@
+package invariant
+
+// ZZProbe panics outside invariant.go, which is not exempt.
+func ZZProbe() { panic("probe") }

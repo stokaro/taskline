@@ -1,0 +1,567 @@
+#!/usr/bin/env bash
+# Mutation-testing ratchet. Runs gremlins per package and compares two numbers
+# with quality/mutation-baseline-<GOOS>.json:
+#   efficacy  killed / (killed + lived): how many covered mutants the tests catch;
+#   coverage  covered / all viable mutants: how much code the tests reach.
+# Efficacy alone would reward deleting a weak test (its mutants become "not
+# covered" and drop out), so both are ratcheted. Statement coverage is not a
+# gate (docs/quality-and-testing.md).
+#
+# Each GOOS has its own baseline. Code that builds only on darwin, such as an
+# extended-ACL call, has mutants that a Linux run neither sees nor kills, so
+# the same package scores differently on each system, and numbers from one
+# must never be written over the other's.
+#
+# A timed-out mutant counts as neither killed nor lived, so it fails its
+# package. A loaded machine can stall a mutant that the tests kill in
+# seconds, so a package with timed-out mutants is rerun with one worker and
+# a larger budget, until none times out or the budgets run out. The last
+# run's report is the package's result, and the output names every package
+# that was rerun and the budget its numbers come from.
+#
+# Usage: scripts/mutation.sh [--update [--allow-drop]] [PACKAGE...]
+#        scripts/mutation.sh --changed [--update [--allow-drop]]
+#        scripts/mutation.sh --changed [--update] --publish
+#   --update      rewrite the baseline from this run to lock in an improvement;
+#                 refused if any number would go down or any mutant timed out
+#   --allow-drop  with --update, accept lower numbers (say why in the commit);
+#                 a timed-out mutant still refuses
+#   PACKAGE       a package directory relative to the module root, such as
+#                 internal/cli. With packages named, the run sweeps, compares
+#                 and updates only those and every package that encloses one
+#                 (gremlins sweeps a directory tree, so the entry of
+#                 internal/transport/local counts the mutants of
+#                 internal/transport/local/ipc), and leaves every other
+#                 baseline entry as it is. Without them it sweeps every
+#                 package, as the weekly run does.
+#   --changed     take the packages from the change instead of names: every
+#                 package of go list ./... that is or encloses the directory
+#                 of a file that differs between HEAD and its merge base with
+#                 origin/master, as for named packages; a change to go.mod or
+#                 go.sum selects every package. Baseline entries that are or
+#                 enclose such a directory are compared too, so the entry of
+#                 a package that moved away fails as missing. It fetches
+#                 nothing, uses the origin/master this clone has and prints
+#                 the merge base. Uncommitted changes select nothing. With
+#                 nothing selected it exits 0.
+#   --publish     with --changed, publish the result as the commit status
+#                 mutation-darwin on HEAD: success when the run passes,
+#                 failure when it fails. It runs only on macOS, with HEAD
+#                 pushed, a clean working tree, no ignored files under cmd/
+#                 or internal/ but .DS_Store, no go.work or mise.local.toml,
+#                 GOWORK=off and GOFLAGS=-count=1, and only when
+#                 scripts/mutation.sh, tools/go.mod and tools/go.sum are as
+#                 on the merge base. It compares against a private copy of
+#                 the committed baseline. With --update,
+#                 success means the update went through without a lower
+#                 number or a timed-out mutant; the darwin baseline is then
+#                 the only file the run may change, and the status says
+#                 whether it changed and must be committed. The status names
+#                 the blob of the darwin baseline after the run, which the
+#                 head must hold when the pull request merges. Never with
+#                 --allow-drop.
+#
+# A pull request that changes a package's code, or test code that other
+# packages' tests use, runs --update with those package directories on Linux
+# and commits the Linux baseline. On macOS, --changed --update --publish runs
+# on the clean, pushed head, and the darwin baseline it writes is committed
+# and pushed after it. scripts/merge-pr.sh requires mutation-darwin when the
+# change holds a file under cmd/ or internal/, or go.mod or go.sum, and
+# accepts it from a commit after which only the baselines changed. The
+# weekly CI run sweeps every package on Linux only.
+set -euo pipefail
+
+usage="usage: scripts/mutation.sh [--update [--allow-drop]] [PACKAGE...]
+       scripts/mutation.sh --changed [--update [--allow-drop]]
+       scripts/mutation.sh --changed [--update] --publish"
+update=false
+allow_drop=false
+changed=false
+publish=false
+selected=()
+for arg in "$@"; do
+	case $arg in
+	--update) update=true ;;
+	--allow-drop) allow_drop=true ;;
+	--changed) changed=true ;;
+	--publish) publish=true ;;
+	-*)
+		echo "$usage" >&2
+		exit 2
+		;;
+	*)
+		arg=${arg#./}
+		selected+=("${arg%/}")
+		;;
+	esac
+done
+if [[ $allow_drop == true && $update != true ]]; then
+	echo "mutation: --allow-drop only makes sense with --update" >&2
+	exit 2
+fi
+if [[ $changed == true ]] && ((${#selected[@]} > 0)); then
+	echo "mutation: --changed takes the packages from the change, not from names" >&2
+	echo "$usage" >&2
+	exit 2
+fi
+if [[ $publish == true && $changed != true ]]; then
+	echo "mutation: --publish only works with --changed, so the status covers the packages of the change" >&2
+	echo "$usage" >&2
+	exit 2
+fi
+if [[ $publish == true && $allow_drop == true ]]; then
+	echo "mutation: --publish never combines with --allow-drop: a lower number must not publish success; record it with --update --allow-drop, commit the baseline, then run --changed --publish" >&2
+	echo "$usage" >&2
+	exit 2
+fi
+
+if [[ $publish == true ]]; then
+	# Published evidence comes from the module alone and the flags this
+	# script sets, never from a workspace file or flags of the caller.
+	export GOWORK=off GOFLAGS=-count=1
+fi
+# gremlins reads every GREMLINS_* variable as a setting, ahead of any file.
+# No run takes one from its environment, such as the [env] of a mise.toml
+# that mise exec applies, since every baseline comes from gremlins' defaults
+# and the flags of unleash.
+unset "${!GREMLINS_@}"
+
+root=$(git rev-parse --show-toplevel)
+cd "$root"
+module=$(go list -m)
+goos=$(go env GOOS)
+baseline=quality/mutation-baseline-$goos.json
+results=$(mktemp -d)
+# gremlins reads its settings from the first .gremlins file it finds in
+# /etc/gremlins, the user's configuration directories, the module root or
+# the current directory. Every run names an empty file instead, so that only
+# gremlins' defaults and the flags of unleash decide the mutants and budgets.
+gremlins_config=$results/gremlins.yaml
+: >"$gremlins_config"
+
+# With --publish, a run that ends early once the sweep has begun, for example
+# because gremlins fails, publishes failure; an interrupted run publishes
+# nothing. The messages go to stderr, since the exit may come from inside a
+# loop whose output goes to a file.
+publish_armed=false
+finish() {
+	local rc=$?
+	if [[ $publish_armed == true ]] && ((rc != 0)); then
+		publish_armed=false
+		publish failure "$(describe "$(ending "")")" >&2 || true
+	fi
+	rm -rf "$results"
+	exit "$rc"
+}
+trap finish EXIT
+
+if [[ $publish == true ]]; then
+	# Every refusal comes before the sweep and publishes nothing.
+	if [[ $goos != darwin || $(uname -s) != Darwin ]]; then
+		echo "mutation: --publish publishes mutation-darwin, so it runs on macOS with GOOS darwin; this is GOOS $goos on $(uname -s)" >&2
+		exit 1
+	fi
+	dirty=$(git status --porcelain --untracked-files=all)
+	if [[ -n $dirty ]]; then
+		echo "mutation: --publish needs a clean working tree, so the run describes HEAD and compares against the committed baseline; commit or remove these first:" >&2
+		echo "$dirty" >&2
+		exit 1
+	fi
+	# Ignored files can change what the tests see, such as a rapid failure
+	# file in testdata, or which tools mise selects. Finder's .DS_Store
+	# files change neither.
+	dirty=$(git status --porcelain --ignored --untracked-files=all -- cmd internal go.work mise.local.toml |
+		awk '!/(^.. |\/)\.DS_Store"?$/')
+	if [[ -n $dirty ]]; then
+		echo "mutation: --publish refuses ignored files that can change the result; remove these first:" >&2
+		echo "$dirty" >&2
+		exit 1
+	fi
+	head=$(git rev-parse HEAD)
+	# The run compares against a private copy of the committed baseline, so
+	# an edit of the file while the run goes on cannot lower the bar.
+	if ! head_blob=$(git rev-parse --verify --quiet "HEAD:$baseline"); then
+		echo "mutation: HEAD has no $baseline; record it with --update and commit it first" >&2
+		exit 1
+	fi
+	git cat-file blob "$head_blob" >"$results/stored.json"
+	repo=$(gh repo view --json nameWithOwner --jq .nameWithOwner)
+	if ! gh api "repos/$repo/commits/$head" --silent 2>/dev/null; then
+		echo "mutation: commit $head is not on GitHub ($repo) yet; push it, then run again" >&2
+		exit 1
+	fi
+	model=$(sysctl -n hw.model)
+	macos=$(sw_vers -productVersion)
+	go_version=$(go env GOVERSION)
+	host=" on $model, macOS $macos, $go_version"
+	trap 'publish_armed=false; echo "mutation: interrupted; publishing nothing" >&2; exit 130' INT TERM HUP
+elif [[ $changed == true && -n $(git status --porcelain --untracked-files=all -- cmd internal go.mod go.sum) ]]; then
+	echo "mutation: uncommitted changes select no package; --changed reads the commits up to HEAD" >&2
+fi
+# The baseline the run compares against: the private copy of the committed
+# file with --publish, the working file otherwise, so that runs over
+# different packages can add up before a commit.
+stored=$baseline
+if [[ $publish == true ]]; then
+	stored=$results/stored.json
+fi
+# written becomes true once the run has copied its rewrite of the baseline,
+# $results/new.json, into the working tree.
+written=false
+
+# publish STATE DESCRIPTION publishes the commit status mutation-darwin on
+# HEAD with the gh api call scripts/native-check.sh uses for native-check.
+# A run during which HEAD moved or the working tree changed describes no
+# commit, so it publishes nothing. The baseline in the working tree must be
+# the run's own rewrite, or the committed file when the run wrote none, and
+# no other file may differ. Callers use it in a condition, where errexit is
+# off, so every failure returns explicitly.
+publish() {
+	local state=$1 description=$2 now dirty want have allowed=""
+	now=$(git rev-parse HEAD) || return 1
+	dirty=$(git status --porcelain --untracked-files=all) || return 1
+	want=$(expected_blob) || return 1
+	have=$(git hash-object -- "$baseline") || return 1
+	if [[ $want != "$head_blob" ]]; then
+		allowed=" M $baseline"
+	fi
+	if [[ $now != "$head" || $have != "$want" ]] || [[ -n $dirty && $dirty != "$allowed" ]]; then
+		echo "mutation: HEAD, the baseline or another file changed during the run, so it describes no commit; publishing nothing" >&2
+		return 1
+	fi
+	if ! gh api "repos/$repo/statuses/$head" --silent \
+		-f state="$state" -f context=mutation-darwin -f description="${description:0:140}"; then
+		echo "mutation: could not publish mutation-darwin=$state on $head" >&2
+		return 1
+	fi
+	echo "mutation: published mutation-darwin=$state on $head ($description)"
+}
+
+# expected_blob prints the git blob hash the darwin baseline must have after
+# the run: that of the run's rewrite once it is written, hashed with the
+# attributes of the baseline's path, else that of the committed file.
+expected_blob() {
+	if [[ $written == true ]]; then
+		git hash-object --path="$baseline" -- "$results/new.json"
+	else
+		echo "$head_blob"
+	fi
+}
+
+# ending NOTE prints the end of a status description: the host, then the
+# first 12 hex digits of expected_blob and NOTE. merge-pr.sh requires the
+# pull request's head to hold that blob, so a baseline edited after the run
+# does not pass as the one the run checked.
+ending() {
+	local blob
+	blob=$(expected_blob) || blob=none
+	echo "$host; baseline ${blob:0:12}$1"
+}
+
+# describe SUFFIX prints the status description: the packages of the run,
+# shortened to fit with SUFFIX in the 140 characters GitHub keeps, then
+# SUFFIX.
+describe() {
+	python3 -I - "$1" "$results/selected" <<'PY'
+import sys
+suffix = sys.argv[1]
+budget = 140 - len(suffix)
+with open(sys.argv[2], encoding="utf-8") as f:
+    packages = [line.strip() for line in f if line.strip()]
+shown = len(packages)
+text = ", ".join(packages)
+while len(text) > budget and shown > 1:
+    shown -= 1
+    text = ", ".join(packages[:shown]) + f" and {len(packages) - shown} more"
+if len(text) > budget:
+    text = f"{len(packages)} packages"
+print(text + suffix)
+PY
+}
+
+# Timeout budgets, as multiples of a package's coverage run (gremlins'
+# --timeout-coefficient). Every package runs at the first with two workers;
+# each later one is a rerun with one worker.
+budgets=(10 30 60)
+# gremlins times each mutant against its coverage run; a cached run takes
+# almost no time and would shrink the budget, above all on a rerun. With
+# --publish, GOFLAGS is already exactly -count=1.
+if [[ $publish != true ]]; then
+	export GOFLAGS="${GOFLAGS:+$GOFLAGS }-count=1"
+fi
+
+# unleash runs gremlins on one package: unleash PACKAGE BUDGET WORKERS REPORT.
+# Its output goes next to the report, with .log for .json. When gremlins
+# itself fails, for example because the tests of the coverage run fail, the
+# script prints that output and stops.
+unleash() {
+	local log=${4%.json}.log
+	if ! go tool -modfile=tools/go.mod gremlins unleash --config "$gremlins_config" \
+		--timeout-coefficient "$2" --workers "$3" --output "$4" "./$1" >"$log" </dev/null; then
+		echo "mutation: gremlins failed on $1 at --timeout-coefficient $2; its output:" >&2
+		cat "$log" >&2
+		exit 1
+	fi
+}
+
+# timed_out prints how many mutants of a gremlins report timed out. The
+# report check at the end counts them the same way; change both together.
+timed_out() {
+	python3 -I -c '
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as f:
+    report = json.load(f)
+print(sum(1 for f in report.get("files", []) for m in f.get("mutations", []) if m.get("status") == "TIMED OUT"))
+' "$1"
+}
+
+# The packages to sweep: all of them, or the ones named or changed plus every
+# package that encloses one. A name must be exactly one of the packages a
+# full sweep runs, never a pattern, a symlink or another spelling of one, so
+# a run can only change entries that a full sweep also writes.
+go list ./... >"$results/all"
+# enclosing PATH prints every package of the full sweep that is the package
+# PATH or encloses it. Case is ignored, since a macOS checkout compiles
+# Internal/x/a.go into the package internal/x.
+enclosing() {
+	awk -v p="$1" 'tolower($0) == tolower(p) || index(tolower(p), tolower($0) "/") == 1' "$results/all"
+}
+if [[ $changed == true ]]; then
+	if ! master=$(git rev-parse --verify --quiet 'refs/remotes/origin/master^{commit}'); then
+		echo "mutation: --changed compares with origin/master, which this clone does not have; it fetches nothing, so run git fetch origin first" >&2
+		exit 2
+	fi
+	if ! base=$(git merge-base "$master" HEAD); then
+		echo "mutation: HEAD has no merge base with origin/master (${master:0:12})" >&2
+		exit 2
+	fi
+	echo "mutation: --changed compares HEAD ($(git rev-parse --short=12 HEAD)) with $base, its merge base with origin/master (${master:0:12})"
+	# The evidence must come from master's ratchet and gremlins version.
+	# merge-pr.sh refuses such a branch too, with master's copy of the rule.
+	if [[ $publish == true ]] && ! git diff --quiet "$base" HEAD -- scripts/mutation.sh tools/go.mod tools/go.sum; then
+		echo "mutation: --publish runs master's ratchet, and this branch changes scripts/mutation.sh or tools/go.mod or go.sum; merge that change on its own first" >&2
+		exit 1
+	fi
+	# Old and new names of renamed files, and deleted files too: a deleted
+	# test lowers the score of the package whose code it tested. Any file
+	# selects the packages that enclose it, a .go file or testdata alike;
+	# go.mod and go.sum select every package. Paths match without regard to
+	# case, as in scripts/ci-changes.sh.
+	git diff -z --name-only --no-renames --no-color "$base" HEAD >"$results/diff"
+	whole=false
+	: >"$results/dirs"
+	while IFS= read -r -d '' file; do
+		if [[ $file == */* ]]; then
+			echo "${file%/*}" >>"$results/dirs"
+			continue
+		fi
+		lower=$(tr '[:upper:]' '[:lower:]' <<<"$file")
+		if [[ $lower == go.mod || $lower == go.sum ]]; then
+			whole=true
+		else
+			echo . >>"$results/dirs"
+		fi
+	done <"$results/diff"
+	if [[ $whole == true ]]; then
+		cp "$results/all" "$results/packages"
+	else
+		while read -r dir; do
+			if [[ $dir == . ]]; then
+				enclosing "$module"
+			else
+				enclosing "$module/$dir"
+			fi
+		done <"$results/dirs" | sort -u >"$results/packages"
+	fi
+	# A package that moved or was deleted has no directory in go list ./...
+	# any more, but its baseline entry must still be compared, so that it
+	# fails as missing: every baseline entry that is or encloses the
+	# directory of a changed path joins the compare set.
+	python3 -I - "$stored" >"$results/keys" <<'PY'
+import json, sys
+try:
+    with open(sys.argv[1], encoding="utf-8") as f:
+        print("\n".join(json.load(f)))
+except FileNotFoundError:
+    pass
+PY
+	while read -r dir; do
+		awk -v d="$dir" 'NF && (tolower($0) == tolower(d) || index(tolower(d), tolower($0) "/") == 1)' "$results/keys"
+	done <"$results/dirs" | sort -u >"$results/entries"
+	if [[ ! -s $results/packages && ! -s $results/entries ]]; then
+		echo "mutation: no Go package changed"
+		if [[ $publish == true ]]; then
+			publish success "no Go package changed$(ending "")"
+		fi
+		exit 0
+	fi
+elif ((${#selected[@]} == 0)); then
+	cp "$results/all" "$results/packages"
+else
+	for rel in "${selected[@]}"; do
+		if [[ -z $rel ]] || ! grep -qxF "$module/$rel" "$results/all"; then
+			printf "mutation: '%s' is not one of the packages of %s that go list ./... lists on %s\n" "$rel" "$module" "$goos" >&2
+			echo "$usage" >&2
+			exit 2
+		fi
+		enclosing "$module/$rel"
+	done | sort -u >"$results/packages"
+fi
+if [[ $changed == true ]] || ((${#selected[@]} > 0)); then
+	while read -r pkg; do
+		echo "${pkg#"$module"/}"
+	done <"$results/packages" >"$results/swept"
+	echo "mutation: sweeping $(paste -s -d ' ' "$results/swept")"
+	if [[ $changed == true ]]; then
+		gone=$(comm -13 <(sort "$results/swept") "$results/entries")
+		if [[ -n $gone ]]; then
+			echo "mutation: comparing baseline entries without a package now: $(paste -s -d ' ' - <<<"$gone")"
+		fi
+		sort -u "$results/swept" "$results/entries" >"$results/selected"
+	else
+		cp "$results/swept" "$results/selected"
+	fi
+else
+	: >"$results/selected"
+fi
+publish_armed=$publish
+while read -r pkg; do
+	rel=${pkg#"$module"/}
+	name=$(tr / _ <<<"$rel")
+	out="$results/$name.json"
+	log=${out%.json}.log
+	# A generous timeout and few workers: the import-graph tests are slow, and
+	# a mutant that times out under contention leaves the score meaningless.
+	unleash "$rel" "${budgets[0]}" 2 "$out"
+	if [[ -e $out ]]; then
+		budget=${budgets[0]} rerun=""
+		for next in "${budgets[@]:1}"; do
+			n=$(timed_out "$out")
+			if ((n == 0)); then
+				break
+			fi
+			echo "mutation: $rel: $n mutant(s) timed out at --timeout-coefficient $budget; rerunning with 1 worker at --timeout-coefficient $next" >&2
+			budget=$next rerun=" $next"
+			out="$results/$name.c$next.json"
+			unleash "$rel" "$budget" 1 "$out"
+			if [[ ! -e $out ]]; then
+				echo "mutation: gremlins wrote no report for the rerun of $rel; its output:" >&2
+				cat "${out%.json}.log" >&2
+				exit 1
+			fi
+		done
+		echo "$rel $out$rerun"
+	elif grep -qxF 'No results to report.' "$log"; then
+		# gremlins writes no report for a package without mutants; this exact
+		# line is the only evidence that the missing file means "none".
+		echo "$rel -"
+	else
+		echo "mutation: gremlins wrote no report for $rel; its output:" >&2
+		cat "$log" >&2
+		exit 1
+	fi
+done <"$results/packages" >"$results/index"
+
+rc=0
+python3 -I - "$stored" "$results/index" "$update" "$allow_drop" "$results/selected" "$results/new.json" <<'PY' || rc=$?
+import json, sys
+baseline_path, index_path = sys.argv[1], sys.argv[2]
+update, allow_drop = sys.argv[3] == "true", sys.argv[4] == "true"
+with open(sys.argv[5], encoding="utf-8") as f:
+    selected = {line.strip() for line in f if line.strip()}
+new_path = sys.argv[6]
+try:
+    with open(baseline_path, encoding="utf-8") as f:
+        stored = json.load(f)
+except FileNotFoundError:
+    stored = {}
+# A run over named packages compares and rewrites only their entries; the
+# others are kept as stored.
+baseline = {k: v for k, v in stored.items() if not selected or k in selected}
+kept = {k: v for k, v in stored.items() if selected and k not in selected}
+
+current, failed, timed_out_pkgs = {}, False, set()
+for line in open(index_path, encoding="utf-8"):
+    # A third field is the budget of the rerun whose report is the result.
+    pkg, path, *rerun = line.split()
+    note = f" (rerun with 1 worker at --timeout-coefficient {rerun[0]})" if rerun else ""
+    if path == "-":
+        print(f"skip  {pkg}: no mutants")
+        continue
+    with open(path, encoding="utf-8") as f:
+        report = json.load(f)
+    # Counted as in timed_out() in the shell part; change both together.
+    timed_out = sum(1 for f in report.get("files", []) for m in f.get("mutations", []) if m.get("status") == "TIMED OUT")
+    if timed_out:
+        print(f"FAIL  {pkg}: {timed_out} mutant(s) timed out{note}, so the score means nothing; "
+              "raise the last entry of budgets in scripts/mutation.sh, or the mutant hangs")
+        failed = True
+        timed_out_pkgs.add(pkg)
+        continue
+    if report.get("mutants_total", 0) == 0:
+        print(f"skip  {pkg}: no mutants")
+        continue
+    now = {"efficacy": round(report["test_efficacy"], 2), "coverage": round(report["mutations_coverage"], 2)}
+    current[pkg] = now
+    before = baseline.get(pkg)
+    if before is not None and not isinstance(before, dict):
+        before = {"efficacy": before}  # baseline written before coverage was ratcheted
+    if before is None:
+        print(f"new   {pkg}: efficacy {now['efficacy']}%, coverage {now['coverage']}% (no baseline yet){note}")
+        continue
+    drops = [k for k in ("efficacy", "coverage") if now[k] + 1e-9 < before.get(k, 0)]
+    state = "FAIL " if drops else "ok   "
+    failed |= bool(drops)
+    print(f"{state} {pkg}: efficacy {now['efficacy']}% (baseline {before.get('efficacy')}%), "
+          f"coverage {now['coverage']}% (baseline {before.get('coverage')}%){note}")
+
+# A package with timed-out mutants has no numbers in this run; it is
+# reported above, not as missing.
+missing = sorted(set(baseline) - set(current) - timed_out_pkgs)
+for pkg in missing:
+    print(f"FAIL  {pkg}: in the baseline but has no mutants now (deleted, or its code moved)")
+failed |= bool(missing)
+
+if update:
+    # Writing current now would drop the entry of every package that timed
+    # out, so no flag allows it.
+    if timed_out_pkgs:
+        print("refusing --update: mutants timed out in " + ", ".join(sorted(timed_out_pkgs)) +
+              ", so this run has no numbers for them")
+        sys.exit(1)
+    if failed and not allow_drop:
+        print("refusing --update: a number went down; use --allow-drop and say why in the commit")
+        sys.exit(1)
+    # The shell copies the rewrite into the working tree.
+    with open(new_path, "w", encoding="utf-8") as f:
+        json.dump(dict(sorted({**kept, **current}.items())), f, indent=2)
+        f.write("\n")
+    sys.exit(0)
+if set(current) - set(baseline):
+    print("FAIL  new packages have no baseline; run scripts/mutation.sh --update")
+    failed = True
+sys.exit(1 if failed else 0)
+PY
+if [[ $update == true ]] && ((rc == 0)); then
+	cp "$results/new.json" "$baseline"
+	written=true
+	echo "updated $baseline"
+fi
+if [[ $publish == true ]]; then
+	publish_armed=false
+	state=success note=""
+	if ((rc != 0)); then
+		state=failure
+	elif [[ $update == true ]]; then
+		# merge-pr.sh accepts this status for a later commit that changes
+		# only the baselines, so it tells the author to commit the new ones.
+		note=" (unchanged)"
+		if [[ $(expected_blob) != "$head_blob" ]]; then
+			note=" (updated: commit it)"
+		fi
+	fi
+	publish "$state" "$(describe "$(ending "$note")")" || exit 1
+fi
+if ((rc != 0)); then
+	exit "$rc"
+fi

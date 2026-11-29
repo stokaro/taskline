@@ -1,0 +1,43 @@
+# Local build products and credentials
+.DS_Store
+.build/
+DerivedData/
+build/
+dist/
+node_modules/
+.env
+.env.*
+!.env.example
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*
+*.key
+*.p12
+*.mobileprovision
+coverage/
+artifacts/
+.tmp/
+
+# Python bytecode
+__pycache__/
+*.pyc
+
+# Local tool overrides and signing configuration
+mise.local.toml
+apps/macos/Config/Local.xcconfig
+
+# XcodeGen generates the Xcode project from apps/macos/project.yml
+# (`make native-project`). Only the Swift package pins it may hold are kept.
+apps/macos/*.xcodeproj/*
+!apps/macos/*.xcodeproj/project.xcworkspace/
+apps/macos/*.xcodeproj/project.xcworkspace/*
+!apps/macos/*.xcodeproj/project.xcworkspace/xcshareddata/
+apps/macos/*.xcodeproj/project.xcworkspace/xcshareddata/*
+!apps/macos/*.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/
+apps/macos/*.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/*
+!apps/macos/*.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
+
+# rapid writes the failing case of a property test under the testdata
+# directory of its package; reproduce it, then fix the code.
+**/testdata/rapid/

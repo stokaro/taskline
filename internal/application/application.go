@@ -1,0 +1,311 @@
+// Package application is the one mutation path of Taskline
+// (docs/architecture.md §4). Every adapter calls these commands and queries;
+// they check the actor's membership, the command receipt and the expected
+// revision, and commit the change together with its receipt in one
+// transaction. The package depends on ports declared here, never on a storage
+// engine or a transport.
+package application
+
+import (
+	"context"
+	"crypto/rand"
+	"io"
+	"log/slog"
+	"sync"
+	"time"
+	"uuid"
+
+	"github.com/stokaro/taskline/internal/domain"
+	"github.com/stokaro/taskline/internal/platform/clock"
+)
+
+// Store opens transactions. Update transactions must be serializable: the
+// receipt check and the write it guards rely on no other writer running in
+// between.
+type Store interface {
+	// Update runs fn in a read-write transaction. The transaction commits
+	// durably when fn returns nil and rolls back otherwise; the error of fn
+	// is returned unchanged.
+	Update(ctx context.Context, fn func(ctx context.Context, tx Tx) error) error
+	// View runs fn in a read-only transaction that sees one consistent
+	// snapshot.
+	View(ctx context.Context, fn func(ctx context.Context, tx ReadTx) error) error
+}
+
+// ReadTx reads within a transaction.
+type ReadTx interface {
+	// IsMember reports whether principal is an active member of workspace.
+	IsMember(ctx context.Context, ws domain.WorkspaceID, principal domain.PrincipalID) (bool, error)
+	// Workspaces lists the workspaces principal is a member of.
+	Workspaces(ctx context.Context, principal domain.PrincipalID) ([]domain.WorkspaceID, error)
+	// Task returns the task or an error classified [ErrNotFound].
+	Task(ctx context.Context, ws domain.WorkspaceID, id domain.TaskID) (domain.Task, error)
+	// Tasks returns up to limit tasks of ws that match the filter and sort
+	// after the cursor, in the order of the filter: creation time, then
+	// ID, or the sort key, then ID.
+	Tasks(ctx context.Context, ws domain.WorkspaceID, filter TaskFilter, after Cursor, limit int) ([]domain.Task, error)
+	// DateDeadlineTasks returns up to limit tasks of ws with a date
+	// deadline whose ID sorts after the given one (from the first when it
+	// is zero), in ID order, deleted and archived ones included. The store
+	// reads them through an index of those tasks alone.
+	DateDeadlineTasks(ctx context.Context, ws domain.WorkspaceID, after domain.TaskID, limit int) ([]domain.Task, error)
+	// Receipt returns the receipt stored under key, and whether one exists.
+	Receipt(ctx context.Context, key ReceiptKey) (Receipt, bool, error)
+	// CommitSeq returns the workspace's current change sequence.
+	CommitSeq(ctx context.Context, ws domain.WorkspaceID) (int64, error)
+	// ChangeFeed returns the epoch, the floor and the current sequence of
+	// the workspace's change feed.
+	ChangeFeed(ctx context.Context, ws domain.WorkspaceID) (Feed, error)
+	// Changes returns the change records of ws after the position after,
+	// through the commit through, in sequence order and, within a commit,
+	// in the order it recorded them: those of the commits in the range
+	// (after.Seq, through] but the first after.Index records of the commit
+	// after.Seq+1. It returns at most limit of them, the first ones.
+	Changes(ctx context.Context, ws domain.WorkspaceID, after FeedPosition, through int64, limit int) ([]ChangeRecord, error)
+	// Client returns the MCP client with the ID, active or revoked, or an
+	// error classified [ErrNotFound].
+	Client(ctx context.Context, id domain.ClientID) (Client, error)
+	// ActiveClient returns the active MCP client with the name, and
+	// whether there is one.
+	ActiveClient(ctx context.Context, name domain.ClientName) (Client, bool, error)
+	// HasClient reports whether principal has registered an MCP client
+	// with the name, active or revoked.
+	HasClient(ctx context.Context, principal domain.PrincipalID, name domain.ClientName) (bool, error)
+	// Clients lists the active MCP clients of principal by name.
+	Clients(ctx context.Context, principal domain.PrincipalID) ([]Client, error)
+	// Organization returns the organization or an error classified
+	// [ErrNotFound].
+	Organization(ctx context.Context, ws domain.WorkspaceID, id domain.OrganizationID) (domain.Organization, error)
+	// Organizations returns the organizations of ws, in any order.
+	Organizations(ctx context.Context, ws domain.WorkspaceID) ([]domain.Organization, error)
+	// Group returns the group, a deleted one included, or an error
+	// classified [ErrNotFound].
+	Group(ctx context.Context, ws domain.WorkspaceID, id domain.GroupID) (domain.Group, error)
+	// Groups returns the groups of ws that are not deleted, in any order.
+	Groups(ctx context.Context, ws domain.WorkspaceID) ([]domain.Group, error)
+	// Subgroups returns the subgroups of parent, deleted ones included, in
+	// any order.
+	Subgroups(ctx context.Context, ws domain.WorkspaceID, parent domain.GroupID) ([]domain.Group, error)
+	// PlacedTasks returns up to limit tasks of a group, or of Inbox for
+	// the zero group, in manual order (the sort key, then the ID) after
+	// the position, or from the start for the zero position. Archived
+	// and deleted tasks are included: they keep their places.
+	PlacedTasks(ctx context.Context, ws domain.WorkspaceID, group domain.GroupID, after OrderPosition, limit int) ([]domain.Task, error)
+	// LastPlacedTask returns the last task in the manual order of a group,
+	// or of Inbox, and false when it holds none.
+	LastPlacedTask(ctx context.Context, ws domain.WorkspaceID, group domain.GroupID) (domain.Task, bool, error)
+	// InheritingTasks returns a reference at its revision to each task of
+	// the group whose organization is inherited, every visibility
+	// included, in ID order.
+	InheritingTasks(ctx context.Context, ws domain.WorkspaceID, group domain.GroupID) ([]Affected, error)
+}
+
+// Tx reads and writes within a transaction.
+type Tx interface {
+	ReadTx
+	// InsertTask stores a new task. A task ID that is already taken is
+	// reported with [ErrDuplicate].
+	InsertTask(ctx context.Context, t domain.Task) error
+	// UpdateTask replaces the stored task when its revision is still
+	// expected, and reports [ErrRevisionConflict] otherwise.
+	UpdateTask(ctx context.Context, t domain.Task, expected domain.Revision) error
+	// BumpCommitSeq increments the workspace's change sequence and returns
+	// the new value.
+	BumpCommitSeq(ctx context.Context, ws domain.WorkspaceID) (int64, error)
+	// RecordChanges stores the change records of one commit.
+	RecordChanges(ctx context.Context, records []ChangeRecord) error
+	// SaveReceipt stores a new receipt.
+	SaveReceipt(ctx context.Context, r Receipt) error
+	// InsertAudit stores an audit record, with a repeat count of 1 and its
+	// creation time as the last-seen time.
+	InsertAudit(ctx context.Context, r AuditRecord) error
+	// RepeatDenial counts the denial r in the latest audit record of a
+	// denial with the same MCP client, command type, reason, build ID and
+	// target (the affected set) that was last seen at or after since, and
+	// returns that record's ID and whether there was one: the record's
+	// repeat count grows by one and its last-seen time becomes the later
+	// of its own and r's creation time. The store looks the record up
+	// through an index.
+	//
+	// The caller inserts r when there was none. Reading and then inserting
+	// is correct only under a single writer, which SQLite is: with
+	// concurrent writers, as a PostgreSQL store has, two transactions can
+	// both find no record and both insert one, so such a store needs a
+	// lock on the client or a unique partial index on the key.
+	RepeatDenial(ctx context.Context, r AuditRecord, since time.Time) (domain.AuditID, bool, error)
+	// CountDenials counts n more denials in the audit record id of a
+	// denial: its repeat count grows by n and its last-seen time becomes
+	// the later of its own and last. A record that does not exist, or is
+	// not a denial's, is reported with [ErrNotFound].
+	CountDenials(ctx context.Context, id domain.AuditID, n int, last time.Time) error
+	// DenialRecords counts the audit records of denials of the MCP client
+	// created at or after since. The store counts through an index.
+	DenialRecords(ctx context.Context, client domain.ClientID, since time.Time) (int, error)
+	// EnqueueEffect stores a pending side-effect intent, which runs only
+	// if the transaction commits (docs/architecture.md §4), and reports
+	// whether it did: an effect whose dedupe key the workspace has queued
+	// already is not queued again, and that is not an error. It refuses an
+	// effect that fails [Effect.Validate]; any other conflict, such as an
+	// effect ID in use, is an error without a class.
+	EnqueueEffect(ctx context.Context, e Effect) (queued bool, err error)
+	// InsertClient stores a new MCP client. An active client with the same
+	// name is reported with [ErrDuplicate].
+	InsertClient(ctx context.Context, c Client) error
+	// UpdateClient replaces the stored MCP client with the same ID.
+	UpdateClient(ctx context.Context, c Client) error
+	// InsertOrganization stores a new organization. An ID that is already
+	// taken, or a name key the workspace has, is reported with
+	// [ErrDuplicate].
+	InsertOrganization(ctx context.Context, o domain.Organization) error
+	// UpdateOrganization replaces the stored organization when its
+	// revision is still expected, and reports [ErrRevisionConflict]
+	// otherwise.
+	UpdateOrganization(ctx context.Context, o domain.Organization, expected domain.Revision) error
+	// InsertGroup stores a new group. An ID that is already taken, or a
+	// name key that a non-deleted group with the same parent has, is
+	// reported with [ErrDuplicate].
+	InsertGroup(ctx context.Context, g domain.Group) error
+	// UpdateGroup replaces the stored group when its revision is still
+	// expected, and reports [ErrRevisionConflict] otherwise.
+	UpdateGroup(ctx context.Context, g domain.Group, expected domain.Revision) error
+}
+
+// Clock reads the current time and makes the timers that end the bursts
+// of repeated denials ([Service.Close]). [clock.Real] is the clock of a
+// running core.
+type Clock interface {
+	Now() time.Time
+	NewTimer(d time.Duration) clock.Timer
+}
+
+// IDSource creates random UUIDs.
+type IDSource interface {
+	NewUUID() (uuid.UUID, error)
+}
+
+// Actor is the principal a command runs as. The transport binds it from the
+// connection; it is never taken from a request body.
+type Actor struct {
+	Principal domain.PrincipalID
+	// Client is the registered MCP client the principal acts through, or
+	// zero when the principal acts directly, as the owner's CLI does. Only
+	// [Service.AuthenticateClient] returns an actor with a client.
+	Client domain.ClientID
+	// LocalClient is the name a local program acting for the principal
+	// gave for itself, such as "taskline-cli", or "" when unknown. The
+	// audit records of its commands keep it; it grants nothing. An actor
+	// with an MCP client is audited under the client's registered name.
+	LocalClient string
+	// token is the hash of the token the client authenticated with. Its
+	// requests are refused once the client's token changes, so a rotation
+	// takes effect at once.
+	token domain.ClientTokenHash
+}
+
+// Config holds the dependencies of a [Service].
+type Config struct {
+	Store Store
+	Clock Clock
+	IDs   IDSource
+	// Lineage is the authority lineage receipts are keyed by. In P1 it is
+	// the store identity (docs/data-model.md, CommandReceipt).
+	Lineage string
+	// Tokens keeps the token files of MCP clients. Without it the client
+	// commands fail.
+	Tokens TokenFiles
+	// Random is the source of client tokens; nil means crypto/rand.
+	Random io.Reader
+	// Version is the application version and BuildID the build ID of the
+	// running build; audit records keep both.
+	Version string
+	BuildID string
+	// Logger receives the audit log of MCP clients: every change the owner
+	// makes to one, and every refused token of a registered one. It never
+	// receives a token. It also receives each date deadline that
+	// [Service.ReconcileDeadlines] could not derive again. Nil discards it.
+	Logger *slog.Logger
+	// Zones loads the time zones of deadlines. Without it a command that
+	// sets a date or datetime deadline fails.
+	Zones domain.Zones
+	// Publisher learns of each commit that changed something, after it
+	// is durable, such as a [Hub] that pushes it to subscribers. Nil
+	// publishes nothing.
+	Publisher Publisher
+}
+
+// Service runs commands and queries.
+type Service struct {
+	store   Store
+	clock   Clock
+	ids     IDSource
+	lineage string
+	tokens  TokenFiles
+	random  io.Reader
+	log     *slog.Logger
+	zones   domain.Zones
+	version string
+	buildID string
+	// publisher learns of every commit that changed something.
+	publisher Publisher
+	// clients serializes the commands that change a token file, so the
+	// file always holds the token whose hash committed last.
+	clients sync.Mutex
+	// denials holds the bursts of repeated denials that are not written
+	// yet.
+	denials denialBursts
+}
+
+// New returns a Service.
+func New(cfg Config) *Service {
+	random := cfg.Random
+	if random == nil {
+		random = rand.Reader
+	}
+	log := cfg.Logger
+	if log == nil {
+		log = slog.New(slog.DiscardHandler)
+	}
+	return &Service{
+		store: cfg.Store, clock: cfg.Clock, ids: cfg.IDs, lineage: cfg.Lineage, tokens: cfg.Tokens, random: random, log: log,
+		version: cfg.Version, buildID: cfg.BuildID, zones: cfg.Zones, publisher: cfg.Publisher,
+		denials: denialBursts{bursts: map[denialKey]*burst{}, stop: make(chan struct{})},
+	}
+}
+
+func (s *Service) now() time.Time { return domain.Instant(s.clock.Now()) }
+
+// authorize checks that the actor may use the workspace with the scopes in
+// need, and returns the actor's MCP client, if any. A workspace the actor
+// cannot use is reported as not found, so the answer does not reveal
+// whether it exists.
+func authorize(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, actor Actor, need domain.Scopes) (Client, error) {
+	c, err := checkClient(ctx, tx, actor, need)
+	if err != nil {
+		return Client{}, err
+	}
+	ok, err := tx.IsMember(ctx, ws, actor.Principal)
+	if err != nil {
+		return Client{}, err
+	}
+	if !ok {
+		return Client{}, errNotFound("workspace")
+	}
+	return c, nil
+}
+
+// Workspaces lists the workspaces the actor belongs to.
+func (s *Service) Workspaces(ctx context.Context, actor Actor) ([]domain.WorkspaceID, error) {
+	var out []domain.WorkspaceID
+	err := s.store.View(ctx, func(ctx context.Context, tx ReadTx) error {
+		if _, err := checkClient(ctx, tx, actor, domain.ScopeRead); err != nil {
+			return err
+		}
+		ws, err := tx.Workspaces(ctx, actor.Principal)
+		out = ws
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}

@@ -1,0 +1,23 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "error": {
+    "code": -32000,
+    "message": "the client and the server have no protocol version in common",
+    "data": {
+      "code": "incompatible_version",
+      "retryable": false,
+      "request_id": "b7c1-42",
+      "supported": {
+        "min": {
+          "major": 2,
+          "minor": 0
+        },
+        "max": {
+          "major": 2,
+          "minor": 3
+        }
+      }
+    }
+  }
+}

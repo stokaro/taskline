@@ -1,0 +1,108 @@
+//go:build receiptsgen
+
+// This file generates testdata/receipts/schema2 with the schema 2 build
+// (3ee7037), except tasks.cancel.json, which schema2_cancel_test.go.txt
+// writes. ../README.md says how to run it.
+
+package sqlite_test
+
+import (
+	"context"
+	"database/sql"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/stokaro/taskline/internal/application"
+	"github.com/stokaro/taskline/internal/domain"
+	"github.com/stokaro/taskline/internal/platform/ids"
+	"github.com/stokaro/taskline/internal/storage/sqlite"
+)
+
+type genClock struct{ now time.Time }
+
+func (c *genClock) Now() time.Time {
+	c.now = c.now.Add(time.Second)
+	return c.now
+}
+
+// TestGenerateReceipts runs each command type of the build once against a
+// real store and writes the result each receipt stored, byte for byte, to
+// $RECEIPTS_OUT/<command type>.json.
+func TestGenerateReceipts(t *testing.T) {
+	out := os.Getenv("RECEIPTS_OUT")
+	if out == "" {
+		t.Skip("RECEIPTS_OUT is not set")
+	}
+	ctx := context.Background()
+	clk := &genClock{now: time.Date(2026, 11, 26, 8, 0, 0, 0, time.UTC)}
+	src := ids.NewSequence("receipts-schema2")
+	path := filepath.Join(t.TempDir(), "taskline.sqlite")
+	s, err := sqlite.Open(ctx, sqlite.Options{Path: path, BuildID: "sha256:receipts-generator", Clock: clk, IDs: src})
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := application.New(application.Config{Store: s, Clock: clk, IDs: src, Lineage: s.Info().AuthorityLineage})
+	owner := application.Actor{Principal: s.Info().Owner}
+	ws := s.Info().Workspace
+	key := func() domain.IdempotencyKey {
+		u, err := src.NewUUID()
+		if err != nil {
+			t.Fatal(err)
+		}
+		k, err := domain.IdempotencyKeyFrom(u)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return k
+	}
+
+	created, err := svc.CreateTask(ctx, owner, application.CreateTask{
+		Workspace: ws, Key: key(), Title: "Stored by schema 2", Excerpt: "An excerpt", Details: "Some details",
+		Urgency: domain.UrgencyHigh,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = svc.CompleteTask(ctx, owner, application.CompleteTask{
+		Workspace: ws, Key: key(), ID: created.Task.ID(), ExpectedRevision: created.Task.Revision(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	rows, err := db.QueryContext(ctx, `SELECT command_type, result FROM command_receipts ORDER BY created_at`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var command string
+		var result []byte
+		if err := rows.Scan(&command, &result); err != nil {
+			t.Fatal(err)
+		}
+		f, err := os.OpenFile(filepath.Join(out, command+".json"), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.Write(result); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+}

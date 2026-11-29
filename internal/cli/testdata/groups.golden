@@ -1,0 +1,199 @@
+$ taskline org add Acme Corp
+47617d86-9761-49c1-b1af-a7e112cd61fb "Acme Corp", revision 1 (applied)
+exit 0
+
+$ taskline org add Globex
+aab95e2b-7872-43de-ad47-b68830e6b7af "Globex", revision 1 (applied)
+exit 0
+
+$ taskline org add acme corp
+! taskline: organizations.create: name: another organization has this name (validation_failed)
+exit 1
+
+$ taskline org list
+ID                                    REVISION  NAME
+47617d86-9761-49c1-b1af-a7e112cd61fb  1         Acme Corp
+aab95e2b-7872-43de-ad47-b68830e6b7af  1         Globex
+exit 0
+
+$ taskline org rename aab95e2b-7872-43de-ad47-b68830e6b7af Globex Inc
+aab95e2b-7872-43de-ad47-b68830e6b7af "Globex Inc", revision 1 (looked up) -> 2 (applied)
+! taskline: revision 1 looked up
+exit 0
+
+$ taskline org rename --revision 1 aab95e2b-7872-43de-ad47-b68830e6b7af Initech
+! taskline: organizations.rename: expected revision 1, but the organization is at revision 2 (revision_conflict)
+exit 1
+
+$ taskline org rename 7a1c0000-5555-4222-8333-444455556666 Nobody
+! taskline: no organization has the ID "7a1c0000-5555-4222-8333-444455556666"
+exit 1
+
+$ taskline group add --org 47617d86-9761-49c1-b1af-a7e112cd61fb Work
+737754ad-200e-4eb4-95f6-e3af05c36133 "Work", organization 47617d86-9761-49c1-b1af-a7e112cd61fb, revision 1 (applied)
+exit 0
+
+$ taskline group add --parent 737754ad-200e-4eb4-95f6-e3af05c36133 Clients
+bae8baf3-dbf2-4638-accf-7c9730cbc1a9 "Clients", under 737754ad-200e-4eb4-95f6-e3af05c36133, organization 47617d86-9761-49c1-b1af-a7e112cd61fb (inherited), revision 1 (applied)
+exit 0
+
+$ taskline group add Home
+b8822355-c2d6-4f9e-9ad6-51a829d8a173 "Home", personal, revision 1 (applied)
+exit 0
+
+$ taskline group add --parent b8822355-c2d6-4f9e-9ad6-51a829d8a173 Errands
+ce52a727-a43f-4cde-b788-42b0bb236742 "Errands", under b8822355-c2d6-4f9e-9ad6-51a829d8a173, personal, revision 1 (applied)
+exit 0
+
+$ taskline group add --parent b8822355-c2d6-4f9e-9ad6-51a829d8a173 --first Bills
+9b6a96fc-8163-4fd0-ac04-103d4cc774f2 "Bills", under b8822355-c2d6-4f9e-9ad6-51a829d8a173, personal, revision 1 (applied)
+exit 0
+
+$ taskline group add --parent bae8baf3-dbf2-4638-accf-7c9730cbc1a9 Too deep
+! taskline: groups.create: parent_id: the parent group is a subgroup; groups have two levels at most (validation_failed)
+exit 1
+
+$ taskline group add --parent 7a1c0000-5555-4222-8333-444455556666 Orphan
+! taskline: groups.create: parent_id: the workspace has no group with this ID (validation_failed)
+exit 1
+
+$ taskline group add --parent b8822355-c2d6-4f9e-9ad6-51a829d8a173 --first --after 9b6a96fc-8163-4fd0-ac04-103d4cc774f2 Both
+! taskline: if any flags in the group [first after] are set none of the others can be; [after first] were all set
+exit 1
+
+$ taskline group list
+ID                                    REVISION  ORGANIZATION                                      NAME
+737754ad-200e-4eb4-95f6-e3af05c36133  1         47617d86-9761-49c1-b1af-a7e112cd61fb              Work
+bae8baf3-dbf2-4638-accf-7c9730cbc1a9  1         47617d86-9761-49c1-b1af-a7e112cd61fb (inherited)    Clients
+b8822355-c2d6-4f9e-9ad6-51a829d8a173  1         personal                                          Home
+9b6a96fc-8163-4fd0-ac04-103d4cc774f2  1         personal                                            Bills
+ce52a727-a43f-4cde-b788-42b0bb236742  1         personal                                            Errands
+exit 0
+
+$ taskline group rename ce52a727-a43f-4cde-b788-42b0bb236742 Chores
+ce52a727-a43f-4cde-b788-42b0bb236742 "Chores", under b8822355-c2d6-4f9e-9ad6-51a829d8a173, personal, revision 1 (looked up) -> 2 (applied)
+! taskline: revision 1 looked up
+exit 0
+
+$ taskline group rename --json 9b6a96fc-8163-4fd0-ac04-103d4cc774f2 Bills due
+{
+  "outcome": "applied",
+  "command": "groups.update",
+  "commit_seq": 0,
+  "affected": [],
+  "group": {
+    "id": "9b6a96fc-8163-4fd0-ac04-103d4cc774f2",
+    "workspace_id": "7a1c0000-0000-4000-8000-000000000002",
+    "revision": 2,
+    "parent_id": "b8822355-c2d6-4f9e-9ad6-51a829d8a173",
+    "name": "Bills due",
+    "sort_key": "F",
+    "created_at": "2026-11-26T09:09:00Z",
+    "created_by": "7a1c0000-0000-4000-8000-000000000001",
+    "updated_at": "2026-11-26T09:12:00Z",
+    "updated_by": "7a1c0000-0000-4000-8000-000000000001"
+  }
+}
+! taskline: revision 1 looked up
+exit 0
+
+$ taskline group set-org bae8baf3-dbf2-4638-accf-7c9730cbc1a9 aab95e2b-7872-43de-ad47-b68830e6b7af
+bae8baf3-dbf2-4638-accf-7c9730cbc1a9 "Clients", under 737754ad-200e-4eb4-95f6-e3af05c36133, organization aab95e2b-7872-43de-ad47-b68830e6b7af, revision 1 (looked up) -> 2 (applied)
+! taskline: revision 1 looked up
+exit 0
+
+$ taskline group set-org --none bae8baf3-dbf2-4638-accf-7c9730cbc1a9
+bae8baf3-dbf2-4638-accf-7c9730cbc1a9 "Clients", under 737754ad-200e-4eb4-95f6-e3af05c36133, organization 47617d86-9761-49c1-b1af-a7e112cd61fb (inherited), revision 2 (looked up) -> 3 (applied)
+! taskline: revision 2 looked up
+exit 0
+
+$ taskline group set-org bae8baf3-dbf2-4638-accf-7c9730cbc1a9
+! taskline: name the organization, or pass --none to take it away
+exit 1
+
+$ taskline group set-org --none bae8baf3-dbf2-4638-accf-7c9730cbc1a9 47617d86-9761-49c1-b1af-a7e112cd61fb
+! taskline: --none takes no organization
+exit 1
+
+$ taskline group move bae8baf3-dbf2-4638-accf-7c9730cbc1a9
+! taskline: pass --parent ROOT or --root: the group's parent after the move
+exit 1
+
+$ taskline group move --parent 737754ad-200e-4eb4-95f6-e3af05c36133 b8822355-c2d6-4f9e-9ad6-51a829d8a173
+! taskline: revision 1 looked up
+! taskline: groups.move: parent_id: the group has subgroups, so it cannot become a subgroup (validation_failed)
+exit 1
+
+$ taskline group move --parent b8822355-c2d6-4f9e-9ad6-51a829d8a173 --after 9b6a96fc-8163-4fd0-ac04-103d4cc774f2 bae8baf3-dbf2-4638-accf-7c9730cbc1a9
+bae8baf3-dbf2-4638-accf-7c9730cbc1a9 "Clients", under b8822355-c2d6-4f9e-9ad6-51a829d8a173, personal, revision 3 (looked up) -> 4 (applied)
+! taskline: revision 3 looked up
+exit 0
+
+$ taskline group move --root ce52a727-a43f-4cde-b788-42b0bb236742
+ce52a727-a43f-4cde-b788-42b0bb236742 "Chores", personal, revision 2 (looked up) -> 3 (applied)
+! taskline: revision 2 looked up
+exit 0
+
+$ taskline group archive b8822355-c2d6-4f9e-9ad6-51a829d8a173
+b8822355-c2d6-4f9e-9ad6-51a829d8a173 "Home", personal, archived, revision 1 (looked up) -> 2 (applied)
+! taskline: revision 1 looked up
+exit 0
+
+$ taskline group add --parent b8822355-c2d6-4f9e-9ad6-51a829d8a173 Late
+! taskline: groups.create: parent_id: the parent group is archived; unarchive it first (validation_failed)
+exit 1
+
+$ taskline group list
+ID                                    REVISION  ORGANIZATION                          NAME
+737754ad-200e-4eb4-95f6-e3af05c36133  1         47617d86-9761-49c1-b1af-a7e112cd61fb  Work
+ce52a727-a43f-4cde-b788-42b0bb236742  3         personal                              Chores
+exit 0
+
+$ taskline group list --archived
+ID                                    REVISION  ORGANIZATION                          NAME
+737754ad-200e-4eb4-95f6-e3af05c36133  1         47617d86-9761-49c1-b1af-a7e112cd61fb  Work
+b8822355-c2d6-4f9e-9ad6-51a829d8a173  2         personal                              Home (archived)
+9b6a96fc-8163-4fd0-ac04-103d4cc774f2  2         personal                                Bills due
+bae8baf3-dbf2-4638-accf-7c9730cbc1a9  4         personal                                Clients
+ce52a727-a43f-4cde-b788-42b0bb236742  3         personal                              Chores
+exit 0
+
+$ taskline group unarchive --revision 1 b8822355-c2d6-4f9e-9ad6-51a829d8a173
+! taskline: groups.unarchive: expected revision 1, but the group is at revision 2 (revision_conflict)
+exit 1
+
+$ taskline group unarchive --revision 2 b8822355-c2d6-4f9e-9ad6-51a829d8a173
+b8822355-c2d6-4f9e-9ad6-51a829d8a173 "Home", personal, revision 2 -> 3 (applied)
+exit 0
+
+$ taskline group rename 7a1c0000-5555-4222-8333-444455556666 Nothing
+! taskline: no group has the ID "7a1c0000-5555-4222-8333-444455556666"
+exit 1
+
+$ taskline org list --json
+{
+  "organizations": [
+    {
+      "id": "47617d86-9761-49c1-b1af-a7e112cd61fb",
+      "workspace_id": "7a1c0000-0000-4000-8000-000000000002",
+      "revision": 1,
+      "name": "Acme Corp",
+      "created_at": "2026-11-26T09:01:00Z",
+      "created_by": "7a1c0000-0000-4000-8000-000000000001",
+      "updated_at": "2026-11-26T09:01:00Z",
+      "updated_by": "7a1c0000-0000-4000-8000-000000000001"
+    },
+    {
+      "id": "aab95e2b-7872-43de-ad47-b68830e6b7af",
+      "workspace_id": "7a1c0000-0000-4000-8000-000000000002",
+      "revision": 2,
+      "name": "Globex Inc",
+      "created_at": "2026-11-26T09:02:00Z",
+      "created_by": "7a1c0000-0000-4000-8000-000000000001",
+      "updated_at": "2026-11-26T09:04:00Z",
+      "updated_by": "7a1c0000-0000-4000-8000-000000000001"
+    }
+  ]
+}
+exit 0
+

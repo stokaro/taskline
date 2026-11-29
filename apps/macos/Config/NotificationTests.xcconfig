@@ -1,0 +1,10 @@
+#include "Shared.xcconfig"
+
+// The notification smoke tests run inside a notification host
+// (NotificationHost.xcconfig), whose bundle identifier carries the
+// permission. NotificationTestsGranted.xcconfig and
+// NotificationTestsDenied.xcconfig name the host.
+GENERATE_INFOPLIST_FILE = YES
+LD_RUNPATH_SEARCH_PATHS = $(inherited) @loader_path/../Frameworks
+ENABLE_HARDENED_RUNTIME = NO
+TEST_HOST = $(BUILT_PRODUCTS_DIR)/$(TASKLINE_NOTIFICATION_HOST).app/Contents/MacOS/$(TASKLINE_NOTIFICATION_HOST)

@@ -1,0 +1,202 @@
+# Migrations, backup, authority handoff and offline sync
+
+Status: required implementation contract, not implemented functionality. Updated 2026-11-26.
+
+## 1. Invariants
+
+A usable release preserves existing obligations, deadlines, contacts, source evidence and reminder state. A phase upgrade must not require re-entering tasks. A failed conversion must have a documented recovery path, with a clear distinction between an intact original and an active writer.
+
+1. A workspace has exactly one canonical authority at a time: the local core or one server. Native remote caches are replicas, never additional authorities.
+2. Entity IDs, logical revisions, origin organization, field provenance, manual overrides and reminder identities survive an upgrade, restore or whole-workspace handoff.
+3. Accepted commands and durable side-effect intents commit atomically. A retry cannot create a second logical mutation.
+4. No schema rollback silently discards data written by a newer version. No automatic down migration reconstructs removed fields by guessing.
+5. A disconnected device cannot silently resurrect deleted data or keep writing after a workspace moved.
+6. Local-only operation remains supported through P4. Local-only describes deployment; captured corporate planning data may leave the acquisition machine and may be processed with eligible general keys.
+7. Backup restoration, schema upgrade, database-engine conversion and authority transfer are distinct operations with distinct receipts. Do not combine them into an opaque “upgrade” button.
+
+## 2. Versioned contracts and durable metadata
+
+| Version/identity | Meaning and rejection behavior |
+| --- | --- |
+| Application build | Identifies the tested executable, not a storage version |
+| Database schema version | Immutable numbered migrations plus checksums and completion journal |
+| Data format | Store-declared minimum reader/writer formats; build-declared minimum and maximum readable/writable schemas |
+| Domain API version | Command/query shape; negotiated independently of physical storage |
+| Workspace authority ID and epoch | Fences a retired server/local authority and delayed work |
+| Replica epoch and cursor | Identifies the authorized snapshot and ordered changes a device has durably applied |
+| Flow, worker and MCP versions | Negotiated compatibility for each subsystem; not inferred from the app version |
+| Export format version | Portable manifest, records and assets; unknown required fields reject import |
+
+Every build declares a supported schema interval and capability requirements. A store declares the minimum compatible reader/writer format after each migration. Both checks must pass before opening for writes. “Newer schema” does not automatically mean readable: offer read-only access only if explicitly supported; otherwise show an incompatibility error and recovery/export instructions using a compatible build.
+
+Store metadata contains immutable `store_id`, schema/checksums, data format, application build that last migrated it and restore generation. Workspace bindings contain immutable workspace ID, home authority ID, authority epoch, mode and transfer receipt references. A fresh restoration generation fences old cursors and sessions where required; it does not regenerate task IDs. In P1 every copy made by Taskline's backup is marked as never opened, and the store that opens it draws a new generation, so each restore of such a copy gives the change feed a new epoch and a client's position from before the restore resets. A copy of the database file made another way, such as a file-system snapshot, is not marked: it keeps the generation, and so the feed epoch, of the store it was copied from while it numbers its commits again from the copy's sequence. P1-05 closes this gap with a high-water mark (`store_id`, restore generation, `change_seq`) kept outside the database file; a store opened behind it draws a new generation.
+
+## 3. Schema migration protocol
+
+### Preparation
+
+Ship numbered, checksummed forward migrations with per-engine implementations. Never edit a migration included in a release. A correction is a new migration. Record versions and checksums in the database and reject unexpected changes.
+
+Before applying migrations:
+
+- Read the compatibility header without starting ordinary application services.
+- Acquire an exclusive migration lock; prevent another helper/server from writing.
+- Check available disk space for the backup, temporary indexes/copies and journal growth.
+- Create a consistent backup and manifest, verify it opens, and record the recovery path.
+- Stop scheduling new connector/model/notification work and drain or fence in-flight jobs. Keep unsent outbox effects durable.
+
+The UI may show migration progress and existing read-only information where safe. It must never show an empty list as a completed upgrade.
+
+### Expand, migrate, contract
+
+Prefer additive schema changes. Add nullable/defaulted structures, deploy compatible readers/writers, backfill in bounded restartable batches, validate coverage, and only then make the new representation authoritative. A later release removes obsolete structures after the supported old-client window ends. Large backfills have durable cursors, deterministic transforms and explicit completion conditions.
+
+Use one transaction for small migrations when the engine permits the operations. Operations that cannot run inside that transaction have an explicit journal and resumable stages. Migration completion is recorded only after constraints, row counts and domain invariants pass. A canceled or killed migration resumes or restores its verified backup; it never marks half-transformed data current.
+
+Compatibility during backfill is an explicit repository-adapter responsibility. Avoid unbounded “write both forever” designs. Any dual-write transition has one documented canonical representation, an equality check and a removal release. User mutations cannot observe half-migrated aggregates.
+
+### Current-context records introduced in increment 1C
+
+P1-24 through P1-30 add their records with additive migrations when the capability ships, not empty placeholder tables in 1A. Preserve canonical task IDs, task-identity mappings and aliases, merge/split decisions, evidence and context-item versions, field authority, reconciliation conflicts, review conditions and their delivery identity, attention preferences and per-principal seen state. An upgrade must not reinterpret historical text with a model or retroactively merge tasks. Existing source links can be indexed deterministically; uncertain matches remain candidates.
+
+Fixed source-scope policies, schedule occurrences, continuation checkpoints and basic coverage/remaining-work records already ship with P1-07 in 1B. Increment 1C extends those records with adaptive policy, artifact dependency invalidation and richer processing coverage; it does not migrate a second scheduler into existence. Shared budget reservations retain the P1-14 authority. Cached model outputs and rebuildable snapshots may be omitted from portable exports only when the manifest classifies them as derived and their supporting durable records are complete. Rebuilding a cache does not erase dismissals, seen baselines, merge decisions or user overrides, and does not automatically spend a new unbounded model budget.
+
+Backup/restore, local-server handoff and storage conversion preserve these records alongside tasks and reminders. Restore fences old scheduler leases and reservations; uncertain external/model attempts remain accounted for until reconciled. Coalesce overdue refresh ticks, retain unfinished scopes, recompute freshness from the saved observation times, and never mark old evidence fresh merely because it was restored. Pending follow-ups keep their identity and are reconciled under the existing notification rules. Stale snapshots remain visibly stale until their dependencies are checked.
+
+Synchronization carries context facts, decisions, conflicts, review conditions and preferences through the same revisioned command protocol. Seen state is per principal and context revision; an old offline acknowledgement cannot hide a newer unseen change. Permission/scope changes invalidate affected derived views without fabricating new source facts. Verify these contracts on 1A/1B upgrades and again during P2 authority handoff. See [current context](current-context.md) and [refresh and reconciliation](refresh-and-reconciliation.md).
+
+### Rollback
+
+A previous binary may reopen the upgraded store only if its declared write range and the store's minimum writer format allow it. Otherwise rollback means stopping the new binary and restoring the pre-upgrade backup to a separate location before controlled replacement. If new writes occurred after upgrade, preserve that database and export/reconcile those writes with a compatible tool; never discard them as part of automatic rollback.
+
+Show the backup time and any potential recovery gap. Preserve the failed database for diagnosis. Recovery must not need direct SQL edits by the user.
+
+## 4. Backup, export and restore
+
+### SQLite
+
+Use the SQLite Online Backup API through the selected driver, or another explicitly tested snapshot mechanism. Do not copy only a live `.sqlite` file while WAL mode is active. Committed pages can still reside in the WAL, and the database/WAL relationship matters. SQLite documents online backup and WAL behavior ([backup](https://www.sqlite.org/backup.html), [WAL](https://www.sqlite.org/wal.html), checked 2026-11-25).
+
+The completed backup is written to a temporary destination, validated, flushed and atomically renamed. Validate database integrity and foreign keys, domain invariants, manifest counts and restore readability. A filesystem copy is allowed only after exclusive quiescence and a tested database-close/checkpoint sequence. Never place the live database on a network-synchronized folder and treat file sync as application replication.
+
+### Server databases
+
+SQLite server backups follow the same contract. PostgreSQL backup/restore uses the engine's supported tooling with recorded server/tool versions. Logical exports are useful for small single-user deployments and conversion; deployment requirements may instead require physical backups and point-in-time recovery. `pg_dump` produces a consistent single-database export and does not include all cluster-level roles/settings; validate the complete restore recipe rather than assuming one dump file contains an operational server ([official documentation](https://www.postgresql.org/docs/current/app-pgdump.html), checked 2026-11-25).
+
+### Backup contents and secrets
+
+A backup/export manifest includes format version, store/workspace IDs, schema, snapshot cursor, authority epoch, record counts, canonical per-entity digests, referenced blob hashes and creation/build metadata. Include tasks, groups, contacts, links, origin/evidence mappings, proposals, manual overrides, source checkpoints/deduplication, flow versions, reminder state, job/outbox state, command receipts and tombstones. Search/vector indexes are derived and can be rebuilt.
+
+Secrets are not plaintext fields in portable task exports. Record secret references and a checklist of integrations requiring reauthentication on another machine. A separately protected secrets backup may be explicitly configured; the restore UI explains which integrations are ready, unavailable or need reconnection. Local CLI profiles continue to use their host's installed login context. Losing a provider login never deletes tasks or captured planning evidence.
+
+Restore first opens the backup in isolation, verifies integrity and migrates a copy if needed. Only then can it replace a stopped authority. Fence previous sessions and jobs, reissue credentials where appropriate, and reconcile notification state. Expired runs are not resumed blindly; a previously attempted external effect with an unknown outcome is reconciled before retry. A restore with missing channel credentials retains reminders and shows the delivery issue.
+
+Use configurable backup retention (P1 default: one verified automatic backup per day kept for 7 days, plus verified pre-migration backups of the 3 most recent schema versions) and record the last successfully **restored** verification, not only the last created archive. Keep at least the latest verified backup until its replacement has passed validation. User-visible export is also available in a documented portable format so recovery is not tied to one database driver.
+
+Pre-migration retention counts schema versions, not files. Of each version a migration started from, only the newest verified backup is kept, because a newer copy of the same version holds that version's later state. Then the backups of the versions whose newest backup was taken last are kept. The backup just made is never pruned. Counting files would break the rollback in §3: an upgrade commits all its migrations at once, so every failed attempt backs up the same version, and a few such attempts would push out the backups of older versions, the only copies older builds can open.
+
+## 5. Local-to-server handoff (P1 to P2)
+
+A workspace is moved only through an explicit authenticated operation. Installing P2 or adding a server connection does not upload local workspaces automatically. Server storage can initially remain SQLite; conversion to PostgreSQL is a separate operation.
+
+| Step | Durable state and invariant |
+| --- | --- |
+| 1. Preflight | Verify target server identity, caller ownership, format compatibility, free space and destination collision policy; display the selected workspace and integrations needing rebind |
+| 2. Freeze source | Persist transfer ID and freeze mutations for this workspace; stop new scans/reminders, drain or fence outstanding work, and establish a final snapshot cursor |
+| 3. Prepare destination | Import into a staging workspace that cannot serve writes or deliver notifications; preserve IDs, revisions, receipts, provenance and reminders |
+| 4. Verify | Compare canonical counts/digests, constraints, key relations and source/reminder/job continuity; destination returns a prepared receipt tied to transfer ID and snapshot hash |
+| 5. Surrender source | Persist an irrevocable-for-this-attempt authority fence and authenticated surrender receipt tied to the target identity and new epoch; source stays read-only |
+| 6. Activate destination | Destination validates the surrender receipt and atomically activates the new epoch; its activation receipt is queryable after a disconnected response |
+| 7. Rebind clients | Local binding becomes a replica of that exact server/workspace; rebuild derived indexes, synchronize, then resume scheduling under the new authority |
+
+The protocol deliberately allows a recoverable interval with neither authority writable; it must never allow both to be writable. A crash between surrender and activation resumes from persisted receipts. The client queries transfer status after an unknown outcome; it does not assume failure and unfreeze the source.
+
+Before surrender, abort deletes only the inactive staging import and unfreezes the unchanged source. After surrender, restoring local write access requires proof the target never activated or a new coordinated reverse handoff that fences it. A target timeout is not such proof. Retain the source snapshot as a recovery copy, not as a second writable workspace.
+
+Known pending offline commands must be drained or explicitly retained/quarantined before cutover. A restored client with an old authority epoch cannot replay blindly. Compatible commands are retried under the new binding using their original idempotency keys only after the target checks the transferred accepted-key ledger; conflicting or unauthorized commands need resolution.
+
+Source credentials tied to a corporate host remain there; the source connection is rebound to a compatible remote worker when configured. Captured planning data transfers normally. General keys may process it after transfer. Organization origin metadata is preserved so an organization key remains restricted to its own organization.
+
+### Reminder continuity
+
+Preserve reminder IDs, recipient IDs, snoozed-until, acknowledged state, generation, pending delivery intents and channel preferences. Freeze new delivery claims during handoff. Fence old claimed jobs using the authority epoch and reconcile external delivery receipts before retry. The new authority resumes only future eligible occurrences. Client-side OS notifications may already be scheduled; cancel/replace through reconciliation, with stale-generation actions treated as no-ops. Best-effort channels cannot promise exactly one visible banner across an offline device and a server transition.
+
+## 6. Returning from server to local
+
+Use the same freeze/prepare/verify/surrender/activate protocol in reverse. The server records the retired authority binding, rejects old writes and disconnects/revokes affected jobs and clients before local activation. Other devices cannot continue as writable replicas of the retired server epoch. The new local owner must have export/administrative permission for the complete selected workspace; ordinary membership is not permission to take over other members' data.
+
+“Download a backup” is a separate operation. It creates a detached recovery snapshot with no authority. Opening that snapshot for normal writes while the server remains active is not an automatic fallback mode. An explicitly requested independent copy is imported as a new workspace with documented ID mapping and provenance linking it to the source; this is a fork, not a continuation of the original authority.
+
+If the server is unreachable, the native replica remains an offline replica with queued edits. Do not claim a lossless return to local from a possibly incomplete cache. Disaster recovery may restore a verified snapshot only after the old deployment is operationally fenced; show its recovery point and any missing changes. The UI must clearly distinguish recovery from successful full handoff.
+
+## 7. Native offline replication
+
+### Initial bootstrap
+
+The server creates an authorized consistent snapshot and cursor under a specific workspace/ACL/authority epoch. Pagination is tied to that snapshot; ordinary list pages fetched at different moments are not a consistent replica. The desktop installs the snapshot in a staging cache, applies ordered changes after its cursor, verifies completion, then switches the visible replica atomically.
+
+Snapshot/query failures leave the last good cache intact and visibly stale. A changed authorization epoch may instead require removing records from cache immediately. Replica state never includes data the current principal is not allowed to synchronize.
+
+### Outgoing commands
+
+The native client commits an offline command, original field values/base revision, stable `idempotency_key` and an optimistic local overlay atomically. Canonical server state remains separate from that overlay. A local save can therefore be durable without falsely claiming it is synchronized.
+
+Queue states include `pending`, `sent_unknown`, `acknowledged`, `conflict`, `authorization_lost` and `canceled`. Dependencies order task creation before edits to that task. Cancellation before sending removes an unsubmitted overlay; cancellation after an unknown server outcome first queries the receipt. Batch processing can partially succeed and records a result per command.
+
+On reconnect, verify authority/API/access epoch, pull current relevant changes, then submit dependency-ready commands with their original keys and expected revisions. A known successful receipt wins over a stale local timeout. The server atomically stores mutation, compact accepted-key/hash ledger, audit, change record and side-effect outbox. Imported ledgers follow an authority handoff so old accepted keys do not execute again under a new epoch.
+
+### Incoming changes
+
+The change feed carries ordered cursors, entity IDs/revisions, authorized content or tombstones, and an epoch. Apply a page and its acknowledged cursor in one local transaction. A crash before commit replays that page safely. A missing cursor range, expired retention or incompatible epoch triggers snapshot renewal, preserving unresolved local commands separately for resolution.
+
+Change-stream events wake synchronization; they are not the sole durable delivery mechanism. Reconnect always asks from the last committed cursor. Backpressure pauses the feed without dropping changes. The server bounds page and record sizes and filters counts/relationships as carefully as task bodies.
+
+### Conflict semantics
+
+| Situation | Required behavior |
+| --- | --- |
+| Unchanged base revision | Apply the command once |
+| Same command/key previously accepted | Return original receipt or `already_applied` plus refetch; never run again |
+| Same key with different payload | Reject `idempotency_conflict` |
+| Concurrent edits to independent fields | A deterministic three-way rebase may be offered; only auto-apply if base evidence proves no affected invariant or field conflict |
+| Both sides changed title/deadline/status or ordering | Preserve local proposal and server value; show an explicit resolution choice |
+| Task deleted while offline | Show a deletion conflict; do not resurrect its ID via ordinary edit/create replay |
+| Group archived/deleted or contact no longer accessible | Reject or offer an explicit valid destination; do not silently remove references |
+| Membership/access revoked | Stop sending, remove unauthorized cached content, and retain only non-disclosing failure metadata |
+| Stale reminder action | Return a recorded stale-action result; never reschedule a completed/replaced reminder |
+
+Conflict resolution is a new command with a new key and the current expected revision. It records which proposals were superseded. Do not keep resending a failed command until it happens to overwrite the server. Server time, client time and UUID order are not conflict resolvers.
+
+### Tombstones and retention
+
+Deletions carry an entity ID, revision and sequence until all active replicas have acknowledged the deletion or been explicitly expired. A bounded replica lease prevents an abandoned device from requiring full history forever. A device whose lease/cursor expired must bootstrap again; its queued edits remain isolated until validated against current existence/access.
+
+Maintain a compact deleted-ID ledger or a strictly enforced creation/replica epoch boundary after verbose tombstones are compacted. A stale create/edit of a previously deleted ID must fail, even after change-log retention expires. In P1 the ledger ships in P1-05 together with the retention window and the purge of Recently Deleted tasks; until then nothing is purged, and the tombstone itself refuses a stale create or edit. Explicit restore-from-trash is a distinct authorized command while recoverable content remains; it is never inferred from offline replay.
+
+P3 access revocation is also a synchronization event. Purge inaccessible records, dependent search caches and notifications; revoke live sessions/jobs as required. Offline devices can retain previously received bytes until they reconnect, which cannot be solved by pretending a remote revocation erases an offline disk instantly.
+
+## 8. SQLite-to-PostgreSQL conversion (P2)
+
+Require passing the same repository/domain contracts against both engines before offering conversion. Use a versioned logical export/import, not SQLite SQL text fed to PostgreSQL. Normalize UUIDs, timestamps, booleans, integer ranges, JSON and ordering explicitly; validate Unicode, null/unset and date-only semantics.
+
+Freeze the server writer and scheduler, produce a verified backup/export, load staging PostgreSQL tables, rebuild indexes and compare canonical digests and constraints. Preserve all entity revisions, accepted-key ledgers, authority identity/epoch, cursor ordering and source/reminder metadata. Sequence allocators resume above the transferred maximum. Switch the configured store atomically only after verification, then resume writes. Until switching, the original remains authoritative; after switching it is fenced read-only.
+
+On failure before switch, discard staging and resume the original. After new writes to PostgreSQL, returning to SQLite is another verified conversion or recovery/reconciliation; reverting a connection string is unsafe. Conversion and new feature schema migration are separately testable steps.
+
+## 9. Phase 2 to 3: owner and identity migration
+
+Create explicit memberships for the existing owner without changing principal, workspace, task creator, contact or reminder recipient IDs. Bind the owner to a verified OIDC `(issuer, subject)` through the existing authenticated owner session or a one-time controlled bootstrap path. Never merge by display name/email alone. Unbound owners remain attributable; do not assign their data to the first public login.
+
+Preflight multiple existing principal records and refuse ambiguous mappings with a concrete report. Backfill workspace/group ACL defaults equivalent to existing owner access. Add nullable/member-related data first; validate every owned task/source/key/worker/flow before enabling multiuser writes. Source organization IDs remain provenance/credential-routing identifiers, not automatically new tenant IDs.
+
+Map credentials to explicit owners/allowed execution principals and budgets. A general key can process stored planning data authorized to that principal; an organization key additionally requires origins limited to its own organization. Existing single-owner CLI/client tokens become explicitly owner-scoped and can be rotated without erasing task data. Contacts remain contact records and cannot gain account access through this migration.
+
+P3 to P4 adds administration projections/views over these commands and entities. It does not remap owners or introduce a second security store. Any schema additions still follow the same tested migration protocol.
+
+## 10. Mandatory failure and compatibility evidence
+
+Release automation must cover every released database fixture to the new schema, earliest supported export to current import, local-to-server and reverse handoffs, both server engines, and P2 owner-to-OIDC conversion. Each fixture includes terminal/undated/date-only tasks, Unicode, contact arrays, two-level groups, provenance from two organizations, manual overrides, paused/backoff keys, snoozed reminders, pending effects, tombstones and unknown command outcomes.
+
+Inject kills/disk-full/connection loss at every migration and handoff checkpoint, including after source surrender and after destination commit before response. Verify no second writer, silent omission, duplicate accepted command, lost snooze or org-key scope broadening. Test two simultaneous migration attempts, corrupted/checksum-mismatched backups, older readers/writers, expired replicas, revoked membership, sequence rollover boundaries and partial asset imports.
+
+A restore rehearsal must open the restored product and complete real task/source/reminder journeys; an archive checksum alone is insufficient. The release evidence records tested versions, engines, platforms, fixture hashes, failures and restore duration. These are required tests to implement, not a claim that application tests have already run in this planning repository.

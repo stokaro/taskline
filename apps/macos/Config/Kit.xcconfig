@@ -1,0 +1,9 @@
+#include "Shared.xcconfig"
+
+// TasklineKit is a static library: the app links it, and so does the unit
+// test bundle, which then runs without launching the app. It has no
+// resources; user-facing text lives in the app's String Catalog.
+PRODUCT_NAME = TasklineKit
+PRODUCT_MODULE_NAME = TasklineKit
+SKIP_INSTALL = YES
+DEFINES_MODULE = YES

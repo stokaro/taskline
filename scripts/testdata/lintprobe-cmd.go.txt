@@ -1,0 +1,9 @@
+// Command zzprobe prints, which commands may do, and panics, which they may not.
+package main
+
+import "fmt"
+
+func main() {
+	fmt.Println("probe")
+	panic("probe")
+}

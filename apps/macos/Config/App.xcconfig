@@ -1,0 +1,20 @@
+#include "Shared.xcconfig"
+
+PRODUCT_NAME = Taskline
+PRODUCT_MODULE_NAME = Taskline
+PRODUCT_BUNDLE_IDENTIFIER = $(TASKLINE_BUNDLE_ID)
+MARKETING_VERSION = 0.1.0
+CURRENT_PROJECT_VERSION = 1
+GENERATE_INFOPLIST_FILE = YES
+INFOPLIST_KEY_CFBundleDisplayName = Taskline
+INFOPLIST_KEY_LSApplicationCategoryType = public.app-category.productivity
+INFOPLIST_KEY_NSHumanReadableCopyright = Copyright © 2026 Denis Vojťuk
+INFOPLIST_KEY_LSMinimumSystemVersion = $(MACOSX_DEPLOYMENT_TARGET)
+LD_RUNPATH_SEARCH_PATHS = $(inherited) @executable_path/../Frameworks
+ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon
+COMBINE_HIDPI_IMAGES = YES
+ENABLE_PREVIEWS = YES
+CODE_SIGN_INJECT_BASE_ENTITLEMENTS = YES
+// The helper script reads the Go build output outside the project and runs
+// codesign with the keychain, which the script sandbox does not allow.
+ENABLE_USER_SCRIPT_SANDBOXING = NO

@@ -1,0 +1,324 @@
+# golangci-lint v2 configuration. Every exception below is scoped to a path
+# and states its reason; inline //nolint needs a specific linter and an
+# explanation, and nolintguard (make lint) forbids suppressing the guardrail
+# linters altogether.
+version: "2"
+
+run:
+  go: "1.27"
+  relative-path-mode: gomod
+  tests: true
+
+linters:
+  default: none
+  enable:
+    - asasalint
+    - asciicheck
+    - bidichk
+    - bodyclose
+    - canonicalheader
+    - containedctx
+    - contextcheck
+    - copyloopvar
+    - depguard
+    - dupl
+    - dupword
+    - durationcheck
+    - errcheck
+    - errchkjson
+    - errname
+    - errorlint
+    - exhaustive
+    - exptostd
+    - fatcontext
+    - forbidigo
+    - forcetypeassert
+    - funlen
+    - gocheckcompilerdirectives
+    - gochecknoglobals
+    - gochecknoinits
+    - gochecksumtype
+    - gocognit
+    - goconst
+    - gocritic
+    - gocyclo
+    - godot
+    - gomoddirectives
+    - goprintffuncname
+    - gosec
+    - govet
+    - iface
+    - importas
+    - inamedparam
+    - ineffassign
+    - intrange
+    - lll
+    - makezero
+    - mirror
+    - misspell
+    - modernize
+    - musttag
+    - nakedret
+    - nestif
+    - nilerr
+    - nilnesserr
+    - nilnil
+    - noctx
+    - nolintlint
+    - nosprintfhostport
+    - perfsprint
+    - predeclared
+    - reassign
+    - recvcheck
+    - revive
+    - rowserrcheck
+    - sloglint
+    - sqlclosecheck
+    - staticcheck
+    - testableexamples
+    - testpackage
+    - thelper
+    - tparallel
+    - unconvert
+    - unparam
+    - unused
+    - usestdlibvars
+    - usetesting
+    - wastedassign
+    - whitespace
+
+  settings:
+    depguard:
+      rules:
+        main:
+          deny:
+            - pkg: io/ioutil
+              desc: deprecated; use io and os
+            - pkg: log$
+              desc: use log/slog through the logger passed in
+            - pkg: math/rand$
+              desc: use math/rand/v2, or crypto/rand for anything security-relevant
+            - pkg: github.com/pkg/errors
+              desc: use the standard errors package and github.com/go-extras/errx
+            - pkg: github.com/stretchr/testify
+              desc: tests use github.com/frankban/quicktest
+            - pkg: github.com/mattn/go-sqlite3
+              desc: the store uses modernc.org/sqlite (ADR 0002)
+    dupl:
+      threshold: 120
+    errcheck:
+      check-type-assertions: true
+      check-blank: true
+    exhaustive:
+      check:
+        - switch
+        - mapliteral
+        - typeswitch
+      default-signifies-exhaustive: false
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: ^time\.(Now|Since|Until|After|AfterFunc|NewTimer|NewTicker|Tick|Sleep)$
+          msg: "[clock] read time and create timers through internal/platform/clock"
+        - pattern: ^(os\.(Getenv|LookupEnv|Environ|Setenv|Unsetenv|Clearenv|ExpandEnv|UserHomeDir|UserConfigDir|UserCacheDir|TempDir)|syscall\.(Getenv|Setenv|Unsetenv|Clearenv|Environ))$
+          msg: "[env] read the environment and per-user directories only in internal/config"
+        - pattern: ^(fmt\.Print(f|ln)?|print|println)$
+          msg: "[print] write to an explicit io.Writer or log through slog"
+        - pattern: ^panic$
+          msg: "[panic] use invariant.Unreachable for impossible states; return errors otherwise"
+        - pattern: ^(os\.StartProcess|syscall\.(Exec|ForkExec|StartProcess|SYS_EXECVE|SYS_EXECVEAT|SYS_FORK|SYS_VFORK|SYS_CLONE|SYS_CLONE3|SYS_POSIX_SPAWN)|unix\.(Exec|SYS_EXECVE|SYS_EXECVEAT|SYS_FORK|SYS_VFORK|SYS_CLONE|SYS_CLONE3|SYS_POSIX_SPAWN))$
+          msg: "[procexec] start or replace a process only through internal/platform/procexec"
+        - pattern: ^time\.(LoadLocation|LoadLocationFromTZData|Local|Time\.Local)$
+          msg: "[tz] load time zones through internal/platform/tz, and never use the process time zone"
+    funlen:
+      lines: 100
+      statements: 60
+      ignore-comments: true
+    gocognit:
+      min-complexity: 20
+    goconst:
+      min-len: 3
+      min-occurrences: 3
+    gocritic:
+      enable-all: true
+      disabled-checks:
+        - whyNoLint # nolintlint already requires an explanation
+        - unnamedResult # revive confusing-results covers the useful part
+        - hugeParam # premature; measure before changing signatures
+    gocyclo:
+      min-complexity: 15
+    godot:
+      scope: declarations
+      capital: true
+    gosec:
+      excludes: []
+    govet:
+      enable-all: true
+      disable:
+        - fieldalignment # memory layout is optimized only where measured
+    importas:
+      no-unaliased: true
+      alias:
+        - pkg: github.com/frankban/quicktest
+          alias: qt
+    lll:
+      line-length: 140
+    misspell:
+      locale: US
+    nakedret:
+      max-func-lines: 0
+    nestif:
+      min-complexity: 4
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+      allow-unused: false
+    revive:
+      severity: error
+      enable-all-rules: false
+      rules:
+        - name: atomic
+        - name: bare-return
+        - name: blank-imports
+        - name: bool-literal-in-expr
+        - name: confusing-results
+        - name: constant-logical-expr
+        - name: context-as-argument
+        - name: context-keys-type
+        - name: datarace
+        - name: deep-exit
+        - name: defer
+        - name: dot-imports
+        - name: duplicated-imports
+        - name: early-return
+        - name: empty-block
+        - name: empty-lines
+        - name: enforce-map-style
+          arguments: [literal]
+        - name: enforce-slice-style
+          arguments: [any]
+        - name: error-naming
+        - name: error-return
+        - name: error-strings
+        - name: errorf
+        - name: exported
+        - name: filename-format
+          arguments: ['^[_a-z][_a-z0-9]*\.go$']
+        - name: flag-parameter
+        - name: function-result-limit
+          arguments: [3]
+        - name: get-return
+        - name: identical-branches
+        - name: if-return
+        - name: import-alias-naming
+          arguments: ['^[a-z][a-z0-9]*$']
+        - name: import-shadowing
+        - name: increment-decrement
+        - name: indent-error-flow
+        - name: modifies-value-receiver
+        - name: package-comments
+        - name: range
+        - name: receiver-naming
+        - name: redefines-builtin-id
+        - name: redundant-import-alias
+        - name: string-of-int
+        - name: struct-tag
+        - name: superfluous-else
+        - name: time-equal
+        - name: time-naming
+        - name: unchecked-type-assertion
+        - name: unconditional-recursion
+        - name: unexported-naming
+        - name: unexported-return
+        - name: unnecessary-stmt
+        - name: unreachable-code
+        - name: unused-parameter
+        - name: unused-receiver
+        - name: use-any
+        - name: useless-break
+        - name: var-declaration
+        - name: var-naming
+        - name: waitgroup-by-value
+    sloglint:
+      attr-only: true
+      context: scope
+      static-msg: true
+      key-naming-case: snake
+    staticcheck:
+      checks: [all]
+    testpackage:
+      skip-regexp: _internal_test\.go
+    usetesting:
+      context-background: true
+      context-todo: true
+      os-temp-dir: true
+
+  exclusions:
+    # No generated code exists yet, and a "Code generated" header is easy to
+    # forge. When sqlc output arrives, exclude its directory by path instead.
+    generated: disable
+    presets: []
+    rules:
+      # Tests may be long and table-driven, and declare package-level fixtures.
+      - path: _test\.go$
+        linters: [funlen, gocognit, dupl, goconst, gochecknoglobals]
+      # The clock package is the one place allowed to read real time.
+      - path: ^internal/platform/clock/
+        text: '\[clock\]'
+        linters: [forbidigo]
+      # Configuration is the one place allowed to read the environment.
+      - path: ^internal/config/
+        text: '\[env\]'
+        linters: [forbidigo]
+      # The import-graph test passes the caller's environment to go/packages.
+      - path: ^internal/archtest/archtest_test\.go$
+        text: '\[env\]'
+        linters: [forbidigo]
+      # Commands write their user-facing output to stdout.
+      - path: ^cmd/
+        text: '\[print\]'
+        linters: [forbidigo]
+      # The invariant helper is the single sanctioned panic.
+      - path: ^internal/invariant/invariant\.go$
+        text: '\[panic\]'
+        linters: [forbidigo]
+      # The process package is the one place that starts or replaces
+      # processes.
+      - path: ^internal/platform/procexec/
+        text: '\[procexec\]'
+        linters: [forbidigo]
+      # The zone database adapter is the one place that loads time zones;
+      # tests load the fixed zones they check against, such as the domain
+      # tests, which may not import the adapter.
+      - path: ^internal/platform/tz/
+        text: '\[tz\]'
+        linters: [forbidigo]
+      - path: _test\.go$
+        text: '\[tz\]'
+        linters: [forbidigo]
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0
+  # Report every linter's finding, not one per line, so a guardrail finding is
+  # never hidden behind another linter's finding on the same line.
+  uniq-by-line: false
+
+formatters:
+  enable:
+    - gci
+    - gofumpt
+  settings:
+    gci:
+      sections:
+        - standard
+        - default
+        - prefix(github.com/stokaro/taskline)
+    gofumpt:
+      extra:
+        group-params: true
+        clothe-returns: true
+  exclusions:
+    # No generated code exists yet, and a "Code generated" header is easy to
+    # forge. When sqlc output arrives, exclude its directory by path instead.
+    generated: disable

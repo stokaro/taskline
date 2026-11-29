@@ -1,0 +1,94 @@
+import AppKit
+import SwiftUI
+import TasklineKit
+
+/// The menu bar popover. Its primary action is capture; below the field it
+/// shows Next, where one click completes a task (docs/ux.md §1).
+struct MenuContent: View {
+    @Environment(AppModel.self) private var model
+    @Environment(TaskStore.self) private var store
+
+    var body: some View {
+        let rows = store.rows(.next)
+        VStack(alignment: .leading, spacing: 10) {
+            CaptureField(surface: .menu)
+            if let status = store.coreStatus {
+                StatusBanner(status: status)
+            }
+            NoticeList()
+
+            Text(TaskFilter.next.title)
+                .font(.headline)
+                .accessibilityAddTraits(.isHeader)
+            if rows.isEmpty {
+                emptyState
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(rows) { row in
+                            TaskRowView(row: row)
+                        }
+                    }
+                    .animation(.default, value: rows)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .frame(maxHeight: 320)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("menu.next")
+            }
+
+            Divider()
+            HStack {
+                Button("Quick Capture") { model.capturePanel.show() }
+                    .accessibilityIdentifier("menu.quickCapture")
+                Button("Open Taskline") { model.showMainWindow() }
+                    .accessibilityIdentifier("menu.open")
+                SettingsLink { Text("Settings…") }
+                    .accessibilityIdentifier("menu.settings")
+                Spacer()
+                Button("Quit Taskline") { NSApp.terminate(nil) }
+                    .accessibilityIdentifier("menu.quit")
+            }
+            .buttonStyle(.borderless)
+        }
+        .padding(14)
+        .frame(width: 360)
+        .hostingViewLabel(String(localized: "Taskline"), namesWindow: true)
+        .background {
+            // The menu handles its own shortcuts, since the app may not be
+            // active and has no menu bar then (docs/ux.md §2). Cmd+Return
+            // saves the field's text and shows it in the window, or
+            // completes the top task when the field is empty; Cmd+Z undoes
+            // the last completion while the field is empty.
+            Group {
+                Button("Complete Top Task") { model.menuCommandReturn() }
+                    .keyboardShortcut(AppShortcut.popoverCommandReturn)
+                Button("Undo Complete Task") { model.undoLastCompletion() }
+                    .keyboardShortcut(AppShortcut.popoverUndo)
+                    .disabled(!model.canUndoLastCompletion)
+            }
+            .frame(width: 0, height: 0)
+            .opacity(0)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+        .onAppear {
+            store.setVisible(.menu, true)
+            Metrics.menuShown()
+        }
+        .onDisappear { store.setVisible(.menu, false) }
+    }
+
+    @ViewBuilder private var emptyState: some View {
+        if !store.hasLoaded, store.connection == .connecting {
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text("Loading Tasks…")
+            }
+            .accessibilityElement(children: .combine)
+        } else if store.hasLoaded {
+            Text(TaskFilter.next.emptyMessage)
+                .accessibilityIdentifier("menu.empty")
+        }
+    }
+}

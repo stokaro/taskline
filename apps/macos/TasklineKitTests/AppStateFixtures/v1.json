@@ -1,0 +1,72 @@
+{
+  "drafts": {
+    "menu": {
+      "key": "k-draft",
+      "text": "Half-typed"
+    }
+  },
+  "outbox": [
+    {
+      "id": "k-create",
+      "kind": {
+        "create": {
+          "_0": {
+            "id": "t-1",
+            "idempotency_key": "k-create",
+            "pinned": true,
+            "title": "Queued capture",
+            "workspace_id": ""
+          }
+        }
+      },
+      "origin": "menu",
+      "queuedAt": 821692800
+    },
+    {
+      "id": "k-complete",
+      "kind": {
+        "complete": {
+          "_0": {
+            "expected_revision": 3,
+            "id": "t-2",
+            "idempotency_key": "k-complete",
+            "workspace_id": ""
+          }
+        }
+      },
+      "queuedAt": 821692801
+    },
+    {
+      "id": "k-reopen",
+      "kind": {
+        "reopen": {
+          "_0": {
+            "expected_revision": 4,
+            "id": "t-2",
+            "idempotency_key": "k-reopen",
+            "status": "in_progress",
+            "workspace_id": ""
+          }
+        }
+      },
+      "queuedAt": 821692802
+    },
+    {
+      "id": "k-update",
+      "kind": {
+        "update": {
+          "_0": {
+            "expected_revision": 7,
+            "id": "t-3",
+            "idempotency_key": "k-update",
+            "pinned": false,
+            "workspace_id": ""
+          }
+        }
+      },
+      "queuedAt": 821692803
+    }
+  ],
+  "version": 1,
+  "welcomeShown": true
+}

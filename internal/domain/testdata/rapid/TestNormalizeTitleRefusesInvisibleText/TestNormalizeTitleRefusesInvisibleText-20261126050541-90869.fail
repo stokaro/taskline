@@ -1,0 +1,8 @@
+# 2026/11/26 05:05:41.244868 [TestNormalizeTitleRefusesInvisibleText] [rapid] draw runes: []int32{12644}
+# 2026/11/26 05:05:41.244891 [TestNormalizeTitleRefusesInvisibleText] NormalizeTitle("ㅤ") = "ㅤ", want an error
+# 
+v0.4.8#16884179291931533931
+0x0
+0x9867f1f40f739
+0xe
+0x0

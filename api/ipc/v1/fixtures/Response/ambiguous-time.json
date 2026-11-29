@@ -1,0 +1,24 @@
+{
+  "jsonrpc": "2.0",
+  "id": 4,
+  "error": {
+    "code": -32602,
+    "message": "the task is invalid",
+    "data": {
+      "code": "validation_failed",
+      "retryable": false,
+      "request_id": "b7c1-42",
+      "fields": [
+        {
+          "field": "deadline.local",
+          "reason": "ambiguous_time",
+          "message": "2026-10-25T02:30 happens more than once in Europe/Prague; send the instant with the offset you mean",
+          "candidates": [
+            "2026-10-25T02:30:00+02:00",
+            "2026-10-25T02:30:00+01:00"
+          ]
+        }
+      ]
+    }
+  }
+}

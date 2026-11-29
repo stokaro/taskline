@@ -1,0 +1,7 @@
+{
+  "state": "running",
+  "refusal": {
+    "reason": "unchanged",
+    "message": "the binary at the launch path is the running build"
+  }
+}

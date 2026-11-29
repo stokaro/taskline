@@ -1,0 +1,5 @@
+#include "NotificationTests.xcconfig"
+
+PRODUCT_NAME = NotificationTestsDenied
+PRODUCT_BUNDLE_IDENTIFIER = com.stokaro.taskline.test.denied.tests
+TASKLINE_NOTIFICATION_HOST = TasklineNotificationsDenied

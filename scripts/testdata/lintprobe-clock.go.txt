@@ -1,0 +1,9 @@
+package clock
+
+import (
+	"os"
+	"time"
+)
+
+// Probe reads time, which clock may do, and the environment, which it may not.
+func Probe() (string, time.Time) { return os.Getenv("PROBE"), time.Now() }

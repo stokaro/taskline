@@ -1,0 +1,368 @@
+package ipc_test
+
+import (
+	"encoding/json/jsontext"
+	"encoding/json/v2"
+	"errors"
+	"io/fs"
+	"maps"
+	"os"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	qt "github.com/frankban/quicktest"
+
+	"github.com/stokaro/taskline/internal/transport/local/ipc"
+)
+
+// fixturesDir holds the golden messages that every client implementation
+// decodes: the Swift client of apps/macos reads the same files, so a change
+// of a Go type that the Swift types do not follow fails a test on both
+// sides. Each fixture is <type>/<case>.json, where type names the
+// definition in api/ipc/v1/protocol.schema.json that the file is an
+// instance of.
+const fixturesDir = "../../../../api/ipc/v1/fixtures"
+
+// fixture is one golden message: an instance of the Go type of value.
+type fixture struct {
+	name  string
+	value any
+}
+
+// Synthetic identifiers and times shared by the fixtures.
+const (
+	fxWorkspace = "0b8f3c1e-5d2a-4f6b-9c7d-1e2f3a4b5c6d"
+	fxOwner     = "6a1d2c3b-4e5f-4a7b-8c9d-0e1f2a3b4c5d"
+	fxStore     = "9d8c7b6a-5f4e-4d3c-8b2a-1f0e9d8c7b6a"
+	fxTaskA     = "3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f"
+	fxTaskB     = "7e6d5c4b-3a29-4180-9f8e-7d6c5b4a3928"
+	fxKey       = "5b4a3928-1706-4f5e-8d4c-3b2a19087f6e"
+	fxClient    = "2f1e0d9c-8b7a-4695-a4b3-c2d1e0f9a8b7"
+	fxBuild     = "sha256:9f2c1d0b8a7e6f5d4c3b2a1908f7e6d5c4b3a291807f6e5d4c3b2a1908f7e6d5"
+	fxEpoch     = "e1-9d8c7b6a5f4e4d3c-1"
+	fxGroup     = "4a3b2c1d-0e9f-4a8b-b7c6-d5e4f3a2b1c0"
+	fxOrg       = "5d4c3b2a-1908-4f7e-8d6c-5b4a39281706"
+)
+
+func fxTime(minute int) time.Time { return time.Date(2026, 11, 27, 9, minute, 0, 123456000, time.UTC) }
+
+// fxTask is a task in Inbox without a deadline, which reads return as kind
+// none, with the inherited organization, which is personal there.
+func fxTask(id, title string) ipc.TaskSummary {
+	return ipc.TaskSummary{
+		ID: id, WorkspaceID: fxWorkspace, Revision: 1, Title: title, Status: "open", Urgency: "normal",
+		Deadline:  ipc.Deadline{Kind: "none"},
+		CreatedAt: fxTime(1), CreatedBy: fxOwner, UpdatedAt: fxTime(1), UpdatedBy: fxOwner, ActivationSeq: 1,
+		SortKey: "V", OrganizationAssignment: "inherited",
+	}
+}
+
+func raw(c *qt.C, v any) jsontext.Value {
+	c.Helper()
+	b, err := json.Marshal(v)
+	c.Assert(err, qt.IsNil)
+	return b
+}
+
+func hello() ipc.HelloResult {
+	return ipc.HelloResult{
+		API: ipc.Version{Major: 1, Minor: 0}, Supported: ipc.Supported(),
+		Server: ipc.ServerInfo{BuildID: fxBuild, PID: 4242},
+		Store:  ipc.StoreInfo{StoreID: fxStore, SchemaVersion: 5, MinSchema: 1, MaxSchema: 5},
+		State:  ipc.StateRunning,
+		Actor:  ipc.Actor{Kind: ipc.ActorOwner, Scopes: []ipc.Scope{"read", "write"}},
+		Methods: []string{
+			ipc.MethodTasksCreate, ipc.MethodTasksUpdate, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodTasksComplete,
+			ipc.MethodChangesList,
+		},
+		Features:   []string{ipc.FeatureFeedIndex},
+		Workspaces: []ipc.Workspace{{ID: fxWorkspace, Kind: ipc.WorkspaceLocal}},
+		Limits:     ipc.CurrentLimits(),
+	}
+}
+
+func failure(code ipc.Code, retryable bool, message string) *ipc.Error {
+	return &ipc.Error{
+		Code: ipc.RPCCommandFailed, Message: message,
+		Data: &ipc.ErrorData{Code: code, Retryable: retryable, RequestID: "b7c1-42"},
+	}
+}
+
+// fixtures returns every golden message. The cases cover what a client
+// must decode: every optional member present and absent, a patch member
+// set and cleared, each lifecycle timestamp, and the error data members.
+func fixtures(c *qt.C) []fixture {
+	pinned := fxTask(fxTaskA, "Renew the passport")
+	pinned.Pinned, pinned.Urgency, pinned.Revision, pinned.Excerpt = true, "urgent", 3, "The appointment needs the old passport."
+	pinned.UpdatedAt = fxTime(4)
+	// A date deadline is overdue from the end of its day in its zone:
+	// midnight in Prague is 23:00 UTC in December.
+	pinned.Deadline = ipc.Deadline{Kind: "date", Date: "2026-12-04", TimeZone: "Europe/Prague"}
+	pinned.OverdueAt = time.Date(2026, 12, 4, 23, 0, 0, 0, time.UTC)
+	// In a group, an inherited organization is the group's.
+	pinned.GroupID, pinned.SortKey, pinned.EffectiveOrganizationID = fxGroup, "a0V", fxOrg
+	done := ipc.Task{TaskSummary: fxTask(fxTaskB, "Water the plants"), Details: "Ficus first.\nThen the balcony."}
+	done.Status, done.Revision, done.CompletedAt, done.UpdatedAt = "completed", 2, fxTime(5), fxTime(5)
+	// A datetime deadline is an instant in UTC with the zone it is shown in,
+	// and is overdue from that instant.
+	dueAt := time.Date(2026, 11, 27, 16, 30, 0, 0, time.UTC)
+	done.Deadline = ipc.Deadline{Kind: "datetime", At: dueAt, TimeZone: "Europe/Prague"}
+	done.OverdueAt = dueAt
+	// An explicit organization is the task's whatever its group's is.
+	done.GroupID, done.OrganizationAssignment, done.OrganizationID, done.EffectiveOrganizationID = fxGroup, "explicit", fxOrg, fxOrg
+	archived := ipc.Task{TaskSummary: fxTask(fxTaskB, "Water the plants")}
+	archived.Status, archived.Revision, archived.CanceledAt = "canceled", 4, fxTime(6)
+	archived.ArchivedAt, archived.DeletedAt, archived.UpdatedAt, archived.ActivationSeq = fxTime(7), fxTime(8), fxTime(8), 2
+	// Explicitly personal: explicit with no organization, in a group of
+	// any organization.
+	archived.GroupID, archived.OrganizationAssignment = fxGroup, "explicit"
+	// A replay of a result that a core without manual order stored: no
+	// sort key, Inbox and the inherited organization.
+	legacy := ipc.Task{TaskSummary: fxTask(fxTaskA, "Renew the passport")}
+	legacy.SortKey = ""
+	created := ipc.Task{TaskSummary: fxTask(fxTaskA, "Renew the passport")}
+	notReplaced := failure(ipc.CodeIncompatibleVersion, false, "the client and the server have no protocol version in common")
+	supported := ipc.VersionRange{Min: ipc.Version{Major: 2, Minor: 0}, Max: ipc.Version{Major: 2, Minor: 3}}
+	notReplaced.Data.Supported = &supported
+	invalid := failure(ipc.CodeValidationFailed, false, "the task is invalid")
+	invalid.Code = ipc.RPCInvalidParams
+	invalid.Data.Fields = []ipc.FieldError{
+		{Field: "title", Reason: "too_long", Message: "the title has 201 characters; at most 200 are allowed"},
+		{Field: "urgency", Reason: "invalid_value", Message: "the urgency must be low, normal, high or urgent"},
+	}
+	// A local time that the end of summer time repeats: the core offers
+	// both instants, each with its offset.
+	ambiguous := failure(ipc.CodeValidationFailed, false, "the task is invalid")
+	ambiguous.Code = ipc.RPCInvalidParams
+	ambiguous.Data.Fields = []ipc.FieldError{{
+		Field: "deadline.local", Reason: "ambiguous_time",
+		Message: "2026-10-25T02:30 happens more than once in Europe/Prague; send the instant with the offset you mean",
+		Candidates: []time.Time{
+			time.Date(2026, 10, 25, 2, 30, 0, 0, time.FixedZone("", 2*60*60)),
+			time.Date(2026, 10, 25, 2, 30, 0, 0, time.FixedZone("", 60*60)),
+		},
+	}}
+	conflict := failure(ipc.CodeRevisionConflict, false, "the task changed since revision 1")
+	conflictTask := ipc.Task{TaskSummary: pinned}
+	conflict.Data.Current = &conflictTask
+	busy := failure(ipc.CodeTemporarilyUnavailable, true, "the core is opening its store")
+	client := ipc.Actor{
+		Kind: ipc.ActorClient, Client: &ipc.ClientRef{ID: fxClient, Name: "claude-personal"}, Scopes: []ipc.Scope{"read"},
+	}
+	clientHello := hello()
+	clientHello.Actor, clientHello.Methods, clientHello.State = client, []string{ipc.MethodTasksList, ipc.MethodTasksGet}, ipc.StateDraining
+
+	return []fixture{
+		{"Request/hello", ipc.Request{
+			JSONRPC: ipc.JSONRPCVersion, ID: jsontext.Value("1"), Method: ipc.MethodHello, TimeoutMS: 10000,
+			Params: raw(c, ipc.HelloParams{Client: ipc.ClientInfo{Name: "Taskline for Mac"}, API: ipc.Supported()}),
+		}},
+		{"Request/string-id-no-params", ipc.Request{JSONRPC: ipc.JSONRPCVersion, ID: jsontext.Value(`"a-7"`), Method: ipc.MethodDrain}},
+		{"Response/result", ipc.Response{JSONRPC: ipc.JSONRPCVersion, ID: jsontext.Value("1"), Result: raw(c, hello())}},
+		{"Response/validation-failed", ipc.Response{JSONRPC: ipc.JSONRPCVersion, ID: jsontext.Value("2"), Error: invalid}},
+		{"Response/ambiguous-time", ipc.Response{JSONRPC: ipc.JSONRPCVersion, ID: jsontext.Value("4"), Error: ambiguous}},
+		{"Response/revision-conflict", ipc.Response{JSONRPC: ipc.JSONRPCVersion, ID: jsontext.Value("3"), Error: conflict}},
+		{"Response/incompatible-version", ipc.Response{JSONRPC: ipc.JSONRPCVersion, ID: jsontext.Value("1"), Error: notReplaced}},
+		{"Response/temporarily-unavailable", ipc.Response{JSONRPC: ipc.JSONRPCVersion, ID: jsontext.Value("null"), Error: busy}},
+		{"Response/no-data", ipc.Response{
+			JSONRPC: ipc.JSONRPCVersion, ID: jsontext.Value(`"a-7"`),
+			Error: &ipc.Error{Code: ipc.RPCMethodNotFound, Message: "the method tasks.purge does not exist"},
+		}},
+		{"HelloParams/owner", ipc.HelloParams{
+			Client: ipc.ClientInfo{Name: "Taskline for Mac", BuildID: "0.1.0 (1)"}, API: ipc.Supported(),
+		}},
+		{"HelloResult/owner", hello()},
+		{"HelloResult/client-draining", clientHello},
+		{"DrainParams/with-api", ipc.DrainParams{API: new(ipc.Supported())}},
+		{"DrainParams/empty", ipc.DrainParams{}},
+		{"DrainResult/draining", ipc.DrainResult{State: ipc.StateDraining, Target: fxBuild}},
+		{"DrainResult/refused", ipc.DrainResult{State: ipc.StateRunning, Refusal: &ipc.DrainRefusal{
+			Reason: ipc.RefusalUnchanged, Message: "the binary at the launch path is the running build",
+		}}},
+		{"CreateTaskParams/minimal", ipc.CreateTaskParams{WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, Title: "Water the plants"}},
+		{"CreateTaskParams/full", ipc.CreateTaskParams{
+			WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, ID: fxTaskA, Title: "Renew the passport",
+			Excerpt: "The appointment needs the old passport.", Details: "Bring two photos.", Urgency: "urgent", Pinned: true,
+		}},
+		{"CreateTaskParams/group-first", ipc.CreateTaskParams{
+			WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, Title: "Renew the passport", GroupID: fxGroup,
+			AfterID: ipc.Null[string](),
+		}},
+		{"CreateTaskParams/after", ipc.CreateTaskParams{
+			WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, Title: "Renew the passport", AfterID: ipc.Set(fxTaskB),
+		}},
+		{"MoveTaskParams/group-after", ipc.MoveTaskParams{
+			WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, ID: fxTaskA, ExpectedRevision: 3,
+			GroupID: ipc.Set(fxGroup), AfterID: ipc.Set(fxTaskB),
+		}},
+		{"MoveTaskParams/inbox-last", ipc.MoveTaskParams{
+			WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, ID: fxTaskA, ExpectedRevision: 3,
+			GroupID: ipc.Null[string](),
+		}},
+		{"CreateTaskParams/deadline-date", ipc.CreateTaskParams{
+			WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, Title: "Pay the rent",
+			Deadline: &ipc.DeadlineSpec{Kind: "date", Date: "2026-12-04", TimeZone: "Europe/Prague"},
+		}},
+		{"CompleteTaskParams/basic", ipc.CompleteTaskParams{
+			WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, ID: fxTaskA, ExpectedRevision: 3,
+		}},
+		{"ReopenTaskParams/open", ipc.ReopenTaskParams{
+			WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, ID: fxTaskA, ExpectedRevision: 4,
+		}},
+		{"ReopenTaskParams/in-progress", ipc.ReopenTaskParams{
+			WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, ID: fxTaskA, ExpectedRevision: 4, Status: "in_progress",
+		}},
+		{"ChangeTaskParams/basic", ipc.ChangeTaskParams{
+			WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, ID: fxTaskA, ExpectedRevision: 3,
+		}},
+		{"SetTaskStatusParams/waiting", ipc.SetTaskStatusParams{
+			WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, ID: fxTaskA, ExpectedRevision: 3, Status: "waiting",
+		}},
+		{"UpdateTaskParams/pin", ipc.UpdateTaskParams{
+			WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, ID: fxTaskA, ExpectedRevision: 3, Pinned: ipc.Set(true),
+		}},
+		{"UpdateTaskParams/clear-excerpt", ipc.UpdateTaskParams{
+			WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, ID: fxTaskA, ExpectedRevision: 3,
+			Title: ipc.Set("Renew both passports"), Excerpt: ipc.Null[string](),
+		}},
+		{"UpdateTaskParams/deadline-local", ipc.UpdateTaskParams{
+			WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, ID: fxTaskA, ExpectedRevision: 3,
+			Deadline: ipc.Set(ipc.DeadlineSpec{Kind: "datetime", Local: "2026-12-04T17:30", TimeZone: "Europe/Prague"}),
+		}},
+		{"UpdateTaskParams/clear-deadline", ipc.UpdateTaskParams{
+			WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, ID: fxTaskA, ExpectedRevision: 3,
+			Deadline: ipc.Null[ipc.DeadlineSpec](),
+		}},
+		{"ListTasksParams/first-page", ipc.ListTasksParams{
+			WorkspaceID: fxWorkspace, Statuses: []ipc.Status{"open", "in_progress", "waiting"}, Limit: 500,
+		}},
+		{"ListTasksParams/next-page", ipc.ListTasksParams{
+			WorkspaceID: fxWorkspace, Scope: "working", Cursor: "c1.AAAAAAAAAAo", Limit: 500,
+		}},
+		{"ListTasksParams/group-manual", ipc.ListTasksParams{WorkspaceID: fxWorkspace, GroupID: fxGroup, Order: "manual"}},
+		{"ListTasksParams/inbox", ipc.ListTasksParams{WorkspaceID: fxWorkspace, Inbox: true, Order: "created"}},
+		{"ListTasksParams/subgroups", ipc.ListTasksParams{WorkspaceID: fxWorkspace, GroupID: fxGroup, IncludeSubgroups: true}},
+		{"ListTasksResult/page", ipc.ListTasksResult{
+			Tasks: []ipc.TaskSummary{pinned, fxTask(fxTaskB, "Water the plants")}, NextCursor: "c1.AAAAAAAAAAo",
+		}},
+		{"ListTasksResult/last", ipc.ListTasksResult{Tasks: []ipc.TaskSummary{}}},
+		{"GetTaskParams/basic", ipc.GetTaskParams{WorkspaceID: fxWorkspace, ID: fxTaskB}},
+		{"Task/completed", done},
+		{"Task/canceled-archived-deleted", archived},
+		{"Task/legacy-replay", legacy},
+		{"MutationResult/applied", ipc.MutationResult{
+			Outcome: "applied", Command: ipc.MethodTasksCreate, CommitSeq: 12, Task: &created,
+			Affected: []ipc.Affected{{Kind: "task", ID: fxTaskA, Revision: 1}},
+		}},
+		{"MutationResult/replayed", ipc.MutationResult{
+			Outcome: "applied", Replayed: true, Command: ipc.MethodTasksComplete, CommitSeq: 13, Task: &done,
+			Affected: []ipc.Affected{{Kind: "task", ID: fxTaskB, Revision: 2}},
+		}},
+		{"MutationResult/truncated", ipc.MutationResult{
+			Outcome: "applied", Command: ipc.MethodTasksMove, CommitSeq: 14, Task: &done,
+			Affected: []ipc.Affected{{Kind: "task", ID: fxTaskB, Revision: 3}, {Kind: "task", ID: fxTaskA, Revision: 2}},
+
+			AffectedTruncated: true,
+		}},
+		{"MutationResult/already-applied", ipc.MutationResult{
+			Outcome: "already_applied", Command: ipc.MethodTasksCreate, CommitSeq: 12,
+			Affected: []ipc.Affected{{Kind: "task", ID: fxTaskA, Revision: 1}}, Refetch: []ipc.Ref{{Kind: "task", ID: fxTaskA}},
+		}},
+		{"ListChangesParams/start", ipc.ListChangesParams{WorkspaceID: fxWorkspace}},
+		{"ListChangesParams/position", ipc.ListChangesParams{WorkspaceID: fxWorkspace, Epoch: fxEpoch, AfterSeq: 12, Limit: 100}},
+		{"ListChangesParams/inside-a-commit", ipc.ListChangesParams{
+			WorkspaceID: fxWorkspace, Epoch: fxEpoch, AfterSeq: 12, AfterIndex: new(2048),
+		}},
+		{"ListChangesResult/page", ipc.ListChangesResult{
+			Epoch: fxEpoch, NextSeq: 13, More: true,
+			Changes: []ipc.Change{
+				{Seq: 13, Kind: "task", ID: fxTaskB, Revision: 2, Op: "changed"},
+				{Seq: 13, Kind: "task", ID: fxTaskA, Revision: 3, Op: "derived"},
+			},
+		}},
+		{"ListChangesResult/reset", ipc.ListChangesResult{Epoch: fxEpoch, Changes: []ipc.Change{}, NextSeq: 13, Reset: true}},
+		{"ListChangesResult/split", ipc.ListChangesResult{
+			Epoch: fxEpoch, NextSeq: 12, NextIndex: 2, More: true,
+			Changes: []ipc.Change{
+				{Seq: 13, Kind: "task", ID: fxTaskA, Revision: 3, Op: "derived"},
+				{Seq: 13, Kind: "task", ID: fxTaskB, Revision: 2, Op: "derived"},
+			},
+		}},
+	}
+}
+
+func encodeFixture(c *qt.C, v any) []byte {
+	c.Helper()
+	b, err := json.Marshal(v, json.Deterministic(true), jsontext.WithIndent("  "))
+	c.Assert(err, qt.IsNil)
+	return append(b, '\n')
+}
+
+// TestFixturesAreCurrent fails when a golden message differs from what the
+// Go types encode, or when a file in the fixtures directory is not one of
+// the cases. Run it with -update after changing the types or the cases.
+func TestFixturesAreCurrent(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+
+	want := map[string][]byte{}
+	for _, f := range fixtures(c) {
+		want[f.name+".json"] = encodeFixture(c, f.value)
+	}
+	if *update {
+		c.Assert(os.RemoveAll(fixturesDir), qt.IsNil)
+		for name, b := range want {
+			path := filepath.Join(fixturesDir, filepath.FromSlash(name))
+			c.Assert(os.MkdirAll(filepath.Dir(path), 0o750), qt.IsNil)
+			c.Assert(os.WriteFile(path, b, 0o600), qt.IsNil)
+		}
+		return
+	}
+	const hint = "run go test ./internal/transport/local/ipc -run TestFixturesAreCurrent -update"
+	// Read through a root, so no file outside the directory is reached.
+	root, err := os.OpenRoot(fixturesDir)
+	c.Assert(err, qt.IsNil, qt.Commentf(hint))
+	c.Cleanup(func() { c.Check(root.Close(), qt.IsNil) })
+	fsys := root.FS()
+	got := map[string][]byte{}
+	err = fs.WalkDir(fsys, ".", func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		b, err := fs.ReadFile(fsys, path)
+		got[path] = b
+		return err
+	})
+	c.Assert(err, qt.IsNil, qt.Commentf(hint))
+	c.Assert(slices.Sorted(maps.Keys(got)), qt.DeepEquals, slices.Sorted(maps.Keys(want)), qt.Commentf("rerun the test with -update"))
+	for name, b := range want {
+		c.Assert(string(got[name]), qt.Equals, string(b), qt.Commentf("%s is stale; rerun the test with -update", name))
+	}
+}
+
+// TestFixturesDecodeStrictly decodes each golden message into its Go type
+// with unknown members rejected and encodes it again: a member the Go type
+// does not have, or one it drops, fails. The type directory must name the
+// schema definition of the value, which is what the Swift test relies on.
+func TestFixturesDecodeStrictly(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+
+	for _, f := range fixtures(c) {
+		typeName, _, _ := strings.Cut(f.name, "/")
+		rt := reflect.TypeOf(f.value)
+		c.Assert(rt.Name(), qt.Equals, typeName, qt.Commentf("%s", f.name))
+		b, err := os.ReadFile(filepath.Join(fixturesDir, filepath.FromSlash(f.name)+".json"))
+		if errors.Is(err, fs.ErrNotExist) {
+			continue // TestFixturesAreCurrent reports it.
+		}
+		c.Assert(err, qt.IsNil)
+		back := reflect.New(rt)
+		c.Assert(json.Unmarshal(b, back.Interface(), json.RejectUnknownMembers(true)), qt.IsNil, qt.Commentf("%s", f.name))
+		c.Assert(string(encodeFixture(c, back.Elem().Interface())), qt.Equals, string(b), qt.Commentf("%s", f.name))
+	}
+}

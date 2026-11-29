@@ -1,0 +1,199 @@
+import AppKit
+import Darwin
+import XCTest
+
+/// The app under test with a store of its own. The lane builds the app with
+/// the test identifier com.stokaro.taskline.test.ui and passes a
+/// scratch directory below /private/tmp/taskline-ui as
+/// TEST_RUNNER_TASKLINE_UI_SCRATCH; each test gets a data directory below
+/// it and the runtime directory next to them, so no run sees the real
+/// store, a Debug build's store, or their defaults and windows. Xcode runs
+/// this runner in App Sandbox, and that tree is the one place outside its
+/// container it may write (Config/UITests.entitlements).
+@MainActor
+final class TestApp {
+    static var bundleID: String {
+        ProcessInfo.processInfo.environment["TASKLINE_UI_APP_ID"] ?? "com.stokaro.taskline.test.ui"
+    }
+
+    let app = XCUIApplication()
+    let data: String
+
+    /// A store the lane leaves in seeds/ of the scratch directory
+    /// (scripts/native-xcode.sh ui).
+    enum Seed {
+        /// That many synthetic tasks (scripts/seed-store.py).
+        case tasks(Int)
+        /// One task in each state that changes how a row looks: "Renew the
+        /// passport" is overdue, "Pay the electricity bill" urgent and "Call
+        /// the plumber" of high urgency. "Water the plants", for a test to
+        /// complete, and "Book the dentist" are plain open tasks.
+        case states
+
+        var directory: String {
+            switch self {
+            case .tasks(let count): "tasks-\(count)"
+            case .states: "states"
+            }
+        }
+    }
+
+    /// welcomeShown starts with the welcome window already seen, so the
+    /// launch opens the main window; showsDockIcon false starts the app as
+    /// an accessory (docs/ux.md §2). seed starts with a copy of a store the
+    /// lane seeded. keepsCompletedRows keeps a completed row in the list
+    /// for ten minutes instead of a few seconds, long enough for an
+    /// accessibility audit to look at it.
+    init(
+        _ name: String, welcomeShown: Bool = false, showsDockIcon: Bool = true, seed: Seed? = nil,
+        keepsCompletedRows: Bool = false
+    ) throws {
+        let base = try XCTUnwrap(
+            ProcessInfo.processInfo.environment["TASKLINE_UI_SCRATCH"].flatMap { $0.isEmpty ? nil : $0 },
+            "TASKLINE_UI_SCRATCH names no scratch directory; run the UI tests with make native-ui")
+        let suffix = UUID().uuidString.prefix(6).lowercased()
+        data = "\(base)/\(name)-\(suffix)/data"
+        let manager = FileManager.default
+        try manager.createDirectory(
+            atPath: data + "/app", withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        if let seed {
+            let store = "\(base)/seeds/\(seed.directory)/taskline.sqlite"
+            XCTAssert(manager.fileExists(atPath: store), "no seeded store \(seed.directory); run make native-ui")
+            try manager.copyItem(atPath: store, toPath: data + "/taskline.sqlite")
+            try manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: data + "/taskline.sqlite")
+        }
+        if welcomeShown {
+            let state = Data(#"{"version":1,"welcomeShown":true,"drafts":{},"outbox":[]}"#.utf8)
+            XCTAssert(
+                manager.createFile(
+                    atPath: data + "/app/state.json", contents: state, attributes: [.posixPermissions: 0o600]))
+        }
+        app.launchEnvironment = ["TASKLINE_DATA_DIR": data, "TASKLINE_RUNTIME_DIR": base + "/run"]
+        // The app takes the variable only under a test identifier
+        // (TaskStore.completedLinger).
+        if keepsCompletedRows { app.launchEnvironment["TASKLINE_COMPLETED_LINGER"] = "600" }
+        app.launchArguments = [
+            "-ApplePersistenceIgnoreState", "YES", "-AppleLanguages", "(en)", "-AppleLocale", "en_US",
+            "-showsDockIcon", showsDockIcon ? "YES" : "NO",
+        ]
+    }
+
+    // MARK: Elements
+
+    var statusItem: XCUIElement { app.statusItems.firstMatch }
+    var menuCapture: XCUIElement { app.textFields["capture.menu"] }
+    var windowCapture: XCUIElement { app.textFields["capture.window"] }
+    var getStarted: XCUIElement { app.buttons["welcome.start"] }
+
+    /// The static texts that show title, in any window or the popover.
+    func titles(_ title: String) -> XCUIElementQuery {
+        app.staticTexts.matching(NSPredicate(format: "label == %@ OR value == %@", title, title))
+    }
+
+    /// The rows that show a task titled title.
+    func rows(_ title: String) -> XCUIElementQuery {
+        app.descendants(matching: .any).matching(identifier: "task.row")
+            .containing(NSPredicate(format: "label == %@ OR value == %@", title, title))
+    }
+
+    /// Waits until the element's accessibility value is value.
+    func waitForValue(_ element: XCUIElement, _ value: String, timeout: TimeInterval = 10) -> Bool {
+        let expectation = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "value == %@", value), object: element)
+        return XCTWaiter.wait(for: [expectation], timeout: timeout) == .completed
+    }
+
+    func showAllTasks() {
+        let all = app.descendants(matching: .any)["sidebar.all"]
+        XCTAssert(all.waitForExistence(timeout: 10), "the sidebar has no All Tasks row")
+        all.click()
+    }
+
+    /// Opens the menu popover with a click on the menu bar item, the way a
+    /// person does (docs/quality-and-testing.md §5.2).
+    func openMenu() {
+        XCTAssert(statusItem.waitForExistence(timeout: 10), "no menu bar item")
+        statusItem.click()
+        XCTAssert(menuCapture.waitForExistence(timeout: 10), "the popover did not open")
+    }
+
+    func closeMenu() {
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssert(menuCapture.waitForNonExistence(timeout: 10), "Escape did not close the popover")
+    }
+
+    // MARK: Process state
+
+    /// The running app as AppKit sees it: its activation and Dock policy.
+    var running: NSRunningApplication? {
+        NSRunningApplication.runningApplications(withBundleIdentifier: Self.bundleID)
+            .first { $0.bundleURL?.lastPathComponent == "Taskline.app" && !$0.isTerminated }
+    }
+
+    /// Waits until condition holds for the running app.
+    func expect(
+        _ description: String, timeout: TimeInterval = 10, file: StaticString = #filePath, line: UInt = #line,
+        _ condition: @escaping (NSRunningApplication) -> Bool
+    ) {
+        let deadline = Date.now.addingTimeInterval(timeout)
+        while Date.now < deadline {
+            if let running, condition(running) { return }
+            RunLoop.current.run(until: Date.now.addingTimeInterval(0.05))
+        }
+        XCTFail(description, file: file, line: line)
+    }
+
+    /// The processes that run this build's helper. A runner the sandbox
+    /// keeps from listing processes fails the test, since every check of the
+    /// core would otherwise pass on an empty list
+    /// (Config/UITests.entitlements).
+    func helperProcesses() -> [pid_t] {
+        guard let bundle = running?.bundleURL ?? lastBundle else { return [] }
+        lastBundle = bundle
+        let helper = bundle.appending(path: "Contents/Helpers/taskline").resolvingSymlinksInPath().path
+        let count = proc_listallpids(nil, 0)
+        guard count > 0 else {
+            XCTFail("the runner cannot list processes (errno \(errno)), so it cannot find the core")
+            return []
+        }
+        var pids = [pid_t](repeating: 0, count: Int(count) * 2)
+        let filled = proc_listallpids(&pids, Int32(pids.count * MemoryLayout<pid_t>.size))
+        guard filled > 0 else {
+            XCTFail("the runner counted processes but could not list them (errno \(errno)), so it cannot find the core")
+            return []
+        }
+        return pids.prefix(Int(filled)).filter { pid in
+            guard pid > 0 else { return false }
+            var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN) * 4)
+            let length = proc_pidpath(pid, &buffer, UInt32(buffer.count))
+            guard length > 0 else { return false }
+            guard let path = String(bytes: buffer.prefix(Int(length)).map { UInt8(bitPattern: $0) }, encoding: .utf8)
+            else { return false }
+            return URL(fileURLWithPath: path).resolvingSymlinksInPath().path == helper
+        }
+    }
+
+    private var lastBundle: URL?
+
+    /// Quits with Cmd+Q, which stops the core the app started, and waits
+    /// for both to end. A core must run before: otherwise the check that
+    /// Quit stopped it would pass on an empty list.
+    func quit(file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertFalse(helperProcesses().isEmpty, "no core was running before Quit", file: file, line: line)
+        if running?.isActive != true { app.activate() }
+        app.typeKey("q", modifierFlags: .command)
+        XCTAssert(app.wait(for: .notRunning, timeout: 20), "Taskline did not quit", file: file, line: line)
+        let deadline = Date.now.addingTimeInterval(10)
+        while !helperProcesses().isEmpty, Date.now < deadline {
+            RunLoop.current.run(until: Date.now.addingTimeInterval(0.05))
+        }
+        XCTAssertEqual(helperProcesses(), [], "Quit left the core running", file: file, line: line)
+    }
+
+    /// Ends whatever a failed test left running.
+    func finish() {
+        _ = helperProcesses()
+        if app.state != .notRunning { app.terminate() }
+        for pid in helperProcesses() { kill(pid, SIGTERM) }
+    }
+}

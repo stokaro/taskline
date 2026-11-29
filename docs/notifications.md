@@ -1,0 +1,57 @@
+# Notifications and snooze
+
+Status: implementation specification. Updated 2026-11-26.
+
+## One deterministic reminder model
+
+The core computes reminder occurrences from explicit deadlines, reminder/timezone rules and user preferences. It persists each `ReminderOccurrence` (ID, recipient, generation, due time, snoozed-until, acknowledged state) and its channel delivery attempts. The entity fields and the reminder, occurrence and delivery-attempt state lists are defined only in the [data model](data-model.md#7-reminders). Native, Telegram and Web Push are adapters for the same occurrence. A notification is not the task itself.
+
+Snooze changes notification timing only. It never moves a deadline, lowers urgency or completes a task. Default quick actions are 15 minutes, 1 hour, tomorrow at the user's configured local reminder time (09:00 until the user changes it), and a custom date/time. Native/web UI permit configuration. An explicit End Snooze action clears it (the name keeps it apart from resuming a context; see [interaction design](ux.md)). Repeated requests use idempotency keys and generation checks.
+
+## Lifecycle
+
+Task mutation and reminder intent commit atomically. A durable outbox schedules delivery. Every adapter checks the current generation and task state immediately before sending. A task that leaves the alertable state (complete, cancel, archive, delete) cancels its pending and snoozed occurrences and their pending OS notifications; already shown external messages are updated or marked stale where supported. Callbacks follow the stale-action rules in the [data model](data-model.md#7-reminders), so an old alert never undoes a later reopen.
+
+User acknowledgement is recorded on the occurrence, not on a delivery attempt. Provider acceptance does not prove the user saw a message. External providers may accept a request while the reply is lost; that attempt is `unknown`, and delivery is at-least-once with logical deduplication and bounded retries. Never claim exactly-once human delivery.
+
+## Native macOS
+
+Swift owns UNUserNotificationCenter permission, category registration, scheduling and callbacks. Actions are Complete, Snooze 15 Minutes, Snooze 1 Hour and Snooze Until Tomorrow; plain task text is enough to decide what to do. Clicking the notification opens the task, where a custom snooze time can be chosen, so no action merely opens the app ([Notifications](https://developer.apple.com/design/human-interface-guidelines/notifications), checked 2026-11-25). Go owns schedule calculations and state. Stable notification identifiers allow replacement and cancellation. Permission denial leaves the in-app due list useful and exposes a Settings link.
+
+A finite scheduling horizon is reconciled after launch, wake, timezone changes, server updates and task edits. The horizon is bounded by a count across all reminders, not per task: Apple's current reference does not document a per-app limit of pending local notifications, so the adapter measures the effective limit on the supported runtime and keeps a margin below it. Occurrences beyond the horizon are scheduled as earlier ones fire or are canceled. An OS-queued local notification may arrive after the UI exits; fresh scans and new scheduling need a running app/helper. Sleeping/shutdown and Focus settings are not bypassed. On wake, coalesce missed reminders rather than replaying hundreds of historical alerts. Closing the window leaves the menu bar app running; explicit Quit behavior follows the lifecycle contract in architecture.md.
+
+## Telegram: increment 1C
+
+The user configures a bot and explicitly pairs their chat. Bind the chat by a short-lived pairing challenge and verify callback sender/chat; do not route by an ambiguous display name. Store the bot token in the secret store. Default to urgent, unacknowledged items after a configurable native-alert grace interval; allow per-group opt-in and quiet hours. Do not message task contacts automatically.
+
+Use a short title/excerpt and a source/app link, with Acknowledge, Complete and Snooze buttons. Callback payloads carry opaque, bounded, authenticated references rather than secrets or full task data. Deduplicate update IDs and callbacks. Long polling works for the desktop; server mode may use verified HTTPS webhooks. Only one designated poller/webhook consumer owns a bot's updates at a time.
+
+Honor provider retry hints, cap retries, show blocked-chat/bot-token errors and permit a test ping. User snooze suppresses that occurrence across enabled channels. A separate future emergency policy can be explicitly configured, but ordinary AI urgency does not defeat snooze or quiet hours.
+
+## Web Push: phase 2
+
+The web UI uses HTTPS, a service worker and a user-initiated permission request. Persist a push subscription per user/device, remove expired subscriptions, and provide a browser test. Native APNs is a separate optional channel, not required to implement standards-based Web Push.
+
+A browser may receive a push without the page open, subject to platform behavior. A foreground websocket/event stream is not push. Keep payloads small; the application loads current authorized details when opened. A click revalidates login and task access. Push endpoints and subscription keys are credentials and are redacted from logs.
+
+## Distributed ownership
+
+In local mode the local core owns reminder scheduling. In server mode the server owns canonical occurrences and escalation; the desktop may schedule authorized offline local alerts within a declared horizon. A per-device delivery ledger and generation prevent routine duplicates. Offline snoozes and completions are queued and reconciled on reconnect; if Telegram already sent while the device was offline, the UI explains that state instead of claiming cancellation reached the server.
+
+## Attention, digests and follow-up checks: increment 1C
+
+P1-26 follow-up checks, P1-28 refresh policy and P1-29 attention policy use the existing P1-07 durable scheduler. A `ReviewCondition` due event is separate from a task deadline and does not complete the task. Any associated notification uses an ordinary `Reminder`/`ReminderOccurrence` linked by `review_condition_id`, preserving generation, snooze and idempotency rules. Rearm the existing plan when an explicit condition change requires it; never append another reminder on every poll, and respect the per-task reminder cap. A due condition stays visible until evidence satisfies it, it is rescheduled, or the user resolves it. Acknowledging its notification is not evidence that the condition was fulfilled.
+
+Attention policy selects immediate alerts, digest items or searchable background context with an explanation. It coalesces related material changes and observes configured attention limits, quiet hours and feedback; it must not silently discard an explicit reminder or deadline because an informational digest is full. New evidence can make a previously quiet context relevant again. Delivery settings and detailed current-context semantics are defined in [Current context and attention](current-context.md).
+
+Each digest records its exact included change IDs, context/evidence revisions, exclusions and per-channel delivery attempts. Its delivery bookkeeping is distinct from `ContextSeen`: generating a summary, provider acceptance or a successful notification attempt never marks a change seen. Omitted, deferred and undelivered changes remain available; a highest included sequence must not skip earlier omitted changes. Only an explicit `context_mark_seen` command can acknowledge changes actually exposed to the user. Reminder acknowledgement, digest delivery and reading progress remain separate states.
+
+Before sending, revalidate permissions, current evidence/context revision and whether the change is still material. An obsolete planned digest is replaced or canceled rather than sending superseded advice. An unchanged check creates no new digest or notification. Source coverage and interpretation lag accompany a briefing when they limit its conclusions. An unavailable source produces a coalesced actionable status, not a repeated alert per failed scan. See [Refresh and reconciliation](refresh-and-reconciliation.md).
+
+## Mandatory verification
+
+Fake-clock tests cover date-only vs timed deadlines, DST gaps/folds, timezone changes, sleep recovery, quiet hours, snooze/end snooze, task completion and stale callback generation. Adapter contracts cover permission denial, duplicate updates, network ambiguity, rate limits, invalid token/subscription, device revocation and no alerts after access loss. Follow-up fixtures preserve reminder caps and distinguish condition satisfaction from alert acknowledgement. Digest fixtures cover omitted changes, failed/ambiguous delivery, concurrent context edits, generation replay and unchanged `ContextSeen` after delivery. Native UI tests exercise notification actions; browser tests exercise service workers; provider acceptance is not tested as proof of attention.
+
+## Platform references
+
+Checked 2026-11-25: [Apple User Notifications](https://developer.apple.com/documentation/usernotifications), [Apple Web Push](https://developer.apple.com/documentation/usernotifications/sending-web-push-notifications-in-web-apps-and-browsers), [Telegram Bot API](https://core.telegram.org/bots/api). Delivery rules and orchestration above are Taskline decisions; system/provider delivery remains best-effort.

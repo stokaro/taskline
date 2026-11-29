@@ -1,0 +1,20 @@
+# Git hooks: run `make hooks` once after cloning. Hooks are a convenience;
+# CI runs the same checks and is the gate.
+pre-commit:
+  parallel: true
+  commands:
+    go-format:
+      glob: "*.go"
+      run: golangci-lint fmt --diff {staged_files}
+    shell-format:
+      glob: "*.sh"
+      run: shfmt -d {staged_files}
+    spelling:
+      run: typos {staged_files}
+    secrets:
+      run: gitleaks git --pre-commit --staged --redact --no-banner .
+
+pre-push:
+  commands:
+    check:
+      run: make check

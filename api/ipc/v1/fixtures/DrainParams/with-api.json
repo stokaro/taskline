@@ -1,0 +1,12 @@
+{
+  "api": {
+    "min": {
+      "major": 1,
+      "minor": 0
+    },
+    "max": {
+      "major": 1,
+      "minor": 0
+    }
+  }
+}

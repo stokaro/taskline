@@ -1,0 +1,156 @@
+$ taskline task add --group aab95e2b-7872-43de-ad47-b68830e6b7af Plan the week
+8809ff07-4289-4e76-b500-28fa501b7db4 open, in group aab95e2b-7872-43de-ad47-b68830e6b7af, revision 1 (applied)
+exit 0
+
+$ taskline task add --group aab95e2b-7872-43de-ad47-b68830e6b7af --first Read mail
+ec7ace02-d9e5-4874-b043-2c93be32e08e open, in group aab95e2b-7872-43de-ad47-b68830e6b7af, revision 1 (applied)
+exit 0
+
+$ taskline task add --after 605c7185-0aa6-4831-87ab-5e64c52cdad8 Between
+4bf3b92f-6ae6-4a37-8348-043fb0a064e1 open, revision 1 (applied)
+exit 0
+
+$ taskline task add --group 7a1c0000-5555-4222-8333-444455556666 Orphan
+! taskline: tasks.create: group_id: the workspace has no group with this ID (validation_failed)
+exit 1
+
+$ taskline task add --first --after 605c7185-0aa6-4831-87ab-5e64c52cdad8 Both
+! taskline: if any flags in the group [first after] are set none of the others can be; [after first] were all set
+exit 1
+
+$ taskline task add --group  Empty
+! taskline: --group: the flag needs an ID; leave it out instead
+exit 1
+
+$ taskline task list --inbox --manual
+ID                                    STATUS  REVISION  TITLE
+605c7185-0aa6-4831-87ab-5e64c52cdad8  open    1         Call Ivana
+4bf3b92f-6ae6-4a37-8348-043fb0a064e1  open    1         Between
+81e91378-001c-452d-9049-f0daf9fc755e  open    1         Pay rent
+exit 0
+
+$ taskline task list --group aab95e2b-7872-43de-ad47-b68830e6b7af --manual
+ID                                    STATUS  REVISION  TITLE
+ec7ace02-d9e5-4874-b043-2c93be32e08e  open    1         Read mail
+faf1f4af-980a-450e-9a82-c95c59165416  open    1         Draft report
+8809ff07-4289-4e76-b500-28fa501b7db4  open    1         Plan the week
+exit 0
+
+$ taskline task list --group aab95e2b-7872-43de-ad47-b68830e6b7af --subgroups
+ID                                    STATUS  REVISION  TITLE
+faf1f4af-980a-450e-9a82-c95c59165416  open    1         Draft report
+95e9a6ce-6c27-4c7c-b455-db532be92b3b  open    1         Renew contract
+8809ff07-4289-4e76-b500-28fa501b7db4  open    1         Plan the week
+ec7ace02-d9e5-4874-b043-2c93be32e08e  open    1         Read mail
+exit 0
+
+$ taskline task list --inbox --group aab95e2b-7872-43de-ad47-b68830e6b7af
+! taskline: if any flags in the group [inbox group] are set none of the others can be; [group inbox] were all set
+exit 1
+
+$ taskline task move --group 737754ad-200e-4eb4-95f6-e3af05c36133 605c7185-0aa6-4831-87ab-5e64c52cdad8
+605c7185-0aa6-4831-87ab-5e64c52cdad8 open, in group 737754ad-200e-4eb4-95f6-e3af05c36133, revision 1 (looked up) -> 2 (applied)
+! taskline: revision 1 looked up
+exit 0
+
+$ taskline task move --inbox --first 81e91378-001c-452d-9049-f0daf9fc755e
+81e91378-001c-452d-9049-f0daf9fc755e open, revision 1 (looked up) -> 2 (applied)
+! taskline: revision 1 looked up
+exit 0
+
+$ taskline task move --group aab95e2b-7872-43de-ad47-b68830e6b7af --after faf1f4af-980a-450e-9a82-c95c59165416 --revision 1 95e9a6ce-6c27-4c7c-b455-db532be92b3b
+95e9a6ce-6c27-4c7c-b455-db532be92b3b open, in group aab95e2b-7872-43de-ad47-b68830e6b7af, revision 1 -> 2 (applied)
+exit 0
+
+$ taskline task move --group aab95e2b-7872-43de-ad47-b68830e6b7af --after 81e91378-001c-452d-9049-f0daf9fc755e faf1f4af-980a-450e-9a82-c95c59165416
+! taskline: revision 1 looked up
+! taskline: tasks.move: after_id: the task to place after is in another list (validation_failed)
+exit 1
+
+$ taskline task move 605c7185-0aa6-4831-87ab-5e64c52cdad8
+! taskline: pass --group GROUP or --inbox: the task's list after the move
+exit 1
+
+$ taskline task move --group 737754ad-200e-4eb4-95f6-e3af05c36133 --inbox 605c7185-0aa6-4831-87ab-5e64c52cdad8
+! taskline: if any flags in the group [group inbox] are set none of the others can be; [group inbox] were all set
+exit 1
+
+$ taskline task move --json --group e0ef2e61-9eae-4357-8e0c-793fcbe47e0a --first 81e91378-001c-452d-9049-f0daf9fc755e
+{
+  "outcome": "applied",
+  "command": "tasks.move",
+  "commit_seq": 0,
+  "affected": [],
+  "task": {
+    "id": "81e91378-001c-452d-9049-f0daf9fc755e",
+    "workspace_id": "7a1c0000-0000-4000-8000-000000000002",
+    "revision": 3,
+    "title": "Pay rent",
+    "status": "open",
+    "urgency": "normal",
+    "pinned": false,
+    "deadline": {
+      "kind": "none"
+    },
+    "created_at": "2026-11-26T09:01:00Z",
+    "created_by": "7a1c0000-0000-4000-8000-000000000001",
+    "updated_at": "2026-11-26T10:00:00Z",
+    "updated_by": "7a1c0000-0000-4000-8000-000000000001",
+    "activation_seq": 1,
+    "group_id": "e0ef2e61-9eae-4357-8e0c-793fcbe47e0a",
+    "sort_key": "V",
+    "organization_assignment": "inherited",
+    "effective_organization_id": "47617d86-9761-49c1-b1af-a7e112cd61fb"
+  }
+}
+! taskline: revision 2 looked up
+exit 0
+
+$ taskline task list --inbox --manual
+ID                                    STATUS  REVISION  TITLE
+4bf3b92f-6ae6-4a37-8348-043fb0a064e1  open    1         Between
+exit 0
+
+$ taskline group delete --inbox aab95e2b-7872-43de-ad47-b68830e6b7af
+! taskline: revision 1 looked up
+! taskline: groups.delete: id: the group has subgroups; move or delete them first (validation_failed)
+exit 1
+
+$ taskline group delete aab95e2b-7872-43de-ad47-b68830e6b7af
+! taskline: pass --move-tasks-to GROUP or --inbox: where the group's tasks go
+exit 1
+
+$ taskline group delete --move-tasks-to aab95e2b-7872-43de-ad47-b68830e6b7af --inbox e0ef2e61-9eae-4357-8e0c-793fcbe47e0a
+! taskline: if any flags in the group [move-tasks-to inbox] are set none of the others can be; [inbox move-tasks-to] were all set
+exit 1
+
+$ taskline group delete --move-tasks-to 737754ad-200e-4eb4-95f6-e3af05c36133 e0ef2e61-9eae-4357-8e0c-793fcbe47e0a
+e0ef2e61-9eae-4357-8e0c-793fcbe47e0a "Clients", under aab95e2b-7872-43de-ad47-b68830e6b7af, organization 47617d86-9761-49c1-b1af-a7e112cd61fb (inherited), deleted, 1 task changed, revision 1 (looked up) -> 2 (applied)
+! taskline: revision 1 looked up
+exit 0
+
+$ taskline group delete --inbox aab95e2b-7872-43de-ad47-b68830e6b7af
+aab95e2b-7872-43de-ad47-b68830e6b7af "Work", organization 47617d86-9761-49c1-b1af-a7e112cd61fb, deleted, 4 tasks changed, revision 1 (looked up) -> 2 (applied)
+! taskline: revision 1 looked up
+exit 0
+
+$ taskline task list --group 737754ad-200e-4eb4-95f6-e3af05c36133 --manual
+ID                                    STATUS  REVISION  TITLE
+605c7185-0aa6-4831-87ab-5e64c52cdad8  open    2         Call Ivana
+81e91378-001c-452d-9049-f0daf9fc755e  open    4         Pay rent
+exit 0
+
+$ taskline task list --inbox --manual
+ID                                    STATUS  REVISION  TITLE
+4bf3b92f-6ae6-4a37-8348-043fb0a064e1  open    1         Between
+ec7ace02-d9e5-4874-b043-2c93be32e08e  open    2         Read mail
+faf1f4af-980a-450e-9a82-c95c59165416  open    2         Draft report
+95e9a6ce-6c27-4c7c-b455-db532be92b3b  open    3         Renew contract
+8809ff07-4289-4e76-b500-28fa501b7db4  open    2         Plan the week
+exit 0
+
+$ taskline group list
+ID                                    REVISION  ORGANIZATION  NAME
+737754ad-200e-4eb4-95f6-e3af05c36133  1         personal      Home
+exit 0
+

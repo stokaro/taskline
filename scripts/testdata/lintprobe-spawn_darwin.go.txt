@@ -1,0 +1,12 @@
+package zzlintprobe
+
+import (
+	"syscall"
+
+	"golang.org/x/sys/unix"
+)
+
+// Spawn names the process syscall that only macOS has. It is never called.
+func Spawn() (uintptr, uintptr) {
+	return syscall.SYS_POSIX_SPAWN, unix.SYS_POSIX_SPAWN
+}

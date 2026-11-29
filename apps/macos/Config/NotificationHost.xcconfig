@@ -1,0 +1,25 @@
+#include "Shared.xcconfig"
+
+// The host of the notification smoke tests. Notification permission belongs
+// to a bundle identifier, so the tests run in a process with one of the two
+// fixed test identifiers, whose permission the owner sets once with
+// `make native-notifications-setup`: allowed for .test.granted, denied for
+// .test.denied. The real app's identifier and its permission are never
+// touched. The host has no window, no menu and no Dock icon.
+GENERATE_INFOPLIST_FILE = YES
+INFOPLIST_KEY_LSUIElement = YES
+INFOPLIST_KEY_CFBundleDisplayName = $(PRODUCT_NAME)
+INFOPLIST_KEY_LSMinimumSystemVersion = $(MACOSX_DEPLOYMENT_TARGET)
+MARKETING_VERSION = 0.1.0
+CURRENT_PROJECT_VERSION = 1
+LD_RUNPATH_SEARCH_PATHS = $(inherited) @executable_path/../Frameworks
+// The test bundle is injected into this process, which the hardened
+// runtime's library validation would refuse for an ad hoc signed bundle,
+// so neither signing mode asks for it.
+ENABLE_HARDENED_RUNTIME = NO
+TASKLINE_RUNTIME_FLAG_NOTEAM =
+CODE_SIGN_INJECT_BASE_ENTITLEMENTS = YES
+// The permission the owner gives belongs to this identity. With a team in
+// Local.xcconfig the host is signed with the Apple Development identity,
+// which stays the same across builds; an ad hoc signature changes with
+// every build, and macOS may then ask again.

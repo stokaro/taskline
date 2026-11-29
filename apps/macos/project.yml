@@ -1,0 +1,219 @@
+# XcodeGen spec of the native app. The generated Taskline.xcodeproj is not
+# kept in Git: run `make native-project` (or `xcodegen generate` here) after
+# changing this file or adding a source file. Build settings live in
+# Config/*.xcconfig; XcodeGen's presets are off so nothing else adds any.
+name: Taskline
+options:
+  settingPresets: none
+  deploymentTarget:
+    macOS: "26.0"
+  developmentLanguage: en
+  xcodeVersion: "27.2"
+  projectFormat: xcode27_0
+  createIntermediateGroups: true
+  groupSortPosition: top
+  transitivelyLinkDependencies: false
+
+# Swift packages, pinned in the Package.resolved kept in the project's
+# workspace. scripts/native-xcode.sh builds with
+# -onlyUsePackageVersionsFromResolvedFile, so a build never moves a pin.
+packages:
+  # The global shortcut of quick capture: recording, conflict alerts and the
+  # Carbon hot key (docs/ux.md §3).
+  KeyboardShortcuts:
+    url: https://github.com/sindresorhus/KeyboardShortcuts
+    exactVersion: 3.1.0
+
+settings:
+  base:
+    # Project-level defaults that Xcode expects to find on the project.
+    SDKROOT: macosx
+    MACOSX_DEPLOYMENT_TARGET: "26.0"
+  configs:
+    Debug:
+      ONLY_ACTIVE_ARCH: YES
+      ENABLE_TESTABILITY: YES
+
+targets:
+  TasklineKit:
+    type: library.static
+    platform: macOS
+    configFiles:
+      Debug: Config/Kit.xcconfig
+      Release: Config/Kit.xcconfig
+    sources:
+      - path: TasklineKit
+
+  Taskline:
+    type: application
+    platform: macOS
+    configFiles:
+      Debug: Config/App.xcconfig
+      Release: Config/App.xcconfig
+    sources:
+      - path: Taskline
+    dependencies:
+      - target: TasklineKit
+      - package: KeyboardShortcuts
+    postBuildScripts:
+      # Runs before Xcode signs the app, so the app's signature covers the
+      # signed helper (docs/architecture.md §8).
+      - name: Embed and Sign the Helper
+        script: exec "${SRCROOT}/../../scripts/bundle-helper.sh"
+        inputFiles:
+          - $(TASKLINE_HELPER)
+          - $(SRCROOT)/../../scripts/bundle-helper.sh
+        outputFiles:
+          - $(TARGET_BUILD_DIR)/$(CONTENTS_FOLDER_PATH)/Helpers/taskline
+        basedOnDependencyAnalysis: true
+
+  TasklineKitTests:
+    type: bundle.unit-test
+    platform: macOS
+    configFiles:
+      Debug: Config/Tests.xcconfig
+      Release: Config/Tests.xcconfig
+    sources:
+      - path: TasklineKitTests
+        excludes:
+          - AppStateFixtures
+      # The app state files of earlier versions, which this one must read.
+      - path: TasklineKitTests/AppStateFixtures
+        type: folder
+        buildPhase: resources
+      # The golden messages and the schema that the Go tests generate
+      # (api/ipc/v1); the parity tests read them from the test bundle.
+      - path: ../../api/ipc/v1/fixtures
+        type: folder
+        buildPhase: resources
+      - path: ../../api/ipc/v1/protocol.schema.json
+        buildPhase: resources
+      # The capture panel's field, field editor and keys, built into the
+      # bundle so their tests need no app. A test hosted in the app would
+      # launch it, with its global shortcut and menu bar item, on the
+      # owner's desktop.
+      - path: Taskline/Capture/CapturePanel.swift
+      - path: Taskline/Capture/CaptureTextField.swift
+      - path: Taskline/Capture/AppShortcut+AppKit.swift
+      - path: Taskline/Views/CaptureField.swift
+      # The app's named colors, which CaptureField uses and whose contrast
+      # ColorContrastTests checks, compiled into this bundle as well.
+      - path: Taskline/Assets.xcassets
+    dependencies:
+      - target: TasklineKit
+
+  # The notification smoke tests (scripts/native-xcode.sh notifications)
+  # run inside these hosts, one per fixed test identifier.
+  TasklineNotificationsGranted:
+    templates: [NotificationHost]
+    configFiles:
+      Debug: Config/NotificationHostGranted.xcconfig
+      Release: Config/NotificationHostGranted.xcconfig
+
+  TasklineNotificationsDenied:
+    templates: [NotificationHost]
+    configFiles:
+      Debug: Config/NotificationHostDenied.xcconfig
+      Release: Config/NotificationHostDenied.xcconfig
+
+  NotificationTestsGranted:
+    templates: [NotificationTests]
+    configFiles:
+      Debug: Config/NotificationTestsGranted.xcconfig
+      Release: Config/NotificationTestsGranted.xcconfig
+    sources:
+      - path: NotificationTests/Support
+      - path: NotificationTests/Granted
+    dependencies:
+      - target: TasklineKit
+      - target: TasklineNotificationsGranted
+        link: false
+
+  NotificationTestsDenied:
+    templates: [NotificationTests]
+    configFiles:
+      Debug: Config/NotificationTestsDenied.xcconfig
+      Release: Config/NotificationTestsDenied.xcconfig
+    sources:
+      - path: NotificationTests/Support
+      - path: NotificationTests/Denied
+    dependencies:
+      - target: TasklineKit
+      - target: TasklineNotificationsDenied
+        link: false
+
+  # The XCUITest workflows; only the owner runs them (`make native-ui`).
+  TasklineUITests:
+    type: bundle.ui-testing
+    platform: macOS
+    configFiles:
+      Debug: Config/UITests.xcconfig
+      Release: Config/UITests.xcconfig
+    sources:
+      - path: TasklineUITests
+    dependencies:
+      - target: Taskline
+        link: false
+
+targetTemplates:
+  NotificationHost:
+    type: application
+    platform: macOS
+    sources:
+      - path: NotificationHost
+
+  # Each test target adds the support files and its own tests, so neither
+  # bundle holds a test that its host's permission would skip.
+  NotificationTests:
+    type: bundle.unit-test
+    platform: macOS
+
+schemes:
+  Taskline:
+    build:
+      targets:
+        Taskline: all
+        TasklineKitTests: [test]
+    run:
+      # A Debug build has a bundle identifier of its own and, unless
+      # TASKLINE_DATA_DIR names one, its own store (AppModel), so running
+      # it from Xcode never touches the real app's store or settings.
+      config: Debug
+    test:
+      config: Debug
+      gatherCoverageData: false
+      targets:
+        - name: TasklineKitTests
+          parallelizable: false
+    archive:
+      config: Release
+
+  # Separate schemes, so the unit lane never runs a test that posts a
+  # notification or takes over the keyboard.
+  Notifications:
+    build:
+      targets:
+        TasklineNotificationsGranted: all
+        TasklineNotificationsDenied: all
+        NotificationTestsGranted: [test]
+        NotificationTestsDenied: [test]
+    test:
+      config: Debug
+      gatherCoverageData: false
+      targets:
+        - name: NotificationTestsGranted
+          parallelizable: false
+        - name: NotificationTestsDenied
+          parallelizable: false
+
+  TasklineUITests:
+    build:
+      targets:
+        Taskline: all
+        TasklineUITests: [test]
+    test:
+      config: Debug
+      gatherCoverageData: false
+      targets:
+        - name: TasklineUITests
+          parallelizable: false

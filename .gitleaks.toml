@@ -1,0 +1,29 @@
+# gitleaks: the default rules, plus one exception for test fixtures.
+#
+# The IPC fixtures and tests use synthetic UUIDs as IDs and idempotency
+# keys, and the generic-api-key rule reads `"idempotency_key": "<uuid>"` as
+# a key. No Taskline secret is a UUID: an MCP client token is "tlmcp_" and
+# 43 base64url characters (internal/domain/client.go). So only a
+# generic-api-key finding whose secret is exactly a UUIDv4 and that sits in
+# a test fixture is ignored. The exception belongs to that one rule, so the
+# other default rules still report a UUID-shaped secret in the same files,
+# and any other value there, or a UUID anywhere else, is still reported.
+[extend]
+useDefault = true
+
+[[rules]]
+id = "generic-api-key"
+
+[[rules.allowlists]]
+description = "synthetic UUIDv4 identifiers in test fixtures"
+condition = "AND"
+paths = [
+  '''^api/ipc/v1/fixtures/''',
+  '''^testdata/''',
+  '''_test\.go$''',
+]
+# Tested against the extracted secret, anchored, so a key that merely
+# contains a UUID is still reported.
+regexes = [
+  '''^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$''',
+]

@@ -1,0 +1,2364 @@
+{
+  "$defs": {
+    "ActiveStatus": {
+      "enum": [
+        "open",
+        "in_progress",
+        "waiting"
+      ],
+      "type": "string"
+    },
+    "Actor": {
+      "properties": {
+        "client": {
+          "$ref": "#/$defs/ClientRef"
+        },
+        "kind": {
+          "$ref": "#/$defs/ActorKind"
+        },
+        "scopes": {
+          "items": {
+            "$ref": "#/$defs/Scope"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "kind",
+        "scopes"
+      ],
+      "type": "object"
+    },
+    "ActorKind": {
+      "enum": [
+        "owner",
+        "mcp_client"
+      ],
+      "type": "string"
+    },
+    "Affected": {
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "revision": {
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "kind",
+        "id",
+        "revision"
+      ],
+      "type": "object"
+    },
+    "Change": {
+      "properties": {
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "op": {
+          "$ref": "#/$defs/ChangeOp"
+        },
+        "revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "seq": {
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "seq",
+        "kind",
+        "id",
+        "revision",
+        "op"
+      ],
+      "type": "object"
+    },
+    "ChangeGroupParams": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "idempotency_key",
+        "id",
+        "expected_revision"
+      ],
+      "type": "object"
+    },
+    "ChangeOp": {
+      "enum": [
+        "changed",
+        "derived"
+      ],
+      "type": "string"
+    },
+    "ChangeRef": {
+      "properties": {
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "op": {
+          "$ref": "#/$defs/ChangeOp"
+        },
+        "revision": {
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "kind",
+        "id",
+        "revision",
+        "op"
+      ],
+      "type": "object"
+    },
+    "ChangeTaskParams": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "idempotency_key",
+        "id",
+        "expected_revision"
+      ],
+      "type": "object"
+    },
+    "ChangesCommitted": {
+      "properties": {
+        "changes": {
+          "items": {
+            "$ref": "#/$defs/ChangeRef"
+          },
+          "maxItems": 1000,
+          "type": "array"
+        },
+        "seq": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "seq",
+        "changes"
+      ],
+      "type": "object"
+    },
+    "ChangesResync": {
+      "properties": {
+        "seq": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "seq"
+      ],
+      "type": "object"
+    },
+    "Client": {
+      "properties": {
+        "created_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "last_used_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        },
+        "revoked_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "scopes": {
+          "items": {
+            "$ref": "#/$defs/Scope"
+          },
+          "type": "array"
+        },
+        "token_issued_at": {
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "scopes",
+        "created_at",
+        "token_issued_at"
+      ],
+      "type": "object"
+    },
+    "ClientInfo": {
+      "properties": {
+        "build_id": {
+          "maxLength": 128,
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "ClientParams": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "ClientRef": {
+      "properties": {
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "type": "object"
+    },
+    "Code": {
+      "enum": [
+        "validation_failed",
+        "unauthenticated",
+        "forbidden",
+        "not_found",
+        "revision_conflict",
+        "idempotency_conflict",
+        "incompatible_version",
+        "canceled",
+        "temporarily_unavailable",
+        "internal"
+      ],
+      "type": "string"
+    },
+    "CompleteTaskParams": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "idempotency_key",
+        "id",
+        "expected_revision"
+      ],
+      "type": "object"
+    },
+    "CreateGroupParams": {
+      "additionalProperties": false,
+      "properties": {
+        "after_id": {
+          "format": "uuid",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "organization_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "parent_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "idempotency_key",
+        "name"
+      ],
+      "type": "object"
+    },
+    "CreateOrganizationParams": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "idempotency_key",
+        "name"
+      ],
+      "type": "object"
+    },
+    "CreateTaskParams": {
+      "additionalProperties": false,
+      "properties": {
+        "after_id": {
+          "format": "uuid",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "deadline": {
+          "$ref": "#/$defs/DeadlineSpec"
+        },
+        "details": {
+          "type": "string"
+        },
+        "excerpt": {
+          "type": "string"
+        },
+        "group_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "pinned": {
+          "type": "boolean"
+        },
+        "title": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "urgency": {
+          "$ref": "#/$defs/Urgency"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "idempotency_key",
+        "title"
+      ],
+      "type": "object"
+    },
+    "Credential": {
+      "properties": {
+        "client": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        },
+        "token": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "client",
+        "token"
+      ],
+      "type": "object"
+    },
+    "Deadline": {
+      "properties": {
+        "at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "date": {
+          "format": "date",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/DeadlineKind"
+        },
+        "time_zone": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "type": "object"
+    },
+    "DeadlineKind": {
+      "enum": [
+        "none",
+        "date",
+        "datetime"
+      ],
+      "type": "string"
+    },
+    "DeadlineSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "date": {
+          "format": "date",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/DeadlineKind"
+        },
+        "local": {
+          "maxLength": 19,
+          "type": "string"
+        },
+        "time_zone": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "type": "object"
+    },
+    "DeleteGroupParams": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "move_tasks_to": {
+          "format": "uuid",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "idempotency_key",
+        "id",
+        "expected_revision",
+        "move_tasks_to"
+      ],
+      "type": "object"
+    },
+    "DrainParams": {
+      "properties": {
+        "api": {
+          "$ref": "#/$defs/VersionRange"
+        }
+      },
+      "type": "object"
+    },
+    "DrainRefusal": {
+      "properties": {
+        "message": {
+          "type": "string"
+        },
+        "reason": {
+          "$ref": "#/$defs/RefusalReason"
+        }
+      },
+      "required": [
+        "reason",
+        "message"
+      ],
+      "type": "object"
+    },
+    "DrainResult": {
+      "properties": {
+        "refusal": {
+          "$ref": "#/$defs/DrainRefusal"
+        },
+        "state": {
+          "$ref": "#/$defs/State"
+        },
+        "target_build_id": {
+          "maxLength": 128,
+          "type": "string"
+        }
+      },
+      "required": [
+        "state"
+      ],
+      "type": "object"
+    },
+    "Error": {
+      "properties": {
+        "code": {
+          "type": "integer"
+        },
+        "data": {
+          "$ref": "#/$defs/ErrorData"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "type": "object"
+    },
+    "ErrorData": {
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/Code"
+        },
+        "current": {
+          "$ref": "#/$defs/Task"
+        },
+        "current_group": {
+          "$ref": "#/$defs/Group"
+        },
+        "current_organization": {
+          "$ref": "#/$defs/Organization"
+        },
+        "fields": {
+          "items": {
+            "$ref": "#/$defs/FieldError"
+          },
+          "type": "array"
+        },
+        "request_id": {
+          "type": "string"
+        },
+        "retryable": {
+          "type": "boolean"
+        },
+        "supported": {
+          "$ref": "#/$defs/VersionRange"
+        }
+      },
+      "required": [
+        "code",
+        "retryable",
+        "request_id"
+      ],
+      "type": "object"
+    },
+    "FieldError": {
+      "properties": {
+        "candidates": {
+          "items": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "maxItems": 2,
+          "type": "array"
+        },
+        "field": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "field",
+        "reason",
+        "message"
+      ],
+      "type": "object"
+    },
+    "GetTaskParams": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "id"
+      ],
+      "type": "object"
+    },
+    "Group": {
+      "properties": {
+        "archived_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "created_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "created_by": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "deleted_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "effective_organization_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "organization_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "parent_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "sort_key": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "updated_by": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "workspace_id",
+        "revision",
+        "name",
+        "sort_key",
+        "created_at",
+        "created_by",
+        "updated_at",
+        "updated_by"
+      ],
+      "type": "object"
+    },
+    "HelloParams": {
+      "properties": {
+        "api": {
+          "$ref": "#/$defs/VersionRange"
+        },
+        "client": {
+          "$ref": "#/$defs/ClientInfo"
+        },
+        "credential": {
+          "$ref": "#/$defs/Credential"
+        }
+      },
+      "required": [
+        "client",
+        "api"
+      ],
+      "type": "object"
+    },
+    "HelloResult": {
+      "properties": {
+        "actor": {
+          "$ref": "#/$defs/Actor"
+        },
+        "api": {
+          "$ref": "#/$defs/Version"
+        },
+        "features": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "limits": {
+          "$ref": "#/$defs/Limits"
+        },
+        "methods": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "server": {
+          "$ref": "#/$defs/ServerInfo"
+        },
+        "state": {
+          "$ref": "#/$defs/State"
+        },
+        "store": {
+          "$ref": "#/$defs/StoreInfo"
+        },
+        "supported": {
+          "$ref": "#/$defs/VersionRange"
+        },
+        "workspaces": {
+          "items": {
+            "$ref": "#/$defs/Workspace"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "api",
+        "supported",
+        "server",
+        "store",
+        "state",
+        "actor",
+        "methods",
+        "features",
+        "workspaces",
+        "limits"
+      ],
+      "type": "object"
+    },
+    "IssuedClient": {
+      "properties": {
+        "client": {
+          "$ref": "#/$defs/Client"
+        },
+        "token_file": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "client",
+        "token_file"
+      ],
+      "type": "object"
+    },
+    "Limits": {
+      "properties": {
+        "default_timeout_ms": {
+          "type": "integer"
+        },
+        "max_frame_bytes": {
+          "type": "integer"
+        },
+        "max_notification_changes": {
+          "type": "integer"
+        },
+        "max_timeout_ms": {
+          "type": "integer"
+        },
+        "page_budget_bytes": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "max_frame_bytes",
+        "page_budget_bytes",
+        "default_timeout_ms",
+        "max_timeout_ms",
+        "max_notification_changes"
+      ],
+      "type": "object"
+    },
+    "ListChangesParams": {
+      "additionalProperties": false,
+      "properties": {
+        "after_index": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "after_seq": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "epoch": {
+          "maxLength": 64,
+          "type": "string"
+        },
+        "limit": {
+          "maximum": 500,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id"
+      ],
+      "type": "object"
+    },
+    "ListChangesResult": {
+      "properties": {
+        "changes": {
+          "items": {
+            "$ref": "#/$defs/Change"
+          },
+          "type": "array"
+        },
+        "epoch": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        },
+        "more": {
+          "type": "boolean"
+        },
+        "next_index": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "next_seq": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "reset": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "epoch",
+        "changes",
+        "next_seq",
+        "more",
+        "reset"
+      ],
+      "type": "object"
+    },
+    "ListClientsParams": {
+      "additionalProperties": false,
+      "properties": {},
+      "type": "object"
+    },
+    "ListClientsResult": {
+      "properties": {
+        "clients": {
+          "items": {
+            "$ref": "#/$defs/Client"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "clients"
+      ],
+      "type": "object"
+    },
+    "ListGroupsParams": {
+      "additionalProperties": false,
+      "properties": {
+        "include_archived": {
+          "type": "boolean"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id"
+      ],
+      "type": "object"
+    },
+    "ListGroupsResult": {
+      "properties": {
+        "groups": {
+          "items": {
+            "$ref": "#/$defs/Group"
+          },
+          "maxItems": 500,
+          "type": "array"
+        }
+      },
+      "required": [
+        "groups"
+      ],
+      "type": "object"
+    },
+    "ListOrder": {
+      "enum": [
+        "created",
+        "manual"
+      ],
+      "type": "string"
+    },
+    "ListOrganizationsParams": {
+      "additionalProperties": false,
+      "properties": {
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id"
+      ],
+      "type": "object"
+    },
+    "ListOrganizationsResult": {
+      "properties": {
+        "organizations": {
+          "items": {
+            "$ref": "#/$defs/Organization"
+          },
+          "maxItems": 500,
+          "type": "array"
+        }
+      },
+      "required": [
+        "organizations"
+      ],
+      "type": "object"
+    },
+    "ListScope": {
+      "enum": [
+        "working",
+        "archived",
+        "deleted"
+      ],
+      "type": "string"
+    },
+    "ListTasksParams": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "maxLength": 200,
+          "type": "string"
+        },
+        "group_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "inbox": {
+          "type": "boolean"
+        },
+        "include_subgroups": {
+          "type": "boolean"
+        },
+        "limit": {
+          "maximum": 500,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "order": {
+          "$ref": "#/$defs/ListOrder"
+        },
+        "scope": {
+          "$ref": "#/$defs/ListScope"
+        },
+        "statuses": {
+          "items": {
+            "$ref": "#/$defs/Status"
+          },
+          "maxItems": 5,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id"
+      ],
+      "type": "object"
+    },
+    "ListTasksResult": {
+      "properties": {
+        "next_cursor": {
+          "type": "string"
+        },
+        "tasks": {
+          "items": {
+            "$ref": "#/$defs/TaskSummary"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "tasks"
+      ],
+      "type": "object"
+    },
+    "MoveGroupParams": {
+      "additionalProperties": false,
+      "properties": {
+        "after_id": {
+          "format": "uuid",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "expected_revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "parent_id": {
+          "format": "uuid",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "idempotency_key",
+        "id",
+        "expected_revision",
+        "parent_id"
+      ],
+      "type": "object"
+    },
+    "MoveTaskParams": {
+      "additionalProperties": false,
+      "properties": {
+        "after_id": {
+          "format": "uuid",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "expected_revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "group_id": {
+          "format": "uuid",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "idempotency_key",
+        "id",
+        "expected_revision",
+        "group_id"
+      ],
+      "type": "object"
+    },
+    "MutationResult": {
+      "properties": {
+        "affected": {
+          "items": {
+            "$ref": "#/$defs/Affected"
+          },
+          "maxItems": 5000,
+          "type": "array"
+        },
+        "affected_truncated": {
+          "type": "boolean"
+        },
+        "command": {
+          "type": "string"
+        },
+        "commit_seq": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "group": {
+          "$ref": "#/$defs/Group"
+        },
+        "organization": {
+          "$ref": "#/$defs/Organization"
+        },
+        "outcome": {
+          "$ref": "#/$defs/Outcome"
+        },
+        "refetch": {
+          "items": {
+            "$ref": "#/$defs/Ref"
+          },
+          "type": "array"
+        },
+        "replayed": {
+          "type": "boolean"
+        },
+        "task": {
+          "$ref": "#/$defs/Task"
+        }
+      },
+      "required": [
+        "outcome",
+        "command",
+        "commit_seq",
+        "affected"
+      ],
+      "type": "object"
+    },
+    "Notification": {
+      "properties": {
+        "jsonrpc": {
+          "const": "2.0",
+          "type": "string"
+        },
+        "method": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "params": {}
+      },
+      "required": [
+        "jsonrpc",
+        "method",
+        "params"
+      ],
+      "type": "object"
+    },
+    "Organization": {
+      "properties": {
+        "created_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "created_by": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "updated_by": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "workspace_id",
+        "revision",
+        "name",
+        "created_at",
+        "created_by",
+        "updated_at",
+        "updated_by"
+      ],
+      "type": "object"
+    },
+    "OrganizationAssignment": {
+      "enum": [
+        "inherited",
+        "explicit"
+      ],
+      "type": "string"
+    },
+    "Outcome": {
+      "enum": [
+        "applied",
+        "unchanged",
+        "already_applied"
+      ],
+      "type": "string"
+    },
+    "Ref": {
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "id"
+      ],
+      "type": "object"
+    },
+    "RefusalReason": {
+      "enum": [
+        "maintenance",
+        "unchanged",
+        "target_unusable",
+        "schema_unsupported"
+      ],
+      "type": "string"
+    },
+    "RegisterClientParams": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        },
+        "scopes": {
+          "items": {
+            "$ref": "#/$defs/Scope"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "RenameOrganizationParams": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "idempotency_key",
+        "id",
+        "expected_revision",
+        "name"
+      ],
+      "type": "object"
+    },
+    "ReopenTaskParams": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/ActiveStatus"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "idempotency_key",
+        "id",
+        "expected_revision"
+      ],
+      "type": "object"
+    },
+    "Request": {
+      "properties": {
+        "id": {},
+        "jsonrpc": {
+          "const": "2.0",
+          "type": "string"
+        },
+        "method": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "params": {},
+        "timeout_ms": {
+          "maximum": 10000,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "jsonrpc",
+        "id",
+        "method"
+      ],
+      "type": "object"
+    },
+    "Response": {
+      "properties": {
+        "error": {
+          "$ref": "#/$defs/Error"
+        },
+        "id": {},
+        "jsonrpc": {
+          "const": "2.0",
+          "type": "string"
+        },
+        "result": {}
+      },
+      "required": [
+        "jsonrpc",
+        "id"
+      ],
+      "type": "object"
+    },
+    "RevokedClient": {
+      "properties": {
+        "client": {
+          "$ref": "#/$defs/Client"
+        },
+        "warning": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "client"
+      ],
+      "type": "object"
+    },
+    "SchemaRange": {
+      "properties": {
+        "max_schema": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "min_schema": {
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "min_schema",
+        "max_schema"
+      ],
+      "type": "object"
+    },
+    "Scope": {
+      "enum": [
+        "read",
+        "write"
+      ],
+      "type": "string"
+    },
+    "ServerInfo": {
+      "properties": {
+        "build_id": {
+          "type": "string"
+        },
+        "pid": {
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "build_id",
+        "pid"
+      ],
+      "type": "object"
+    },
+    "SetClientScopesParams": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        },
+        "scopes": {
+          "items": {
+            "$ref": "#/$defs/Scope"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "scopes"
+      ],
+      "type": "object"
+    },
+    "SetTaskStatusParams": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/ActiveStatus"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "idempotency_key",
+        "id",
+        "expected_revision",
+        "status"
+      ],
+      "type": "object"
+    },
+    "State": {
+      "enum": [
+        "running",
+        "draining"
+      ],
+      "type": "string"
+    },
+    "Status": {
+      "enum": [
+        "open",
+        "in_progress",
+        "waiting",
+        "completed",
+        "canceled"
+      ],
+      "type": "string"
+    },
+    "StoreInfo": {
+      "properties": {
+        "max_schema": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "min_schema": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "schema_version": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "store_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "store_id",
+        "schema_version",
+        "min_schema",
+        "max_schema"
+      ],
+      "type": "object"
+    },
+    "SubscribeChangesParams": {
+      "additionalProperties": false,
+      "properties": {
+        "after_index": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "after_seq": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "epoch": {
+          "maxLength": 64,
+          "type": "string"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id"
+      ],
+      "type": "object"
+    },
+    "SubscribeChangesResult": {
+      "properties": {
+        "epoch": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        },
+        "seq": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "epoch",
+        "seq"
+      ],
+      "type": "object"
+    },
+    "Task": {
+      "properties": {
+        "activation_seq": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "archived_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "canceled_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "completed_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "created_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "created_by": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "deadline": {
+          "$ref": "#/$defs/Deadline"
+        },
+        "deleted_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "details": {
+          "maxLength": 10000,
+          "type": "string"
+        },
+        "effective_organization_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "excerpt": {
+          "maxLength": 500,
+          "type": "string"
+        },
+        "group_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "organization_assignment": {
+          "$ref": "#/$defs/OrganizationAssignment"
+        },
+        "organization_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "overdue_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "pinned": {
+          "type": "boolean"
+        },
+        "revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "sort_key": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/Status"
+        },
+        "title": {
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "updated_by": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "urgency": {
+          "$ref": "#/$defs/Urgency"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "workspace_id",
+        "revision",
+        "title",
+        "status",
+        "urgency",
+        "pinned",
+        "deadline",
+        "created_at",
+        "created_by",
+        "updated_at",
+        "updated_by",
+        "activation_seq",
+        "organization_assignment"
+      ],
+      "type": "object"
+    },
+    "TaskSummary": {
+      "properties": {
+        "activation_seq": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "archived_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "canceled_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "completed_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "created_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "created_by": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "deadline": {
+          "$ref": "#/$defs/Deadline"
+        },
+        "deleted_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "effective_organization_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "excerpt": {
+          "maxLength": 500,
+          "type": "string"
+        },
+        "group_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "organization_assignment": {
+          "$ref": "#/$defs/OrganizationAssignment"
+        },
+        "organization_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "overdue_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "pinned": {
+          "type": "boolean"
+        },
+        "revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "sort_key": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/Status"
+        },
+        "title": {
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "updated_by": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "urgency": {
+          "$ref": "#/$defs/Urgency"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "workspace_id",
+        "revision",
+        "title",
+        "status",
+        "urgency",
+        "pinned",
+        "deadline",
+        "created_at",
+        "created_by",
+        "updated_at",
+        "updated_by",
+        "activation_seq",
+        "organization_assignment"
+      ],
+      "type": "object"
+    },
+    "UpdateGroupParams": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 200,
+          "minLength": 1,
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "organization_id": {
+          "format": "uuid",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "idempotency_key",
+        "id",
+        "expected_revision"
+      ],
+      "type": "object"
+    },
+    "UpdateTaskParams": {
+      "additionalProperties": false,
+      "properties": {
+        "deadline": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/DeadlineSpec"
+            }
+          ]
+        },
+        "details": {
+          "maxLength": 10000,
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "excerpt": {
+          "maxLength": 500,
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "expected_revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "pinned": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "boolean"
+            }
+          ]
+        },
+        "title": {
+          "maxLength": 200,
+          "minLength": 1,
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "urgency": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/Urgency"
+            }
+          ]
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "idempotency_key",
+        "id",
+        "expected_revision"
+      ],
+      "type": "object"
+    },
+    "Urgency": {
+      "enum": [
+        "low",
+        "normal",
+        "high",
+        "urgent"
+      ],
+      "type": "string"
+    },
+    "Version": {
+      "properties": {
+        "major": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "minor": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "major",
+        "minor"
+      ],
+      "type": "object"
+    },
+    "VersionRange": {
+      "properties": {
+        "max": {
+          "$ref": "#/$defs/Version"
+        },
+        "min": {
+          "$ref": "#/$defs/Version"
+        }
+      },
+      "required": [
+        "min",
+        "max"
+      ],
+      "type": "object"
+    },
+    "VersionReport": {
+      "properties": {
+        "api": {
+          "$ref": "#/$defs/VersionRange"
+        },
+        "build_id": {
+          "maxLength": 128,
+          "type": "string"
+        },
+        "store": {
+          "$ref": "#/$defs/SchemaRange"
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "build_id",
+        "version",
+        "api",
+        "store"
+      ],
+      "type": "object"
+    },
+    "Workspace": {
+      "properties": {
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/WorkspaceKind"
+        }
+      },
+      "required": [
+        "id",
+        "kind"
+      ],
+      "type": "object"
+    },
+    "WorkspaceKind": {
+      "enum": [
+        "local"
+      ],
+      "type": "string"
+    }
+  },
+  "$id": "urn:taskline:ipc:v1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Generated from internal/transport/local/ipc by TestSchemaIsCurrent; do not edit. Each frame is one JSON-RPC 2.0 message followed by a newline.",
+  "title": "Taskline local protocol, version 1",
+  "x-taskline": {
+    "api": {
+      "min": {
+        "major": 1,
+        "minor": 0
+      },
+      "max": {
+        "major": 1,
+        "minor": 0
+      }
+    },
+    "envelope": {
+      "notification": "#/$defs/Notification",
+      "request": "#/$defs/Request",
+      "response": "#/$defs/Response"
+    },
+    "max_frame_bytes": 1048576,
+    "methods": {
+      "changes.list": {
+        "params": "#/$defs/ListChangesParams",
+        "result": "#/$defs/ListChangesResult"
+      },
+      "changes.subscribe": {
+        "params": "#/$defs/SubscribeChangesParams",
+        "result": "#/$defs/SubscribeChangesResult"
+      },
+      "clients.list": {
+        "params": "#/$defs/ListClientsParams",
+        "result": "#/$defs/ListClientsResult"
+      },
+      "clients.register": {
+        "params": "#/$defs/RegisterClientParams",
+        "result": "#/$defs/IssuedClient"
+      },
+      "clients.revoke": {
+        "params": "#/$defs/ClientParams",
+        "result": "#/$defs/RevokedClient"
+      },
+      "clients.rotate": {
+        "params": "#/$defs/ClientParams",
+        "result": "#/$defs/IssuedClient"
+      },
+      "clients.set_scopes": {
+        "params": "#/$defs/SetClientScopesParams",
+        "result": "#/$defs/Client"
+      },
+      "drain": {
+        "params": "#/$defs/DrainParams",
+        "result": "#/$defs/DrainResult"
+      },
+      "groups.archive": {
+        "params": "#/$defs/ChangeGroupParams",
+        "result": "#/$defs/MutationResult"
+      },
+      "groups.create": {
+        "params": "#/$defs/CreateGroupParams",
+        "result": "#/$defs/MutationResult"
+      },
+      "groups.delete": {
+        "params": "#/$defs/DeleteGroupParams",
+        "result": "#/$defs/MutationResult"
+      },
+      "groups.list": {
+        "params": "#/$defs/ListGroupsParams",
+        "result": "#/$defs/ListGroupsResult"
+      },
+      "groups.move": {
+        "params": "#/$defs/MoveGroupParams",
+        "result": "#/$defs/MutationResult"
+      },
+      "groups.unarchive": {
+        "params": "#/$defs/ChangeGroupParams",
+        "result": "#/$defs/MutationResult"
+      },
+      "groups.update": {
+        "params": "#/$defs/UpdateGroupParams",
+        "result": "#/$defs/MutationResult"
+      },
+      "hello": {
+        "params": "#/$defs/HelloParams",
+        "result": "#/$defs/HelloResult"
+      },
+      "organizations.create": {
+        "params": "#/$defs/CreateOrganizationParams",
+        "result": "#/$defs/MutationResult"
+      },
+      "organizations.list": {
+        "params": "#/$defs/ListOrganizationsParams",
+        "result": "#/$defs/ListOrganizationsResult"
+      },
+      "organizations.rename": {
+        "params": "#/$defs/RenameOrganizationParams",
+        "result": "#/$defs/MutationResult"
+      },
+      "tasks.archive": {
+        "params": "#/$defs/ChangeTaskParams",
+        "result": "#/$defs/MutationResult"
+      },
+      "tasks.cancel": {
+        "params": "#/$defs/ChangeTaskParams",
+        "result": "#/$defs/MutationResult"
+      },
+      "tasks.complete": {
+        "params": "#/$defs/CompleteTaskParams",
+        "result": "#/$defs/MutationResult"
+      },
+      "tasks.create": {
+        "params": "#/$defs/CreateTaskParams",
+        "result": "#/$defs/MutationResult"
+      },
+      "tasks.delete": {
+        "params": "#/$defs/ChangeTaskParams",
+        "result": "#/$defs/MutationResult"
+      },
+      "tasks.get": {
+        "params": "#/$defs/GetTaskParams",
+        "result": "#/$defs/Task"
+      },
+      "tasks.list": {
+        "params": "#/$defs/ListTasksParams",
+        "result": "#/$defs/ListTasksResult"
+      },
+      "tasks.move": {
+        "params": "#/$defs/MoveTaskParams",
+        "result": "#/$defs/MutationResult"
+      },
+      "tasks.reopen": {
+        "params": "#/$defs/ReopenTaskParams",
+        "result": "#/$defs/MutationResult"
+      },
+      "tasks.restore": {
+        "params": "#/$defs/ChangeTaskParams",
+        "result": "#/$defs/MutationResult"
+      },
+      "tasks.set_status": {
+        "params": "#/$defs/SetTaskStatusParams",
+        "result": "#/$defs/MutationResult"
+      },
+      "tasks.unarchive": {
+        "params": "#/$defs/ChangeTaskParams",
+        "result": "#/$defs/MutationResult"
+      },
+      "tasks.update": {
+        "params": "#/$defs/UpdateTaskParams",
+        "result": "#/$defs/MutationResult"
+      }
+    },
+    "notifications": {
+      "changes.committed": {
+        "params": "#/$defs/ChangesCommitted"
+      },
+      "changes.resync": {
+        "params": "#/$defs/ChangesResync"
+      }
+    },
+    "version_report": "#/$defs/VersionReport"
+  }
+}

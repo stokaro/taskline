@@ -1,0 +1,15 @@
+package procexec
+
+import (
+	"errors"
+	"os"
+	"syscall"
+	"time"
+)
+
+// Probe starts and replaces processes, which procexec may do, and reads
+// time, which it may not.
+func Probe() (time.Time, error) {
+	_, err := os.StartProcess("/usr/bin/true", nil, &os.ProcAttr{})
+	return time.Now(), errors.Join(err, syscall.Exec("/usr/bin/true", nil, nil))
+}

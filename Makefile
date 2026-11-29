@@ -1,0 +1,148 @@
+# Taskline developer and CI entry points. CI runs these same targets; tool
+# versions come from mise.toml and tools/go.mod.
+
+SHELL := /bin/bash
+.SHELLFLAGS := -euo pipefail -c
+.DEFAULT_GOAL := check
+
+GO ?= go
+TOOL := $(GO) tool -modfile=tools/go.mod
+# Linters whose findings may not be suppressed with //nolint at all.
+GUARDED_LINTERS := forbidigo,depguard,errcheck,staticcheck,govet,unused,gocognit,gocyclo,funlen,nestif,exhaustive
+FUZZTIME ?= 10s
+# The packages whose tests resolve deadlines and time zones, and the
+# deadline tests of the slower packages around them.
+ZONE_PACKAGES := ./internal/domain/ ./internal/platform/tz/ ./internal/config/ ./internal/application/ \
+	./internal/transport/... ./internal/cli/
+ZONE_TESTS := Deadline|^TestUpgradeFromSchema
+ZONE_TEST_PACKAGES := ./internal/storage/sqlite/ ./internal/core/ ./cmd/taskline/
+
+.PHONY: check ci fmt lint lint-selftest shell test race fuzz-smoke arch mod vuln cross plan actions secrets spell mutation native-check native-check-full native-notifications-setup native-ui native-helper native-project native-app native-run native-lint native-test hooks print-guarded release-migrations
+
+## check: fast local loop (format check, lint, unit tests, planning)
+check: lint shell test plan
+
+## ci: every Linux CI lane, in the order CI runs them
+ci: lint lint-selftest shell test race fuzz-smoke mod vuln cross plan actions secrets spell
+
+fmt:
+	golangci-lint fmt ./...
+	shfmt -w scripts
+
+lint:
+	golangci-lint fmt --diff ./...
+	golangci-lint run ./...
+	$(TOOL) nolintguard -require-justification -forbidden-linters=$(GUARDED_LINTERS) ./...
+
+shell:
+	shfmt -d scripts
+	shellcheck --severity=style scripts/*.sh
+
+## lint-selftest: prove the guardrail linters still fire on known violations
+lint-selftest:
+	scripts/lint-selftest.sh
+
+## test: every test, then the time zone tests again under TZ=Pacific/Chatham
+## (+12:45, +13:45 in summer): no deadline may depend on the machine's zone
+test:
+	$(GO) test -count=1 -shuffle=on ./...
+	TZ=Pacific/Chatham $(GO) test -count=1 -shuffle=on $(ZONE_PACKAGES)
+	TZ=Pacific/Chatham $(GO) test -count=1 -shuffle=on -run '$(ZONE_TESTS)' $(ZONE_TEST_PACKAGES)
+
+race:
+	$(GO) test -count=1 -race ./...
+
+## fuzz-smoke: run every fuzz target briefly (FUZZTIME, default 10s each)
+fuzz-smoke:
+	scripts/fuzz.sh $(FUZZTIME)
+
+arch:
+	$(GO) test -count=1 -run 'TestModuleObeysDependencyRules|TestLoadedGraphIsNotEmpty' ./internal/archtest/
+
+mod:
+	$(GO) mod tidy -diff
+	$(GO) mod verify
+	cd tools && $(GO) mod tidy -diff && $(GO) mod verify
+
+## release-migrations: freeze the migrations a release adds in released.sum (release step, docs/release-operations.md)
+release-migrations:
+	$(GO) test -count=1 -run '^TestReleasedMigrationsAreFrozen$$' ./internal/storage/migrations -args -release
+
+## mutation: mutation-testing ratchet of every package against quality/mutation-baseline-<GOOS>.json
+mutation:
+	scripts/mutation.sh
+
+vuln:
+	$(TOOL) govulncheck ./...
+
+## cross: type-check the darwin/arm64 helper without cgo (ADR 0001 crosscheck tag)
+cross:
+	GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 $(GO) vet -tags=crosscheck ./...
+
+plan:
+	python3 -I scripts/test_validate_plan.py
+	python3 -I scripts/validate_plan.py --require-published
+	python3 -I scripts/render_backlog.py
+	git diff --exit-code -- docs/backlog.md
+
+actions:
+	actionlint
+	zizmor --persona=pedantic .github/workflows
+
+secrets:
+	gitleaks git --redact --no-banner .
+
+spell:
+	typos
+
+## native-check: macOS build and tests that do not take over the keyboard
+native-check:
+	scripts/native-check.sh fast
+
+## native-check-full: checkpoint lane (adds sanitizers and measurements)
+native-check-full:
+	scripts/native-check.sh full
+
+## native-notifications-setup: ask once for the notification permission of the two test hosts
+native-notifications-setup:
+	scripts/native-xcode.sh notifications-setup
+
+## native-ui: UI tests; the owner runs this on request because it takes over keyboard and mouse
+native-ui:
+	scripts/native-check.sh ui
+
+# The native-* targets below work in the working copy; native-check builds a
+# clean worktree of HEAD instead. CONTRIBUTING.md has the source build.
+
+## native-helper: build the Go helper that the app bundles (build/helper/taskline)
+native-helper:
+	scripts/native-xcode.sh helper
+
+## native-project: generate apps/macos/Taskline.xcodeproj (after editing project.yml or adding a file)
+native-project:
+	scripts/native-xcode.sh generate
+
+## native-app: build the signed Release app and print its path
+native-app:
+	scripts/native-xcode.sh app
+
+## native-run: build the Debug app and open it with the development store (TASKLINE_DATA_DIR overrides it)
+native-run:
+	scripts/native-xcode.sh run
+
+## native-lint: Swift linters and the String Catalog check (a clean Debug build first, for the analyzer)
+native-lint:
+	scripts/native-xcode.sh build
+	scripts/native-xcode.sh lint
+	scripts/native-xcode.sh strings
+
+## native-test: unit tests under Thread Sanitizer, with the bundled helper
+native-test:
+	scripts/native-xcode.sh unit-tsan
+
+hooks:
+	lefthook install
+
+# Used by scripts/lint-selftest.sh, so the self-test checks the list lint uses.
+print-guarded:
+	@echo $(GUARDED_LINTERS)

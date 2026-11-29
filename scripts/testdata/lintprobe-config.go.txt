@@ -1,0 +1,9 @@
+package config
+
+import (
+	"os"
+	"time"
+)
+
+// Probe reads the environment, which config may do, and time, which it may not.
+func Probe() (string, time.Time) { return os.Getenv("PROBE"), time.Now() }

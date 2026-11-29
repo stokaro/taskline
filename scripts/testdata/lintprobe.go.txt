@@ -1,0 +1,37 @@
+// Package zzlintprobe breaks each guardrail once. scripts/lint-selftest.sh
+// places it in a temporary copy of the module and requires a finding for each rule.
+package zzlintprobe
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+	"os/exec"
+	"syscall"
+	"time"
+
+	"golang.org/x/sys/execabs"
+)
+
+// Probe is never called.
+func Probe(ctx context.Context) {
+	_ = time.Now()
+	_ = os.Getenv("PROBE")
+	_ = os.ExpandEnv("$PROBE")
+	_, _ = syscall.Getenv("PROBE")
+	_, _ = os.UserHomeDir()
+	fmt.Println("probe")
+	println("probe")
+	log.Print("probe")
+	_ = exec.CommandContext(ctx, "true")
+	_ = execabs.CommandContext(ctx, "true")
+	_ = syscall.Exec("/usr/bin/true", nil, nil)
+	_, _ = os.StartProcess("/usr/bin/true", nil, &os.ProcAttr{})
+	_, _ = time.LoadLocation("Europe/Prague")
+	_, _ = time.LoadLocationFromTZData("Europe/Prague", nil)
+	_ = time.Local
+	_ = time.Time{}.Local()
+	_ = time.Since(time.Time{}) //nolint:forbidigo // the probe checks that nolintguard rejects this directive
+	panic("probe")
+}

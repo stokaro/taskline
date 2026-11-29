@@ -1,0 +1,110 @@
+package ipc
+
+import (
+	"github.com/stokaro/taskline/internal/application"
+	"github.com/stokaro/taskline/internal/domain"
+)
+
+// SummaryOf renders a task without its details, with its effective
+// organization.
+func SummaryOf(e application.TaskEntity) TaskSummary {
+	r := e.Task.Record()
+	return TaskSummary{
+		ID:          r.ID.String(),
+		WorkspaceID: r.WorkspaceID.String(),
+		Revision:    int64(r.Revision),
+		Title:       r.Title,
+		Excerpt:     r.Excerpt,
+		Status:      Status(r.Status),
+		Urgency:     Urgency(r.Urgency),
+		Pinned:      r.Pinned,
+		Deadline:    DeadlineOf(r.Deadline),
+		OverdueAt:   r.Deadline.OverdueAt(),
+		CreatedAt:   r.CreatedAt,
+		CreatedBy:   r.CreatedBy.String(),
+		UpdatedAt:   r.UpdatedAt,
+		UpdatedBy:   r.UpdatedBy.String(),
+		CompletedAt: r.CompletedAt,
+		CanceledAt:  r.CanceledAt,
+		ArchivedAt:  r.ArchivedAt,
+		DeletedAt:   r.DeletedAt,
+
+		ActivationSeq: r.ActivationSeq,
+
+		GroupID:                 r.GroupID.String(),
+		SortKey:                 string(r.SortKey),
+		OrganizationAssignment:  OrganizationAssignment(r.Organization.Assignment),
+		OrganizationID:          r.Organization.ID.String(),
+		EffectiveOrganizationID: e.Organization.String(),
+	}
+}
+
+// DeadlineOf renders a deadline.
+func DeadlineOf(d domain.Deadline) Deadline {
+	out := Deadline{Kind: DeadlineKind(d.Kind()), At: d.At(), TimeZone: d.Zone()}
+	if d.Kind() == domain.DeadlineDate {
+		out.Date = d.Date().String()
+	}
+	return out
+}
+
+// FieldErrorOf renders an invalid field. RFC 3339 has no seconds in an
+// offset, and its JSON encoding drops them, which names another instant,
+// so a candidate whose offset has seconds goes in UTC.
+func FieldErrorOf(fe *domain.FieldError) FieldError {
+	out := FieldError{Field: fe.Field, Reason: fe.Reason, Message: fe.Message}
+	for _, c := range fe.Candidates {
+		if _, offset := c.Zone(); offset%60 != 0 {
+			c = c.UTC()
+		}
+		out.Candidates = append(out.Candidates, c)
+	}
+	return out
+}
+
+// InputOf converts a deadline a client sent into the domain's input.
+func InputOf(s DeadlineSpec) domain.DeadlineInput {
+	return domain.DeadlineInput{Kind: domain.DeadlineKind(s.Kind), Date: s.Date, At: s.At, Local: s.Local, TimeZone: s.TimeZone}
+}
+
+// TaskOf renders a complete task.
+func TaskOf(e application.TaskEntity) Task {
+	return Task{TaskSummary: SummaryOf(e), Details: e.Task.Record().Details}
+}
+
+// MutationOf renders a command result.
+func MutationOf(res application.MutationResult) MutationResult {
+	out := MutationResult{
+		Outcome:   Outcome(res.Outcome),
+		Replayed:  res.Replayed,
+		Command:   res.CommandType,
+		CommitSeq: res.CommitSeq,
+		Affected:  make([]Affected, 0, len(res.Affected)),
+
+		AffectedTruncated: res.AffectedTruncated,
+	}
+	for _, a := range res.Affected {
+		out.Affected = append(out.Affected, Affected{Kind: a.Kind, ID: a.ID, Revision: int64(a.Revision)})
+	}
+	// No entity at all is a replay whose stored result was pruned. The
+	// switch names every kind of entity, so a kind added later fails the
+	// exhaustive check until it is mapped here. The core returns entities
+	// as values; the pointer types implement the interface too and map to
+	// nothing.
+	switch e := res.Entity.(type) {
+	case application.TaskEntity:
+		task := TaskOf(e)
+		out.Task = &task
+	case application.GroupEntity:
+		group := GroupOf(e)
+		out.Group = &group
+	case application.OrganizationEntity:
+		org := OrganizationOf(e.Organization)
+		out.Organization = &org
+	case *application.TaskEntity, *application.GroupEntity, *application.OrganizationEntity:
+	}
+	for _, r := range res.Refetch {
+		out.Refetch = append(out.Refetch, Ref(r))
+	}
+	return out
+}

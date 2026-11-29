@@ -1,0 +1,6 @@
+# Migration checksums cover the exact bytes of each file, so Git must not
+# convert their line endings on checkout.
+*.sql -text
+internal/storage/migrations/released.sum -text
+# The stored receipt results of earlier builds are pinned byte for byte.
+internal/application/testdata/receipts/schema*/*.json -text

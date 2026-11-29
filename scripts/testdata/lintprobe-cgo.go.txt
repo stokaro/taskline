@@ -1,0 +1,7 @@
+package zzcgoprobe
+
+// int one(void) { return 1; }
+import "C"
+
+// One calls C, which only internal/secrets may do.
+func One() int { return int(C.one()) }

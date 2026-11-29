@@ -1,0 +1,10 @@
+{
+  "workspace_id": "0b8f3c1e-5d2a-4f6b-9c7d-1e2f3a4b5c6d",
+  "idempotency_key": "5b4a3928-1706-4f5e-8d4c-3b2a19087f6e",
+  "title": "Pay the rent",
+  "deadline": {
+    "kind": "date",
+    "date": "2026-12-04",
+    "time_zone": "Europe/Prague"
+  }
+}

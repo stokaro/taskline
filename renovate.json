@@ -1,0 +1,24 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    ":semanticCommits",
+    "helpers:pinGitHubActionDigests"
+  ],
+  "timezone": "UTC",
+  "schedule": ["before 6am on monday"],
+  "prConcurrentLimit": 3,
+  "postUpdateOptions": ["gomodTidy", "gomodUpdateImportPaths"],
+  "packageRules": [
+    {
+      "description": "One weekly pull request for non-major updates of tools, actions and modules",
+      "matchUpdateTypes": ["minor", "patch", "digest", "pin"],
+      "groupName": "weekly non-major updates"
+    },
+    {
+      "description": "Go toolchain updates stay separate because they change the build",
+      "matchPackageNames": ["go", "golang"],
+      "groupName": "go toolchain"
+    }
+  ]
+}

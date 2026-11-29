@@ -1,0 +1,62 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "api": {
+      "major": 1,
+      "minor": 0
+    },
+    "supported": {
+      "min": {
+        "major": 1,
+        "minor": 0
+      },
+      "max": {
+        "major": 1,
+        "minor": 0
+      }
+    },
+    "server": {
+      "build_id": "sha256:9f2c1d0b8a7e6f5d4c3b2a1908f7e6d5c4b3a291807f6e5d4c3b2a1908f7e6d5",
+      "pid": 4242
+    },
+    "store": {
+      "store_id": "9d8c7b6a-5f4e-4d3c-8b2a-1f0e9d8c7b6a",
+      "schema_version": 5,
+      "min_schema": 1,
+      "max_schema": 5
+    },
+    "state": "running",
+    "actor": {
+      "kind": "owner",
+      "scopes": [
+        "read",
+        "write"
+      ]
+    },
+    "methods": [
+      "tasks.create",
+      "tasks.update",
+      "tasks.list",
+      "tasks.get",
+      "tasks.complete",
+      "changes.list"
+    ],
+    "features": [
+      "feed_index"
+    ],
+    "workspaces": [
+      {
+        "id": "0b8f3c1e-5d2a-4f6b-9c7d-1e2f3a4b5c6d",
+        "kind": "local"
+      }
+    ],
+    "limits": {
+      "max_frame_bytes": 1048576,
+      "page_budget_bytes": 524288,
+      "default_timeout_ms": 10000,
+      "max_timeout_ms": 10000,
+      "max_notification_changes": 1000
+    }
+  }
+}

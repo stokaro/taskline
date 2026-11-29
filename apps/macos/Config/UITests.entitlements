@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+The entitlements Xcode adds to those of the UI test runner. Xcode runs the
+runner in App Sandbox, with read access to the whole disk and write access
+only to its container (RunnerEntitlements.plist of Xcode's XCTRunner).
+TestApp writes each test's store into the UI lane's scratch tree, so the
+runner may also write there, and nowhere else outside its container.
+scripts/native-xcode.sh creates the tree.
+
+The sandbox also keeps the runner from listing processes. TestApp finds
+the app's core by listing them and matching the path of this build's
+helper, so the runner may list them. Reading a process's path and
+signaling it, to end a core a failed test left running, need no more:
+Xcode's own runner rules allow signals.
+-->
+<plist version="1.0">
+<dict>
+	<key>com.apple.security.temporary-exception.files.absolute-path.read-write</key>
+	<array>
+		<string>/private/tmp/taskline-ui/</string>
+	</array>
+	<key>com.apple.security.temporary-exception.sbpl</key>
+	<array>
+		<string>(allow process-info-listpids)</string>
+	</array>
+</dict>
+</plist>

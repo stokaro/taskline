@@ -1,0 +1,2091 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "%@ Does Not Exist" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Времени %@ нет"
+          }
+        }
+      }
+    },
+    "%@ Happens Twice" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ наступает дважды"
+          }
+        }
+      }
+    },
+    "%@ holds Control and Option, which VoiceOver takes for its commands." : {
+      "comment" : "The quick capture shortcut, as the recorder shows it.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В сочетании %@ есть Control и Option, а их VoiceOver занимает для своих команд."
+          }
+        }
+      }
+    },
+    "%@ is a VoiceOver command." : {
+      "comment" : "The quick capture shortcut, as the recorder shows it.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ — команда VoiceOver."
+          }
+        }
+      }
+    },
+    "%@ is a standard macOS shortcut." : {
+      "comment" : "The quick capture shortcut, as the recorder shows it.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ — стандартное сочетание клавиш macOS."
+          }
+        }
+      }
+    },
+    "%@ is not a shortcut of macOS or VoiceOver here, and no other app reserved it." : {
+      "comment" : "The quick capture shortcut, as the recorder shows it.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сочетание %@ здесь не занято ни macOS, ни VoiceOver, и ни одно другое приложение не закрепило его за собой."
+          }
+        }
+      }
+    },
+    "%@ is “%@”, which is not an absolute path. Set it to a path that starts with “/”, or remove it, and open Taskline again. Until then nothing can be saved." : {
+      "comment" : "The environment variable and its value.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ имеет значение «%2$@», а это не абсолютный путь. Укажите путь, который начинается с «/», или удалите переменную и снова откройте Taskline. До тех пор ничего не сохраняется."
+          }
+        }
+      }
+    },
+    "A deadline must be from 1900 to 9999." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Срок должен быть не раньше 1900 и не позже 9999 года."
+          }
+        }
+      }
+    },
+    "A deadline needs a time zone. Choose one." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У срока должен быть часовой пояс. Выберите его."
+          }
+        }
+      }
+    },
+    "A task needs a title." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У задачи должно быть название."
+          }
+        }
+      }
+    },
+    "A title cannot hold tabs, line breaks or other control characters." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В названии не может быть табуляции, переводов строки и других управляющих символов."
+          }
+        }
+      }
+    },
+    "All Tasks" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Все задачи"
+          }
+        }
+      }
+    },
+    "Allow Taskline in Login Items to open it at login." : {
+      "comment" : "Settings: the login item waits for the user's approval in System Settings.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разрешите Taskline в разделе «Объекты входа», чтобы он открывался при входе в систему."
+          }
+        }
+      }
+    },
+    "Allowed" : {
+      "comment" : "Settings: notifications are allowed for Taskline.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разрешены"
+          }
+        }
+      }
+    },
+    "Another app reserved %@ as a global shortcut." : {
+      "comment" : "The quick capture shortcut, as the recorder shows it.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Другое приложение закрепило %@ за собой как глобальное сочетание клавиш."
+          }
+        }
+      }
+    },
+    "Another user can change %@, so Taskline does not connect to it. Your tasks are safe." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Другой пользователь может изменить %@, поэтому Taskline к ней не подключается. Ваши задачи в сохранности."
+          }
+        }
+      }
+    },
+    "Another version of the Taskline core is running" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запущено ядро Taskline другой версии"
+          }
+        }
+      }
+    },
+    "Apply My Changes" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Применить мои изменения"
+          }
+        }
+      }
+    },
+    "Canceled" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отменена"
+          }
+        }
+      }
+    },
+    "Capture a Task" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавить задачу"
+          }
+        }
+      }
+    },
+    "Capture a thought, see what is next, finish it." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запишите мысль, посмотрите, что на очереди, и доведите дело до конца."
+          }
+        }
+      }
+    },
+    "Capture from any app with a shortcut." : {
+      "comment" : "Welcome window: heading of the quick capture shortcut.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Записывайте задачи из любого приложения сочетанием клавиш."
+          }
+        }
+      }
+    },
+    "Changes you make are saved when the core is back." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваши изменения сохранятся, когда ядро снова станет доступно."
+          }
+        }
+      }
+    },
+    "Checking…" : {
+      "comment" : "Settings: the notification permission is being read.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверка…"
+          }
+        }
+      }
+    },
+    "Click the checklist icon at the top of the screen to capture or complete a task from any app. If the menu bar hides it, open Taskline from the Dock or Spotlight." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нажмите значок списка вверху экрана, чтобы добавить или выполнить задачу из любой программы. Если строка меню его скрывает, откройте Taskline из Dock или через Spotlight."
+          }
+        }
+      }
+    },
+    "Complete" : {
+      "comment" : "The button of a task notification that completes the task.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выполнить"
+          }
+        }
+      }
+    },
+    "Complete Task" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выполнить задачу"
+          }
+        }
+      }
+    },
+    "Complete Top Task" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выполнить первую задачу"
+          }
+        }
+      }
+    },
+    "Complete “%@”" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выполнить задачу «%@»"
+          }
+        }
+      }
+    },
+    "Completed" : {
+      "comment" : "The accessibility value of a task's completion button.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выполнена"
+          }
+        }
+      }
+    },
+    "Completed “%@”" : {
+      "comment" : "VoiceOver announcement after a task was completed; the task's title.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Задача «%@» выполнена"
+          }
+        }
+      }
+    },
+    "Connect to the Taskline core again" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Снова подключиться к ядру Taskline"
+          }
+        }
+      }
+    },
+    "Date" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Дата"
+          }
+        }
+      }
+    },
+    "Date and Time" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Дата и время"
+          }
+        }
+      }
+    },
+    "Deadline" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Срок"
+          }
+        }
+      }
+    },
+    "Details" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подробности"
+          }
+        }
+      }
+    },
+    "Details: %@" : {
+      "comment" : "VoiceOver label of the text and links dropped on the capture panel, which go into the task's details.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подробности: %@"
+          }
+        }
+      }
+    },
+    "Discard" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отбросить"
+          }
+        }
+      }
+    },
+    "Dismiss" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Закрыть"
+          }
+        }
+      }
+    },
+    "Due" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Срок"
+          }
+        }
+      }
+    },
+    "Due %@" : {
+      "comment" : "The deadline of a task: a date, or a date and time.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Срок: %@"
+          }
+        }
+      }
+    },
+    "Due today" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Срок сегодня"
+          }
+        }
+      }
+    },
+    "Files are not added to tasks. Drop text or a web link instead." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файлы не добавляются в задачи. Перетащите текст или веб-ссылку."
+          }
+        }
+      }
+    },
+    "Get Started" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Начать"
+          }
+        }
+      }
+    },
+    "HOME is not set, so Taskline cannot find your data folder. Open Taskline from the Finder or the Dock instead. Until then nothing can be saved." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Переменная HOME не задана, поэтому Taskline не может найти папку с данными. Откройте Taskline из Finder или из Dock. До тех пор ничего не сохраняется."
+          }
+        }
+      }
+    },
+    "Hidden" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скрыт"
+          }
+        }
+      }
+    },
+    "Hide Inspector" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скрыть инспектор"
+          }
+        }
+      }
+    },
+    "Hide the inspector" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скрыть инспектор"
+          }
+        }
+      }
+    },
+    "High" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Высокая"
+          }
+        }
+      }
+    },
+    "High priority" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Высокий приоритет"
+          }
+        }
+      }
+    },
+    "If another app uses the same shortcut, both respond to it." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Если то же сочетание использует другое приложение, сработают оба."
+          }
+        }
+      }
+    },
+    "In Progress" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В работе"
+          }
+        }
+      }
+    },
+    "In your time: %@, was %@." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "По вашему времени: %1$@, было %2$@."
+          }
+        }
+      }
+    },
+    "In your time: %@." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "По вашему времени: %@."
+          }
+        }
+      }
+    },
+    "Inspector" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Инспектор"
+          }
+        }
+      }
+    },
+    "It may be upgrading your database. Your tasks are safe, and Taskline keeps checking." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Возможно, оно обновляет базу данных. Ваши задачи в сохранности, а Taskline продолжает проверять."
+          }
+        }
+      }
+    },
+    "Its core is missing. Your tasks are safe; install Taskline again to use them." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В ней нет ядра. Ваши задачи в сохранности; установите Taskline заново, чтобы работать с ними."
+          }
+        }
+      }
+    },
+    "Keep Editing" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вернуться к правке"
+          }
+        }
+      }
+    },
+    "Lists" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Списки"
+          }
+        }
+      }
+    },
+    "Loading Tasks…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Загрузка задач…"
+          }
+        }
+      }
+    },
+    "Loading the details…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Загрузка подробностей…"
+          }
+        }
+      }
+    },
+    "Low" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Низкая"
+          }
+        }
+      }
+    },
+    "New Task" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новая задача"
+          }
+        }
+      }
+    },
+    "Next" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На очереди"
+          }
+        }
+      }
+    },
+    "No Task Selected" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Задача не выбрана"
+          }
+        }
+      }
+    },
+    "No Tasks" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет задач"
+          }
+        }
+      }
+    },
+    "None" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет"
+          }
+        }
+      }
+    },
+    "Normal" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обычная"
+          }
+        }
+      }
+    },
+    "Not allowed" : {
+      "comment" : "Settings: notifications are not allowed for Taskline.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запрещены"
+          }
+        }
+      }
+    },
+    "Not asked yet" : {
+      "comment" : "Settings: Taskline has not asked for notification permission yet.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ещё не запрошены"
+          }
+        }
+      }
+    },
+    "Not completed" : {
+      "comment" : "The accessibility value of a task's completion button.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не выполнена"
+          }
+        }
+      }
+    },
+    "Nothing Next" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Очередь пуста"
+          }
+        }
+      }
+    },
+    "Notifications:" : {
+      "comment" : "Settings: label of the notification permission.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Уведомления:"
+          }
+        }
+      }
+    },
+    "On %@, the clocks in %@ go back, so %@ happens twice. Which one do you mean?" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ в поясе «%2$@» переводят часы назад, и %3$@ наступает дважды. Какое время вы имеете в виду?"
+          }
+        }
+      }
+    },
+    "On %@, the clocks in %@ go forward and skip %@." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ в поясе «%2$@» переводят часы вперёд, и времени %3$@ нет."
+          }
+        }
+      }
+    },
+    "Only web and email links can be added." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавить можно только веб-ссылку или адрес почты."
+          }
+        }
+      }
+    },
+    "Open" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открыта"
+          }
+        }
+      }
+    },
+    "Open Login Items" : {
+      "comment" : "Settings: opens Login Items in System Settings.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открыть «Объекты входа»"
+          }
+        }
+      }
+    },
+    "Open Notification Settings" : {
+      "comment" : "Settings: opens Taskline's notification settings in System Settings.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открыть настройки уведомлений"
+          }
+        }
+      }
+    },
+    "Open Taskline" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открыть Taskline"
+          }
+        }
+      }
+    },
+    "Open at Login" : {
+      "comment" : "Settings: toggle of the login item.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открывать при входе в систему"
+          }
+        }
+      }
+    },
+    "Opens Quick Capture from any app." : {
+      "comment" : "Below the quick capture shortcut recorder.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открывает быструю запись из любого приложения."
+          }
+        }
+      }
+    },
+    "Overdue" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Просрочено"
+          }
+        }
+      }
+    },
+    "Overdue, due %@" : {
+      "comment" : "The deadline of a task that has passed: a date, or a date and time.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Просрочено, срок: %@"
+          }
+        }
+      }
+    },
+    "Pin to Next" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Закрепить"
+          }
+        }
+      }
+    },
+    "Pinned" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Закреплена"
+          }
+        }
+      }
+    },
+    "Pinned and urgent tasks appear here." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Здесь появляются закреплённые и срочные задачи."
+          }
+        }
+      }
+    },
+    "Pinned to Next" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Закреплена в «Далее»"
+          }
+        }
+      }
+    },
+    "Quick Capture" : {
+      "comment" : "The panel that captures a task from any app, its menu item and its window title.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Быстрая запись"
+          }
+        }
+      }
+    },
+    "Quick Capture:" : {
+      "comment" : "Label of the quick capture shortcut recorder.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Быстрая запись:"
+          }
+        }
+      }
+    },
+    "Quit Taskline" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Завершить Taskline"
+          }
+        }
+      }
+    },
+    "Reconnecting to the Taskline core…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Повторное подключение к ядру Taskline…"
+          }
+        }
+      }
+    },
+    "Remove Details" : {
+      "comment" : "Button that removes the text and links dropped on the capture panel.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Убрать подробности"
+          }
+        }
+      }
+    },
+    "Reopened “%@”" : {
+      "comment" : "VoiceOver announcement after Undo Complete; the task's title.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Задача «%@» снова открыта"
+          }
+        }
+      }
+    },
+    "Restart Core" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перезапустить ядро"
+          }
+        }
+      }
+    },
+    "Save Task" : {
+      "comment" : "Task menu: Cmd+Return while the capture field has text.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохранить задачу"
+          }
+        }
+      }
+    },
+    "Saved “%@”." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Задача «%@» сохранена."
+          }
+        }
+      }
+    },
+    "Saving “%@”…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохранение задачи «%@»…"
+          }
+        }
+      }
+    },
+    "Saving…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохранение…"
+          }
+        }
+      }
+    },
+    "Search" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Поиск"
+          }
+        }
+      }
+    },
+    "Select a task to see and change it." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выберите задачу, чтобы посмотреть и изменить её."
+          }
+        }
+      }
+    },
+    "Selected" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выбран"
+          }
+        }
+      }
+    },
+    "Settings" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Настройки"
+          }
+        }
+      }
+    },
+    "Settings…" : {
+      "comment" : "Menu bar window: opens Settings.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Настройки…"
+          }
+        }
+      }
+    },
+    "Show Dock Icon" : {
+      "comment" : "Settings: toggle of the Dock icon.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показывать значок в Dock"
+          }
+        }
+      }
+    },
+    "Show Inspector" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показать инспектор"
+          }
+        }
+      }
+    },
+    "Show Log" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показать журнал"
+          }
+        }
+      }
+    },
+    "Show Welcome Window" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показать окно приветствия"
+          }
+        }
+      }
+    },
+    "Show the core log in the Finder" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показать журнал ядра в Finder"
+          }
+        }
+      }
+    },
+    "Show the inspector" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показать инспектор"
+          }
+        }
+      }
+    },
+    "Showing the list as of %@. Changes you make are saved when the core is back." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Список показан по состоянию на %@. Ваши изменения сохранятся, когда ядро снова станет доступно."
+          }
+        }
+      }
+    },
+    "Shown" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показан"
+          }
+        }
+      }
+    },
+    "Some queued changes were saved by another version of Taskline and cannot be sent by this one. A copy of the file was kept as “%@”." : {
+      "comment" : "The name of the kept file.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Часть изменений в очереди сохранила другая версия Taskline, и эта версия не может их отправить. Копия файла сохранена как «%@»."
+          }
+        }
+      }
+    },
+    "Starting the Taskline core." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запускается ядро Taskline."
+          }
+        }
+      }
+    },
+    "Status" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Статус"
+          }
+        }
+      }
+    },
+    "Stop the running core so that this version of Taskline can start its own" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Остановить запущенное ядро, чтобы эта версия Taskline запустила своё"
+          }
+        }
+      }
+    },
+    "Summary" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Краткое описание"
+          }
+        }
+      }
+    },
+    "Task" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Задача"
+          }
+        }
+      }
+    },
+    "Taskline" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Taskline"
+          }
+        }
+      }
+    },
+    "Taskline cannot find its data folder" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Taskline не может найти папку с данными"
+          }
+        }
+      }
+    },
+    "Taskline cannot save tasks right now" : {
+      "comment" : "The prompt of a capture field that cannot save.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сейчас Taskline не может сохранять задачи"
+          }
+        }
+      }
+    },
+    "Taskline cannot use its runtime folder" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Taskline не может использовать свою служебную папку"
+          }
+        }
+      }
+    },
+    "Taskline could not change “%@”. The list shows its current state." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Taskline не удалось изменить задачу «%@». В списке показано её текущее состояние."
+          }
+        }
+      }
+    },
+    "Taskline could not read its saved drafts and queued changes, so it started without them. The file was kept as “%@”." : {
+      "comment" : "The name of the kept file.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Taskline не удалось прочитать сохранённые черновики и изменения в очереди, поэтому приложение запущено без них. Файл сохранён как «%@»."
+          }
+        }
+      }
+    },
+    "Taskline could not save your drafts and queued changes. They are kept while Taskline runs." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Taskline не удалось сохранить черновики и изменения в очереди. Они хранятся, пока Taskline работает."
+          }
+        }
+      }
+    },
+    "Taskline is in the menu bar" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Taskline есть в строке меню"
+          }
+        }
+      }
+    },
+    "Taskline needs no account and no network connection." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Taskline не нужны ни учётная запись, ни подключение к сети."
+          }
+        }
+      }
+    },
+    "Taskline uses %@ for one of its commands." : {
+      "comment" : "The quick capture shortcut, as the recorder shows it.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Taskline использует %@ для одной из своих команд."
+          }
+        }
+      }
+    },
+    "Tasks" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Задачи"
+          }
+        }
+      }
+    },
+    "Tasks you capture appear here." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Здесь появляются добавленные вами задачи."
+          }
+        }
+      }
+    },
+    "That is too long for the details: %lld of %lld characters." : {
+      "comment" : "The length the details would have, and the limit.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Слишком длинный текст для подробностей: %1$lld из %2$lld символов."
+          }
+        }
+      }
+    },
+    "That is too long: %lld of %lld characters." : {
+      "comment" : "Under an inspector field. The arguments are the length of the text and the limit.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Слишком длинный текст: %1$lld из %2$lld символов."
+          }
+        }
+      }
+    },
+    "The Taskline core did not start in time" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ядро Taskline не запустилось вовремя"
+          }
+        }
+      }
+    },
+    "The Taskline core is still updating" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ядро Taskline всё ещё обновляется"
+          }
+        }
+      }
+    },
+    "The Taskline core is unavailable" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ядро Taskline недоступно"
+          }
+        }
+      }
+    },
+    "The Taskline core keeps stopping" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ядро Taskline постоянно останавливается"
+          }
+        }
+      }
+    },
+    "The deadline of “%@” was not saved, because the clocks change at that time in its time zone. Choose the time in the inspector." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Срок задачи «%@» не сохранён: в это время в её часовом поясе переводят часы. Выберите время в инспекторе."
+          }
+        }
+      }
+    },
+    "The details are too long to save: %lld of %lld characters." : {
+      "comment" : "The length of the details, and the limit.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подробности слишком длинные, чтобы их сохранить: %1$lld из %2$lld символов."
+          }
+        }
+      }
+    },
+    "The login item could not be changed: %@" : {
+      "comment" : "Settings: the system refused to add or remove the login item; the argument is its message.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось изменить объект входа: %@"
+          }
+        }
+      }
+    },
+    "The runtime path is too long" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Слишком длинный путь к служебной папке"
+          }
+        }
+      }
+    },
+    "The runtime path is too long; set TASKLINE_RUNTIME_DIR to a shorter directory." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Путь к служебной папке слишком длинный; укажите в TASKLINE_RUNTIME_DIR папку с более коротким путём."
+          }
+        }
+      }
+    },
+    "The text has a control character that cannot be saved." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В тексте есть управляющий символ, который нельзя сохранить."
+          }
+        }
+      }
+    },
+    "The title has a character that cannot be saved, such as a tab." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В названии есть символ, который нельзя сохранить, например табуляция."
+          }
+        }
+      }
+    },
+    "The title is too long: %lld of %lld characters." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Название слишком длинное: %1$lld из %2$lld символов."
+          }
+        }
+      }
+    },
+    "This Mac does not know that time zone. Choose another one." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Этот Mac не знает такого часового пояса. Выберите другой."
+          }
+        }
+      }
+    },
+    "This Mac does not know the time zone “%@”. Choose one to change the deadline." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Этот Mac не знает часового пояса «%@». Выберите пояс, чтобы изменить срок."
+          }
+        }
+      }
+    },
+    "This copy of Taskline is damaged" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Эта копия Taskline повреждена"
+          }
+        }
+      }
+    },
+    "This copy of Taskline runs under the identifier “%@”, not the app’s own, and TASKLINE_DATA_DIR names no data folder, so it does not open your tasks. Open Taskline from the Applications folder instead. Until then nothing can be saved." : {
+      "comment" : "The bundle identifier the app runs under.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Эта копия Taskline запущена с идентификатором «%@», а не с идентификатором самого приложения, и TASKLINE_DATA_DIR не указывает папку с данными, поэтому она не открывает ваши задачи. Откройте Taskline из папки «Программы». До тех пор ничего не сохраняется."
+          }
+        }
+      }
+    },
+    "Time Zone" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Часовой пояс"
+          }
+        }
+      }
+    },
+    "Title" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Название"
+          }
+        }
+      }
+    },
+    "Try Again" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Повторить"
+          }
+        }
+      }
+    },
+    "Try it: capture your first task." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Попробуйте: добавьте первую задачу."
+          }
+        }
+      }
+    },
+    "Type a task and press Return" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Введите задачу и нажмите Return"
+          }
+        }
+      }
+    },
+    "Type a title for the task. The dropped text goes into its details." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Введите название задачи. Перетащенный текст попадёт в её подробности."
+          }
+        }
+      }
+    },
+    "Type a title, then press Return." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Введите название и нажмите Return."
+          }
+        }
+      }
+    },
+    "Undo" : {
+      "comment" : "The inline Undo of a task completed a moment ago.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отменить"
+          }
+        }
+      }
+    },
+    "Undo Complete Task" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отменить выполнение задачи"
+          }
+        }
+      }
+    },
+    "Undo Completing “%@”" : {
+      "comment" : "The accessibility label of the inline Undo; the task's title.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отменить выполнение задачи «%@»"
+          }
+        }
+      }
+    },
+    "Unknown" : {
+      "comment" : "Settings: a notification permission state this build does not know.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Неизвестно"
+          }
+        }
+      }
+    },
+    "Unpin from Next" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открепить"
+          }
+        }
+      }
+    },
+    "Urgency" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Срочность"
+          }
+        }
+      }
+    },
+    "Urgent" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Срочно"
+          }
+        }
+      }
+    },
+    "Use %@" : {
+      "comment" : "Button that sets the proposed quick capture shortcut, which is the argument.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Использовать %@"
+          }
+        }
+      }
+    },
+    "Waiting" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ожидает"
+          }
+        }
+      }
+    },
+    "Welcome to Taskline" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добро пожаловать в Taskline"
+          }
+        }
+      }
+    },
+    "Without it, Taskline is in the menu bar. The main window and Settings show the icon while open." : {
+      "comment" : "Settings: below the Dock icon toggle.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Без значка Taskline остаётся в строке меню. Пока открыто главное окно или настройки, значок виден."
+          }
+        }
+      }
+    },
+    "Your Changes Were Not Applied" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваши изменения не применены"
+          }
+        }
+      }
+    },
+    "Your tasks are safe, and Taskline keeps trying." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваши задачи в сохранности, а Taskline продолжает попытки."
+          }
+        }
+      }
+    },
+    "Your tasks are safe, and Taskline keeps trying. The core log may say why." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваши задачи в сохранности, а Taskline продолжает попытки. Причина может быть указана в журнале ядра."
+          }
+        }
+      }
+    },
+    "Your tasks are safe. Changes wait until the core restarts with this version of Taskline." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваши задачи в сохранности. Изменения будут отправлены, когда ядро перезапустится с этой версией Taskline."
+          }
+        }
+      }
+    },
+    "Your tasks are safe. The core log may say why." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваши задачи в сохранности. Причина может быть указана в журнале ядра."
+          }
+        }
+      }
+    },
+    "Your tasks stay on this Mac" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваши задачи остаются на этом Mac"
+          }
+        }
+      }
+    },
+    "macOS uses %@ as one of its shortcuts on this Mac." : {
+      "comment" : "The quick capture shortcut, as the recorder shows it.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На этом Mac сочетание %@ занято macOS."
+          }
+        }
+      }
+    },
+    "pinning" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "закрепление"
+          }
+        }
+      }
+    },
+    "the deadline" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "срок"
+          }
+        }
+      }
+    },
+    "the details" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "подробности"
+          }
+        }
+      }
+    },
+    "the status" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "статус"
+          }
+        }
+      }
+    },
+    "the summary" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "краткое описание"
+          }
+        }
+      }
+    },
+    "the title" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "название"
+          }
+        }
+      }
+    },
+    "the urgency" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "срочность"
+          }
+        }
+      }
+    },
+    "undo.cancel" : {
+      "comment" : "Undo and Redo name the change.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancel Task"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "отмену задачи"
+          }
+        }
+      }
+    },
+    "undo.complete" : {
+      "comment" : "Undo and Redo name the change.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Complete Task"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "выполнение задачи"
+          }
+        }
+      }
+    },
+    "undo.deadline" : {
+      "comment" : "Undo and Redo name the change.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change Deadline"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "изменение срока"
+          }
+        }
+      }
+    },
+    "undo.details" : {
+      "comment" : "Undo and Redo name the change.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change Details"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "изменение подробностей"
+          }
+        }
+      }
+    },
+    "undo.pin" : {
+      "comment" : "Undo and Redo name the change.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pin to Next"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "закрепление"
+          }
+        }
+      }
+    },
+    "undo.removeDeadline" : {
+      "comment" : "Undo and Redo name the change.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove Deadline"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "удаление срока"
+          }
+        }
+      }
+    },
+    "undo.status" : {
+      "comment" : "Undo and Redo name the change.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change Status"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "изменение статуса"
+          }
+        }
+      }
+    },
+    "undo.summary" : {
+      "comment" : "Undo and Redo name the change.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change Summary"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "изменение краткого описания"
+          }
+        }
+      }
+    },
+    "undo.title" : {
+      "comment" : "Undo and Redo name the change.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change Title"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "изменение названия"
+          }
+        }
+      }
+    },
+    "undo.unpin" : {
+      "comment" : "Undo and Redo name the change.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unpin from Next"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "открепление"
+          }
+        }
+      }
+    },
+    "undo.urgency" : {
+      "comment" : "Undo and Redo name the change.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change Urgency"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "изменение срочности"
+          }
+        }
+      }
+    },
+    "“%@” changed somewhere else since, so Undo was not applied. Nothing was overwritten." : {
+      "comment" : "A notice when Undo would overwrite a change made elsewhere. The argument is the task's title.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Задачу «%@» с тех пор изменили в другом месте, поэтому отмена не выполнена. Ничего не перезаписано."
+          }
+        }
+      }
+    },
+    "“%@” changed somewhere else, so your change was not applied. The list shows its current state." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Задача «%@» изменилась в другом месте, поэтому ваше изменение не применено. В списке показано её текущее состояние."
+          }
+        }
+      }
+    },
+    "“%@” changed somewhere else. The fields show it as it is now. Not applied: %@." : {
+      "comment" : "The inspector's conflict banner. The first argument is the task's title, the second a list of fields such as \"the title and the urgency\".",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Задачу «%1$@» изменили в другом месте. Поля показывают её текущее состояние. Не применено: %2$@."
+          }
+        }
+      }
+    },
+    "“%@” no longer exists." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Задачи «%@» больше нет."
+          }
+        }
+      }
+    },
+    "“%@” was not saved because the core refused it. Its text is back in the capture field." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Задача «%@» не сохранена: ядро её отклонило. Текст возвращён в поле ввода."
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

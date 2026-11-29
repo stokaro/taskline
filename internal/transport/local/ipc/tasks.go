@@ -1,0 +1,319 @@
+package ipc
+
+import (
+	"time"
+
+	"github.com/stokaro/taskline/internal/application"
+	"github.com/stokaro/taskline/internal/domain"
+)
+
+// Status is a task status.
+type Status string
+
+// Enum lists the statuses of the domain.
+func (Status) Enum() []string { return names(domain.Statuses()) }
+
+// ActiveStatus is a status a task can be reopened to or set to.
+type ActiveStatus string
+
+// Enum lists the active statuses of the domain.
+func (ActiveStatus) Enum() []string { return names(domain.ActiveStatuses()) }
+
+// ListScope selects a list of tasks: the working tasks, the archived ones
+// or the recently deleted ones.
+type ListScope string
+
+// Enum lists the visibilities of the domain.
+func (ListScope) Enum() []string { return names(domain.Visibilities()) }
+
+// Urgency is a task urgency.
+type Urgency string
+
+// Enum lists the urgencies of the domain.
+func (Urgency) Enum() []string { return names(domain.Urgencies()) }
+
+// DeadlineKind is the kind of a deadline.
+type DeadlineKind string
+
+// Enum lists the deadline kinds of the domain.
+func (DeadlineKind) Enum() []string { return names(domain.DeadlineKinds()) }
+
+// DeadlineSpec is a deadline as a client sets it (docs/data-model.md,
+// Deadline representation): kind none; kind date with the date and its
+// time zone; or kind datetime with the time zone and either at, an RFC
+// 3339 instant with an explicit offset, or local, a wall-clock time
+// YYYY-MM-DDTHH:MM or YYYY-MM-DDTHH:MM:SS in the zone. The zone is an IANA
+// name and is always sent; the core never takes the machine's.
+type DeadlineSpec struct {
+	Kind     DeadlineKind `json:"kind"`
+	Date     string       `json:"date,omitzero" jsonschema:"format=date"`
+	At       string       `json:"at,omitzero" jsonschema:"format=date-time"`
+	Local    string       `json:"local,omitzero" jsonschema:"maxLength=19"`
+	TimeZone string       `json:"time_zone,omitzero" jsonschema:"minLength=1,maxLength=64"`
+}
+
+// Deadline is a task's deadline as reads return it: kind none; a date
+// with the zone whose day it names; or an instant, in UTC, with the zone
+// it is shown and edited in.
+type Deadline struct {
+	Kind     DeadlineKind `json:"kind"`
+	Date     string       `json:"date,omitzero" jsonschema:"format=date"`
+	At       time.Time    `json:"at,omitzero"`
+	TimeZone string       `json:"time_zone,omitzero" jsonschema:"minLength=1,maxLength=64"`
+}
+
+// OrganizationAssignment is how a task gets its organization: inherited
+// from its group, or explicit.
+type OrganizationAssignment string
+
+// Enum lists the assignments for the schema.
+func (OrganizationAssignment) Enum() []string { return names(domain.OrganizationAssignments()) }
+
+// ListOrder is the order of a task list.
+type ListOrder string
+
+// Enum lists the orders for the schema.
+func (ListOrder) Enum() []string { return names(application.ListOrders()) }
+
+// Outcome says what a mutation did.
+type Outcome string
+
+// Enum lists the outcomes of the command layer.
+func (Outcome) Enum() []string {
+	return names([]application.Outcome{
+		application.OutcomeApplied, application.OutcomeUnchanged, application.OutcomeAlreadyApplied,
+	})
+}
+
+func names[S ~string](values []S) []string {
+	out := make([]string, len(values))
+	for i, v := range values {
+		out[i] = string(v)
+	}
+	return out
+}
+
+// TaskSummary is a task without its details, as list pages carry it.
+type TaskSummary struct {
+	ID          string  `json:"id" jsonschema:"format=uuid"`
+	WorkspaceID string  `json:"workspace_id" jsonschema:"format=uuid"`
+	Revision    int64   `json:"revision" jsonschema:"minimum=1"`
+	Title       string  `json:"title" jsonschema:"minLength=1,maxLength=200"`
+	Excerpt     string  `json:"excerpt,omitzero" jsonschema:"maxLength=500"`
+	Status      Status  `json:"status"`
+	Urgency     Urgency `json:"urgency"`
+	// Pinned is always present; only an explicit request sets it.
+	Pinned bool `json:"pinned"`
+	// Deadline is always present, of kind none when the task has none.
+	Deadline Deadline `json:"deadline"`
+	// OverdueAt is the instant the task becomes overdue: the end of a
+	// date's day in its zone, or a datetime's instant. It is derived and
+	// read-only, and absent when the task has no deadline.
+	OverdueAt   time.Time `json:"overdue_at,omitzero"`
+	CreatedAt   time.Time `json:"created_at"`
+	CreatedBy   string    `json:"created_by" jsonschema:"format=uuid"`
+	UpdatedAt   time.Time `json:"updated_at"`
+	UpdatedBy   string    `json:"updated_by" jsonschema:"format=uuid"`
+	CompletedAt time.Time `json:"completed_at,omitzero"`
+	CanceledAt  time.Time `json:"canceled_at,omitzero"`
+	// ArchivedAt is present while the task is archived, and DeletedAt
+	// while it is deleted; a task can be both.
+	ArchivedAt time.Time `json:"archived_at,omitzero"`
+	DeletedAt  time.Time `json:"deleted_at,omitzero"`
+	// ActivationSeq grows by one each time the task becomes alertable
+	// again: active, not archived and not deleted.
+	ActivationSeq int64 `json:"activation_seq" jsonschema:"minimum=1"`
+	// GroupID is the task's group; absent for Inbox.
+	GroupID string `json:"group_id,omitzero" jsonschema:"format=uuid"`
+	// SortKey orders the task among the tasks of its group, or of Inbox,
+	// archived and deleted ones included. Compare keys by their bytes, as
+	// for groups. It is absent only from the replay of a result that a
+	// core without manual order stored.
+	SortKey string `json:"sort_key,omitzero" jsonschema:"minLength=1,maxLength=128"`
+	// OrganizationAssignment is inherited when the task takes its
+	// group's organization, and explicit when OrganizationID, or its
+	// absence for personal, was set on the task itself.
+	OrganizationAssignment OrganizationAssignment `json:"organization_assignment"`
+	// OrganizationID is the explicit organization; absent when inherited
+	// or personal.
+	OrganizationID string `json:"organization_id,omitzero" jsonschema:"format=uuid"`
+	// EffectiveOrganizationID is the task's organization: the explicit
+	// one, else its group's effective organization; absent for personal.
+	// It is derived, not part of the revision: a move or a change of the
+	// group's organization changes it, the latter with a derived change
+	// record.
+	EffectiveOrganizationID string `json:"effective_organization_id,omitzero" jsonschema:"format=uuid"`
+}
+
+// Task is a complete task. An absent details member means empty details.
+// The embedded summary's members are inlined.
+type Task struct {
+	TaskSummary
+
+	Details string `json:"details,omitzero" jsonschema:"maxLength=10000"`
+}
+
+// CreateTaskParams creates a task.
+type CreateTaskParams struct {
+	WorkspaceID    string `json:"workspace_id" jsonschema:"format=uuid"`
+	IdempotencyKey string `json:"idempotency_key" jsonschema:"format=uuid"`
+	// ID is the client-chosen task ID; the server generates one when it
+	// is absent.
+	ID      string  `json:"id,omitzero" jsonschema:"format=uuid"`
+	Title   string  `json:"title" jsonschema:"minLength=1"`
+	Excerpt string  `json:"excerpt,omitzero"`
+	Details string  `json:"details,omitzero"`
+	Urgency Urgency `json:"urgency,omitzero"`
+	Pinned  bool    `json:"pinned,omitzero"`
+	// Deadline is absent or null for none.
+	Deadline *DeadlineSpec `json:"deadline,omitzero"`
+	// GroupID puts the task in a group that takes new tasks; absent puts
+	// it in Inbox.
+	GroupID string `json:"group_id,omitzero" jsonschema:"format=uuid"`
+	// AfterID places the task in its list: absent places it last, null
+	// first, and an ID right after that task of the same list.
+	AfterID Patch[string] `json:"after_id,omitzero" jsonschema:"format=uuid"`
+}
+
+// MoveTaskParams moves a task to a group or to Inbox, or reorders it in
+// its list. GroupID is required: an ID moves the task to that group, the
+// one it is in reorders it, and null moves it to Inbox. AfterID places it
+// as in [CreateTaskParams]. The embedded members are inlined.
+type MoveTaskParams struct {
+	ChangeTaskParams
+
+	GroupID Patch[string] `json:"group_id" jsonschema:"format=uuid"`
+	AfterID Patch[string] `json:"after_id,omitzero" jsonschema:"format=uuid"`
+}
+
+// UpdateTaskParams edits a task at the revision the client last saw. An
+// absent member leaves its field unchanged and null clears it; the title,
+// the urgency and pinned cannot be cleared, and a null deadline is kind
+// none. The embedded members are inlined.
+type UpdateTaskParams struct {
+	ChangeTaskParams
+
+	Title    Patch[string]       `json:"title,omitzero" jsonschema:"minLength=1,maxLength=200"`
+	Excerpt  Patch[string]       `json:"excerpt,omitzero" jsonschema:"maxLength=500"`
+	Details  Patch[string]       `json:"details,omitzero" jsonschema:"maxLength=10000"`
+	Urgency  Patch[Urgency]      `json:"urgency,omitzero"`
+	Pinned   Patch[bool]         `json:"pinned,omitzero"`
+	Deadline Patch[DeadlineSpec] `json:"deadline,omitzero"`
+}
+
+// CompleteTaskParams completes a task at the revision the client last saw.
+type CompleteTaskParams struct {
+	WorkspaceID      string `json:"workspace_id" jsonschema:"format=uuid"`
+	IdempotencyKey   string `json:"idempotency_key" jsonschema:"format=uuid"`
+	ID               string `json:"id" jsonschema:"format=uuid"`
+	ExpectedRevision int64  `json:"expected_revision" jsonschema:"minimum=1"`
+}
+
+// ChangeTaskParams changes the lifecycle of a task at the revision the
+// client last saw. The methods tasks.cancel, tasks.archive,
+// tasks.unarchive, tasks.delete and tasks.restore take it.
+type ChangeTaskParams struct {
+	WorkspaceID      string `json:"workspace_id" jsonschema:"format=uuid"`
+	IdempotencyKey   string `json:"idempotency_key" jsonschema:"format=uuid"`
+	ID               string `json:"id" jsonschema:"format=uuid"`
+	ExpectedRevision int64  `json:"expected_revision" jsonschema:"minimum=1"`
+}
+
+// ReopenTaskParams reopens a completed or canceled task: to open, or to
+// the active status given. The embedded members are inlined.
+type ReopenTaskParams struct {
+	ChangeTaskParams
+
+	Status ActiveStatus `json:"status,omitzero"`
+}
+
+// SetTaskStatusParams moves an active task to another active status. The
+// embedded members are inlined.
+type SetTaskStatusParams struct {
+	ChangeTaskParams
+
+	Status ActiveStatus `json:"status"`
+}
+
+// GetTaskParams asks for one task with its details.
+type GetTaskParams struct {
+	WorkspaceID string `json:"workspace_id" jsonschema:"format=uuid"`
+	ID          string `json:"id" jsonschema:"format=uuid"`
+}
+
+// ListTasksParams asks for one page of a list of tasks.
+type ListTasksParams struct {
+	WorkspaceID string `json:"workspace_id" jsonschema:"format=uuid"`
+	// Scope selects the list; absent means working.
+	Scope ListScope `json:"scope,omitzero"`
+	// Statuses keeps the tasks in one of these statuses; absent or empty
+	// keeps them all.
+	Statuses []Status `json:"statuses,omitzero" jsonschema:"maxItems=5,uniqueItems=true"`
+	// Inbox keeps the tasks in Inbox only; it excludes GroupID.
+	Inbox bool `json:"inbox,omitzero"`
+	// GroupID keeps the tasks of one group, and IncludeSubgroups those of
+	// its subgroups too.
+	GroupID          string `json:"group_id,omitzero" jsonschema:"format=uuid"`
+	IncludeSubgroups bool   `json:"include_subgroups,omitzero"`
+	// Order is created, the default, or manual: the sort key order of
+	// one list, which needs inbox or a group_id without
+	// include_subgroups.
+	Order ListOrder `json:"order,omitzero"`
+	// Cursor continues after the page that returned it, in the same list:
+	// a cursor sent with another scope, other statuses, another group or
+	// another order fails with validation_failed on cursor.
+	Cursor string `json:"cursor,omitzero" jsonschema:"maxLength=200"`
+	// Limit is the most tasks to return; zero means 100.
+	Limit int `json:"limit,omitzero" jsonschema:"minimum=1,maximum=500"`
+}
+
+// ListTasksResult is one page. NextCursor is present when more tasks
+// follow, including when the page ended at [PageBudget].
+type ListTasksResult struct {
+	Tasks      []TaskSummary `json:"tasks"`
+	NextCursor string        `json:"next_cursor,omitzero"`
+}
+
+// MutationResult reports a command's effect.
+type MutationResult struct {
+	Outcome Outcome `json:"outcome"`
+	// Replayed is true when the result was stored for an earlier request
+	// with the same idempotency key.
+	Replayed bool   `json:"replayed,omitzero"`
+	Command  string `json:"command"`
+	// CommitSeq names the commit that the change feed lists for an
+	// applied command, and the workspace's last commit for an unchanged
+	// one. It is not a feed position: the client advances its position
+	// only from the next_seq of the pages it applied, and may skip reading
+	// its own entity again when the feed's record of it is not newer than
+	// the revision it has.
+	CommitSeq int64 `json:"commit_seq" jsonschema:"minimum=0"`
+	// Affected lists every entity the command touched, an unchanged one
+	// included, at the revision the command left, the command's own
+	// entity first. It names at most 5000; AffectedTruncated is true when
+	// the command touched more, and absent otherwise. The change feed
+	// names every one.
+	Affected          []Affected `json:"affected" jsonschema:"maxItems=5000"`
+	AffectedTruncated bool       `json:"affected_truncated,omitzero"`
+	// Task, Group or Organization is the entity the command left, by the
+	// kind its method changes; it is absent when the outcome is
+	// already_applied.
+	Task         *Task         `json:"task,omitzero"`
+	Group        *Group        `json:"group,omitzero"`
+	Organization *Organization `json:"organization,omitzero"`
+	// Refetch lists what to read again after an already_applied outcome.
+	Refetch []Ref `json:"refetch,omitzero"`
+}
+
+// Affected names an entity a command touched and the revision it left.
+type Affected struct {
+	Kind     string `json:"kind"`
+	ID       string `json:"id"`
+	Revision int64  `json:"revision" jsonschema:"minimum=1"`
+}
+
+// Ref names an entity to read again.
+type Ref struct {
+	Kind string `json:"kind"`
+	ID   string `json:"id"`
+}

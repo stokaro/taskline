@@ -1,0 +1,22 @@
+{
+  "epoch": "e1-9d8c7b6a5f4e4d3c-1",
+  "changes": [
+    {
+      "seq": 13,
+      "kind": "task",
+      "id": "7e6d5c4b-3a29-4180-9f8e-7d6c5b4a3928",
+      "revision": 2,
+      "op": "changed"
+    },
+    {
+      "seq": 13,
+      "kind": "task",
+      "id": "3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f",
+      "revision": 3,
+      "op": "derived"
+    }
+  ],
+  "next_seq": 13,
+  "more": true,
+  "reset": false
+}

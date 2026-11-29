@@ -1,0 +1,2791 @@
+{
+  "schema_version": 1,
+  "repository": "stokaro/taskline",
+  "branch": "master",
+  "status": "planned",
+  "updated": "2026-11-26",
+  "requirements": [
+    {
+      "id": "R01",
+      "description": "Simple native macOS menu bar and main window"
+    },
+    {
+      "id": "R02",
+      "description": "Permanent standalone local single-user mode"
+    },
+    {
+      "id": "R03",
+      "description": "Optional group and one subgroup"
+    },
+    {
+      "id": "R04",
+      "description": "Urgency, deadline, contacts, resource links and readable excerpt"
+    },
+    {
+      "id": "R05",
+      "description": "Desktop notifications and explicit snooze duration"
+    },
+    {
+      "id": "R06",
+      "description": "MCP access and shared command/CLI contracts"
+    },
+    {
+      "id": "R07",
+      "description": "Claude API and other AI providers"
+    },
+    {
+      "id": "R08",
+      "description": "Email, Slack, Jira, GitHub and Linear collection"
+    },
+    {
+      "id": "R09",
+      "description": "Periodic aggregation and AI-assisted prioritization"
+    },
+    {
+      "id": "R10",
+      "description": "Local Claude/Codex CLI with separate profiles"
+    },
+    {
+      "id": "R11",
+      "description": "Organization acquisition identities and general planning keys"
+    },
+    {
+      "id": "R12",
+      "description": "Multiple keys, failover, exponential backoff, status and manual lifecycle controls"
+    },
+    {
+      "id": "R13",
+      "description": "AI-generated deterministic reusable flows"
+    },
+    {
+      "id": "R14",
+      "description": "Telegram urgent reminders"
+    },
+    {
+      "id": "R15",
+      "description": "Optional server and remotely accessible web UI"
+    },
+    {
+      "id": "R16",
+      "description": "Data-preserving migrations across every phase"
+    },
+    {
+      "id": "R17",
+      "description": "Pre-created agents with server-issued revocable tokens and bidirectional gRPC"
+    },
+    {
+      "id": "R18",
+      "description": "Offline desktop and conflict-safe synchronization"
+    },
+    {
+      "id": "R19",
+      "description": "Web Push where supported"
+    },
+    {
+      "id": "R20",
+      "description": "Multiuser OIDC authentication"
+    },
+    {
+      "id": "R21",
+      "description": "User/workspace/group isolation with scoped credential ownership"
+    },
+    {
+      "id": "R22",
+      "description": "CLI and MCP administration before admin UI"
+    },
+    {
+      "id": "R23",
+      "description": "Administration UI in phase 4"
+    },
+    {
+      "id": "R24",
+      "description": "Automated correctness, migration, native UI and AI quality gates"
+    },
+    {
+      "id": "R25",
+      "description": "Source-available license and reproducible development"
+    },
+    {
+      "id": "R26",
+      "description": "Deterministic processing before token-consuming inference"
+    },
+    {
+      "id": "R27",
+      "description": "Usable result at every increment and phase"
+    },
+    {
+      "id": "R28",
+      "description": "Backups, diagnostics, release recovery and operational visibility"
+    },
+    {
+      "id": "R29",
+      "description": "Never lose a task; resume notes and fast context switching"
+    },
+    {
+      "id": "R30",
+      "description": "A short note becomes gathered context or a collection checklist (Off, Remind, Gather)"
+    },
+    {
+      "id": "R31",
+      "description": "Connect to external MCP servers when using AI through an API"
+    },
+    {
+      "id": "R32",
+      "description": "Keyboard-first, accessible native UX with measured interaction budgets"
+    },
+    {
+      "id": "R33",
+      "description": "Stable cross-source obligation identity and reversible semantic deduplication"
+    },
+    {
+      "id": "R34",
+      "description": "Evidence validity, conflicts, supersession and dependency-based invalidation"
+    },
+    {
+      "id": "R35",
+      "description": "Waiting-for response tracking and evidence-aware follow-up"
+    },
+    {
+      "id": "R36",
+      "description": "Maintained project knowledge and meaningful-change digests"
+    },
+    {
+      "id": "R37",
+      "description": "Adaptive periodic refresh with incremental analysis and bounded token use"
+    },
+    {
+      "id": "R38",
+      "description": "Bounded attention queue and explicit relevance feedback"
+    },
+    {
+      "id": "R39",
+      "description": "Honest source coverage and end-to-end usefulness and efficiency evaluation"
+    }
+  ],
+  "items": [
+    {
+      "id": "E1",
+      "kind": "epic",
+      "title": "Phase 1: Native local desktop",
+      "phase": 1,
+      "stage": "P1",
+      "area": "qa",
+      "dependencies": [],
+      "requirements": [
+        "R01",
+        "R02",
+        "R03",
+        "R04",
+        "R05",
+        "R06",
+        "R07",
+        "R08",
+        "R09",
+        "R10",
+        "R11",
+        "R12",
+        "R13",
+        "R14",
+        "R16",
+        "R21",
+        "R22",
+        "R24",
+        "R25",
+        "R26",
+        "R27",
+        "R28",
+        "R29",
+        "R30",
+        "R31",
+        "R32",
+        "R33",
+        "R34",
+        "R35",
+        "R36",
+        "R37",
+        "R38",
+        "R39"
+      ],
+      "outcome": "A useful native single-user app that preserves tasks and current context, collects sources, reconciles obligations and meaningful changes, and controls reminders, attention and optional AI cost.",
+      "acceptance": [
+        "All phase work items accepted against their criteria",
+        "Every intermediate release leaves the application usable",
+        "Phase-specific automated quality and migration gates pass",
+        "Release evidence and recovery instructions are published"
+      ],
+      "verification": [
+        "Run the phase exit journey in docs/roadmap.md",
+        "Run the applicable gate matrix in docs/quality-and-testing.md",
+        "Verify the current-context and adaptive-refresh journeys with explicit coverage gaps and measured attention/model cost"
+      ],
+      "documents": [
+        "docs/roadmap.md",
+        "docs/quality-and-testing.md"
+      ],
+      "labels": [
+        "epic"
+      ],
+      "children": [
+        "P1-01",
+        "P1-02",
+        "P1-03",
+        "P1-04",
+        "P1-05",
+        "P1-06",
+        "P1-07",
+        "P1-08",
+        "P1-09",
+        "P1-10",
+        "P1-11",
+        "P1-12",
+        "P1-13",
+        "P1-14",
+        "P1-15",
+        "P1-16",
+        "P1-17",
+        "P1-18",
+        "P1-19",
+        "P1-20",
+        "P1-21",
+        "P1-22",
+        "P1-23",
+        "P1-24",
+        "P1-25",
+        "P1-26",
+        "P1-27",
+        "P1-28",
+        "P1-29",
+        "P1-30"
+      ]
+    },
+    {
+      "id": "E2",
+      "kind": "epic",
+      "title": "Phase 2: Server, web and remote agents",
+      "phase": 2,
+      "stage": "P2",
+      "area": "qa",
+      "dependencies": [
+        "E1"
+      ],
+      "requirements": [
+        "R01",
+        "R02",
+        "R05",
+        "R09",
+        "R10",
+        "R11",
+        "R12",
+        "R14",
+        "R15",
+        "R16",
+        "R17",
+        "R18",
+        "R19",
+        "R22",
+        "R24",
+        "R27",
+        "R28",
+        "R33",
+        "R34",
+        "R35",
+        "R36",
+        "R37",
+        "R38",
+        "R39"
+      ],
+      "outcome": "Optional self-hosted server and web UI with offline desktop and token-authenticated bidirectional gRPC workers.",
+      "acceptance": [
+        "All phase work items accepted against their criteria",
+        "Every intermediate release leaves the application usable",
+        "Phase-specific automated quality and migration gates pass",
+        "Release evidence and recovery instructions are published"
+      ],
+      "verification": [
+        "Run the phase exit journey in docs/roadmap.md",
+        "Run the applicable gate matrix in docs/quality-and-testing.md"
+      ],
+      "documents": [
+        "docs/roadmap.md",
+        "docs/quality-and-testing.md"
+      ],
+      "labels": [
+        "epic"
+      ],
+      "children": [
+        "P2-01",
+        "P2-02",
+        "P2-03",
+        "P2-04",
+        "P2-05",
+        "P2-06",
+        "P2-07",
+        "P2-08",
+        "P2-09",
+        "P2-10",
+        "P2-11",
+        "P2-12"
+      ]
+    },
+    {
+      "id": "E3",
+      "kind": "epic",
+      "title": "Phase 3: Multiuser and OIDC",
+      "phase": 3,
+      "stage": "P3",
+      "area": "qa",
+      "dependencies": [
+        "E2"
+      ],
+      "requirements": [
+        "R04",
+        "R05",
+        "R06",
+        "R11",
+        "R12",
+        "R16",
+        "R17",
+        "R20",
+        "R21",
+        "R22",
+        "R24",
+        "R27",
+        "R28",
+        "R33",
+        "R34",
+        "R36",
+        "R38",
+        "R39"
+      ],
+      "outcome": "OIDC collaboration, scoped data/key access and CLI/MCP administration without migration loss.",
+      "acceptance": [
+        "All phase work items accepted against their criteria",
+        "Every intermediate release leaves the application usable",
+        "Phase-specific automated quality and migration gates pass",
+        "Release evidence and recovery instructions are published"
+      ],
+      "verification": [
+        "Run the phase exit journey in docs/roadmap.md",
+        "Run the applicable gate matrix in docs/quality-and-testing.md"
+      ],
+      "documents": [
+        "docs/roadmap.md",
+        "docs/quality-and-testing.md"
+      ],
+      "labels": [
+        "epic"
+      ],
+      "children": [
+        "P3-01",
+        "P3-02",
+        "P3-03",
+        "P3-04",
+        "P3-05",
+        "P3-06",
+        "P3-07",
+        "P3-08"
+      ]
+    },
+    {
+      "id": "E4",
+      "kind": "epic",
+      "title": "Phase 4: Administration UI",
+      "phase": 4,
+      "stage": "P4",
+      "area": "qa",
+      "dependencies": [
+        "E3"
+      ],
+      "requirements": [
+        "R08",
+        "R12",
+        "R13",
+        "R17",
+        "R23",
+        "R24",
+        "R27",
+        "R28",
+        "R37",
+        "R38",
+        "R39"
+      ],
+      "outcome": "Focused operator UI over the existing command layer, with parity and recovery evidence.",
+      "acceptance": [
+        "All phase work items accepted against their criteria",
+        "Every intermediate release leaves the application usable",
+        "Phase-specific automated quality and migration gates pass",
+        "Release evidence and recovery instructions are published"
+      ],
+      "verification": [
+        "Run the phase exit journey in docs/roadmap.md",
+        "Run the applicable gate matrix in docs/quality-and-testing.md"
+      ],
+      "documents": [
+        "docs/roadmap.md",
+        "docs/quality-and-testing.md"
+      ],
+      "labels": [
+        "epic"
+      ],
+      "children": [
+        "P4-01",
+        "P4-02",
+        "P4-03",
+        "P4-04",
+        "P4-05",
+        "P4-06"
+      ]
+    },
+    {
+      "id": "P1-01",
+      "kind": "task",
+      "title": "Ship the first native capture and persistence slice",
+      "phase": 1,
+      "stage": "1A",
+      "area": "native",
+      "dependencies": [],
+      "requirements": [
+        "R01",
+        "R02",
+        "R25",
+        "R27"
+      ],
+      "outcome": "Install one native app, capture a task and find it again after restart.",
+      "acceptance": [
+        "SwiftUI/AppKit menu bar and main window ship with bundled Go core",
+        "Private Unix socket and single-writer lifecycle work without network setup or an account",
+        "One task can be created, listed and completed with durable IDs",
+        "Build targets and source-build instructions are reproducible",
+        "Quit stops only the core the app started; until the retention lease of ADR 0001 exists, it stops that core also while an MCP client uses it, and the client reconnects once a core serves the store again"
+      ],
+      "verification": [
+        "Native launch/capture/restart automation",
+        "Go domain and socket boundary smoke test",
+        "Forced helper exit cannot corrupt committed task"
+      ],
+      "documents": [
+        "docs/product.md"
+      ],
+      "labels": [
+        "enhancement",
+        "area:native"
+      ]
+    },
+    {
+      "id": "P1-02",
+      "kind": "task",
+      "title": "Implement tasks, two-level groups, contacts and provenance",
+      "phase": 1,
+      "stage": "1A",
+      "area": "core",
+      "dependencies": [
+        "P1-01"
+      ],
+      "requirements": [
+        "R03",
+        "R04",
+        "R16"
+      ],
+      "outcome": "Store and edit all requested task information without mandatory categorization.",
+      "acceptance": [
+        "Root group can own tasks directly; subgroup depth capped at two",
+        "Support urgency, date-only or timed due date, contacts, ordered links, short excerpt and details",
+        "Inbox is a view; snooze is not task status; source organization and manual overrides persist",
+        "Enforce UUID identity, revisions, validation and transactional outbox",
+        "Workspace-scoped organization records (create, rename, list, and personal_sources_allowed, false by default, set by the user through the CLI and later Settings; no ordinary MCP tool sets it; each change is audited with actor and time) with names unique per workspace; a group's optional organization is the default of its tasks, and an inherited task follows moves and group changes without a new task revision",
+        "The core and CLI assign a task's organization (explicit, explicitly personal or reset to inherit) at once, recorded in provenance and audit with actor, client and time",
+        "Delete and restore work without a retention window; the window, purge and deleted-ID ledger ship in P1-05",
+        "Committed changes reach subscribed local sessions as changes.committed (at most 1,000 IDs with revisions, never content) or changes.resync; a subscription from a position replays the gap with no gap or duplicate at the switch to live, and a slow subscriber gets one resync instead of blocking a command or another subscriber"
+      ],
+      "verification": [
+        "Domain/property tests for transitions and grouping",
+        "SQLite constraints and concurrent updates",
+        "Unicode/date/timezone and cross-workspace reference cases",
+        "Organization tests: assignments apply with no pending result; an inherited organization follows a move and a group's organization change through derived change records, an explicit one survives both, and reset-to-inherit takes the current group's organization",
+        "Name and group-delete cases: case-insensitive name collisions without Unicode normalization, the same group name under different parents, and a group delete that moves every task to the named group or Inbox and refuses a group with subgroups",
+        "Notification tests: publish only after a durable commit and never for a failure, an unchanged result or a replay; overflow and more than 1,000 references give one resync; a property test that the notifications plus changes.list from the last seq equal the stored change records; drain and handoff close subscribers, which resume on the next core; a maximal notification frame stays under 1 MiB"
+      ],
+      "documents": [
+        "docs/data-model.md",
+        "docs/migrations-and-sync.md",
+        "docs/api-and-mcp.md",
+        "docs/architecture.md"
+      ],
+      "labels": [
+        "enhancement",
+        "area:core"
+      ]
+    },
+    {
+      "id": "P1-03",
+      "kind": "task",
+      "title": "Complete native menu, window, quick capture and search UX",
+      "phase": 1,
+      "stage": "1A",
+      "area": "native",
+      "dependencies": [
+        "P1-02"
+      ],
+      "requirements": [
+        "R01",
+        "R03",
+        "R04",
+        "R27",
+        "R29",
+        "R32"
+      ],
+      "outcome": "Manage daily work through the menu bar with a full native window when needed.",
+      "acceptance": [
+        "All undated tasks remain reachable from menu filters",
+        "Global shortcut configurable; normal macOS editing/undo/window behavior works",
+        "Native detail editor supports every task field and direct group assignment",
+        "English/Russian layouts, VoiceOver and keyboard-only flows work",
+        "Meets the interaction rules, keyboard model and budgets in docs/ux.md",
+        "Capture drafts survive a crash, a helper restart and an accidental close; Return submits once with an idempotency key created when the panel opens",
+        "App Intents for capture and complete, the New Task from Selection service, drag and drop, and window restoration work"
+      ],
+      "verification": [
+        "XCUITest end-to-end workflows",
+        "Accessibility and long-text snapshots",
+        "Measured menu/search latency on reference dataset",
+        "XCUITest: a draft survives an app relaunch, and killing the helper during submit still yields exactly one task"
+      ],
+      "documents": [
+        "docs/product.md",
+        "docs/ux.md"
+      ],
+      "labels": [
+        "enhancement",
+        "area:native"
+      ]
+    },
+    {
+      "id": "P1-04",
+      "kind": "task",
+      "title": "Add native reminders, snooze and time-aware recovery",
+      "phase": 1,
+      "stage": "1A",
+      "area": "ops",
+      "dependencies": [
+        "P1-02",
+        "P1-03"
+      ],
+      "requirements": [
+        "R05",
+        "R24"
+      ],
+      "outcome": "Receive and act on task reminders without changing the actual deadline.",
+      "acceptance": [
+        "Native Complete and Snooze actions use stable occurrence generations",
+        "Quick and custom snooze durations preserve urgency and due date",
+        "Reconcile launch/wake/timezone changes and coalesce missed reminders",
+        "Permission denial and explicit Quit behavior are visible"
+      ],
+      "verification": [
+        "Fake-clock DST/date-only/snooze scenarios",
+        "Native notification callback automation",
+        "Complete-versus-delivery and stale generation races"
+      ],
+      "documents": [
+        "docs/notifications.md",
+        "docs/release-operations.md",
+        "docs/data-model.md",
+        "docs/architecture.md"
+      ],
+      "labels": [
+        "enhancement",
+        "area:ops"
+      ]
+    },
+    {
+      "id": "P1-05",
+      "kind": "task",
+      "title": "Implement immutable migrations, backup, export and restore",
+      "phase": 1,
+      "stage": "1A",
+      "area": "core",
+      "dependencies": [
+        "P1-02"
+      ],
+      "requirements": [
+        "R16",
+        "R28",
+        "R29"
+      ],
+      "outcome": "Upgrade and recover local data with verifiable preservation.",
+      "acceptance": [
+        "Numbered immutable schema migrations record version and checksum",
+        "Consistent SQLite backup handles WAL and disk failures",
+        "Export includes identifiers, links, provenance and reminder state but not plain secrets; a completeness test fails when a table is neither exported nor declared derived",
+        "Restore validates integrity before atomic activation and retains recovery copy",
+        "Recently Deleted keeps a deleted task restorable for the configured retention window (default 30 days); then the purge job removes it with its dependent records and leaves a deleted-ID ledger entry, so a stale create, edit or replay of that ID fails",
+        "A store opened behind its high-water mark (store_id, restore generation, change_seq), kept outside the database file, draws a new restore generation so feed clients reset"
+      ],
+      "verification": [
+        "Historical schema-to-current matrix",
+        "Crash/disk-full/failure injection",
+        "Backup restore semantic checksums and unsupported downgrade refusal",
+        "Fake-clock retention tests: restore just before the window ends, purge after it with no dependent row left and the ledger entry present, and a create or connector replay with the purged ID refused",
+        "A file copy of the database taken without Taskline's backup and opened after the store committed more draws a new restore generation, and a changes.list position from before the copy gets reset: true"
+      ],
+      "documents": [
+        "docs/data-model.md",
+        "docs/migrations-and-sync.md"
+      ],
+      "labels": [
+        "enhancement",
+        "area:core"
+      ]
+    },
+    {
+      "id": "P1-06",
+      "kind": "task",
+      "title": "Expose local CLI and MCP through the shared command layer",
+      "phase": 1,
+      "stage": "1A",
+      "area": "core",
+      "dependencies": [
+        "P1-01",
+        "P1-02"
+      ],
+      "requirements": [
+        "R06",
+        "R22"
+      ],
+      "outcome": "Local agents can read, capture, update, complete and snooze tasks.",
+      "acceptance": [
+        "CLI and MCP use core commands and scoped principals",
+        "Mutations support idempotency and optimistic revision checks",
+        "Pin supported MCP client/protocol versions and bounded payloads",
+        "A small ordinary tool surface is separate from administrative capabilities",
+        "taskline mcp register NAME creates a named client and its token immediately with read and write scope, with no pending record or native confirmation, and refuses an existing name; list, scopes, rotate and revoke complete the set, scope changes apply immediately, and an admin-scoped client (from 1B) needs the explicit --admin flag",
+        "Each client has its own token file (0600, per-user application support; the core stores only a hash), MCP configuration (taskline mcp --client NAME), audit identity and revocation; client identity is the registered name, never the executable, the machine or the macOS user",
+        "The agent's own AI credentials, its Taskline MCP token and Taskline's internal AI credentials stay independent; Taskline never needs the agent's credentials",
+        "The 1A ordinary tool surface includes tasks_assign_organization, and tasks_create into a group inherits its organization as native capture does"
+      ],
+      "verification": [
+        "UI/CLI/MCP command parity fixtures",
+        "Duplicate and conflicting command tests",
+        "Protocol conformance, cancellation and malformed input tests",
+        "Several instances of one agent (claude-personal, claude-acme, codex-personal) coexist: each authenticates only with its own token, rotate and revoke affect only that client, configuration files never overwrite each other, and audit records name the right client",
+        "Register and scope changes take effect without any pending state; register refuses an existing name; ordinary read and write clients cannot reach key, routing or scope controls",
+        "tasks_assign_organization sets explicit, explicit personal and inherit with no pending result and an audit record naming the client",
+        "A read-scoped client that loops missing_scope denials of task mutations opens no write transaction for them: the scope check refuses them before the command's transaction, so the denials cannot hold the store's single writer from the owner's commands"
+      ],
+      "documents": [
+        "docs/data-model.md",
+        "docs/migrations-and-sync.md",
+        "docs/api-and-mcp.md"
+      ],
+      "labels": [
+        "enhancement",
+        "area:core"
+      ]
+    },
+    {
+      "id": "P1-07",
+      "kind": "task",
+      "title": "Build scheduled source ingestion, cursors and deduplication",
+      "phase": 1,
+      "stage": "1B",
+      "area": "connectors",
+      "dependencies": [
+        "P1-02",
+        "P1-05",
+        "P1-13"
+      ],
+      "requirements": [
+        "R08",
+        "R09",
+        "R26",
+        "R37",
+        "R39"
+      ],
+      "outcome": "Scan configured sources incrementally without repeated tasks or lost updates.",
+      "acceptance": [
+        "Durable per-source cursors and schedule/jitter state",
+        "Stable source identity, revision, raw evidence reference and normalized planning item",
+        "Commit source page before advancing cursor; bounded rescan on expiry",
+        "Manual corrections and dismissed proposals survive reprocessing",
+        "Normalized content fingerprints and conditional or delta reads where supported emit durable bounded change/invalidation records, so repeated unchanged input can skip downstream inference",
+        "Persist configured scope, attempted and committed windows or watermarks, partial results and deferred reasons in 1B; model-mediated searches never imply exhaustive source coverage",
+        "Coalesce overlapping refresh requests and preserve pending progress across restart; expose the scheduler contract used by P1-28 without a second polling loop",
+        "Fixed interval and five-field cron schedules have an explicit IANA timezone, durable occurrence identity and bounded missed-slot coalescing; repeated and nonexistent local times follow the refresh contract"
+      ],
+      "verification": [
+        "Pagination/cursor expiry/replay contracts",
+        "Network interruption and restart recovery",
+        "Deleted/edited source, rate-limit and duplicated event tests",
+        "Unchanged-source no-op, targeted invalidation, partial page/completeness, coalesced refresh, outage catch-up and cursor-expiry accounting fixtures",
+        "Fake-clock interval/cron timezone, DST, clock rollback, restart and missed-slot catch-up preserve one logical scan occurrence"
+      ],
+      "documents": [
+        "docs/connectors-and-agents.md",
+        "docs/refresh-and-reconciliation.md"
+      ],
+      "labels": [
+        "enhancement",
+        "area:connectors"
+      ]
+    },
+    {
+      "id": "P1-08",
+      "kind": "task",
+      "title": "Implement GitHub planning-source connector",
+      "phase": 1,
+      "stage": "1B",
+      "area": "connectors",
+      "dependencies": [
+        "P1-07",
+        "P1-13"
+      ],
+      "requirements": [
+        "R08",
+        "R11",
+        "R39"
+      ],
+      "outcome": "Collect relevant issues, PR review requests and discussion commitments from selected repositories.",
+      "acceptance": [
+        "Repository/actor/event filters are explicit",
+        "Use configured organization/source identity and store canonical links",
+        "Polling works without inbound webhook; optional events use identical normalization",
+        "Scans do not modify source issues or PRs",
+        "Declare actual conditional-read, delta, pagination and enumeration capabilities; return source revision/content fingerprint and coverage manifest matching the P1-07 contract",
+        "Normalize relevant edits, status and owner changes with source evidence; unchanged input is a no-op, while cross-source semantic association remains P1-24/P1-25"
+      ],
+      "verification": [
+        "Fixture-backed REST/GraphQL contract cases",
+        "Review request, edit, closed PR and revoked access scenarios",
+        "Replay must produce the same planning records",
+        "Capability/coverage manifest fixtures distinguish full, partial, unavailable and unchanged scans; replay and relevant source changes preserve source identity"
+      ],
+      "documents": [
+        "docs/connectors-and-agents.md",
+        "docs/refresh-and-reconciliation.md"
+      ],
+      "labels": [
+        "enhancement",
+        "area:connectors"
+      ]
+    },
+    {
+      "id": "P1-09",
+      "kind": "task",
+      "title": "Implement email connector with Gmail as first adapter",
+      "phase": 1,
+      "stage": "1B",
+      "area": "connectors",
+      "dependencies": [
+        "P1-07",
+        "P1-13"
+      ],
+      "requirements": [
+        "R08",
+        "R11",
+        "R39"
+      ],
+      "outcome": "Collect actionable email from selected accounts and folders/queries.",
+      "acceptance": [
+        "Provider-neutral email contract with Gmail implementation",
+        "Preserve message/thread identity, sender/contact and source URL",
+        "Explicit queries, overlap window and history expiry rescan",
+        "Read-only collection does not change read state or send messages",
+        "Declare actual conditional-read, delta, pagination and enumeration capabilities; return source revision/content fingerprint and coverage manifest matching the P1-07 contract",
+        "Normalize relevant edits, status and owner changes with source evidence; unchanged input is a no-op, while cross-source semantic association remains P1-24/P1-25"
+      ],
+      "verification": [
+        "Thread/update/pagination fixtures",
+        "Revoked token and cursor expiry",
+        "MIME/HTML limits and duplicate-message deduplication",
+        "Capability/coverage manifest fixtures distinguish full, partial, unavailable and unchanged scans; replay and relevant source changes preserve source identity"
+      ],
+      "documents": [
+        "docs/connectors-and-agents.md",
+        "docs/refresh-and-reconciliation.md"
+      ],
+      "labels": [
+        "enhancement",
+        "area:connectors"
+      ]
+    },
+    {
+      "id": "P1-10",
+      "kind": "task",
+      "title": "Implement Slack source connector",
+      "phase": 1,
+      "stage": "1C",
+      "area": "connectors",
+      "dependencies": [
+        "P1-07",
+        "P1-13"
+      ],
+      "requirements": [
+        "R08",
+        "R09",
+        "R39"
+      ],
+      "outcome": "Collect selected mentions, requests and follow-ups from Slack.",
+      "acceptance": [
+        "Explicit workspace/channel/thread filters",
+        "Organization profile required for its restricted resources",
+        "Thread edits/deletions and source links retained",
+        "Rate limits and inaccessible channels surfaced without losing cursor",
+        "Declare actual conditional-read, delta, pagination and enumeration capabilities; return source revision/content fingerprint and coverage manifest matching the P1-07 contract",
+        "Normalize relevant edits, status and owner changes with source evidence; unchanged input is a no-op, while cross-source semantic association remains P1-24/P1-25"
+      ],
+      "verification": [
+        "Thread pagination/edit fixtures",
+        "Rate-limit retry scheduling",
+        "Scope loss and repeated mentions deduplication",
+        "Capability/coverage manifest fixtures distinguish full, partial, unavailable and unchanged scans; replay and relevant source changes preserve source identity"
+      ],
+      "documents": [
+        "docs/connectors-and-agents.md",
+        "docs/refresh-and-reconciliation.md"
+      ],
+      "labels": [
+        "enhancement",
+        "area:connectors"
+      ]
+    },
+    {
+      "id": "P1-11",
+      "kind": "task",
+      "title": "Implement Jira source connector",
+      "phase": 1,
+      "stage": "1C",
+      "area": "connectors",
+      "dependencies": [
+        "P1-07",
+        "P1-13"
+      ],
+      "requirements": [
+        "R08",
+        "R09",
+        "R39"
+      ],
+      "outcome": "Collect assigned/relevant Jira work and deadline changes.",
+      "acceptance": [
+        "Configured instance and query scope",
+        "Normalize issue key, assignees, due precision, comments and status",
+        "External closure creates a deterministic proposed transition under source mapping",
+        "User-owned fields are not overwritten by reimport",
+        "Declare actual conditional-read, delta, pagination and enumeration capabilities; return source revision/content fingerprint and coverage manifest matching the P1-07 contract",
+        "Normalize relevant edits, status and owner changes with source evidence; unchanged input is a no-op, while cross-source semantic association remains P1-24/P1-25"
+      ],
+      "verification": [
+        "Jira API fixtures for query pages and changelogs",
+        "Reassigned/deleted/inaccessible issue cases",
+        "Timezone and source-state reconciliation",
+        "Capability/coverage manifest fixtures distinguish full, partial, unavailable and unchanged scans; replay and relevant source changes preserve source identity"
+      ],
+      "documents": [
+        "docs/connectors-and-agents.md",
+        "docs/refresh-and-reconciliation.md"
+      ],
+      "labels": [
+        "enhancement",
+        "area:connectors"
+      ]
+    },
+    {
+      "id": "P1-12",
+      "kind": "task",
+      "title": "Implement Linear source connector",
+      "phase": 1,
+      "stage": "1C",
+      "area": "connectors",
+      "dependencies": [
+        "P1-07",
+        "P1-13"
+      ],
+      "requirements": [
+        "R08",
+        "R09",
+        "R39"
+      ],
+      "outcome": "Collect selected Linear work with stable source identity.",
+      "acceptance": [
+        "Explicit team/project/actor scope",
+        "Cursor pagination and normalized task/status/contact/URL",
+        "Incremental collection with bounded rescan",
+        "Preserve local overrides and record source deletion",
+        "Declare actual conditional-read, delta, pagination and enumeration capabilities; return source revision/content fingerprint and coverage manifest matching the P1-07 contract",
+        "Normalize relevant edits, status and owner changes with source evidence; unchanged input is a no-op, while cross-source semantic association remains P1-24/P1-25"
+      ],
+      "verification": [
+        "GraphQL partial-error and pagination contracts",
+        "Changed issue/status/source access cases",
+        "Cross-connector duplicate evidence handling",
+        "Capability/coverage manifest fixtures distinguish full, partial, unavailable and unchanged scans; replay and relevant source changes preserve source identity"
+      ],
+      "documents": [
+        "docs/connectors-and-agents.md",
+        "docs/refresh-and-reconciliation.md"
+      ],
+      "labels": [
+        "enhancement",
+        "area:connectors"
+      ]
+    },
+    {
+      "id": "P1-13",
+      "kind": "task",
+      "title": "Separate source-access profiles from AI key eligibility",
+      "phase": 1,
+      "stage": "1B",
+      "area": "ai",
+      "dependencies": [
+        "P1-02"
+      ],
+      "requirements": [
+        "R07",
+        "R11",
+        "R21"
+      ],
+      "outcome": "Acquire organization resources with the right identity and analyze stored planning data with general keys.",
+      "acceptance": [
+        "SourceConnection and SourceAccessProfile declare organization and source access",
+        "Organization key only receives its organization data: never personal notes, another organization's notes or mixed notes (the hard credential rules in docs/security-and-policy.md)",
+        "General keys may process all stored planning information including mixed organizations",
+        "Each organization has personal_sources_allowed, false by default: personal connectors, personal CLI profiles in their acquisition role and personal MCP connections, as sources or tools, receive content with that organization's origin only when it is true for every organization in the content; unknown-origin content reaches no personal channel; general keys are unaffected; a change takes effect immediately and revalidates queued work, flows and scheduled collection",
+        "Acquisition cannot silently substitute a general key for an organization profile; planning data may leave worker and be stored centrally"
+      ],
+      "verification": [
+        "Acquisition-versus-analysis routing matrix",
+        "Mixed-origin batch tests with forbidden organization-key calls equal to zero",
+        "Move/relabel/cache/tool-result cases retain source origin facts",
+        "Property test of the hard credential rules over personal, single-organization and mixed evidence: general keys accept all three, an organization key accepts only content whose every origin is its organization",
+        "Property test of personal_sources_allowed over personal, single-organization and mixed content: a personal channel receives organization content only when every organization in it allows personal sources, personal content always, and general-key eligibility never changes with the setting"
+      ],
+      "documents": [
+        "docs/ai-and-flows.md",
+        "docs/security-and-policy.md"
+      ],
+      "labels": [
+        "enhancement",
+        "area:ai"
+      ]
+    },
+    {
+      "id": "P1-14",
+      "kind": "task",
+      "title": "Implement key pools, backoff, health display and manual controls",
+      "phase": 1,
+      "stage": "1B",
+      "area": "ai",
+      "dependencies": [
+        "P1-13",
+        "P1-03"
+      ],
+      "requirements": [
+        "R12",
+        "R37"
+      ],
+      "outcome": "Keep AI processing working and make key failures directly manageable.",
+      "acceptance": [
+        "Track last success/error reason, failure count, cooldown and next retry",
+        "Eligibility-filtered fallback handles credits, rate limits and network failures with bounded exponential backoff/jitter",
+        "Retry now, resume, pause until, disable indefinitely and delete exist in native Settings, the CLI and an admin-scoped MCP client",
+        "Manual disable is never overridden by automatic recovery; delete revokes secret use and preserves redacted audit",
+        "Concurrent acquisition, analysis and refresh attempts share account and logical-run token/cost/time reservations; retries, key rotation and provider fallback never reset the run budget",
+        "Budget exhaustion preserves deferred work with a visible reason and next eligible retry, and uncertain or unreported usage is not counted as free"
+      ],
+      "verification": [
+        "Fake-clock backoff/Retry-After and half-open concurrency tests",
+        "Manual resume after repaired credentials",
+        "Pause/delete during queued/in-flight work and healthy fallback exhaustion tests",
+        "Shared-account concurrent reservations, partial/uncertain usage and cross-key refresh fallback cannot exceed or reset the configured budget"
+      ],
+      "documents": [
+        "docs/ai-and-flows.md",
+        "docs/security-and-policy.md",
+        "docs/refresh-and-reconciliation.md"
+      ],
+      "labels": [
+        "enhancement",
+        "area:ai"
+      ]
+    },
+    {
+      "id": "P1-15",
+      "kind": "task",
+      "title": "Implement Claude API and general inference-provider adapters",
+      "phase": 1,
+      "stage": "1B",
+      "area": "ai",
+      "dependencies": [
+        "P1-13"
+      ],
+      "requirements": [
+        "R07",
+        "R12"
+      ],
+      "outcome": "Use interchangeable configured AI providers through a typed interface.",
+      "acceptance": [
+        "Claude Messages adapter plus at least one second vendor adapter",
+        "Typed request/output schema, cancellation, deadlines and usage accounting",
+        "Key values live in secret storage and never appear in logs",
+        "Capability and malformed-request errors are distinguished from broken credentials",
+        "Expose acquisition versus analysis usage and classify measured, estimated or unavailable accounting, including canceled and partial attempts"
+      ],
+      "verification": [
+        "Hermetic vendor success/error/stream fixtures",
+        "Schema and token-budget checks",
+        "Explicit opt-in staging compatibility probes",
+        "Partial/canceled response and unavailable-usage fixtures preserve conservative budget accounting"
+      ],
+      "documents": [
+        "docs/ai-and-flows.md",
+        "docs/security-and-policy.md"
+      ],
+      "labels": [
+        "enhancement",
+        "area:ai"
+      ]
+    },
+    {
+      "id": "P1-16",
+      "kind": "task",
+      "title": "Run Claude and Codex CLI with isolated local profiles",
+      "phase": 1,
+      "stage": "1B",
+      "area": "ai",
+      "dependencies": [
+        "P1-06",
+        "P1-13",
+        "P1-07"
+      ],
+      "requirements": [
+        "R10",
+        "R11",
+        "R39",
+        "R37"
+      ],
+      "outcome": "Reach organization sources through a local Claude or Codex CLI profile whose connectors the organization already authorized, and use the same profiles for eligible inference.",
+      "acceptance": [
+        "In 1B the acquisition engine covers chat and issue-tracker sources (Slack and Jira through organization-authorized connectors); other source types are added per connector auth ADR",
+        "Pinned version-aware adapters invoke argv without shell interpolation",
+        "Profiles have separate configuration/auth context, allowed source scope and working directory",
+        "A personal profile's acquisition requests built from organization content are refused unless every organization in the content allows personal sources; the profile's inference role follows the key rules only",
+        "Acquisition requests are bounded and read-only with an explicit read-only tool allowlist; output validates against a versioned schema with stable source IDs, URLs and timestamps",
+        "Parse structured output; cap time/output; cancel process tree",
+        "Taskline never collects vendor subscription tokens or disables CLI protections by default",
+        "Return attempted scope/window and partial/truncated/result-limit information without treating valid IDs or schema as exhaustive collection; expose the adapter capability and coverage manifest",
+        "Meter model-mediated acquisition separately from later analysis and report estimated or unknown usage and bounded-call reservations when the CLI cannot provide token counts"
+      ],
+      "verification": [
+        "Installed CLI capability/version tests",
+        "Fake process hang/crash/malformed output fixtures",
+        "Recorded-response replay, foreign source ID/URL rejection and prompt-injection fixtures",
+        "Concurrent profile isolation and source access failure tests",
+        "Search-limited, truncated and partial CLI outputs remain visibly incomplete; unchanged results do not imply that acquisition used zero model tokens"
+      ],
+      "documents": [
+        "docs/ai-and-flows.md",
+        "docs/security-and-policy.md",
+        "docs/connectors-and-agents.md",
+        "docs/refresh-and-reconciliation.md"
+      ],
+      "labels": [
+        "enhancement",
+        "area:ai"
+      ]
+    },
+    {
+      "id": "P1-17",
+      "kind": "task",
+      "title": "Add evidence-backed AI capture, excerpt and prioritization",
+      "phase": 1,
+      "stage": "1B",
+      "area": "ai",
+      "dependencies": [
+        "P1-07",
+        "P1-14",
+        "P1-15"
+      ],
+      "requirements": [
+        "R04",
+        "R09",
+        "R26",
+        "R37",
+        "R36"
+      ],
+      "outcome": "Turn selected source evidence into readable, reviewable task proposals.",
+      "acceptance": [
+        "Short title/excerpt with source references and confidence/abstention",
+        "Explicit due dates and manual urgency outrank model suggestions",
+        "Deterministic prefilter/cache avoid repeated inference",
+        "Per-run budget and limited repair attempts; no silent inferred deadline",
+        "Analyze changed evidence with bounded existing context; content, dependency revisions, extraction/prompt/model/policy versions and origins identify the cache and stale result checks",
+        "No-action is a valid extraction outcome; useful non-action facts can be passed to P1-27 rather than fabricated as tasks, and only accepted domain commands change user-owned fields",
+        "Unchanged evidence reuses valid analysis; changed inputs invalidate only affected outputs, and uncertainty or missing source coverage remains visible"
+      ],
+      "verification": [
+        "Versioned multilingual golden corpus",
+        "Unsupported-assertion gate and a diagnostic precision/recall report",
+        "Provider outage and manual-field preservation end-to-end tests",
+        "Instrumented incremental-cache, no-action, changed dependency and late-result fixtures preserve evidence, eligibility and manual overrides"
+      ],
+      "documents": [
+        "docs/ai-and-flows.md",
+        "docs/security-and-policy.md",
+        "docs/current-context.md",
+        "docs/refresh-and-reconciliation.md"
+      ],
+      "labels": [
+        "enhancement",
+        "area:ai"
+      ]
+    },
+    {
+      "id": "P1-18",
+      "kind": "task",
+      "title": "Create deterministic flow runtime and AI-assisted authoring",
+      "phase": 1,
+      "stage": "1C",
+      "area": "ai",
+      "dependencies": [
+        "P1-07",
+        "P1-17"
+      ],
+      "requirements": [
+        "R13",
+        "R26",
+        "R37",
+        "R38"
+      ],
+      "outcome": "Pay for AI to propose reusable rules, then run accepted rules without model calls.",
+      "acceptance": [
+        "Versioned constrained declarative steps with bounded execution",
+        "Schema/capability validation, fixture replay and shadow run precede activation",
+        "Flow version/hash and evidence recorded with each result",
+        "AI-generated arbitrary code does not execute; rollback and human edits supported",
+        "Bounded rules may select dirty context, request an existing scheduler refresh and group reviewable updates under declared capabilities; scheduling and deterministic reconciliation need no model invocation",
+        "Versioned explicit user relevance rules support review and rollback without changing task intent or silently treating one dismissal as a permanent exclusion"
+      ],
+      "verification": [
+        "Zero-model-call regression for deterministic flows",
+        "Invalid/cyclic/oversized flow rejection",
+        "Replay determinism, cost bound, version rollback and idempotent effect tests",
+        "Deterministic refresh-selection and attention-rule replay use zero model calls, preserve bounds and cannot create a competing scan or notification authority"
+      ],
+      "documents": [
+        "docs/ai-and-flows.md",
+        "docs/security-and-policy.md",
+        "docs/current-context.md",
+        "docs/refresh-and-reconciliation.md"
+      ],
+      "labels": [
+        "enhancement",
+        "area:ai"
+      ]
+    },
+    {
+      "id": "P1-19",
+      "kind": "task",
+      "title": "Add Telegram bot pairing, escalation and snooze actions",
+      "phase": 1,
+      "stage": "1C",
+      "area": "ops",
+      "dependencies": [
+        "P1-04",
+        "P1-06"
+      ],
+      "requirements": [
+        "R14",
+        "R05"
+      ],
+      "outcome": "Receive urgent reminders in a paired Telegram chat.",
+      "acceptance": [
+        "Verified chat pairing and secret storage",
+        "Configurable urgency/grace/quiet-hour policy",
+        "Open/Acknowledge/Complete/Snooze share occurrence IDs with native notifications",
+        "One update consumer, callback deduplication and visible blocked-bot/rate errors"
+      ],
+      "verification": [
+        "Bot API contract fixtures",
+        "Spoofed/stale/duplicate callback tests",
+        "Cross-channel snooze and ambiguous send retry tests"
+      ],
+      "documents": [
+        "docs/notifications.md",
+        "docs/release-operations.md",
+        "docs/security-and-policy.md"
+      ],
+      "labels": [
+        "enhancement",
+        "area:ops"
+      ]
+    },
+    {
+      "id": "P1-20",
+      "kind": "task",
+      "title": "Release and verify the complete standalone desktop",
+      "phase": 1,
+      "stage": "1C",
+      "area": "qa",
+      "dependencies": [
+        "P1-01",
+        "P1-02",
+        "P1-03",
+        "P1-04",
+        "P1-05",
+        "P1-06",
+        "P1-07",
+        "P1-08",
+        "P1-09",
+        "P1-10",
+        "P1-11",
+        "P1-12",
+        "P1-13",
+        "P1-14",
+        "P1-15",
+        "P1-16",
+        "P1-17",
+        "P1-18",
+        "P1-19",
+        "P1-21",
+        "P1-22",
+        "P1-23",
+        "P1-24",
+        "P1-25",
+        "P1-26",
+        "P1-27",
+        "P1-28",
+        "P1-29",
+        "P1-30"
+      ],
+      "requirements": [
+        "R24",
+        "R25",
+        "R27",
+        "R28",
+        "R32",
+        "R33",
+        "R34",
+        "R35",
+        "R36",
+        "R37",
+        "R38",
+        "R39"
+      ],
+      "outcome": "Deliver an installable useful local app with evidence for every P1 acceptance gate.",
+      "acceptance": [
+        "Automated native, domain, connector, AI and migration suites pass",
+        "Reproducible build and supported architecture matrix recorded",
+        "Upgrade 1A data to final P1 without loss",
+        "Normal use needs no server or recurring manual regression procedure",
+        "Every interaction budget in docs/ux.md passes on the reference Mac",
+        "Canonical obligations, evidence lifecycle, waiting follow-up, maintained knowledge, attention controls and adaptive refresh pass the P1-30 journey with honest source coverage",
+        "Upgrade earlier P1 data with stable task IDs and complete export/restore of new associations, knowledge history, review checkpoints, policies and follow-up plans"
+      ],
+      "verification": [
+        "Full P1 acceptance journey",
+        "Fault/recovery and budget regression suites",
+        "Package installation/update/notarization or source-build verification",
+        "Full current-context journey over all supported adapters, plus versioned corpus diagnostics and instrumented freshness, attention and token-cost reports"
+      ],
+      "documents": [
+        "docs/quality-and-testing.md",
+        "docs/release-operations.md",
+        "docs/ux.md",
+        "docs/current-context.md",
+        "docs/refresh-and-reconciliation.md"
+      ],
+      "labels": [
+        "enhancement",
+        "area:qa"
+      ]
+    },
+    {
+      "id": "P1-21",
+      "kind": "task",
+      "title": "Resume notes and the Open Quickly context switcher",
+      "phase": 1,
+      "stage": "1A",
+      "area": "native",
+      "dependencies": [
+        "P1-03",
+        "P1-06",
+        "P1-05"
+      ],
+      "requirements": [
+        "R29",
+        "R32",
+        "R27"
+      ],
+      "outcome": "Leave any piece of work at any moment and come back to where it stopped in a few keystrokes.",
+      "acceptance": [
+        "Tasks and groups carry a revisioned resume note (at most 1,000 code points) with its update time",
+        "Park saves the note from the menu, the window, the CLI and MCP without changing status, deadlines or reminders",
+        "Open Quickly finds groups, tasks and commands; Return opens a context card with the note, next open tasks and recent activity (for a task also its first links and people), and Cmd+R resumes",
+        "Resume (Cmd+R) sets the current context without changing status; the menu shows it first and optionally as menu-bar text, and deleting its target clears it",
+        "MCP and CLI expose context_get, context_park and context_resume with the same results as the UI",
+        "Park (Cmd+L) saves against an expected revision and shows both versions on a conflict; App Intents expose park and resume",
+        "Resume notes and the current context survive export and restore"
+      ],
+      "verification": [
+        "XCUITest: a recent context's card within three keystrokes after the shortcut",
+        "p95 latency of Open Quickly and the context card on the 10,000-task dataset",
+        "Property test: park and resume change no other task field",
+        "UI/CLI/MCP parity fixtures for the context commands",
+        "Export and restore round trip of resume notes and the current context"
+      ],
+      "documents": [
+        "docs/ux.md",
+        "docs/product.md",
+        "docs/data-model.md",
+        "docs/api-and-mcp.md"
+      ],
+      "labels": [
+        "enhancement",
+        "area:native"
+      ]
+    },
+    {
+      "id": "P1-22",
+      "kind": "task",
+      "title": "Quick-note assistance: Off, Remind and Gather",
+      "phase": 1,
+      "stage": "1B",
+      "area": "ai",
+      "dependencies": [
+        "P1-21",
+        "P1-17",
+        "P1-23",
+        "P1-16"
+      ],
+      "requirements": [
+        "R30",
+        "R26",
+        "R11",
+        "R32"
+      ],
+      "outcome": "Write one or two lines and let Taskline collect related context from permitted sources, or remind what to collect.",
+      "acceptance": [
+        "Capture offers Off, Remind and Gather with a per-group default in a segmented control reached with Tab and the arrow keys and announced to VoiceOver",
+        "The task is durable before assistance starts; assistance never delays capture and its failure never changes what the user typed",
+        "Remind attaches a checklist of collect items, from deterministic templates without a key and tailored by a model with an eligible key",
+        "Gather runs as a bounded, cancellable job over the sources, CLI profiles and MCP connections eligible for the task's origins (the task's organization for typed text, the source's organization for collected evidence), starts as soon as the task is saved, and returns link and excerpt capture proposals with evidence",
+        "Choosing Gather is the consent: Gather uses every key, source, CLI profile and MCP connection the credential rules allow, including ones added later, with no approval step; Settings lists per group what Gather uses and what data each receives and lets the user exclude any of them immediately",
+        "A Share extension turns a shared page into a quick note with its URL as a link",
+        "Organization assignment follows the 1A rules of P1-02 and P1-06: a note created through native capture, the CLI or MCP inherits its group's organization (a child group without one uses its parent's; no organization gives a personal note), and an explicit organization, explicit personal or reset to inherit set by the user, the CLI or MCP (tasks_assign_organization) applies immediately without confirmation, so Remind and Gather route the next request by the new organization",
+        "Moving a task with an inherited organization gives it the new group's organization and an explicit assignment survives the move; recategorizing replaces the organization of typed content, while evidence collected from a source keeps its source's organization, so a task with content from several organizations, or an organization plus personal content, is mixed and reaches only general keys",
+        "Native capture shows the inherited organization as a visible, removable token: Return saves, Delete removes it and makes the note explicitly personal; after Return a brief non-activating \"Saved to\" notice names the group, offers Undo and holds nothing back"
+      ],
+      "verification": [
+        "Fake-provider and fixture-source tests for all three modes, including cancellation, budget exhaustion and missing keys",
+        "Property tests over random captures, moves, explicit assignments, resets and gathered evidence: typed content follows the task's current organization, collected evidence keeps its source's organization, and an organization key never receives personal, another organization's or mixed content through Remind or Gather",
+        "Invariant gate: no gathered item without evidence; prompt-injection fixtures in gathered content",
+        "XCUITest of the mode control, no dialog or approval on the capture path, excluding a source in Settings, and per-item accept and dismiss",
+        "Property test: no task field changes without an accepted proposal, and a dismissed proposal is not recreated",
+        "Group inheritance on every capture path: native capture, the CLI and MCP into a group with an organization, into its child group without one and into a root group without one give the group's organization, the parent's organization and a personal note",
+        "Property test of the hard credential rules: general keys may process personal, any organization's and mixed notes; an organization key processes only notes whose every origin is its organization; mixed notes reach only general keys; CLI and MCP assignments apply without approval",
+        "UI test: capture into a group with an organization shows the inherited token, Delete makes the note personal, Return saves, and Gather's first eligible call does not wait for the \"Saved to\" notice to close"
+      ],
+      "documents": [
+        "docs/ux.md",
+        "docs/ai-and-flows.md",
+        "docs/product.md",
+        "docs/data-model.md",
+        "docs/security-and-policy.md",
+        "docs/api-and-mcp.md"
+      ],
+      "labels": [
+        "enhancement",
+        "area:ai"
+      ]
+    },
+    {
+      "id": "P1-23",
+      "kind": "task",
+      "title": "Use external MCP servers in API-model runs",
+      "phase": 1,
+      "stage": "1B",
+      "area": "connectors",
+      "dependencies": [
+        "P1-13",
+        "P1-15",
+        "P1-03",
+        "P1-06",
+        "P1-07",
+        "P1-16",
+        "P1-17"
+      ],
+      "requirements": [
+        "R31",
+        "R11",
+        "R21",
+        "R07"
+      ],
+      "outcome": "Let API-model runs and source collection use tools from MCP servers through connections the user configures, under the same organization and key rules as connectors.",
+      "acceptance": [
+        "Configure connections over stdio (a launched command) or Streamable HTTP; each connection has its own identity, configuration, credentials and organization or personal binding, and several connections to the same server, with different credentials or organizations, coexist",
+        "HTTP servers authorize with OAuth as the MCP authorization specification defines; tokens are stored through SecretStore",
+        "Taskline records each tool's classification and its source per connection and exact name: a built-in catalog of well-known servers (GitHub, Atlassian, Slack, Linear, Gmail), matched on the connection's full endpoint (the reported server name is only a consistency check), classifies the tools it lists; other tools are read when the connection is added and the annotations mark them read-only, write otherwise; the user can change any classification, or treat all tools of a connection as read in one action, and a user setting always wins: read tools run automatically, and a write tool runs only from an accepted proposal that shows its exact arguments",
+        "OAuth client IDs for HTTP servers come from user pre-registered client information, then Dynamic Client Registration, then asking the user; Client ID Metadata Documents are a recorded gap until a public metadata URL exists; Taskline speaks MCP 2026-07-28 where server/discover reports it and falls back to the 2025-11-25 initialize handshake only when the probe times out or fails with a pre-2026-07-28 error",
+        "A pinned hash of each tool's name, description, input schema and annotations only detects changes: a change is logged and shown as a notification, and a description-only change or an added optional parameter never interrupts collection; a tool whose updated annotations stop marking it read-only or newly mark it destructive, whatever its classification source, is treated as a write tool; a catalog read tool is offered to the model with its vetted schema and called only with vetted parameters, arguments are checked against the vetted schema at every level and an unlisted argument fails the call instead of being stripped or sent, and a vetted optional parameter with a recorded value is always sent with it and left out of the schema offered to the model; a catalog entry applies, at connection time and to a tool that appears later, only while the current definition is compatible with the vetted one (no unlisted required parameter; every vetted parameter present at any depth with the same type, format, nullability, items, nested required flags, composition, bounds and vetted enum members), and an incompatible catalog read tool is treated as a write tool until a catalog update or a user read setting; a vetted tool that disappears is not called, and a renamed or split tool inherits no classification; metadata changes only narrow automatic use",
+        "A tool is offered only when its connection accepts every origin in the context (a personal connection accepts an organization's origin only while that organization allows personal sources, checked again at each call) and the run's key is eligible for the connection; results carry the connection's organization or personal origin, which survives task moves and recategorization; a connection can act as the mcp acquisition engine",
+        "Connection health, last error, the tool list with classifications and definition-change notifications are visible in Settings and through the CLI",
+        "Adding a connection or changing its configuration takes effect immediately with no approval queue; stdio servers get credentials through the environment; Taskline declares no sampling, elicitation or roots capability"
+      ],
+      "verification": [
+        "Fake MCP servers: changed tool lists, malformed results, hangs, oversized output, 401/403 and token refresh",
+        "Origin and eligibility property tests across connections and organizations",
+        "Prompt-injection fixtures in tool results; secret canary over logs, exports and diagnostics",
+        "Property test: tool arguments reach an organization-bound connection only when every origin belongs to its organization, and a personal connection only when every organization among the origins allows personal sources",
+        "Two connections to the same fake server with different credentials and organizations keep separate identities, tokens, tool classifications and evidence origins; changing or removing one leaves the other untouched",
+        "Catalog tests: each entry matches a recorded fixture of its server's tool list; an entry applies only when the full endpoint matches, so a fake server reporting a catalog server's name at another endpoint, or behind a redirect, gets annotation-based classification; catalog, annotation and user sources take precedence user over catalog over annotation; the treat-all-as-read action covers only the tools present when it runs, and a catalog update leaves user settings untouched; a catalog-listed new tool starts as read; a description-only change, an added optional parameter or an added enum member keeps a catalog-read tool running; the model is offered the vetted schema, and a call carrying an unlisted parameter at any depth or a value the vetted schema does not allow fails with an error and sends nothing; a compatibility matrix per vetted parameter (enum member added: compatible; enum member removed, nullability, format, nested required flag, type, bounds, unlisted required parameter: incompatible) decides whether the tool stays read, at connection time and after a change, and an incompatible tool is treated as write in scheduled collection, Gather and API-model runs until a catalog update or a user read setting; a vetted optional parameter with a recorded value is always sent with it, is absent from the offered schema, and a model argument for it fails the call; a vetted tool that disappears is not called and a new name that replaces it starts as write; annotation narrowing still applies to catalog-read tools; annotations that stop marking a user-set read tool read-only narrow it to write",
+        "Write tools run only from accepted proposals with the exact arguments shown; a definition change logs a notification, a description-only change or added optional parameter interrupts no read tool or scheduled collection, only the narrowing cases treat a read tool as write, and no metadata change (read-only hint removed or added, new tool, changed description) widens what runs automatically"
+      ],
+      "documents": [
+        "docs/connectors-and-agents.md",
+        "docs/ai-and-flows.md",
+        "docs/security-and-policy.md",
+        "docs/data-model.md"
+      ],
+      "labels": [
+        "enhancement",
+        "area:connectors"
+      ]
+    },
+    {
+      "id": "P1-24",
+      "kind": "task",
+      "title": "Reconcile cross-source obligations with stable identity and reversible merge",
+      "phase": 1,
+      "stage": "1C",
+      "area": "core",
+      "dependencies": [
+        "P1-02",
+        "P1-07",
+        "P1-17"
+      ],
+      "requirements": [
+        "R33",
+        "R04",
+        "R09",
+        "R16",
+        "R26"
+      ],
+      "outcome": "Represent a request repeated across chat, email and an issue tracker as one obligation with several evidence links, without collapsing unrelated work.",
+      "acceptance": [
+        "Canonical obligation associations exist for proposals and resolve to the accepted Task ID; evidence identity is separate, and source revisions or extractor versions do not create a new obligation by themselves",
+        "Explicit links and known identifiers precede bounded semantic matching; similar titles alone do not establish identity, and all origin and authorization facts survive association",
+        "Repeated evidence attaches to the existing obligation; uncertain matches are reviewable proposals, and accepted merge or split commands preserve provenance, manual fields, references and reminder ownership with expected revisions and reversible correction",
+        "Completed or dismissed work is not recreated by replay or equivalent wording; a genuinely new later request can be proposed with evidence that distinguishes it from the old obligation",
+        "Shared UI, CLI and MCP commands expose association, merge and split; this item owns its migration and native review controls, while source event deduplication remains in P1-07",
+        "Export and restore preserve canonical IDs, aliases, association decisions and evidence links without introducing a competing task store"
+      ],
+      "verification": [
+        "Synthetic Slack, email and GitHub versions of one commitment produce one obligation with all evidence; similar-title unrelated projects and organizations stay separate",
+        "Reordered events, source edits, prompt/model changes, replay and dismissed proposals do not multiply tasks; a distinct later request is not suppressed",
+        "Concurrent merge, split, manual edits and completion preserve IDs, reminders and provenance through export and restore"
+      ],
+      "documents": [
+        "docs/current-context.md",
+        "docs/data-model.md",
+        "docs/ai-and-flows.md",
+        "docs/ux.md"
+      ],
+      "labels": [
+        "enhancement",
+        "area:core"
+      ]
+    },
+    {
+      "id": "P1-25",
+      "kind": "task",
+      "title": "Track evidence validity, supersession and conflicts across sources",
+      "phase": 1,
+      "stage": "1C",
+      "area": "core",
+      "dependencies": [
+        "P1-24",
+        "P1-17"
+      ],
+      "requirements": [
+        "R34",
+        "R04",
+        "R09",
+        "R16",
+        "R26",
+        "R28"
+      ],
+      "outcome": "Maintain the supported current state of obligations and derived claims when later evidence changes a deadline, owner, decision or need for action.",
+      "acceptance": [
+        "Record observed time, source revision or event time, last verification and validity separately; newest arrival is not automatically the authoritative fact",
+        "Own the versioned ContextItem fact/decision records and evidence lifecycle with explicit dependencies and bounded reverse lookup, so a changed source dirties only affected tasks, proposals, summaries, priority advice and knowledge records",
+        "Represent supersession, retraction, conflict and unavailable evidence; access loss, missing messages and elapsed time never prove completion, cancellation or that a fact is false",
+        "Structured source changes use deterministic mappings; ambiguous cross-thread changes remain evidence-backed proposals; manual overrides retain precedence and source reappearance never silently reopens completed work",
+        "Conflicting dates or owners remain visibly unresolved until supported resolution; retain history and explanations instead of last-arrival-wins replacement",
+        "Proposal and derived-result publication checks the input revision and current origin eligibility; stale work cannot overwrite newer evidence or manual intent, and relevant reminder plans are reconciled through existing command semantics",
+        "Shared commands, native conflict review, migrations and export/restore cover the new lifecycle records; source normalization stays in P1-07 and refresh selection in P1-28"
+      ],
+      "verification": [
+        "One request followed by a changed deadline in another thread and later delegation or cancellation produces one explainable current obligation",
+        "Out-of-order edits, deleted or inaccessible sources, contradictory owners, manual overrides and source reopen cannot silently destroy accepted intent",
+        "Changing one evidence object invalidates only dependents; in-flight results and proposals based on earlier revisions cannot commit over newer state",
+        "Export/restore preserves evidence dependencies, validity history and unresolved conflicts"
+      ],
+      "documents": [
+        "docs/current-context.md",
+        "docs/refresh-and-reconciliation.md",
+        "docs/data-model.md",
+        "docs/ai-and-flows.md"
+      ],
+      "labels": [
+        "enhancement",
+        "area:core"
+      ]
+    },
+    {
+      "id": "P1-26",
+      "kind": "task",
+      "title": "Follow up on waiting work with explicit review times and evidence",
+      "phase": 1,
+      "stage": "1C",
+      "area": "ops",
+      "dependencies": [
+        "P1-25",
+        "P1-04",
+        "P1-07"
+      ],
+      "requirements": [
+        "R35",
+        "R04",
+        "R05",
+        "R09",
+        "R16"
+      ],
+      "outcome": "Bring delegated or unanswered work back at the right time and stop obsolete follow-ups when the expected outcome arrives.",
+      "acceptance": [
+        "Add ReviewCondition to waiting or ordinary tasks with explicit review_at separate from the deadline, optional expected person/source and bounded event predicate; no assignee or task deadline is required",
+        "Relate incoming replies and status changes to the obligation with evidence; a reply alone does not prove fulfillment, and ambiguous resolution remains a proposal",
+        "When unresolved review_at becomes due, even an undated ordinary task appears in Next until rescheduled or explicitly resolved; snooze changes notification delivery, not review_at, and due review remains visible without an enabled alert",
+        "Before an avoidable follow-up, check relevant evidence when source access and the shared budget allow; a deferred or incomplete check is visible rather than presented as reassurance",
+        "Only matching verified predicate evidence or an authorized resolution, reassignment, completion, cancellation or reschedule reconciles the linked follow-up generation; irrelevant replies never suppress it, and a matched reply does not complete the underlying task",
+        "Bound catch-up and repeat reviews by explicit user rules; do not send messages to others or introduce a general recurring-task engine as a side effect",
+        "Native controls and shared CLI/MCP commands set, review and clear follow-up metadata; migration, export and restore preserve the plan and its generation",
+        "Reuse the same Reminder/ReminderOccurrence plan through review_condition_id and stable generations; rescans never append duplicate reminders"
+      ],
+      "verification": [
+        "No reply, irrelevant reply, actual fulfillment, revised promised date, owner change and a response racing notification delivery",
+        "Unavailable source, quiet hours, long sleep, snooze and manual completion do not produce false completion or repeated obsolete reminders",
+        "Shared command parity and export/restore preserve follow-up intent separately from the deadline",
+        "An ordinary undated task enters Next at review_at, remains due through notification snooze and irrelevant replies, and leaves only through a valid review transition"
+      ],
+      "documents": [
+        "docs/current-context.md",
+        "docs/refresh-and-reconciliation.md",
+        "docs/data-model.md",
+        "docs/notifications.md",
+        "docs/ux.md"
+      ],
+      "labels": [
+        "enhancement",
+        "area:ops"
+      ]
+    },
+    {
+      "id": "P1-27",
+      "kind": "task",
+      "title": "Maintain project knowledge and a digest of meaningful changes",
+      "phase": 1,
+      "stage": "1C",
+      "area": "core",
+      "dependencies": [
+        "P1-25",
+        "P1-28",
+        "P1-21",
+        "P1-17",
+        "P1-26"
+      ],
+      "requirements": [
+        "R36",
+        "R09",
+        "R16",
+        "R29",
+        "R30",
+        "R32"
+      ],
+      "outcome": "Show what changed in a project, what remains uncertain and what needs action without turning every useful fact into a task.",
+      "acceptance": [
+        "Build derived ContextSnapshot and change views from P1-25 ContextItem records, canonical tasks, waits and conflicts; snapshots are reproducible views, never a second writable source of truth",
+        "Separate actions, important non-action changes, waiting work and unresolved conflicts in a concise change view with evidence links and visible freshness and coverage",
+        "Durable per-user ContextSeen records identify semantic deltas; only explicit context_mark_seen of exact exposed change IDs or a bounded exposure manifest advances them, while repeated scans and cosmetic changes do not repeat acknowledged news",
+        "Reading or dismissing an update does not complete its task, change evidence validity or discard durable context; uncertain cross-source conclusions remain explicit",
+        "Context cards and Gather consume the same current state; P1-28 refreshes only affected compact context and reuses unchanged summaries instead of rereading all history",
+        "A missing source or unfinished refresh appears as incomplete context, never as no changes; shared commands and native views expose the same authorized records",
+        "This item owns derived snapshot/view and ContextSeen migrations, export/restore and native context interactions; canonical ContextItem storage and lifecycle stay in P1-25",
+        "Reads, digest generation or delivery never mark changes seen; partial pages, truncation and inaccessible or omitted changes retain unseen holes, and each digest records its included IDs separately"
+      ],
+      "verification": [
+        "Decision without action, changed owner, new risk, removed blocker and explicit action produce the correct kind of entry",
+        "Repeated scans, source edits, reordered events, review checkpoints and restart preserve meaningful deltas without duplicate updates",
+        "Evidence invalidation changes the context card and digest without fabricating task transitions or reanalyzing unaffected history",
+        "Export/restore and UI/CLI/MCP parity preserve knowledge history and review state"
+      ],
+      "documents": [
+        "docs/current-context.md",
+        "docs/refresh-and-reconciliation.md",
+        "docs/data-model.md",
+        "docs/product.md",
+        "docs/ux.md"
+      ],
+      "labels": [
+        "enhancement",
+        "area:core"
+      ]
+    },
+    {
+      "id": "P1-28",
+      "kind": "task",
+      "title": "Schedule adaptive incremental refresh within shared budgets",
+      "phase": 1,
+      "stage": "1C",
+      "area": "ai",
+      "dependencies": [
+        "P1-07",
+        "P1-14",
+        "P1-17",
+        "P1-25"
+      ],
+      "requirements": [
+        "R37",
+        "R09",
+        "R12",
+        "R13",
+        "R26",
+        "R28"
+      ],
+      "outcome": "Keep tasks and derived context current through bounded periodic refresh that spends interpretation/model-analysis tokens only when changed evidence or an explicit re-evaluation reason requires it, while metering model-assisted acquisition separately.",
+      "acceptance": [
+        "Use P1-07 durable schedules, cursors and scan execution plus P1-14 budget reservations; acquisition, normalization, semantic analysis and presentation are separate stages, with no second polling loop or cost ledger",
+        "Compute next refresh deterministically from explicit cadence bounds, activity, source changes, deadlines, active or pinned context, unresolved conflicts and last verification; include follow-up proximity when the P1-26 capability is present, and persist the reason and next due time",
+        "Idle contexts back off within configured bounds; a maximum age and fair queue prevent indefinite starvation, while unavailable hosts, rate limits or exhausted budgets remain visible deferrals instead of successful verification",
+        "Coalesce dirty targets and source requests, debounce bursts, bound concurrency and catch-up, persist pending work across restart, and obey shared logical-run and account limits across retries and fallback",
+        "Prefer conditional or delta reads and relevant source windows; unchanged normalized evidence takes a deterministic no-op path, and age alone requests a cheap check rather than a full model reread",
+        "Analyze changed evidence plus bounded current state and supporting spans; cache identity includes content, dependency revisions, extraction/prompt/model/policy version and origins; invalidate only affected outputs",
+        "Model or rule changes can request explicit bounded re-evaluation with a recorded reason; scheduling decisions themselves require no model call, and stale output is fenced before publication",
+        "Native Settings and CLI/admin MCP expose cadence bounds, priorities, pause/resume, source-check versus model-reanalysis actions, next reason, last check and analysis, consumed budget and deferred work before the Phase 4 admin UI",
+        "The feature owns policy and work-state migrations/export; model-assisted acquisition remains separately metered and never inherits a zero-token claim from deterministic post-acquisition processing"
+      ],
+      "verification": [
+        "Fake-clock idle, active, deadline-near, waiting, conflicting, offline and newly changed contexts, including restart and long sleep",
+        "Repeated unchanged deterministic-source scans with valid cached interpretations and no due re-evaluation invoke zero interpretation-model calls and create no proposals or digest deltas; one changed source analyzes only bounded affected context",
+        "Burst coalescing, queue fairness, age-bound deferral, poisoned records, account quota exhaustion, concurrent reservations and failover cannot cause runaway scans or reset budgets",
+        "Instrumented workload reports source requests, acquisition and analysis model calls, input/output tokens, cache hits, meaningful changes and freshness latency against a full-rescan baseline"
+      ],
+      "documents": [
+        "docs/refresh-and-reconciliation.md",
+        "docs/current-context.md",
+        "docs/connectors-and-agents.md",
+        "docs/ai-and-flows.md",
+        "docs/ux.md"
+      ],
+      "labels": [
+        "enhancement",
+        "area:ai"
+      ]
+    },
+    {
+      "id": "P1-29",
+      "kind": "task",
+      "title": "Bound the attention queue and preserve relevance feedback",
+      "phase": 1,
+      "stage": "1C",
+      "area": "native",
+      "dependencies": [
+        "P1-24",
+        "P1-26",
+        "P1-27",
+        "P1-17",
+        "P1-03",
+        "P1-04"
+      ],
+      "requirements": [
+        "R38",
+        "R05",
+        "R09",
+        "R16",
+        "R26",
+        "R29",
+        "R32"
+      ],
+      "outcome": "Reduce daily triage as more sources are connected, with grouped useful changes and explicit user control over noise.",
+      "acceptance": [
+        "Group related proposals and updates by canonical obligation and context, retaining all evidence behind one attention item",
+        "Apply configurable digest cadence, quiet hours, source/topic relevance and aggregate attention bounds across surfaces; explicit deadlines, urgent rules and coverage failures have a documented escalation path and are never silently discarded by a cap",
+        "Persist reviewed, deferred and suppressed decisions separately from task state and evidence validity; replay and equivalent wording do not resurface old dismissals, while meaningful new evidence can resurface with an explanation",
+        "Record accepted, edited, dismissed, merged, split and snoozed feedback locally with optional reasons; explicit preferences can become versioned deterministic rules with review and rollback, without treating one dismissal as a permanent topic ban",
+        "Explain appearance or deferral and allow inspection of suppressed items; batch review retains per-item evidence and never completes linked tasks implicitly",
+        "Local counters report proposals, useful changes, duplicate suggestions, dismissals, alerts and review effort alongside model cost so attention savings can be assessed",
+        "Use existing notification occurrences and delivery channels; this item owns native attention views, shared commands, preferences and decision migrations/export rather than another reminder authority",
+        "Digest selection and delivery bookkeeping retain an exact included-change manifest and per-channel state separately from ContextSeen; failed, truncated or deferred delivery cannot acknowledge omitted or unseen changes"
+      ],
+      "verification": [
+        "Noisy import, repeated updates to one issue, overlapping channels, dismissed request, critical deadline among low-priority noise and a genuinely new later obligation",
+        "Muting, batch review, Undo and preference rollback preserve escalation and never complete tasks or suppress an unrelated new request",
+        "Restart/export/restore preserve decisions, counters and relevance rules; native interactions meet documented accessibility and interaction budgets"
+      ],
+      "documents": [
+        "docs/current-context.md",
+        "docs/refresh-and-reconciliation.md",
+        "docs/ux.md",
+        "docs/notifications.md",
+        "docs/ai-and-flows.md"
+      ],
+      "labels": [
+        "enhancement",
+        "area:native"
+      ]
+    },
+    {
+      "id": "P1-30",
+      "kind": "task",
+      "title": "Expose source coverage and verify usefulness and refresh efficiency",
+      "phase": 1,
+      "stage": "1C",
+      "area": "qa",
+      "dependencies": [
+        "P1-24",
+        "P1-25",
+        "P1-26",
+        "P1-27",
+        "P1-28",
+        "P1-29",
+        "P1-08",
+        "P1-09",
+        "P1-16"
+      ],
+      "requirements": [
+        "R39",
+        "R24",
+        "R27",
+        "R28",
+        "R32"
+      ],
+      "outcome": "Make gaps in Taskline's current picture visible and verify the reduction in missed work, duplicate or stale advice, noise and unnecessary token use.",
+      "acceptance": [
+        "Show per-source configured scope, attempted and committed windows or watermarks, last success, partial or failed collection and deferred reasons; a valid model/CLI result never claims exhaustive coverage without provider evidence",
+        "Maintain independent collection, interpretation and reconciliation progress/checkpoints, including dirty or blocked work; a successful source scan never implies its evidence has been analyzed or committed into current context",
+        "Task, context and digest freshness explains affected incomplete sources and pending invalidations; missing collection is never presented as no updates or all caught up",
+        "Automated contract fixtures gate canonical identity, lifecycle/conflicts, manual overrides, follow-up resolution, stale-result rejection, notification cancellation, coverage honesty and unchanged deterministic-refresh zero-model-call behavior",
+        "A versioned multilingual event-stream corpus includes commitments, non-action decisions, distractors, cross-source duplicates, cancellations, delegation and source failures with explicit truth and held-out data",
+        "Report task and important-change recall/precision, duplicates, obsolete suggestions, noisy alerts, review effort, acquisition and analysis calls/tokens/cost and freshness delays, separating fake-provider contracts from recorded/live-model evaluations",
+        "Keep numeric extraction precision/recall diagnostic under the recorded owner decision; deterministic product-contract regression failures are gates, and synthetic fixtures are never presented as proof of live-model recall",
+        "Provide useful intermediate evidence with GitHub/email and fixture-backed corporate sources before every dedicated connector ships; P1-20 still requires all supported adapters and the complete release journey",
+        "The native coverage and review surfaces, shared query contracts and evidence bundle meet UX budgets and list material unverified gaps without requiring repeated manual regression testing",
+        "Verify that user-seen progress is separate from digest generated/delivered state and cannot skip omitted, truncated, inaccessible or unrendered changes"
+      ],
+      "verification": [
+        "One request across three sources becomes one obligation; later deadline change and delegation/cancellation update the supported current picture while preserving history and manual intent",
+        "A waiting response removes obsolete follow-up; a decision without an action appears once in the digest; source failure and partial model search show explicit coverage gaps",
+        "Repeated unchanged checks with valid cached interpretations and no due re-evaluation use zero analysis model tokens; one meaningful update recomputes only affected context within shared budgets, with acquisition calls reported separately",
+        "Dismissed old work stays dismissed while a distinct later request can surface; crash/replay/export/restore preserve identity, validity, review checkpoints and follow-up generations",
+        "Run and report corpus quality, attention load and instrumented refresh-cost comparisons with denominators and versions, preserving the distinction between contract and model evaluations",
+        "Collection succeeds while interpretation is deferred, or interpretation finishes before reconciliation: each lag remains visible; partial digest delivery and truncated views preserve unseen holes until explicit acknowledgment"
+      ],
+      "documents": [
+        "docs/current-context.md",
+        "docs/refresh-and-reconciliation.md",
+        "docs/quality-and-testing.md",
+        "docs/product.md",
+        "docs/ux.md",
+        "docs/roadmap.md"
+      ],
+      "labels": [
+        "enhancement",
+        "area:qa"
+      ]
+    },
+    {
+      "id": "P2-01",
+      "kind": "task",
+      "title": "Extract optional single-owner server deployment",
+      "phase": 2,
+      "stage": "2A",
+      "area": "server",
+      "dependencies": [
+        "P1-20"
+      ],
+      "requirements": [
+        "R15",
+        "R02"
+      ],
+      "outcome": "Run the same core remotely while retaining standalone local operation.",
+      "acceptance": [
+        "Single deployable service with authenticated HTTPS API",
+        "Explicit owner bootstrap and secure browser session; no anonymous deployment",
+        "Local and remote command behavior stays equivalent",
+        "Health/config/backup commands and container deployment documented"
+      ],
+      "verification": [
+        "Local/remote contract parity",
+        "Auth/session/config startup tests",
+        "Fresh deployment and upgrade smoke tests"
+      ],
+      "documents": [
+        "docs/architecture.md",
+        "docs/api-and-mcp.md"
+      ],
+      "labels": [
+        "enhancement",
+        "area:server"
+      ]
+    },
+    {
+      "id": "P2-02",
+      "kind": "task",
+      "title": "Implement verified local-server authority handoff",
+      "phase": 2,
+      "stage": "2A",
+      "area": "core",
+      "dependencies": [
+        "P2-01",
+        "P1-05"
+      ],
+      "requirements": [
+        "R16",
+        "R15"
+      ],
+      "outcome": "Move existing data to a server or back without silent forks or identity loss.",
+      "acceptance": [
+        "Freeze/snapshot/import/verify/commit handoff preserves IDs and provenance",
+        "Source remains recoverable if transfer fails",
+        "Counts/checksums/secret-reference rebinding and reminders verified",
+        "Download-copy is distinguished from authoritative conversion"
+      ],
+      "verification": [
+        "Interrupt at every handoff step",
+        "Corrupt/truncated/duplicate import",
+        "Return-to-local and rollback consistency tests"
+      ],
+      "documents": [
+        "docs/data-model.md",
+        "docs/migrations-and-sync.md"
+      ],
+      "labels": [
+        "enhancement",
+        "area:core"
+      ]
+    },
+    {
+      "id": "P2-03",
+      "kind": "task",
+      "title": "Add durable offline desktop sync and conflict resolution",
+      "phase": 2,
+      "stage": "2A",
+      "area": "core",
+      "dependencies": [
+        "P2-02"
+      ],
+      "requirements": [
+        "R18",
+        "R16",
+        "R33",
+        "R34",
+        "R35",
+        "R36",
+        "R37",
+        "R38"
+      ],
+      "outcome": "Use a server-backed workspace offline and reconcile safely.",
+      "acceptance": [
+        "Durable pending command queue and server cursors",
+        "Idempotent replay, revisions and tombstones",
+        "Field-aware conflicts preserve manual edits without blind last-write-wins",
+        "Stale cache/pending changes are visible and local-only workspaces remain independent",
+        "Sync canonical obligation associations, evidence/knowledge versions, review checkpoints, follow-up plans and refresh/relevance policies using the existing revision and conflict contracts"
+      ],
+      "verification": [
+        "Disconnect/reconnect and duplicate queue tests",
+        "Concurrent completion/edit/move/delete races",
+        "Expired cursor and full-resync preservation tests",
+        "Offline lifecycle, merge/split, review and follow-up edits retain provenance and cannot revive obsolete work"
+      ],
+      "documents": [
+        "docs/data-model.md",
+        "docs/migrations-and-sync.md"
+      ],
+      "labels": [
+        "enhancement",
+        "area:core"
+      ]
+    },
+    {
+      "id": "P2-04",
+      "kind": "task",
+      "title": "Build the single-user web task interface",
+      "phase": 2,
+      "stage": "2A",
+      "area": "server",
+      "dependencies": [
+        "P2-01",
+        "P2-03"
+      ],
+      "requirements": [
+        "R15",
+        "R01"
+      ],
+      "outcome": "Manage the same tasks remotely in a simple responsive web UI.",
+      "acceptance": [
+        "Core list/detail/capture/search/group/links/contact/snooze parity",
+        "Authenticated session and useful error/offline states",
+        "Reuse command validation, not duplicated business logic",
+        "Key health and personal settings remain accessible"
+      ],
+      "verification": [
+        "Browser end-to-end and accessibility tests",
+        "API authorization/error contracts",
+        "Desktop-to-web task and reminder consistency"
+      ],
+      "documents": [
+        "docs/architecture.md",
+        "docs/api-and-mcp.md"
+      ],
+      "labels": [
+        "enhancement",
+        "area:server"
+      ]
+    },
+    {
+      "id": "P2-05",
+      "kind": "task",
+      "title": "Centralize scheduling and notification ownership",
+      "phase": 2,
+      "stage": "2A",
+      "area": "core",
+      "dependencies": [
+        "P2-03",
+        "P1-04",
+        "P1-28"
+      ],
+      "requirements": [
+        "R09",
+        "R05",
+        "R14",
+        "R37",
+        "R39"
+      ],
+      "outcome": "Schedule collection and reminders once across server and devices.",
+      "acceptance": [
+        "Durable leases, one canonical reminder authority and transactional outbox",
+        "Device ledger and generation-based duplicate suppression",
+        "Offline local alerts reconcile without claiming unsent cancellation",
+        "Catch-up, quiet-hours and source polling budgets preserved",
+        "Carry P1 adaptive refresh policies, invalidation/job identities, coverage watermarks and shared budget accounting into the server authority without duplicate desktop/server scans or a second policy engine"
+      ],
+      "verification": [
+        "Two scheduler race/failover tests",
+        "Device sleep/offline completion scenarios",
+        "Duplicate delivery and stalled lease recovery",
+        "Authority handoff during dirty-context refresh preserves coalescing, freshness/coverage and budget accounting under concurrent devices"
+      ],
+      "documents": [
+        "docs/data-model.md",
+        "docs/migrations-and-sync.md",
+        "docs/refresh-and-reconciliation.md"
+      ],
+      "labels": [
+        "enhancement",
+        "area:core"
+      ]
+    },
+    {
+      "id": "P2-06",
+      "kind": "task",
+      "title": "Implement pre-created agents and token lifecycle",
+      "phase": 2,
+      "stage": "2B",
+      "area": "security",
+      "dependencies": [
+        "P2-01"
+      ],
+      "requirements": [
+        "R17",
+        "R22"
+      ],
+      "outcome": "Register an agent before it connects and retain server control of access.",
+      "acceptance": [
+        "CLI/admin MCP creates record, issues token once and shows awaiting connection",
+        "Store only token hash/identity; agent stores token locally",
+        "Reset revokes old token and active stream/session epoch",
+        "Disable/delete cancels leases, refuses reconnect and rejects late results"
+      ],
+      "verification": [
+        "Pre-enrollment/unknown agent denial",
+        "Active-stream reset/delete integration tests",
+        "Token redaction, concurrent rotation and stale-result cases"
+      ],
+      "documents": [
+        "docs/security-and-policy.md"
+      ],
+      "labels": [
+        "enhancement",
+        "area:security"
+      ]
+    },
+    {
+      "id": "P2-07",
+      "kind": "task",
+      "title": "Implement agent-initiated bidirectional gRPC connection",
+      "phase": 2,
+      "stage": "2B",
+      "area": "connectors",
+      "dependencies": [
+        "P2-06"
+      ],
+      "requirements": [
+        "R17"
+      ],
+      "outcome": "Keep a durable duplex channel between remote host and server.",
+      "acceptance": [
+        "Agent connects outward over TLS with server-issued token metadata",
+        "Protobuf envelopes for hello, capabilities, heartbeat, job, ack, result chunks, cancel and status",
+        "Bounded flow control, resume sequence, deadlines and reconnect backoff",
+        "No required inbound listener, reverse tunnel or mandatory client certificate"
+      ],
+      "verification": [
+        "Real gRPC bidirectional integration tests",
+        "Slow-consumer/partial-stream/network-loss chaos",
+        "Version incompatibility and revocation during transfer"
+      ],
+      "documents": [
+        "docs/connectors-and-agents.md"
+      ],
+      "labels": [
+        "enhancement",
+        "area:connectors"
+      ]
+    },
+    {
+      "id": "P2-08",
+      "kind": "task",
+      "title": "Execute scoped jobs and CLI profiles on remote hosts",
+      "phase": 2,
+      "stage": "2B",
+      "area": "connectors",
+      "dependencies": [
+        "P2-07",
+        "P1-16"
+      ],
+      "requirements": [
+        "R10",
+        "R11",
+        "R17",
+        "R37",
+        "R39"
+      ],
+      "outcome": "Collect restricted-access resources where they are reachable and return planning information.",
+      "acceptance": [
+        "Jobs name agent/profile/source and capability grant",
+        "Local source credentials stay on host; planning results return centrally",
+        "Durable result spool, lease fencing and idempotent ingestion",
+        "Cancellation/time/output/concurrency limits applied to process tree",
+        "Remote results carry source coverage, input revisions, freshness and usage/accounting receipts; partial output or old evidence cannot be published as a complete current scan"
+      ],
+      "verification": [
+        "Corporate-profile-to-central-general-key acceptance path",
+        "Offline host and restart/replay tests",
+        "Wrong-profile, expired lease and duplicate result rejection",
+        "Disconnected, partial, late and duplicated remote collection retains explicit coverage and reconciles reservations without false freshness"
+      ],
+      "documents": [
+        "docs/connectors-and-agents.md",
+        "docs/refresh-and-reconciliation.md"
+      ],
+      "labels": [
+        "enhancement",
+        "area:connectors"
+      ]
+    },
+    {
+      "id": "P2-09",
+      "kind": "task",
+      "title": "Add standards-based Web Push delivery",
+      "phase": 2,
+      "stage": "2B",
+      "area": "ops",
+      "dependencies": [
+        "P2-04",
+        "P2-05"
+      ],
+      "requirements": [
+        "R19",
+        "R05"
+      ],
+      "outcome": "Receive permitted browser notifications without an open task page.",
+      "acceptance": [
+        "HTTPS service worker subscription and user-initiated permission",
+        "Per-user/device subscriptions, expiry removal and test notification",
+        "Task open/callback revalidates login and current access",
+        "Shared reminder generation and snooze semantics"
+      ],
+      "verification": [
+        "Service-worker browser tests",
+        "Invalid/expired endpoint and denied permission",
+        "Duplicate native/web delivery and stale access cases"
+      ],
+      "documents": [
+        "docs/notifications.md",
+        "docs/release-operations.md"
+      ],
+      "labels": [
+        "enhancement",
+        "area:ops"
+      ]
+    },
+    {
+      "id": "P2-10",
+      "kind": "task",
+      "title": "Add PostgreSQL storage and verified SQLite conversion",
+      "phase": 2,
+      "stage": "2C",
+      "area": "core",
+      "dependencies": [
+        "P2-02"
+      ],
+      "requirements": [
+        "R16",
+        "R15"
+      ],
+      "outcome": "Use a scalable server database with the same domain semantics.",
+      "acceptance": [
+        "Repository contract implemented against both engines",
+        "Matching constraints, timestamps, IDs and transaction/outbox behavior",
+        "Checkpointed conversion with verification and rollback",
+        "Local desktop continues using SQLite"
+      ],
+      "verification": [
+        "Same contract suite on SQLite/PostgreSQL",
+        "Upgrade and conversion failure matrix",
+        "Concurrent command/isolation and restore tests"
+      ],
+      "documents": [
+        "docs/data-model.md",
+        "docs/migrations-and-sync.md"
+      ],
+      "labels": [
+        "enhancement",
+        "area:core"
+      ]
+    },
+    {
+      "id": "P2-11",
+      "kind": "task",
+      "title": "Expose operational health, budgets and recoverable diagnostics",
+      "phase": 2,
+      "stage": "2C",
+      "area": "ops",
+      "dependencies": [
+        "P2-05",
+        "P2-08"
+      ],
+      "requirements": [
+        "R28",
+        "R12",
+        "R37",
+        "R38",
+        "R39"
+      ],
+      "outcome": "Understand failed scans, unhealthy keys, disconnected agents and backup state.",
+      "acceptance": [
+        "Structured redacted diagnostics with request/job/source IDs",
+        "Key next-retry, quota/budget and agent last-seen visible",
+        "Backup/restore and safe support export commands",
+        "Bounded logs and queue/storage retention",
+        "Project the existing source coverage, refresh reasons, invalidation backlog, acquisition/analysis cost and attention counters rather than creating alternate health or budget stores"
+      ],
+      "verification": [
+        "Redaction and export tests",
+        "Synthetic failure-to-diagnostic workflows",
+        "Budget reservation and recovery metric consistency",
+        "Coverage failure, deferred refresh and uncertain acquisition usage produce consistent user-facing and operational diagnostics"
+      ],
+      "documents": [
+        "docs/notifications.md",
+        "docs/release-operations.md",
+        "docs/current-context.md",
+        "docs/refresh-and-reconciliation.md"
+      ],
+      "labels": [
+        "enhancement",
+        "area:ops"
+      ]
+    },
+    {
+      "id": "P2-12",
+      "kind": "task",
+      "title": "Verify server, web, agents and local-mode release",
+      "phase": 2,
+      "stage": "2C",
+      "area": "qa",
+      "dependencies": [
+        "P2-01",
+        "P2-02",
+        "P2-03",
+        "P2-04",
+        "P2-05",
+        "P2-06",
+        "P2-07",
+        "P2-08",
+        "P2-09",
+        "P2-10",
+        "P2-11"
+      ],
+      "requirements": [
+        "R24",
+        "R27",
+        "R02",
+        "R16"
+      ],
+      "outcome": "Ship P2 without weakening the standalone desktop.",
+      "acceptance": [
+        "All P1 scenarios pass unchanged",
+        "Conversion, sync, token reset, gRPC and remote profile journeys pass",
+        "Browser/Web Push and two-store suites pass",
+        "Recovery and compatible-version evidence packaged"
+      ],
+      "verification": [
+        "Full P2 journey with fault injection",
+        "Offline replay and revocation soak",
+        "Previous-release client/schema compatibility"
+      ],
+      "documents": [
+        "docs/quality-and-testing.md",
+        "docs/release-operations.md"
+      ],
+      "labels": [
+        "enhancement",
+        "area:qa"
+      ]
+    },
+    {
+      "id": "P3-01",
+      "kind": "task",
+      "title": "Introduce OIDC login for native and web clients",
+      "phase": 3,
+      "stage": "3A",
+      "area": "security",
+      "dependencies": [
+        "P2-12"
+      ],
+      "requirements": [
+        "R20"
+      ],
+      "outcome": "Authenticate multiple people without sharing a local owner session.",
+      "acceptance": [
+        "Authorization code/PKCE and native callback design",
+        "Identity bound to issuer plus subject, not email",
+        "Session expiry/logout/revocation handled",
+        "Agent tokens remain separate machine credentials"
+      ],
+      "verification": [
+        "OIDC provider fixtures and staging tests",
+        "Callback/state/nonce/PKCE error cases",
+        "Issuer-sub collision and session revocation tests"
+      ],
+      "documents": [
+        "docs/security-and-policy.md"
+      ],
+      "labels": [
+        "enhancement",
+        "area:security"
+      ]
+    },
+    {
+      "id": "P3-02",
+      "kind": "task",
+      "title": "Migrate single owner to workspaces and memberships",
+      "phase": 3,
+      "stage": "3A",
+      "area": "core",
+      "dependencies": [
+        "P3-01",
+        "P2-10"
+      ],
+      "requirements": [
+        "R16",
+        "R20",
+        "R21"
+      ],
+      "outcome": "Upgrade existing installations into explicit collaboration scopes.",
+      "acceptance": [
+        "Preserve all existing IDs and map original owner explicitly",
+        "Membership and role backfill is transactional",
+        "Personal/group/source organization semantics remain distinct",
+        "Interrupted or ambiguous identity mapping stops safely"
+      ],
+      "verification": [
+        "P2-to-P3 migration fixtures",
+        "Ownership and source-scope checksums",
+        "Interrupted mapping/restore scenarios"
+      ],
+      "documents": [
+        "docs/data-model.md",
+        "docs/migrations-and-sync.md"
+      ],
+      "labels": [
+        "enhancement",
+        "area:core"
+      ]
+    },
+    {
+      "id": "P3-03",
+      "kind": "task",
+      "title": "Enforce workspace and group access consistently",
+      "phase": 3,
+      "stage": "3A",
+      "area": "security",
+      "dependencies": [
+        "P3-02"
+      ],
+      "requirements": [
+        "R21",
+        "R06",
+        "R33",
+        "R34",
+        "R36",
+        "R38",
+        "R39"
+      ],
+      "outcome": "Share selected work without exposing other records.",
+      "acceptance": [
+        "Reads/writes/search/counts/exports/events/MCP enforce membership and group scope",
+        "Contacts and links cannot leak inaccessible work",
+        "Active jobs and streams recheck revoked permissions",
+        "System admin role does not automatically grant task-content access",
+        "Canonical associations, derived knowledge, digests, coverage summaries and attention records enforce current access; merging or caching across contexts never grants access to restricted evidence"
+      ],
+      "verification": [
+        "Cross-tenant negative test matrix",
+        "Role changes during streams/jobs",
+        "Enumeration, cache and aggregate-count leakage tests",
+        "Revocation and cross-group semantic association cannot leak derived text, evidence, digest entries or coverage details"
+      ],
+      "documents": [
+        "docs/security-and-policy.md",
+        "docs/current-context.md"
+      ],
+      "labels": [
+        "enhancement",
+        "area:security"
+      ]
+    },
+    {
+      "id": "P3-04",
+      "kind": "task",
+      "title": "Add shared-task assignment and per-user notifications",
+      "phase": 3,
+      "stage": "3A",
+      "area": "native",
+      "dependencies": [
+        "P3-03"
+      ],
+      "requirements": [
+        "R20",
+        "R04",
+        "R05"
+      ],
+      "outcome": "Collaborate on tasks while preserving personal reminder choices.",
+      "acceptance": [
+        "Separate contact records from authenticated assignees",
+        "Revision-aware shared edits and attribution",
+        "Per-recipient reminders/snoozes/acknowledgements",
+        "Native/web support collaboration without extra required fields for local use"
+      ],
+      "verification": [
+        "Two-user concurrent edit scenarios",
+        "Assignment/access-loss notification tests",
+        "Local-only UX regression"
+      ],
+      "documents": [
+        "docs/product.md"
+      ],
+      "labels": [
+        "enhancement",
+        "area:native"
+      ]
+    },
+    {
+      "id": "P3-05",
+      "kind": "task",
+      "title": "Scope credentials, profiles and budgets by owner and workspace",
+      "phase": 3,
+      "stage": "3B",
+      "area": "ai",
+      "dependencies": [
+        "P3-03",
+        "P1-14"
+      ],
+      "requirements": [
+        "R11",
+        "R12",
+        "R21"
+      ],
+      "outcome": "Use personal and organization AI pools without cross-user credential leakage.",
+      "acceptance": [
+        "Credential owners and execution principals explicitly bound",
+        "General keys process authorized stored planning data; org keys stay org-specific",
+        "Shared service profiles opt-in with auditable administration",
+        "Quotas/concurrency reservations and manual lifecycle operations preserve scope"
+      ],
+      "verification": [
+        "Multiuser key-pool routing matrix",
+        "Shared-key failure and budget races",
+        "Secret ownership/offboarding and cached-result tests"
+      ],
+      "documents": [
+        "docs/ai-and-flows.md",
+        "docs/security-and-policy.md"
+      ],
+      "labels": [
+        "enhancement",
+        "area:ai"
+      ]
+    },
+    {
+      "id": "P3-06",
+      "kind": "task",
+      "title": "Deliver administrative CLI and separately scoped MCP",
+      "phase": 3,
+      "stage": "3B",
+      "area": "security",
+      "dependencies": [
+        "P3-05",
+        "P2-06"
+      ],
+      "requirements": [
+        "R22",
+        "R17"
+      ],
+      "outcome": "Administer users, access, agents and profiles before an admin GUI exists.",
+      "acceptance": [
+        "Commands cover memberships, roles, agents/tokens, keys, source schedules and flow activation",
+        "Read/write/admin scopes are explicit",
+        "Changes record actor, revision and redacted audit",
+        "Dry-run/explain and optimistic concurrency supported where useful"
+      ],
+      "verification": [
+        "Admin command contract/authorization matrix",
+        "CLI/MCP parity",
+        "Role revocation and concurrent configuration updates"
+      ],
+      "documents": [
+        "docs/security-and-policy.md"
+      ],
+      "labels": [
+        "enhancement",
+        "area:security"
+      ]
+    },
+    {
+      "id": "P3-07",
+      "kind": "task",
+      "title": "Implement offboarding, retention and authorized data export",
+      "phase": 3,
+      "stage": "3B",
+      "area": "core",
+      "dependencies": [
+        "P3-06"
+      ],
+      "requirements": [
+        "R21",
+        "R16",
+        "R28"
+      ],
+      "outcome": "Remove access while retaining attributable recoverable records.",
+      "acceptance": [
+        "Disable user and revoke sessions/jobs/agent grants immediately",
+        "Explicit data ownership transfer and retention policy",
+        "Authorized export/import preserve IDs/provenance with documented workspace-copy mapping",
+        "Delete secret material while preserving audit tombstones"
+      ],
+      "verification": [
+        "Offboarding during in-flight work",
+        "Retention/export/restore tests",
+        "Former-user cached access and source credential revocation"
+      ],
+      "documents": [
+        "docs/data-model.md",
+        "docs/migrations-and-sync.md"
+      ],
+      "labels": [
+        "enhancement",
+        "area:core"
+      ]
+    },
+    {
+      "id": "P3-08",
+      "kind": "task",
+      "title": "Verify multiuser isolation and upgrade release",
+      "phase": 3,
+      "stage": "3B",
+      "area": "qa",
+      "dependencies": [
+        "P3-01",
+        "P3-02",
+        "P3-03",
+        "P3-04",
+        "P3-05",
+        "P3-06",
+        "P3-07"
+      ],
+      "requirements": [
+        "R24",
+        "R27",
+        "R16",
+        "R21"
+      ],
+      "outcome": "Ship collaboration with measured isolation and migration evidence.",
+      "acceptance": [
+        "OIDC, tenant/group access, key scope and active revocation suites pass",
+        "Restore and upgrade all supported previous modes",
+        "Local-only P1 workflows remain independent of OIDC",
+        "No open high-severity boundary failures"
+      ],
+      "verification": [
+        "Complete negative isolation matrix",
+        "Load/race/offboarding soak",
+        "Supported historical upgrades and rollback drill"
+      ],
+      "documents": [
+        "docs/quality-and-testing.md",
+        "docs/release-operations.md"
+      ],
+      "labels": [
+        "enhancement",
+        "area:qa"
+      ]
+    },
+    {
+      "id": "P4-01",
+      "kind": "task",
+      "title": "Add focused admin navigation and membership UI",
+      "phase": 4,
+      "stage": "4A",
+      "area": "server",
+      "dependencies": [
+        "P3-08"
+      ],
+      "requirements": [
+        "R23"
+      ],
+      "outcome": "Manage collaboration through a separate simple administrative area.",
+      "acceptance": [
+        "Role-gated admin navigation",
+        "Users, workspaces, memberships and scoped roles",
+        "Existing command APIs reused",
+        "Ordinary task UX remains unchanged"
+      ],
+      "verification": [
+        "Admin UI accessibility and browser tests",
+        "UI/CLI/MCP command equivalence",
+        "Unauthorized navigation and stale-revision errors"
+      ],
+      "documents": [
+        "docs/architecture.md",
+        "docs/api-and-mcp.md"
+      ],
+      "labels": [
+        "enhancement",
+        "area:server"
+      ]
+    },
+    {
+      "id": "P4-02",
+      "kind": "task",
+      "title": "Add administrative key health and routing controls",
+      "phase": 4,
+      "stage": "4A",
+      "area": "ai",
+      "dependencies": [
+        "P4-01",
+        "P3-05"
+      ],
+      "requirements": [
+        "R23",
+        "R12"
+      ],
+      "outcome": "Inspect provider problems and manage shared key pools graphically.",
+      "acceptance": [
+        "Show last status/reason and next retry with ownership/scope",
+        "Retry now, pause until, indefinite disable and delete match native/CLI semantics",
+        "Explain acquisition-versus-planning eligibility",
+        "Never display stored secrets in diagnostics"
+      ],
+      "verification": [
+        "Key lifecycle parity across surfaces",
+        "Multi-admin races and role checks",
+        "Pool recovery/status rendering scenarios"
+      ],
+      "documents": [
+        "docs/ai-and-flows.md",
+        "docs/security-and-policy.md"
+      ],
+      "labels": [
+        "enhancement",
+        "area:ai"
+      ]
+    },
+    {
+      "id": "P4-03",
+      "kind": "task",
+      "title": "Add agent registration, token reset and job UI",
+      "phase": 4,
+      "stage": "4A",
+      "area": "connectors",
+      "dependencies": [
+        "P4-01",
+        "P3-06"
+      ],
+      "requirements": [
+        "R23",
+        "R17"
+      ],
+      "outcome": "Register and operate remote agents from the admin UI.",
+      "acceptance": [
+        "Create record and show token once before waiting for connection",
+        "Online/offline/last-seen/capability/profile state",
+        "Reset/disable/delete closes active connection as command layer specifies",
+        "Cancel jobs and inspect bounded redacted results"
+      ],
+      "verification": [
+        "Browser-to-real-gRPC lifecycle test",
+        "Token reset while streaming result",
+        "Secret redaction and offline agent status tests"
+      ],
+      "documents": [
+        "docs/connectors-and-agents.md"
+      ],
+      "labels": [
+        "enhancement",
+        "area:connectors"
+      ]
+    },
+    {
+      "id": "P4-04",
+      "kind": "task",
+      "title": "Add source schedules and flow-version administration",
+      "phase": 4,
+      "stage": "4B",
+      "area": "connectors",
+      "dependencies": [
+        "P4-01",
+        "P1-18",
+        "P1-28",
+        "P1-29"
+      ],
+      "requirements": [
+        "R23",
+        "R08",
+        "R13",
+        "R37",
+        "R38",
+        "R39"
+      ],
+      "outcome": "Manage proactive collection and deterministic rules without config-file edits.",
+      "acceptance": [
+        "Source health and scheduled next run with scope",
+        "Flow validation/replay/shadow/activation/rollback UI",
+        "Show deterministic-versus-AI step and expected budget",
+        "Version conflicts and broken credentials actionable",
+        "Admin controls reuse existing refresh cadence/freshness, attention and budget commands with parity; basic personal refresh controls already ship in P1-28, so Phase 4 adds no new scheduler or policy store"
+      ],
+      "verification": [
+        "Flow and schedule API/UI parity",
+        "Replay and rollback acceptance",
+        "Invalid configuration and stale-source tests",
+        "Refresh/relevance-policy UI, CLI and MCP parity preserves cadence bounds, coverage and shared budgets"
+      ],
+      "documents": [
+        "docs/connectors-and-agents.md",
+        "docs/current-context.md",
+        "docs/refresh-and-reconciliation.md"
+      ],
+      "labels": [
+        "enhancement",
+        "area:connectors"
+      ]
+    },
+    {
+      "id": "P4-05",
+      "kind": "task",
+      "title": "Add audit, backup and operational dashboards",
+      "phase": 4,
+      "stage": "4B",
+      "area": "ops",
+      "dependencies": [
+        "P4-01",
+        "P2-11"
+      ],
+      "requirements": [
+        "R23",
+        "R28"
+      ],
+      "outcome": "Find and repair operational problems from one administration view.",
+      "acceptance": [
+        "Search redacted audits by actor/job/source",
+        "Backup status, restore preflight and diagnostics",
+        "Queue, latency, key failure and agent health summaries",
+        "Pagination/retention and role filtering applied"
+      ],
+      "verification": [
+        "Audit/event-to-display integration",
+        "Large-history accessibility/performance tests",
+        "Backup preflight and forbidden-detail tests"
+      ],
+      "documents": [
+        "docs/notifications.md",
+        "docs/release-operations.md"
+      ],
+      "labels": [
+        "enhancement",
+        "area:ops"
+      ]
+    },
+    {
+      "id": "P4-06",
+      "kind": "task",
+      "title": "Verify administrative parity and complete release",
+      "phase": 4,
+      "stage": "4B",
+      "area": "qa",
+      "dependencies": [
+        "P4-01",
+        "P4-02",
+        "P4-03",
+        "P4-04",
+        "P4-05"
+      ],
+      "requirements": [
+        "R24",
+        "R27",
+        "R23"
+      ],
+      "outcome": "Ship the admin UI without introducing alternate security or business logic.",
+      "acceptance": [
+        "Every admin action has UI/CLI/MCP parity evidence",
+        "Full earlier-phase tests and migrations pass",
+        "Accessibility and least-privilege checks pass",
+        "Recoverable upgrades and operator runbooks complete"
+      ],
+      "verification": [
+        "End-to-end admin journeys",
+        "Concurrent-admin and secret-redaction suite",
+        "Full release and restore drill"
+      ],
+      "documents": [
+        "docs/quality-and-testing.md",
+        "docs/release-operations.md"
+      ],
+      "labels": [
+        "enhancement",
+        "area:qa"
+      ]
+    }
+  ]
+}

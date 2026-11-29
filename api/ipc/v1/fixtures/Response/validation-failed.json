@@ -1,0 +1,25 @@
+{
+  "jsonrpc": "2.0",
+  "id": 2,
+  "error": {
+    "code": -32602,
+    "message": "the task is invalid",
+    "data": {
+      "code": "validation_failed",
+      "retryable": false,
+      "request_id": "b7c1-42",
+      "fields": [
+        {
+          "field": "title",
+          "reason": "too_long",
+          "message": "the title has 201 characters; at most 200 are allowed"
+        },
+        {
+          "field": "urgency",
+          "reason": "invalid_value",
+          "message": "the urgency must be low, normal, high or urgent"
+        }
+      ]
+    }
+  }
+}

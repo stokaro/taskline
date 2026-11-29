@@ -1,0 +1,113 @@
+import AppKit
+import SwiftUI
+
+/// The title field of the capture panel: a plain AppKit text field, so the
+/// panel's field editor edits it (CaptureFieldEditor). A SwiftUI TextField
+/// brings a field editor of its own, which takes file drops and pastes
+/// every line into the title.
+struct CaptureTextField: NSViewRepresentable {
+    @Binding var text: String
+    var placeholder: String
+    var label: String
+    var identifier: String
+    /// A change moves the focus here.
+    var focusRequest: Int
+    /// Return.
+    var onSubmit: () -> Void
+    /// Takes the lines of a paste after the first one.
+    var onPasteRest: (String) -> Void
+
+    func makeNSView(context: Context) -> CaptureTitleField {
+        let field = CaptureTitleField(string: text)
+        field.delegate = context.coordinator
+        field.controlSize = .large
+        field.font = .systemFont(ofSize: NSFont.systemFontSize(for: .large))
+        field.bezelStyle = .roundedBezel
+        field.usesSingleLineMode = true
+        field.lineBreakMode = .byTruncatingTail
+        field.cell?.isScrollable = true
+        field.cell?.wraps = false
+        // Drops go to the panel's drop target and its rules.
+        field.unregisterDraggedTypes()
+        field.setAccessibilityIdentifier(identifier)
+        return field
+    }
+
+    func updateNSView(_ field: CaptureTitleField, context: Context) {
+        context.coordinator.parent = self
+        field.onPasteRest = onPasteRest
+        field.placeholderString = placeholder
+        field.setAccessibilityLabel(label)
+        field.isEnabled = context.environment.isEnabled
+        // The store gives a refused capture's text back.
+        if field.stringValue != text { field.stringValue = text }
+        if context.coordinator.focusRequest != focusRequest {
+            context.coordinator.focusRequest = focusRequest
+            // Not during the update: the field may not be in its window yet.
+            Task { field.focus() }
+        }
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView field: CaptureTitleField, context: Context) -> CGSize? {
+        let width = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? 480
+        return CGSize(width: width, height: field.intrinsicContentSize.height)
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    final class Coordinator: NSObject, NSTextFieldDelegate {
+        var parent: CaptureTextField
+        /// The last request the field followed; none at first, so the field
+        /// takes the focus when it appears.
+        var focusRequest: Int?
+
+        init(_ parent: CaptureTextField) {
+            self.parent = parent
+        }
+
+        func controlTextDidChange(_ notification: Notification) {
+            guard let field = notification.object as? NSTextField else { return }
+            parent.text = field.stringValue
+        }
+
+        func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+            // Return and Escape belong to an input method while it composes.
+            // Escape is also kept from the panel, which would close under
+            // the composition.
+            if textView.hasMarkedText() { return selector == #selector(NSResponder.cancelOperation(_:)) }
+            switch selector {
+            case #selector(NSResponder.insertNewline(_:)):
+                parent.onSubmit()
+                return true
+            case #selector(NSResponder.cancelOperation(_:)):
+                // The panel closes; a text view would offer completions.
+                control.window?.cancelOperation(control)
+                return true
+            default:
+                return false
+            }
+        }
+    }
+}
+
+/// The text field that the capture panel's field editor edits. The editor
+/// hands it the lines of a paste after the first one.
+final class CaptureTitleField: NSTextField {
+    var onPasteRest: (String) -> Void = { _ in }
+    private var focusPending = false
+
+    /// Takes the keyboard focus now, or once the field is in a window.
+    func focus() {
+        guard let window else {
+            focusPending = true
+            return
+        }
+        focusPending = false
+        window.makeFirstResponder(self)
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if focusPending { focus() }
+    }
+}

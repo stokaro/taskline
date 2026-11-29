@@ -1,0 +1,18 @@
+// Copy this file to Local.xcconfig, next to it, and put in the Team ID of
+// the Apple Development certificate in your login keychain. Xcode shows it
+// under Settings > Accounts > your Apple ID > the team; it is also the
+// organizational unit (OU) of the certificate's subject:
+//
+//   security find-certificate -c "Apple Development" -p |
+//     openssl x509 -noout -subject -nameopt multiline | grep organizationalUnitName
+//
+// The ten characters in parentheses in the certificate's name are usually
+// a different value and do not work here. Git ignores Local.xcconfig, so the
+// Team ID stays on this Mac.
+//
+// Without this file the app and its helper are signed ad hoc. That works,
+// but macOS then treats every rebuild as a new app: notification and other
+// privacy permissions, and Keychain access from later increments, are asked
+// for again after each build.
+
+DEVELOPMENT_TEAM = ABCDE12345

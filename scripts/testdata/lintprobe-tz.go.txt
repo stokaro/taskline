@@ -1,0 +1,9 @@
+package tz
+
+import "time"
+
+// Probe loads a zone, which tz may do, and reads time, which it may not.
+func Probe() (*time.Location, time.Time, error) {
+	loc, err := time.LoadLocation("Europe/Prague")
+	return loc, time.Now(), err
+}

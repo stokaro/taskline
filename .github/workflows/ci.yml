@@ -1,0 +1,114 @@
+# Hosted CI runs on Linux only. Native macOS lanes run locally through
+# `make native-check` and report the `native-check` commit status
+# (docs/quality-and-testing.md §5.1). The `ci` job aggregates every lane and
+# is the single check the merge guard (scripts/merge-pr.sh) requires.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions: {}
+
+# A pull request keeps only its newest run. Each push to master gets its own
+# group, so a queued push is never replaced and every commit gets a result.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  changes:
+    name: changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      native: ${{ steps.diff.outputs.native }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: diff
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: scripts/ci-changes.sh "$BASE" "$HEAD" >> "$GITHUB_OUTPUT"
+
+  go:
+    name: go
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          version: 2026.11.11
+      - name: Download modules
+        run: go mod download && (cd tools && go mod download)
+      - name: Lint
+        run: make lint lint-selftest shell
+      - name: Check the network isolation
+        # Inside the sandbox: no DNS, no route, no sudo (no_new_privs), no
+        # docker.sock (no supplementary groups).
+        run: >-
+          scripts/offline.sh bash -c
+          '! getent ahosts proxy.golang.org && ! timeout 5 bash -c "</dev/tcp/1.1.1.1/443"
+          && ! sudo -n true && ! test -w /var/run/docker.sock'
+      - name: Tests without network
+        run: scripts/offline.sh make test race fuzz-smoke
+      - name: Modules, vulnerabilities and darwin cross-check
+        run: make mod vuln cross
+
+  repo:
+    name: repo
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          version: 2026.11.11
+      - name: Planning, workflows, secrets and spelling
+        run: make plan actions secrets spell
+
+  ci:
+    name: ci
+    if: ${{ !cancelled() }}
+    needs: [changes, go, repo]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      statuses: write # publishes native-check=success "not required" for changes without native paths
+    steps:
+      - name: Require every lane
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          for result in $RESULTS; do
+            if [ "$result" != success ]; then
+              echo "a required lane did not succeed: $RESULTS"
+              exit 1
+            fi
+          done
+      - name: Mark native-check as not required
+        if: needs.changes.outputs.native == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: >-
+          gh api "repos/$REPO/statuses/$SHA" --silent
+          -f state=success -f context=native-check
+          -f description="not required: no native or Go paths changed"

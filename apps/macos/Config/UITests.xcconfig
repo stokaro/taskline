@@ -1,0 +1,19 @@
+#include "Shared.xcconfig"
+
+// The XCUITest workflows. They drive the app through its accessibility
+// representation and take over the keyboard and mouse, so only the owner
+// runs them (`make native-ui`). scripts/native-xcode.sh builds the app for
+// them with the test identifier com.stokaro.taskline.test.ui, so a
+// run never changes the defaults, saved windows or permissions of the real
+// app or of a Debug build, and the app opens only the store a test names.
+PRODUCT_NAME = TasklineUITests
+PRODUCT_BUNDLE_IDENTIFIER = com.stokaro.taskline.ui-tests
+GENERATE_INFOPLIST_FILE = YES
+LD_RUNPATH_SEARCH_PATHS = $(inherited) @loader_path/../Frameworks
+ENABLE_HARDENED_RUNTIME = NO
+TEST_TARGET_NAME = Taskline
+
+// Xcode signs the runner of these tests with App Sandbox on and adds this
+// target's entitlements, which let it write the lane's scratch tree, where
+// TestApp keeps each test's store.
+CODE_SIGN_ENTITLEMENTS = Config/UITests.entitlements

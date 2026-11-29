@@ -1,0 +1,164 @@
+$ taskline task add --pin --urgency high Pinned at once
+81e91378-001c-452d-9049-f0daf9fc755e open, pinned, revision 1 (applied)
+exit 0
+
+$ taskline task edit 605c7185-0aa6-4831-87ab-5e64c52cdad8
+! taskline: nothing to change: pass --title, --excerpt, --clear-excerpt, --details, --clear-details, --urgency, --pin, --unpin, --due, --due-at, --due-local or --no-due
+exit 1
+
+$ taskline task edit --title Renamed --excerpt Short. --details Long. 605c7185-0aa6-4831-87ab-5e64c52cdad8
+605c7185-0aa6-4831-87ab-5e64c52cdad8 open, revision 1 (looked up) -> 2 (applied)
+! taskline: revision 1 looked up
+exit 0
+
+$ taskline task edit --clear-excerpt --pin --revision 2 605c7185-0aa6-4831-87ab-5e64c52cdad8
+605c7185-0aa6-4831-87ab-5e64c52cdad8 open, pinned, revision 2 -> 3 (applied)
+exit 0
+
+$ taskline task edit --urgency normal --revision 3 605c7185-0aa6-4831-87ab-5e64c52cdad8
+605c7185-0aa6-4831-87ab-5e64c52cdad8 open, pinned, revision 3 -> 3 (unchanged)
+exit 0
+
+$ taskline task edit --unpin --revision 2 605c7185-0aa6-4831-87ab-5e64c52cdad8
+! taskline: tasks.update: expected revision 2, but the task is at revision 3 (revision_conflict)
+exit 1
+
+$ taskline task edit --pin --unpin 605c7185-0aa6-4831-87ab-5e64c52cdad8
+! taskline: if any flags in the group [pin unpin] are set none of the others can be; [pin unpin] were all set
+exit 1
+
+$ taskline task edit --excerpt x --clear-excerpt 605c7185-0aa6-4831-87ab-5e64c52cdad8
+! taskline: if any flags in the group [excerpt clear-excerpt] are set none of the others can be; [clear-excerpt excerpt] were all set
+exit 1
+
+$ taskline task edit --title   --urgency soon 605c7185-0aa6-4831-87ab-5e64c52cdad8
+! taskline: revision 3 looked up
+! taskline: tasks.update: title: the title is empty
+! urgency: the urgency must be low, normal, high or urgent (validation_failed)
+exit 1
+
+$ taskline task edit --json --unpin --clear-details 605c7185-0aa6-4831-87ab-5e64c52cdad8
+{
+  "outcome": "applied",
+  "command": "tasks.update",
+  "commit_seq": 0,
+  "affected": [],
+  "task": {
+    "id": "605c7185-0aa6-4831-87ab-5e64c52cdad8",
+    "workspace_id": "7a1c0000-0000-4000-8000-000000000002",
+    "revision": 4,
+    "title": "Renamed",
+    "status": "open",
+    "urgency": "normal",
+    "pinned": false,
+    "deadline": {
+      "kind": "none"
+    },
+    "created_at": "2026-11-26T09:00:00Z",
+    "created_by": "7a1c0000-0000-4000-8000-000000000001",
+    "updated_at": "2026-11-26T10:00:00Z",
+    "updated_by": "7a1c0000-0000-4000-8000-000000000001",
+    "activation_seq": 1,
+    "sort_key": "V",
+    "organization_assignment": "inherited"
+  }
+}
+! taskline: revision 3 looked up
+exit 0
+
+$ taskline task add --due 2026-12-04 Due on Friday
+faf1f4af-980a-450e-9a82-c95c59165416 open, due 2026-12-04 (Europe/Prague), revision 1 (applied)
+! taskline: the deadline is in Europe/Prague, the system time zone; pass --tz to choose another
+exit 0
+
+$ taskline task add --due-local 2026-12-04 14:30 --tz Asia/Kolkata Call at two
+95e9a6ce-6c27-4c7c-b455-db532be92b3b open, due 2026-12-04T14:30:00+05:30 (Asia/Kolkata), revision 1 (applied)
+exit 0
+
+$ taskline task edit --due-at 2026-12-04T14:30:00Z --tz America/New_York 605c7185-0aa6-4831-87ab-5e64c52cdad8
+605c7185-0aa6-4831-87ab-5e64c52cdad8 open, due 2026-12-04T09:30:00-05:00 (America/New_York), revision 4 (looked up) -> 5 (applied)
+! taskline: revision 4 looked up
+exit 0
+
+$ taskline task edit --due-local 2026-10-25 02:30 --tz Europe/Prague 605c7185-0aa6-4831-87ab-5e64c52cdad8
+! taskline: revision 5 looked up
+! taskline: tasks.update: deadline.local: 2026-10-25T02:30 happens more than once in Europe/Prague; send the instant with the offset you mean (validation_failed)
+! to choose one, pass --due-at 2026-10-25T02:30:00+02:00 or --due-at 2026-10-25T02:30:00+01:00 in place of --due-local
+exit 1
+
+$ taskline task edit --due-local 2026-03-29 02:30 605c7185-0aa6-4831-87ab-5e64c52cdad8
+! taskline: the deadline is in Europe/Prague, the system time zone; pass --tz to choose another
+! taskline: revision 5 looked up
+! taskline: tasks.update: deadline.local: 2026-03-29T02:30 does not exist in Europe/Prague because the clocks skip it; the next valid time is 2026-03-29T03:00:00+02:00 (validation_failed)
+! to take the next valid time, pass --due-at 2026-03-29T03:00:00+02:00 in place of --due-local
+exit 1
+
+$ taskline task edit --due 2026-02-29 --tz Local 605c7185-0aa6-4831-87ab-5e64c52cdad8
+! taskline: revision 5 looked up
+! taskline: tasks.update: deadline.date: the date 2026-02-29 does not exist or is not from 1900-01-01 to 9999-12-31
+! deadline.time_zone: the name Local is not a time zone; name the zone, such as Europe/Prague (validation_failed)
+exit 1
+
+$ taskline task edit --tz Asia/Kolkata 605c7185-0aa6-4831-87ab-5e64c52cdad8
+! taskline: --tz needs --due, --due-at or --due-local
+exit 1
+
+$ taskline task edit --no-due --tz UTC 605c7185-0aa6-4831-87ab-5e64c52cdad8
+! taskline: if any flags in the group [no-due tz] are set none of the others can be; [no-due tz] were all set
+exit 1
+
+$ taskline task edit --due 2026-12-04 --due-at 2026-12-04T14:30:00Z 605c7185-0aa6-4831-87ab-5e64c52cdad8
+! taskline: if any flags in the group [due due-at due-local no-due] are set none of the others can be; [due due-at] were all set
+exit 1
+
+$ taskline task edit --json --due 2026-12-04 --tz Pacific/Kiritimati 605c7185-0aa6-4831-87ab-5e64c52cdad8
+{
+  "outcome": "applied",
+  "command": "tasks.update",
+  "commit_seq": 0,
+  "affected": [],
+  "task": {
+    "id": "605c7185-0aa6-4831-87ab-5e64c52cdad8",
+    "workspace_id": "7a1c0000-0000-4000-8000-000000000002",
+    "revision": 6,
+    "title": "Renamed",
+    "status": "open",
+    "urgency": "normal",
+    "pinned": false,
+    "deadline": {
+      "kind": "date",
+      "date": "2026-12-04",
+      "time_zone": "Pacific/Kiritimati"
+    },
+    "overdue_at": "2026-12-04T10:00:00Z",
+    "created_at": "2026-11-26T09:00:00Z",
+    "created_by": "7a1c0000-0000-4000-8000-000000000001",
+    "updated_at": "2026-11-26T10:00:00Z",
+    "updated_by": "7a1c0000-0000-4000-8000-000000000001",
+    "activation_seq": 1,
+    "sort_key": "V",
+    "organization_assignment": "inherited"
+  }
+}
+! taskline: revision 5 looked up
+exit 0
+
+$ taskline task edit --no-due 605c7185-0aa6-4831-87ab-5e64c52cdad8
+605c7185-0aa6-4831-87ab-5e64c52cdad8 open, revision 6 (looked up) -> 7 (applied)
+! taskline: revision 6 looked up
+exit 0
+
+$ taskline task add --no-due Never due
+! taskline: unknown flag: --no-due
+exit 1
+
+$ taskline task delete 605c7185-0aa6-4831-87ab-5e64c52cdad8
+605c7185-0aa6-4831-87ab-5e64c52cdad8 open, deleted, revision 7 (looked up) -> 8 (applied)
+! taskline: revision 7 looked up
+exit 0
+
+$ taskline task edit --title Too late 605c7185-0aa6-4831-87ab-5e64c52cdad8
+! taskline: revision 8 looked up
+! taskline: tasks.update: id: the task is deleted; only the owner can restore it (validation_failed)
+exit 1
+

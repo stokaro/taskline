@@ -1,0 +1,245 @@
+{
+  "repository": "stokaro/taskline",
+  "issues": {
+    "E1": {
+      "number": 1,
+      "url": "https://github.com/stokaro/taskline/issues/1"
+    },
+    "E2": {
+      "number": 2,
+      "url": "https://github.com/stokaro/taskline/issues/2"
+    },
+    "E3": {
+      "number": 3,
+      "url": "https://github.com/stokaro/taskline/issues/3"
+    },
+    "E4": {
+      "number": 4,
+      "url": "https://github.com/stokaro/taskline/issues/4"
+    },
+    "P1-01": {
+      "number": 5,
+      "url": "https://github.com/stokaro/taskline/issues/5"
+    },
+    "P1-02": {
+      "number": 6,
+      "url": "https://github.com/stokaro/taskline/issues/6"
+    },
+    "P1-03": {
+      "number": 7,
+      "url": "https://github.com/stokaro/taskline/issues/7"
+    },
+    "P1-04": {
+      "number": 8,
+      "url": "https://github.com/stokaro/taskline/issues/8"
+    },
+    "P1-05": {
+      "number": 9,
+      "url": "https://github.com/stokaro/taskline/issues/9"
+    },
+    "P1-06": {
+      "number": 10,
+      "url": "https://github.com/stokaro/taskline/issues/10"
+    },
+    "P1-07": {
+      "number": 11,
+      "url": "https://github.com/stokaro/taskline/issues/11"
+    },
+    "P1-13": {
+      "number": 12,
+      "url": "https://github.com/stokaro/taskline/issues/12"
+    },
+    "P1-08": {
+      "number": 13,
+      "url": "https://github.com/stokaro/taskline/issues/13"
+    },
+    "P1-09": {
+      "number": 14,
+      "url": "https://github.com/stokaro/taskline/issues/14"
+    },
+    "P1-10": {
+      "number": 15,
+      "url": "https://github.com/stokaro/taskline/issues/15"
+    },
+    "P1-11": {
+      "number": 16,
+      "url": "https://github.com/stokaro/taskline/issues/16"
+    },
+    "P1-12": {
+      "number": 17,
+      "url": "https://github.com/stokaro/taskline/issues/17"
+    },
+    "P1-14": {
+      "number": 18,
+      "url": "https://github.com/stokaro/taskline/issues/18"
+    },
+    "P1-15": {
+      "number": 19,
+      "url": "https://github.com/stokaro/taskline/issues/19"
+    },
+    "P1-16": {
+      "number": 20,
+      "url": "https://github.com/stokaro/taskline/issues/20"
+    },
+    "P1-17": {
+      "number": 21,
+      "url": "https://github.com/stokaro/taskline/issues/21"
+    },
+    "P1-18": {
+      "number": 22,
+      "url": "https://github.com/stokaro/taskline/issues/22"
+    },
+    "P1-19": {
+      "number": 23,
+      "url": "https://github.com/stokaro/taskline/issues/23"
+    },
+    "P1-20": {
+      "number": 24,
+      "url": "https://github.com/stokaro/taskline/issues/24"
+    },
+    "P2-01": {
+      "number": 25,
+      "url": "https://github.com/stokaro/taskline/issues/25"
+    },
+    "P2-02": {
+      "number": 26,
+      "url": "https://github.com/stokaro/taskline/issues/26"
+    },
+    "P2-03": {
+      "number": 27,
+      "url": "https://github.com/stokaro/taskline/issues/27"
+    },
+    "P2-04": {
+      "number": 28,
+      "url": "https://github.com/stokaro/taskline/issues/28"
+    },
+    "P2-05": {
+      "number": 29,
+      "url": "https://github.com/stokaro/taskline/issues/29"
+    },
+    "P2-06": {
+      "number": 30,
+      "url": "https://github.com/stokaro/taskline/issues/30"
+    },
+    "P2-07": {
+      "number": 31,
+      "url": "https://github.com/stokaro/taskline/issues/31"
+    },
+    "P2-08": {
+      "number": 32,
+      "url": "https://github.com/stokaro/taskline/issues/32"
+    },
+    "P2-09": {
+      "number": 33,
+      "url": "https://github.com/stokaro/taskline/issues/33"
+    },
+    "P2-10": {
+      "number": 34,
+      "url": "https://github.com/stokaro/taskline/issues/34"
+    },
+    "P2-11": {
+      "number": 35,
+      "url": "https://github.com/stokaro/taskline/issues/35"
+    },
+    "P2-12": {
+      "number": 36,
+      "url": "https://github.com/stokaro/taskline/issues/36"
+    },
+    "P3-01": {
+      "number": 37,
+      "url": "https://github.com/stokaro/taskline/issues/37"
+    },
+    "P3-02": {
+      "number": 38,
+      "url": "https://github.com/stokaro/taskline/issues/38"
+    },
+    "P3-03": {
+      "number": 39,
+      "url": "https://github.com/stokaro/taskline/issues/39"
+    },
+    "P3-04": {
+      "number": 40,
+      "url": "https://github.com/stokaro/taskline/issues/40"
+    },
+    "P3-05": {
+      "number": 41,
+      "url": "https://github.com/stokaro/taskline/issues/41"
+    },
+    "P3-06": {
+      "number": 42,
+      "url": "https://github.com/stokaro/taskline/issues/42"
+    },
+    "P3-07": {
+      "number": 43,
+      "url": "https://github.com/stokaro/taskline/issues/43"
+    },
+    "P3-08": {
+      "number": 44,
+      "url": "https://github.com/stokaro/taskline/issues/44"
+    },
+    "P4-01": {
+      "number": 45,
+      "url": "https://github.com/stokaro/taskline/issues/45"
+    },
+    "P4-02": {
+      "number": 46,
+      "url": "https://github.com/stokaro/taskline/issues/46"
+    },
+    "P4-03": {
+      "number": 47,
+      "url": "https://github.com/stokaro/taskline/issues/47"
+    },
+    "P4-04": {
+      "number": 48,
+      "url": "https://github.com/stokaro/taskline/issues/48"
+    },
+    "P4-05": {
+      "number": 49,
+      "url": "https://github.com/stokaro/taskline/issues/49"
+    },
+    "P4-06": {
+      "number": 50,
+      "url": "https://github.com/stokaro/taskline/issues/50"
+    },
+    "P1-21": {
+      "number": 52,
+      "url": "https://github.com/stokaro/taskline/issues/52"
+    },
+    "P1-23": {
+      "number": 53,
+      "url": "https://github.com/stokaro/taskline/issues/53"
+    },
+    "P1-22": {
+      "number": 54,
+      "url": "https://github.com/stokaro/taskline/issues/54"
+    },
+    "P1-24": {
+      "number": 55,
+      "url": "https://github.com/stokaro/taskline/issues/55"
+    },
+    "P1-25": {
+      "number": 56,
+      "url": "https://github.com/stokaro/taskline/issues/56"
+    },
+    "P1-26": {
+      "number": 57,
+      "url": "https://github.com/stokaro/taskline/issues/57"
+    },
+    "P1-28": {
+      "number": 58,
+      "url": "https://github.com/stokaro/taskline/issues/58"
+    },
+    "P1-27": {
+      "number": 59,
+      "url": "https://github.com/stokaro/taskline/issues/59"
+    },
+    "P1-29": {
+      "number": 60,
+      "url": "https://github.com/stokaro/taskline/issues/60"
+    },
+    "P1-30": {
+      "number": 61,
+      "url": "https://github.com/stokaro/taskline/issues/61"
+    }
+  }
+}

@@ -1,0 +1,859 @@
+#!/usr/bin/env bash
+# The Xcode lanes of the native app (docs/quality-and-testing.md §5.1).
+# scripts/native-check.sh runs them in a detached worktree; the Makefile's
+# native-* targets run them in the working copy.
+#
+# Usage: scripts/native-xcode.sh <action>
+#
+#   helper         build the Go helper the app bundles (build/helper/taskline)
+#   generate       generate apps/macos/Taskline.xcodeproj with XcodeGen
+#   build          clean Debug build of the app, the unit tests, the
+#                  notification tests and their hosts, and the UI tests;
+#                  fails on any compiler or linker warning; keeps the log
+#                  for lint
+#   lint           swift format lint and SwiftLint lint and analyze, strict
+#   strings        the String Catalog against the strings the build extracted
+#   unit-tsan      unit tests under Thread Sanitizer, with the bundled helper
+#   unit-asan      unit tests under Address Sanitizer, with the bundled helper
+#   notifications  the notification smoke tests in the two test hosts; posts
+#                  a notification, takes no keyboard or mouse
+#   notifications-setup
+#                  asks once for each test host's notification permission
+#                  (make native-notifications-setup; the owner answers)
+#   performance    cold start and idle resources of the Release build with
+#                  the test identifier; opens the app behind the front app
+#   ui             XCUITest workflows against the app built with the test
+#                  identifier; they take over the keyboard and mouse, so only
+#                  the owner runs them (make native-ui)
+#   helper-repro   build the helper twice from empty caches and compare
+#   app            Release build of the signed app; prints its path
+#   run            Debug build of the app, then open it; it has its own
+#                  bundle identifier and the development store
+#
+# Exit status: 0 passed, 99 skipped because the subject does not exist yet,
+# anything else failed. lint and strings read what build left behind.
+#
+# Environment:
+#   NATIVE_DERIVED_DATA  DerivedData root (default build/native/DerivedData)
+#   NATIVE_RESULTS_DIR   logs and .xcresult bundles (default build/native/results)
+#   NATIVE_SEED_CACHE    the synthetic stores of performance and ui
+#                        (default build/native/perf-seeds)
+#   NATIVE_PACKAGE_CACHE the Swift packages Xcode checks out, at the
+#                        versions of Package.resolved
+#                        (default build/native/SourcePackages)
+#   NATIVE_PERF_SIZES    store sizes performance measures (default "0 1000 10000")
+#   NATIVE_PERF_RUNS     launches per size (default 5)
+#   NATIVE_PERF_IDLE     seconds of the idle sample (default 60)
+#   TASKLINE_DATA_DIR    the store `run` opens (default: the Debug build's,
+#                        ~/Library/Application Support/Taskline Dev)
+#
+# Tests never see the user's store: each run sets TASKLINE_DATA_DIR and
+# TASKLINE_RUNTIME_DIR to a new scratch directory, and every test creates
+# its own below /tmp as well.
+set -Eeuo pipefail
+
+skip=99
+# Only skipped() may exit with the skip status; a tool that happens to fail
+# with 99 is a failure.
+trap '[[ $? -ne $skip ]] || exit 1' ERR
+
+root=$(git rev-parse --show-toplevel)
+cd "$root"
+
+app_dir=apps/macos
+project=$app_dir/Taskline.xcodeproj
+destination='platform=macOS,arch=arm64'
+helper=build/helper/taskline
+# Another build of the same source, which the upgrade tests install over the
+# bundled one; stripping the symbol table is enough to make it differ.
+helper_next=build/helper/taskline-next
+sources=("$app_dir/Taskline" "$app_dir/TasklineKit" "$app_dir/TasklineKitTests" "$app_dir/NotificationHost"
+	"$app_dir/NotificationTests" "$app_dir/TasklineUITests")
+# Every scheme, so a build covers every target: the app and its unit tests,
+# the notification smoke tests and the UI tests.
+schemes=(Taskline Notifications TasklineUITests)
+# The bundle identifier of the app the UI tests and the performance lane
+# drive: another app to the system than the release app, a Debug build and
+# the notification hosts, with defaults, saved windows and permissions of
+# its own. It needs no notification permission. Under it the app opens only
+# the store TASKLINE_DATA_DIR names (CorePaths.appEnvironment).
+ui_app_id=com.stokaro.taskline.test.ui
+derived=${NATIVE_DERIVED_DATA:-$root/build/native/DerivedData}
+results=${NATIVE_RESULTS_DIR:-$root/build/native/results}
+packages=${NATIVE_PACKAGE_CACHE:-$root/build/native/SourcePackages}
+
+scratch=()
+# Background processes a lane started, such as a log stream.
+background=()
+# Command lines of processes that a lane started through open(1), which are
+# not its children: the performance lane's app and the core it starts.
+opened=()
+cleanup() {
+	local dir pid pattern
+	for pid in ${background[@]+"${background[@]}"}; do
+		kill "$pid" 2>/dev/null || true
+	done
+	for pattern in ${opened[@]+"${opened[@]}"}; do
+		pkill -KILL -f "$pattern" 2>/dev/null || true
+	done
+	for dir in ${scratch[@]+"${scratch[@]}"}; do
+		rm -rf "$dir"
+	done
+}
+trap cleanup EXIT
+
+die() {
+	echo "native-xcode: $*" >&2
+	exit 1
+}
+
+note() { echo "    $*"; }
+
+# metrics_predicate <bundle>: the timings that the app in bundle logs
+# (Taskline/Metrics.swift), and no other process's: the owner's Taskline or
+# another build logs the same lines. The bundle need not exist yet; its path
+# is matched with and without the /private prefix that /tmp and /var have.
+metrics_predicate() {
+	local path=${1#/private}
+	printf '%s' 'subsystem == "com.stokaro.taskline" AND category == "metrics" AND ' \
+		"(processImagePath BEGINSWITH \"$path/\" OR processImagePath BEGINSWITH \"/private$path/\")"
+}
+
+# first_pid <pattern>: the lowest process ID whose command line matches
+# pattern, or nothing. No pipe, so neither pipefail nor SIGPIPE can end the
+# lane without a message.
+first_pid() {
+	local pids
+	pids=$(pgrep -f "$1") || return 0
+	echo "${pids%%$'\n'*}"
+}
+
+# check_leftovers <pattern> <pids before>: kills the processes whose command
+# line matches pattern and that were not running before the run, and fails
+# the lane if there were any. A process the owner or another lane runs is
+# left alone.
+check_leftovers() {
+	local pattern=$1 before=$2 pid found=()
+	while read -r pid; do
+		[[ -n $pid ]] || continue
+		grep -qx "$pid" <<<"$before" || found+=("$pid")
+	done < <(pgrep -f "$pattern" || true)
+	((${#found[@]} == 0)) && return 0
+	kill -KILL "${found[@]}" 2>/dev/null || true
+	die "a test left a helper running (process ${found[*]})"
+}
+
+skipped() {
+	note "skipped: $*"
+	exit "$skip"
+}
+
+need() {
+	command -v "$1" >/dev/null || die "$1 is not on PATH; run through \`mise exec --\`, which installs the version mise.toml pins"
+}
+
+# The Xcode in .xcode-version, so a toolchain upgrade is an explicit change.
+check_xcode() {
+	local want have
+	want=$(tr -d '[:space:]' <.xcode-version)
+	have=$(xcodebuild -version 2>/dev/null | sed -n 's/^Xcode //p') || true
+	[[ -n $have ]] || die "Xcode is not installed or not selected (xcode-select -p: $(xcode-select -p 2>/dev/null || echo none))"
+	[[ $have == "$want" ]] || die "Xcode $have is selected, but .xcode-version pins $want"
+}
+
+# Sets scratch_dir to a new directory below /tmp with a short name: socket
+# paths below it must stay within the 104-byte limit, which $TMPDIR is too
+# long for. It sets a variable rather than printing the path, because a
+# command substitution would record the directory for cleanup in a subshell.
+new_scratch() {
+	scratch_dir=$(mktemp -d /tmp/taskline-native.XXXXXX)
+	scratch+=("$scratch_dir")
+}
+
+# The UI tests' scratch tree. Xcode runs the UI test runner in App Sandbox,
+# and outside its container it may write only below this directory
+# (apps/macos/Config/UITests.entitlements), where TestApp keeps each test's
+# store. It must be a directory of this user and not a link, so no other
+# account can read the stores or move them elsewhere.
+ui_scratch_root=/private/tmp/taskline-ui
+
+# Sets scratch_dir to a new directory below the UI tests' scratch tree.
+new_ui_scratch() {
+	mkdir -m 0700 "$ui_scratch_root" 2>/dev/null || true
+	if [ -L "$ui_scratch_root" ] || [ ! -d "$ui_scratch_root" ] || [ ! -O "$ui_scratch_root" ]; then
+		die "$ui_scratch_root must be a directory of $(id -un), not a link; remove it and run the lane again"
+	fi
+	chmod 0700 "$ui_scratch_root"
+	scratch_dir=$(mktemp -d "$ui_scratch_root/XXXXXX")
+	scratch+=("$scratch_dir")
+}
+
+# Runs xcodebuild on scheme with its whole output in log and prints the
+# diagnostics and result lines. Swift packages come at the versions pinned
+# in the project's Package.resolved, never newer ones, from a checkout
+# shared by every DerivedData.
+xcb() {
+	local scheme=$1 dd=$2 log=$3 rc=0
+	shift 3
+	mkdir -p "$results"
+	xcodebuild -project "$project" -scheme "$scheme" -destination "$destination" -derivedDataPath "$dd" \
+		-clonedSourcePackagesDirPath "$packages" -onlyUsePackageVersionsFromResolvedFile "$@" >"$log" 2>&1 || rc=$?
+	grep -E '(error|warning): |^\s*✘|Test run with|\*\* [A-Z -]+ \*\*' "$log" | awk '!seen[$0]++' | head -100 || true
+	note "log: $log"
+	return "$rc"
+}
+
+build_helper() {
+	need go
+	mkdir -p "$(dirname "$helper")"
+	# The same command as native-check's helper-build-info step, which checks
+	# the result carries cgo and not the crosscheck tag (ADR 0001).
+	CGO_ENABLED=1 go build -trimpath -o "$helper" ./cmd/taskline
+}
+
+build_helper_next() {
+	need go
+	mkdir -p "$(dirname "$helper_next")"
+	CGO_ENABLED=1 go build -trimpath -ldflags=-s -o "$helper_next" ./cmd/taskline
+}
+
+generate() {
+	need xcodegen
+	check_xcode
+	xcodegen generate --spec "$app_dir/project.yml" --quiet
+}
+
+# Swift 6 does not turn every diagnostic group into an error under
+# SWIFT_TREAT_WARNINGS_AS_ERRORS (#SendableMetatypes is one), and linker
+# warnings are never errors, so any warning left in a log fails the lane.
+# The App Intents metadata note about a framework the app does not use is
+# not a diagnostic of this code.
+check_warnings() {
+	local warnings
+	warnings=$(grep -E 'warning: ' "$1" |
+		grep -vE 'appintentsmetadataprocessor\[[0-9:]+\] warning: Metadata extraction skipped' |
+		awk '!seen[$0]++' || true)
+	if [[ -n $warnings ]]; then
+		echo "$warnings" >&2
+		die "the build printed warnings ($1)"
+	fi
+}
+
+build() {
+	build_helper
+	generate
+	local dd=$derived/debug log=$results/build.log name
+	# From scratch, so the log holds every compiler invocation the analyzer
+	# needs and every warning is printed again. One log per scheme, joined
+	# for the analyzer.
+	rm -rf "$dd"
+	mkdir -p "$results"
+	: >"$log"
+	for name in "${schemes[@]}"; do
+		xcb "$name" "$dd" "$results/build-$name.log" -configuration Debug build-for-testing
+		cat "$results/build-$name.log" >>"$log"
+	done
+	check_warnings "$log"
+}
+
+lint() {
+	need swiftlint
+	local log=$results/build.log
+	[[ -f $log ]] || die "no build log at $log; run \`scripts/native-xcode.sh build\` first, the analyzer reads it"
+	note "swift format lint --strict ($(xcrun swift format --version))"
+	xcrun swift format lint --strict --recursive --parallel --configuration "$app_dir/.swift-format" "${sources[@]}"
+	note "swiftlint lint --strict ($(swiftlint version))"
+	(cd "$app_dir" && swiftlint lint --strict --quiet --no-cache --config .swiftlint.yml)
+	note "swiftlint analyze --strict"
+	analyzer_log "$log" "$results/analyze.log"
+	(cd "$app_dir" && swiftlint analyze --strict --quiet --config .swiftlint.yml --compiler-log-path "$results/analyze.log")
+}
+
+# swiftlint analyze runs SourceKit in its own process and indexes several
+# files at once. Each index request expands the macros (@Test, @Observable)
+# through the in-process plugin server, whose source cache is not
+# thread-safe, and about every second run crashed in it. The analyzer
+# therefore reads a copy of the build log in which swift-plugin-server
+# processes serve both macro directories: the test target's -plugin-path
+# and the toolchain's default one.
+analyzer_log() {
+	local server
+	server=$(xcrun --find swift-plugin-server)
+	python3 -I - "$1" "$2" "$server" <<'PY'
+import re, sys
+source, target, server = sys.argv[1:4]
+# The log escapes spaces in paths with a backslash, as a shell would read them.
+escape = lambda path: re.sub(r"([\\ ])", r"\\\1", path)
+host = server.removesuffix("/bin/swift-plugin-server") + "/lib/swift/host/plugins"
+token = r"((?:\\.|[^\s\\])+)"
+with open(source, encoding="utf-8", errors="surrogateescape") as f, \
+        open(target, "w", encoding="utf-8", errors="surrogateescape") as out:
+    invocations = 0
+    for line in f:
+        if "swiftc" in line and " -module-name " in line:
+            invocations += 1
+            line = re.sub(r"-plugin-path " + token, lambda m: f"-external-plugin-path {m[1]}#{escape(server)}", line)
+            line = line.replace(" -module-name ", f" -external-plugin-path {escape(host)}#{escape(server)} -module-name ", 1)
+        out.write(line)
+if invocations == 0:
+    sys.exit(f"native-xcode: no swiftc invocations in {source}")
+PY
+}
+
+strings_check() {
+	local dir=$derived/debug/Build/Intermediates.noindex/Taskline.build/Debug/Taskline.build
+	[[ -d $dir ]] || die "no build at $dir; run \`scripts/native-xcode.sh build\` first"
+	python3 -I scripts/check-string-catalog.py "$app_dir/Taskline/Localizable.xcstrings" "$dir"
+}
+
+# unit <name> <xcodebuild sanitizer option> <runtime library>
+unit() {
+	local name=$1 option=$2 runtime=$3
+	build_helper
+	build_helper_next
+	generate
+	local dd=$derived/$name log=$results/unit-$name.log bundle=$results/unit-$name.xcresult run
+	local bundled=$dd/Build/Products/Debug/Taskline.app/Contents/Helpers/taskline
+	local tests=$dd/Build/Products/Debug/TasklineKitTests.xctest/Contents/MacOS/TasklineKitTests
+	new_scratch
+	run=$scratch_dir
+	mkdir -m 0700 "$run/data" "$run/run"
+	rm -rf "$bundle"
+	# The real-helper tests run the helper the app bundles, signed as it
+	# ships, and fail instead of skipping when it is missing. The app is
+	# built without the debug dylib that Xcode adds for previews: its stub
+	# executable gets -rpath @executable_path from Xcode and again from the
+	# sanitizer's link options, and ld warns about the duplicate. The unit
+	# tests have no host app, so nothing they run changes.
+	TASKLINE_DATA_DIR=$run/data TASKLINE_RUNTIME_DIR=$run/run \
+		TEST_RUNNER_TASKLINE_DATA_DIR=$run/data TEST_RUNNER_TASKLINE_RUNTIME_DIR=$run/run \
+		TEST_RUNNER_TASKLINE_TEST_HELPER=$bundled TEST_RUNNER_TASKLINE_TEST_HELPER_NEXT=$root/$helper_next \
+		TEST_RUNNER_TASKLINE_REQUIRE_HELPER=1 \
+		xcb Taskline "$dd" "$log" -configuration Debug "$option" YES ENABLE_DEBUG_DYLIB=NO \
+		-resultBundlePath "$bundle" test
+	# The sanitizer build links the app and the tests again, so it gets the
+	# same check as the build lane.
+	check_warnings "$log"
+	otool -L "$tests" | grep -q "$runtime" || die "the test bundle does not link $runtime"
+	grep -qE 'Test run with [0-9]+ tests? in [0-9]+ suites? passed' "$log" || die "no passing Swift Testing run in $log"
+	if grep -E '^[^ ]* Test .* skipped' "$log"; then
+		die "tests were skipped"
+	fi
+	# A process may show the path with or without the /private prefix of
+	# /tmp and /var, so the match is on the rest of it.
+	# The upgrade tests run the helper and an MCP bridge from a copy in
+	# their scratch directory, /tmp/tl-*.
+	local pattern
+	for pattern in "${bundled#/private} core serve-local" \
+		'tmp/tl-[A-Za-z0-9]+/Taskline\.app/Contents/Helpers/taskline (core serve-local|mcp --client)'; do
+		if pgrep -f "$pattern" >/dev/null; then
+			pkill -KILL -f "$pattern" || true
+			die "a test left a helper running"
+		fi
+	done
+}
+
+# The UI tests drive the app with its test identifier. Each test keeps its
+# store below a new directory of the UI tests' scratch tree, which the
+# runner gets as TASKLINE_UI_SCRATCH; the app never sees the real store or
+# a Debug build's.
+# The UI tests press a global shortcut and type into the app in front. A
+# Taskline app that runs meanwhile, the release app, a development build or
+# any other, would take the shortcut too and could capture the tests' text
+# into its own store, so the lane does not start while one runs.
+refuse_running_taskline() {
+	local running
+	running=$(pgrep -lf '\.app/Contents/MacOS/(Taskline|TasklineNotifications[A-Za-z]+)( |$)' || true)
+	if [ -n "$running" ]; then
+		echo "native-ui: quit every Taskline app first. The UI tests press a global shortcut, which a running" >&2
+		echo "Taskline would also take, and it could save the tests' text into its own store:" >&2
+		echo "$running" >&2
+		exit 1
+	fi
+}
+
+ui() {
+	refuse_running_taskline
+	build_helper
+	generate
+	local dd=$derived/ui log=$results/ui.log bundle=$results/ui.xcresult base stream
+	local app=$dd/Build/Products/Debug/Taskline.app
+	local bundled=$app/Contents/Helpers/taskline
+	local metrics=$results/ui-metrics.log summary=$results/ui-metrics.txt
+	local leftover="${bundled#/private} core serve-local" before warm
+	new_ui_scratch
+	base=$scratch_dir
+	mkdir -m 0700 "$base/run"
+	# MenuPerformanceTests opens the menu over 10,000 tasks, as docs/product.md
+	# budgets it, from a copy of the performance lane's store (TestApp).
+	seed_template 10000
+	mkdir -p "$base/seeds/tasks-10000"
+	cp "$template_dir/taskline.sqlite" "$base/seeds/tasks-10000/"
+	# AccessibilityAuditTests audits the states a row can show.
+	seed_states "$base/seeds/states"
+	rm -rf "$bundle"
+	# Again, since an app may have started while the lane built and seeded.
+	refuse_running_taskline
+	# The menu timings of MenuPerformanceTests, from the app's log.
+	log stream --style compact --level info --predicate "$(metrics_predicate "$app")" >"$metrics" 2>/dev/null &
+	stream=$!
+	background+=("$stream")
+	before=$(pgrep -f "$leftover" || true)
+	TEST_RUNNER_TASKLINE_UI_SCRATCH=$base TEST_RUNNER_TASKLINE_UI_APP_ID=$ui_app_id \
+		xcb TasklineUITests "$dd" "$log" -configuration Debug TASKLINE_BUNDLE_ID="$ui_app_id" \
+		-resultBundlePath "$bundle" test
+	stop_background "$stream"
+	check_warnings "$log"
+	# Several tests launch the app and open the menu. The first opening in
+	# each launch builds the popover and counts as a cold one. Of the warm
+	# ones, which docs/product.md budgets, the next three are warm-up runs
+	# and the rest are measured (docs/ux.md, section 8); only
+	# MenuPerformanceTests opens the menu that often.
+	sed -nE 's/.*\[([0-9]+):[0-9a-f]+\].*menu-open ms=([0-9.]+).*/\1 \2/p' "$metrics" | awk -v fixture="$seed_fixture" '
+		{ k = ++seen[$1] }
+		k == 1 { c[++nc] = $2; next }
+		k <= 4 { next }
+		{ w[++nw] = $2 }
+		function sort(a, n,    i, j, t) {
+			for (i = 1; i <= n; i++) for (j = i + 1; j <= n; j++) if (a[j] < a[i]) { t = a[i]; a[i] = a[j]; a[j] = t }
+		}
+		function p(a, n, q,    k) {
+			k = int(q * n + 0.999999); if (k < 1) k = 1; if (k > n) k = n
+			return a[k]
+		}
+		END {
+			print "fixture: " fixture
+			if (nc == 0) { print "menu-open: no samples"; exit }
+			sort(c, nc)
+			printf "menu-open cold p50 %.1f ms, max %.1f ms (%d launches)\n", p(c, nc, 0.5), c[nc], nc
+			if (nw == 0) exit
+			sort(w, nw)
+			printf "menu-open warm p50 %.1f ms, p95 %.1f ms, max %.1f ms (%d openings)\n", p(w, nw, 0.5), p(w, nw, 0.95), w[nw], nw
+		}' >"$summary"
+	sed 's/^/    /' "$summary"
+	# A run without a test proves nothing, and neither does a skipped one.
+	grep -qE 'Executed [1-9][0-9]* tests?, with 0 failures' "$log" || die "no passing XCTest run in $log"
+	if grep -E "Test Case '.*' skipped" "$log"; then
+		die "tests were skipped"
+	fi
+	# The budget is a p95 of 30 measured openings (docs/ux.md, section 8);
+	# fewer would make it another number.
+	if grep -q "Test Case '-\[TasklineUITests\.MenuPerformanceTests " "$log"; then
+		warm=$(sed -nE 's/^menu-open warm .*\(([0-9]+) openings\)$/\1/p' "$summary")
+		[[ ${warm:-0} -ge 30 ]] ||
+			die "MenuPerformanceTests ran, but the log has ${warm:-0} of its 30 measured menu openings ($metrics)"
+	fi
+	check_leftovers "$leftover" "$before"
+}
+
+# The notification smoke tests run inside two hosts with fixed test
+# identifiers: notifications allowed for .test.granted and denied for
+# .test.denied. The owner sets both once with notifications-setup (make
+# native-notifications-setup). The lane reads each host's permission first,
+# so a missing setup fails with the command that fixes it, not with a failed
+# test.
+notification_hosts=(TasklineNotificationsGranted TasklineNotificationsDenied)
+
+wanted_permission() {
+	case $1 in
+	*Granted) echo authorized ;;
+	*) echo denied ;;
+	esac
+}
+
+build_notification_hosts() {
+	local dd=$1 log=$results/notifications-build.log
+	xcb Notifications "$dd" "$log" -configuration Debug build-for-testing
+	check_warnings "$log"
+}
+
+# permission <dd> <host> <--report-permission|--request-permission>: runs
+# the host, which writes the permission to a file and quits, and sets
+# permission_status to it. It sets a variable rather than printing, so that
+# its scratch directory is cleaned up and a failure ends the lane.
+permission_status=
+permission() {
+	local dd=$1 host=$2 option=$3 file
+	new_scratch
+	file=$scratch_dir/permission
+	"$dd/Build/Products/Debug/$host.app/Contents/MacOS/$host" "$option" "$file" >/dev/null 2>&1 ||
+		die "$host did not report its notification permission"
+	permission_status=$(tr -d '[:space:]' <"$file")
+}
+
+notifications_setup() {
+	generate
+	local dd=$derived/notifications host want have
+	build_notification_hosts "$dd"
+	echo "macOS asks once for each test host. Choose Allow for TasklineNotificationsGranted"
+	echo "and Don't Allow for TasklineNotificationsDenied."
+	for host in "${notification_hosts[@]}"; do
+		want=$(wanted_permission "$host")
+		permission "$dd" "$host" --request-permission
+		have=$permission_status
+		[[ $have == "$want" ]] ||
+			die "notifications are $have for $host, but the tests need $want; change it in System Settings > Notifications > $host"
+		note "$host: $have"
+	done
+}
+
+notifications() {
+	build_helper
+	generate
+	local dd=$derived/notifications log=$results/notifications.log bundle=$results/notifications.xcresult
+	local host want have runs
+	build_notification_hosts "$dd"
+	for host in "${notification_hosts[@]}"; do
+		want=$(wanted_permission "$host")
+		permission "$dd" "$host" --report-permission
+		have=$permission_status
+		[[ $have == "$want" ]] ||
+			die "notifications are $have for $host, not $want; run \`mise exec -- make native-notifications-setup\` once"
+	done
+	rm -rf "$bundle"
+	local leftover="${root#/private}/$helper core serve-local" before
+	before=$(pgrep -f "$leftover" || true)
+	# The hosts start the helper from build/helper, the binary the app
+	# bundles before it is signed into the bundle.
+	TEST_RUNNER_TASKLINE_TEST_HELPER=$root/$helper \
+		xcb Notifications "$dd" "$log" -configuration Debug -resultBundlePath "$bundle" test-without-building
+	# Each host runs its own test bundle, so each prints its own summary.
+	runs=$(grep -cE 'Test run with [0-9]+ tests? in [0-9]+ suites? passed' "$log" || true)
+	[[ $runs -eq ${#notification_hosts[@]} ]] || die "expected a passing run in each host in $log, found $runs"
+	if grep -E '^[^ ]* Test .* skipped' "$log"; then
+		die "tests were skipped"
+	fi
+	check_leftovers "$leftover" "$before"
+	note "not automated: the click on the banner's Complete button; the tests send the action through the delegate"
+}
+
+# Cold start and idle resources of a Release build with the test
+# identifier, so the real app's identity is never used, with an empty store
+# and with 1,000 and 10,000 synthetic tasks (docs/quality-and-testing.md,
+# section 5.3). Each run opens the app in the background (open -g) with a
+# copy of the store and the welcome window already seen: nothing takes the
+# keyboard or mouse, but the main window opens behind the front app.
+# Opening the menu needs a click, so the UI lane measures it
+# (MenuPerformanceTests). The numbers go to performance.txt in the results
+# directory; docs/measurements/p1-01.md records them.
+perf_runs=${NATIVE_PERF_RUNS:-5}
+perf_idle=${NATIVE_PERF_IDLE:-60}
+read -r -a perf_sizes <<<"${NATIVE_PERF_SIZES:-0 1000 10000}"
+
+# cpu_seconds <pid>: the processor time the process used so far.
+cpu_seconds() {
+	ps -o time= -p "$1" | awk -F: '{ if (NF == 3) print $1 * 3600 + $2 * 60 + $3; else print $1 * 60 + $2 }'
+}
+
+# footprint_mb <pid>: the memory the system charges the process with.
+footprint_mb() {
+	footprint -p "$1" -f bytes --noCategories 2>/dev/null |
+		sed -nE 's/.*Footprint: ([0-9]+) B.*/\1/p' | head -1 | awk '{ printf "%.1f", $1 / 1048576 }'
+}
+
+# forget_background <pid>: the process ended, so cleanup must not signal
+# its number again.
+forget_background() {
+	local pid kept=()
+	for pid in ${background[@]+"${background[@]}"}; do
+		[[ $pid == "$1" ]] || kept+=("$pid")
+	done
+	background=(${kept[@]+"${kept[@]}"})
+}
+
+# stop_background <pid>: ends a process the lane started in the
+# background, without the shell's report that a signal ended it.
+stop_background() {
+	{ kill "$1" && wait "$1"; } 2>/dev/null || true
+	forget_background "$1"
+}
+
+# seed_key: sets seed_schema to the store schema the helper writes,
+# seed_sha to the SHA-256 of scripts/seed-store.py, and seed_fixture to a
+# line naming both, which the lanes record as the fixture version
+# (docs/quality-and-testing.md, section 2).
+seed_schema=
+seed_sha=
+seed_fixture=
+seed_key() {
+	local version
+	version=$("$root/$helper" version) || die "the helper did not print its version"
+	seed_schema=$(sed -nE 's/^store: +schema [0-9]+ to ([0-9]+)$/\1/p' <<<"$version")
+	[[ -n $seed_schema ]] || die "the helper printed no store schema"
+	seed_sha=$(shasum -a 256 "$root/scripts/seed-store.py") || die "no checksum of scripts/seed-store.py"
+	seed_sha=${seed_sha%% *}
+	seed_fixture="store schema $seed_schema, scripts/seed-store.py sha256:$seed_sha"
+}
+
+# seed_template <count>: sets template_dir to the directory of a store
+# with <count> synthetic tasks (scripts/seed-store.py). Every task is a
+# durable commit, so 10,000 take minutes; the store is made once for each
+# store schema and version of the seed script, and kept in
+# NATIVE_SEED_CACHE (default build/native/perf-seeds), which native-check
+# points at its main checkout so that its fresh worktrees reuse it. It sets
+# a variable rather than printing the path, because in a command
+# substitution its scratch directory and core would escape cleanup.
+template_dir=
+seed_cache=${NATIVE_SEED_CACHE:-$root/build/native/perf-seeds}
+seed_template() {
+	local count=$1 dir base core sock
+	seed_key
+	dir=$seed_cache/schema-$seed_schema-seed-${seed_sha:0:16}-tasks-$count
+	if [[ ! -f $dir/taskline.sqlite ]]; then
+		note "seeding a store with $count tasks, once for $seed_fixture"
+		new_scratch
+		base=$scratch_dir
+		mkdir -m 0700 "$base/data" "$base/run"
+		TASKLINE_DATA_DIR=$base/data TASKLINE_RUNTIME_DIR=$base/run \
+			"$root/$helper" core serve-local >"$base/core.log" 2>&1 &
+		core=$!
+		background+=("$core")
+		sock=$(TASKLINE_DATA_DIR=$base/data TASKLINE_RUNTIME_DIR=$base/run "$root/$helper" status |
+			sed -n 's/^socket: //p')
+		[[ -n $sock ]] || die "the helper printed no socket path"
+		python3 -I "$root/scripts/seed-store.py" "$sock" "$count"
+		kill -TERM "$core"
+		wait "$core" || die "the seeding core failed to stop; see $base/core.log"
+		forget_background "$core"
+		# A clean stop checkpoints the write-ahead log into the database
+		# file, which is then the whole store.
+		[[ ! -e $base/data/taskline.sqlite-wal ]] || die "the seeding core left a write-ahead log"
+		rm -rf "$dir.partial"
+		mkdir -p "$dir.partial"
+		cp "$base/data/taskline.sqlite" "$dir.partial/"
+		mv "$dir.partial" "$dir"
+	fi
+	template_dir=$dir
+}
+
+# seed_states <dir>: writes to dir a store with one task in each state that
+# changes how a row looks, which AccessibilityAuditTests audits
+# (TestApp.Seed.states): overdue, urgent and high urgency, and two plain
+# open tasks, one for the test to complete. Five creates through the
+# helper's command line take no time, so the store is made for every run.
+seed_states() {
+	local dir=$1 base core tries=0
+	new_scratch
+	base=$scratch_dir
+	mkdir -m 0700 "$base/data" "$base/run"
+	local cli=(env "TASKLINE_DATA_DIR=$base/data" "TASKLINE_RUNTIME_DIR=$base/run" "$root/$helper")
+	"${cli[@]}" core serve-local >"$base/core.log" 2>&1 &
+	core=$!
+	background+=("$core")
+	# Until the core listens, a command says that none runs.
+	until "${cli[@]}" task list >/dev/null 2>&1; do
+		((++tries < 100)) || die "the seeding core did not start; see $base/core.log"
+		sleep 0.1
+	done
+	"${cli[@]}" task add --due 2026-01-15 --tz UTC Renew the passport >/dev/null
+	"${cli[@]}" task add --urgency urgent Pay the electricity bill >/dev/null
+	"${cli[@]}" task add --urgency high Call the plumber >/dev/null
+	"${cli[@]}" task add Water the plants >/dev/null
+	"${cli[@]}" task add Book the dentist >/dev/null
+	kill -TERM "$core"
+	wait "$core" || die "the seeding core failed to stop; see $base/core.log"
+	forget_background "$core"
+	[[ ! -e $base/data/taskline.sqlite-wal ]] || die "the seeding core left a write-ahead log"
+	mkdir -p "$dir"
+	cp "$base/data/taskline.sqlite" "$dir/"
+}
+
+performance() {
+	build_helper
+	generate
+	need footprint
+	local dd=$derived/performance log=$results/performance-build.log out=$results/performance.txt
+	local samples=$results/performance-samples.txt
+	local bundle=$dd/Build/Products/Release/Taskline.app run base stream app_pid core_pid i size template
+	xcb Taskline "$dd" "$log" -configuration Release TASKLINE_BUNDLE_ID="$ui_app_id" build
+	check_warnings "$log"
+	local app_bin="${bundle#/private}/Contents/MacOS/Taskline"
+	local core_cmd="${bundle#/private}/Contents/Helpers/taskline core serve-local"
+	if pgrep -f "$app_bin" >/dev/null; then
+		die "this build of Taskline is running; quit it first"
+	fi
+	# open(1) starts the app outside this shell, and the app starts the
+	# core, so a lane that fails or is interrupted stops both here.
+	opened+=("$app_bin" "$core_cmd")
+	seed_key
+	{
+		echo "host: $(sysctl -n hw.model), macOS $(sw_vers -productVersion) ($(sw_vers -buildVersion)), $(sysctl -n hw.ncpu) CPUs"
+		echo "load average at start: $(sysctl -n vm.loadavg | awk '{ print $2, $3, $4 }')"
+		echo "build: Release, $ui_app_id"
+		echo "fixture: $seed_fixture"
+	} >"$out"
+	: >"$samples"
+	for size in "${perf_sizes[@]}"; do
+		template=
+		if [[ $size -ne 0 ]]; then
+			seed_template "$size"
+			template=$template_dir
+		fi
+		for ((run = 1; run <= perf_runs; run++)); do
+			new_scratch
+			base=$scratch_dir
+			mkdir -m 0700 "$base/data" "$base/data/app" "$base/run"
+			if [[ -n $template ]]; then
+				cp "$template/taskline.sqlite" "$base/data/"
+				chmod 0600 "$base/data/taskline.sqlite"
+			fi
+			printf '%s' '{"version":1,"welcomeShown":true,"drafts":{},"outbox":[]}' >"$base/data/app/state.json"
+			chmod 0600 "$base/data/app/state.json"
+			log stream --style compact --level info --predicate "$(metrics_predicate "$bundle")" \
+				>"$base/metrics.log" 2>/dev/null &
+			stream=$!
+			background+=("$stream")
+			sleep 2
+			open -g -n --env "TASKLINE_DATA_DIR=$base/data" --env "TASKLINE_RUNTIME_DIR=$base/run" "$bundle" \
+				--args -ApplePersistenceIgnoreState YES
+			for ((i = 0; i < 1200; i++)); do
+				grep -q 'cold-start list' "$base/metrics.log" && break
+				sleep 0.1
+			done
+			grep -q 'cold-start list' "$base/metrics.log" || {
+				stop_background "$stream"
+				pkill -TERM -f "$app_bin" || true
+				pkill -TERM -f "$core_cmd" || true
+				die "$size tasks, run $run: no cold-start line within 120 s"
+			}
+			sed -nE "s/.*cold-start (window|list) ms=([0-9.]+).*/tasks $size run $run cold-start \1 \2 ms/p" \
+				"$base/metrics.log" >>"$samples"
+			app_pid=$(first_pid "$app_bin")
+			[[ -n $app_pid ]] || die "$size tasks, run $run: the app is not running after its cold start"
+			core_pid=$(first_pid "$core_cmd")
+			[[ -n $core_pid ]] || die "$size tasks, run $run: the app's core is not running after its cold start"
+			if [[ $run -eq $perf_runs ]]; then
+				# Idle: no surface visible to poll for, the window behind the
+				# front app. Settle first, then count processor time.
+				sleep 10
+				local app0 core0 app1 core1
+				app0=$(cpu_seconds "$app_pid")
+				core0=$(cpu_seconds "$core_pid")
+				sleep "$perf_idle"
+				app1=$(cpu_seconds "$app_pid")
+				core1=$(cpu_seconds "$core_pid")
+				{
+					awk -v n="$size" -v a="$app1" -v b="$app0" -v t="$perf_idle" \
+						'BEGIN { printf "tasks %s idle %d s: cpu app %.2f %%\n", n, t, (a - b) / t * 100 }'
+					awk -v n="$size" -v a="$core1" -v b="$core0" -v t="$perf_idle" \
+						'BEGIN { printf "tasks %s idle %d s: cpu core %.2f %%\n", n, t, (a - b) / t * 100 }'
+					echo "tasks $size idle footprint app $(footprint_mb "$app_pid") MB"
+					echo "tasks $size idle footprint core $(footprint_mb "$core_pid") MB"
+				} >>"$samples"
+			fi
+			stop_background "$stream"
+			kill -TERM "$app_pid" 2>/dev/null || true
+			for ((i = 0; i < 100; i++)); do
+				pgrep -f "$app_bin" >/dev/null || break
+				sleep 0.1
+			done
+			# The app is gone without its Quit, so the core it started is
+			# stopped here.
+			pkill -TERM -f "$core_cmd" || true
+			for ((i = 0; i < 100; i++)); do
+				pgrep -f "$core_cmd" >/dev/null || break
+				sleep 0.1
+			done
+			if pgrep -f "$app_bin" >/dev/null || pgrep -f "$core_cmd" >/dev/null; then
+				pkill -KILL -f "$app_bin" || true
+				pkill -KILL -f "$core_cmd" || true
+				die "$size tasks, run $run: the app or its core did not stop"
+			fi
+		done
+	done
+	cat "$samples" >>"$out"
+	local event
+	for size in "${perf_sizes[@]}"; do
+		for event in window list; do
+			awk -v n="$size" -v e="$event" '$2 == n && $5 == "cold-start" && $6 == e { print $7 }' "$samples" |
+				sort -n | awk -v n="$size" -v e="$event" '{ v[NR] = $1 } END {
+					if (NR == 0) exit 1
+					m = (NR % 2) ? v[(NR + 1) / 2] : (v[NR / 2] + v[NR / 2 + 1]) / 2
+					printf "tasks %s cold-start %s median %.1f ms, max %.1f ms (%d runs)\n", n, e, m, v[NR], NR }' >>"$out" ||
+				die "no cold-start $event lines for $size tasks in $samples"
+		done
+	done
+	sed 's/^/    /' "$out"
+}
+
+helper_repro() {
+	need go
+	local tmp sum
+	new_scratch
+	tmp=$scratch_dir
+	build_helper
+	for n in 1 2; do
+		mkdir "$tmp/cache$n"
+		GOCACHE=$tmp/cache$n CGO_ENABLED=1 go build -trimpath -o "$tmp/taskline$n" ./cmd/taskline
+	done
+	sum=$(shasum -a 256 "$helper" | cut -d' ' -f1)
+	note "helper sha256:$sum"
+	for n in 1 2; do
+		[[ $(shasum -a 256 "$tmp/taskline$n" | cut -d' ' -f1) == "$sum" ]] ||
+			die "a build from an empty cache differs from $helper"
+	done
+}
+
+app_bundle=
+app() {
+	build_helper
+	generate
+	local dd=$derived/release log=$results/app.log
+	xcb Taskline "$dd" "$log" -configuration Release build
+	app_bundle=$dd/Build/Products/Release/Taskline.app
+	codesign --verify --deep --strict "$app_bundle"
+	codesign --verify --strict "$app_bundle/Contents/Helpers/taskline"
+	# What signed it, without the certificate's name, which names a person.
+	if codesign -dv "$app_bundle" 2>&1 | grep -q '^Signature=adhoc'; then
+		note "signed ad hoc (no DEVELOPMENT_TEAM in apps/macos/Config/Local.xcconfig)"
+	else
+		note "signed with the Apple Development identity of the team in apps/macos/Config/Local.xcconfig"
+	fi
+	echo "$app_bundle"
+}
+
+# A Debug build is another app to the system (com.stokaro.taskline.dev)
+# and, unless TASKLINE_DATA_DIR names a store, opens the development store
+# (AppModel), however it is started. A Release build is the real app and
+# opens the real store, so run never makes one; app does.
+run() {
+	build_helper
+	generate
+	local dd=$derived/run log=$results/run.log bundle data env=()
+	xcb Taskline "$dd" "$log" -configuration Debug build
+	bundle=$dd/Build/Products/Debug/Taskline.app
+	data=${TASKLINE_DATA_DIR:-$HOME/Library/Application Support/Taskline Dev}
+	if [[ -n ${TASKLINE_DATA_DIR:-} ]]; then
+		mkdir -p "$data"
+		chmod 0700 "$data"
+		env+=(--env "TASKLINE_DATA_DIR=$data")
+	fi
+	[[ -z ${TASKLINE_RUNTIME_DIR:-} ]] || env+=(--env "TASKLINE_RUNTIME_DIR=$TASKLINE_RUNTIME_DIR")
+	# open passes the environment only to a new process.
+	if pgrep -f "${bundle#/private}/Contents/MacOS/Taskline" >/dev/null; then
+		die "this build of Taskline is running; quit it first"
+	fi
+	note "store: $data"
+	open ${env[@]+"${env[@]}"} "$bundle"
+}
+
+case ${1:-} in
+helper) build_helper ;;
+generate) generate ;;
+build) build ;;
+lint) lint ;;
+strings) strings_check ;;
+unit-tsan) unit tsan -enableThreadSanitizer libclang_rt.tsan_osx_dynamic.dylib ;;
+unit-asan) unit asan -enableAddressSanitizer libclang_rt.asan_osx_dynamic.dylib ;;
+notifications) notifications ;;
+notifications-setup) notifications_setup ;;
+performance) performance ;;
+ui) ui ;;
+helper-repro) helper_repro ;;
+app) app ;;
+run) run ;;
+*)
+	sed -n '6,31p' "$0" >&2
+	exit 2
+	;;
+esac

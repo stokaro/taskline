@@ -1,0 +1,54 @@
+//go:build receiptsgen
+
+// This file writes testdata/receipts/schema2/tasks.cancel.json with the
+// schema 2 build (3ee7037). That build has no command that cancels a task,
+// so it stores a canceled task only when another writer left one: this
+// file encodes such a task with the encoder every receipt of the build
+// goes through. ../README.md says how to run it.
+
+package application
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/stokaro/taskline/internal/domain"
+)
+
+func TestGenerateCancelResult(t *testing.T) {
+	out := os.Getenv("RECEIPTS_OUT")
+	if out == "" {
+		t.Skip("RECEIPTS_OUT is not set")
+	}
+	ws, err := domain.ParseWorkspaceID("6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := domain.ParseTaskID("bbbbbbbb-0000-4000-8000-000000000002")
+	if err != nil {
+		t.Fatal(err)
+	}
+	by, err := domain.ParsePrincipalID("cccccccc-0000-4000-8000-000000000001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	created := time.Date(2026, 11, 26, 8, 0, 1, 0, time.UTC)
+	canceled := time.Date(2026, 11, 26, 8, 0, 2, 0, time.UTC)
+	task, err := domain.RestoreTask(domain.TaskRecord{
+		ID: id, WorkspaceID: ws, Revision: 2, Title: "Canceled under schema 2", Status: domain.StatusCancelled,
+		Urgency: domain.UrgencyNormal, CreatedAt: created, CreatedBy: by, UpdatedAt: canceled, UpdatedBy: by,
+		CancelledAt: canceled,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := encodeTask(task)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(out, "tasks.cancel.json"), b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}

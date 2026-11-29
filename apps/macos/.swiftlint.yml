@@ -1,0 +1,124 @@
+# SwiftLint for the native app. It runs with --strict, so every warning
+# fails, next to `swift format lint --strict` (.swift-format), which owns
+# the layout. Rules that only restate swift-format's layout, or contradict
+# it, are off; everything else that applies to this code is on.
+included:
+  - Taskline
+  - TasklineKit
+  - TasklineKitTests
+  - NotificationHost
+  - NotificationTests
+  - TasklineUITests
+excluded:
+  - Taskline.xcodeproj
+
+disabled_rules:
+  # swift-format adds trailing commas to multi-line collection literals.
+  - trailing_comma
+  # swift-format puts the brace of a wrapped declaration on its own line.
+  - opening_brace
+
+opt_in_rules:
+  # pattern_matching_keywords is left out: it asks for `case let .a(x, y)`,
+  # which swift-format's UseLetInEveryBoundCaseVariable rewrites back to
+  # `case .a(let x, let y)`.
+  - array_init
+  - closure_end_indentation
+  - closure_spacing
+  - collection_alignment
+  - contains_over_filter_count
+  - contains_over_filter_is_empty
+  - contains_over_first_not_nil
+  - contains_over_range_nil_comparison
+  - discouraged_assert
+  - discouraged_none_name
+  - discouraged_object_literal
+  - empty_collection_literal
+  - empty_count
+  - empty_string
+  - empty_xctest_method
+  - enum_case_associated_values_count
+  - explicit_init
+  - fallthrough
+  - fatal_error_message
+  - file_name_no_space
+  - first_where
+  - flatmap_over_map_reduce
+  - identical_operands
+  - implicit_return
+  - joined_default_parameter
+  - last_where
+  - legacy_multiple
+  - local_doc_comment
+  - lower_acl_than_parent
+  - modifier_order
+  - nimble_operator
+  - no_extension_access_modifier
+  - nslocalizedstring_key
+  - operator_usage_whitespace
+  - overridden_super_call
+  - prefer_self_in_static_references
+  - prefer_self_type_over_type_of_self
+  - prefer_zero_over_explicit_init
+  - private_swiftui_state
+  - private_over_fileprivate
+  - redundant_nil_coalescing
+  - redundant_type_annotation
+  - return_value_from_void_function
+  - self_binding
+  - shorthand_optional_binding
+  - sorted_first_last
+  - static_operator
+  - strong_iboutlet
+  - test_case_accessibility
+  - toggle_bool
+  - unavailable_function
+  - unneeded_parentheses_in_closure_argument
+  - unowned_variable_capture
+  - untyped_error_in_catch
+  - vertical_parameter_alignment_on_call
+  - xct_specific_matcher
+  - yoda_condition
+
+analyzer_rules:
+  - capture_variable
+  - typesafe_array_init
+  - unused_declaration
+  - unused_import
+
+line_length:
+  warning: 120
+  error: 120
+  ignores_comments: false
+  ignores_urls: true
+
+identifier_name:
+  min_length: 1
+  max_length: 60
+  excluded: [id, ok]
+
+type_name:
+  max_length: 60
+
+nesting:
+  type_level: 3
+
+file_length:
+  warning: 700
+  error: 700
+
+type_body_length:
+  warning: 500
+  error: 500
+
+function_body_length:
+  warning: 80
+  error: 80
+
+cyclomatic_complexity:
+  warning: 15
+  error: 15
+  ignores_case_statements: true
+
+implicit_return:
+  included: [closure, getter]

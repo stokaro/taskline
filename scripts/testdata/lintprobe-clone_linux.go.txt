@@ -1,0 +1,12 @@
+package zzlintprobe
+
+import (
+	"syscall"
+
+	"golang.org/x/sys/unix"
+)
+
+// Clone names the process syscalls that only Linux has. It is never called.
+func Clone() (uintptr, uintptr, uintptr) {
+	return syscall.SYS_CLONE, unix.SYS_CLONE3, unix.SYS_EXECVEAT
+}

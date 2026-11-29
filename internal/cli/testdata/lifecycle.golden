@@ -1,0 +1,130 @@
+$ taskline task cancel 605c7185-0aa6-4831-87ab-5e64c52cdad8
+605c7185-0aa6-4831-87ab-5e64c52cdad8 canceled, revision 1 (looked up) -> 2 (applied)
+! taskline: revision 1 looked up
+exit 0
+
+$ taskline task cancel 605c7185-0aa6-4831-87ab-5e64c52cdad8
+605c7185-0aa6-4831-87ab-5e64c52cdad8 canceled, revision 2 (looked up) -> 2 (unchanged)
+! taskline: revision 2 looked up
+exit 0
+
+$ taskline task reopen --to in_progress 605c7185-0aa6-4831-87ab-5e64c52cdad8
+605c7185-0aa6-4831-87ab-5e64c52cdad8 in_progress, revision 2 (looked up) -> 3 (applied)
+! taskline: revision 2 looked up
+exit 0
+
+$ taskline task status waiting 605c7185-0aa6-4831-87ab-5e64c52cdad8
+605c7185-0aa6-4831-87ab-5e64c52cdad8 waiting, revision 3 (looked up) -> 4 (applied)
+! taskline: revision 3 looked up
+exit 0
+
+$ taskline task status completed 605c7185-0aa6-4831-87ab-5e64c52cdad8
+! taskline: revision 4 looked up
+! taskline: tasks.set_status: status: the status must be open, in_progress or waiting (validation_failed)
+exit 1
+
+$ taskline task complete --idempotency-key 7a1c0000-4444-4222-8333-444455556666 81e91378-001c-452d-9049-f0daf9fc755e
+81e91378-001c-452d-9049-f0daf9fc755e completed, revision 1 (looked up) -> 2 (applied)
+! taskline: revision 1 looked up
+exit 0
+
+$ taskline task complete --idempotency-key 7a1c0000-4444-4222-8333-444455556666 --revision 1 81e91378-001c-452d-9049-f0daf9fc755e
+81e91378-001c-452d-9049-f0daf9fc755e completed, revision 1 -> 2 (applied, replayed)
+exit 0
+
+$ taskline task cancel 81e91378-001c-452d-9049-f0daf9fc755e
+! taskline: revision 2 looked up
+! taskline: tasks.cancel: status: a completed task cannot be canceled; reopen it first (validation_failed)
+exit 1
+
+$ taskline task archive 81e91378-001c-452d-9049-f0daf9fc755e
+81e91378-001c-452d-9049-f0daf9fc755e completed, archived, revision 2 (looked up) -> 3 (applied)
+! taskline: revision 2 looked up
+exit 0
+
+$ taskline task list
+ID                                    STATUS   REVISION  TITLE
+605c7185-0aa6-4831-87ab-5e64c52cdad8  waiting  4         Seeded A
+faf1f4af-980a-450e-9a82-c95c59165416  open     1         Seeded C
+exit 0
+
+$ taskline task list --archived
+ID                                    STATUS     REVISION  TITLE
+81e91378-001c-452d-9049-f0daf9fc755e  completed  3         Seeded B
+exit 0
+
+$ taskline task delete faf1f4af-980a-450e-9a82-c95c59165416
+faf1f4af-980a-450e-9a82-c95c59165416 open, deleted, revision 1 (looked up) -> 2 (applied)
+! taskline: revision 1 looked up
+exit 0
+
+$ taskline task complete faf1f4af-980a-450e-9a82-c95c59165416
+! taskline: revision 2 looked up
+! taskline: tasks.complete: id: the task is deleted; only the owner can restore it (validation_failed)
+exit 1
+
+$ taskline task list --deleted
+ID                                    STATUS  REVISION  TITLE
+faf1f4af-980a-450e-9a82-c95c59165416  open    2         Seeded C
+exit 0
+
+$ taskline task restore --json faf1f4af-980a-450e-9a82-c95c59165416
+{
+  "outcome": "applied",
+  "command": "tasks.restore",
+  "commit_seq": 0,
+  "affected": [],
+  "task": {
+    "id": "faf1f4af-980a-450e-9a82-c95c59165416",
+    "workspace_id": "7a1c0000-0000-4000-8000-000000000002",
+    "revision": 3,
+    "title": "Seeded C",
+    "status": "open",
+    "urgency": "normal",
+    "pinned": false,
+    "deadline": {
+      "kind": "none"
+    },
+    "created_at": "2026-11-26T09:02:00Z",
+    "created_by": "7a1c0000-0000-4000-8000-000000000001",
+    "updated_at": "2026-11-26T10:00:00Z",
+    "updated_by": "7a1c0000-0000-4000-8000-000000000001",
+    "activation_seq": 2,
+    "sort_key": "V002",
+    "organization_assignment": "inherited"
+  }
+}
+! taskline: revision 2 looked up
+exit 0
+
+$ taskline task unarchive --revision 4 81e91378-001c-452d-9049-f0daf9fc755e
+! taskline: tasks.unarchive: expected revision 4, but the task is at revision 3 (revision_conflict)
+exit 1
+
+$ taskline task list --status completed --status waiting
+ID                                    STATUS   REVISION  TITLE
+605c7185-0aa6-4831-87ab-5e64c52cdad8  waiting  4         Seeded A
+exit 0
+
+$ taskline task list --status open,in_progress
+ID                                    STATUS  REVISION  TITLE
+faf1f4af-980a-450e-9a82-c95c59165416  open    3         Seeded C
+exit 0
+
+$ taskline task list --archived --deleted
+! taskline: if any flags in the group [archived deleted] are set none of the others can be; [archived deleted] were all set
+exit 1
+
+$ taskline task reopen --revision 1 81e91378-001c-452d-9049-f0daf9fc755e
+! taskline: tasks.reopen: expected revision 1, but the task is at revision 3 (revision_conflict)
+exit 1
+
+$ taskline task reopen --to completed 81e91378-001c-452d-9049-f0daf9fc755e
+! taskline: revision 3 looked up
+! taskline: tasks.reopen: status: the status must be open, in_progress or waiting (validation_failed)
+exit 1
+
+$ taskline task status 605c7185-0aa6-4831-87ab-5e64c52cdad8
+! taskline: accepts 2 arg(s), received 1
+exit 1
+

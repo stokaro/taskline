@@ -1,0 +1,171 @@
+#!/usr/bin/env python3
+"""Fill a store with synthetic tasks through a running core.
+
+Usage: scripts/seed-store.py <socket> <count>
+
+The performance lanes of scripts/native-xcode.sh measure with 1,000 and
+10,000 tasks (docs/quality-and-testing.md, section 5.3). They start a core
+on a scratch store, run this script against its socket and keep the store
+as a template that each measured launch copies. Starting the command line
+once per task would take minutes, so the script uses one session of the
+local protocol (api/ipc/v1): the hello exchange, then tasks.create for each
+task, one request at a time.
+
+The tasks are open and active, so the app loads every one of them, which is
+the costly case. One in fifty is pinned to Next, and the urgency cycles
+through the four levels, normal twice as often as the others. The titles are distinct and of ordinary length.
+
+The script refuses a store that already has a task, so a template never
+holds more than it says. A request the core turns away with a retryable
+error is sent again on the same session. One whose session ends, because
+the core closed it, cut a reply short or went away, is sent again on a new
+session. A create keeps its idempotency key, so a retry never makes a
+second task.
+"""
+
+import json
+import socket
+import sys
+import time
+import uuid
+
+URGENCIES = ("normal", "high", "low", "normal", "urgent")
+VERBS = ("Call", "Email", "Review", "Book", "Pay", "Draft", "Renew", "Order", "Check", "Plan")
+OBJECTS = (
+    "the dentist", "the landlord", "the quarterly report", "the car service", "the electricity bill",
+    "the conference talk", "the passport", "the printer ink", "the tax return", "the team offsite",
+)
+
+
+HELLO = {
+    "client": {"name": "Taskline seed-store"},
+    "api": {"min": {"major": 1, "minor": 0}, "max": {"major": 1, "minor": 0}},
+}
+
+
+# Visibilities of the list (internal/domain/lifecycle.go); together they
+# hold every task of a store.
+SCOPES = ("working", "archived", "deleted")
+# How long a create may be retried before the script gives up.
+RETRY_FOR = 60
+
+
+class Retry(Exception):
+    """The core turned the request away with a retryable error."""
+
+
+class Closed(ConnectionError):
+    """The core ended the session: it closed it, or cut a reply short."""
+
+
+class Session:
+    def __init__(self, path):
+        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        try:
+            self.sock.connect(path)
+        except OSError:
+            self.sock.close()
+            raise
+        self.reader = self.sock.makefile("rb")
+        self.next_id = 0
+
+    def close(self):
+        self.reader.close()
+        self.sock.close()
+
+    def call(self, method, params):
+        self.next_id += 1
+        request = {"jsonrpc": "2.0", "id": self.next_id, "method": method, "params": params, "timeout_ms": 10000}
+        self.sock.sendall(json.dumps(request, separators=(",", ":")).encode() + b"\n")
+        line = self.reader.readline()
+        if not line.endswith(b"\n"):
+            raise Closed(f"the core ended the session during {method}")
+        response = json.loads(line)
+        if "error" in response:
+            if response["error"].get("data", {}).get("retryable"):
+                raise Retry(response["error"]["message"])
+            sys.exit(f"seed-store: {method}: {json.dumps(response['error'])}")
+        if response.get("id") != self.next_id:
+            sys.exit(f"seed-store: {method}: the reply is for request {response.get('id')}")
+        return response["result"]
+
+
+def connect(path):
+    """A session past hello. A core that is still starting has no socket
+    yet, or answers hello with a retryable error and closes the
+    connection, so both are retried on a new connection for a while."""
+    deadline = time.monotonic() + 60
+    while True:
+        try:
+            session = Session(path)
+        except (FileNotFoundError, ConnectionRefusedError) as err:
+            reason = str(err)
+        else:
+            try:
+                return session, session.call("hello", HELLO)
+            except (Retry, ConnectionError) as err:
+                reason = str(err)
+                session.close()
+        if time.monotonic() > deadline:
+            sys.exit(f"seed-store: no core serves {path}: {reason}")
+        time.sleep(0.1)
+
+
+def request(path, session, method, params, what):
+    """Sends one request until the core answers it, and returns the result
+    and the session to go on with. A retryable refusal is sent again on the
+    same session, and a request whose session ended on a new one. The
+    params do not change, so a create keeps its key and the core runs it
+    once."""
+    deadline = time.monotonic() + RETRY_FOR
+    while True:
+        try:
+            return session.call(method, params), session
+        except Retry as err:
+            reason = str(err)
+        except ConnectionError as err:
+            reason = str(err)
+            session.close()
+            session, _ = connect(path)
+        if time.monotonic() > deadline:
+            sys.exit(f"seed-store: {what}: the core kept turning the request away: {reason}")
+        time.sleep(0.2)
+
+
+def check_empty(path, session, workspace):
+    """Exits unless the store has no task in any list; returns the session
+    to go on with."""
+    for scope in SCOPES:
+        page, session = request(
+            path, session, "tasks.list", {"workspace_id": workspace, "scope": scope, "limit": 1},
+            f"listing the {scope} tasks")
+        if page["tasks"]:
+            sys.exit(f"seed-store: the store already has {scope} tasks; seed an empty store")
+    return session
+
+
+def main():
+    if len(sys.argv) != 3:
+        sys.exit(__doc__.strip().splitlines()[2])
+    path, count = sys.argv[1], int(sys.argv[2])
+    session, hello = connect(path)
+    if hello["actor"]["kind"] != "owner" or "write" not in hello["actor"]["scopes"]:
+        sys.exit(f"seed-store: the core gives this session {hello['actor']}, not the owner's write scope")
+    workspace = next(w["id"] for w in hello["workspaces"] if w["kind"] == "local")
+    session = check_empty(path, session, workspace)
+    for i in range(count):
+        title = f"{VERBS[i % len(VERBS)]} {OBJECTS[(i // len(VERBS)) % len(OBJECTS)]} #{i + 1}"
+        result, session = request(path, session, "tasks.create", {
+            "workspace_id": workspace,
+            "idempotency_key": str(uuid.uuid4()),
+            "title": title,
+            "urgency": URGENCIES[i % len(URGENCIES)],
+            "pinned": i % 50 == 0,
+        }, title)
+        if result["outcome"] != "applied":
+            sys.exit(f"seed-store: task {i + 1}: {result['outcome']}")
+    print(f"seed-store: created {count} tasks")
+
+
+if __name__ == "__main__":
+    main()

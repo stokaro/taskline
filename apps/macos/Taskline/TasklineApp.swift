@@ -1,0 +1,103 @@
+import AppKit
+import SwiftUI
+import TasklineKit
+
+@main
+struct TasklineApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+
+    var body: some Scene {
+        let model = delegate.model
+        Window("Taskline", id: AppModel.mainWindow) {
+            MainWindow()
+                .environment(model)
+                .environment(model.store)
+        }
+        .defaultSize(width: 720, height: 520)
+        .defaultLaunchBehavior(model.store.welcomeShown ? .presented : .suppressed)
+        .commands { TaskCommands(model: model) }
+
+        Window("Welcome to Taskline", id: AppModel.welcomeWindow) {
+            WelcomeView()
+                .environment(model)
+                .environment(model.store)
+        }
+        .windowResizability(.contentSize)
+        .windowStyle(.hiddenTitleBar)
+        .defaultLaunchBehavior(model.store.welcomeShown ? .suppressed : .presented)
+        .restorationBehavior(.disabled)
+
+        Settings {
+            SettingsView()
+                .environment(model)
+                .environment(model.store)
+        }
+
+        MenuBarExtra {
+            MenuContent()
+                .environment(model)
+                .environment(model.store)
+        } label: {
+            MenuBarLabel(model: model)
+        }
+        .menuBarExtraStyle(.window)
+    }
+}
+
+/// The menu bar item. It also hands the window actions to the model: the
+/// item exists from launch on, before any window.
+private struct MenuBarLabel: View {
+    let model: AppModel
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.dismissWindow) private var dismissWindow
+
+    var body: some View {
+        Image(systemName: "checklist")
+            .accessibilityLabel(Text("Taskline"))
+            .onAppear { model.adopt(openWindow: openWindow, dismissWindow: dismissWindow) }
+    }
+}
+
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    let model = AppModel()
+    private var quitting = false
+
+    /// Takes the notification callbacks before launching finishes, so a
+    /// notification action that launched the app reaches it, and applies
+    /// the Dock icon setting before any window shows.
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        model.startNotifications()
+        model.applyDockPolicy()
+        Metrics.start()
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        model.store.start()
+        model.shortcut.start { [model] in model.capturePanel.toggle() }
+    }
+
+    /// Opening the app again from the Finder, Spotlight or the Dock shows
+    /// the main window, so Taskline stays reachable when the system hides
+    /// its menu bar item (docs/ux.md §2).
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        guard !hasVisibleWindows else { return true }
+        model.showMainWindow()
+        return false
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+    /// Sends what is queued, briefly, and stops the core the app started
+    /// before the app exits.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard !quitting else { return .terminateLater }
+        quitting = true
+        let store = model.store
+        Task {
+            await store.prepareForQuit()
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
+    }
+}

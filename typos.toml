@@ -1,0 +1,7 @@
+# Spell check for code, scripts and documentation. American English is the
+# project convention (AGENTS.md), so British spellings are reported too.
+[default]
+locale = "en-us"
+
+[files]
+extend-exclude = ["go.sum", "tools/go.sum"]

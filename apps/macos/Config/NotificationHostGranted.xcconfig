@@ -1,0 +1,4 @@
+#include "NotificationHost.xcconfig"
+
+PRODUCT_NAME = TasklineNotificationsGranted
+PRODUCT_BUNDLE_IDENTIFIER = com.stokaro.taskline.test.granted

@@ -1,0 +1,141 @@
+package application
+
+import (
+	"errors"
+	"strconv"
+
+	"github.com/go-extras/errx"
+
+	"github.com/stokaro/taskline/internal/domain"
+)
+
+// Entity is an entity as a command left it: what the command's result
+// carries and its receipt stores. The set is closed, one type per entity
+// kind, and a receipt decodes its stored result by the command type
+// ([receiptResults]), so a type switch over Entity names every kind.
+//
+//sumtype:decl
+type Entity interface {
+	// encode returns the stored form of the entity in a receipt result.
+	encode() ([]byte, error)
+	// ref names the entity and its revision.
+	ref() Affected
+}
+
+// TaskEntity is a task as a command or a query left it, with its
+// effective organization then.
+type TaskEntity struct {
+	Task domain.Task
+	// Organization is the task's effective organization
+	// ([domain.Task.EffectiveOrganization]): the explicit one, else its
+	// group's, else zero, which means personal.
+	Organization domain.OrganizationID
+}
+
+func (e TaskEntity) encode() ([]byte, error) { return encodeTask(e) }
+
+func (e TaskEntity) ref() Affected {
+	return Affected{Kind: KindTask, ID: e.Task.ID().String(), Revision: e.Task.Revision()}
+}
+
+// GroupEntity is a group as a command or a query left it, with its
+// effective organization then.
+type GroupEntity struct {
+	Group domain.Group
+	// Organization is the group's effective organization
+	// ([domain.Group.EffectiveOrganization]): its own, else its parent's,
+	// else zero, which means personal.
+	Organization domain.OrganizationID
+}
+
+func (e GroupEntity) encode() ([]byte, error) { return encodeGroup(e) }
+
+func (e GroupEntity) ref() Affected {
+	return Affected{Kind: KindGroup, ID: e.Group.ID().String(), Revision: e.Group.Revision()}
+}
+
+// OrganizationEntity is an organization as a command left it.
+type OrganizationEntity struct {
+	Organization domain.Organization
+}
+
+func (e OrganizationEntity) encode() ([]byte, error) { return encodeOrganization(e.Organization) }
+
+func (e OrganizationEntity) ref() Affected {
+	return Affected{Kind: KindOrganization, ID: e.Organization.ID().String(), Revision: e.Organization.Revision()}
+}
+
+// Task returns the task the result carries: the zero Task when it carries
+// none, as after [OutcomeAlreadyApplied].
+func (r MutationResult) Task() domain.Task {
+	if e, ok := r.Entity.(TaskEntity); ok {
+		return e.Task
+	}
+	return domain.Task{}
+}
+
+// receiptResults maps each command type whose receipts store a result to
+// the decoder of the stored form. It is the one list of those command
+// types: a replay and the upgrade scan decode by it, the commit step
+// refuses to save a receipt whose result does not decode by it, and the
+// tests take their list of command types from it.
+func receiptResults() map[string]func([]byte) (Entity, error) {
+	return map[string]func([]byte) (Entity, error){
+		CommandCreateTask:    decodeTaskEntity,
+		CommandUpdateTask:    decodeTaskEntity,
+		CommandCompleteTask:  decodeTaskEntity,
+		CommandCancelTask:    decodeTaskEntity,
+		CommandReopenTask:    decodeTaskEntity,
+		CommandSetTaskStatus: decodeTaskEntity,
+		CommandArchiveTask:   decodeTaskEntity,
+		CommandUnarchiveTask: decodeTaskEntity,
+		CommandDeleteTask:    decodeTaskEntity,
+		CommandRestoreTask:   decodeTaskEntity,
+		CommandMoveTask:      decodeTaskEntity,
+
+		CommandCreateOrganization: decodeOrganizationEntity,
+		CommandRenameOrganization: decodeOrganizationEntity,
+		CommandCreateGroup:        decodeGroupEntity,
+		CommandUpdateGroup:        decodeGroupEntity,
+		CommandMoveGroup:          decodeGroupEntity,
+		CommandArchiveGroup:       decodeGroupEntity,
+		CommandUnarchiveGroup:     decodeGroupEntity,
+		CommandDeleteGroup:        decodeGroupEntity,
+	}
+}
+
+func decodeTaskEntity(b []byte) (Entity, error) {
+	e, err := decodeTask(b)
+	if err != nil {
+		return nil, err
+	}
+	return e, nil
+}
+
+// decodeResult restores the entity a receipt stores for a command type. A
+// result stored by an earlier build decodes the same way, so its replay
+// returns what the first call returned. Any failure means the stored
+// receipt is corrupt, so the error carries only [domain.ErrCorruptRecord].
+func decodeResult(command string, b []byte) (Entity, error) {
+	decode, ok := receiptResults()[command]
+	if !ok {
+		return nil, errx.ClassifyNew("decode the receipt result: no result is stored for command type "+strconv.Quote(command),
+			domain.ErrCorruptRecord)
+	}
+	return decode(b)
+}
+
+// encodeResult returns the stored form of the entity a command of the
+// type left, after checking that it decodes again by the command type. A
+// receipt that would not replay is never saved: the failure is a bug in
+// this build, so the error carries no class.
+func encodeResult(command string, e Entity) ([]byte, error) {
+	b, err := e.encode()
+	if err != nil {
+		return nil, err
+	}
+	if _, err := decodeResult(command, b); err != nil {
+		return nil, errors.New("the receipt result of " + command + " would not replay: " + err.Error())
+	}
+	return b, nil
+}

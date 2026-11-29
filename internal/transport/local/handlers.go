@@ -1,0 +1,468 @@
+package local
+
+import (
+	"context"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
+	"errors"
+	"log/slog"
+	"slices"
+
+	"github.com/go-extras/errx"
+
+	"github.com/stokaro/taskline/internal/application"
+	"github.com/stokaro/taskline/internal/domain"
+	"github.com/stokaro/taskline/internal/transport/local/ipc"
+)
+
+type handlerFunc func(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error)
+
+// handler returns the handler of a method that runs after hello, or nil
+// for a method this version does not have.
+func (s *Server) handler(method string) handlerFunc {
+	switch method {
+	case ipc.MethodTasksCreate:
+		return s.createTask
+	case ipc.MethodTasksUpdate:
+		return s.updateTask
+	case ipc.MethodTasksComplete:
+		return s.completeTask
+	case ipc.MethodTasksList:
+		return s.listTasks
+	case ipc.MethodTasksGet:
+		return s.getTask
+	case ipc.MethodTasksMove:
+		return s.moveTask
+	case ipc.MethodChangesList:
+		return s.listChanges
+	case ipc.MethodClientsRegister:
+		return s.registerClient
+	case ipc.MethodClientsList:
+		return s.listClients
+	case ipc.MethodClientsSetScopes:
+		return s.setClientScopes
+	case ipc.MethodClientsRotate:
+		return s.rotateClient
+	case ipc.MethodClientsRevoke:
+		return s.revokeClient
+	default:
+		if h := s.groupHandler(method); h != nil {
+			return h
+		}
+		return s.lifecycleHandler(method)
+	}
+}
+
+// clientMethods returns the methods an MCP client session with scopes may
+// call. The command layer checks the scopes again on every request, so a
+// change after hello applies at once; this list only tells the client
+// what to offer.
+func clientMethods(scopes domain.Scopes) []string {
+	out := []string{ipc.MethodHello}
+	if scopes.Has(domain.ScopeRead) {
+		out = append(out, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodChangesList, ipc.MethodChangesSubscribe,
+			ipc.MethodOrganizationsList, ipc.MethodGroupsList)
+	}
+	// Creating and renaming organizations, creating, editing and moving
+	// groups and moving tasks are ordinary categorization, part of the
+	// write scope (docs/security-and-policy.md); archiving and deleting a
+	// group are the owner's.
+	if scopes.Has(domain.ScopeWrite) {
+		out = append(out, ipc.MethodTasksCreate, ipc.MethodTasksUpdate, ipc.MethodTasksComplete,
+			ipc.MethodTasksCancel, ipc.MethodTasksReopen, ipc.MethodTasksSetStatus, ipc.MethodTasksMove,
+			ipc.MethodOrganizationsCreate, ipc.MethodOrganizationsRename,
+			ipc.MethodGroupsCreate, ipc.MethodGroupsUpdate, ipc.MethodGroupsMove)
+	}
+	return out
+}
+
+// errInvalidParams classifies params that do not decode.
+var errInvalidParams = errx.NewSentinel("invalid params")
+
+func invalidParams(err error) error {
+	return errx.Wrap("the params do not match the method", err, errInvalidParams)
+}
+
+// Session identity errors, reported as forbidden.
+var (
+	errIdentityChanged = errx.ClassifyNew("a session keeps the identity of its first hello; open a new connection",
+		application.ErrForbidden)
+	errClientDrain = errx.ClassifyNew("an MCP client session cannot drain the core", application.ErrForbidden)
+)
+
+// hello negotiates the version and authenticates the session. It returns
+// the actor the session runs as; the caller decides whether the session
+// may take it. It passes the MCP client name of a credential to claim
+// before the credential is checked.
+func (s *Server) hello(ctx context.Context, params jsontext.Value, claim func(name string)) (ipc.HelloResult, application.Actor, error) {
+	var p ipc.HelloParams
+	if err := decodeHelloParams(params, &p); err != nil {
+		return ipc.HelloResult{}, application.Actor{}, invalidParams(err)
+	}
+	if err := checkCredentialPresence(params); err != nil {
+		return ipc.HelloResult{}, application.Actor{}, err
+	}
+	if !domain.ValidProgramName(p.Client.Name) {
+		return ipc.HelloResult{}, application.Actor{}, domain.Invalid("client.name", domain.ReasonInvalidValue,
+			"the client name must have 1 to 64 printable characters, not only spaces")
+	}
+	v, ok := ipc.Negotiate(p.API, ipc.Supported())
+	if !ok {
+		return ipc.HelloResult{}, application.Actor{}, errIncompatible
+	}
+	if p.Credential != nil {
+		claim(p.Credential.Client)
+	}
+	id, err := s.authenticate(ctx, p.Credential)
+	if err != nil {
+		return ipc.HelloResult{}, application.Actor{}, err
+	}
+	if id.actor.Client.IsZero() {
+		// The audit records of a local program's commands name it.
+		id.actor.LocalClient = p.Client.Name
+	}
+	ws, err := s.cfg.Service.Workspaces(ctx, id.actor)
+	if err != nil {
+		return ipc.HelloResult{}, application.Actor{}, err
+	}
+	out := ipc.HelloResult{
+		API:        v,
+		Supported:  ipc.Supported(),
+		Server:     s.cfg.Server,
+		Store:      s.cfg.Store,
+		State:      s.state(),
+		Actor:      id.wire,
+		Methods:    s.offered(id.methods),
+		Features:   s.features(),
+		Workspaces: make([]ipc.Workspace, 0, len(ws)),
+		Limits:     ipc.CurrentLimits(),
+	}
+	for _, w := range ws {
+		out.Workspaces = append(out.Workspaces, ipc.Workspace{ID: w.String(), Kind: ipc.WorkspaceLocal})
+	}
+	return out, id.actor, nil
+}
+
+// checkCredentialPresence refuses a hello whose credential member is
+// null. Only a hello without the member runs as the owner, so a client
+// that meant to present a credential and sent none is not taken for the
+// owner.
+func checkCredentialPresence(params jsontext.Value) error {
+	var raw struct {
+		Credential jsontext.Value `json:"credential"`
+	}
+	if err := decodeHelloParams(params, &raw); err != nil {
+		return invalidParams(err)
+	}
+	if raw.Credential.Kind() == 'n' {
+		return domain.Invalid("credential", domain.ReasonInvalidValue,
+			"the credential must be an object; leave it out to act as the owner")
+	}
+	return nil
+}
+
+// identity is who a session acts as.
+type identity struct {
+	actor application.Actor
+	// wire describes the actor in hello.
+	wire ipc.Actor
+	// methods are the methods the actor may call.
+	methods []string
+}
+
+// authenticate returns the identity of a session. Without a credential
+// the session is the owner's.
+func (s *Server) authenticate(ctx context.Context, cred *ipc.Credential) (identity, error) {
+	if cred == nil {
+		return identity{
+			actor:   s.cfg.Actor,
+			wire:    ipc.Actor{Kind: ipc.ActorOwner, Scopes: ipc.ScopesOf(domain.DefaultScopes)},
+			methods: ipc.Methods(),
+		}, nil
+	}
+	actor, c, err := s.cfg.Service.AuthenticateClient(ctx, cred.Client, cred.Token)
+	if err != nil {
+		return identity{}, err
+	}
+	return identity{
+		actor: actor,
+		wire: ipc.Actor{
+			Kind:   ipc.ActorClient,
+			Client: &ipc.ClientRef{ID: c.ID.String(), Name: c.Name.String()},
+			Scopes: ipc.ScopesOf(c.Scopes),
+		},
+		methods: clientMethods(c.Scopes),
+	}, nil
+}
+
+var errIncompatible = errx.NewSentinel("incompatible version")
+
+// errNotReplaced classifies the refusal of a drain whose client speaks none
+// of the server's versions. Its message tells the client how to restart
+// the core.
+var errNotReplaced = errx.NewSentinel("not replaced", errIncompatible)
+
+func (s *Server) createTask(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error) {
+	var p ipc.CreateTaskParams
+	if err := decodeParams(params, &p); err != nil {
+		return nil, invalidParams(err)
+	}
+	cmd := application.CreateTask{
+		Title: p.Title, Excerpt: p.Excerpt, Details: p.Details, Urgency: domain.Urgency(p.Urgency), Pinned: p.Pinned,
+	}
+	if p.Deadline != nil {
+		in := ipc.InputOf(*p.Deadline)
+		cmd.Deadline = &in
+	}
+	var errs []error
+	cmd.Workspace, errs = parse(errs, "workspace_id", p.WorkspaceID, domain.ParseWorkspaceID)
+	cmd.Key, errs = parse(errs, "idempotency_key", p.IdempotencyKey, domain.ParseIdempotencyKey)
+	if p.ID != "" {
+		cmd.ID, errs = parse(errs, "id", p.ID, domain.ParseTaskID)
+	}
+	cmd.Group, errs = parseOptional(errs, "group_id", p.GroupID, domain.ParseGroupID)
+	cmd.After, errs = parsePatch(errs, "after_id", p.AfterID, domain.ParseTaskID)
+	if len(errs) > 0 {
+		// As for an edit, the command layer never sees this request, so
+		// its other invalid members are reported here, with the
+		// identifiers (docs/api-and-mcp.md).
+		return nil, domain.JoinInvalid(append(errs, createPatch(cmd).Check(s.cfg.Zones))...)
+	}
+	res, err := s.cfg.Service.CreateTask(ctx, actor, cmd)
+	if err != nil {
+		return nil, err
+	}
+	return ipc.MutationOf(res), nil
+}
+
+// createPatch is the patch that sets the members of a create, so that
+// [domain.TaskPatch.Check] checks each as [domain.CreateTask] does. An
+// absent urgency or deadline takes its default and is not checked.
+func createPatch(cmd application.CreateTask) domain.TaskPatch {
+	p := domain.TaskPatch{Title: domain.Set(cmd.Title), Excerpt: domain.Set(cmd.Excerpt), Details: domain.Set(cmd.Details)}
+	if cmd.Urgency != "" {
+		p.Urgency = domain.Set(cmd.Urgency)
+	}
+	if cmd.Deadline != nil {
+		p.Deadline = domain.Set(*cmd.Deadline)
+	}
+	return p
+}
+
+func (s *Server) completeTask(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error) {
+	var p ipc.CompleteTaskParams
+	if err := decodeParams(params, &p); err != nil {
+		return nil, invalidParams(err)
+	}
+	cmd := application.CompleteTask{ExpectedRevision: domain.Revision(p.ExpectedRevision)}
+	var errs []error
+	cmd.Workspace, errs = parse(errs, "workspace_id", p.WorkspaceID, domain.ParseWorkspaceID)
+	cmd.Key, errs = parse(errs, "idempotency_key", p.IdempotencyKey, domain.ParseIdempotencyKey)
+	cmd.ID, errs = parse(errs, "id", p.ID, domain.ParseTaskID)
+	if err := errors.Join(errs...); err != nil {
+		return nil, err
+	}
+	res, err := s.cfg.Service.CompleteTask(ctx, actor, cmd)
+	if err != nil {
+		return nil, err
+	}
+	return ipc.MutationOf(res), nil
+}
+
+func (s *Server) moveTask(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error) {
+	var p ipc.MoveTaskParams
+	if err := decodeParams(params, &p); err != nil {
+		return nil, invalidParams(err)
+	}
+	cmd := application.MoveTask{ExpectedRevision: domain.Revision(p.ExpectedRevision)}
+	var errs []error
+	cmd.Workspace, errs = parse(errs, "workspace_id", p.WorkspaceID, domain.ParseWorkspaceID)
+	cmd.Key, errs = parse(errs, "idempotency_key", p.IdempotencyKey, domain.ParseIdempotencyKey)
+	cmd.ID, errs = parse(errs, "id", p.ID, domain.ParseTaskID)
+	if p.GroupID.IsZero() {
+		errs = append(errs, domain.Invalid("group_id", domain.ReasonRequired,
+			"the group_id is required: the ID of a group, or null to move the task to Inbox"))
+	} else if v, ok := p.GroupID.Value(); ok {
+		cmd.Group, errs = parse(errs, "group_id", v, domain.ParseGroupID)
+	}
+	cmd.After, errs = parsePatch(errs, "after_id", p.AfterID, domain.ParseTaskID)
+	if err := errors.Join(errs...); err != nil {
+		return nil, err
+	}
+	return mutated(s.cfg.Service.MoveTask(ctx, actor, cmd))
+}
+
+func (s *Server) getTask(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error) {
+	var p ipc.GetTaskParams
+	if err := decodeParams(params, &p); err != nil {
+		return nil, invalidParams(err)
+	}
+	var q application.GetTask
+	var errs []error
+	q.Workspace, errs = parse(errs, "workspace_id", p.WorkspaceID, domain.ParseWorkspaceID)
+	q.ID, errs = parse(errs, "id", p.ID, domain.ParseTaskID)
+	if err := errors.Join(errs...); err != nil {
+		return nil, err
+	}
+	task, err := s.cfg.Service.GetTask(ctx, actor, q)
+	if err != nil {
+		return nil, err
+	}
+	return ipc.TaskOf(task), nil
+}
+
+func (s *Server) listTasks(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error) {
+	var p ipc.ListTasksParams
+	if err := decodeParams(params, &p); err != nil {
+		return nil, invalidParams(err)
+	}
+	q := application.ListTasks{
+		Limit: p.Limit, Visibility: domain.Visibility(p.Scope), Statuses: statusesOf(p.Statuses),
+		Inbox: p.Inbox, Subgroups: p.IncludeSubgroups, Order: application.ListOrder(p.Order),
+	}
+	var errs []error
+	q.Workspace, errs = parse(errs, "workspace_id", p.WorkspaceID, domain.ParseWorkspaceID)
+	q.Group, errs = parseOptional(errs, "group_id", p.GroupID, domain.ParseGroupID)
+	if p.Cursor != "" {
+		c, err := application.ParseCursor(p.Cursor)
+		if err != nil {
+			errs = append(errs, domain.Invalid("cursor", domain.ReasonInvalidValue,
+				"the cursor is not one this server issued; start the list again"))
+		}
+		q.After = c
+	}
+	if err := errors.Join(errs...); err != nil {
+		return nil, err
+	}
+	page, err := s.cfg.Service.ListTasks(ctx, actor, q)
+	if err != nil {
+		return nil, err
+	}
+	return pageOf(page, q, ipc.PageBudget)
+}
+
+// pageOf renders a page of the list q and ends it early at the byte budget.
+// The first task is always kept, so a client makes progress whatever the
+// sizes. The next cursor belongs to q.
+func pageOf(page application.TaskPage, q application.ListTasks, budget int) (ipc.ListTasksResult, error) {
+	out := ipc.ListTasksResult{Tasks: make([]ipc.TaskSummary, 0, len(page.Tasks))}
+	size := 0
+	more := page.More
+	for i := range page.Tasks {
+		summary := ipc.SummaryOf(page.Tasks[i])
+		b, err := json.Marshal(summary)
+		if err != nil {
+			return ipc.ListTasksResult{}, errx.Wrap("encode a task", err)
+		}
+		// One byte for the separating comma.
+		if i > 0 && size+len(b)+1 > budget {
+			more = true
+			break
+		}
+		size += len(b) + 1
+		out.Tasks = append(out.Tasks, summary)
+	}
+	if more && len(out.Tasks) > 0 {
+		out.NextCursor = q.CursorAfter(page.Tasks[len(out.Tasks)-1].Task).String()
+	}
+	return out, nil
+}
+
+// parse parses one identifier and collects a field error when it is not
+// valid, so a request with several bad IDs reports all of them.
+func parse[T any](errs []error, field, s string, fn func(string) (T, error)) (T, []error) {
+	v, err := fn(s)
+	if err != nil {
+		reason, msg := domain.ReasonInvalidID, "the "+field+" must be a lowercase canonical UUID"
+		if s == "" {
+			reason, msg = domain.ReasonRequired, "the "+field+" is required"
+		}
+		errs = append(errs, domain.Invalid(field, reason, msg))
+	}
+	return v, errs
+}
+
+// internalMessage replaces the text of an error that may describe server
+// internals.
+const internalMessage = "the server failed to handle the request; see its log"
+
+// failed turns a handler error into an error response. Only errors with a
+// known class keep their message; anything else is logged and reported as
+// internal, because its text may describe server internals.
+func (s *Server) failed(ctx context.Context, req ipc.Request, rid string, err error) ipc.Response {
+	var rc *application.RevisionConflictError
+	r := failure(req.ID, ipc.RPCCommandFailed, rid, err.Error(), ipc.CodeInternal)
+	data := r.Error.Data
+	switch {
+	case s.corrupt(err):
+		// First: the client must not read damage in the store as a
+		// mistake of its own.
+		r.Error.Code, r.Error.Message = ipc.RPCInternalError, internalMessage
+		s.log.ErrorContext(ctx, "stored data is corrupt",
+			slog.String("request_id", rid), slog.String("method", req.Method), slog.String("error", err.Error()))
+	case errors.Is(err, errInvalidParams):
+		r.Error.Code, data.Code = ipc.RPCInvalidParams, ipc.CodeValidationFailed
+	case errors.Is(err, domain.ErrValidation):
+		r.Error.Code, data.Code = ipc.RPCInvalidParams, ipc.CodeValidationFailed
+		data.Fields = fieldErrors(err)
+	case errors.Is(err, errIncompatible):
+		if !errors.Is(err, errNotReplaced) {
+			r.Error.Message = "the client and the server have no protocol version in common"
+		}
+		data.Code = ipc.CodeIncompatibleVersion
+		supported := ipc.Supported()
+		data.Supported = &supported
+	case errors.As(err, &rc):
+		data.Code = ipc.CodeRevisionConflict
+		current := ipc.MutationOf(application.MutationResult{Entity: rc.Current})
+		data.Current, data.CurrentGroup, data.CurrentOrganization = current.Task, current.Group, current.Organization
+	case errors.Is(err, application.ErrIdempotencyConflict):
+		data.Code = ipc.CodeIdempotencyConflict
+	case errors.Is(err, application.ErrUnauthenticated):
+		// A caller with no identity has no audit record
+		// (docs/api-and-mcp.md), so this is its only trace. The message
+		// says nothing about the credential.
+		data.Code = ipc.CodeUnauthenticated
+		s.log.WarnContext(ctx, "refused an unauthenticated request", slog.String("request_id", rid), slog.String("method", req.Method))
+	case errors.Is(err, application.ErrForbidden):
+		data.Code = ipc.CodeForbidden
+	case errors.Is(err, application.ErrNotFound):
+		data.Code = ipc.CodeNotFound
+	case errors.Is(err, application.ErrTokenFile):
+		// An internal failure whose message the owner needs: it says what
+		// took effect and how to repair it.
+		r.Error.Code = ipc.RPCInternalError
+		s.log.ErrorContext(ctx, "write an MCP token file",
+			slog.String("request_id", rid), slog.String("method", req.Method), slog.String("error", err.Error()))
+	case errors.Is(err, context.DeadlineExceeded), errors.Is(err, context.Canceled):
+		r.Error.Message = "the request did not finish before its deadline"
+		data.Code, data.Retryable = ipc.CodeCanceled, true
+	default:
+		r.Error.Code, r.Error.Message = ipc.RPCInternalError, internalMessage
+		s.log.ErrorContext(ctx, "request failed",
+			slog.String("request_id", rid), slog.String("method", req.Method), slog.String("error", err.Error()))
+	}
+	return r
+}
+
+// corrupt reports whether err has one of the corrupt classes.
+func (s *Server) corrupt(err error) bool {
+	return slices.ContainsFunc(s.cfg.Corrupt, func(class error) bool { return errors.Is(err, class) })
+}
+
+// fieldErrors collects every field error in the tree of err, so a request
+// with several invalid fields reports all of them.
+func fieldErrors(err error) []ipc.FieldError {
+	var joined interface{ Unwrap() []error }
+	if errors.As(err, &joined) {
+		var out []ipc.FieldError
+		for _, e := range joined.Unwrap() {
+			out = append(out, fieldErrors(e)...)
+		}
+		return out
+	}
+	if fe, ok := errors.AsType[*domain.FieldError](err); ok {
+		return []ipc.FieldError{ipc.FieldErrorOf(fe)}
+	}
+	return nil
+}

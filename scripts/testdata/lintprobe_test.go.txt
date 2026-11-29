@@ -1,0 +1,13 @@
+package zzlintprobe_test
+
+import (
+	"database/sql"
+	"testing"
+	"time"
+)
+
+func TestProbe(t *testing.T) {
+	t.Parallel()
+	_ = sql.ErrNoRows
+	_, _ = time.LoadLocation("Europe/Prague")
+}

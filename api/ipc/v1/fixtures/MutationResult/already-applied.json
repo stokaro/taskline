@@ -1,0 +1,18 @@
+{
+  "outcome": "already_applied",
+  "command": "tasks.create",
+  "commit_seq": 12,
+  "affected": [
+    {
+      "kind": "task",
+      "id": "3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f",
+      "revision": 1
+    }
+  ],
+  "refetch": [
+    {
+      "kind": "task",
+      "id": "3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f"
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "client": {
+    "name": "Taskline for Mac",
+    "build_id": "0.1.0 (1)"
+  },
+  "api": {
+    "min": {
+      "major": 1,
+      "minor": 0
+    },
+    "max": {
+      "major": 1,
+      "minor": 0
+    }
+  }
+}

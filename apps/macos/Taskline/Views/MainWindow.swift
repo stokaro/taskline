@@ -1,0 +1,159 @@
+import SwiftUI
+import TasklineKit
+
+/// The main window: the lists in the sidebar, the capture field and the
+/// selected list in the content, and the selected task in the inspector.
+struct MainWindow: View {
+    @Environment(AppModel.self) private var model
+    @Environment(TaskStore.self) private var store
+
+    var body: some View {
+        @Bindable var model = model
+        NavigationSplitView {
+            List(TaskFilter.allCases, id: \.self, selection: Binding($model.filter)) { filter in
+                Label {
+                    Text(filter.title)
+                } icon: {
+                    Image(systemName: filter.symbol)
+                }
+                .badge(store.rows(filter).count { $0.state != .completed })
+                .accessibilityIdentifier("sidebar.\(filter.rawValue)")
+            }
+            .navigationSplitViewColumnWidth(min: 160, ideal: 190, max: 260)
+            .hostingViewLabel(String(localized: "Lists"))
+        } detail: {
+            TaskListPane(filter: model.filter)
+                .navigationTitle(Text(model.filter.title))
+                .inspector(isPresented: $model.showsInspector) {
+                    TaskInspector()
+                        .inspectorColumnWidth(min: 240, ideal: 300, max: 420)
+                }
+                .toolbar {
+                    ToolbarItem {
+                        Button {
+                            model.showsInspector.toggle()
+                        } label: {
+                            Label("Inspector", systemImage: "sidebar.right")
+                        }
+                        .help(model.showsInspector ? Text("Hide the inspector") : Text("Show the inspector"))
+                        .accessibilityValue(model.showsInspector ? Text("Shown") : Text("Hidden"))
+                        .accessibilityIdentifier("toolbar.inspector")
+                    }
+                }
+                .hostingViewLabel(String(localized: model.filter.title))
+        }
+        .frame(minWidth: 560, minHeight: 360)
+        .hostingViewLabel(String(localized: "Taskline"))
+        // On screen: open, not minimized and not covered by other windows.
+        .background(WindowVisibilityReader { store.setVisible(.window, $0) })
+        .onAppear {
+            model.windowOpened(AppModel.mainWindow)
+            Metrics.coldStart("window")
+        }
+        .onDisappear {
+            store.setVisible(.window, false)
+            model.windowClosed(AppModel.mainWindow)
+        }
+        .onChange(of: store.hasLoaded, initial: true) { _, loaded in
+            if loaded { Metrics.coldStart("list") }
+        }
+    }
+}
+
+/// The capture field, the status and the rows of one list.
+private struct TaskListPane: View {
+    let filter: TaskFilter
+    @Environment(AppModel.self) private var model
+    @Environment(TaskStore.self) private var store
+
+    var body: some View {
+        @Bindable var model = model
+        let rows = store.rows(filter)
+        VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 8) {
+                CaptureField(surface: .window, focusRequest: model.captureFocusRequest) { focused in
+                    model.windowCaptureFocused = focused
+                }
+                // Until a list is loaded, the list area itself shows the status.
+                if store.hasLoaded, let status = store.coreStatus {
+                    StatusBanner(status: status)
+                }
+                NoticeList()
+            }
+            .padding([.horizontal, .top], 16)
+            .padding(.bottom, 8)
+
+            Group {
+                if rows.isEmpty {
+                    EmptyListView(filter: filter)
+                } else {
+                    List(selection: $model.selection) {
+                        ForEach(rows) { row in
+                            TaskRowView(row: row).tag(row.id)
+                        }
+                    }
+                    .animation(.default, value: rows)
+                    .accessibilityLabel(Text(filter.title))
+                    .accessibilityIdentifier("task.list")
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .hostingViewLabel(String(localized: "Tasks"))
+    }
+}
+
+/// A list without rows: loading, the reason no list could be loaded, or
+/// the one sentence that explains the list with its one action
+/// (docs/ux.md §7).
+private struct EmptyListView: View {
+    let filter: TaskFilter
+    @Environment(AppModel.self) private var model
+    @Environment(TaskStore.self) private var store
+
+    var body: some View {
+        if !store.hasLoaded, let status = store.coreStatus ?? loading {
+            ContentUnavailableView {
+                if status.inProgress {
+                    ProgressView().controlSize(.large).padding(.bottom, 4)
+                    Text(status.title)
+                } else {
+                    Label {
+                        Text(status.title)
+                    } icon: {
+                        Image(systemName: status.symbol)
+                    }
+                }
+            } description: {
+                Text(status.detail).help(status.reason ?? "")
+            } actions: {
+                if let action = status.action {
+                    StatusActionButton(action: action, controlSize: .regular)
+                }
+                if let secondary = status.secondaryAction {
+                    StatusActionButton(action: secondary, controlSize: .regular).buttonStyle(.link)
+                }
+            }
+            .accessibilityIdentifier("list.unavailable")
+        } else {
+            ContentUnavailableView {
+                Label {
+                    Text(filter.emptyTitle)
+                } icon: {
+                    Image(systemName: filter.symbol)
+                }
+            } description: {
+                Text(filter.emptyMessage)
+            } actions: {
+                Button("Capture a Task") { model.newTask() }
+            }
+            .accessibilityIdentifier("list.empty")
+        }
+    }
+
+    private var loading: CoreStatus? {
+        guard store.connection == .connecting else { return nil }
+        return CoreStatus(
+            symbol: "hourglass", title: "Loading Tasks…", detail: "Starting the Taskline core.", inProgress: true)
+    }
+}

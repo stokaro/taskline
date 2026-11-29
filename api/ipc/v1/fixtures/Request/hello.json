@@ -1,0 +1,21 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "hello",
+  "params": {
+    "client": {
+      "name": "Taskline for Mac"
+    },
+    "api": {
+      "min": {
+        "major": 1,
+        "minor": 0
+      },
+      "max": {
+        "major": 1,
+        "minor": 0
+      }
+    }
+  },
+  "timeout_ms": 10000
+}
