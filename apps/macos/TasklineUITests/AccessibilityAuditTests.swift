@@ -11,11 +11,10 @@ final class AccessibilityAuditTests: XCTestCase {
 
     @MainActor
     private func audit(_ app: XCUIApplication, _ surface: String) throws {
-        let editing = app.textFields.matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch.exists
-        let titles = app.windows.allElementsBoundByIndex.map { ($0.title, $0.toolbars.firstMatch.frame) }
+        let skips = AppKitFindings(app)
         try app.performAccessibilityAudit { issue in
             let element = issue.element.map { "\($0.elementType) \"\($0.identifier)\" \"\($0.label)\"" } ?? "no element"
-            if Self.isAppKits(issue, editing: editing, titles: titles) {
+            if skips.takes(issue) {
                 print("accessibility audit, \(surface): skipped \(issue.compactDescription) at \(element) (AppKit)")
                 return true
             }
@@ -31,7 +30,8 @@ final class AccessibilityAuditTests: XCTestCase {
     /// parent's children, without naming it. A plain SwiftUI text field in
     /// a test window gives it once the field has the focus and not before,
     /// and each surface here gives it exactly while one of its fields has
-    /// the focus.
+    /// the focus. There is one field editor, so only one such finding is
+    /// skipped; a second fails the test.
     ///
     /// The title of a window with a toolbar is AppKit's text, which spans
     /// the toolbar from the sidebar button to the inspector button. With
@@ -39,19 +39,34 @@ final class AccessibilityAuditTests: XCTestCase {
     /// audit compares the two backgrounds with each other instead of the
     /// text with either; the title itself is the system's color on them.
     @MainActor
-    private static func isAppKits(
-        _ issue: XCUIAccessibilityAuditIssue, editing: Bool, titles: [(String, CGRect)]
-    ) -> Bool {
-        switch issue.auditType {
-        case .parentChild:
-            return editing && issue.element == nil
-        case .contrast:
-            guard let element = issue.element, element.elementType == .staticText, element.identifier.isEmpty,
-                let text = element.value as? String
-            else { return false }
-            return titles.contains { title, toolbar in title == text && toolbar.contains(element.frame) }
-        default:
-            return false
+    private final class AppKitFindings {
+        private let editing: Bool
+        /// The title and toolbar frame of each window that has a toolbar.
+        private let titles: [(String, CGRect)]
+        private var fieldEditorSkipped = false
+
+        init(_ app: XCUIApplication) {
+            editing = app.textFields.matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch.exists
+            titles = app.windows.allElementsBoundByIndex.compactMap { window in
+                let toolbar = window.toolbars.firstMatch
+                return toolbar.exists ? (window.title, toolbar.frame) : nil
+            }
+        }
+
+        func takes(_ issue: XCUIAccessibilityAuditIssue) -> Bool {
+            switch issue.auditType {
+            case .parentChild:
+                guard editing, issue.element == nil, !fieldEditorSkipped else { return false }
+                fieldEditorSkipped = true
+                return true
+            case .contrast:
+                guard let element = issue.element, element.elementType == .staticText, element.identifier.isEmpty,
+                    let text = element.value as? String
+                else { return false }
+                return titles.contains { title, toolbar in title == text && toolbar.contains(element.frame) }
+            default:
+                return false
+            }
         }
     }
 

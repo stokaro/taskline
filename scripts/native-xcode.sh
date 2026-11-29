@@ -104,6 +104,7 @@ background=()
 opened=()
 cleanup() {
 	local dir pid pattern
+	stop_xcodebuild
 	restore_layout || true
 	for pid in ${background[@]+"${background[@]}"}; do
 		kill "$pid" 2>/dev/null || true
@@ -116,6 +117,19 @@ cleanup() {
 	done
 }
 trap cleanup EXIT
+
+# Ends an xcodebuild that the lane runs, before cleanup selects the previous
+# keyboard layout again: on SIGTERM, bash runs the EXIT trap at once, while
+# xcodebuild, its child, would go on running tests that type.
+stop_xcodebuild() {
+	local i
+	pkill -TERM -P $$ -x xcodebuild 2>/dev/null || return 0
+	for ((i = 0; i < 100; i++)); do
+		pgrep -P $$ -x xcodebuild >/dev/null || return 0
+		sleep 0.2
+	done
+	pkill -KILL -P $$ -x xcodebuild 2>/dev/null || true
+}
 
 die() {
 	echo "native-xcode: $*" >&2
@@ -382,7 +396,8 @@ unit() {
 select_ascii_layout() {
 	local selected
 	new_scratch
-	xcrun --sdk macosx swiftc -O -warnings-as-errors -o "$scratch_dir/input-source" "$app_dir/Tools/input-source.swift"
+	xcrun --sdk macosx swiftc -swift-version 6 -O -warnings-as-errors -o "$scratch_dir/input-source" \
+		"$app_dir/Tools/input-source.swift"
 	input_source=$scratch_dir/input-source
 	previous_layout=$("$input_source" current)
 	[[ -n $previous_layout ]] || die "no current keyboard input source"
@@ -390,8 +405,15 @@ select_ascii_layout() {
 	# is harmless if nothing changed.
 	selected=$("$input_source" ascii) || die "no keyboard layout that types ASCII could be selected"
 	hold_log=$scratch_dir/held
-	"$input_source" hold "$selected" >"$hold_log" &
+	"$input_source" hold "$selected" >"$hold_log" 2>&1 &
 	hold_pid=$!
+	# The hold fails at once when it cannot select the source.
+	sleep 0.5
+	if ! kill -0 "$hold_pid" 2>/dev/null; then
+		wait "$hold_pid" || true
+		hold_pid=
+		die "keyboard: holding $selected failed: $(<"$hold_log")"
+	fi
 	if [[ $selected == "$previous_layout" ]]; then
 		note "keyboard: $selected types ASCII; held for the tests"
 		previous_layout=
@@ -402,11 +424,21 @@ select_ascii_layout() {
 }
 
 restore_layout() {
+	local i status=0
 	if [[ -n $hold_pid ]]; then
 		kill "$hold_pid" 2>/dev/null || true
-		wait "$hold_pid" 2>/dev/null || true
+		for ((i = 0; i < 25; i++)); do
+			kill -0 "$hold_pid" 2>/dev/null || break
+			sleep 0.2
+		done
+		kill -KILL "$hold_pid" 2>/dev/null || true
+		wait "$hold_pid" 2>/dev/null || status=$?
 		hold_pid=
-		[[ ! -s $hold_log ]] || note "keyboard: $(<"$hold_log") while the tests ran"
+		if ((status != 0)); then
+			note "keyboard: holding the layout failed during the tests: $(<"$hold_log")"
+		elif [[ -s $hold_log ]]; then
+			note "keyboard: $(<"$hold_log") while the tests ran"
+		fi
 	fi
 	[[ -n $previous_layout && -n $input_source ]] || return 0
 	local layout=$previous_layout
@@ -419,15 +451,18 @@ restore_layout() {
 	fi
 }
 
-# The -only-testing options of NATIVE_UI_ONLY, in ui_only.
+# The -only-testing options of NATIVE_UI_ONLY, in ui_only, and its names.
 ui_only=()
+ui_names=()
 ui_subset() {
-	local names name
-	read -ra names <<<"${NATIVE_UI_ONLY//,/ }"
+	local names name only=${NATIVE_UI_ONLY:-}
+	[[ $only != *$'\n'* ]] || die "NATIVE_UI_ONLY: put the names on one line"
+	read -ra names <<<"${only//,/ }"
 	for name in ${names[@]+"${names[@]}"}; do
 		[[ $name =~ ^[A-Za-z_][A-Za-z0-9_]*(/[A-Za-z_][A-Za-z0-9_]*)?$ ]] ||
 			die "NATIVE_UI_ONLY: \"$name\" is neither a test class nor Class/testMethod"
 		ui_only+=("-only-testing:TasklineUITests/$name")
+		ui_names+=("$name")
 	done
 	((${#ui_only[@]} == 0)) || note "only: ${names[*]}"
 }
@@ -456,7 +491,7 @@ ui() {
 	ui_subset
 	build_helper
 	generate
-	local dd=$derived/ui log=$results/ui.log bundle=$results/ui.xcresult base stream
+	local dd=$derived/ui log=$results/ui.log build_log=$results/ui-build.log bundle=$results/ui.xcresult base stream name
 	local app=$dd/Build/Products/Debug/Taskline.app
 	local bundled=$app/Contents/Helpers/taskline
 	local metrics=$results/ui-metrics.log summary=$results/ui-metrics.txt
@@ -474,6 +509,12 @@ ui() {
 	rm -rf "$bundle"
 	# The log stream writes there before xcodebuild makes it.
 	mkdir -p "$results"
+	# The build alone, so that the warning check reads only the compiler's
+	# and linker's diagnostics: during the run XCTest prints warnings of its
+	# own, such as one per test that a method "should not be called on the
+	# main thread", which no code here can change.
+	xcb TasklineUITests "$dd" "$build_log" -configuration Debug TASKLINE_BUNDLE_ID="$ui_app_id" build-for-testing
+	check_warnings "$build_log"
 	# Again, since an app may have started while the lane built and seeded.
 	refuse_running_taskline
 	# The menu timings of MenuPerformanceTests, from the app's log.
@@ -487,15 +528,21 @@ ui() {
 	select_ascii_layout
 	TEST_RUNNER_TASKLINE_UI_SCRATCH=$base TEST_RUNNER_TASKLINE_UI_APP_ID=$ui_app_id \
 		xcb TasklineUITests "$dd" "$log" -configuration Debug TASKLINE_BUNDLE_ID="$ui_app_id" \
-		-resultBundlePath "$bundle" ${ui_only[@]+"${ui_only[@]}"} test
+		-resultBundlePath "$bundle" ${ui_only[@]+"${ui_only[@]}"} test-without-building
 	restore_layout
 	stop_background "$stream"
-	check_warnings "$log"
-	# Several tests launch the app and open the menu. The first opening in
-	# each launch builds the popover and counts as a cold one. Of the warm
-	# ones, which docs/product.md budgets, the next three are warm-up runs
-	# and the rest are measured (docs/ux.md, section 8); only
-	# MenuPerformanceTests opens the menu that often.
+	# A name that selects no test runs nothing, which -only-testing accepts.
+	for name in ${ui_names[@]+"${ui_names[@]}"}; do
+		grep -qF -- "-[TasklineUITests.${name%%/*} ${name#*/}]" "$log" ||
+			grep -qF -- "-[TasklineUITests.$name " "$log" ||
+			echo "native-xcode: warning: NATIVE_UI_ONLY: $name ran no test" >&2
+	done
+	# A launch logs its menu openings only when it can see the click: on
+	# macOS 27 only a launch with TASKLINE_MENU_TIMING=1, which only
+	# MenuPerformanceTests sets (Taskline/Metrics.swift). The first opening
+	# in each launch builds the popover and counts as a cold one. Of the
+	# warm ones, which docs/product.md budgets, the next three are warm-up
+	# runs and the rest are measured (docs/ux.md, section 8).
 	sed -nE 's/.*\[([0-9]+):[0-9a-f]+\].*menu-open ms=([0-9.]+).*/\1 \2/p' "$metrics" | awk -v fixture="$seed_fixture" '
 		{ k = ++seen[$1] }
 		k == 1 { c[++nc] = $2; next }

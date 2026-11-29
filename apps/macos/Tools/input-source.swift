@@ -86,32 +86,46 @@ private func select(_ source: TISInputSource) {
 /// system announces a change with a distributed notification; the timer
 /// also catches a change the notification missed and ends the tool once
 /// its parent is gone, so a killed lane does not leave the layout held.
-private func hold(_ source: TISInputSource) -> Never {
-    let id = identifier(source)
-    let parent = getppid()
-    var count = 0
+@MainActor
+private final class Holder {
+    private let source: TISInputSource
+    let id: String
+    private let parent = getppid()
+    /// How often the source was selected again.
+    private(set) var selections = 0
+
+    init(_ source: TISInputSource) {
+        self.source = source
+        id = identifier(source)
+    }
+
     func check() {
         guard getppid() == parent else { exit(0) }
         let now = identifier(current())
         guard now != id else { return }
         let status = TISSelectInputSource(source)
         guard status == noErr else { fail("selecting \(id) again over \(now) failed with status \(status)") }
-        count += 1
+        selections += 1
     }
-    check()
+}
+
+@MainActor
+private func hold(_ source: TISInputSource) -> Never {
+    let holder = Holder(source)
+    holder.check()
     let center = DistributedNotificationCenter.default()
     let name = Notification.Name(kTISNotifySelectedKeyboardInputSourceChanged as String)
     let observer = center.addObserver(forName: name, object: nil, queue: .main) { _ in
-        MainActor.assumeIsolated { check() }
+        MainActor.assumeIsolated { holder.check() }
     }
     let timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { _ in
-        MainActor.assumeIsolated { check() }
+        MainActor.assumeIsolated { holder.check() }
     }
     signal(SIGTERM, SIG_IGN)
     let terminate = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
     terminate.setEventHandler {
         MainActor.assumeIsolated {
-            if count > 0 { print("selected \(id) again \(count) times") }
+            if holder.selections > 0 { print("selected \(holder.id) again \(holder.selections) times") }
             exit(0)
         }
     }

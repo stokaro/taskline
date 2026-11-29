@@ -125,7 +125,8 @@ final class TestApp {
     /// Opens the popover while front is the active app, as a click of the
     /// user does. Clicking the item's element would make XCTest activate
     /// Taskline first; a click at the item's place in front's menu bar
-    /// does not.
+    /// does not. It returns once the popover's field has the focus, so
+    /// keys typed in front go to the field.
     func openMenu(over front: XCUIApplication) {
         XCTAssert(statusItem.waitForExistence(timeout: 10), "no menu bar item")
         let item = statusItem.frame
@@ -135,6 +136,10 @@ final class TestApp {
             .withOffset(CGVector(dx: item.midX - menuBar.frame.minX, dy: item.midY - menuBar.frame.minY))
             .click()
         XCTAssert(menuCapture.waitForExistence(timeout: 10), "the popover did not open")
+        let focused = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "hasKeyboardFocus == true"), object: menuCapture)
+        XCTAssertEqual(
+            XCTWaiter().wait(for: [focused], timeout: 5), .completed, "the popover's field did not take the focus")
     }
 
     /// Presses Escape in front, which the popover takes while it is open.

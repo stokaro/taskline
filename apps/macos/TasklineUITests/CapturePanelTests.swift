@@ -61,6 +61,19 @@ final class CapturePanelTests: XCTestCase {
         taskline.expect("opening the panel activated Taskline", timeout: 2) { !$0.isActive }
         front.typeKey(.escape, modifierFlags: [])
         XCTAssert(taskline.panelCapture.waitForNonExistence(timeout: 10), "Escape did not close the panel")
+
+        // The test app keeps the shortcut in its defaults: Delete in the
+        // recorder clears it, and Settings proposes it again. The recorder
+        // keeps recording until Escape, and would take Cmd+W as a shortcut.
+        app.activate()
+        app.typeKey(",", modifierFlags: .command)
+        let recorder = app.descendants(matching: .any)["settings.quickCaptureShortcut"]
+        XCTAssert(recorder.waitForExistence(timeout: 10), "Cmd+, did not open Settings")
+        recorder.click()
+        app.typeKey(.delete, modifierFlags: [])
+        XCTAssert(use.waitForExistence(timeout: 10), "Delete did not clear the shortcut")
+        app.typeKey(.escape, modifierFlags: [])
+        app.typeKey("w", modifierFlags: .command)
         taskline.quit()
     }
 

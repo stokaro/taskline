@@ -15,6 +15,7 @@ struct CaptureField: View {
 
     @Environment(TaskStore.self) private var store
     @FocusState private var focused: Bool
+    @Environment(\.controlActiveState) private var windowState
     @State private var text = ""
     /// The text was set by a save or by the store, not typed.
     @State private var replaced = false
@@ -28,7 +29,7 @@ struct CaptureField: View {
                     store.setDraft(new, for: surface)
                     if replaced {
                         replaced = false
-                        if focused { TypingUndo.forget() }
+                        if focused { TypingUndo.forget(in: windowState) }
                     }
                 }
                 // The store gives a refused capture's text back to its field.
