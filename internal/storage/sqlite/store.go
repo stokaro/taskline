@@ -264,6 +264,12 @@ func prepareFile(path string) error {
 	return syncPath(filepath.Dir(path))
 }
 
+// mmapSize is how many bytes of the database file a connection reads
+// through a memory map instead of read calls: 256 MiB. Every connection to
+// a store or to a copy of one sets it ([fileURI]); see ADR 0002 for the
+// measured effect and the trade-off.
+const mmapSize = "268435456"
+
 // pragmas are applied to every connection. Fullfsync and
 // checkpoint_fullfsync make SQLite use F_FULLFSYNC on darwin, where fsync
 // does not flush the drive cache; other systems ignore them.
@@ -301,6 +307,7 @@ func openPool(ctx context.Context, path string, extra url.Values, conns int) (*s
 		"fullfsync":            "1",
 		"checkpoint_fullfsync": "1",
 		"query_only":           "0",
+		"mmap_size":            mmapSize,
 	}
 	if extra.Get("_query_only") == "1" {
 		want["query_only"] = "1"

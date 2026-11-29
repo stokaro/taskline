@@ -54,13 +54,20 @@ func (t txn) SearchTasks(
 
 // searchQuery builds the query of a search and its arguments. Every value
 // is an argument; the text holds only placeholders and fixed SQL.
+//
+// The ranking reads from each match only what it orders and reports by:
+// the rank, whether the title and the excerpt matched, and the creation
+// stamp and ID that break ties. Only the tasks it keeps are then read in
+// full. Reading every match in full would copy the details of every task a
+// one-letter word finds, which is all of them, for the few the page holds.
 func searchQuery(ws domain.WorkspaceID, filter application.SearchFilter, limit int) (string, []any) {
 	// A field matched when its weight alone gives a score: bm25 is below
 	// zero exactly when a word appears in a field of nonzero weight.
-	query := `SELECT ` + qualified("t", taskColumns) + `,
-	                 bm25(task_search, 1.0, 0.0, 0.0) < 0, bm25(task_search, 0.0, 1.0, 0.0) < 0
-	            FROM task_search JOIN tasks AS t ON t.rowid = task_search.rowid
-	           WHERE task_search MATCH ? AND t.workspace_id = ? AND t.deleted_at IS NULL`
+	query := `WITH hits AS (
+	    SELECT task_search.rowid AS hit, ` + searchRank + ` AS score, t.created_at AS created, t.id AS tid,
+	           bm25(task_search, 1.0, 0.0, 0.0) < 0 AS in_title, bm25(task_search, 0.0, 1.0, 0.0) < 0 AS in_excerpt
+	      FROM task_search JOIN tasks AS t ON t.rowid = task_search.rowid
+	     WHERE task_search MATCH ? AND t.workspace_id = ? AND t.deleted_at IS NULL`
 	args := []any{matchQuery(filter.Words), ws.String()}
 	if !filter.Archived {
 		query += ` AND t.archived_at IS NULL`
@@ -85,7 +92,10 @@ func searchQuery(ws domain.WorkspaceID, filter application.SearchFilter, limit i
 		}
 		query += `)`
 	}
-	query += ` ORDER BY ` + searchRank + `, t.created_at, t.id LIMIT ?`
+	query += ` ORDER BY score, created, tid LIMIT ?)
+	SELECT ` + qualified("t", taskColumns) + `, hits.in_title, hits.in_excerpt
+	  FROM hits JOIN tasks AS t ON t.rowid = hits.hit
+	 ORDER BY hits.score, hits.created, hits.tid`
 	return query, append(args, limit)
 }
 

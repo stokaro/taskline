@@ -357,8 +357,16 @@ func verifyBackup(ctx context.Context, path string) error {
 // readOnlyURI is the file URI that opens the database at path read-only.
 func readOnlyURI(path string) string { return fileURI(path, url.Values{"mode": {"ro"}}) }
 
+// fileURI is the file URI that opens the database at path with the
+// parameters q. Every connection it opens maps up to [mmapSize] bytes of
+// the file, whatever else q sets.
 func fileURI(path string, q url.Values) string {
-	u := url.URL{Scheme: "file", Path: path, RawQuery: q.Encode()}
+	params := url.Values{}
+	for name, values := range q {
+		params[name] = slices.Clone(values)
+	}
+	params.Add("_pragma", "mmap_size("+mmapSize+")")
+	u := url.URL{Scheme: "file", Path: path, RawQuery: params.Encode()}
 	return u.String()
 }
 
