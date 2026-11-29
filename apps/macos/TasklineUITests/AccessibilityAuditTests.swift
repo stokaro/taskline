@@ -11,9 +11,46 @@ final class AccessibilityAuditTests: XCTestCase {
 
     @MainActor
     private func audit(_ app: XCUIApplication, _ surface: String) throws {
+        let editing = app.textFields.matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch.exists
+        let titles = app.windows.allElementsBoundByIndex.map { ($0.title, $0.toolbars.firstMatch.frame) }
         try app.performAccessibilityAudit { issue in
             let element = issue.element.map { "\($0.elementType) \"\($0.identifier)\" \"\($0.label)\"" } ?? "no element"
+            if Self.isAppKits(issue, editing: editing, titles: titles) {
+                print("accessibility audit, \(surface): skipped \(issue.compactDescription) at \(element) (AppKit)")
+                return true
+            }
             print("accessibility audit, \(surface): \(issue.compactDescription) at \(element)")
+            return false
+        }
+    }
+
+    /// The two findings that come from what AppKit draws, not the app.
+    ///
+    /// While a text field has the keyboard focus, AppKit's field editor
+    /// edits it, and the audit finds an element that is not among its
+    /// parent's children, without naming it. A plain SwiftUI text field in
+    /// a test window gives it once the field has the focus and not before,
+    /// and each surface here gives it exactly while one of its fields has
+    /// the focus.
+    ///
+    /// The title of a window with a toolbar is AppKit's text, which spans
+    /// the toolbar from the sidebar button to the inspector button. With
+    /// the inspector shown, that frame lies over two backgrounds, and the
+    /// audit compares the two backgrounds with each other instead of the
+    /// text with either; the title itself is the system's color on them.
+    @MainActor
+    private static func isAppKits(
+        _ issue: XCUIAccessibilityAuditIssue, editing: Bool, titles: [(String, CGRect)]
+    ) -> Bool {
+        switch issue.auditType {
+        case .parentChild:
+            return editing && issue.element == nil
+        case .contrast:
+            guard let element = issue.element, element.elementType == .staticText, element.identifier.isEmpty,
+                let text = element.value as? String
+            else { return false }
+            return titles.contains { title, toolbar in title == text && toolbar.contains(element.frame) }
+        default:
             return false
         }
     }
@@ -131,8 +168,11 @@ final class AccessibilityAuditTests: XCTestCase {
         XCTAssert(app.staticTexts["inspector.problem"].waitForExistence(timeout: 10), "the empty title shows no error")
 
         let elements = app.descendants(matching: .any)
+        // The deadline is a text, and SwiftUI reports a text's accessibility
+        // label as its value (TestApp.titles).
         XCTAssert(
-            elements.matching(NSPredicate(format: "label BEGINSWITH %@", "Overdue")).firstMatch.exists,
+            elements.matching(NSPredicate(format: "label BEGINSWITH %@ OR value BEGINSWITH %@", "Overdue", "Overdue"))
+                .firstMatch.exists,
             "no row shows an overdue deadline")
         for marker in ["Urgent", "High priority"] {
             XCTAssert(
