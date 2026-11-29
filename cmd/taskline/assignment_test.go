@@ -39,12 +39,13 @@ func TestAssignmentThroughTheSocket(t *testing.T) {
 	c.Assert([]any{inherited.OrganizationAssignment, inherited.EffectiveOrganizationID}, qt.DeepEquals,
 		[]any{ipc.OrganizationAssignment("inherited"), acme.ID})
 
-	// A reset to inherit removes the organization's override, so a
-	// conflict after it names no field (docs/api-and-mcp.md).
+	// A reset to inherit removes the organization's override, but its
+	// edge records the change, so a stale request that sets the
+	// organization conflicts on it (docs/api-and-mcp.md).
 	_, errOut, code := w.run("task", "org", "--revision", "3", "--org", acme.ID, task.ID)
 	c.Assert(code, qt.Equals, 1)
 	c.Assert(errOut, qt.Equals, "taskline: tasks.assign_organization: expected revision 3, but the task is at revision 4 "+
-		"(revision_conflict)\n")
+		"(revision_conflict)\nchanged since that revision: organization\n")
 	// An explicit assignment after revision 4 changed the organization,
 	// which the stale request sets too, so the conflict names it.
 	w.ok("task", "org", "--revision", "4", "--org", acme.ID, task.ID)
