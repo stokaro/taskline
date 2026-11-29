@@ -202,14 +202,20 @@ extension TaskFilter {
     var title: LocalizedStringResource {
         switch self {
         case .next: "Next"
+        case .inbox: "Inbox"
         case .all: "All Tasks"
+        // The status has the key "Waiting"; the list's name reads
+        // differently in Russian.
+        case .waiting: LocalizedStringResource("filter.waiting", defaultValue: "Waiting", comment: "A list's name.")
         }
     }
 
     var symbol: String {
         switch self {
         case .next: "star"
+        case .inbox: "tray"
         case .all: "tray.full"
+        case .waiting: "hourglass"
         }
     }
 
@@ -217,14 +223,18 @@ extension TaskFilter {
     var emptyMessage: LocalizedStringResource {
         switch self {
         case .next: "Pinned and urgent tasks appear here."
+        case .inbox: "Tasks in no group appear here."
         case .all: "Tasks you capture appear here."
+        case .waiting: "Tasks waiting for something or someone appear here."
         }
     }
 
     var emptyTitle: LocalizedStringResource {
         switch self {
         case .next: "Nothing Next"
+        case .inbox: "Inbox Is Empty"
         case .all: "No Tasks"
+        case .waiting: "Nothing Waiting"
         }
     }
 }

@@ -170,6 +170,9 @@ public final class TaskStore {
     let now: @Sendable () -> Date
     var state: AppState
     var tasks: [String: IPC.TaskSummary] = [:]
+    /// Every group the core has, archived ones included, as last loaded
+    /// (TaskStore+Groups.swift).
+    var groups: [IPC.Group] = []
     /// The last revision seen of every task, working or not.
     var revisions: [String: Int64] = [:]
     var recentlyCompleted: [String: IPC.TaskSummary] = [:]
@@ -348,41 +351,6 @@ public final class TaskStore {
 
     // MARK: Lists
 
-    /// The rows of a list in display order. A task completed a moment ago
-    /// keeps its place briefly; tasks captured and not acknowledged yet
-    /// follow at the end of All.
-    public func rows(_ filter: TaskFilter) -> [Row] {
-        var pool = Array(tasks.values)
-        pool += recentlyCompleted.values.filter { tasks[$0.id] == nil }.map {
-            Self.asWorking($0, status: statusBeforeEnd[$0.id])
-        }
-        var rows = filter.apply(to: pool).map { task in
-            let state: Row.State =
-                if recentlyCompleted[task.id] != nil && tasks[task.id] == nil {
-                    .completed
-                } else if pendingLifecycle(task.id) == .completing {
-                    .completing
-                } else {
-                    .saved
-                }
-            return Row(
-                id: task.id, title: task.title, pinned: task.pinned, urgency: task.urgency, state: state,
-                deadline: task.deadline, overdueAt: task.overdueAt?.date)
-        }
-        guard filter == .all else { return rows }
-        for entry in state.outbox {
-            guard case .create(let params) = entry.kind, let id = params.id, tasks[id] == nil, revisions[id] == nil
-            else {
-                continue
-            }
-            rows.append(
-                Row(
-                    id: id, title: params.title, pinned: params.pinned ?? false, urgency: params.urgency ?? .normal,
-                    state: .saving))
-        }
-        return rows
-    }
-
     /// The task with id as last loaded.
     public func task(_ id: String) -> IPC.TaskSummary? { tasks[id] }
 
@@ -489,9 +457,10 @@ public final class TaskStore {
     /// Queues the draft of surface as a new task and clears the field. The
     /// submitted draft stays in the persisted outbox with its key until the
     /// core acknowledges it, so the task is created exactly once, also when
-    /// the core is restarting or unavailable.
+    /// the core is restarting or unavailable. The task goes into group, or
+    /// into Inbox without one.
     @discardableResult
-    public func capture(from surface: Surface) -> CaptureOutcome {
+    public func capture(from surface: Surface, into group: String? = nil) -> CaptureOutcome {
         guard canCapture else { return .unavailable }
         let draft = state.drafts[surface.rawValue] ?? Draft()
         switch TitleCheck(draft.text) {
@@ -514,7 +483,7 @@ public final class TaskStore {
             let id = Self.newKey()
             let details = draft.details.isEmpty ? nil : draft.details
             let params = IPC.CreateTaskParams(
-                workspaceID: "", idempotencyKey: draft.key, id: id, title: title, details: details)
+                workspaceID: "", idempotencyKey: draft.key, id: id, title: title, details: details, groupID: group)
             state.outbox.append(
                 PendingMutation(id: draft.key, kind: .create(params), queuedAt: now(), origin: surface.rawValue))
             state.drafts[surface.rawValue] = Draft()

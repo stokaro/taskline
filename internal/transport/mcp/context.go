@@ -8,6 +8,7 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/stokaro/taskline/internal/application"
+	"github.com/stokaro/taskline/internal/domain"
 	"github.com/stokaro/taskline/internal/transport/local/ipc"
 )
 
@@ -76,6 +77,11 @@ func cardSchema() schema {
 		"recent": described(array(activitySchema()).with("maxItems", application.MaxCardActivity),
 			"Up to "+strconv.Itoa(application.MaxCardActivity)+" of the latest changes, the latest first; for a group, those of its "+
 				"subgroups and their tasks too. Commands that changed nothing are left out."),
+		"links": described(array(taskLinkSchema()).with("maxItems", application.MaxCardLinks),
+			"The first "+strconv.Itoa(application.MaxCardLinks)+" links of a task, in their order; tasks_get returns all of them. "+
+				"Absent when the task has none, and for a group. "+linkRule),
+		"contacts": described(array(taskContactSchema()).with("maxItems", domain.MaxTaskContacts),
+			"The people related to a task, in their order. Absent when the task has none, and for a group. "+contactRule),
 	}, memberKind, "id", memberRevision, "current", "next_tasks", "recent")
 }
 

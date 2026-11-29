@@ -1,26 +1,49 @@
 import Foundation
 
-/// A list the menu and the window show. Both lists hold active tasks that
+/// A list the menu and the window show. Every list holds active tasks that
 /// are neither archived nor deleted.
 public enum TaskFilter: String, CaseIterable, Codable, Hashable, Sendable {
     /// Tasks that need attention (docs/data-model.md §4): pinned or urgent.
     /// Overdue and due tasks join it once tasks carry deadlines (P1-02).
     case next
+    /// The tasks in no group, in their manual order (docs/data-model.md §5).
+    case inbox
     /// Every active task, so an undated one is one click away.
     case all
+    /// The tasks waiting for something or someone.
+    case waiting
 
     public func includes(_ task: IPC.TaskSummary) -> Bool {
         guard task.isWorking else { return false }
         switch self {
         case .next: return task.pinned || task.urgency == .urgent
+        case .inbox: return task.groupID == nil
         case .all: return true
+        case .waiting: return task.status == .waiting
         }
     }
 
-    /// The tasks of the list in display order: pinned first, then by
-    /// urgency, then in creation order, with the ID as the last tiebreaker.
+    /// Whether the list has a manual order, which the user changes by
+    /// dragging its rows.
+    public var isManual: Bool { self == .inbox }
+
+    /// The tasks of the list in display order. Inbox has its manual order;
+    /// the others put pinned tasks first, then sort by urgency, then in
+    /// creation order, with the ID as the last tiebreaker.
     public func apply(to tasks: some Sequence<IPC.TaskSummary>) -> [IPC.TaskSummary] {
-        tasks.filter(includes).sorted(by: Self.precedes)
+        tasks.filter(includes).sorted(by: isManual ? Self.manuallyPrecedes : Self.precedes)
+    }
+
+    /// The manual order of a group or of Inbox: by sort key, compared by its
+    /// UTF-8 bytes as docs/data-model.md §5 asks, then in creation order,
+    /// with the ID as the last tiebreaker. A task without a key, which an
+    /// older core may return, sorts first.
+    static func manuallyPrecedes(_ lhs: IPC.TaskSummary, _ rhs: IPC.TaskSummary) -> Bool {
+        let left = lhs.sortKey ?? ""
+        let right = rhs.sortKey ?? ""
+        if left != right { return left.utf8.lexicographicallyPrecedes(right.utf8) }
+        if lhs.createdAt != rhs.createdAt { return lhs.createdAt < rhs.createdAt }
+        return lhs.id < rhs.id
     }
 
     static func precedes(_ lhs: IPC.TaskSummary, _ rhs: IPC.TaskSummary) -> Bool {

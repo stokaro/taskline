@@ -6,6 +6,8 @@ import TasklineKit
 /// waits for the core (docs/ux.md §1, "Capture never waits").
 struct CaptureField: View {
     let surface: TaskStore.Surface
+    /// The group a new task goes into; nil is Inbox.
+    var group: String?
     /// A change moves the focus here.
     var focusRequest = 0
     /// Reports whether the main window's field has the focus.
@@ -127,7 +129,7 @@ struct CaptureField: View {
     /// Saves the draft; a title the core would refuse stays, and the store
     /// keeps the problem the field shows.
     private func submit() {
-        if case .queued(let id) = store.capture(from: surface) {
+        if case .queued(let id) = store.capture(from: surface, into: group) {
             replaced = true
             text = ""
             focused = true
