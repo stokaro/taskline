@@ -240,7 +240,7 @@ func notPhone(r rune) bool { return !isASCIIDigit(r) && !strings.ContainsRune("+
 func secretParam(name string) bool {
 	switch strings.ToLower(name) {
 	case "access_token", "api_key", "apikey", "client_secret", "id_token", "passwd", "password", "private_token",
-		"refresh_token", "secret":
+		"refresh_token", "secret", "token":
 		return true
 	}
 	return false
@@ -248,49 +248,94 @@ func secretParam(name string) bool {
 
 // CheckWebURL checks a web URL as given, which the field names in its
 // errors: absolute HTTP or HTTPS with a host, no white space or control
-// characters, no user information, and no query parameter that carries a
-// credential. It does not rewrite the URL, so a signed URL keeps every
-// parameter. The domain imports no net package, so the check reads the
+// characters, no user information, and no parameter that carries a
+// credential, in the query or in the fragment, where an OAuth implicit
+// grant puts its tokens. It does not rewrite the URL, so a signed URL keeps
+// every parameter. The domain imports no net package, so the check reads the
 // parts it needs itself (RFC 3986 §3).
 func CheckWebURL(s, field string) error {
 	if strings.ContainsFunc(s, unicode.IsSpace) || strings.ContainsFunc(s, unicode.IsControl) {
 		return Invalid(field, ReasonInvalidValue, "the URL contains white space or a control character")
 	}
-	authority, query, ok := splitWebURL(s)
+	u, ok := splitWebURL(s)
 	switch {
-	case ok && strings.Contains(authority, "@"):
+	case ok && strings.Contains(u.authority, "@"):
 		return Invalid(field, ReasonInvalidValue, "the URL must not contain a user name or a password")
-	case !ok || !validHostPort(authority):
+	case !ok || !validHostPort(u.authority):
 		return Invalid(field, ReasonInvalidValue, "the URL must be an absolute http or https URL with a host")
 	}
-	for pair := range strings.SplitSeq(query, "&") {
+	for pair := range strings.SplitSeq(u.query, "&") {
 		raw, _, _ := strings.Cut(pair, "=")
 		name, ok := unescapeQuery(raw)
 		if !ok || strings.Contains(pair, ";") {
 			return Invalid(field, ReasonInvalidValue, "the URL has a malformed query")
 		}
 		if secretParam(name) {
-			return Invalid(field, ReasonInvalidValue, "the URL carries a credential in its "+strconv.Quote(name)+" parameter")
+			return secretIn(field, name)
 		}
+	}
+	if name, ok := fragmentSecret(u.fragment); ok {
+		return secretIn(field, name)
 	}
 	return nil
 }
 
-// splitWebURL returns the authority and the query of an absolute http or
-// https URL, or false when s is not one or has no authority.
-func splitWebURL(s string) (authority, query string, ok bool) {
-	scheme, rest, found := strings.Cut(s, "://")
-	if !found || !strings.EqualFold(scheme, "http") && !strings.EqualFold(scheme, "https") {
-		return "", "", false
+func secretIn(field, name string) error {
+	return Invalid(field, ReasonInvalidValue, "the URL carries a credential in its "+strconv.Quote(name)+" parameter")
+}
+
+// fragmentSecret returns the name of a parameter of the fragment that
+// carries a credential. A fragment has no fixed syntax, so it reads every
+// name=value pair between the separators that fragments use for
+// parameters, such as "#access_token=x&token_type=bearer" and
+// "#/callback?id_token=x", and leaves other fragments alone.
+func fragmentSecret(fragment string) (string, bool) {
+	for pair := range strings.FieldsFuncSeq(fragment, func(r rune) bool { return r == '&' || r == '?' || r == ';' }) {
+		raw, _, found := strings.Cut(pair, "=")
+		if !found {
+			continue
+		}
+		name, ok := unescapeQuery(raw)
+		if !ok {
+			name = raw
+		}
+		if secretParam(name) {
+			return name, true
+		}
 	}
+	return "", false
+}
+
+// webURLParts are the parts of an absolute http or https URL that
+// [CheckWebURL] reads.
+type webURLParts struct {
+	authority, query, fragment string
+}
+
+// splitWebURL returns the authority, the query and the fragment of an
+// absolute http or https URL, or false when s is not one or has no
+// authority.
+func splitWebURL(s string) (webURLParts, bool) {
+	if !isWebURL(s) {
+		return webURLParts{}, false
+	}
+	_, rest, _ := strings.Cut(s, "://")
 	end := strings.IndexAny(rest, "/?#")
 	if end < 0 {
 		end = len(rest)
 	}
-	authority, rest = rest[:end], rest[end:]
-	rest, _, _ = strings.Cut(rest, "#")
-	_, query, _ = strings.Cut(rest, "?")
-	return authority, query, authority != ""
+	var u webURLParts
+	u.authority, rest = rest[:end], rest[end:]
+	rest, u.fragment, _ = strings.Cut(rest, "#")
+	_, u.query, _ = strings.Cut(rest, "?")
+	return u, u.authority != ""
+}
+
+// isWebURL reports whether s starts with the http or the https scheme, in
+// any case.
+func isWebURL(s string) bool {
+	scheme, _, found := strings.Cut(s, "://")
+	return found && (strings.EqualFold(scheme, "http") || strings.EqualFold(scheme, "https"))
 }
 
 // validHostPort reports whether an authority without user information is

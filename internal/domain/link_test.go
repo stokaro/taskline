@@ -52,6 +52,8 @@ func TestCreateTaskLink(t *testing.T) {
 	c.Assert(err, qt.IsNil)
 	_, err = newLink(c, domain.LinkSourceReference, "mail:message/42")
 	c.Assert(err, qt.IsNil)
+	_, err = newLink(c, domain.LinkSourceReference, "https://chat.example.test/archives/C042/p1700000000")
+	c.Assert(err, qt.IsNil)
 
 	for _, tc := range []struct {
 		name        string
@@ -67,6 +69,17 @@ func TestCreateTaskLink(t *testing.T) {
 		{"a relative URL", domain.LinkExternalURL, "/a", domain.ReasonInvalidValue, "target"},
 		{"a task reference that is no ID", domain.LinkTaskReference, "task 1", domain.ReasonInvalidID, "target"},
 		{"a task reference to itself", domain.LinkTaskReference, f.task.String(), domain.ReasonInvalidValue, "target"},
+		{"a URL token in the fragment", domain.LinkExternalURL, "https://app.example/cb#access_token=abc", domain.ReasonInvalidValue, "target"},
+		{"a token parameter", domain.LinkExternalURL, "https://app.example/x?token=abc", domain.ReasonInvalidValue, "target"},
+		{
+			"a source reference with a token", domain.LinkSourceReference, "https://app.example/x?access_token=abc",
+			domain.ReasonInvalidValue, "target",
+		},
+		{
+			"a source reference with user information", domain.LinkSourceReference, userInfoURL("user", "pass", "app.example/x"),
+			domain.ReasonInvalidValue, "target",
+		},
+		{"a source reference that is no web URL", domain.LinkSourceReference, "HTTPS://", domain.ReasonInvalidValue, "target"},
 	} {
 		_, linkErr := newLink(c, tc.kind, tc.target)
 		field, ok := errors.AsType[*domain.FieldError](linkErr)

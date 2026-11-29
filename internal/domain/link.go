@@ -127,7 +127,10 @@ func setOptionalLabel(dst *string, s string) error {
 // CheckLinkTarget trims a link's target and checks it for its kind: 1 to
 // [MaxLinkTargetLength] bytes on one line; for an external URL a web URL
 // ([CheckWebURL]); for a task reference the canonical ID of a task other
-// than the linking task itself.
+// than the linking task itself. A source reference may be any reference a
+// connector understands, but one that is an http or https URL is checked
+// as a web URL too, so it carries no user name, password or credential
+// parameter either.
 func CheckLinkTarget(kind LinkKind, target string, task TaskID) (string, error) {
 	if !kind.Valid() {
 		return "", Invalid("kind", ReasonInvalidValue, "the link kind must be external_url, source_reference or task_reference")
@@ -150,6 +153,11 @@ func CheckLinkTarget(kind LinkKind, target string, task TaskID) (string, error) 
 			return "", Invalid(fieldTarget, ReasonInvalidValue, "a task cannot link to itself")
 		}
 	case LinkSourceReference:
+		if isWebURL(t) {
+			if err := CheckWebURL(t, fieldTarget); err != nil {
+				return "", err
+			}
+		}
 	}
 	return t, nil
 }
