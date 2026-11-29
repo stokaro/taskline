@@ -70,6 +70,7 @@ func methods() []method {
 		{ipc.MethodGroupsDelete, reflect.TypeFor[ipc.DeleteGroupParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodContactsCreate, reflect.TypeFor[ipc.CreateContactParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodContactsUpdate, reflect.TypeFor[ipc.UpdateContactParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodContactsDelete, reflect.TypeFor[ipc.DeleteContactParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodContactsList, reflect.TypeFor[ipc.ListContactsParams](), reflect.TypeFor[ipc.ListContactsResult]()},
 		{ipc.MethodContactsGet, reflect.TypeFor[ipc.GetContactParams](), reflect.TypeFor[ipc.Contact]()},
 		{ipc.MethodTasksAddLink, reflect.TypeFor[ipc.AddTaskLinkParams](), reflect.TypeFor[ipc.MutationResult]()},

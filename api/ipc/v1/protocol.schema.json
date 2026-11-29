@@ -896,6 +896,34 @@
       ],
       "type": "object"
     },
+    "DeleteContactParams": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "idempotency_key",
+        "id",
+        "expected_revision"
+      ],
+      "type": "object"
+    },
     "DeleteGroupParams": {
       "additionalProperties": false,
       "properties": {
@@ -3096,6 +3124,10 @@
       },
       "contacts.create": {
         "params": "#/$defs/CreateContactParams",
+        "result": "#/$defs/MutationResult"
+      },
+      "contacts.delete": {
+        "params": "#/$defs/DeleteContactParams",
         "result": "#/$defs/MutationResult"
       },
       "contacts.get": {

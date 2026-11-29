@@ -134,7 +134,7 @@ func groupDeleteCmd(env Env) *cobra.Command {
 	cmd := revisionedCmd(env, groupCommand(revisioned{
 		use:   "delete ID (--move-tasks-to GROUP | --inbox)",
 		short: "Delete a group and move its tasks to another group or to Inbox",
-		verb:  "deletes", method: ipc.MethodGroupsDelete, args: cobra.ExactArgs(1),
+		verb:  verbDeletes, method: ipc.MethodGroupsDelete, args: cobra.ExactArgs(1),
 		check: func(cmd *cobra.Command, _ []string) error {
 			if err := requireIDs(cmd, "move-tasks-to"); err != nil {
 				return err

@@ -189,3 +189,26 @@ $ taskline contact show 7a1c0000-5555-4222-8333-444455556666
 ! taskline: contacts.get: the contact 7a1c0000-5555-4222-8333-444455556666 does not exist (not_found)
 exit 1
 
+$ taskline contact delete 8ce0a3fa-da3f-47ee-a111-97cebd95306c
+! taskline: revision 1 looked up
+! taskline: contacts.delete: id: 1 task relates the contact, deleted tasks included; remove it from them first (validation_failed)
+exit 1
+
+$ taskline contact delete --revision 1 62a3c5ef-7137-4ab8-92ee-d59d2837f205
+! taskline: contacts.delete: expected revision 1, but the contact is at revision 2 (revision_conflict)
+exit 1
+
+$ taskline contact delete 62a3c5ef-7137-4ab8-92ee-d59d2837f205
+62a3c5ef-7137-4ab8-92ee-d59d2837f205 "Ada King", deleted, revision 2 (looked up) -> 3 (applied)
+! taskline: revision 2 looked up
+exit 0
+
+$ taskline contact list
+ID                                    REVISION  NAME
+8ce0a3fa-da3f-47ee-a111-97cebd95306c  1         Grace Hopper
+exit 0
+
+$ taskline task link add 81e91378-001c-452d-9049-f0daf9fc755e notes:7 --source-origin 7a1c0000-5555-4222-8333-444455556666
+link 000dfacc-1756-46ff-9388-ab51eca6d8ac on 81e91378-001c-452d-9049-f0daf9fc755e open, revision 3 (applied)
+exit 0
+

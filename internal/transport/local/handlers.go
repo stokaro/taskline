@@ -80,7 +80,8 @@ func clientMethods(scopes domain.Scopes) []string {
 	// (docs/security-and-policy.md); archiving and deleting a group and
 	// changing an organization's settings are the owner's. Contacts and a
 	// task's contacts and links are task content: relating a contact sends
-	// nothing to anyone, and a link is never fetched.
+	// nothing to anyone, and a link is never fetched. Deleting a contact
+	// cannot be undone and is the owner's.
 	if scopes.Has(domain.ScopeWrite) {
 		out = append(out, ipc.MethodTasksCreate, ipc.MethodTasksUpdate, ipc.MethodTasksComplete,
 			ipc.MethodTasksCancel, ipc.MethodTasksReopen, ipc.MethodTasksSetStatus, ipc.MethodTasksMove,

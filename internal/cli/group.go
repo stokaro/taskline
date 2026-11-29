@@ -446,7 +446,11 @@ func entityText(res ipc.MutationResult) (string, int64) {
 		return line, o.Revision
 	}
 	if c := res.Contact; c != nil {
-		return contactText(c), c.Revision
+		line := contactText(c)
+		if res.Command == ipc.MethodContactsDelete {
+			line += deletedMark
+		}
+		return line, c.Revision
 	}
 	return "", 0
 }

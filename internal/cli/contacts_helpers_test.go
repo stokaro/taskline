@@ -131,6 +131,40 @@ func (fc *fakeContacts) UpdateContact(
 	}, nil
 }
 
+// DeleteContact deletes a contact at the expected revision, and refuses
+// one a task relates, as the command layer does.
+func (fc *fakeContacts) DeleteContact(
+	_ context.Context, _ application.Actor, cmd application.DeleteContact,
+) (application.MutationResult, error) {
+	fc.core.mu.Lock()
+	defer fc.core.mu.Unlock()
+	fc.requests = append(fc.requests, cmd)
+	i, err := fc.find(cmd.ID)
+	if err != nil {
+		return application.MutationResult{}, err
+	}
+	c := fc.contacts[i]
+	if c.Revision() != cmd.ExpectedRevision {
+		return application.MutationResult{}, &application.RevisionConflictError{
+			Expected: cmd.ExpectedRevision, Current: application.ContactEntity{Contact: c},
+		}
+	}
+	for _, rs := range fc.relations {
+		if slices.ContainsFunc(rs, func(r domain.TaskContact) bool { return r.Record().ContactID == cmd.ID }) {
+			return application.MutationResult{}, domain.Invalid("id", domain.ReasonInUse,
+				"1 task relates the contact, deleted tasks included; remove it from them first")
+		}
+	}
+	next, err := c.Delete(fc.now(), fc.core.owner())
+	if err != nil {
+		return application.MutationResult{}, err
+	}
+	fc.contacts = slices.Delete(fc.contacts, i, i+1)
+	return application.MutationResult{
+		Outcome: application.OutcomeApplied, CommandType: ipc.MethodContactsDelete, Entity: application.ContactEntity{Contact: next},
+	}, nil
+}
+
 func (fc *fakeContacts) ListContacts(_ context.Context, _ application.Actor, ws domain.WorkspaceID) ([]domain.Contact, error) {
 	fc.core.mu.Lock()
 	defer fc.core.mu.Unlock()

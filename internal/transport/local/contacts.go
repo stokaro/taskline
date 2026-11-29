@@ -16,6 +16,7 @@ import (
 type ContactService interface {
 	CreateContact(ctx context.Context, actor application.Actor, cmd application.CreateContact) (application.MutationResult, error)
 	UpdateContact(ctx context.Context, actor application.Actor, cmd application.UpdateContact) (application.MutationResult, error)
+	DeleteContact(ctx context.Context, actor application.Actor, cmd application.DeleteContact) (application.MutationResult, error)
 	ListContacts(ctx context.Context, actor application.Actor, ws domain.WorkspaceID) ([]domain.Contact, error)
 	GetContact(ctx context.Context, actor application.Actor, ws domain.WorkspaceID, id domain.ContactID) (domain.Contact, error)
 	AddTaskLink(ctx context.Context, actor application.Actor, cmd application.AddTaskLink) (application.MutationResult, error)
@@ -33,6 +34,8 @@ func (s *Server) contactHandler(method string) handlerFunc {
 		return s.createContact
 	case ipc.MethodContactsUpdate:
 		return s.updateContact
+	case ipc.MethodContactsDelete:
+		return s.deleteContact
 	case ipc.MethodContactsList:
 		return s.listContacts
 	case ipc.MethodContactsGet:
@@ -97,6 +100,22 @@ func (s *Server) updateContact(ctx context.Context, actor application.Actor, par
 	return mutated(s.cfg.Service.UpdateContact(ctx, actor, cmd))
 }
 
+func (s *Server) deleteContact(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error) {
+	var p ipc.DeleteContactParams
+	if err := decodeParams(params, &p); err != nil {
+		return nil, invalidParams(err)
+	}
+	cmd := application.DeleteContact{ExpectedRevision: domain.Revision(p.ExpectedRevision)}
+	var errs []error
+	cmd.Workspace, errs = parse(errs, "workspace_id", p.WorkspaceID, domain.ParseWorkspaceID)
+	cmd.Key, errs = parse(errs, "idempotency_key", p.IdempotencyKey, domain.ParseIdempotencyKey)
+	cmd.ID, errs = parse(errs, "id", p.ID, domain.ParseContactID)
+	if len(errs) > 0 {
+		return nil, domain.JoinInvalid(errs...)
+	}
+	return mutated(s.cfg.Service.DeleteContact(ctx, actor, cmd))
+}
+
 // contactMethods converts the methods a client sends. An absent method ID
 // stays zero, and the command layer generates one.
 func contactMethods(errs []error, specs []ipc.ContactMethodSpec) ([]domain.ContactMethod, []error) {
@@ -150,9 +169,18 @@ type relationMembers struct {
 	expected domain.Revision
 }
 
-func parseRelation(ws, key, task string, expected int64) (relationMembers, []error) {
-	m := relationMembers{expected: domain.Revision(expected)}
+// parseRelation converts the members every command on a task's contacts
+// and links sends. An absent expected revision applies the command to the
+// task as it is; a present one must be at least 1.
+func parseRelation(ws, key, task string, expected *int64) (relationMembers, []error) {
+	var m relationMembers
 	var errs []error
+	if expected != nil {
+		m.expected = domain.Revision(*expected)
+		if err := m.expected.CheckExpected(); err != nil {
+			errs = append(errs, err)
+		}
+	}
 	m.ws, errs = parse(errs, "workspace_id", ws, domain.ParseWorkspaceID)
 	m.key, errs = parse(errs, "idempotency_key", key, domain.ParseIdempotencyKey)
 	m.task, errs = parse(errs, "task_id", task, domain.ParseTaskID)

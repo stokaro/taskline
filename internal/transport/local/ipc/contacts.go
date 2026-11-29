@@ -10,10 +10,12 @@ import (
 // The contacts methods and the methods on a task's contacts and links
 // (docs/data-model.md §6). They need the write scope, or the read scope
 // for contacts.list and contacts.get, and nothing else: relating a
-// contact sends nothing to anyone, and a link is never fetched.
+// contact sends nothing to anyone, and a link is never fetched. Only the
+// owner deletes a contact.
 const (
 	MethodContactsCreate     = "contacts.create"
 	MethodContactsUpdate     = "contacts.update"
+	MethodContactsDelete     = "contacts.delete"
 	MethodContactsList       = "contacts.list"
 	MethodContactsGet        = "contacts.get"
 	MethodTasksAddLink       = "tasks.add_link"
@@ -135,6 +137,16 @@ type UpdateContactParams struct {
 	Methods          Patch[[]ContactMethodSpec] `json:"methods,omitzero" jsonschema:"maxItems=10"`
 }
 
+// DeleteContactParams deletes a contact at the revision the client last
+// saw. A contact that a task relates, a deleted task included, is refused
+// with the reason in_use.
+type DeleteContactParams struct {
+	WorkspaceID      string `json:"workspace_id" jsonschema:"format=uuid"`
+	IdempotencyKey   string `json:"idempotency_key" jsonschema:"format=uuid"`
+	ID               string `json:"id" jsonschema:"format=uuid"`
+	ExpectedRevision int64  `json:"expected_revision" jsonschema:"minimum=1"`
+}
+
 // ListContactsParams asks for the contacts of a workspace.
 type ListContactsParams struct {
 	WorkspaceID string `json:"workspace_id" jsonschema:"format=uuid"`
@@ -153,15 +165,15 @@ type GetContactParams struct {
 }
 
 // AddTaskLinkParams adds a link to a task. ExpectedRevision, when
-// present, is the task's revision the client saw; another one is a
-// revision conflict. ID is the client-chosen link ID; the server generates
+// present, is the task's revision the client saw, at least 1; another one
+// is a revision conflict. ID is the client-chosen link ID; the server generates
 // one when it is absent, and the result names the task only. Position is
 // the index the link takes among the task's links; absent puts it last.
 type AddTaskLinkParams struct {
 	WorkspaceID      string   `json:"workspace_id" jsonschema:"format=uuid"`
 	IdempotencyKey   string   `json:"idempotency_key" jsonschema:"format=uuid"`
 	TaskID           string   `json:"task_id" jsonschema:"format=uuid"`
-	ExpectedRevision int64    `json:"expected_revision,omitzero" jsonschema:"minimum=1"`
+	ExpectedRevision *int64   `json:"expected_revision,omitzero" jsonschema:"minimum=1"`
 	ID               string   `json:"id,omitzero" jsonschema:"format=uuid"`
 	Kind             LinkKind `json:"kind"`
 	Target           string   `json:"target" jsonschema:"minLength=1,maxLength=2048"`
@@ -179,7 +191,7 @@ type UpdateTaskLinkParams struct {
 	WorkspaceID      string        `json:"workspace_id" jsonschema:"format=uuid"`
 	IdempotencyKey   string        `json:"idempotency_key" jsonschema:"format=uuid"`
 	TaskID           string        `json:"task_id" jsonschema:"format=uuid"`
-	ExpectedRevision int64         `json:"expected_revision,omitzero" jsonschema:"minimum=1"`
+	ExpectedRevision *int64        `json:"expected_revision,omitzero" jsonschema:"minimum=1"`
 	ID               string        `json:"id" jsonschema:"format=uuid"`
 	Label            Patch[string] `json:"label,omitzero" jsonschema:"maxLength=200"`
 	Position         *int64        `json:"position,omitzero" jsonschema:"minimum=0,maximum=100"`
@@ -191,7 +203,7 @@ type AddTaskContactParams struct {
 	WorkspaceID      string      `json:"workspace_id" jsonschema:"format=uuid"`
 	IdempotencyKey   string      `json:"idempotency_key" jsonschema:"format=uuid"`
 	TaskID           string      `json:"task_id" jsonschema:"format=uuid"`
-	ExpectedRevision int64       `json:"expected_revision,omitzero" jsonschema:"minimum=1"`
+	ExpectedRevision *int64      `json:"expected_revision,omitzero" jsonschema:"minimum=1"`
 	ID               string      `json:"id,omitzero" jsonschema:"format=uuid"`
 	ContactID        string      `json:"contact_id" jsonschema:"format=uuid"`
 	Role             ContactRole `json:"role"`
@@ -205,7 +217,7 @@ type RemoveTaskRelationParams struct {
 	WorkspaceID      string `json:"workspace_id" jsonschema:"format=uuid"`
 	IdempotencyKey   string `json:"idempotency_key" jsonschema:"format=uuid"`
 	TaskID           string `json:"task_id" jsonschema:"format=uuid"`
-	ExpectedRevision int64  `json:"expected_revision,omitzero" jsonschema:"minimum=1"`
+	ExpectedRevision *int64 `json:"expected_revision,omitzero" jsonschema:"minimum=1"`
 	ID               string `json:"id" jsonschema:"format=uuid"`
 }
 

@@ -102,6 +102,11 @@ func TestContactsTranscript(t *testing.T) {
 		{"task", "link", "add", "--revision", "1", passport, "https://example.com/other"},
 		{"task", "link", "add", "--position", "-1", passport, "https://example.com/other"},
 		{"contact", "show", missing},
+		{"contact", "delete", grace},
+		{"contact", "delete", "--revision", "1", ada},
+		{"contact", "delete", ada},
+		{"contact", "list"},
+		{"task", "link", "add", report, "notes:7", "--source-origin", missing},
 	}
 	// The fake services' IDs and times are fixed, so the transcript is too.
 	matchGolden(c, "contacts.golden", h.transcript(script))
@@ -109,6 +114,7 @@ func TestContactsTranscript(t *testing.T) {
 	// The core received the IDs the CLI printed.
 	var links []application.AddTaskLink
 	var relations []application.AddTaskContact
+	var deletes []application.DeleteContact
 	fc.core.mu.Lock()
 	requests := slices.Clone(fc.requests)
 	fc.core.mu.Unlock()
@@ -118,6 +124,8 @@ func TestContactsTranscript(t *testing.T) {
 			links = append(links, r)
 		case application.AddTaskContact:
 			relations = append(relations, r)
+		case application.DeleteContact:
+			deletes = append(deletes, r)
 		}
 	}
 	c.Assert(links, qt.Not(qt.HasLen), 0)
@@ -131,4 +139,9 @@ func TestContactsTranscript(t *testing.T) {
 	c.Check(relations[0].ID.String(), qt.Equals, adaRelation)
 	c.Check(relations[0].ExpectedRevision, qt.Equals, domain.Revision(0))
 	c.Check(relations[1].ExpectedRevision, qt.Equals, domain.Revision(4))
+	last := links[len(links)-1]
+	c.Check(last.Kind, qt.Equals, domain.LinkSourceReference, qt.Commentf("--source-origin makes a source reference"))
+	c.Check(last.SourceOrigin.String(), qt.Equals, missing)
+	c.Assert(deletes, qt.HasLen, 3)
+	c.Check(deletes[2].ExpectedRevision, qt.Equals, domain.Revision(2), qt.Commentf("the revision it looked up"))
 }

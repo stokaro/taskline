@@ -63,6 +63,12 @@ func (f *fakeContacts) UpdateContact(
 	return f.answer(cmd)
 }
 
+func (f *fakeContacts) DeleteContact(
+	_ context.Context, _ application.Actor, cmd application.DeleteContact,
+) (application.MutationResult, error) {
+	return f.answer(cmd)
+}
+
 func (f *fakeContacts) ListContacts(_ context.Context, _ application.Actor, ws domain.WorkspaceID) ([]domain.Contact, error) {
 	_, err := f.answer(ws)
 	f.mu.Lock()
@@ -218,6 +224,10 @@ func TestContactMethodsPassTheirCommands(t *testing.T) {
 					Methods:     domain.Set([]domain.ContactMethod{{ID: method, Kind: domain.ContactURL, Value: "https://example.com"}}),
 				},
 			},
+		},
+		{
+			"contact deleted", ipc.MethodContactsDelete, `{` + edit + `}`,
+			application.DeleteContact{Workspace: ws, Key: key, ID: contact, ExpectedRevision: 2},
 		},
 		{
 			"link placed last", ipc.MethodTasksAddLink, `{` + onTask + `,"kind":"external_url","target":"https://example.com"}`,
@@ -387,6 +397,37 @@ func TestContactMethodsReportEveryInvalidMember(t *testing.T) {
 			"remove contact", ipc.MethodTasksRemoveContact,
 			`{"workspace_id":"` + wsID + `","idempotency_key":"bogus","task_id":"` + taskA + `","id":"bogus"}`,
 			[][2]string{{"idempotency_key", "invalid_id"}, {"id", "invalid_id"}},
+		},
+		{
+			"delete contact", ipc.MethodContactsDelete, `{` + base + `,"id":"bogus","expected_revision":1}`,
+			[][2]string{{"id", "invalid_id"}},
+		},
+		{
+			// Zero is never a revision; only an absent member applies the
+			// command to the task as it is.
+			"add link at revision 0", ipc.MethodTasksAddLink,
+			`{` + base + `,"task_id":"` + taskA + `","expected_revision":0,"kind":"external_url","target":"https://example.com"}`,
+			[][2]string{{"expected_revision", "invalid_value"}},
+		},
+		{
+			"update link at revision 0", ipc.MethodTasksUpdateLink,
+			`{` + base + `,"task_id":"` + taskA + `","expected_revision":0,"id":"` + linkA + `","label":"x"}`,
+			[][2]string{{"expected_revision", "invalid_value"}},
+		},
+		{
+			"remove link at revision 0", ipc.MethodTasksRemoveLink,
+			`{` + base + `,"task_id":"` + taskA + `","expected_revision":0,"id":"` + linkA + `"}`,
+			[][2]string{{"expected_revision", "invalid_value"}},
+		},
+		{
+			"add contact at revision 0", ipc.MethodTasksAddContact,
+			`{` + base + `,"task_id":"` + taskA + `","expected_revision":0,"contact_id":"` + contactA + `","role":"requester"}`,
+			[][2]string{{"expected_revision", "invalid_value"}},
+		},
+		{
+			"remove contact at revision 0", ipc.MethodTasksRemoveContact,
+			`{` + base + `,"task_id":"` + taskA + `","expected_revision":0,"id":"` + linkA + `"}`,
+			[][2]string{{"expected_revision", "invalid_value"}},
 		},
 		{
 			"unknown member of a method", ipc.MethodContactsCreate,

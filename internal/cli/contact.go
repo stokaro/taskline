@@ -21,8 +21,8 @@ import (
 // anyone, and the core never fetches a link.
 
 func contactCmd(env Env) *cobra.Command {
-	cmd := &cobra.Command{Use: contactWord, Short: "Create, list, show and edit contacts through the running core"}
-	cmd.AddCommand(contactAddCmd(env), contactListCmd(env), contactShowCmd(env), contactEditCmd(env))
+	cmd := &cobra.Command{Use: contactWord, Short: "Create, list, show, edit and delete contacts through the running core"}
+	cmd.AddCommand(contactAddCmd(env), contactListCmd(env), contactShowCmd(env), contactEditCmd(env), contactDeleteCmd(env))
 	return cmd
 }
 
@@ -179,6 +179,21 @@ func contactEditCmd(env Env) *cobra.Command {
 	cmd.Long += " --email, --phone and --url replace every method of the contact with the ones given, emails " +
 		"first, then phone numbers, then web addresses." + contactNote
 	e.register(cmd)
+	return cmd
+}
+
+func contactDeleteCmd(env Env) *cobra.Command {
+	cmd := revisionedCmd(env, revisioned{
+		use:   "delete ID",
+		short: "Delete a contact and its methods; it cannot be undone",
+		noun:  contactWord, verb: verbDeletes, method: ipc.MethodContactsDelete,
+		args: cobra.ExactArgs(1), id: firstArg, current: (*session).contactRevision,
+		params: func(ch changeMembers, _ []string) any {
+			return ipc.DeleteContactParams{WorkspaceID: ch.ws, IdempotencyKey: ch.key, ID: ch.id, ExpectedRevision: ch.revision}
+		},
+	})
+	cmd.Long += " A contact that a task relates, a deleted task included, is refused with in_use; remove it from the " +
+		"task first with `taskline task contact rm`."
 	return cmd
 }
 
@@ -384,6 +399,15 @@ type (
 	}
 )
 
+// present is the expected revision of a command on a task's links or
+// contacts: absent, to apply to the task as it is, when none was given.
+func present(revision int64) *int64 {
+	if revision == 0 {
+		return nil
+	}
+	return &revision
+}
+
 // added prints the result of a command that added a link or a relation:
 // the new row's ID, then the task, or asJSON.
 func (p printer) added(noun, id string, asJSON any, res ipc.MutationResult, exp expectation) error {
@@ -393,9 +417,13 @@ func (p printer) added(noun, id string, asJSON any, res ipc.MutationResult, exp 
 	return write(p.w, noun+" "+id+" on "+summary(res, exp)+"\n")
 }
 
-// linkKind is the kind of a link whose --kind was left out: a task
-// reference for a task ID, otherwise a web address.
-func linkKind(target string) string {
+// linkKind is the kind of a link whose --kind was left out: a source
+// reference when it names its source origin, a task reference for a task
+// ID, otherwise a web address.
+func linkKind(target, sourceOrigin string) string {
+	if sourceOrigin != "" {
+		return string(domain.LinkSourceReference)
+	}
 	if _, err := domain.ParseTaskID(strings.TrimSpace(target)); err == nil {
 		return string(domain.LinkTaskReference)
 	}
@@ -412,9 +440,10 @@ func taskLinkAddCmd(env Env) *cobra.Command {
 		Use:   "add TASK TARGET",
 		Short: "Add a link to a task, last unless --position says otherwise",
 		Long: "Add a link to a task. TARGET is an HTTP or HTTPS address or, for a task reference, the ID of " +
-			"another task; without --kind, a task ID is a task reference and anything else a web address. A source " +
-			"reference names the source origin it came from with --source-origin. The command makes the link's ID " +
-			"and prints it; to repeat an attempt whose outcome is unknown, pass the --idempotency-key and the --id it printed.",
+			"another task; without --kind, a target with --source-origin is a source reference, a task ID a task " +
+			"reference and anything else a web address. A source reference names the source origin it came from with " +
+			"--source-origin. The command makes the link's ID and prints it; to repeat an attempt whose outcome is " +
+			"unknown, pass the --idempotency-key and the --id it printed.",
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			at, err := place.value(cmd)
@@ -431,7 +460,7 @@ func taskLinkAddCmd(env Env) *cobra.Command {
 				return err
 			}
 			if !cmd.Flags().Changed("kind") {
-				kind = linkKind(args[1])
+				kind = linkKind(args[1], sourced)
 			}
 			s, err := open(cmd.Context(), env)
 			if err != nil {
@@ -442,7 +471,7 @@ func taskLinkAddCmd(env Env) *cobra.Command {
 				return p.added("link", linkID, linkAdded{linkID, res}, res, exp)
 			},
 				exp, ipc.MethodTasksAddLink, retry+" --id "+linkID, ipc.AddTaskLinkParams{
-					WorkspaceID: s.ws, IdempotencyKey: k, TaskID: args[0], ExpectedRevision: exp.revision, ID: linkID,
+					WorkspaceID: s.ws, IdempotencyKey: k, TaskID: args[0], ExpectedRevision: present(exp.revision), ID: linkID,
 					Kind: ipc.LinkKind(kind), Target: args[1], Label: label, SourceOriginID: sourced, Position: at,
 				}))
 		},
@@ -487,7 +516,7 @@ func taskLinkEditCmd(env Env) *cobra.Command {
 			}
 			return s.close(s.mutate(cmd.Context(), printer{env.Stdout, flags.asJSON}, exp, ipc.MethodTasksUpdateLink, retry,
 				ipc.UpdateTaskLinkParams{
-					WorkspaceID: s.ws, IdempotencyKey: k, TaskID: args[0], ExpectedRevision: exp.revision, ID: args[1],
+					WorkspaceID: s.ws, IdempotencyKey: k, TaskID: args[0], ExpectedRevision: present(exp.revision), ID: args[1],
 					Label: patch, Position: at,
 				}))
 		},
@@ -527,7 +556,7 @@ func relationRemoveCmd(env Env, use, short, method string) *cobra.Command {
 				return err
 			}
 			return s.close(s.mutate(cmd.Context(), printer{env.Stdout, flags.asJSON}, exp, method, retry, ipc.RemoveTaskRelationParams{
-				WorkspaceID: s.ws, IdempotencyKey: k, TaskID: args[0], ExpectedRevision: exp.revision, ID: args[1],
+				WorkspaceID: s.ws, IdempotencyKey: k, TaskID: args[0], ExpectedRevision: present(exp.revision), ID: args[1],
 			}))
 		},
 	}
@@ -576,7 +605,7 @@ func taskContactAddCmd(env Env) *cobra.Command {
 					return p.added("relation", relationID, relationAdded{relationID, res}, res, exp)
 				},
 				exp, ipc.MethodTasksAddContact, retry+" --id "+relationID, ipc.AddTaskContactParams{
-					WorkspaceID: s.ws, IdempotencyKey: k, TaskID: args[0], ExpectedRevision: exp.revision, ID: relationID,
+					WorkspaceID: s.ws, IdempotencyKey: k, TaskID: args[0], ExpectedRevision: present(exp.revision), ID: relationID,
 					ContactID: args[1], Role: ipc.ContactRole(role), Position: at,
 				}))
 		},
