@@ -85,6 +85,10 @@ const (
 	// the changed state belongs to, no client and no idempotency key, and
 	// give the reason of the change.
 	ClientSystem = domain.ClientSystem
+	// ClientChannel is a notification channel acting for its owner
+	// ([Service.ReceiveChannelUpdate]): its records name the channel by
+	// ID and by name.
+	ClientChannel = domain.ClientChannel
 )
 
 // AuditReason is the machine code of why a command did not apply as
@@ -132,7 +136,7 @@ const (
 // records it cannot explain.
 func CheckAuditRecord(r AuditRecord) error {
 	switch r.ClientKind {
-	case ClientLocal, ClientMCP, ClientSystem:
+	case ClientLocal, ClientMCP, ClientSystem, ClientChannel:
 	default:
 		return errors.New("unknown client kind " + strconv.Quote(string(r.ClientKind)))
 	}
@@ -375,6 +379,9 @@ type auditActor struct {
 // auditActorOf names the actor of a command: through the MCP client c,
 // which the command layer looked up, or directly through a local program.
 func auditActorOf(actor Actor, c Client) auditActor {
+	if ch := actor.channel; !ch.id.IsZero() {
+		return auditActor{principal: actor.Principal, kind: ClientChannel, client: domain.ChannelClient(ch.id), name: ch.name}
+	}
 	if c.ID.IsZero() {
 		return auditActor{principal: actor.Principal, kind: ClientLocal, name: actor.LocalClient}
 	}

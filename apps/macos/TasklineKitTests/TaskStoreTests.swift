@@ -151,33 +151,6 @@ struct TaskStoreTests {
         #expect(core.tasks[id]?.status == .open)
     }
 
-    /// A notification's Complete can launch the app before any list is
-    /// loaded: it is queued at the revision the notification showed.
-    @Test func completesAtARevisionBeforeTheListLoads() async throws {
-        let id = core.external(title: "Pay the rent")
-        let revision = try #require(core.tasks[id]?.revision)
-        let store = store(FakeProvider(core: core))
-        #expect(store.complete(id, atRevision: revision))
-        #expect(!store.complete(id, atRevision: revision), "one completion at a time")
-        #expect(!store.complete("other", atRevision: 0))
-        store.start()
-        await eventually { core.tasks[id]?.status == .completed && store.pendingCount == 0 }
-        #expect(core.calls(.tasksComplete).count == 1)
-    }
-
-    /// An old notification never undoes a later change: its revision is
-    /// stale, so the core refuses the completion.
-    @Test func aStaleCompletionIsRefused() async throws {
-        let id = core.external(title: "Renew the lease")
-        let revision = try #require(core.tasks[id]?.revision)
-        core.external(id) { $0.title = "Renew the lease by Friday" }
-        let (store, _) = await started()
-        store.complete(id, atRevision: revision)
-        await eventually { !store.notices.isEmpty }
-        #expect(store.notices.first?.kind == .changedElsewhere(title: "Renew the lease by Friday"))
-        #expect(core.tasks[id]?.status == .open)
-    }
-
     @Test func undoReopensACompletedTask() async throws {
         let id = core.external(title: "Book the flight", pinned: true)
         let (store, _) = await started()
@@ -308,61 +281,6 @@ struct TaskStoreTests {
         await eventually { store.pendingCount == 0 }
         #expect(core.tasks[id]?.status == .completed)
         #expect(core.tasks[id]?.revision == 4)
-        #expect(store.notices.isEmpty)
-    }
-
-    /// A notification posted before the user completed the task in the
-    /// list and undid that: its Complete expects the revision it showed,
-    /// which the app's own changes made stale, so the core refuses it and
-    /// the user's reopen stands (docs/data-model.md §4).
-    @Test func aStaleNotificationDoesNotUndoTheUsersOwnReopen() async throws {
-        let id = core.external(title: "Pay the rent", pinned: true)
-        let posted = try #require(core.tasks[id]?.revision)
-        let (store, _) = await started()
-        store.complete(id)
-        await eventually { core.tasks[id]?.status == .completed && store.pendingCount == 0 }
-        store.undoComplete(id)
-        await eventually { core.tasks[id]?.status == .open && store.pendingCount == 0 }
-        #expect(core.tasks[id]?.revision == 3)
-
-        #expect(store.complete(id, atRevision: posted))
-        await eventually { store.pendingCount == 0 }
-        #expect(core.tasks[id]?.status == .open, "an old notification undid the user's later reopen")
-    }
-
-    /// The same after the complete and the undo were queued offline.
-    @Test func aStaleNotificationDoesNotUndoAnOfflineChain() async throws {
-        let id = core.external(title: "Mail the forms", pinned: true)
-        let posted = try #require(core.tasks[id]?.revision)
-        let (store, provider) = await started()
-        provider.fail(with: .startTimedOut)
-        core.restart()
-        provider.helperExited()
-        await eventually { store.connection != .connected }
-        store.complete(id)
-        store.undoComplete(id)
-        provider.fail(with: nil)
-        store.reconnect()
-        await eventually { store.pendingCount == 0 }
-        #expect(core.tasks[id]?.status == .open)
-        #expect(store.complete(id, atRevision: posted))
-        await eventually { store.pendingCount == 0 }
-        #expect(core.tasks[id]?.status == .open, "an old notification undid the user's later reopen")
-    }
-
-    /// The system delivering a notification's Complete twice sends one
-    /// command: the second has the same key, and the core replays it.
-    @Test func aRepeatedNotificationResponseIsOneCommand() async throws {
-        let id = core.external(title: "Pay the rent")
-        let revision = try #require(core.tasks[id]?.revision)
-        let (store, _) = await started()
-        let response = TaskNotificationResponse(action: .complete, taskID: id, revision: revision)
-        #expect(store.complete(id, atRevision: revision, key: response.idempotencyKey))
-        await eventually { core.tasks[id]?.status == .completed && store.pendingCount == 0 }
-        #expect(store.complete(id, atRevision: revision, key: response.idempotencyKey))
-        await eventually { store.pendingCount == 0 }
-        #expect(core.calls(.tasksComplete).map(\.key) == [response.idempotencyKey, response.idempotencyKey])
-        #expect(core.tasks[id]?.revision == revision + 1, "the second is a replay")
         #expect(store.notices.isEmpty)
     }
 

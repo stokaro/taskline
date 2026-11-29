@@ -123,6 +123,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard !quitting else { return .terminateLater }
         quitting = true
         let store = model.store
+        model.stopReminders()
         Task {
             await store.prepareForQuit()
             sender.reply(toApplicationShouldTerminate: true)

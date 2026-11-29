@@ -39,6 +39,11 @@ final class SmokeCore {
             stateStore: AppStateStore(url: URL(fileURLWithPath: scratch).appending(path: "state.json")))
     }
 
+    /// The adapter's texts; the tests do not read them.
+    static let texts = TaskNotifications.Texts(
+        complete: "Complete", snooze: { "Snooze \($0.rawValue)" }, reminder: "Reminder",
+        missedTitle: { _ in "Missed Reminders" }, missedBody: { titles, _ in titles.joined(separator: ", ") })
+
     /// Captures title through the store, as the menu does, and returns the
     /// task once the core has it.
     func capture(_ title: String) async throws -> IPC.TaskSummary {

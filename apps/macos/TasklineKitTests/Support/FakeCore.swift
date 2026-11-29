@@ -50,10 +50,14 @@ final class FakeCore: Sendable {
         /// What a new session's hello answers. Without the feed index
         /// feature, changes.list refuses after_index, as an older core does.
         var hello = FakeCore.hello
+        /// The workspace's organizations (FakeCore+Shelf.swift).
+        var organizations: [IPC.Organization] = []
         /// The params of every tasks.search request (FakeCore+Search.swift).
         var searched: [IPC.SearchTasksParams] = []
         /// Resume notes and the current context (FakeCore+Context.swift).
         var context = FakeContext()
+        /// Reminders and their alerts (FakeCore+Reminders.swift).
+        var reminders = FakeReminders()
     }
 
     let state = Mutex(State())
@@ -161,12 +165,15 @@ final class FakeCore: Sendable {
         return try state.withLock { state throws -> Data in
             if let result = try Self.mutation(method, params, decoder, &state) { return result }
             if let result = try Self.groupMethod(method, params, decoder, &state) { return result }
+            if let result = try Self.reminderMethod(method, params, decoder, &state) { return result }
             if let result = try Self.searchMethod(method, params, decoder, &state) { return result }
+            if let result = try Self.shelfMethod(method, params, decoder, &state) { return result }
             switch method {
             case IPC.Method.tasksList.rawValue:
                 state.calls.append(Call(method: method))
-                let working = state.order.compactMap { state.tasks[$0] }.filter(\.isWorking)
-                return try JSONEncoder.ipc.encode(IPC.ListTasksResult(tasks: working, nextCursor: nil))
+                let params = try decoder.decode(IPC.ListTasksParams.self, from: params)
+                let listed = state.order.compactMap { state.tasks[$0] }.filter { Self.lists($0, params) }
+                return try JSONEncoder.ipc.encode(IPC.ListTasksResult(tasks: listed, nextCursor: nil))
             case IPC.Method.tasksGet.rawValue:
                 state.calls.append(Call(method: method))
                 let params = try decoder.decode(IPC.GetTaskParams.self, from: params)
@@ -237,11 +244,11 @@ final class FakeCore: Sendable {
             }
         case IPC.Method.tasksComplete.rawValue:
             let params = try decoder.decode(IPC.CompleteTaskParams.self, from: params)
+            if let occurrence = params.occurrenceID {
+                return try Self.completeFromAlert(&state, method, params, occurrence: occurrence)
+            }
             return try Self.mutate(&state, method, params.idempotencyKey) { state in
-                // A notification's Complete names no revision; the fake
-                // takes it at the stored one.
-                let expected = params.expectedRevision ?? state.tasks[params.id]?.revision ?? 0
-                var task = try Self.task(state, method, params.id, expected)
+                var task = try Self.task(state, method, params.id, params.expectedRevision ?? 0)
                 task.status = .completed
                 task.completedAt = Timestamp(Date())
                 Self.commit(&state, &task)
@@ -254,6 +261,9 @@ final class FakeCore: Sendable {
                 task.status = params.status ?? .open
                 task.completedAt = nil
                 task.canceledAt = nil
+                // The task is alertable again: a notification from before
+                // is stale from here on.
+                task.activationSeq += 1
                 Self.commit(&state, &task)
                 return task
             }

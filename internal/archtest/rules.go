@@ -302,6 +302,14 @@ func MethodRules() []MethodRule {
 			RequiresExempt: []string{m("internal/connectors/contract/contracttest"), m("internal/connectors/fake")},
 		},
 		{
+			Name: "channel-updates-from-the-runner",
+			Reason: "ReceiveChannelUpdate runs commands as the owner of a channel and trusts that the update came from " +
+				"the channel's adapter and that its reference was opened with the channel's key; only the channel runner " +
+				"hands it one",
+			Method:  "ReceiveChannelUpdate",
+			AllowIn: []string{m("internal/application"), m("internal/channels/runner"), m("internal/storage/sqlite/_test")},
+		},
+		{
 			Name: "grants-redeemed-by-the-core",
 			Reason: "redeeming a grant yields the credential a dispatch uses; only the core's wiring redeems, with the " +
 				"notes the dispatch sends, before it resolves the secret",

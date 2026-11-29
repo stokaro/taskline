@@ -12,19 +12,23 @@ struct MenuContent: View {
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
-        let rows = store.rows(in: model.menuList)
+        let rows = model.menuRows
         VStack(alignment: .leading, spacing: 10) {
             CaptureField(surface: .menu)
             if let status = store.coreStatus {
                 StatusBanner(status: status)
             }
             NoticeList()
+            ReminderBanner()
             if let current = store.currentContext {
                 CurrentContextRow(current: current).id(current.ref)
                 Divider()
             }
 
-            MenuListChoice()
+            HStack(spacing: 8) {
+                MenuListChoice()
+                MenuSearchField()
+            }
             if rows.isEmpty {
                 emptyState
             } else {
@@ -144,7 +148,7 @@ struct MenuContent: View {
             }
             .accessibilityElement(children: .combine)
         } else if store.hasLoaded {
-            Text(model.menuList.emptyMessage)
+            Text(TaskSearch(model.menuSearch).isEmpty ? model.menuList.emptyMessage : "No Results")
                 .accessibilityIdentifier("menu.empty")
         }
     }

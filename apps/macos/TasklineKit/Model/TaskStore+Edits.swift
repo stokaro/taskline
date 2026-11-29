@@ -25,6 +25,9 @@ public enum TaskEdit: Hashable, Sendable {
     /// puts the task last, or keeps it where it is when the group does not
     /// change; null puts it first, and a task ID right after that task.
     case group(String?, after: IPC.Patch<String> = .absent)
+    /// The organization: the group's, personal, or one of the workspace's,
+    /// set for the task by hand (TaskStore+Organizations.swift).
+    case organization(OrganizationChoice)
 
     public var field: TaskField {
         switch self {
@@ -36,13 +39,14 @@ public enum TaskEdit: Hashable, Sendable {
         case .status: .status
         case .deadline: .deadline
         case .group: .group
+        case .organization: .organization
         }
     }
 }
 
 /// A field of a task the user edits.
 public enum TaskField: String, CaseIterable, Hashable, Sendable {
-    case title, excerpt, details, urgency, pinned, status, deadline, group
+    case title, excerpt, details, urgency, pinned, status, deadline, group, organization
 }
 
 /// The way back from a queued change: the edit that undoes it, and the
@@ -160,6 +164,7 @@ extension TaskStore {
         detailsCache[id] = nil
         detailsRead[id] = nil
         detailsWanted.remove(id)
+        remindersCache[id] = nil
     }
 
     /// The edits of a task the core refused because it changed elsewhere,
@@ -205,6 +210,7 @@ extension TaskStore {
         case .status: return .status(task.status)
         case .deadline: return .deadline(task.deadline.spec)
         case .group: return .group(task.groupID)
+        case .organization: return .organization(OrganizationChoice(task))
         }
     }
 
@@ -221,7 +227,7 @@ extension TaskStore {
         case .excerpt(let text): BodyCheck.problem(text, limit: BodyCheck.excerptLimit)
         case .details(let text): BodyCheck.problem(text, limit: BodyCheck.detailsLimit)
         case .deadline(let spec): DeadlineCheck(spec).problem
-        case .urgency, .pinned, .status, .group: nil
+        case .urgency, .pinned, .status, .group, .organization: nil
         }
     }
 
@@ -229,6 +235,9 @@ extension TaskStore {
         if case .status(let status) = edit { return queueStatus(status, of: id, at: revision, origin: origin) }
         if case .group(let group, let after) = edit {
             return queueMove(of: id, to: group, after: after, at: revision, origin: origin)
+        }
+        if case .organization(let choice) = edit {
+            return queueAssignment(of: id, to: choice, at: revision, origin: origin)
         }
         guard canEdit(id), var task = tasks[id] else { return .unavailable }
         let key = Self.newKey()
@@ -275,7 +284,7 @@ extension TaskStore {
             case .changed(let deadlineUndo): undo = deadlineUndo
             case .kept(let result): return result
             }
-        case .status, .group:
+        case .status, .group, .organization:
             return .unavailable
         }
         tasks[id] = task
@@ -342,6 +351,8 @@ extension TaskStore {
                 task.status = params.status
             case .move(let params):
                 applyMove(params, rank: rank, to: &task)
+            case .assign(let params):
+                applyAssignment(params, to: &task)
             default:
                 continue
             }
@@ -369,6 +380,9 @@ extension TaskStore {
         detailsCache[id] = pendingDetails(id) ?? task.details ?? ""
         detailsRead[id] = task.summary.revision
         detailsWanted.remove(id)
+        // The task's reminders come and go with its details: both are read
+        // for the task a surface shows.
+        remindersCache[id] = task.reminders ?? []
     }
 
     /// Reads the details that surfaces asked for.
@@ -410,6 +424,8 @@ extension TaskStore {
             edits.append(.status(.canceled))
         case .move(let params):
             edits.append(.group(params.groupID, after: params.afterID))
+        case .assign(let params):
+            edits.append(.organization(OrganizationChoice(params)))
         default:
             return
         }
