@@ -23,6 +23,7 @@ import (
 	"github.com/stokaro/taskline/internal/platform/clock"
 	"github.com/stokaro/taskline/internal/platform/ids"
 	"github.com/stokaro/taskline/internal/platform/runtime"
+	"github.com/stokaro/taskline/internal/storage/migrations"
 	"github.com/stokaro/taskline/internal/testlimit"
 	"github.com/stokaro/taskline/internal/transport/local"
 	"github.com/stokaro/taskline/internal/transport/local/ipc"
@@ -136,8 +137,12 @@ func TestServeLocalServesUntilStopped(t *testing.T) {
 	h := cl.Hello()
 	c.Assert(h.Server, qt.Equals, ipc.ServerInfo{BuildID: buildID, PID: os.Getpid()})
 	c.Assert(h.State, qt.Equals, ipc.StateRunning)
-	c.Assert(h.Store.SchemaVersion, qt.Equals, 17)
-	c.Assert([]int{h.Store.MinSchema, h.Store.MaxSchema}, qt.DeepEquals, []int{1, 17})
+	// A new store is at the newest schema the binary holds.
+	migs, err := migrations.All()
+	c.Assert(err, qt.IsNil)
+	latest := migs[len(migs)-1].Version
+	c.Assert(h.Store.SchemaVersion, qt.Equals, latest)
+	c.Assert([]int{h.Store.MinSchema, h.Store.MaxSchema}, qt.DeepEquals, []int{1, latest})
 	c.Assert(h.Store.StoreID, qt.Not(qt.Equals), "")
 	c.Assert(h.Workspaces, qt.HasLen, 1)
 
