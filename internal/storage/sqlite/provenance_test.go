@@ -542,11 +542,11 @@ func TestUpgradeFromSchema9(t *testing.T) {
 	db := foreignKeys(c, f)
 	insertTask := func(id domain.TaskID, title string) {
 		c.Helper()
-		_, err := db.ExecContext(bounded(t), `INSERT INTO tasks (workspace_id, id, revision, title, status, urgency, created_at,
-			created_by, updated_at, updated_by, activation_seq, pinned, deadline_kind, sort_key, organization_assignment)
-			VALUES (?, ?, 1, ?, 'open', 'normal', ?, ?, ?, ?, 1, 0, 'none', 'k', 'inherited')`,
+		_, insertErr := db.ExecContext(bounded(t), `INSERT INTO tasks (workspace_id, id, revision, title, status, urgency,
+			created_at, created_by, updated_at, updated_by, activation_seq, pinned, deadline_kind, sort_key,
+			organization_assignment) VALUES (?, ?, 1, ?, 'open', 'normal', ?, ?, ?, ?, 1, 0, 'none', 'k', 'inherited')`,
 			ws, id.String(), title, at, owner, at, owner)
-		c.Assert(err, qt.IsNil)
+		c.Assert(insertErr, qt.IsNil)
 	}
 	// The core of schema 9 writes a task with the manual edge of its
 	// creation, which records the assignment it was created with.
