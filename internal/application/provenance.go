@@ -108,6 +108,13 @@ func provenanceRules() map[string]provenanceRule {
 			"the fields a source assigns"),
 		CommandResumeContext: none("resuming changes the actor's current context, not the task or the group"),
 
+		CommandAddChannel:    noTask,
+		CommandUpdateChannel: noTask,
+		CommandPauseChannel:  noTask,
+		CommandResumeChannel: noTask,
+		CommandRemoveChannel: noTask,
+		CommandUnpairChannel: noTask,
+
 		CommandReconcileDeadlines: none("the overdue time is derived from the time zone rules; no one edited the deadline"),
 		CommandPurgeDeleted:       none("the purge removes the task's provenance with the task"),
 

@@ -686,6 +686,31 @@ ui() {
 			sort(w, nw)
 			printf "search warm p50 %.1f ms, p95 %.1f ms, max %.1f ms (%d searches)\n", p(w, nw, 0.5), p(w, nw, 0.95), w[nw], nw
 		}' >>"$summary"
+	# The searches and the cards of ContextPerformanceTests, counted as the
+	# searches are: the first in a launch is cold, the next three warm up.
+	local metric
+	for metric in open-quickly context-card; do
+		sed -nE "s/.*\[([0-9]+):[0-9a-f]+\].*$metric ms=([0-9.]+).*/\1 \2/p" "$metrics" | awk -v name="$metric" '
+			{ k = ++seen[$1] }
+			k == 1 { c[++nc] = $2; next }
+			k <= 4 { next }
+			{ w[++nw] = $2 }
+			function sort(a, n,    i, j, t) {
+				for (i = 1; i <= n; i++) for (j = i + 1; j <= n; j++) if (a[j] < a[i]) { t = a[i]; a[i] = a[j]; a[j] = t }
+			}
+			function p(a, n, q,    k) {
+				k = int(q * n + 0.999999); if (k < 1) k = 1; if (k > n) k = n
+				return a[k]
+			}
+			END {
+				if (nc == 0) exit
+				sort(c, nc)
+				printf "%s cold max %.1f ms (%d launches)\n", name, c[nc], nc
+				if (nw == 0) exit
+				sort(w, nw)
+				printf "%s warm p50 %.1f ms, p95 %.1f ms, max %.1f ms (%d samples)\n", name, p(w, nw, 0.5), p(w, nw, 0.95), w[nw], nw
+			}' >>"$summary"
+	done
 	sed 's/^/    /' "$summary"
 	# A run without a test proves nothing, and neither does a skipped one.
 	grep -qE 'Executed [1-9][0-9]* tests?, with 0 failures' "$log" || die "no passing XCTest run in $log"
@@ -714,6 +739,22 @@ ui() {
 		missed=$(grep -cE 'search ms=[0-9.]+' "$metrics" || true)
 		missed=$((missed - $(grep -cE 'search ms=[0-9.]+ found=[1-9]' "$metrics" || true)))
 		((missed == 0)) || die "$missed searches over 10,000 tasks found no task or logged no count ($metrics)"
+	fi
+	# Open Quickly is budgeted as Find any task, the card of a recent
+	# context at 150 ms (docs/ux.md, section 8), each over 30 samples.
+	if grep -q "Test Case '-\[TasklineUITests\.ContextPerformanceTests " "$log"; then
+		local name budget samples p95 missed
+		while read -r name budget; do
+			samples=$(sed -nE "s/^$name warm .*\(([0-9]+) samples\)\$/\1/p" "$summary")
+			[[ ${samples:-0} -ge 30 ]] ||
+				die "ContextPerformanceTests ran, but the log has ${samples:-0} of its 30 measured $name samples ($metrics)"
+			p95=$(sed -nE "s/^$name warm .*, p95 ([0-9.]+) ms,.*/\1/p" "$summary")
+			awk -v p95="$p95" -v budget="$budget" 'BEGIN { exit !(p95 < budget) }' ||
+				die "$name p95 is $p95 ms over 10,000 tasks, above the $budget ms budget (docs/ux.md, section 8)"
+		done <<<$'open-quickly 200\ncontext-card 150'
+		missed=$(grep -cE 'open-quickly ms=[0-9.]+' "$metrics" || true)
+		missed=$((missed - $(grep -cE 'open-quickly ms=[0-9.]+ found=[1-9]' "$metrics" || true)))
+		((missed == 0)) || die "$missed Open Quickly searches over 10,000 tasks found nothing ($metrics)"
 	fi
 	check_leftovers "$leftover" "$before"
 }

@@ -673,6 +673,18 @@ func (c Channel) SetPaused(paused bool, at time.Time, by PrincipalID) (next Chan
 	return c.changedTo(r, at, by)
 }
 
+// Removed returns the channel as its removal leaves it in results, audit
+// records and the change feed: at the next revision, so every reader of
+// the feed learns that the revision it knew is gone.
+func (c Channel) Removed(at time.Time, by PrincipalID) (Channel, error) {
+	if by.IsZero() {
+		return Channel{}, Invalid("actor", ReasonRequired, "the acting principal is missing")
+	}
+	r := c.r
+	r.Revision, r.UpdatedAt, r.UpdatedBy = c.r.Revision+1, Instant(at), by
+	return Channel{r: r}, nil
+}
+
 // changedTo returns the channel with the settings of r at the next
 // revision, or the channel itself when r changes nothing.
 func (c Channel) changedTo(r ChannelRecord, at time.Time, by PrincipalID) (next Channel, changed []string, err error) {

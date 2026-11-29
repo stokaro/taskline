@@ -325,6 +325,8 @@ func TestReceiptsDecodeByCommandType(t *testing.T) {
 		application.CommandAddTaskLink, application.CommandUpdateTaskLink, application.CommandRemoveTaskLink,
 		application.CommandAddTaskContact, application.CommandRemoveTaskContact,
 		application.CommandAcceptProposal, application.CommandDismissProposal,
+		application.CommandAddChannel, application.CommandUpdateChannel, application.CommandPauseChannel,
+		application.CommandResumeChannel, application.CommandRemoveChannel, application.CommandUnpairChannel,
 	})
 	slices.Sort(want)
 	c.Assert(application.ResultCommandTypes(), qt.DeepEquals, want)

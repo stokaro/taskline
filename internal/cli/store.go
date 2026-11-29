@@ -143,6 +143,10 @@ func restoreText(res ipc.RestoreReport, path string) string {
 		b.WriteString("Revoked MCP client " + name + ": the backup held a token that is no longer in use; register it again with: " +
 			"taskline mcp register " + name + "\n")
 	}
+	for _, name := range res.UnpairedChannels {
+		b.WriteString("Unpaired channel " + name + ": the backup held the peer of its time; pair it again with: " +
+			"taskline channel pair " + name + "\n")
+	}
 	for _, o := range res.Organizations {
 		state := "off"
 		if o.PersonalSourcesAllowed {

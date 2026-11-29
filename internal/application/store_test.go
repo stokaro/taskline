@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"reflect"
 	"slices"
 	"strconv"
 	"sync"
@@ -26,8 +27,11 @@ var (
 		domain.EffectID{}, domain.Group{}, domain.GroupID{}, domain.Organization{}, domain.OrganizationID{},
 		domain.ProvenanceEdge{}, domain.FieldOverride{}, domain.SourceOrigin{}, domain.CurrentContext{}, domain.Reminder{},
 		domain.ReminderID{}, domain.OccurrenceID{}, domain.EvidenceID{}, domain.ProposalID{}, domain.SourceConnectionID{},
-		domain.CaptureProposal{})
-	cmpState = []gocmp.Option{gocmp.AllowUnexported(memState{}), cmpDomain}
+		domain.CaptureProposal{}, domain.ChannelID{}, domain.ChannelName{}, domain.PairingCodeHash{})
+	// A channel holds the organizations of its audience in a slice, so it
+	// is compared by its record.
+	cmpChannel = gocmp.Comparer(func(a, b domain.Channel) bool { return reflect.DeepEqual(a.Record(), b.Record()) })
+	cmpState   = []gocmp.Option{gocmp.AllowUnexported(memState{}), cmpDomain, cmpChannel}
 )
 
 // memStore is an in-memory application.Store. Update runs on a copy of the
@@ -103,6 +107,10 @@ type memState struct {
 	epoch string
 	// contexts are the current contexts by workspace and principal.
 	contexts map[memberKey]domain.CurrentContext
+	// channels are the channels with their states, and refusals the
+	// updates each refused, by reason (channels_store_test.go).
+	channels map[domain.ChannelID]application.StoredChannel
+	refusals map[refusalKey]application.RefusalCount
 }
 
 func newMemStore() *memStore {
@@ -123,6 +131,8 @@ func newMemStore() *memStore {
 		purged:    map[domain.TaskID]domain.Revision{},
 		epoch:     "epoch-1",
 		contexts:  map[memberKey]domain.CurrentContext{},
+		channels:  map[domain.ChannelID]application.StoredChannel{},
+		refusals:  map[refusalKey]application.RefusalCount{},
 
 		reminders:   map[domain.ReminderID]domain.Reminder{},
 		occurrences: map[domain.OccurrenceID]application.StoredOccurrence{},
@@ -156,6 +166,8 @@ func (s memState) clone() memState {
 		purged:     maps.Clone(s.purged),
 		epoch:      s.epoch,
 		contexts:   maps.Clone(s.contexts),
+		channels:   maps.Clone(s.channels),
+		refusals:   maps.Clone(s.refusals),
 
 		reminders:   maps.Clone(s.reminders),
 		occurrences: maps.Clone(s.occurrences),
