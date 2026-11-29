@@ -144,9 +144,10 @@ func Rules() []Rule {
 // keyRoutingRules keep the choice of an inference credential in
 // internal/keyrouting (docs/security-and-policy.md §1): the router stays
 // pure, an inference adapter reaches neither the command layer nor
-// storage, and no package outside the core reaches the store or the
-// secret store. [MethodRules] keeps the credential records themselves in
-// the command layer and the store.
+// storage and reflects on nothing, and no package outside the core
+// reaches the store or the secret store. [MethodRules] and [FuncRules]
+// keep the credential records and the router's decisions in the command
+// layer, the store and the core.
 func keyRoutingRules() []Rule {
 	return []Rule{
 		{
@@ -169,11 +170,20 @@ func keyRoutingRules() []Rule {
 			Transitive: true,
 		},
 		{
+			Name: "inference-adapters-do-not-reflect",
+			Reason: "reflection could read the unexported fields of a grant or a redeemed credential; an inference " +
+				"adapter uses only their methods",
+			Scope: []string{m("internal/ai")},
+			Deny:  []string{"reflect"},
+		},
+		{
 			Name: "credentials-stay-in-the-core",
 			Reason: "only the core's wiring, the store, the command layer and the router hold credential records or " +
-				"secrets, so a package elsewhere, such as a connector, cannot pick a key around the router",
-			Scope:      []string{m("internal")},
-			Exempt:     []string{m("internal/keyrouting"), m("internal/storage"), m("internal/core"), m("internal/application")},
+				"secrets, so a package elsewhere, such as a connector or another command, cannot pick a key around the router",
+			Scope: []string{m("internal"), m("cmd")},
+			Exempt: []string{
+				m("internal/keyrouting"), m("internal/storage"), m("internal/core"), m("internal/application"), m("cmd/taskline"),
+			},
 			Deny:       []string{m("internal/storage"), m("internal/secrets"), m("internal/core"), pkgSQL, pkgSQLite},
 			Transitive: true,
 		},
@@ -187,14 +197,71 @@ func keyRoutingRules() []Rule {
 // implements the read. A package that holds a store or a read transaction
 // for another reason, or declares an interface with the method, still
 // cannot list the keys.
+//
+// A grant is redeemed only by the core's wiring, where secret resolution
+// (P1-14, P1-15) takes the grant and the notes a dispatch sends. The rule
+// names the method alone, so a package cannot redeem through an
+// interface of its own either. The router's package and its tests are
+// allowed as well.
 func MethodRules() []MethodRule {
-	return []MethodRule{{
-		Name: "credential-records-through-the-router",
-		Reason: "the credentials of a workspace reach an inference call only as a grant of internal/keyrouting, " +
-			"decided from one read with the notes' origins",
-		Method:  "CredentialEligibilities",
-		AllowIn: []string{m("internal/application"), m("internal/storage")},
-	}}
+	return []MethodRule{
+		{
+			Name: "credential-records-through-the-router",
+			Reason: "the credentials of a workspace reach an inference call only as a grant of internal/keyrouting, " +
+				"decided from one read with the notes' origins",
+			Method:  "CredentialEligibilities",
+			AllowIn: []string{m("internal/application"), m("internal/storage")},
+		},
+		{
+			Name: "grants-redeemed-by-the-core",
+			Reason: "redeeming a grant yields the credential a dispatch uses; only the core's wiring redeems, with the " +
+				"notes the dispatch sends, before it resolves the secret",
+			Method:  "Redeem",
+			AllowIn: []string{m("internal/core"), m("internal/keyrouting")},
+		},
+	}
+}
+
+// FuncRules returns the rules on function uses. The router's decisions
+// trust the candidates, the sources and the origins they are given, and a
+// credential record built in memory can carry any scope, so only the
+// command layer, which reads them from the store in one read transaction,
+// calls the decisions, and only the domain, the command layer and the
+// store build credential records. The router's package and its tests are
+// allowed as well; its tests build candidates of their own.
+func FuncRules() []FuncRule {
+	router := func(name string) string { return m("internal/keyrouting") + "." + name }
+	dom := func(name string) string { return m("internal/domain") + "." + name }
+	return []FuncRule{
+		{
+			Name: "key-decisions-from-one-read",
+			Reason: "Decide trusts the candidates and the notes' origins it is given; only the command layer reads both " +
+				"in one read transaction (Service.RouteTasks)",
+			Funcs:   []string{router("Decide")},
+			AllowIn: []string{m("internal/application"), m("internal/keyrouting")},
+		},
+		{
+			Name: "acquisition-decisions-from-one-read",
+			Reason: "SelectAcquisition trusts the origins of the content it is given; only the command layer reads them " +
+				"with the sources in one read transaction (Service.RouteAcquisition)",
+			Funcs:   []string{router("SelectAcquisition")},
+			AllowIn: []string{m("internal/application"), m("internal/keyrouting")},
+		},
+		{
+			Name: "acquisition-state-from-the-store",
+			Reason: "SelectProfile trusts the connection, the profiles and the settings it is given; only " +
+				"SelectAcquisition, which reads them, calls it",
+			Funcs:   []string{router("SelectProfile")},
+			AllowIn: []string{m("internal/keyrouting")},
+		},
+		{
+			Name: "credential-records-built-by-the-store",
+			Reason: "a credential record built anywhere else could carry any scope and be routed as a candidate; " +
+				"only the domain, the command layer and the store build them",
+			Funcs:   []string{dom("CreateCredentialEligibility"), dom("RestoreCredentialEligibility")},
+			AllowIn: []string{m("internal/domain"), m("internal/application"), m("internal/storage"), m("internal/keyrouting/_test")},
+		},
+	}
 }
 
 // ProductRules returns the rules that hold for the product graph only. The
