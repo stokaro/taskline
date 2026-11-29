@@ -1,0 +1,278 @@
+package core
+
+import (
+	"context"
+	"errors"
+	"strconv"
+	"time"
+
+	"github.com/go-extras/errx"
+
+	"github.com/stokaro/taskline/internal/ai/inference"
+	"github.com/stokaro/taskline/internal/ai/inference/anthropic"
+	"github.com/stokaro/taskline/internal/ai/inference/openai"
+	"github.com/stokaro/taskline/internal/application"
+	"github.com/stokaro/taskline/internal/domain"
+	"github.com/stokaro/taskline/internal/keyrouting"
+	"github.com/stokaro/taskline/internal/secrets"
+)
+
+// The dispatch of model calls (docs/ai-and-flows.md §3). It is the one
+// path from note content to a model. It takes the route that the command
+// layer decided from one read of the notes' origins and the credentials
+// (application.Service.RouteTasks), ranks the grants by the credentials'
+// standing, reserves each attempt against the run and the credential's
+// budget, redeems the grant for exactly the notes of the route, reads the
+// credential's key for that attempt alone and calls the provider's
+// adapter. Each attempt is settled with what the vendor reported, so its
+// health and both budgets see it.
+
+// attemptService is what the dispatch needs of the command layer.
+type attemptService interface {
+	CredentialStandings(ctx context.Context, ws domain.WorkspaceID) ([]application.CredentialStatus, error)
+	ReserveAttempt(ctx context.Context, ws domain.WorkspaceID, req application.AttemptRequest) (application.Attempt, error)
+	SettleAttempt(
+		ctx context.Context, ws domain.WorkspaceID, id domain.ReservationID, usage domain.AttemptUsage,
+		o domain.CredentialOutcome,
+	) (application.ManagedCredential, error)
+}
+
+// dispatcher sends one logical request to a model through key routing.
+type dispatcher struct {
+	svc      attemptService
+	keys     credentialSecrets
+	adapters map[domain.CredentialProvider]inference.Adapter
+}
+
+// newDispatcher returns the dispatch over the command layer and the
+// store's inference keys, with an adapter per provider; nil adapters
+// means the built-in ones.
+func newDispatcher(
+	svc attemptService, keys credentialSecrets, adapters map[domain.CredentialProvider]inference.Adapter,
+) *dispatcher {
+	if adapters == nil {
+		adapters = defaultAdapters()
+	}
+	return &dispatcher{svc: svc, keys: keys, adapters: adapters}
+}
+
+// defaultAdapters returns the built-in adapter of each provider.
+func defaultAdapters() map[domain.CredentialProvider]inference.Adapter {
+	return map[domain.CredentialProvider]inference.Adapter{
+		domain.ProviderAnthropic: anthropic.New(nil),
+		domain.ProviderOpenAI:    openai.New(nil),
+	}
+}
+
+// dispatchRequest is one logical request: the run whose budget its
+// attempts share, the route of its notes and the call, whose text carries
+// the notes of the route. Each attempt sends the request with the model
+// of the grant it uses.
+type dispatchRequest struct {
+	Workspace domain.WorkspaceID
+	Run       domain.RunID
+	Route     application.TaskRoute
+	Request   inference.Request
+}
+
+// errNoCredential classifies a dispatch that found no credential to try
+// ([*noCredentialError]).
+var errNoCredential = errx.NewSentinel("no credential can serve the request")
+
+// noCredentialError says why a dispatch made no successful attempt: the
+// credentials the router refused, those that could not serve, and the
+// earliest time one may serve on its own (zero when none will).
+type noCredentialError struct {
+	Refused  []keyrouting.KeyRefusal
+	Excluded []keyrouting.Excluded
+	// Deferred is the last budget refusal, if any.
+	Deferred  *domain.BudgetDeferredError
+	NextRetry time.Time
+	// Last is the failure of the last attempt that was sent, if any.
+	Last error
+}
+
+func (e *noCredentialError) Error() string {
+	s := "no credential can serve the request: " + strconv.Itoa(len(e.Refused)) + " refused, " +
+		strconv.Itoa(len(e.Excluded)) + " unavailable"
+	if e.Deferred != nil {
+		s += ", " + e.Deferred.Error()
+	}
+	if e.Last != nil {
+		s += ", last attempt: " + e.Last.Error()
+	}
+	return s
+}
+
+func (e *noCredentialError) Unwrap() error { return e.Last }
+
+// reservation returns the tokens an attempt of r reserves: the bytes of
+// its text, which no tokenizer exceeds as a count of input tokens, and
+// its output bound.
+func reservation(r inference.Request) int64 {
+	n := int64(len(r.System))
+	for _, m := range r.Messages {
+		n += int64(len(m.Text))
+	}
+	return max(n, 1) + int64(r.MaxOutputTokens)
+}
+
+// dispatch makes the attempts of one logical request in the order of the
+// ranking, until one succeeds or a failure ends the request. A failure
+// that says the key or its account cannot serve now (an invalid key,
+// quota, a rate limit or a transient failure) falls back to the next
+// grant; any other failure is the request's own and returns. The run's
+// budget bounds every attempt, so the fallback never exceeds it.
+func (d *dispatcher) dispatch(ctx context.Context, req dispatchRequest) (inference.Response, error) {
+	if err := req.Request.Validate(); err != nil {
+		return inference.Response{}, err
+	}
+	standings, err := d.svc.CredentialStandings(ctx, req.Workspace)
+	if err != nil {
+		return inference.Response{}, err
+	}
+	standing := make(map[domain.CredentialID]keyrouting.Standing, len(standings))
+	for i := range standings {
+		st := &standings[i]
+		standing[st.Eligibility.ID()] = keyrouting.Standing{
+			Availability: st.Availability, Priority: st.Credential.Control.Record().Priority,
+		}
+	}
+	decision := req.Route.Decision
+	ranking := keyrouting.Rank(decision.Grants(), standing)
+	failure := &noCredentialError{Refused: decision.Refusals(), Excluded: ranking.Excluded, NextRetry: ranking.NextRetry}
+	tokens := reservation(req.Request)
+	for _, g := range ranking.Usable {
+		resp, next, err := d.attempt(ctx, req, g, tokens)
+		switch {
+		case err == nil:
+			return resp, nil
+		case !next:
+			return inference.Response{}, err
+		}
+		if dd, ok := errors.AsType[*domain.BudgetDeferredError](err); ok {
+			failure.Deferred = dd
+			continue
+		}
+		var unavailable *application.CredentialUnavailableError
+		if errors.As(err, &unavailable) {
+			failure.Excluded = append(failure.Excluded, keyrouting.Excluded{
+				Credential: g.CredentialID(), Reason: unavailable.Reason, Until: unavailable.Until,
+			})
+			continue
+		}
+		failure.Last = err
+	}
+	return inference.Response{}, errx.Classify(failure, errNoCredential)
+}
+
+// attempt makes one attempt with the grant g. It reports whether the
+// dispatch should try the next grant after a failure.
+func (d *dispatcher) attempt(
+	ctx context.Context, req dispatchRequest, g keyrouting.Grant, tokens int64,
+) (resp inference.Response, next bool, err error) {
+	cred, err := g.Redeem(req.Route.Notes)
+	if err != nil {
+		return inference.Response{}, false, err
+	}
+	a, err := d.svc.ReserveAttempt(ctx, req.Workspace, application.AttemptRequest{
+		Run: req.Run, Credential: cred.ID(), Tokens: tokens,
+	})
+	if err != nil {
+		if dd, ok := errors.AsType[*domain.BudgetDeferredError](err); ok {
+			// A run's limits end the request; a credential's budget
+			// leaves the next credential to try.
+			return inference.Response{}, !dd.Reason.Final(), err
+		}
+		return inference.Response{}, errors.Is(err, application.ErrCredentialUnavailable), err
+	}
+	// The attempt is settled whatever happens to ctx from here.
+	settleCtx := context.WithoutCancel(ctx)
+	adapter := d.adapters[a.Provider]
+	key, err := d.keys.key(ctx, a.SecretRef)
+	if err != nil || adapter == nil {
+		o := domain.CredentialOutcome{}
+		switch {
+		case errors.Is(err, secrets.ErrNotFound):
+			o = domain.CredentialOutcome{Failure: domain.FailureCredential, Reason: "the key is missing from the secret store"}
+		case err == nil:
+			err = errors.New("no adapter serves the provider " + string(a.Provider))
+		}
+		_, serr := d.svc.SettleAttempt(settleCtx, req.Workspace, a.Reservation,
+			domain.AttemptUsage{Accounting: domain.UsageMeasured}, o)
+		return inference.Response{}, o.Failure != "", errors.Join(err, serr)
+	}
+	call := req.Request
+	call.Model = cred.Model()
+	resp, err = adapter.Complete(ctx, inference.Call{Endpoint: cred.Endpoint(), Key: key, Request: call})
+	usage, o, next := judge(resp, err)
+	if _, serr := d.svc.SettleAttempt(settleCtx, req.Workspace, a.Reservation, usage, o); serr != nil {
+		return inference.Response{}, false, errors.Join(err, serr)
+	}
+	return resp, next, err
+}
+
+// judge maps the end of an attempt to its usage, the outcome for the
+// credential's health and whether the dispatch should try the next grant.
+func judge(resp inference.Response, err error) (domain.AttemptUsage, domain.CredentialOutcome, bool) {
+	if err == nil {
+		return usageOf(resp.Usage), domain.CredentialOutcome{Success: true}, false
+	}
+	var e *inference.Error
+	if !errors.As(err, &e) {
+		// An adapter returns only its own errors; anything else may have
+		// reached the vendor.
+		return domain.AttemptUsage{Accounting: domain.UsageUnavailable}, domain.CredentialOutcome{}, false
+	}
+	usage := usageOf(e.Usage)
+	o := domain.CredentialOutcome{RetryAfter: e.RetryAfter, Reason: reasonOf(e)}
+	switch e.Class {
+	case inference.ClassCredential:
+		o.Failure = domain.FailureCredential
+	case inference.ClassQuota:
+		o.Failure = domain.FailureQuota
+	case inference.ClassRateLimit:
+		o.Failure = domain.FailureRateLimit
+	case inference.ClassTransient:
+		o.Failure = domain.FailureTransient
+	case inference.ClassUncertain:
+		// The vendor may have processed the request; the caller decides
+		// whether to spend the run's budget on another attempt.
+		o.Failure = domain.FailureUncertain
+		return usage, o, false
+	case inference.ClassRequest, inference.ClassCapability, inference.ClassOutput, inference.ClassCanceled:
+		// The request's own failure says nothing about the key.
+		return usage, domain.CredentialOutcome{}, false
+	default:
+		return usage, domain.CredentialOutcome{}, false
+	}
+	return usage, o, true
+}
+
+// reasonOf describes a failed attempt for the credential's status: the
+// class, the vendor's code when it is a plain token and the HTTP status,
+// never the underlying error, which may quote a URL or the request.
+func reasonOf(e *inference.Error) string {
+	s := string(e.Class)
+	if code := inference.VendorToken(e.Code); code != "" {
+		s += ": " + code
+	}
+	if e.Status != 0 {
+		s += " (HTTP " + strconv.Itoa(e.Status) + ")"
+	}
+	return s
+}
+
+// usageOf converts an adapter's usage.
+func usageOf(u inference.Usage) domain.AttemptUsage {
+	a := domain.AttemptUsage{InputTokens: u.InputTokens, OutputTokens: u.OutputTokens}
+	switch u.Accounting {
+	case inference.AccountingMeasured:
+		a.Accounting = domain.UsageMeasured
+	case inference.AccountingEstimated:
+		a.Accounting = domain.UsageEstimated
+	default:
+		a.Accounting = domain.UsageUnavailable
+	}
+	return a
+}

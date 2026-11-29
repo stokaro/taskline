@@ -503,6 +503,37 @@ func (s *Service) ListCredentials(ctx context.Context, actor Actor, ws domain.Wo
 		if _, err := authorize(ctx, tx, ws, actor, domain.ScopeAdmin); err != nil {
 			return err
 		}
+		var err error
+		out, err = s.credentialStatuses(ctx, tx, ws)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// CredentialStandings returns the status of every managed credential of
+// the workspace, deleted ones included, by ID, for the core's dispatch,
+// which decides and ranks the grants of an attempt from it. It runs for
+// no actor and never holds a key.
+func (s *Service) CredentialStandings(ctx context.Context, ws domain.WorkspaceID) ([]CredentialStatus, error) {
+	var out []CredentialStatus
+	err := s.store.View(ctx, func(ctx context.Context, tx ReadTx) error {
+		var err error
+		out, err = s.credentialStatuses(ctx, tx, ws)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// credentialStatuses reads the status of every managed credential of ws.
+func (s *Service) credentialStatuses(ctx context.Context, tx ReadTx, ws domain.WorkspaceID) ([]CredentialStatus, error) {
+	var out []CredentialStatus
+	err := func() error {
 		eligs, err := tx.CredentialEligibilities(ctx, ws)
 		if err != nil {
 			return err
@@ -527,7 +558,7 @@ func (s *Service) ListCredentials(ctx context.Context, actor Actor, ws domain.Wo
 			})
 		}
 		return nil
-	})
+	}()
 	if err != nil {
 		return nil, err
 	}

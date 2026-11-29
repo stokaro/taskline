@@ -79,13 +79,17 @@ type AttemptRequest struct {
 }
 
 // Attempt is a reserved attempt: the reservation that settles it, the
-// generation of the credential it runs under, and whether it is the one
-// probe of the credential's recovery.
+// generation of the credential it runs under, whether it is the one probe
+// of the credential's recovery, the credential's provider and the
+// reference of its key in the secret store, which the core's dispatch
+// reads for this attempt alone.
 type Attempt struct {
 	Reservation domain.ReservationID
 	Credential  domain.CredentialID
 	Generation  int64
 	Probe       bool
+	Provider    domain.CredentialProvider
+	SecretRef   string
 }
 
 // ReserveAttempt reserves one attempt at the current time, in one write
@@ -150,7 +154,10 @@ func (s *Service) ReserveAttempt(ctx context.Context, ws domain.WorkspaceID, req
 		if err = tx.InsertReservation(ctx, res); err != nil {
 			return err
 		}
-		out = Attempt{Reservation: rid, Credential: req.Credential, Generation: m.Control.Generation(), Probe: a.Probe}
+		out = Attempt{
+			Reservation: rid, Credential: req.Credential, Generation: m.Control.Generation(), Probe: a.Probe,
+			Provider: m.Control.Record().Provider, SecretRef: m.Control.SecretRef(),
+		}
 		return nil
 	})
 	if err != nil {
