@@ -77,6 +77,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         model.store.start()
         model.shortcut.start { [model] in model.capturePanel.toggle() }
+        RenderProbe.start()
     }
 
     /// Opening the app again from the Finder, Spotlight or the Dock shows
