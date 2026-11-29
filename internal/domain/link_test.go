@@ -207,15 +207,17 @@ func TestTouchRelations(t *testing.T) {
 }
 
 // TestSourceReferenceOfAnyScheme checks that a source reference written as
-// scheme://authority, whatever its scheme, carries no user information
-// and no credential parameter, since a link target reaches a model with
-// the task's content, while references of other forms pass as given.
+// scheme://authority, whatever its scheme, or as a scheme-relative
+// //authority, carries no user information and no credential parameter,
+// since a link target reaches a model with the task's content, while
+// references of other forms pass as given.
 func TestSourceReferenceOfAnyScheme(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)
 	for _, ok := range []string{
 		"git+https://git.example.test/acme/web", "ssh://git.example.test/acme/web.git", "notes:7", "mail:message/42",
 		"custom://host/x?page=2#section", "not a scheme://user@host", "1x://user@host",
+		"//git.example.test/acme/web?page=2",
 	} {
 		_, err := newLink(c, domain.LinkSourceReference, ok)
 		c.Assert(err, qt.IsNil, qt.Commentf("%q", ok))
@@ -227,6 +229,9 @@ func TestSourceReferenceOfAnyScheme(t *testing.T) {
 		"git+https://git.example.test/acme/web?private_token=x",
 		"custom://host/x#/access_token=y",
 		"s3://bucket/key?X-Amz-Security-Token=z",
+		"//git.example.test/acme/web?access_token=x",
+		"//" + "user" + ":" + "tok" + "@git.example.test/acme/web",
+		"//git.example.test/cb#code=x",
 	} {
 		_, err := newLink(c, domain.LinkSourceReference, bad)
 		field, ok := errors.AsType[*domain.FieldError](err)

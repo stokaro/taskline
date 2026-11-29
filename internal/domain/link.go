@@ -156,11 +156,17 @@ func CheckLinkTarget(kind LinkKind, target string, task TaskID) (string, error) 
 			return "", Invalid(fieldTarget, ReasonInvalidValue, "a task cannot link to itself")
 		}
 	case LinkSourceReference:
-		check := checkReferenceURL
-		if isWebURL(t) {
-			check = CheckWebURL
+		var err error
+		switch {
+		case isWebURL(t):
+			err = CheckWebURL(t, fieldTarget)
+		case strings.HasPrefix(t, "//"):
+			// A scheme-relative reference resolves to HTTP or HTTPS.
+			err = CheckWebURL("https:"+t, fieldTarget)
+		default:
+			err = checkReferenceURL(t, fieldTarget)
 		}
-		if err := check(t, fieldTarget); err != nil {
+		if err != nil {
 			return "", err
 		}
 	}

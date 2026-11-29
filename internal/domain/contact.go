@@ -236,11 +236,14 @@ func notPhone(r rune) bool { return !isASCIIDigit(r) && !strings.ContainsRune("+
 
 // secretParam reports whether a query parameter carries a credential. A
 // web URL that has one is refused: the link would store the secret
-// (docs/data-model.md §6). Names compare without case.
+// (docs/data-model.md §6). Names compare without case. The signature of a
+// signed URL, such as sig or X-Amz-Signature, is not a credential: it
+// grants only the request it signs.
 func secretParam(name string) bool {
 	switch strings.ToLower(name) {
-	case "access_token", "api_key", "apikey", "auth_token", "client_secret", "id_token", "oauth_token", "passwd",
-		"password", "private_token", "refresh_token", "secret", "token", "x-amz-security-token":
+	case "access-token", "access_token", "api_key", "apikey", "auth_token", "bearer", "client_secret", "code",
+		"id_token", "jwt", "key", "oauth_token", "passwd", "password", "private_token", "refresh_token", "secret",
+		"session", "token", "x-amz-security-token":
 		return true
 	}
 	return false
