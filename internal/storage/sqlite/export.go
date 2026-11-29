@@ -45,7 +45,9 @@ type exportRule struct{ omit []string }
 // key, so the routing records go out whole. A credential control holds
 // the reference of its key in the secret store, never the key, so it and
 // its health go out whole too; a store restored on another machine
-// finds no key under the reference until the user replaces it.
+// finds no key under the reference until the user replaces it. The
+// budgets, runs and reservations of model use go out whole as well: they
+// hold counts and IDs, never a prompt or a key.
 // Collected evidence, the versions seen, the positions and the proposals
 // go out whole too: an export is the owner's copy of the store, and a
 // restore that lost them would read every source again and propose again
@@ -64,6 +66,7 @@ func exportRules() map[string]exportRule {
 		"command_receipts":                   {},
 		"contact_methods":                    {},
 		"contacts":                           {},
+		"credential_budgets":                 {},
 		"credential_controls":                {},
 		"credential_eligibilities":           {},
 		"credential_endpoints":               {},
@@ -74,6 +77,8 @@ func exportRules() map[string]exportRule {
 		"effect_outbox":                      {},
 		"field_overrides":                    {},
 		"groups":                             {},
+		"inference_reservations":             {},
+		"inference_runs":                     {},
 		"mcp_clients":                        {omit: []string{"token_hash"}},
 		"organizations":                      {},
 		"principals":                         {},

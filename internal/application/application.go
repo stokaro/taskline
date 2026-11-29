@@ -165,6 +165,14 @@ type ReadTx interface {
 	// CredentialSecretRefs returns the secret references that the
 	// credentials of every workspace name, sorted.
 	CredentialSecretRefs(ctx context.Context) ([]string, error)
+	// InferenceRun returns the run or an error classified [ErrNotFound].
+	InferenceRun(ctx context.Context, ws domain.WorkspaceID, id domain.RunID) (domain.InferenceRun, error)
+	// Reservation returns the reservation or an error classified
+	// [ErrNotFound].
+	Reservation(ctx context.Context, ws domain.WorkspaceID, id domain.ReservationID) (domain.Reservation, error)
+	// OpenReservations returns the open reservations of every workspace,
+	// oldest first.
+	OpenReservations(ctx context.Context) ([]domain.Reservation, error)
 	// SourceAccessProfiles returns the source access profiles of ws by
 	// ID, each with its capabilities.
 	SourceAccessProfiles(ctx context.Context, ws domain.WorkspaceID) ([]domain.SourceAccessProfile, error)
@@ -464,6 +472,19 @@ type Tx interface {
 	// control, or a secret reference in use, is reported with
 	// [ErrDuplicate].
 	InsertManagedCredential(ctx context.Context, m ManagedCredential) error
+	// UpdateCredentialBudget replaces the stored budget if it is still at
+	// the expected revision, or reports [ErrRevisionConflict].
+	UpdateCredentialBudget(ctx context.Context, b domain.CredentialBudget, expected domain.Revision) error
+	// InsertInferenceRun stores a new run; a taken ID is [ErrDuplicate].
+	InsertInferenceRun(ctx context.Context, r domain.InferenceRun) error
+	// UpdateInferenceRun replaces the stored run if it is still at the
+	// expected revision, or reports [ErrRevisionConflict].
+	UpdateInferenceRun(ctx context.Context, r domain.InferenceRun, expected domain.Revision) error
+	// InsertReservation stores a new open reservation.
+	InsertReservation(ctx context.Context, r domain.Reservation) error
+	// SettleReservation stores the settlement of a reservation that is
+	// still open, or reports [ErrRevisionConflict] when it is not.
+	SettleReservation(ctx context.Context, r domain.Reservation) error
 	// UpdateCredentialControl replaces the stored control when its
 	// revision is still expected, and reports [ErrRevisionConflict]
 	// otherwise.
@@ -497,11 +518,12 @@ type Tx interface {
 	SaveChannelDelivery(ctx context.Context, d ChannelDelivery) error
 }
 
-// ManagedCredential is what the user manages of an inference credential
-// and what the attempts showed of it.
+// ManagedCredential is what the user manages of an inference credential,
+// what the attempts showed of it and its budget.
 type ManagedCredential struct {
 	Control domain.CredentialControl
 	Health  domain.CredentialHealth
+	Budget  domain.CredentialBudget
 }
 
 // Clock reads the current time and makes the timers that end the bursts

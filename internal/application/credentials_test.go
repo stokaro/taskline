@@ -128,13 +128,21 @@ func (e *credEnv) mustChange(
 	return next
 }
 
-func (e *credEnv) lease(id domain.CredentialID) (application.CredentialLease, error) {
-	return e.svc.LeaseCredential(e.c.Context(), e.ws, id)
+// lease reserves one attempt with the credential in a run of its own,
+// whose limits never refuse it.
+func (e *credEnv) lease(id domain.CredentialID) (application.Attempt, error) {
+	e.c.Helper()
+	run, err := e.svc.StartInferenceRun(e.c.Context(), e.ws, application.NewRun{
+		Purpose: domain.PurposeAnalysis, MaxAttempts: 1, MaxTokens: 1000, Duration: time.Hour,
+	})
+	e.c.Assert(err, qt.IsNil)
+	return e.svc.ReserveAttempt(e.c.Context(), e.ws, application.AttemptRequest{Run: run.ID(), Credential: id, Tokens: 100})
 }
 
-func (e *credEnv) outcome(id domain.CredentialID, o domain.CredentialOutcome) application.ManagedCredential {
+// outcome settles the attempt with a measured zero usage and the outcome.
+func (e *credEnv) outcome(a application.Attempt, o domain.CredentialOutcome) application.ManagedCredential {
 	e.c.Helper()
-	m, err := e.svc.RecordCredentialOutcome(e.c.Context(), e.ws, id, o)
+	m, err := e.svc.SettleAttempt(e.c.Context(), e.ws, a.Reservation, domain.AttemptUsage{Accounting: domain.UsageMeasured}, o)
 	e.c.Assert(err, qt.IsNil)
 	return m
 }
@@ -278,11 +286,8 @@ func TestManualDisableIsNeverOverridden(t *testing.T) {
 
 	// The attempt leased before the disable succeeds: its generation is
 	// gone, so it changes nothing.
-	after := e.outcome(m.Control.ID(), domain.CredentialOutcome{Generation: lease.Generation, Success: true})
+	after := e.outcome(lease, domain.CredentialOutcome{Success: true})
 	c.Assert(after.Health.State(), qt.Equals, domain.HealthUnknown)
-	// Even an outcome of the current generation never enables it.
-	after = e.outcome(m.Control.ID(), domain.CredentialOutcome{Generation: m.Control.Generation(), Success: true})
-	c.Assert(after.Health.State(), qt.Equals, domain.HealthHealthy)
 	c.Assert(after.Control.State(), qt.Equals, domain.CredentialDisabled)
 	e.clock.advance(24 * time.Hour)
 	_, err = e.lease(m.Control.ID())
@@ -307,9 +312,7 @@ func TestResumeAfterRepairedCredential(t *testing.T) {
 	m := e.mustAdd()
 	lease, err := e.lease(m.Control.ID())
 	c.Assert(err, qt.IsNil)
-	m = e.outcome(m.Control.ID(), domain.CredentialOutcome{
-		Generation: lease.Generation, Failure: domain.FailureCredential, Reason: "invalid x-api-key",
-	})
+	m = e.outcome(lease, domain.CredentialOutcome{Failure: domain.FailureCredential, Reason: "invalid x-api-key"})
 	c.Assert(m.Health.State(), qt.Equals, domain.HealthNeedsAttention)
 	e.clock.advance(48 * time.Hour)
 	_, err = e.lease(m.Control.ID())
@@ -331,7 +334,7 @@ func TestResumeAfterRepairedCredential(t *testing.T) {
 
 	// A transient failure backs off; Retry now makes the next attempt one
 	// probe at once and keeps the count.
-	m = e.outcome(m.Control.ID(), domain.CredentialOutcome{Generation: lease.Generation, Failure: domain.FailureTransient})
+	m = e.outcome(lease, domain.CredentialOutcome{Failure: domain.FailureTransient})
 	c.Assert(m.Health.State(), qt.Equals, domain.HealthBackoff)
 	_, err = e.lease(m.Control.ID())
 	unavailable(c, err, domain.ExcludedBackoff)
@@ -340,7 +343,7 @@ func TestResumeAfterRepairedCredential(t *testing.T) {
 	lease, err = e.lease(m.Control.ID())
 	c.Assert(err, qt.IsNil)
 	c.Assert(lease.Probe, qt.IsTrue)
-	m = e.outcome(m.Control.ID(), domain.CredentialOutcome{Generation: lease.Generation, Success: true})
+	m = e.outcome(lease, domain.CredentialOutcome{Success: true})
 	c.Assert(m.Health.State(), qt.Equals, domain.HealthHealthy)
 	c.Assert(m.Health.ConsecutiveFailures(), qt.Equals, 0)
 
@@ -366,7 +369,7 @@ func TestPauseAndDeleteDuringInFlightWork(t *testing.T) {
 	_, err = e.lease(m.Control.ID())
 	u := unavailable(c, err, domain.ExcludedPaused)
 	c.Assert(u.Until, qt.Equals, domain.Instant(until))
-	stale := e.outcome(m.Control.ID(), domain.CredentialOutcome{Generation: inFlight.Generation, Failure: domain.FailureQuota})
+	stale := e.outcome(inFlight, domain.CredentialOutcome{Failure: domain.FailureQuota})
 	c.Assert(stale.Health.State(), qt.Equals, domain.HealthUnknown, qt.Commentf("an old generation cannot change the health"))
 
 	e.clock.advance(2 * time.Hour)
@@ -380,7 +383,7 @@ func TestPauseAndDeleteDuringInFlightWork(t *testing.T) {
 	c.Assert(e.secrets.refs(), qt.Not(qt.Contains), ref)
 	_, err = e.lease(m.Control.ID())
 	unavailable(c, err, domain.ExcludedDeleted)
-	late := e.outcome(m.Control.ID(), domain.CredentialOutcome{Generation: inFlight.Generation, Success: true})
+	late := e.outcome(inFlight, domain.CredentialOutcome{Success: true})
 	c.Assert(late.Health.State(), qt.Equals, domain.HealthUnknown)
 	status, err := e.svc.ListCredentials(t.Context(), e.actor, e.ws)
 	c.Assert(err, qt.IsNil)
@@ -414,9 +417,7 @@ func TestCredentialProbeIsLeasedOnce(t *testing.T) {
 	m := e.mustAdd()
 	lease, err := e.lease(m.Control.ID())
 	c.Assert(err, qt.IsNil)
-	m = e.outcome(m.Control.ID(), domain.CredentialOutcome{
-		Generation: lease.Generation, Failure: domain.FailureRateLimit, RetryAfter: 30 * time.Second,
-	})
+	m = e.outcome(lease, domain.CredentialOutcome{Failure: domain.FailureRateLimit, RetryAfter: 30 * time.Second})
 	c.Assert(m.Health.Record().NextRetryAt.Sub(m.Health.Record().LastFailureAt) >= 30*time.Second, qt.IsTrue,
 		qt.Commentf("the delay is at least the vendor's hint"))
 	_, err = e.lease(m.Control.ID())

@@ -28,6 +28,20 @@ type credentialDoc struct {
 	UpdatedAt   time.Time `json:"updated_at"`
 	UpdatedBy   string    `json:"updated_by"`
 	Health      healthDoc `json:"health"`
+	Budget      budgetDoc `json:"budget"`
+}
+
+// budgetDoc is a credential's budget and the use of its window.
+type budgetDoc struct {
+	Revision     int64     `json:"revision"`
+	Window       int64     `json:"window_seconds"`
+	WindowTokens int64     `json:"window_tokens"`
+	MaxInFlight  int       `json:"max_in_flight"`
+	WindowStart  time.Time `json:"window_start"`
+	Spent        int64     `json:"spent"`
+	Reserved     int64     `json:"reserved"`
+	InFlight     int       `json:"in_flight"`
+	UpdatedAt    time.Time `json:"updated_at"`
 }
 
 type healthDoc struct {
@@ -48,7 +62,7 @@ type healthDoc struct {
 }
 
 func encodeCredential(m ManagedCredential) ([]byte, error) {
-	c, h := m.Control.Record(), m.Health.Record()
+	c, h, b := m.Control.Record(), m.Health.Record(), m.Budget.Record()
 	return encodeDoc(credentialDoc{
 		ID: c.ID.String(), WorkspaceID: c.WorkspaceID.String(), Revision: int64(c.Revision), Generation: c.Generation,
 		Name: c.Name, Provider: string(c.Provider), Priority: c.Priority, State: string(c.State), PausedUntil: c.PausedUntil,
@@ -60,6 +74,11 @@ func encodeCredential(m ManagedCredential) ([]byte, error) {
 			LastSuccessAt: h.LastSuccessAt, LastFailureAt: h.LastFailureAt, LastFailure: string(h.LastFailure),
 			LastFailureReason: h.LastFailureReason, NextRetryAt: h.NextRetryAt, RetryAfterUntil: h.RetryAfterUntil,
 			ProbeUntil: h.ProbeUntil, UpdatedAt: h.UpdatedAt,
+		},
+		Budget: budgetDoc{
+			Revision: int64(b.Revision), Window: int64(b.Window / time.Second), WindowTokens: b.WindowTokens,
+			MaxInFlight: b.MaxInFlight, WindowStart: b.WindowStart, Spent: b.Spent, Reserved: b.Reserved,
+			InFlight: b.InFlight, UpdatedAt: b.UpdatedAt,
 		},
 	})
 }
@@ -108,5 +127,14 @@ func restoreCredentialDoc(b []byte) (ManagedCredential, error) {
 	if err != nil {
 		return ManagedCredential{}, err
 	}
-	return ManagedCredential{Control: ctl, Health: health}, nil
+	bd := d.Budget
+	budget, err := domain.RestoreCredentialBudget(domain.CredentialBudgetRecord{
+		Credential: c.ID, WorkspaceID: c.WorkspaceID, Revision: domain.Revision(bd.Revision),
+		Window: time.Duration(bd.Window) * time.Second, WindowTokens: bd.WindowTokens, MaxInFlight: bd.MaxInFlight,
+		WindowStart: bd.WindowStart, Spent: bd.Spent, Reserved: bd.Reserved, InFlight: bd.InFlight, UpdatedAt: bd.UpdatedAt,
+	})
+	if err != nil {
+		return ManagedCredential{}, err
+	}
+	return ManagedCredential{Control: ctl, Health: health, Budget: budget}, nil
 }

@@ -2,6 +2,7 @@ package sqlite_test
 
 import (
 	"context"
+	"errors"
 	"maps"
 	"slices"
 	"sync"
@@ -85,14 +86,37 @@ func TestManagedCredentials(t *testing.T) {
 	c.Assert(err, qt.IsNil)
 	c.Assert(stored.Control.Record(), qt.Equals, m.Control.Record())
 	c.Assert(stored.Health.Record(), qt.Equals, m.Health.Record())
+	c.Assert(stored.Budget.Record(), qt.Equals, m.Budget.Record())
 
-	lease, err := svc.LeaseCredential(ctx, e.ws, id)
-	c.Assert(err, qt.IsNil)
-	m, err = svc.RecordCredentialOutcome(ctx, e.ws, id, domain.CredentialOutcome{
-		Generation: lease.Generation, Failure: domain.FailureRateLimit, RetryAfter: time.Minute, Reason: "rate limited\nretry",
+	// A budget, a run and its attempts round-trip; an attempt the vendor
+	// did not report keeps its reservation, and one a stopped core left
+	// open is settled the same way.
+	res, err = svc.SetCredentialBudget(ctx, e.owner, application.SetCredentialBudget{
+		Workspace: e.ws, Key: e.f.key(), ID: id, ExpectedRevision: m.Control.Revision(),
+		Window: time.Hour, WindowTokens: 10000, MaxInFlight: 2,
 	})
 	c.Assert(err, qt.IsNil)
+	entity, ok = res.Entity.(application.CredentialEntity)
+	c.Assert(ok, qt.IsTrue)
+	m = entity.Credential
+	run, err := svc.StartInferenceRun(ctx, e.ws, application.NewRun{
+		Purpose: domain.PurposeAcquisition, MaxAttempts: 3, MaxTokens: 5000, Duration: time.Hour,
+	})
+	c.Assert(err, qt.IsNil)
+	first, err := svc.ReserveAttempt(ctx, e.ws, application.AttemptRequest{Run: run.ID(), Credential: id, Tokens: 1000})
+	c.Assert(err, qt.IsNil)
+	m, err = svc.SettleAttempt(ctx, e.ws, first.Reservation, domain.AttemptUsage{Accounting: domain.UsageUnavailable},
+		domain.CredentialOutcome{Failure: domain.FailureRateLimit, RetryAfter: time.Minute, Reason: "rate limited\nretry"})
+	c.Assert(err, qt.IsNil)
 	c.Assert(m.Health.Record().LastFailureReason, qt.Equals, "rate limited retry")
+	c.Assert(m.Budget.Record().Spent, qt.Equals, int64(1000))
+	_, err = svc.SettleAttempt(ctx, e.ws, first.Reservation, domain.AttemptUsage{Accounting: domain.UsageMeasured},
+		domain.CredentialOutcome{Success: true})
+	c.Assert(err, qt.ErrorIs, domain.ErrValidation, qt.Commentf("an attempt settles once"))
+	e.f.clock.advance(2 * time.Minute)
+	open, err := svc.ReserveAttempt(ctx, e.ws, application.AttemptRequest{Run: run.ID(), Credential: id, Tokens: 500})
+	c.Assert(err, qt.IsNil)
+	c.Assert(open.Probe, qt.IsTrue, qt.Commentf("the backoff ended, so the attempt probes"))
 
 	until := e.f.clock.Now().Add(time.Hour)
 	_, err = svc.PauseCredential(ctx, e.owner, application.ChangeCredential{
@@ -132,6 +156,31 @@ func TestManagedCredentials(t *testing.T) {
 		return lerr
 	})
 	c.Assert(err, qt.IsNil)
+
+	// The attempt left open settles at the next start, at its whole
+	// reservation.
+	next := application.New(application.Config{
+		Store: again, Clock: e.f.clock, IDs: e.f.ids, Lineage: again.Info().AuthorityLineage, Zones: tz.Database{},
+	})
+	c.Cleanup(next.Close)
+	n, err := next.SettleAbandonedAttempts(ctx)
+	c.Assert(err, qt.IsNil)
+	c.Assert(n, qt.Equals, 1)
+	n, err = next.SettleAbandonedAttempts(ctx)
+	c.Assert(err, qt.IsNil)
+	c.Assert(n, qt.Equals, 0)
+	err = again.View(ctx, func(ctx context.Context, tx application.ReadTx) error {
+		m, merr := tx.ManagedCredential(ctx, e.ws, id)
+		c.Check(m.Budget.Record().Spent, qt.Equals, int64(1500))
+		c.Check(m.Budget.Record().InFlight, qt.Equals, 0)
+		r, rerr := tx.InferenceRun(ctx, e.ws, run.ID())
+		c.Check(r.Record().Spent, qt.Equals, int64(1500))
+		c.Check(r.Record().Reserved, qt.Equals, int64(0))
+		s, serr := tx.Reservation(ctx, e.ws, open.Reservation)
+		c.Check(s.Record().Accounting, qt.Equals, domain.UsageUnavailable)
+		return errors.Join(merr, rerr, serr)
+	})
+	c.Assert(err, qt.IsNil)
 }
 
 // TestManagedCredentialConstraints checks the store's own refusals: a
@@ -149,7 +198,9 @@ func TestManagedCredentialConstraints(t *testing.T) {
 			ID: id, WorkspaceID: e.ws, Name: "k", Provider: domain.ProviderOpenAI, SecretRef: ref, At: at, By: e.owner.Principal,
 		})
 		c.Assert(err, qt.IsNil)
-		return application.ManagedCredential{Control: ctl, Health: domain.NewCredentialHealth(ctl, at)}
+		return application.ManagedCredential{
+			Control: ctl, Health: domain.NewCredentialHealth(ctl, at), Budget: domain.NewCredentialBudget(e.ws, id, at),
+		}
 	}
 	insert := func(m application.ManagedCredential) error {
 		return e.s.Update(ctx, func(ctx context.Context, tx application.Tx) error { return tx.InsertManagedCredential(ctx, m) })

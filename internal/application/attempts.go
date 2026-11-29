@@ -1,0 +1,269 @@
+package application
+
+import (
+	"context"
+	"time"
+
+	"github.com/go-extras/errx"
+
+	"github.com/stokaro/taskline/internal/domain"
+)
+
+// The attempts of the core's model dispatch (P1-14). A dispatch starts a
+// run for one logical request, reserves each attempt against the run and
+// the credential it uses, and settles the attempt with what the vendor
+// reported. None of these runs for an actor or writes a receipt or an
+// audit record: runs, reservations, budgets and health are observed
+// state, and the commands that the user runs change the credentials.
+
+// NewRun is the input of [Service.StartInferenceRun].
+type NewRun struct {
+	Purpose     domain.InferencePurpose
+	MaxAttempts int
+	MaxTokens   int64
+	// Duration is how long the run may take.
+	Duration time.Duration
+}
+
+// StartInferenceRun stores a new open run of the workspace with its
+// limits ([domain.CreateInferenceRun]).
+func (s *Service) StartInferenceRun(ctx context.Context, ws domain.WorkspaceID, in NewRun) (domain.InferenceRun, error) {
+	id, err := newID(s.ids, domain.RunID{}, domain.RunIDFrom, "a run")
+	if err != nil {
+		return domain.InferenceRun{}, err
+	}
+	run, err := domain.CreateInferenceRun(domain.NewInferenceRun{
+		ID: id, WorkspaceID: ws, Purpose: in.Purpose, MaxAttempts: in.MaxAttempts, MaxTokens: in.MaxTokens,
+		Duration: in.Duration,
+	}, s.now())
+	if err != nil {
+		return domain.InferenceRun{}, err
+	}
+	err = s.store.Update(ctx, func(ctx context.Context, tx Tx) error {
+		return tx.InsertInferenceRun(ctx, run)
+	})
+	if err != nil {
+		return domain.InferenceRun{}, err
+	}
+	return run, nil
+}
+
+// EndInferenceRun ends the run: it takes no more attempts. Its open
+// reservations still settle. Ending an ended run changes nothing.
+func (s *Service) EndInferenceRun(ctx context.Context, ws domain.WorkspaceID, id domain.RunID) (domain.InferenceRun, error) {
+	var out domain.InferenceRun
+	err := s.store.Update(ctx, func(ctx context.Context, tx Tx) error {
+		run, err := tx.InferenceRun(ctx, ws, id)
+		if err != nil {
+			return err
+		}
+		out = run.End(s.now())
+		if out.Revision() == run.Revision() {
+			return nil
+		}
+		return tx.UpdateInferenceRun(ctx, out, run.Revision())
+	})
+	if err != nil {
+		return domain.InferenceRun{}, err
+	}
+	return out, nil
+}
+
+// AttemptRequest is one attempt a dispatch wants to make: the run it
+// belongs to, the credential of a ranked grant and the tokens it may use,
+// its input and its output bound.
+type AttemptRequest struct {
+	Run        domain.RunID
+	Credential domain.CredentialID
+	Tokens     int64
+}
+
+// Attempt is a reserved attempt: the reservation that settles it, the
+// generation of the credential it runs under, and whether it is the one
+// probe of the credential's recovery.
+type Attempt struct {
+	Reservation domain.ReservationID
+	Credential  domain.CredentialID
+	Generation  int64
+	Probe       bool
+}
+
+// ReserveAttempt reserves one attempt at the current time, in one write
+// transaction, against the credential's state and health, the run's
+// budget and the credential's budget. It refuses:
+//
+//   - a credential that the user's state or its health excludes, with an
+//     error classified [ErrCredentialUnavailable] ([CredentialUnavailableError]);
+//   - an attempt the run or the credential's budget does not cover, with an
+//     error classified [domain.ErrBudgetDeferred] ([domain.BudgetDeferredError]),
+//     which says whether a later time lifts it.
+//
+// A credential due for a probe serves it alone: its lease starts now, so
+// a concurrent attempt finds the probe in flight and is refused until the
+// probe ends or its lease does. The run's limits count every attempt,
+// whichever credential it uses, so a retry or a fallback to another key
+// or provider never resets them.
+func (s *Service) ReserveAttempt(ctx context.Context, ws domain.WorkspaceID, req AttemptRequest) (Attempt, error) {
+	rid, err := newID(s.ids, domain.ReservationID{}, domain.ReservationIDFrom, "a reservation")
+	if err != nil {
+		return Attempt{}, err
+	}
+	var out Attempt
+	err = s.store.Update(ctx, func(ctx context.Context, tx Tx) error {
+		m, err := tx.ManagedCredential(ctx, ws, req.Credential)
+		if err != nil {
+			return err
+		}
+		run, err := tx.InferenceRun(ctx, ws, req.Run)
+		if err != nil {
+			return err
+		}
+		now := s.now()
+		a := domain.AvailabilityAt(m.Control, m.Health, now)
+		if !a.Usable {
+			return errx.Classify(&CredentialUnavailableError{Reason: a.Reason, Until: a.Until}, ErrCredentialUnavailable)
+		}
+		nextRun, err := run.Reserve(req.Tokens, now)
+		if err != nil {
+			return err
+		}
+		budget, err := m.Budget.Reserve(req.Tokens, now)
+		if err != nil {
+			return err
+		}
+		if a.Probe {
+			h, perr := m.Health.TakeProbe(now, s.healthPolicy().ProbeLease)
+			if perr != nil {
+				return perr
+			}
+			if perr = tx.UpdateCredentialHealth(ctx, h, m.Health.Revision()); perr != nil {
+				return perr
+			}
+		}
+		res := domain.NewReservation(rid, run, m.Control, a.Probe, req.Tokens, now)
+		if err = tx.UpdateInferenceRun(ctx, nextRun, run.Revision()); err != nil {
+			return err
+		}
+		if err = tx.UpdateCredentialBudget(ctx, budget, m.Budget.Revision()); err != nil {
+			return err
+		}
+		if err = tx.InsertReservation(ctx, res); err != nil {
+			return err
+		}
+		out = Attempt{Reservation: rid, Credential: req.Credential, Generation: m.Control.Generation(), Probe: a.Probe}
+		return nil
+	})
+	if err != nil {
+		return Attempt{}, err
+	}
+	return out, nil
+}
+
+// SettleAttempt settles a reserved attempt with the usage the vendor
+// reported and applies its outcome to the credential's health, in one
+// write transaction, and returns the credential as it is then. The run
+// and the credential's budget are charged [domain.AttemptUsage.Charge]:
+// an attempt the vendor did not report keeps its whole reservation. The
+// outcome counts for the generation the attempt was reserved under, so
+// an attempt that began before the user paused, disabled, deleted,
+// retried or replaced the key cannot undo that; the user's state is never
+// changed here. A reservation that is already settled is refused.
+func (s *Service) SettleAttempt(
+	ctx context.Context, ws domain.WorkspaceID, id domain.ReservationID, usage domain.AttemptUsage, o domain.CredentialOutcome,
+) (ManagedCredential, error) {
+	u, jerr := s.jitter()
+	if jerr != nil {
+		return ManagedCredential{}, jerr
+	}
+	var out ManagedCredential
+	err := s.store.Update(ctx, func(ctx context.Context, tx Tx) error {
+		res, err := tx.Reservation(ctx, ws, id)
+		if err != nil {
+			return err
+		}
+		now := s.now()
+		if o.At.IsZero() {
+			o.At = now
+		}
+		o.Generation = res.Record().Generation
+		out, err = s.settle(ctx, tx, res, usage, now)
+		if err != nil {
+			return err
+		}
+		h, changed, err := out.Health.Apply(o, s.healthPolicy(), u)
+		if err != nil {
+			return err
+		}
+		if changed {
+			if err = tx.UpdateCredentialHealth(ctx, h, out.Health.Revision()); err != nil {
+				return err
+			}
+			out.Health = h
+		}
+		return nil
+	})
+	if err != nil {
+		return ManagedCredential{}, err
+	}
+	return out, nil
+}
+
+// settle settles res with usage at now and charges the run and the
+// credential's budget; it returns the credential with its new budget.
+func (s *Service) settle(
+	ctx context.Context, tx Tx, res domain.Reservation, usage domain.AttemptUsage, now time.Time,
+) (ManagedCredential, error) {
+	r := res.Record()
+	settled, err := res.Settle(usage, now)
+	if err != nil {
+		return ManagedCredential{}, err
+	}
+	charged := settled.Record().Charged
+	m, err := tx.ManagedCredential(ctx, r.WorkspaceID, r.Credential)
+	if err != nil {
+		return ManagedCredential{}, err
+	}
+	run, err := tx.InferenceRun(ctx, r.WorkspaceID, r.Run)
+	if err != nil {
+		return ManagedCredential{}, err
+	}
+	budget := m.Budget.Settle(r.Tokens, charged, now)
+	if err = tx.SettleReservation(ctx, settled); err != nil {
+		return ManagedCredential{}, err
+	}
+	if err = tx.UpdateInferenceRun(ctx, run.Settle(r.Tokens, charged, now), run.Revision()); err != nil {
+		return ManagedCredential{}, err
+	}
+	if err = tx.UpdateCredentialBudget(ctx, budget, m.Budget.Revision()); err != nil {
+		return ManagedCredential{}, err
+	}
+	m.Budget = budget
+	return m, nil
+}
+
+// SettleAbandonedAttempts settles every reservation that a core left
+// open when it stopped: nothing will report those attempts, so each is
+// charged its whole reservation, and their credentials' health is left
+// as it is (a probe's lease ends on its own). It must run before the core
+// dispatches, and returns the number it settled.
+func (s *Service) SettleAbandonedAttempts(ctx context.Context) (int, error) {
+	n := 0
+	err := s.store.Update(ctx, func(ctx context.Context, tx Tx) error {
+		open, err := tx.OpenReservations(ctx)
+		if err != nil {
+			return err
+		}
+		now := s.now()
+		for _, res := range open {
+			if _, err = s.settle(ctx, tx, res, domain.AttemptUsage{Accounting: domain.UsageUnavailable}, now); err != nil {
+				return err
+			}
+			n++
+		}
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	return n, nil
+}

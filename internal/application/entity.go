@@ -151,6 +151,7 @@ func receiptResults() map[string]func([]byte) (Entity, error) {
 		CommandDisableCredential:       decodeCredentialEntity,
 		CommandEnableCredential:        decodeCredentialEntity,
 		CommandRetryCredential:         decodeCredentialEntity,
+		CommandSetCredentialBudget:     decodeCredentialEntity,
 		CommandDeleteCredential:        decodeCredentialEntity,
 
 		CommandAcceptProposal:  decodeTaskEntity,
