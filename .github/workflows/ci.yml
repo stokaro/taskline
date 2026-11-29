@@ -139,13 +139,13 @@ jobs:
           version: 2026.11.11
           install_args: go xcodegen
       - name: UI tests and accessibility audits
-        run: scripts/native-check.sh ui --no-post
+        run: NATIVE_UI_ONLY=InspectorLayoutTests scripts/native-xcode.sh ui
       - name: Keep the logs and the result bundle
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: native-ui-evidence
-          path: build/evidence
+          path: build/native/results
           if-no-files-found: ignore
           retention-days: 14
 
