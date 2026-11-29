@@ -13,10 +13,11 @@
 # native-ui and native-min-os) on native=true and the mutation jobs
 # (mutation-darwin and mutation-linux) on mutation=true or ratchet=true.
 # ratchet=true means the change touches the mutation ratchet itself
-# (scripts/mutation.sh, tools/go.mod or tools/go.sum), and the mutation
-# jobs then sweep every package instead of the changed ones. An unknown base (a new branch, a force push) counts as
-# all three, so a lane is never skipped or narrowed by mistake. Any git failure is an error, never a "not
-# native".
+# (scripts/mutation.sh, its go wrapper scripts/mutation-shim.sh,
+# tools/go.mod or tools/go.sum), and the mutation jobs then sweep every
+# package instead of the changed ones. An unknown base (a new branch, a
+# force push) counts as all three, so a lane is never skipped or narrowed by
+# mistake. Any git failure is an error, never a "not native".
 # The second form decides from a list of paths on standard input; the merge
 # guard uses it with the master copy of this script and the paginated file
 # list of a pull request, including the old names of renamed files.
@@ -31,7 +32,7 @@ set -euo pipefail
 
 native_paths='^(apps/|cmd/|internal/|api/|go\.(mod|sum)$|mise\.(toml|lock)$|Makefile$|\.xcode-version$|\.github/workflows/ci\.yml$|scripts/(native-(check|xcode)\.sh|ci-xcode\.sh|bundle-helper\.sh|check-string-catalog\.py|seed-store\.py)$)'
 mutation_paths='^(cmd/|internal/|go\.(mod|sum)$)'
-ratchet_paths='^(scripts/mutation\.sh|tools/go\.(mod|sum))$'
+ratchet_paths='^(scripts/mutation(-shim)?\.sh|tools/go\.(mod|sum))$'
 
 # decide NAME PATTERN PATHS prints NAME=true when a line of PATHS matches
 # PATTERN and NAME=false when none does. The match ignores case, since a

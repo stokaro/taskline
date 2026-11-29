@@ -430,9 +430,12 @@ func TestAssignmentRacesAMove(t *testing.T) {
 
 // TestUpgradeFromSchema8 upgrades a store with an organization and tasks
 // that schema 8 holds, written with its columns. Every organization
-// reads with personal_sources_allowed off; a task has no provenance, so
-// it counts as typed content and routes by its effective organization as
-// before; and the next assignment adds the task's first edge.
+// reads with personal_sources_allowed off. Each task gets the manual edge
+// of its creation, by its creator as the system, so it counts as typed
+// content and routes by its effective organization as before, and the
+// next assignment adds an edge after it. A task that another tool writes
+// later without a creation edge has content of unknown origin, and no
+// organization key takes it.
 func TestUpgradeFromSchema8(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)
@@ -479,6 +482,17 @@ func TestUpgradeFromSchema8(t *testing.T) {
 		c.Assert(readErr, qt.IsNil)
 		return n
 	}
+	edges := func(id domain.TaskID) []string {
+		c.Helper()
+		return column[string](c, f.raw(), `SELECT ifnull(field, '-') || ' ' || relation || ' ' || input_revision || '-' ||
+			output_revision || ' ' || client_kind || ' ' || ifnull(run_ref, '-') || ' ' || ifnull(organization_assignment, '-') ||
+			' ' || (actor_id = ?) || ' ' || created_at FROM provenance_edges WHERE task_id = ? ORDER BY output_revision`,
+			owner, id.String())
+	}
+	creation := "- manual 0-1 system migration 0011 - 1 " + at
+	for _, id := range []domain.TaskID{explicit, inherited} {
+		c.Assert(edges(id), qt.DeepEquals, []string{creation})
+	}
 	n := route(explicit)
 	c.Assert(n.OrganizationKeyEligible(acme), qt.IsTrue, qt.Commentf("typed content of Acme: %+v", n.Origins.Origins()))
 	n = route(inherited)
@@ -490,7 +504,61 @@ func TestUpgradeFromSchema8(t *testing.T) {
 		Organization: domain.TaskOrganization{Assignment: domain.AssignmentExplicit, ID: acme},
 	})
 	c.Assert(err, qt.IsNil)
-	c.Assert(column[string](c, f.raw(), `SELECT ifnull(field, '-') || ' ' || input_revision || '-' || output_revision
-		FROM provenance_edges WHERE task_id = ?`, inherited.String()), qt.DeepEquals, []string{"organization 1-2"})
+	got := edges(inherited)
+	c.Assert(got, qt.HasLen, 2)
+	c.Assert(got[0], qt.Equals, creation)
+	c.Assert(got[1], qt.Matches, "organization manual 1-2 local - explicit 1 .*")
 	c.Assert(route(inherited).OrganizationKeyEligible(acme), qt.IsTrue)
+
+	unattributed := f.taskID()
+	_, err = db.ExecContext(bounded(t), `INSERT INTO tasks (workspace_id, id, revision, title, status, urgency, created_at,
+		created_by, updated_at, updated_by, activation_seq, pinned, deadline_kind, sort_key, organization_assignment,
+		organization_id) VALUES (?, ?, 1, 'Later', 'open', 'normal', ?, ?, ?, ?, 1, 0, 'none', 'x', 'explicit', ?)`,
+		ws, unattributed.String(), at, owner, at, owner, acme.String())
+	c.Assert(err, qt.IsNil)
+	n = route(unattributed)
+	c.Assert(n.Effective == acme, qt.IsTrue)
+	c.Assert(slices.Equal(n.Origins.Origins(), []domain.Origin{domain.UnknownOrigin()}), qt.IsTrue, qt.Commentf("%+v", n))
+	c.Assert(n.OrganizationKeyEligible(acme), qt.IsFalse, qt.Commentf("a task without a creation edge fails closed"))
+}
+
+// TestUpgradeFromSchema9 upgrades a store that schema 9 holds: a task the
+// core made since 0009 keeps its own creation edge alone, and a task that
+// came through 0009 without one gets the creation edge of migration 0011.
+func TestUpgradeFromSchema9(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	f := newFixture(c)
+	f.base = builtIn(c)[:9]
+	v9, err := sqlite.Open(bounded(t), f.options(nil))
+	c.Assert(err, qt.IsNil)
+	info := v9.Info()
+	c.Assert(info.SchemaVersion, qt.Equals, 9)
+	typed := f.taskID()
+	actor := application.Actor{Principal: info.Owner, LocalClient: "taskline-cli"}
+	_, err = f.service(v9).CreateTask(bounded(t), actor, application.CreateTask{
+		Workspace: info.Workspace, Key: f.key(), ID: typed, Title: "Typed",
+	})
+	c.Assert(err, qt.IsNil)
+	c.Assert(v9.Close(), qt.IsNil)
+
+	ws, owner, at := info.Workspace.String(), info.Owner.String(), "2026-11-26T08:00:00.000000Z"
+	old := f.taskID()
+	_, err = f.raw().ExecContext(bounded(t), `INSERT INTO tasks (workspace_id, id, revision, title, status, urgency, created_at,
+		created_by, updated_at, updated_by, activation_seq, pinned, deadline_kind, sort_key, organization_assignment)
+		VALUES (?, ?, 1, 'Old', 'open', 'normal', ?, ?, ?, ?, 1, 0, 'none', 'k', 'inherited')`,
+		ws, old.String(), at, owner, at, owner)
+	c.Assert(err, qt.IsNil)
+
+	upgraded, err := sqlite.Open(bounded(t), f.options(builtIn(c)))
+	c.Assert(err, qt.IsNil)
+	c.Cleanup(func() { c.Check(upgraded.Close(), qt.IsNil) })
+	c.Assert(upgraded.Info().SchemaVersion, qt.Equals, newest(c))
+	creations := func(id domain.TaskID) []string {
+		c.Helper()
+		return column[string](c, f.raw(), `SELECT relation || ' ' || client_kind || ' ' || ifnull(run_ref, '-')
+			FROM provenance_edges WHERE task_id = ? AND field IS NULL`, id.String())
+	}
+	c.Assert(creations(typed), qt.DeepEquals, []string{"manual local -"})
+	c.Assert(creations(old), qt.DeepEquals, []string{"manual system migration 0011"})
 }

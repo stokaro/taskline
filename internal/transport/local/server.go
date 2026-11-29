@@ -35,11 +35,15 @@ type Service interface {
 	CompleteTask(ctx context.Context, actor application.Actor, cmd application.CompleteTask) (application.MutationResult, error)
 	TransitionTask(ctx context.Context, actor application.Actor, cmd application.TransitionTask) (application.MutationResult, error)
 	ListTasks(ctx context.Context, actor application.Actor, q application.ListTasks) (application.TaskPage, error)
-	GetTask(ctx context.Context, actor application.Actor, q application.GetTask) (application.TaskEntity, error)
+	GetTaskDetail(ctx context.Context, actor application.Actor, q application.GetTask) (application.TaskDetail, error)
 	MoveTask(ctx context.Context, actor application.Actor, cmd application.MoveTask) (application.MutationResult, error)
+	AssignTaskOrganization(
+		ctx context.Context, actor application.Actor, cmd application.AssignTaskOrganization,
+	) (application.MutationResult, error)
 	ListChanges(ctx context.Context, actor application.Actor, q application.ListChanges) (application.ChangePage, error)
 	ClientService
 	GroupService
+	ContactService
 	ReminderService
 }
 

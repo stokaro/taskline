@@ -104,12 +104,40 @@ type ReadTx interface {
 	// FieldOverrides returns the field overrides of the task by field.
 	FieldOverrides(ctx context.Context, ws domain.WorkspaceID, task domain.TaskID) ([]domain.FieldOverride, error)
 	// EvidenceOrigins returns the source origins that the task's
-	// provenance edges name, each once, by ID.
+	// provenance edges and links name, each once, by ID.
 	EvidenceOrigins(ctx context.Context, ws domain.WorkspaceID, task domain.TaskID) ([]domain.SourceOrigin, error)
 	// PurgeableTasks returns up to limit deleted tasks of ws that were
 	// deleted at or before the given time, the earliest deletion first,
 	// then by ID.
 	PurgeableTasks(ctx context.Context, ws domain.WorkspaceID, deletedBy time.Time, limit int) ([]domain.Task, error)
+	// SourceOrigin returns a source origin of the workspace, or
+	// [ErrNotFound].
+	SourceOrigin(ctx context.Context, ws domain.WorkspaceID, id domain.SourceOriginID) (domain.SourceOrigin, error)
+	// Contact returns a contact of the workspace with its methods in
+	// their order, or [ErrNotFound].
+	Contact(ctx context.Context, ws domain.WorkspaceID, id domain.ContactID) (domain.Contact, error)
+	// Contacts returns every contact of the workspace, in no order.
+	Contacts(ctx context.Context, ws domain.WorkspaceID) ([]domain.Contact, error)
+	// ContactTaskCount returns how many tasks of the workspace relate the
+	// contact, deleted tasks included.
+	ContactTaskCount(ctx context.Context, ws domain.WorkspaceID, id domain.ContactID) (int, error)
+	// TaskContacts returns the contacts of the task by sort key, then ID.
+	TaskContacts(ctx context.Context, ws domain.WorkspaceID, task domain.TaskID) ([]domain.TaskContact, error)
+	// TaskLinks returns the links of the task by sort key, then ID.
+	TaskLinks(ctx context.Context, ws domain.WorkspaceID, task domain.TaskID) ([]domain.TaskLink, error)
+
+	// The source access and credential records that key and acquisition
+	// routing read (internal/keyrouting).
+
+	// CredentialEligibilities returns the credential eligibilities of ws
+	// by ID, each with its models and endpoints.
+	CredentialEligibilities(ctx context.Context, ws domain.WorkspaceID) ([]domain.CredentialEligibility, error)
+	// SourceAccessProfiles returns the source access profiles of ws by
+	// ID, each with its capabilities.
+	SourceAccessProfiles(ctx context.Context, ws domain.WorkspaceID) ([]domain.SourceAccessProfile, error)
+	// SourceConnection returns the source connection, with its selected
+	// resources, or an error classified [ErrNotFound].
+	SourceConnection(ctx context.Context, ws domain.WorkspaceID, id domain.SourceConnectionID) (domain.SourceConnection, error)
 	// Reminders returns the live reminders of the task, active or
 	// disabled, for the recipient, or for every recipient when it is zero,
 	// by creation time and then ID. Done and canceled ones stay in the
@@ -219,8 +247,9 @@ type Tx interface {
 	DeleteFieldOverride(ctx context.Context, ws domain.WorkspaceID, task domain.TaskID, field string) error
 	// PurgeTasks removes the deleted tasks of ws, each of which must still
 	// be at its revision, with the records that refer to them: their
-	// provenance edges, their field overrides, the source origins that
-	// only those named and the stored results that hold them. It records
+	// contact relations, their links, their provenance edges, their field
+	// overrides, the source origins that only those named and the stored
+	// results that hold them. The contacts themselves stay. It records
 	// each ID in the deleted-ID ledger with the revision after the task's
 	// last, so a later insert of the ID fails with [ErrPurged]. A task
 	// that is not deleted, or not at its revision, is refused with
@@ -234,6 +263,51 @@ type Tx interface {
 	// still expected, and stores its current occurrence, new or changed;
 	// it reports [ErrRevisionConflict] otherwise.
 	UpdateReminder(ctx context.Context, r domain.Reminder, expected domain.Revision) error
+	// InsertContact stores a new contact and its methods. A contact ID
+	// or a method ID that is taken is reported with [ErrDuplicate].
+	InsertContact(ctx context.Context, c domain.Contact) error
+	// UpdateContact replaces a contact and its methods if it is still at
+	// the expected revision, or reports [ErrRevisionConflict].
+	UpdateContact(ctx context.Context, c domain.Contact, expected domain.Revision) error
+	// DeleteContact removes a contact and its methods if it is still at
+	// the expected revision, and reports [ErrRevisionConflict] otherwise.
+	// No task may relate the contact.
+	DeleteContact(ctx context.Context, ws domain.WorkspaceID, id domain.ContactID, expected domain.Revision) error
+	// InsertTaskContact stores a new relation of a contact to a task. A
+	// taken ID, or a contact the task already has in the role, is
+	// reported with [ErrDuplicate].
+	InsertTaskContact(ctx context.Context, c domain.TaskContact) error
+	// PlaceTaskContact saves the sort key of a stored relation.
+	PlaceTaskContact(ctx context.Context, c domain.TaskContact) error
+	// DeleteTaskContact removes a relation of a contact to the task, or
+	// reports [ErrNotFound].
+	DeleteTaskContact(ctx context.Context, ws domain.WorkspaceID, task domain.TaskID, id domain.TaskContactID) error
+	// InsertTaskLink stores a new link. A taken ID is reported with
+	// [ErrDuplicate].
+	InsertTaskLink(ctx context.Context, l domain.TaskLink) error
+	// UpdateTaskLink saves the label, the sort key and the update time of
+	// a stored link.
+	UpdateTaskLink(ctx context.Context, l domain.TaskLink) error
+	// DeleteTaskLink removes a link of the task, or reports [ErrNotFound].
+	DeleteTaskLink(ctx context.Context, ws domain.WorkspaceID, task domain.TaskID, id domain.TaskLinkID) error
+
+	// The source access and credential records. Credential management
+	// (P1-14) adds their updates.
+
+	// InsertSourceAccessProfile stores a new source access profile with
+	// its capabilities. An ID that is already taken is reported with
+	// [ErrDuplicate].
+	InsertSourceAccessProfile(ctx context.Context, p domain.SourceAccessProfile) error
+	// InsertSourceConnection stores a new source connection with its
+	// selected resources. An ID that is already taken is reported with
+	// [ErrDuplicate]; a connection whose access profile is missing or has
+	// another owner, personal or another organization, is refused.
+	InsertSourceConnection(ctx context.Context, c domain.SourceConnection) error
+	// InsertCredentialEligibility stores a new credential eligibility with
+	// its models and endpoints. An ID that is already taken is reported
+	// with [ErrDuplicate]; an execution principal that is not a member of
+	// the workspace is refused.
+	InsertCredentialEligibility(ctx context.Context, c domain.CredentialEligibility) error
 }
 
 // Clock reads the current time and makes the timers that end the bursts
@@ -359,11 +433,13 @@ func authorize(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, actor Acto
 	return c, nil
 }
 
-// Workspaces lists the workspaces the actor belongs to.
+// Workspaces lists the workspaces the actor belongs to. Any active client
+// may list them: an admin client holds no read scope, and binds a
+// workspace at hello all the same.
 func (s *Service) Workspaces(ctx context.Context, actor Actor) ([]domain.WorkspaceID, error) {
 	var out []domain.WorkspaceID
 	err := s.store.View(ctx, func(ctx context.Context, tx ReadTx) error {
-		if _, err := checkClient(ctx, tx, actor, domain.ScopeRead); err != nil {
+		if _, err := checkClient(ctx, tx, actor, 0); err != nil {
 			return err
 		}
 		ws, err := tx.Workspaces(ctx, actor.Principal)

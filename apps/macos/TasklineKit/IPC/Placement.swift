@@ -13,6 +13,42 @@ extension IPC {
         case created, manual
     }
 
+    /// Sets a task's organization at the revision the client last saw:
+    /// explicit with an organization ID assigns that organization, explicit
+    /// without one makes the task personal, and inherited lets it take its
+    /// group's organization again. It applies at once, with no approval
+    /// step.
+    public struct AssignTaskOrganizationParams: Codable, Hashable, Sendable {
+        public var workspaceID: String
+        public var idempotencyKey: String
+        public var id: String
+        public var expectedRevision: Int64
+        public var organizationAssignment: OrganizationAssignment
+        /// Only with explicit; absent for a personal task.
+        public var organizationID: String?
+
+        public init(
+            workspaceID: String, idempotencyKey: String, id: String, expectedRevision: Int64,
+            organizationAssignment: OrganizationAssignment, organizationID: String? = nil
+        ) {
+            self.workspaceID = workspaceID
+            self.idempotencyKey = idempotencyKey
+            self.id = id
+            self.expectedRevision = expectedRevision
+            self.organizationAssignment = organizationAssignment
+            self.organizationID = organizationID
+        }
+
+        public enum CodingKeys: String, CodingKey, CaseIterable {
+            case workspaceID = "workspace_id"
+            case idempotencyKey = "idempotency_key"
+            case id
+            case expectedRevision = "expected_revision"
+            case organizationAssignment = "organization_assignment"
+            case organizationID = "organization_id"
+        }
+    }
+
     /// Moves a task to a group or to Inbox, at a place in its manual order,
     /// at the revision the client last saw.
     public struct MoveTaskParams: Codable, Hashable, Sendable {

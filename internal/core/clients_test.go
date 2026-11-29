@@ -155,10 +155,14 @@ func TestClientsCoexist(t *testing.T) {
 		c.Assert(h.Actor.Client.Name, qt.Equals, name)
 		c.Assert(h.Methods, qt.DeepEquals, []string{
 			ipc.MethodHello, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodChangesList, ipc.MethodChangesSubscribe,
-			ipc.MethodOrganizationsList, ipc.MethodGroupsList,
+			ipc.MethodOrganizationsList, ipc.MethodGroupsList, ipc.MethodContactsList, ipc.MethodContactsGet,
 			ipc.MethodTasksCreate, ipc.MethodTasksUpdate, ipc.MethodTasksComplete, ipc.MethodTasksCancel, ipc.MethodTasksReopen,
-			ipc.MethodTasksSetStatus, ipc.MethodTasksMove, ipc.MethodOrganizationsCreate, ipc.MethodOrganizationsRename,
+			ipc.MethodTasksSetStatus, ipc.MethodTasksMove, ipc.MethodTasksAssignOrganization, ipc.MethodOrganizationsCreate,
+			ipc.MethodOrganizationsRename,
 			ipc.MethodGroupsCreate, ipc.MethodGroupsUpdate, ipc.MethodGroupsMove,
+			ipc.MethodContactsCreate, ipc.MethodContactsUpdate,
+			ipc.MethodTasksAddLink, ipc.MethodTasksUpdateLink, ipc.MethodTasksRemoveLink,
+			ipc.MethodTasksAddContact, ipc.MethodTasksRemoveContact,
 			ipc.MethodTasksSnooze, ipc.MethodTasksEndSnooze, ipc.MethodRemindersAcknowledge,
 		})
 	}
@@ -222,7 +226,7 @@ func TestClientsCoexist(t *testing.T) {
 	acme := e.as("claude-acme")
 	c.Assert(acme.Hello().Methods, qt.DeepEquals, []string{
 		ipc.MethodHello, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodChangesList, ipc.MethodChangesSubscribe,
-		ipc.MethodOrganizationsList, ipc.MethodGroupsList,
+		ipc.MethodOrganizationsList, ipc.MethodGroupsList, ipc.MethodContactsList, ipc.MethodContactsGet,
 	})
 	c.Assert(acme.Hello().Actor.Scopes, qt.DeepEquals, []ipc.Scope{"read"})
 	err = e.create(acme, "aaaaaaaa-0000-4000-8000-000000000004", "x")
@@ -286,6 +290,46 @@ func ended(c *qt.C, err error) {
 	c.Assert(err, qt.IsNotNil, qt.Commentf("the core kept the session"))
 	_, answered := errors.AsType[*local.CallError](err)
 	c.Assert(answered, qt.IsFalse, qt.Commentf("the core answered instead of ending the session: %v", err))
+}
+
+// TestAdminClient registers an admin client through the local protocol:
+// its session binds the workspace, offers hello alone and reaches no
+// task, and a scope change neither takes the admin scope away nor grants
+// it to another client.
+func TestAdminClient(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newClientEnv(c)
+	var issued ipc.IssuedClient
+	c.Assert(e.call(e.owner, ipc.MethodClientsRegister, ipc.RegisterClientParams{Name: "keys", Scopes: []ipc.Scope{"admin"}},
+		&issued), qt.IsNil)
+	c.Assert(issued.Client.Scopes, qt.DeepEquals, []ipc.Scope{"admin"})
+	cl := e.as("keys")
+	h := cl.Hello()
+	c.Assert(h.Actor.Scopes, qt.DeepEquals, []ipc.Scope{"admin"})
+	c.Assert(h.Methods, qt.DeepEquals, []string{ipc.MethodHello})
+	c.Assert(h.Workspaces, qt.HasLen, 1)
+	c.Assert(h.Workspaces[0].ID, qt.Equals, e.ws)
+
+	var page ipc.ListTasksResult
+	err := e.call(cl, ipc.MethodTasksList, ipc.ListTasksParams{WorkspaceID: e.ws}, &page)
+	c.Assert(code(err), qt.Equals, ipc.CodeForbidden, qt.Commentf("%v", err))
+	err = e.create(cl, "aaaaaaaa-0000-4000-8000-0000000000b1", "x")
+	c.Assert(code(err), qt.Equals, ipc.CodeForbidden, qt.Commentf("%v", err))
+
+	var updated ipc.Client
+	err = e.call(e.owner, ipc.MethodClientsSetScopes, ipc.SetClientScopesParams{Name: "keys", Scopes: []ipc.Scope{"read"}}, &updated)
+	c.Assert(code(err), qt.Equals, ipc.CodeValidationFailed, qt.Commentf("%v", err))
+	e.register("codex-personal")
+	err = e.call(e.owner, ipc.MethodClientsSetScopes, ipc.SetClientScopesParams{
+		Name: "codex-personal", Scopes: []ipc.Scope{"admin"},
+	}, &updated)
+	c.Assert(code(err), qt.Equals, ipc.CodeValidationFailed, qt.Commentf("%v", err))
+	err = e.call(e.owner, ipc.MethodClientsRegister, ipc.RegisterClientParams{
+		Name: "mixed", Scopes: []ipc.Scope{"read", "admin"},
+	}, &issued)
+	c.Assert(code(err), qt.Equals, ipc.CodeValidationFailed, qt.Commentf("%v", err))
+	c.Assert(names(e.clients()), qt.DeepEquals, []string{"codex-personal", "keys"})
 }
 
 func TestClientsCannotManageClients(t *testing.T) {

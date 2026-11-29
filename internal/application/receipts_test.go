@@ -42,10 +42,13 @@ func TestStoredResultsOfEarlierBuilds(t *testing.T) {
 	c := qt.New(t)
 	schema2, schema3, schema5 := storedResults(c, "schema2"), storedResults(c, "schema3"), storedResults(c, "schema5")
 	// Schema 5 added tasks.update, schema 8 tasks.move, schema 9
-	// tasks.assign_organization and schema 11 the reminder commands;
-	// schema 3 stored a result for every other command type.
+	// tasks.assign_organization, schema 12 the commands on a task's
+	// contacts and links and schema 15 the reminder commands; schema 3
+	// stored a result for every other command type.
 	later := []string{
 		application.CommandUpdateTask, application.CommandMoveTask, application.CommandAssignTaskOrganization,
+		application.CommandAddTaskLink, application.CommandUpdateTaskLink, application.CommandRemoveTaskLink,
+		application.CommandAddTaskContact, application.CommandRemoveTaskContact,
 		application.CommandSnoozeTask, application.CommandEndSnooze,
 	}
 	c.Assert(slices.Sorted(maps.Keys(schema3)), qt.DeepEquals,

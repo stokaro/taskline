@@ -1,6 +1,7 @@
 package ipc
 
 import (
+	"slices"
 	"time"
 
 	"github.com/stokaro/taskline/internal/application"
@@ -80,6 +81,34 @@ func TaskOf(e application.TaskEntity, now time.Time) Task {
 	}
 }
 
+// TaskDetailOf renders a task as [TaskOf] does, with its contacts, its
+// links and the summary of its origins.
+func TaskDetailOf(d application.TaskDetail, now time.Time) TaskDetail {
+	origins := d.Origins.Origins.Origins()
+	out := TaskDetail{
+		Task: TaskOf(d.Task, now),
+		OriginSummary: OriginSummary{
+			Origins:                 make([]Origin, 0, len(origins)),
+			OrganizationKeyEligible: d.Origins.OrganizationKeyEligible(d.Origins.Effective),
+		},
+	}
+	for _, o := range origins {
+		out.OriginSummary.Origins = append(out.OriginSummary.Origins,
+			Origin{Scope: OriginScope(o.Scope), OrganizationID: o.Organization.String()})
+	}
+	out.Contacts = make([]TaskContact, 0, len(d.Contacts))
+	for i := range d.Contacts {
+		out.Contacts = append(out.Contacts, TaskContactOf(d.Contacts[i]))
+	}
+	out.Links = make([]TaskLink, 0, len(d.Links))
+	for i := range d.Links {
+		l := TaskLinkOf(d.Links[i])
+		l.TargetDeleted = slices.Contains(d.DeletedTargets, d.Links[i].ID())
+		out.Links = append(out.Links, l)
+	}
+	return out
+}
+
 // MutationOf renders a command result, a task in it as [TaskOf] does.
 func MutationOf(res application.MutationResult, now time.Time) MutationResult {
 	out := MutationResult{
@@ -110,7 +139,10 @@ func MutationOf(res application.MutationResult, now time.Time) MutationResult {
 	case application.OrganizationEntity:
 		org := OrganizationOf(e.Organization)
 		out.Organization = &org
-	case *application.TaskEntity, *application.GroupEntity, *application.OrganizationEntity:
+	case application.ContactEntity:
+		contact := ContactOf(e.Contact)
+		out.Contact = &contact
+	case *application.TaskEntity, *application.GroupEntity, *application.OrganizationEntity, *application.ContactEntity:
 	}
 	for _, r := range res.Refetch {
 		out.Refetch = append(out.Refetch, Ref(r))

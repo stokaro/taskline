@@ -64,6 +64,12 @@ func (g *fakeGroups) RenameOrganization(
 	return g.answer(cmd)
 }
 
+func (g *fakeGroups) UpdateOrganization(
+	_ context.Context, _ application.Actor, cmd application.UpdateOrganization,
+) (application.MutationResult, error) {
+	return g.answer(cmd)
+}
+
 func (g *fakeGroups) ListOrganizations(_ context.Context, _ application.Actor, ws domain.WorkspaceID) ([]domain.Organization, error) {
 	_, err := g.answer(ws)
 	g.mu.Lock()
@@ -119,11 +125,12 @@ func groupsPeer(c *qt.C, g *fakeGroups) *peer {
 	return p
 }
 
-func newOrganization(c *qt.C, name string) domain.Organization {
+// newOrganization is the organization Acme.
+func newOrganization(c *qt.C) domain.Organization {
 	c.Helper()
 	o, err := domain.CreateOrganization(domain.NewOrganization{
 		ID: mustParse(c, orgA, domain.ParseOrganizationID), WorkspaceID: mustParse(c, wsID, domain.ParseWorkspaceID),
-		Name: name, At: at, By: owner(c).Principal,
+		Name: "Acme", At: at, By: owner(c).Principal,
 	})
 	c.Assert(err, qt.IsNil)
 	return o
@@ -389,7 +396,7 @@ func TestGroupResultsCarryTheEntity(t *testing.T) {
 	c.Check(want.OrganizationID, qt.Equals, "", qt.Commentf("the subgroup has no organization of its own"))
 	c.Check(want.EffectiveOrganizationID, qt.Equals, orgA)
 
-	o := newOrganization(c, "Acme")
+	o := newOrganization(c)
 	g.set(func(g *fakeGroups) {
 		g.res = application.MutationResult{
 			Outcome: application.OutcomeApplied, CommandType: ipc.MethodOrganizationsCreate, Entity: application.OrganizationEntity{Organization: o},
@@ -410,7 +417,7 @@ func TestGroupConflictsCarryTheCurrentEntity(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)
 	root, _ := newGroups(c)
-	o := newOrganization(c, "Acme")
+	o := newOrganization(c)
 	g := &fakeGroups{err: &application.RevisionConflictError{Expected: 2, Current: root}}
 	p := groupsPeer(c, g)
 	change := `"workspace_id":"` + wsID + `","idempotency_key":"` + keyA + `","expected_revision":2`
@@ -457,7 +464,7 @@ func TestGroupListsKeepTheServiceOrder(t *testing.T) {
 	c.Assert(string(r.Result), qt.Equals, `{"organizations":[]}`)
 	c.Assert(g.command(), qt.Equals, ws)
 
-	acme := newOrganization(c, "Acme")
+	acme := newOrganization(c)
 	g.set(func(g *fakeGroups) { g.orgs = []domain.Organization{acme} })
 	orgs := result[ipc.ListOrganizationsResult](c, p.call(4, ipc.MethodOrganizationsList, jsontext.Value(`{"workspace_id":"`+wsID+`"}`)))
 	c.Assert(orgs.Organizations, qt.DeepEquals, []ipc.Organization{ipc.OrganizationOf(acme)})

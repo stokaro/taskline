@@ -39,7 +39,7 @@ func methods() []method {
 		{ipc.MethodTasksCreate, reflect.TypeFor[ipc.CreateTaskParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodTasksUpdate, reflect.TypeFor[ipc.UpdateTaskParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodTasksList, reflect.TypeFor[ipc.ListTasksParams](), reflect.TypeFor[ipc.ListTasksResult]()},
-		{ipc.MethodTasksGet, reflect.TypeFor[ipc.GetTaskParams](), reflect.TypeFor[ipc.Task]()},
+		{ipc.MethodTasksGet, reflect.TypeFor[ipc.GetTaskParams](), reflect.TypeFor[ipc.TaskDetail]()},
 		{ipc.MethodTasksComplete, reflect.TypeFor[ipc.CompleteTaskParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodTasksCancel, reflect.TypeFor[ipc.ChangeTaskParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodTasksReopen, reflect.TypeFor[ipc.ReopenTaskParams](), reflect.TypeFor[ipc.MutationResult]()},
@@ -49,6 +49,7 @@ func methods() []method {
 		{ipc.MethodTasksDelete, reflect.TypeFor[ipc.ChangeTaskParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodTasksRestore, reflect.TypeFor[ipc.ChangeTaskParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodTasksMove, reflect.TypeFor[ipc.MoveTaskParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodTasksAssignOrganization, reflect.TypeFor[ipc.AssignTaskOrganizationParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodClientsRegister, reflect.TypeFor[ipc.RegisterClientParams](), reflect.TypeFor[ipc.IssuedClient]()},
 		{ipc.MethodClientsList, reflect.TypeFor[ipc.ListClientsParams](), reflect.TypeFor[ipc.ListClientsResult]()},
 		{ipc.MethodClientsSetScopes, reflect.TypeFor[ipc.SetClientScopesParams](), reflect.TypeFor[ipc.Client]()},
@@ -58,6 +59,7 @@ func methods() []method {
 		{ipc.MethodChangesSubscribe, reflect.TypeFor[ipc.SubscribeChangesParams](), reflect.TypeFor[ipc.SubscribeChangesResult]()},
 		{ipc.MethodOrganizationsCreate, reflect.TypeFor[ipc.CreateOrganizationParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodOrganizationsRename, reflect.TypeFor[ipc.RenameOrganizationParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodOrganizationsUpdate, reflect.TypeFor[ipc.UpdateOrganizationParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodOrganizationsList, reflect.TypeFor[ipc.ListOrganizationsParams](), reflect.TypeFor[ipc.ListOrganizationsResult]()},
 		{ipc.MethodGroupsCreate, reflect.TypeFor[ipc.CreateGroupParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodGroupsUpdate, reflect.TypeFor[ipc.UpdateGroupParams](), reflect.TypeFor[ipc.MutationResult]()},
@@ -66,6 +68,16 @@ func methods() []method {
 		{ipc.MethodGroupsUnarchive, reflect.TypeFor[ipc.ChangeGroupParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodGroupsList, reflect.TypeFor[ipc.ListGroupsParams](), reflect.TypeFor[ipc.ListGroupsResult]()},
 		{ipc.MethodGroupsDelete, reflect.TypeFor[ipc.DeleteGroupParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodContactsCreate, reflect.TypeFor[ipc.CreateContactParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodContactsUpdate, reflect.TypeFor[ipc.UpdateContactParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodContactsDelete, reflect.TypeFor[ipc.DeleteContactParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodContactsList, reflect.TypeFor[ipc.ListContactsParams](), reflect.TypeFor[ipc.ListContactsResult]()},
+		{ipc.MethodContactsGet, reflect.TypeFor[ipc.GetContactParams](), reflect.TypeFor[ipc.Contact]()},
+		{ipc.MethodTasksAddLink, reflect.TypeFor[ipc.AddTaskLinkParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodTasksUpdateLink, reflect.TypeFor[ipc.UpdateTaskLinkParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodTasksRemoveLink, reflect.TypeFor[ipc.RemoveTaskRelationParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodTasksAddContact, reflect.TypeFor[ipc.AddTaskContactParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodTasksRemoveContact, reflect.TypeFor[ipc.RemoveTaskRelationParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodTasksSnooze, reflect.TypeFor[ipc.SnoozeTaskParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodTasksEndSnooze, reflect.TypeFor[ipc.EndSnoozeParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodRemindersAcknowledge, reflect.TypeFor[ipc.AcknowledgeReminderParams](), reflect.TypeFor[ipc.MutationResult]()},
@@ -249,6 +261,7 @@ func generate(t *testing.T) []byte {
 	// The server decodes the members of versioned params strictly at any
 	// depth.
 	g.strict[reflect.TypeFor[ipc.DeadlineSpec]()] = true
+	g.strict[reflect.TypeFor[ipc.ContactMethodSpec]()] = true
 	envelope := map[string]any{}
 	for _, part := range []struct {
 		name string

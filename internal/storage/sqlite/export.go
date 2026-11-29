@@ -37,28 +37,41 @@ type exportRule struct{ omit []string }
 //
 // No plain secret is ever stored; the hash of an MCP client's token is left
 // out as well, and the restore generation is a fact of the open store, not
-// of its data, so the export header carries it instead.
+// of its data, so the export header carries it instead. A credential
+// eligibility names the credential and where it may be used, never the
+// key, so the routing records go out whole.
 func exportRules() map[string]exportRule {
 	return map[string]exportRule{
-		"audit_records":        {},
-		"change_records":       {},
-		"command_receipts":     {},
-		"deleted_ids":          {},
-		"effect_outbox":        {},
-		"field_overrides":      {},
-		"groups":               {},
-		"mcp_clients":          {omit: []string{"token_hash"}},
-		"organizations":        {},
-		"principals":           {},
-		"provenance_edges":     {},
-		"reminder_occurrences": {},
-		"reminders":            {},
-		"schema_migrations":    {},
-		"source_origins":       {},
-		"store_metadata":       {omit: []string{"restore_generation"}},
-		"tasks":                {},
-		"workspace_members":    {},
-		"workspaces":           {},
+		"audit_records":                      {},
+		"change_records":                     {},
+		"command_receipts":                   {},
+		"contact_methods":                    {},
+		"contacts":                           {},
+		"credential_eligibilities":           {},
+		"credential_endpoints":               {},
+		"credential_models":                  {},
+		"deleted_ids":                        {},
+		"effect_outbox":                      {},
+		"field_overrides":                    {},
+		"groups":                             {},
+		"mcp_clients":                        {omit: []string{"token_hash"}},
+		"organizations":                      {},
+		"principals":                         {},
+		"provenance_edges":                   {},
+		"reminder_occurrences":               {},
+		"reminders":                          {},
+		"schema_migrations":                  {},
+		"source_access_profile_capabilities": {},
+		"source_access_profiles":             {},
+		"source_connection_resources":        {},
+		"source_connections":                 {},
+		"source_origins":                     {},
+		"store_metadata":                     {omit: []string{"restore_generation"}},
+		"task_contacts":                      {},
+		"task_links":                         {},
+		"tasks":                              {},
+		"workspace_members":                  {},
+		"workspaces":                         {},
 	}
 }
 

@@ -51,6 +51,13 @@ const (
 	fxReminderB   = "1a2b3c4d-5e6f-4a1b-9c2d-3e4f5a6b7c8d"
 	fxOccurrence  = "c3d4e5f6-a7b8-4c9d-8e0f-1a2b3c4d5e6f"
 	fxOccurrenceB = "d4e5f6a7-b8c9-4d0e-9f1a-2b3c4d5e6f7a"
+	fxContact     = "8c7b6a59-4837-4261-a5f4-e3d2c1b0a998"
+	fxMethod      = "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5e"
+	fxRelation    = "9e8d7c6b-5a49-4382-b716-05f4e3d2c1b0"
+	fxLink        = "6f5e4d3c-2b1a-4098-8f7e-6d5c4b3a2910"
+	fxLinkB       = "0a9b8c7d-6e5f-4a4b-9c3d-2e1f0a9b8c7d"
+	fxLinkC       = "2c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f"
+	fxSource      = "3d2c1b0a-9f8e-4d7c-a6b5-4c3b2a190807"
 )
 
 func fxTime(minute int) time.Time { return time.Date(2026, 11, 27, 9, minute, 0, 123456000, time.UTC) }
@@ -174,6 +181,36 @@ func fixtures(c *qt.C) []fixture {
 	conflict := failure(ipc.CodeRevisionConflict, false, "the task changed since revision 1")
 	conflictTask := ipc.Task{TaskSummary: pinned}
 	conflict.Data.Current = &conflictTask
+	// An edit after the expected revision changed fields the request
+	// sets: the conflict names them.
+	edited := failure(ipc.CodeRevisionConflict, false, "the task changed since revision 1")
+	edited.Data.Current = &conflictTask
+	edited.Data.ConflictingFields = []string{"title", "urgency"}
+	acme := ipc.Organization{
+		ID: fxOrg, WorkspaceID: fxWorkspace, Revision: 2, Name: "Acme", PersonalSourcesAllowed: true,
+		CreatedAt: fxTime(1), CreatedBy: fxOwner, UpdatedAt: fxTime(2), UpdatedBy: fxOwner,
+	}
+	ada := ipc.Contact{
+		ID: fxContact, WorkspaceID: fxWorkspace, Revision: 1, DisplayName: "Ada Lovelace", OrganizationName: "Acme",
+		Note: "Prefers mornings.", Methods: []ipc.ContactMethod{{ID: fxMethod, Kind: "email", Value: "ada@example.com"}},
+		CreatedAt: fxTime(5), CreatedBy: fxOwner, UpdatedAt: fxTime(5), UpdatedBy: fxOwner,
+	}
+	related := ipc.TaskDetail{
+		Task: done, OriginSummary: ipc.OriginSummary{Origins: []ipc.Origin{{Scope: "organization", OrganizationID: fxOrg}}},
+		Contacts: []ipc.TaskContact{{ID: fxRelation, ContactID: fxContact, DisplayName: "Ada Lovelace", Role: "requester"}},
+		Links: []ipc.TaskLink{
+			{
+				ID: fxLink, Kind: "external_url", Target: "https://example.com/passport", Label: "Appointment form",
+				CreatedAt: fxTime(6), UpdatedAt: fxTime(7),
+			},
+			{ID: fxLinkB, Kind: "source_reference", Target: "mail:42", SourceOriginID: fxSource, CreatedAt: fxTime(6), UpdatedAt: fxTime(6)},
+			{ID: fxLinkC, Kind: "task_reference", Target: fxTaskA, TargetDeleted: true, CreatedAt: fxTime(6), UpdatedAt: fxTime(6)},
+		},
+	}
+	stale := failure(ipc.CodeRevisionConflict, false, "the contact changed since revision 1")
+	staleContact := ada
+	staleContact.Revision, staleContact.DisplayName, staleContact.UpdatedAt = 2, "Ada King", fxTime(8)
+	stale.Data.CurrentContact = &staleContact
 	busy := failure(ipc.CodeTemporarilyUnavailable, true, "the core is opening its store")
 	client := ipc.Actor{
 		Kind: ipc.ActorClient, Client: &ipc.ClientRef{ID: fxClient, Name: "claude-personal"}, Scopes: []ipc.Scope{"read"},
@@ -191,6 +228,8 @@ func fixtures(c *qt.C) []fixture {
 		{"Response/validation-failed", ipc.Response{JSONRPC: ipc.JSONRPCVersion, ID: jsontext.Value("2"), Error: invalid}},
 		{"Response/ambiguous-time", ipc.Response{JSONRPC: ipc.JSONRPCVersion, ID: jsontext.Value("4"), Error: ambiguous}},
 		{"Response/revision-conflict", ipc.Response{JSONRPC: ipc.JSONRPCVersion, ID: jsontext.Value("3"), Error: conflict}},
+		{"Response/revision-conflict-fields", ipc.Response{JSONRPC: ipc.JSONRPCVersion, ID: jsontext.Value("5"), Error: edited}},
+		{"Response/revision-conflict-contact", ipc.Response{JSONRPC: ipc.JSONRPCVersion, ID: jsontext.Value("6"), Error: stale}},
 		{"Response/incompatible-version", ipc.Response{JSONRPC: ipc.JSONRPCVersion, ID: jsontext.Value("1"), Error: notReplaced}},
 		{"Response/temporarily-unavailable", ipc.Response{JSONRPC: ipc.JSONRPCVersion, ID: jsontext.Value("null"), Error: busy}},
 		{"Response/no-data", ipc.Response{
@@ -219,6 +258,29 @@ func fixtures(c *qt.C) []fixture {
 		}},
 		{"CreateTaskParams/after", ipc.CreateTaskParams{
 			WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, Title: "Renew the passport", AfterID: ipc.Set(fxTaskB),
+		}},
+		{"CreateTaskParams/organization", ipc.CreateTaskParams{
+			WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, Title: "Renew the passport", GroupID: fxGroup,
+			OrganizationAssignment: "explicit", OrganizationID: fxOrg,
+		}},
+		{"AssignTaskOrganizationParams/organization", ipc.AssignTaskOrganizationParams{
+			WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, ID: fxTaskA, ExpectedRevision: 3,
+			OrganizationAssignment: "explicit", OrganizationID: fxOrg,
+		}},
+		{"AssignTaskOrganizationParams/personal", ipc.AssignTaskOrganizationParams{
+			WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, ID: fxTaskA, ExpectedRevision: 3,
+			OrganizationAssignment: "explicit",
+		}},
+		{"AssignTaskOrganizationParams/inherit", ipc.AssignTaskOrganizationParams{
+			WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, ID: fxTaskA, ExpectedRevision: 3,
+			OrganizationAssignment: "inherited",
+		}},
+		{"UpdateOrganizationParams/allow", ipc.UpdateOrganizationParams{
+			WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, ID: fxOrg, ExpectedRevision: 2,
+			PersonalSourcesAllowed: ipc.Set(true),
+		}},
+		{"UpdateOrganizationParams/keep", ipc.UpdateOrganizationParams{
+			WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, ID: fxOrg, ExpectedRevision: 2,
 		}},
 		{"MoveTaskParams/group-after", ipc.MoveTaskParams{
 			WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, ID: fxTaskA, ExpectedRevision: 3,
@@ -283,6 +345,26 @@ func fixtures(c *qt.C) []fixture {
 		{"Task/canceled-archived-deleted", archived},
 		{"Task/legacy-replay", legacy},
 		{"Task/with-reminders", reminded},
+		// Content of the organization, personal and unknown: no
+		// organization's key may process it.
+		{"TaskDetail/mixed", ipc.TaskDetail{Task: done, OriginSummary: ipc.OriginSummary{Origins: []ipc.Origin{
+			{Scope: "organization", OrganizationID: fxOrg}, {Scope: "personal"}, {Scope: "unknown"},
+		}}}},
+		{"TaskDetail/organization", ipc.TaskDetail{Task: done, OriginSummary: ipc.OriginSummary{
+			Origins: []ipc.Origin{{Scope: "organization", OrganizationID: fxOrg}}, OrganizationKeyEligible: true,
+		}}},
+		{"TaskDetail/no-content", ipc.TaskDetail{Task: created, OriginSummary: ipc.OriginSummary{Origins: []ipc.Origin{}}}},
+		{"TaskDetail/relations", related},
+		{"Contact/full", ada},
+		{"Contact/minimal", ipc.Contact{
+			ID: fxContact, WorkspaceID: fxWorkspace, Revision: 3, DisplayName: "Grace Hopper", Methods: []ipc.ContactMethod{},
+			CreatedAt: fxTime(5), CreatedBy: fxOwner, UpdatedAt: fxTime(9), UpdatedBy: fxOwner,
+		}},
+		{"ListContactsResult/two", ipc.ListContactsResult{Contacts: []ipc.ContactSummary{
+			{ID: fxContact, Revision: 1, DisplayName: "Ada Lovelace"},
+			{ID: fxRelation, Revision: 4, DisplayName: "Grace Hopper"},
+		}}},
+		{"ListContactsResult/empty", ipc.ListContactsResult{Contacts: []ipc.ContactSummary{}}},
 		{"MutationResult/applied", ipc.MutationResult{
 			Outcome: "applied", Command: ipc.MethodTasksCreate, CommitSeq: 12, Task: &created,
 			Affected: []ipc.Affected{{Kind: "task", ID: fxTaskA, Revision: 1}},
@@ -300,6 +382,14 @@ func fixtures(c *qt.C) []fixture {
 		{"MutationResult/stale-action", ipc.MutationResult{
 			Outcome: "stale_action", Command: ipc.MethodRemindersAcknowledge, CommitSeq: 15, Task: &reminded,
 			Affected: []ipc.Affected{{Kind: "task", ID: fxTaskA, Revision: 3}}, StaleState: "superseded",
+		}},
+		{"MutationResult/organization", ipc.MutationResult{
+			Outcome: "applied", Command: ipc.MethodOrganizationsUpdate, CommitSeq: 15, Organization: &acme,
+			Affected: []ipc.Affected{{Kind: "organization", ID: fxOrg, Revision: 2}},
+		}},
+		{"MutationResult/contact", ipc.MutationResult{
+			Outcome: "applied", Command: ipc.MethodContactsCreate, CommitSeq: 16, Contact: &ada,
+			Affected: []ipc.Affected{{Kind: "contact", ID: fxContact, Revision: 1}},
 		}},
 		{"MutationResult/already-applied", ipc.MutationResult{
 			Outcome: "already_applied", Command: ipc.MethodTasksCreate, CommitSeq: 12,

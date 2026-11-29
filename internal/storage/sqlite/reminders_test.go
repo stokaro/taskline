@@ -498,11 +498,11 @@ func TestCompleteRacesSnooze(t *testing.T) {
 	c.Logf("%d snoozes committed before the completion, %d after it", before, after)
 }
 
-// TestUpgradeFromSchema9 upgrades a store with a task that schema 9
-// holds, written with its columns. The task has no reminders, so it shows
-// none and no snooze; a snooze after the upgrade adds the first one,
-// snoozed until the time given, and leaves the task's revision.
-func TestUpgradeFromSchema9(t *testing.T) {
+// TestUpgradeFromSchema9ToReminders upgrades a store with a task that
+// schema 9 holds, written with its columns. The task has no reminders, so
+// it shows none and no snooze; a snooze after the upgrade adds the first
+// one, snoozed until the time given, and leaves the task's revision.
+func TestUpgradeFromSchema9ToReminders(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)
 	f := newFixture(c)

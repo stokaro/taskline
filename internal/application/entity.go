@@ -127,6 +127,15 @@ func receiptResults() map[string]func([]byte) (Entity, error) {
 		CommandArchiveGroup:       decodeGroupEntity,
 		CommandUnarchiveGroup:     decodeGroupEntity,
 		CommandDeleteGroup:        decodeGroupEntity,
+
+		CommandCreateContact:     decodeContactEntity,
+		CommandUpdateContact:     decodeContactEntity,
+		CommandDeleteContact:     decodeContactEntity,
+		CommandAddTaskLink:       decodeTaskEntity,
+		CommandUpdateTaskLink:    decodeTaskEntity,
+		CommandRemoveTaskLink:    decodeTaskEntity,
+		CommandAddTaskContact:    decodeTaskEntity,
+		CommandRemoveTaskContact: decodeTaskEntity,
 	}
 }
 

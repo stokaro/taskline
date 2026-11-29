@@ -4,6 +4,21 @@ import TasklineKit
 /// The main window: the lists in the sidebar, the capture field and the
 /// selected list in the content, and the selected task in the inspector.
 struct MainWindow: View {
+    /// The size of the window when it first opens.
+    static let defaultSize = CGSize(width: 720, height: 520)
+    /// The inspector's width. The inspector is a pane of fixed width in the
+    /// list column, not SwiftUI's inspector (#78). With `.inspector`, a line
+    /// in the list wider than the room beside the inspector, such as the
+    /// status banner after the core ended or during Quit, made SwiftUI's
+    /// split view change the list column's sizes on every Update Constraints
+    /// pass, until AppKit raised NSGenericException and the app ended.
+    /// Frames with fixed sizes on the columns did not stop it there.
+    static let inspectorWidth: CGFloat = 300
+    /// The list's minimum width, and its ideal width too: the split view
+    /// keeps a column at least as wide as its ideal width, so the list never
+    /// asks for more room than it has, whatever its widest line.
+    static let listWidth: CGFloat = 160
+
     @Environment(AppModel.self) private var model
     @Environment(TaskStore.self) private var store
 
@@ -22,25 +37,31 @@ struct MainWindow: View {
             .navigationSplitViewColumnWidth(min: 160, ideal: 190, max: 260)
             .hostingViewLabel(String(localized: "Lists"))
         } detail: {
-            TaskListPane(filter: model.filter)
-                .navigationTitle(Text(model.filter.title))
-                .inspector(isPresented: $model.showsInspector) {
+            HStack(spacing: 0) {
+                TaskListPane(filter: model.filter)
+                    .frame(minWidth: Self.listWidth, idealWidth: Self.listWidth, maxWidth: .infinity)
+                if model.showsInspector {
+                    Divider()
                     TaskInspector()
-                        .inspectorColumnWidth(min: 240, ideal: 300, max: 420)
+                        .frame(width: Self.inspectorWidth)
+                        .accessibilityElement(children: .contain)
+                        .accessibilityLabel(Text("Inspector"))
                 }
-                .toolbar {
-                    ToolbarItem {
-                        Button {
-                            model.showsInspector.toggle()
-                        } label: {
-                            Label("Inspector", systemImage: "sidebar.right")
-                        }
-                        .help(model.showsInspector ? Text("Hide the inspector") : Text("Show the inspector"))
-                        .accessibilityValue(model.showsInspector ? Text("Shown") : Text("Hidden"))
-                        .accessibilityIdentifier("toolbar.inspector")
+            }
+            .navigationTitle(Text(model.filter.title))
+            .toolbar {
+                ToolbarItem {
+                    Button {
+                        model.showsInspector.toggle()
+                    } label: {
+                        Label("Inspector", systemImage: "sidebar.right")
                     }
+                    .help(model.showsInspector ? Text("Hide the inspector") : Text("Show the inspector"))
+                    .accessibilityValue(model.showsInspector ? Text("Shown") : Text("Hidden"))
+                    .accessibilityIdentifier("toolbar.inspector")
                 }
-                .hostingViewLabel(String(localized: model.filter.title))
+            }
+            .hostingViewLabel(String(localized: model.filter.title))
         }
         .frame(minWidth: 560, minHeight: 360)
         .hostingViewLabel(String(localized: "Taskline"))

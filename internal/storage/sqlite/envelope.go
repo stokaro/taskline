@@ -116,6 +116,7 @@ func changeKinds() map[string]func(string) error {
 		application.KindGroup:        checkID(domain.ParseGroupID),
 		application.KindOrganization: checkID(domain.ParseOrganizationID),
 		application.KindReminder:     checkID(domain.ParseReminderID),
+		application.KindContact:      checkID(domain.ParseContactID),
 	}
 }
 

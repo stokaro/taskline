@@ -79,10 +79,13 @@ func TestCommandLineThroughTheSocket(t *testing.T) {
 	c.Assert(all.NextCursor, qt.Equals, "")
 
 	c.Assert(w.ok("task", "complete", first.Task.ID), qt.Equals, first.Task.ID+" completed, revision 1 (looked up) -> 2 (applied)\n")
+	// The completion after revision 1 changed the status, which a
+	// completion sets too, so the conflict names it.
 	_, errOut, code = w.run("task", "complete", first.Task.ID, "--revision", "1")
 	c.Assert(code, qt.Equals, 1)
 	c.Assert(errOut, qt.Equals,
-		"taskline: tasks.complete: expected revision 1, but the task is at revision 2 (revision_conflict)\n")
+		"taskline: tasks.complete: expected revision 1, but the task is at revision 2 (revision_conflict)\n"+
+			"changed since that revision: status\n")
 	_, errOut, code = w.run("task", "complete", "00000000-0000-4000-8000-000000000000")
 	c.Assert(code, qt.Equals, 1)
 	c.Assert(errOut, qt.Equals, "taskline: tasks.get: the task 00000000-0000-4000-8000-000000000000 does not exist (not_found)\n")

@@ -4,6 +4,7 @@ import (
 	"maps"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -180,6 +181,8 @@ func TestPersonalSourcesAllowedDecidesChannelsOnly(t *testing.T) {
 		{"Acme with Beta evidence", typedNote(o.acme, domain.OrganizationOrigin(o.beta)), false},
 		{"a personal note", typedNote(domain.OrganizationID{}), true},
 		{"unknown evidence", capturedNote(domain.OrganizationID{}, domain.UnknownOrigin()), false},
+		{"unattributed content", domain.TaskOrigins(o.acme, domain.TaskContent{Typed: true, Unknown: true}), false},
+		{"a scope this build does not know", capturedNote(domain.OrganizationID{}, domain.Origin{Scope: "shared"}), false},
 		{"nothing", domain.NoteOrigins{}, false},
 	}
 	for _, tc := range tests {
@@ -254,8 +257,8 @@ func TestOriginCheck(t *testing.T) {
 }
 
 // originModel is the origin machine's world: groups whose organizations
-// change, one task, the evidence collected for it, whether it has typed
-// content, and each organization's personal_sources_allowed.
+// change, one task, its provenance and the evidence collected for it, and
+// each organization's personal_sources_allowed.
 type originModel struct {
 	orgs []domain.OrganizationID
 	// roots are the root groups by their organization: index 0 has none,
@@ -269,15 +272,32 @@ type originModel struct {
 	sub      int
 	task     domain.Task
 	place    string // "inbox", "root" or "sub"
-	typed    bool
 	evidence []domain.Origin
 	allows   map[domain.OrganizationID]bool
 	at       time.Time
+	// edges and overrides are the task's provenance, built from kit and
+	// read by the domain.
+	kit       contentEdges
+	edges     []domain.ProvenanceEdge
+	overrides []domain.FieldOverride
+	// The model's own account of the provenance, kept without the
+	// domain's code: whether an edge records the creation, whether it or
+	// an edit of the title, excerpt or details is typed, and whether an
+	// edge summarizes or derives from nothing it names.
+	hasCreation, typed, unattributed bool
+	// overrideOf is the override of each field the task can have.
+	overrideOf map[string]domain.FieldOverride
 }
 
 func newOriginModel(c *qt.C) *originModel {
 	o := threeOrgs(c)
-	m := &originModel{orgs: o.all(), allows: map[domain.OrganizationID]bool{}, at: created}
+	m := &originModel{
+		orgs: o.all(), allows: map[domain.OrganizationID]bool{}, at: created, kit: newContentEdges(c),
+		overrideOf: map[string]domain.FieldOverride{},
+	}
+	for _, f := range domain.OverrideFields() {
+		m.overrideOf[f] = overrideOf(c, f)
+	}
 	root := newGroup(c, 1, domain.Group{}, "Work", "V")
 	sub := newGroup(c, 2, root, "Passports", "V")
 	for _, org := range append([]domain.OrganizationID{{}}, m.orgs...) {
@@ -316,6 +336,21 @@ func (m *originModel) wantEffective() domain.OrganizationID {
 	return parent.Record().OrganizationID
 }
 
+// create draws how the task was made: typed, collected from a source,
+// summarized from nothing it names, or with no creation edge at all, as
+// in a store this build did not write.
+func (m *originModel) create(t *rapid.T) {
+	switch rapid.SampledFrom([]string{"typed", "collected", "unattributed", "none"}).Draw(t, "creation") {
+	case "typed":
+		m.edges, m.hasCreation, m.typed = append(m.edges, m.kit.typedCreation), true, true
+	case "collected":
+		m.edges, m.hasCreation = append(m.edges, m.kit.collectedCreation), true
+		m.evidence = append(m.evidence, m.drawOrigin(t))
+	case "unattributed":
+		m.edges, m.hasCreation, m.unattributed = append(m.edges, m.kit.unattributedCreation), true, true
+	}
+}
+
 func (m *originModel) drawOrigin(t *rapid.T) domain.Origin {
 	switch rapid.IntRange(0, 2).Draw(t, "scope") {
 	case 0:
@@ -332,21 +367,31 @@ func (m *originModel) step(t *rapid.T) (action, place string) {
 	m.at = m.at.Add(time.Minute)
 	owner := m.task.Record().CreatedBy
 	var err error
-	action = rapid.SampledFrom([]string{"capture", "type", "move", "assign", "reset", "regroup", "allow"}).Draw(t, "action")
+	action = rapid.SampledFrom([]string{"capture", "type", "derive", "move", "assign", "reset", "regroup", "allow"}).Draw(t, "action")
 	switch action {
 	case "capture":
+		m.edges = append(m.edges, m.kit.copied)
 		m.evidence = append(m.evidence, m.drawOrigin(t))
 	case "type":
-		m.typed = true
+		f := rapid.SampledFrom(domain.OverrideFields()).Draw(t, "field")
+		m.overrides = append(m.overrides, m.overrideOf[f])
+		m.typed = m.typed || f == "title" || f == "excerpt" || f == "details"
+	case "derive":
+		edge := rapid.SampledFrom([]domain.ProvenanceEdge{m.kit.derived, m.kit.summarized}).Draw(t, "edge")
+		m.edges, m.unattributed = append(m.edges, edge), true
 	case "move":
 		m.place = rapid.SampledFrom([]string{"inbox", "root", "sub"}).Draw(t, "place")
 		group, parent := m.group()
 		m.task, _, err = m.task.Move(group, parent, "V", m.at, owner)
+		m.overrides = append(m.overrides, m.overrideOf["group_id"])
 	case "assign":
 		id := rapid.SampledFrom(append([]domain.OrganizationID{{}}, m.orgs...)).Draw(t, "explicit")
 		m.task, _, err = m.task.AssignOrganization(domain.TaskOrganization{Assignment: domain.AssignmentExplicit, ID: id}, m.at, owner)
+		m.edges = append(m.edges, m.kit.assigned)
+		m.overrides = append(m.overrides, m.overrideOf[domain.FieldOrganization])
 	case "reset":
 		m.task, _, err = m.task.AssignOrganization(domain.Inherited(), m.at, owner)
+		m.edges = append(m.edges, m.kit.assigned)
 	case "regroup":
 		m.root = rapid.IntRange(0, len(m.roots)-1).Draw(t, "root organization")
 		m.sub = rapid.IntRange(0, len(m.subs)-1).Draw(t, "sub organization")
@@ -361,14 +406,17 @@ func (m *originModel) step(t *rapid.T) (action, place string) {
 }
 
 // observation is what the machine sees after a step: the note as the
-// domain routes it, the effective organization the model expects, each
-// organization key's answer after the step and before it, and the
-// personal channel's answer.
+// domain routes it, the effective organization and the origins the model
+// expects, whether some content is not attributed, each organization
+// key's answer after the step and before it, and the personal channel's
+// answer.
 type observation struct {
 	action, place string
 	inherited     bool
 	note          domain.NoteOrigins
 	want          domain.OrganizationID
+	wantOrigins   domain.OriginSet
+	unattributed  bool
 	eligible      map[domain.OrganizationID]bool
 	before        map[domain.OrganizationID]bool
 	channel       bool
@@ -411,7 +459,33 @@ func originProperties() []originProperty {
 		{"an organization key takes a note wholly its own", keyTakesItsOwnNote},
 		{"personal_sources_allowed decides personal channels only", settingDecidesChannelsOnly},
 		{"an assignment or a move routes at once", routingFollowsAtOnce},
+		{"the origins are what the provenance attributes", originsFollowProvenance},
+		{"unattributed content refuses every organization key", unattributedRefusesTheKey},
 	}
+}
+
+func originsFollowProvenance(ob observation) string {
+	if got, want := ob.note.Origins.Origins(), ob.wantOrigins.Origins(); !slices.Equal(got, want) {
+		return "the origins are " + fmtOrigins(got) + ", want " + fmtOrigins(want)
+	}
+	return ""
+}
+
+func fmtOrigins(origins []domain.Origin) string {
+	out := make([]string, 0, len(origins))
+	for _, o := range origins {
+		out = append(out, string(o.Scope)+":"+o.Organization.String())
+	}
+	return "[" + strings.Join(out, " ") + "]"
+}
+
+func unattributedRefusesTheKey(ob observation) string {
+	for o, ok := range ob.eligible {
+		if ok && ob.unattributed {
+			return o.String() + "'s key took content its provenance does not attribute"
+		}
+	}
+	return ""
 }
 
 func generalKeyTakesEveryNote(ob observation) string {
@@ -504,10 +578,24 @@ func (m *originModel) observe(t *rapid.T, action, place string, before map[domai
 	if err != nil {
 		t.Fatalf("%v", err)
 	}
-	note := domain.TaskOrigins(effective, domain.TaskContent{Typed: m.typed, Evidence: m.evidence})
+	note := domain.TaskOrigins(effective, domain.ContentOf(m.edges, m.overrides, m.evidence))
+	want := m.wantEffective()
+	origins := slices.Clone(m.evidence)
+	switch {
+	case !m.typed:
+	case want.IsZero():
+		origins = append(origins, domain.PersonalOrigin())
+	default:
+		origins = append(origins, domain.OrganizationOrigin(want))
+	}
+	unattributed := !m.hasCreation || m.unattributed
+	if unattributed {
+		origins = append(origins, domain.UnknownOrigin())
+	}
 	ob := observation{
 		action: action, place: place, inherited: m.task.Organization() == domain.Inherited(),
-		note: note, want: m.wantEffective(), eligible: map[domain.OrganizationID]bool{}, before: before,
+		note: note, want: want, wantOrigins: domain.NewOriginSet(origins...), unattributed: unattributed,
+		eligible: map[domain.OrganizationID]bool{}, before: before,
 		channel: note.Origins.PersonalChannelEligible(func(id domain.OrganizationID) bool { return m.allows[id] }),
 		allows:  maps.Clone(m.allows),
 	}
@@ -527,7 +615,8 @@ func TestOriginMachine(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
 		m := *base
 		m.allows = map[domain.OrganizationID]bool{}
-		m.evidence = nil
+		m.evidence, m.edges, m.overrides = nil, nil, nil
+		m.create(t)
 		before := m.observe(t, "", m.place, nil).eligible
 		for i := range rapid.IntRange(1, 12).Draw(t, "steps") {
 			action, place := m.step(t)

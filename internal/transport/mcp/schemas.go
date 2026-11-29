@@ -35,6 +35,9 @@ const (
 	memberName      = "name"
 	memberGroup     = "group_id"
 	memberAfter     = "after_id"
+	// The organization members of a task.
+	memberAssignment   = "organization_assignment"
+	memberOrganization = "organization_id"
 )
 
 // withStamps adds to props the creation and update stamps every entity
@@ -116,7 +119,8 @@ func summaryProps() schema {
 		"id":            uuidString(),
 		memberWorkspace: uuidString(),
 		memberRevision: described(integer(1),
-			"Goes up with every change; tasks_update, tasks_move, tasks_complete, tasks_cancel and tasks_reopen need the current one."),
+			"Goes up with every change; tasks_update, tasks_move, tasks_assign_organization, tasks_complete, tasks_cancel and "+
+				"tasks_reopen need the current one."),
 		memberTitle:   text(200),
 		memberExcerpt: text(500),
 		"status":      enum(ipc.Status("").Enum()),
@@ -137,9 +141,9 @@ func summaryProps() schema {
 			"When the task becomes overdue: the end of the due date in its zone, or the due instant. "+
 				"Present when the task has a deadline. It is derived; you cannot set it."),
 		memberGroup: described(uuidString(), "The group the task is in; absent when it is in Inbox."),
-		"organization_assignment": described(enum(ipc.OrganizationAssignment("").Enum()),
+		memberAssignment: described(enum(ipc.OrganizationAssignment("").Enum()),
 			"inherited: the task takes the organization of its group. explicit: the task has its own organization, or none."),
-		"organization_id": described(uuidString(),
+		memberOrganization: described(uuidString(),
 			"The task's own organization, present only when the assignment is explicit; explicit without it is personal."),
 		"effective_organization_id": described(uuidString(),
 			"The organization the task belongs to: its own when explicit, else its group's effective organization. "+
@@ -195,13 +199,55 @@ func summaryRequired() []string {
 
 func summarySchema() schema { return object(summaryProps(), summaryRequired()...) }
 
-func taskSchema() schema {
+func taskProps() schema {
 	props := summaryProps()
 	props[memberDetails] = text(10000)
 	props["snoozed_until"] = described(timestamp(),
 		"When the next snoozed reminder of the task alerts the user; absent when none is snoozed. tasks_snooze sets it; "+
 			"it is derived, not part of the revision.")
-	return object(props, summaryRequired()...)
+	return props
+}
+
+func taskSchema() schema { return object(taskProps(), summaryRequired()...) }
+
+// taskDetailSchema is the answer of tasks_get: the task, its contacts
+// and links, and the summary of its origins.
+func taskDetailSchema() schema {
+	props := taskProps()
+	props["origin_summary"] = described(object(schema{
+		"origins": described(array(object(schema{
+			"scope":            enum(ipc.OriginScope("").Enum()),
+			memberOrganization: described(uuidString(), "The organization, present only for the organization scope."),
+		}, "scope")),
+			"Each origin of the content once: the task's organization, or personal, for the text typed into it, "+
+				"and the origin of each piece of evidence collected from a source. unknown: evidence whose organization "+
+				"is not known."),
+		"organization_key_eligible": described(typed("boolean"),
+			"A key of the task's organization may process the task: every origin is that organization. "+
+				"False for a personal task. A general-purpose key may process every task."),
+	}, "origins", "organization_key_eligible"),
+		"Derived, not part of the revision: an assignment or a move changes the organization of the typed text.")
+	props["contacts"] = described(array(object(schema{
+		"id":           described(uuidString(), "The relation of the contact to the task."),
+		"contact_id":   uuidString(),
+		"display_name": described(text(200), "The contact's current display name."),
+		"role":         enum(ipc.ContactRole("").Enum()),
+	}, "id", "contact_id", "display_name", "role")).with("maxItems", 50),
+		"The people related to the task, in order. A contact is a description of a person, not an account: "+
+			"relating one sends them nothing.")
+	props["links"] = described(array(object(schema{
+		"id":               uuidString(),
+		memberKind:         enum(ipc.LinkKind("").Enum()),
+		"target":           described(text(2048), "An HTTP or HTTPS URL, a reference to a source object, or the ID of another task."),
+		"label":            text(200),
+		"source_origin_id": described(uuidString(), "The source origin of a source reference, present only for that kind."),
+		"target_deleted": described(typed("boolean"),
+			"Present and true on a task reference whose target task is deleted, in Recently Deleted or purged."),
+		memberCreatedAt: timestamp(),
+		memberUpdatedAt: timestamp(),
+	}, "id", memberKind, "target", memberCreatedAt, memberUpdatedAt)).with("maxItems", 100),
+		"The task's links, in order. Taskline never fetches a link's target; a task reference grants no access to that task.")
+	return object(props, append(summaryRequired(), "origin_summary", "contacts", "links")...)
 }
 
 func mutationSchema() schema {
@@ -260,7 +306,7 @@ func groupSchema() schema {
 		"id":        uuidString(),
 		memberName:  text(200),
 		"parent_id": described(uuidString(), "The root group of a subgroup; absent for a root group. Groups have two levels."),
-		"organization_id": described(uuidString(),
+		memberOrganization: described(uuidString(),
 			"The group's own organization; absent when it has none."),
 		"effective_organization_id": described(uuidString(),
 			"The organization of the tasks in the group: its own, else its root group's. "+
@@ -307,11 +353,11 @@ func getTool() *mcpsdk.Tool {
 	return &mcpsdk.Tool{
 		Name:        ToolTasksGet,
 		Title:       "Get a task",
-		Description: "Returns one task with its details and its current revision.",
+		Description: "Returns one task with its details, its current revision and where its content comes from.",
 		InputSchema: input(schema{
 			"id": described(uuidString(), "The ID of the task."),
 		}, "id"),
-		OutputSchema: taskSchema(),
+		OutputSchema: taskDetailSchema(),
 		Annotations:  &mcpsdk.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: new(false)},
 	}
 }
@@ -454,6 +500,26 @@ func moveTool() *mcpsdk.Tool {
 			"deadline. An organization of its own stays; otherwise the task takes the organization of its new group, and in " +
 			"Inbox it is personal. A deleted task cannot move, and an archived group takes no task. " + revisionRule(),
 		InputSchema:  input(args, "id", "expected_revision", memberGroup),
+		OutputSchema: mutationSchema(),
+		Annotations:  changeAnnotations(),
+	}
+}
+
+func assignTool() *mcpsdk.Tool {
+	args := changeArgs()
+	args[memberAssignment] = described(enum(ipc.OrganizationAssignment("").Enum()),
+		"explicit: the task gets an organization of its own, the one organization_id names, or none, which makes it personal. "+
+			"inherited: the task takes the organization of its group again.")
+	args[memberOrganization] = described(nonEmpty(uuidString()),
+		"With explicit, the organization from groups_list that the task belongs to; leave it out to make the task personal. "+
+			"Not allowed with inherited.")
+	return &mcpsdk.Tool{
+		Name:  ToolTasksAssignOrganization,
+		Title: "Set a task's organization",
+		Description: "Sets the organization a task belongs to, makes it personal, or lets it take its group's organization " +
+			"again. The change applies at once, with no approval step, and is recorded with the name of your client and the " +
+			"time. An organization of its own stays when the task moves; an inherited one follows its group. " + revisionRule(),
+		InputSchema:  input(args, "id", "expected_revision", memberAssignment),
 		OutputSchema: mutationSchema(),
 		Annotations:  changeAnnotations(),
 	}

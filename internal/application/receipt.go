@@ -63,6 +63,15 @@ const (
 	CommandArchiveGroup       = "groups.archive"
 	CommandUnarchiveGroup     = "groups.unarchive"
 	CommandDeleteGroup        = "groups.delete"
+
+	CommandCreateContact     = "contacts.create"
+	CommandUpdateContact     = "contacts.update"
+	CommandDeleteContact     = "contacts.delete"
+	CommandAddTaskLink       = "tasks.add_link"
+	CommandUpdateTaskLink    = "tasks.update_link"
+	CommandRemoveTaskLink    = "tasks.remove_link"
+	CommandAddTaskContact    = "tasks.add_contact"
+	CommandRemoveTaskContact = "tasks.remove_contact"
 )
 
 // Entity kinds in [Affected], [Ref], [ChangeRecord] and [AuditEntry]
@@ -71,6 +80,7 @@ const (
 	KindTask         = "task"
 	KindGroup        = "group"
 	KindOrganization = "organization"
+	KindContact      = "contact"
 	// KindClient names an MCP client by its ID; it appears only in audit
 	// records.
 	KindClient = "mcp_client"
@@ -237,7 +247,7 @@ type taskDoc struct {
 	EffectiveOrganizationID string `json:"effective_organization_id,omitzero"`
 	// Reminders are the caller's live reminders of the task, which every
 	// task result carries ([withReminders]). They are absent from results
-	// stored before schema 11 and when the task has none.
+	// stored before schema 15 and when the task has none.
 	Reminders []reminderDoc `json:"reminders,omitzero"`
 	// StaleAction is set in the result of a notification action that no
 	// longer applied ([OutcomeStaleAction]): the receipt's outcome is

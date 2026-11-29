@@ -288,7 +288,7 @@ func (s *Service) commit(
 	if err != nil {
 		return MutationResult{}, nil, err
 	}
-	err = s.recordProvenance(ctx, tx, who, rule, a, now)
+	err = s.recordProvenance(ctx, tx, who, rule, m.workspace, a, now)
 	if err != nil {
 		return MutationResult{}, nil, err
 	}

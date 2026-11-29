@@ -3,6 +3,7 @@ package sqlite_test
 import (
 	"context"
 	"database/sql"
+	"slices"
 	"testing"
 	"time"
 
@@ -14,6 +15,12 @@ import (
 
 // window is the retention window of these tests.
 const window = time.Hour
+
+// sorted returns the strings in order.
+func sorted(s ...string) []string {
+	slices.Sort(s)
+	return s
+}
 
 // transition runs the lifecycle action on the task at rev.
 func (e *provenanceEnv) transition(c *qt.C, id domain.TaskID, rev domain.Revision, action domain.Action) domain.Task {
@@ -44,12 +51,14 @@ func (e *provenanceEnv) addEvidence(c *qt.C, db *sql.Conn, task domain.TaskID, o
 // TestPurgeRemovesADeletedTaskAndWhatRefersToIt runs the purge end to end
 // on a real store. A task restored just before its window passed is kept;
 // deleted again, it is purged once the window passed, with its field
-// overrides, its reminders and their occurrences, its provenance edges,
-// the source origins that only its edge
-// or its override named and the results of its receipts, while the origin
-// another task's edge names stays. No row of a table whose foreign key
-// refers to tasks names it, the ledger holds it, and a read, an edit, a create with a new key, a
-// replay and a plain insert of its ID all fail to bring it back.
+// overrides, its reminders and their occurrences, provenance edges,
+// contact relations and links, the source origins that only its edge, its
+// override or its link named and the results of its receipts, while an
+// origin that another task's edge or link names stays, and so does the
+// contact. No row of a table whose foreign key refers to tasks names it,
+// the ledger holds it, another task's reference to it still reads, and a
+// read, an edit, a create with a new key, a replay and a plain insert of
+// its ID all fail to bring it back.
 func TestPurgeRemovesADeletedTaskAndWhatRefersToIt(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)
@@ -79,8 +88,42 @@ func TestPurgeRemovesADeletedTaskAndWhatRefersToIt(t *testing.T) {
 	c.Assert(err, qt.IsNil)
 	_, err = db.ExecContext(bounded(t), `UPDATE field_overrides SET base_origin_id = ? WHERE task_id = ?`, based, gone.String())
 	c.Assert(err, qt.IsNil)
+	linked, linkShared := e.f.taskID().String(), e.f.taskID().String()
+	for _, origin := range []string{linked, linkShared} {
+		_, err = db.ExecContext(bounded(t), `INSERT INTO source_origins (workspace_id, id, kind, source_ref, captured_at, scope)
+			VALUES (?, ?, 'agent_cli', 'cli:notes', '2026-11-26T08:00:00.000000Z', 'personal')`, e.ws.String(), origin)
+		c.Assert(err, qt.IsNil)
+	}
+	originID := func(s string) domain.SourceOriginID {
+		c.Helper()
+		id, parseErr := domain.ParseSourceOriginID(s)
+		c.Assert(parseErr, qt.IsNil)
+		return id
+	}
+	for _, l := range []application.AddTaskLink{
+		{Task: gone, Kind: domain.LinkExternalURL, Target: "https://example.test/brief"},
+		{Task: gone, Kind: domain.LinkSourceReference, Target: "notes:1", SourceOrigin: originID(linked)},
+		{Task: gone, Kind: domain.LinkSourceReference, Target: "notes:2", SourceOrigin: originID(linkShared)},
+		{Task: kept, Kind: domain.LinkSourceReference, Target: "notes:2", SourceOrigin: originID(linkShared)},
+		{Task: kept, Kind: domain.LinkTaskReference, Target: gone.String()},
+	} {
+		l.Workspace, l.Key = e.ws, e.f.key()
+		_, err = e.svc.AddTaskLink(bounded(t), e.owner, l)
+		c.Assert(err, qt.IsNil)
+	}
+	ada := e.f.contactID()
+	_, err = e.svc.CreateContact(bounded(t), e.owner, application.CreateContact{
+		Workspace: e.ws, Key: e.f.key(), ID: ada, DisplayName: "Ada Synthetic",
+	})
+	c.Assert(err, qt.IsNil)
+	_, err = e.svc.AddTaskContact(bounded(t), e.owner, application.AddTaskContact{
+		Workspace: e.ws, Key: e.f.key(), Task: gone, Contact: ada, Role: domain.RoleRequester,
+	})
+	c.Assert(err, qt.IsNil)
+	before, err := e.svc.GetTask(bounded(t), e.owner, application.GetTask{Workspace: e.ws, ID: gone})
+	c.Assert(err, qt.IsNil)
 
-	deleted := e.transition(c, gone, 2, domain.ActionDelete)
+	deleted := e.transition(c, gone, before.Task.Revision(), domain.ActionDelete)
 	e.f.clock.advance(window - time.Second)
 	restored := e.transition(c, gone, deleted.Revision(), domain.ActionRestore)
 	r, err := e.svc.PurgeDeleted(bounded(t), e.owner.Principal, window)
@@ -99,24 +142,32 @@ func TestPurgeRemovesADeletedTaskAndWhatRefersToIt(t *testing.T) {
 	c.Assert(column[string](c, db, `SELECT id FROM tasks`), qt.DeepEquals, []string{kept.String()})
 	refs := column[string](c, db, `SELECT DISTINCT m.name FROM sqlite_schema AS m, pragma_foreign_key_list(m.name) AS fk
 		WHERE m.type = 'table' AND fk."table" = 'tasks' ORDER BY m.name`)
-	c.Assert(refs, qt.DeepEquals, []string{"field_overrides", "provenance_edges", "reminders"},
+	c.Assert(refs, qt.DeepEquals, []string{"field_overrides", "provenance_edges", "reminders", "task_contacts", "task_links"},
 		qt.Commentf("a new reference needs a purge step"))
 	c.Assert(column[int](c, db, `SELECT count(*) FROM reminder_occurrences WHERE reminder_id = ?`, reminders[0]), qt.DeepEquals,
 		[]int{0}, qt.Commentf("the occurrences go with their reminder"))
 	originRefs := column[string](c, db, `SELECT DISTINCT m.name || '.' || fk."from"
 		FROM sqlite_schema AS m, pragma_foreign_key_list(m.name) AS fk
 		WHERE m.type = 'table' AND fk."table" = 'source_origins' AND fk."from" <> 'workspace_id' ORDER BY 1`)
-	c.Assert(originRefs, qt.DeepEquals, []string{"field_overrides.base_origin_id", "provenance_edges.source_origin_id"},
+	c.Assert(originRefs, qt.DeepEquals,
+		[]string{"field_overrides.base_origin_id", "provenance_edges.source_origin_id", "task_links.source_origin_id"},
 		qt.Commentf("a new reference to source origins needs its place in the purge's origin queries"))
 	for _, table := range refs {
 		c.Assert(column[int](c, db, `SELECT count(*) FROM `+table+` WHERE task_id = ?`, gone.String()), qt.DeepEquals, []int{0},
 			qt.Commentf("%s", table))
 	}
-	c.Assert(column[string](c, db, `SELECT id FROM source_origins`), qt.DeepEquals, []string{shared})
+	c.Assert(column[string](c, db, `SELECT id FROM source_origins ORDER BY id`), qt.DeepEquals, sorted(shared, linkShared))
 	c.Assert(column[int](c, db, `SELECT count(*) FROM provenance_edges WHERE task_id = ?`, kept.String()), qt.DeepEquals, []int{2})
+	c.Assert(column[string](c, db, `SELECT id FROM contacts`), qt.DeepEquals, []string{ada.String()},
+		qt.Commentf("a contact belongs to the workspace and outlives the task"))
+	d, err := e.svc.GetTaskDetail(bounded(t), e.owner, application.GetTask{Workspace: e.ws, ID: kept})
+	c.Assert(err, qt.IsNil, qt.Commentf("a reference to a purged task still reads"))
+	c.Assert(d.Links, qt.HasLen, 2)
+	c.Assert(d.Links[1].Record().Target, qt.Equals, gone.String())
+	c.Assert(slices.Equal(d.DeletedTargets, []domain.TaskLinkID{d.Links[1].ID()}), qt.IsTrue, qt.Commentf("and reads as a deleted task"))
 	c.Assert(column[string](c, db, `SELECT ifnull(result, 'pruned') FROM command_receipts
 		WHERE EXISTS (SELECT 1 FROM json_each(affected) WHERE json_extract(value, '$.id') = ?)`, gone.String()),
-		qt.DeepEquals, []string{"pruned", "pruned", "pruned", "pruned", "pruned", "pruned"})
+		qt.DeepEquals, slices.Repeat([]string{"pruned"}, 10), qt.Commentf("six task commands, three links, one contact"))
 	c.Assert(column[int](c, db, `SELECT count(*) FROM command_receipts WHERE result IS NOT NULL`), qt.Not(qt.DeepEquals), []int{0},
 		qt.Commentf("the other receipts keep their results"))
 	var ledger struct {

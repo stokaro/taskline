@@ -63,6 +63,7 @@ type fakeCore struct {
 	updates    []application.UpdateTask
 	lists      []application.ListTasks
 	moves      []application.MoveTask
+	assigns    []application.AssignTaskOrganization
 	snoozes    []application.SnoozeTask
 	unsnoozes  []application.EndSnooze
 	// reminders are the caller's reminders by task.
@@ -71,10 +72,20 @@ type fakeCore struct {
 	defaultPage int
 	ids         *ids.Sequence
 	gets        []application.GetTask
-	registry    registry
-	// GroupService serves the organizations and groups methods; nil fails
-	// the test that reaches one.
+	// content is what the provenance of a task says about its content;
+	// a task without an entry has typed content only.
+	content  map[domain.TaskID]domain.TaskContent
+	registry registry
+	// conflicting names the fields a revision conflict reports as edited
+	// since the expected revision.
+	conflicting []string
+	// GroupService serves the organizations and groups methods, and
+	// ContactService the contacts methods and those on a task's contacts
+	// and links; nil fails the test that reaches one. relations, when
+	// set, gives tasks.get the contacts and links of a task.
 	local.GroupService
+	local.ContactService
+	relations *fakeContacts
 }
 
 func newFakeCore(c *qt.C) *fakeCore {
@@ -108,6 +119,7 @@ func (f *fakeCore) CreateTask(_ context.Context, _ application.Actor, cmd applic
 	f.creates = append(f.creates, cmd)
 	req := request{
 		method: ipc.MethodTasksCreate, title: cmd.Title, pinned: cmd.Pinned, urgency: cmd.Urgency, group: cmd.Group, after: cmd.After,
+		org: cmd.Organization,
 	}
 	if cmd.Deadline != nil {
 		req.deadline = *cmd.Deadline
@@ -137,10 +149,15 @@ func (f *fakeCore) create(cmd application.CreateTask) (application.MutationResul
 	if err != nil {
 		return application.MutationResult{}, err
 	}
+	err = f.requireOrganization(cmd.Organization.ID)
+	if err != nil {
+		return application.MutationResult{}, err
+	}
 	t, err := domain.CreateTask(domain.NewTask{
 		ID: id, WorkspaceID: cmd.Workspace, Title: cmd.Title, Excerpt: cmd.Excerpt, Details: cmd.Details,
 		Urgency: cmd.Urgency, Pinned: cmd.Pinned, Deadline: deadline, Group: group, Parent: parent, SortKey: key,
-		At: epoch.Add(time.Duration(len(f.tasks)) * time.Minute), By: f.owner(),
+		Organization: cmd.Organization,
+		At:           epoch.Add(time.Duration(len(f.tasks)) * time.Minute), By: f.owner(),
 	})
 	if err != nil {
 		return application.MutationResult{}, err
@@ -248,6 +265,7 @@ type request struct {
 	patch    domain.TaskPatch
 	group    domain.GroupID
 	after    domain.Patch[domain.TaskID]
+	org      domain.TaskOrganization
 	until    time.Time
 }
 
@@ -315,7 +333,9 @@ func (f *fakeCore) change(
 		return application.MutationResult{}, application.ErrNotFound
 	}
 	if f.tasks[i].Revision() != rev {
-		return application.MutationResult{}, &application.RevisionConflictError{Expected: rev, Current: f.entity(f.tasks[i])}
+		return application.MutationResult{}, &application.RevisionConflictError{
+			Expected: rev, Current: f.entity(f.tasks[i]), ConflictingFields: f.conflicting,
+		}
 	}
 	next, changed, err := fn(f.tasks[i])
 	if err != nil {

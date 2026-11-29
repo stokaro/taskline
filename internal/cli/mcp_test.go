@@ -84,6 +84,11 @@ func TestMCPRegister(t *testing.T) {
 	c.Assert(f.registryCalls(), qt.DeepEquals, []string{"register claude-personal", "register codex-work", "register claude-personal"})
 	c.Assert(h.fails("mcp", "register"), qt.Equals, "taskline: accepts 1 arg(s), received 0\n")
 
+	c.Assert(h.ok("mcp", "register", "--admin", "keys"), qt.Contains, "Registered MCP client keys with the scopes admin.\n")
+	admin := decode[registration](c, h.ok("mcp", "register", "--admin", "--json", "keys-two"))
+	c.Assert(admin.Client.Scopes, qt.DeepEquals, []ipc.Scope{"admin"})
+	c.Assert(f.registryCalls()[3:], qt.DeepEquals, []string{"register keys admin", "register keys-two admin"})
+
 	h.env.Executable = func() (string, error) { return "", errors.New("no such file") }
 	c.Assert(h.fails("mcp", "register", "other"), qt.Equals, "taskline: find the taskline executable: no such file\n")
 	h.env.Executable = nil
@@ -146,7 +151,7 @@ func TestMCPScopes(t *testing.T) {
 	c.Assert(h.ok("mcp", "scopes", "a", "read"), qt.Equals, "MCP client a now has the scopes read.\n")
 	res := decode[ipc.Client](c, h.ok("mcp", "scopes", "--json", "a", "write", "read"))
 	c.Assert(res.Scopes, qt.DeepEquals, []ipc.Scope{"read", "write"})
-	c.Assert(h.fails("mcp", "scopes", "a", "admin"), qt.Matches, `taskline: clients.set_scopes: .* \(validation_failed\)\n`)
+	c.Assert(h.fails("mcp", "scopes", "a", "read", "admin"), qt.Matches, `taskline: clients.set_scopes: .* \(validation_failed\)\n`)
 	c.Assert(h.fails("mcp", "scopes", "a", "write"), qt.Matches, `taskline: clients.set_scopes: .* \(validation_failed\)\n`)
 	c.Assert(h.fails("mcp", "scopes", "b", "read"), qt.Equals,
 		"taskline: clients.set_scopes: the MCP client b does not exist (not_found)\n")
@@ -259,8 +264,9 @@ func TestMCPServeBridges(t *testing.T) {
 		names = append(names, t.Name)
 	}
 	c.Assert(names, qt.DeepEquals, []string{
-		mcp.ToolGroupsList, mcp.ToolTasksCancel, mcp.ToolTasksComplete, mcp.ToolTasksCreate, mcp.ToolTasksGet, mcp.ToolTasksList,
-		mcp.ToolTasksMove, mcp.ToolTasksReopen, mcp.ToolTasksSnooze, mcp.ToolTasksUpdate,
+		mcp.ToolGroupsList, mcp.ToolTasksAssignOrganization, mcp.ToolTasksCancel, mcp.ToolTasksComplete, mcp.ToolTasksCreate,
+		mcp.ToolTasksGet, mcp.ToolTasksList, mcp.ToolTasksMove, mcp.ToolTasksReopen, mcp.ToolTasksSnooze,
+		mcp.ToolTasksUpdate,
 	})
 
 	res, err := cs.CallTool(ctx, &mcpsdk.CallToolParams{Name: mcp.ToolTasksCreate, Arguments: map[string]any{"title": "Ship it"}})

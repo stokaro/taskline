@@ -91,6 +91,79 @@ CREATE TABLE "command_receipts" (
 , affected_truncated INTEGER NOT NULL DEFAULT 0
     CHECK (affected_truncated IN (0, 1))) STRICT;
 
+CREATE TABLE contact_methods (
+    workspace_id TEXT    NOT NULL,
+    id           TEXT    NOT NULL UNIQUE
+        CHECK (id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-'
+                       || '[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-4[0-9a-f][0-9a-f][0-9a-f]-[89ab][0-9a-f][0-9a-f][0-9a-f]-'
+                       || '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'),
+    contact_id   TEXT    NOT NULL,
+    -- The method's place in the contact's list.
+    position     INTEGER NOT NULL CHECK (position BETWEEN 0 AND 9),
+    kind         TEXT    NOT NULL CHECK (kind IN ('email', 'phone', 'url')),
+    value        TEXT    NOT NULL CHECK (length(CAST(value AS BLOB)) BETWEEN 1 AND 320),
+    PRIMARY KEY (workspace_id, id),
+    UNIQUE (workspace_id, contact_id, position),
+    FOREIGN KEY (workspace_id, contact_id) REFERENCES contacts (workspace_id, id)
+) STRICT;
+
+CREATE TABLE contacts (
+    workspace_id      TEXT    NOT NULL REFERENCES workspaces (id),
+    id                TEXT    NOT NULL UNIQUE
+        CHECK (id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-'
+                       || '[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-4[0-9a-f][0-9a-f][0-9a-f]-[89ab][0-9a-f][0-9a-f][0-9a-f]-'
+                       || '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'),
+    revision          INTEGER NOT NULL CHECK (revision >= 1),
+    display_name      TEXT    NOT NULL CHECK (length(display_name) BETWEEN 1 AND 200),
+    -- Free text with no routing meaning; NULL for none.
+    organization_name TEXT CHECK (organization_name IS NULL OR length(organization_name) BETWEEN 1 AND 200),
+    note              TEXT CHECK (note IS NULL OR length(note) BETWEEN 1 AND 1000),
+    created_at        TEXT    NOT NULL,
+    created_by        TEXT    NOT NULL REFERENCES principals (id),
+    updated_at        TEXT    NOT NULL,
+    updated_by        TEXT    NOT NULL REFERENCES principals (id),
+    PRIMARY KEY (workspace_id, id)
+) STRICT;
+
+CREATE TABLE credential_eligibilities (
+    workspace_id    TEXT    NOT NULL REFERENCES workspaces (id),
+    id              TEXT    NOT NULL UNIQUE
+        CHECK (id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-'
+                       || '[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-4[0-9a-f][0-9a-f][0-9a-f]-[89ab][0-9a-f][0-9a-f][0-9a-f]-'
+                       || '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'),
+    revision        INTEGER NOT NULL CHECK (revision >= 1),
+    scope           TEXT    NOT NULL CHECK (scope IN ('general', 'organization')),
+    -- Set exactly for the organization scope.
+    organization_id TEXT,
+    -- The execution principal the credential is bound to, a member of the
+    -- workspace.
+    principal_id    TEXT    NOT NULL,
+    created_at      TEXT    NOT NULL,
+    created_by      TEXT    NOT NULL REFERENCES principals (id),
+    updated_at      TEXT    NOT NULL,
+    updated_by      TEXT    NOT NULL REFERENCES principals (id),
+    CHECK ((scope = 'organization') = (organization_id IS NOT NULL)),
+    PRIMARY KEY (workspace_id, id),
+    FOREIGN KEY (workspace_id, organization_id) REFERENCES organizations (workspace_id, id),
+    FOREIGN KEY (workspace_id, principal_id) REFERENCES workspace_members (workspace_id, principal_id)
+) STRICT;
+
+CREATE TABLE credential_endpoints (
+    workspace_id  TEXT NOT NULL,
+    credential_id TEXT NOT NULL,
+    endpoint      TEXT NOT NULL CHECK (length(endpoint) BETWEEN 1 AND 2048),
+    PRIMARY KEY (workspace_id, credential_id, endpoint),
+    FOREIGN KEY (workspace_id, credential_id) REFERENCES credential_eligibilities (workspace_id, id)
+) STRICT;
+
+CREATE TABLE credential_models (
+    workspace_id  TEXT NOT NULL,
+    credential_id TEXT NOT NULL,
+    model         TEXT NOT NULL CHECK (length(model) BETWEEN 1 AND 200),
+    PRIMARY KEY (workspace_id, credential_id, model),
+    FOREIGN KEY (workspace_id, credential_id) REFERENCES credential_eligibilities (workspace_id, id)
+) STRICT;
+
 CREATE TABLE deleted_ids (
     workspace_id TEXT    NOT NULL REFERENCES workspaces (id),
     entity_kind  TEXT    NOT NULL CHECK (entity_kind IN ('task')),
@@ -190,14 +263,14 @@ CREATE TABLE mcp_clients (
     name            TEXT NOT NULL
         CHECK (length(name) BETWEEN 1 AND 64 AND name NOT GLOB '*[^a-z0-9-]*'
                AND name NOT GLOB '-*' AND name NOT GLOB '*-'),
-    scopes          TEXT NOT NULL CHECK (scopes IN ('read', 'read write')),
     state           TEXT NOT NULL CHECK (state IN ('active', 'revoked')),
     token_hash      TEXT
         CHECK (token_hash IS NULL OR (length(token_hash) = 64 AND token_hash NOT GLOB '*[^0-9a-f]*')),
     created_at      TEXT NOT NULL,
     token_issued_at TEXT NOT NULL,
     last_used_at    TEXT,
-    revoked_at      TEXT,
+    revoked_at      TEXT, scopes TEXT NOT NULL DEFAULT 'read'
+    CHECK (scopes IN ('read', 'read write', 'admin')),
     -- An active client has a token; a revoked one has none and a time.
     CHECK ((state = 'active') = (token_hash IS NOT NULL)),
     CHECK ((state = 'revoked') = (revoked_at IS NOT NULL))
@@ -324,6 +397,68 @@ CREATE TABLE schema_migrations (
     applied_by_build TEXT NOT NULL
 ) STRICT;
 
+CREATE TABLE source_access_profile_capabilities (
+    workspace_id TEXT NOT NULL,
+    profile_id   TEXT NOT NULL,
+    capability   TEXT NOT NULL
+        CHECK (capability IN ('delta', 'conditional_read', 'search', 'full_scan', 'model_assisted')),
+    PRIMARY KEY (workspace_id, profile_id, capability),
+    FOREIGN KEY (workspace_id, profile_id) REFERENCES source_access_profiles (workspace_id, id)
+) STRICT;
+
+CREATE TABLE source_access_profiles (
+    workspace_id    TEXT    NOT NULL REFERENCES workspaces (id),
+    id              TEXT    NOT NULL UNIQUE
+        CHECK (id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-'
+                       || '[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-4[0-9a-f][0-9a-f][0-9a-f]-[89ab][0-9a-f][0-9a-f][0-9a-f]-'
+                       || '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'),
+    revision        INTEGER NOT NULL CHECK (revision >= 1),
+    engine          TEXT    NOT NULL CHECK (engine IN ('api', 'agent_cli', 'mcp')),
+    host            TEXT    NOT NULL CHECK (length(host) BETWEEN 1 AND 255),
+    source_identity TEXT    NOT NULL CHECK (length(source_identity) BETWEEN 1 AND 500),
+    -- NULL for a personal profile.
+    organization_id TEXT,
+    owner           TEXT    NOT NULL CHECK (owner = ifnull(organization_id, 'personal')),
+    created_at      TEXT    NOT NULL,
+    created_by      TEXT    NOT NULL REFERENCES principals (id),
+    updated_at      TEXT    NOT NULL,
+    updated_by      TEXT    NOT NULL REFERENCES principals (id),
+    PRIMARY KEY (workspace_id, id),
+    UNIQUE (workspace_id, id, owner),
+    FOREIGN KEY (workspace_id, organization_id) REFERENCES organizations (workspace_id, id)
+) STRICT;
+
+CREATE TABLE source_connection_resources (
+    workspace_id  TEXT NOT NULL,
+    connection_id TEXT NOT NULL,
+    resource      TEXT NOT NULL CHECK (length(resource) BETWEEN 1 AND 500),
+    PRIMARY KEY (workspace_id, connection_id, resource),
+    FOREIGN KEY (workspace_id, connection_id) REFERENCES source_connections (workspace_id, id)
+) STRICT;
+
+CREATE TABLE source_connections (
+    workspace_id      TEXT    NOT NULL REFERENCES workspaces (id),
+    id                TEXT    NOT NULL UNIQUE
+        CHECK (id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-'
+                       || '[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-4[0-9a-f][0-9a-f][0-9a-f]-[89ab][0-9a-f][0-9a-f][0-9a-f]-'
+                       || '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'),
+    revision          INTEGER NOT NULL CHECK (revision >= 1),
+    provider          TEXT    NOT NULL
+        CHECK (length(provider) BETWEEN 1 AND 64 AND provider NOT GLOB '*[^a-z0-9_]*'),
+    account           TEXT    NOT NULL CHECK (length(account) BETWEEN 1 AND 500),
+    -- NULL for a personal source.
+    organization_id   TEXT,
+    owner             TEXT    NOT NULL CHECK (owner = ifnull(organization_id, 'personal')),
+    access_profile_id TEXT    NOT NULL,
+    created_at        TEXT    NOT NULL,
+    created_by        TEXT    NOT NULL REFERENCES principals (id),
+    updated_at        TEXT    NOT NULL,
+    updated_by        TEXT    NOT NULL REFERENCES principals (id),
+    PRIMARY KEY (workspace_id, id),
+    FOREIGN KEY (workspace_id, organization_id) REFERENCES organizations (workspace_id, id),
+    FOREIGN KEY (workspace_id, access_profile_id, owner) REFERENCES source_access_profiles (workspace_id, id, owner)
+) STRICT;
+
 CREATE TABLE source_origins (
     workspace_id       TEXT NOT NULL REFERENCES workspaces (id),
     id                 TEXT NOT NULL UNIQUE
@@ -359,6 +494,65 @@ CREATE TABLE store_metadata (
     restore_generation  INTEGER NOT NULL CHECK (restore_generation >= 0),
     last_migrated_build TEXT    NOT NULL,
     created_at          TEXT    NOT NULL
+) STRICT;
+
+CREATE TABLE task_contacts (
+    workspace_id TEXT NOT NULL,
+    id           TEXT NOT NULL UNIQUE
+        CHECK (id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-'
+                       || '[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-4[0-9a-f][0-9a-f][0-9a-f]-[89ab][0-9a-f][0-9a-f][0-9a-f]-'
+                       || '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'),
+    task_id      TEXT NOT NULL,
+    contact_id   TEXT NOT NULL,
+    role         TEXT NOT NULL CHECK (role IN ('assignee', 'requester', 'collaborator', 'external')),
+    -- A fractional key, as groups.sort_key.
+    sort_key     TEXT NOT NULL
+        CHECK (length(sort_key) BETWEEN 1 AND 128 AND sort_key NOT GLOB '*[^0-9A-Za-z]*' AND sort_key NOT GLOB '*0'),
+    actor_id     TEXT NOT NULL REFERENCES principals (id),
+    client_kind  TEXT NOT NULL CHECK (client_kind IN ('local', 'mcp_client', 'system')),
+    client_id    TEXT
+        CHECK (client_id IS NULL OR client_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-'
+                   || '[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-4[0-9a-f][0-9a-f][0-9a-f]-[89ab][0-9a-f][0-9a-f][0-9a-f]-'
+                   || '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'),
+    client_name  TEXT CHECK (client_name IS NULL OR length(client_name) BETWEEN 1 AND 64),
+    created_at   TEXT NOT NULL,
+    CHECK ((client_kind = 'mcp_client') = (client_id IS NOT NULL)),
+    CHECK (client_kind <> 'mcp_client' OR client_name IS NOT NULL),
+    PRIMARY KEY (workspace_id, id),
+    UNIQUE (workspace_id, task_id, contact_id, role),
+    FOREIGN KEY (workspace_id, task_id) REFERENCES tasks (workspace_id, id),
+    FOREIGN KEY (workspace_id, contact_id) REFERENCES contacts (workspace_id, id)
+) STRICT;
+
+CREATE TABLE task_links (
+    workspace_id     TEXT NOT NULL,
+    id               TEXT NOT NULL UNIQUE
+        CHECK (id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-'
+                       || '[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-4[0-9a-f][0-9a-f][0-9a-f]-[89ab][0-9a-f][0-9a-f][0-9a-f]-'
+                       || '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'),
+    task_id          TEXT NOT NULL,
+    kind             TEXT NOT NULL CHECK (kind IN ('external_url', 'source_reference', 'task_reference')),
+    target           TEXT NOT NULL CHECK (length(CAST(target AS BLOB)) BETWEEN 1 AND 2048),
+    label            TEXT CHECK (label IS NULL OR length(label) BETWEEN 1 AND 200),
+    -- Set exactly for a source reference.
+    source_origin_id TEXT,
+    sort_key         TEXT NOT NULL
+        CHECK (length(sort_key) BETWEEN 1 AND 128 AND sort_key NOT GLOB '*[^0-9A-Za-z]*' AND sort_key NOT GLOB '*0'),
+    actor_id         TEXT NOT NULL REFERENCES principals (id),
+    client_kind      TEXT NOT NULL CHECK (client_kind IN ('local', 'mcp_client', 'system')),
+    client_id        TEXT
+        CHECK (client_id IS NULL OR client_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-'
+                   || '[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-4[0-9a-f][0-9a-f][0-9a-f]-[89ab][0-9a-f][0-9a-f][0-9a-f]-'
+                   || '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'),
+    client_name      TEXT CHECK (client_name IS NULL OR length(client_name) BETWEEN 1 AND 64),
+    created_at       TEXT NOT NULL,
+    updated_at       TEXT NOT NULL,
+    CHECK ((client_kind = 'mcp_client') = (client_id IS NOT NULL)),
+    CHECK (client_kind <> 'mcp_client' OR client_name IS NOT NULL),
+    CHECK ((kind = 'source_reference') = (source_origin_id IS NOT NULL)),
+    PRIMARY KEY (workspace_id, id),
+    FOREIGN KEY (workspace_id, task_id) REFERENCES tasks (workspace_id, id),
+    FOREIGN KEY (workspace_id, source_origin_id) REFERENCES source_origins (workspace_id, id)
 ) STRICT;
 
 CREATE TABLE "tasks" (
@@ -454,6 +648,10 @@ CREATE INDEX command_receipts_by_result_entity ON command_receipts (workspace_id
 CREATE UNIQUE INDEX command_receipts_key
     ON command_receipts (authority_lineage, actor_id, ifnull(client_id, ''), idempotency_key);
 
+CREATE INDEX credential_eligibilities_by_organization ON credential_eligibilities (workspace_id, organization_id);
+
+CREATE INDEX credential_eligibilities_by_principal ON credential_eligibilities (workspace_id, principal_id);
+
 CREATE INDEX group_children ON groups (workspace_id, parent_id, parent_depth, sort_key);
 
 CREATE UNIQUE INDEX group_sibling_names ON groups (workspace_id, ifnull(parent_id, ''), name_key)
@@ -475,7 +673,21 @@ CREATE INDEX reminders_by_task ON reminders (workspace_id, task_id, recipient_id
 
 CREATE INDEX reminders_due ON reminders (workspace_id, remind_at) WHERE state = 'active';
 
+CREATE INDEX source_access_profiles_by_organization ON source_access_profiles (workspace_id, organization_id);
+
+CREATE INDEX source_connections_by_organization ON source_connections (workspace_id, organization_id);
+
+CREATE INDEX source_connections_by_profile ON source_connections (workspace_id, access_profile_id, owner);
+
 CREATE INDEX source_origins_by_organization ON source_origins (workspace_id, organization_id);
+
+CREATE INDEX task_contacts_by_contact ON task_contacts (workspace_id, contact_id);
+
+CREATE INDEX task_contacts_by_task ON task_contacts (workspace_id, task_id, sort_key);
+
+CREATE INDEX task_links_by_origin ON task_links (workspace_id, source_origin_id) WHERE source_origin_id IS NOT NULL;
+
+CREATE INDEX task_links_by_task ON task_links (workspace_id, task_id, sort_key);
 
 CREATE INDEX tasks_archived ON tasks (workspace_id, created_at, id)
     WHERE archived_at IS NOT NULL AND deleted_at IS NULL;

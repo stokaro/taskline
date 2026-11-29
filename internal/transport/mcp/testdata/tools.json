@@ -111,6 +111,333 @@
       "openWorldHint": false,
       "readOnlyHint": false
     },
+    "description": "Sets the organization a task belongs to, makes it personal, or lets it take its group's organization again. The change applies at once, with no approval step, and is recorded with the name of your client and the time. An organization of its own stays when the task moves; an inherited one follows its group. Pass the revision you last read with tasks_get or tasks_list; when the task changed since, the call fails with revision_conflict and returns the current task. The answer, and an error, carry the idempotency_key of the change; send it again when you retry.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_revision": {
+          "description": "The revision of the task you last read.",
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "id": {
+          "description": "The ID of the task.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "description": "A UUID that names this change. When you retry the same change, send the same key again: the change then happens once and the answer says replayed. Without a key the bridge makes one and returns it as idempotency_key, in the answer and in an error; send that key when you retry. A retry without any key makes the change again.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "organization_assignment": {
+          "description": "explicit: the task gets an organization of its own, the one organization_id names, or none, which makes it personal. inherited: the task takes the organization of its group again.",
+          "enum": [
+            "inherited",
+            "explicit"
+          ],
+          "type": "string"
+        },
+        "organization_id": {
+          "description": "With explicit, the organization from groups_list that the task belongs to; leave it out to make the task personal. Not allowed with inherited.",
+          "format": "uuid",
+          "minLength": 1,
+          "type": "string"
+        },
+        "workspace_id": {
+          "description": "The workspace of the task. Leave it out for the local workspace.",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "expected_revision",
+        "organization_assignment"
+      ],
+      "type": "object"
+    },
+    "name": "tasks_assign_organization",
+    "outputSchema": {
+      "properties": {
+        "affected": {
+          "items": {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "revision": {
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "kind",
+              "id",
+              "revision"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "affected_truncated": {
+          "description": "Present and true when the change touched more entities than affected lists, which names the first 5000. Read the tasks you need again.",
+          "type": "boolean"
+        },
+        "command": {
+          "type": "string"
+        },
+        "commit_seq": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "idempotency_key": {
+          "description": "The key of this change, the one you sent or the one the bridge made. Send it again to retry the change.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "outcome": {
+          "description": "applied: the change was made. unchanged: the task already was so. already_applied: an earlier call with this key made the change; read the task again. stale_action: a notification's action came too late and changed nothing; only the user's devices send those.",
+          "enum": [
+            "applied",
+            "unchanged",
+            "already_applied",
+            "stale_action"
+          ],
+          "type": "string"
+        },
+        "refetch": {
+          "items": {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "replayed": {
+          "description": "The answer is the stored one of an earlier call with this key.",
+          "type": "boolean"
+        },
+        "stale_state": {
+          "description": "With stale_action, the state that made the action stale.",
+          "enum": [
+            "pending",
+            "snoozed",
+            "acknowledged",
+            "superseded",
+            "canceled",
+            "open",
+            "in_progress",
+            "waiting",
+            "completed",
+            "deleted"
+          ],
+          "type": "string"
+        },
+        "task": {
+          "properties": {
+            "activation_seq": {
+              "description": "Goes up each time the task again becomes active, not archived and not deleted.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "archived_at": {
+              "description": "Present while the task is archived: hidden from the working list, its status unchanged. Only the owner archives.",
+              "format": "date-time",
+              "type": "string"
+            },
+            "canceled_at": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "completed_at": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "created_at": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "created_by": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "deadline": {
+              "description": "none, a due date, or a due instant.",
+              "properties": {
+                "at": {
+                  "description": "The due instant of kind datetime, in UTC.",
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "date": {
+                  "description": "The due date of kind date: due on that day in time_zone.",
+                  "format": "date",
+                  "type": "string"
+                },
+                "kind": {
+                  "enum": [
+                    "none",
+                    "date",
+                    "datetime"
+                  ],
+                  "type": "string"
+                },
+                "time_zone": {
+                  "description": "The IANA time zone that the date is a day of, or that the instant is shown in.",
+                  "maxLength": 64,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "type": "object"
+            },
+            "deleted_at": {
+              "description": "Present while the task is deleted: only the owner can restore it, and no tool changes it until then.",
+              "format": "date-time",
+              "type": "string"
+            },
+            "details": {
+              "maxLength": 10000,
+              "type": "string"
+            },
+            "effective_organization_id": {
+              "description": "The organization the task belongs to: its own when explicit, else its group's effective organization. Absent means personal: the task belongs to no organization.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "excerpt": {
+              "maxLength": 500,
+              "type": "string"
+            },
+            "group_id": {
+              "description": "The group the task is in; absent when it is in Inbox.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "organization_assignment": {
+              "description": "inherited: the task takes the organization of its group. explicit: the task has its own organization, or none.",
+              "enum": [
+                "inherited",
+                "explicit"
+              ],
+              "type": "string"
+            },
+            "organization_id": {
+              "description": "The task's own organization, present only when the assignment is explicit; explicit without it is personal.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "overdue_at": {
+              "description": "When the task becomes overdue: the end of the due date in its zone, or the due instant. Present when the task has a deadline. It is derived; you cannot set it.",
+              "format": "date-time",
+              "type": "string"
+            },
+            "pinned": {
+              "description": "A pinned task shows in Next while it is active and neither archived nor deleted. Only an explicit request of the user pins or unpins a task.",
+              "type": "boolean"
+            },
+            "revision": {
+              "description": "Goes up with every change; tasks_update, tasks_move, tasks_assign_organization, tasks_complete, tasks_cancel and tasks_reopen need the current one.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "snoozed_until": {
+              "description": "When the next snoozed reminder of the task alerts the user; absent when none is snoozed. tasks_snooze sets it; it is derived, not part of the revision.",
+              "format": "date-time",
+              "type": "string"
+            },
+            "status": {
+              "enum": [
+                "open",
+                "in_progress",
+                "waiting",
+                "completed",
+                "canceled"
+              ],
+              "type": "string"
+            },
+            "title": {
+              "maxLength": 200,
+              "type": "string"
+            },
+            "updated_at": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "updated_by": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "urgency": {
+              "enum": [
+                "low",
+                "normal",
+                "high",
+                "urgent"
+              ],
+              "type": "string"
+            },
+            "workspace_id": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "workspace_id",
+            "revision",
+            "title",
+            "status",
+            "urgency",
+            "pinned",
+            "deadline",
+            "created_at",
+            "created_by",
+            "updated_at",
+            "updated_by"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "outcome",
+        "command",
+        "commit_seq",
+        "affected",
+        "idempotency_key"
+      ],
+      "type": "object"
+    },
+    "title": "Set a task's organization"
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
     "description": "Marks an open, in-progress or waiting task as not going to be done. A completed task must be reopened first. Pass the revision you last read with tasks_get or tasks_list; when the task changed since, the call fails with revision_conflict and returns the current task. The answer, and an error, carry the idempotency_key of the change; send it again when you retry.",
     "inputSchema": {
       "additionalProperties": false,
@@ -343,7 +670,7 @@
               "type": "boolean"
             },
             "revision": {
-              "description": "Goes up with every change; tasks_update, tasks_move, tasks_complete, tasks_cancel and tasks_reopen need the current one.",
+              "description": "Goes up with every change; tasks_update, tasks_move, tasks_assign_organization, tasks_complete, tasks_cancel and tasks_reopen need the current one.",
               "minimum": 1,
               "type": "integer"
             },
@@ -655,7 +982,7 @@
               "type": "boolean"
             },
             "revision": {
-              "description": "Goes up with every change; tasks_update, tasks_move, tasks_complete, tasks_cancel and tasks_reopen need the current one.",
+              "description": "Goes up with every change; tasks_update, tasks_move, tasks_assign_organization, tasks_complete, tasks_cancel and tasks_reopen need the current one.",
               "minimum": 1,
               "type": "integer"
             },
@@ -1094,7 +1421,7 @@
               "type": "boolean"
             },
             "revision": {
-              "description": "Goes up with every change; tasks_update, tasks_move, tasks_complete, tasks_cancel and tasks_reopen need the current one.",
+              "description": "Goes up with every change; tasks_update, tasks_move, tasks_assign_organization, tasks_complete, tasks_cancel and tasks_reopen need the current one.",
               "minimum": 1,
               "type": "integer"
             },
@@ -1173,7 +1500,7 @@
       "openWorldHint": false,
       "readOnlyHint": true
     },
-    "description": "Returns one task with its details and its current revision.",
+    "description": "Returns one task with its details, its current revision and where its content comes from.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -1213,6 +1540,45 @@
         "completed_at": {
           "format": "date-time",
           "type": "string"
+        },
+        "contacts": {
+          "description": "The people related to the task, in order. A contact is a description of a person, not an account: relating one sends them nothing.",
+          "items": {
+            "properties": {
+              "contact_id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "display_name": {
+                "description": "The contact's current display name.",
+                "maxLength": 200,
+                "type": "string"
+              },
+              "id": {
+                "description": "The relation of the contact to the task.",
+                "format": "uuid",
+                "type": "string"
+              },
+              "role": {
+                "enum": [
+                  "assignee",
+                  "requester",
+                  "collaborator",
+                  "external"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "contact_id",
+              "display_name",
+              "role"
+            ],
+            "type": "object"
+          },
+          "maxItems": 50,
+          "type": "array"
         },
         "created_at": {
           "format": "date-time",
@@ -1281,6 +1647,61 @@
           "format": "uuid",
           "type": "string"
         },
+        "links": {
+          "description": "The task's links, in order. Taskline never fetches a link's target; a task reference grants no access to that task.",
+          "items": {
+            "properties": {
+              "created_at": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "external_url",
+                  "source_reference",
+                  "task_reference"
+                ],
+                "type": "string"
+              },
+              "label": {
+                "maxLength": 200,
+                "type": "string"
+              },
+              "source_origin_id": {
+                "description": "The source origin of a source reference, present only for that kind.",
+                "format": "uuid",
+                "type": "string"
+              },
+              "target": {
+                "description": "An HTTP or HTTPS URL, a reference to a source object, or the ID of another task.",
+                "maxLength": 2048,
+                "type": "string"
+              },
+              "target_deleted": {
+                "description": "Present and true on a task reference whose target task is deleted, in Recently Deleted or purged.",
+                "type": "boolean"
+              },
+              "updated_at": {
+                "format": "date-time",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "kind",
+              "target",
+              "created_at",
+              "updated_at"
+            ],
+            "type": "object"
+          },
+          "maxItems": 100,
+          "type": "array"
+        },
         "organization_assignment": {
           "description": "inherited: the task takes the organization of its group. explicit: the task has its own organization, or none.",
           "enum": [
@@ -1294,6 +1715,45 @@
           "format": "uuid",
           "type": "string"
         },
+        "origin_summary": {
+          "description": "Derived, not part of the revision: an assignment or a move changes the organization of the typed text.",
+          "properties": {
+            "organization_key_eligible": {
+              "description": "A key of the task's organization may process the task: every origin is that organization. False for a personal task. A general-purpose key may process every task.",
+              "type": "boolean"
+            },
+            "origins": {
+              "description": "Each origin of the content once: the task's organization, or personal, for the text typed into it, and the origin of each piece of evidence collected from a source. unknown: evidence whose organization is not known.",
+              "items": {
+                "properties": {
+                  "organization_id": {
+                    "description": "The organization, present only for the organization scope.",
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "scope": {
+                    "enum": [
+                      "personal",
+                      "organization",
+                      "unknown"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "scope"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "origins",
+            "organization_key_eligible"
+          ],
+          "type": "object"
+        },
         "overdue_at": {
           "description": "When the task becomes overdue: the end of the due date in its zone, or the due instant. Present when the task has a deadline. It is derived; you cannot set it.",
           "format": "date-time",
@@ -1304,7 +1764,7 @@
           "type": "boolean"
         },
         "revision": {
-          "description": "Goes up with every change; tasks_update, tasks_move, tasks_complete, tasks_cancel and tasks_reopen need the current one.",
+          "description": "Goes up with every change; tasks_update, tasks_move, tasks_assign_organization, tasks_complete, tasks_cancel and tasks_reopen need the current one.",
           "minimum": 1,
           "type": "integer"
         },
@@ -1361,7 +1821,10 @@
         "created_at",
         "created_by",
         "updated_at",
-        "updated_by"
+        "updated_by",
+        "origin_summary",
+        "contacts",
+        "links"
       ],
       "type": "object"
     },
@@ -1527,7 +1990,7 @@
                 "type": "boolean"
               },
               "revision": {
-                "description": "Goes up with every change; tasks_update, tasks_move, tasks_complete, tasks_cancel and tasks_reopen need the current one.",
+                "description": "Goes up with every change; tasks_update, tasks_move, tasks_assign_organization, tasks_complete, tasks_cancel and tasks_reopen need the current one.",
                 "minimum": 1,
                 "type": "integer"
               },
@@ -1849,7 +2312,7 @@
               "type": "boolean"
             },
             "revision": {
-              "description": "Goes up with every change; tasks_update, tasks_move, tasks_complete, tasks_cancel and tasks_reopen need the current one.",
+              "description": "Goes up with every change; tasks_update, tasks_move, tasks_assign_organization, tasks_complete, tasks_cancel and tasks_reopen need the current one.",
               "minimum": 1,
               "type": "integer"
             },
@@ -2170,7 +2633,7 @@
               "type": "boolean"
             },
             "revision": {
-              "description": "Goes up with every change; tasks_update, tasks_move, tasks_complete, tasks_cancel and tasks_reopen need the current one.",
+              "description": "Goes up with every change; tasks_update, tasks_move, tasks_assign_organization, tasks_complete, tasks_cancel and tasks_reopen need the current one.",
               "minimum": 1,
               "type": "integer"
             },
@@ -2492,7 +2955,7 @@
               "type": "boolean"
             },
             "revision": {
-              "description": "Goes up with every change; tasks_update, tasks_move, tasks_complete, tasks_cancel and tasks_reopen need the current one.",
+              "description": "Goes up with every change; tasks_update, tasks_move, tasks_assign_organization, tasks_complete, tasks_cancel and tasks_reopen need the current one.",
               "minimum": 1,
               "type": "integer"
             },
@@ -2940,7 +3403,7 @@
               "type": "boolean"
             },
             "revision": {
-              "description": "Goes up with every change; tasks_update, tasks_move, tasks_complete, tasks_cancel and tasks_reopen need the current one.",
+              "description": "Goes up with every change; tasks_update, tasks_move, tasks_assign_organization, tasks_complete, tasks_cancel and tasks_reopen need the current one.",
               "minimum": 1,
               "type": "integer"
             },

@@ -77,11 +77,17 @@ type memState struct {
 	effects  []application.Effect
 	orgs     map[domain.OrganizationID]domain.Organization
 	groups   map[domain.GroupID]domain.Group
+	routing  memRouting
 	// edges and origins are only ever appended; overrides are keyed by
 	// task and field.
 	edges     []domain.ProvenanceEdge
 	overrides map[overrideKey]domain.FieldOverride
 	origins   map[domain.SourceOriginID]domain.SourceOrigin
+	// contacts, relations and links are the contacts and the task rows of
+	// relations_store_test.go.
+	contacts  map[domain.ContactID]domain.Contact
+	relations map[domain.TaskContactID]domain.TaskContact
+	links     map[domain.TaskLinkID]domain.TaskLink
 	// purged is the deleted-ID ledger: the revision each purged task
 	// had after its purge.
 	purged map[domain.TaskID]domain.Revision
@@ -105,6 +111,9 @@ func newMemStore() *memStore {
 		groups:    map[domain.GroupID]domain.Group{},
 		overrides: map[overrideKey]domain.FieldOverride{},
 		origins:   map[domain.SourceOriginID]domain.SourceOrigin{},
+		contacts:  map[domain.ContactID]domain.Contact{},
+		relations: map[domain.TaskContactID]domain.TaskContact{},
+		links:     map[domain.TaskLinkID]domain.TaskLink{},
 		purged:    map[domain.TaskID]domain.Revision{},
 		epoch:     "epoch-1",
 
@@ -128,9 +137,13 @@ func (s memState) clone() memState {
 		effects:   slices.Clone(s.effects),
 		orgs:      maps.Clone(s.orgs),
 		groups:    maps.Clone(s.groups),
+		routing:   s.routing.clone(),
 		edges:     slices.Clone(s.edges),
 		overrides: maps.Clone(s.overrides),
 		origins:   maps.Clone(s.origins),
+		contacts:  maps.Clone(s.contacts),
+		relations: maps.Clone(s.relations),
+		links:     maps.Clone(s.links),
 		purged:    maps.Clone(s.purged),
 		epoch:     s.epoch,
 

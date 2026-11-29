@@ -69,6 +69,13 @@ type OrganizationAssignment string
 // Enum lists the assignments for the schema.
 func (OrganizationAssignment) Enum() []string { return names(domain.OrganizationAssignments()) }
 
+// OriginScope is where a piece of a task's content comes from: personal,
+// one organization, or unknown.
+type OriginScope string
+
+// Enum lists the scopes for the schema.
+func (OriginScope) Enum() []string { return names(domain.OriginScopes()) }
+
 // ListOrder is the order of a task list.
 type ListOrder string
 
@@ -172,6 +179,44 @@ type Task struct {
 	Reminders []Reminder `json:"reminders,omitzero" jsonschema:"maxItems=10"`
 }
 
+// TaskDetail is a task as tasks.get returns it: the complete task, its
+// contacts and links in their order, and the summary of where its content
+// comes from, read together. The embedded task's members are inlined.
+type TaskDetail struct {
+	Task
+
+	OriginSummary OriginSummary `json:"origin_summary"`
+	// Contacts are the task's contacts with each contact's current display
+	// name; the full contact is a contacts.get away.
+	Contacts []TaskContact `json:"contacts" jsonschema:"maxItems=50"`
+	Links    []TaskLink    `json:"links" jsonschema:"maxItems=100"`
+}
+
+// OriginSummary is what key routing knows about a task's content
+// (docs/data-model.md §8). It is derived, not part of the revision: an
+// assignment or a move that changes the task's effective organization
+// changes it.
+type OriginSummary struct {
+	// Origins lists each origin of the content once, by scope and then
+	// by organization ID: the origin of each piece of evidence collected
+	// from a source, and the task's effective organization, or personal,
+	// for the content typed into it. It is empty for a task with no
+	// content of either kind.
+	Origins []Origin `json:"origins"`
+	// OrganizationKeyEligible reports whether a key of the task's
+	// effective organization may process it: every origin is that
+	// organization. It is false for a personal task. A general-purpose
+	// key may process every task.
+	OrganizationKeyEligible bool `json:"organization_key_eligible"`
+}
+
+// Origin is one origin of a task's content. OrganizationID is set
+// exactly for the organization scope.
+type Origin struct {
+	Scope          OriginScope `json:"scope"`
+	OrganizationID string      `json:"organization_id,omitzero" jsonschema:"format=uuid"`
+}
+
 // CreateTaskParams creates a task.
 type CreateTaskParams struct {
 	WorkspaceID    string `json:"workspace_id" jsonschema:"format=uuid"`
@@ -192,6 +237,23 @@ type CreateTaskParams struct {
 	// AfterID places the task in its list: absent places it last, null
 	// first, and an ID right after that task of the same list.
 	AfterID Patch[string] `json:"after_id,omitzero" jsonschema:"format=uuid"`
+	// OrganizationAssignment and OrganizationID set the task's
+	// organization as [AssignTaskOrganizationParams] does; absent inherits
+	// the group's.
+	OrganizationAssignment OrganizationAssignment `json:"organization_assignment,omitzero"`
+	OrganizationID         string                 `json:"organization_id,omitzero" jsonschema:"format=uuid"`
+}
+
+// AssignTaskOrganizationParams sets a task's organization at the revision
+// the client last saw: explicit with an organization_id assigns that
+// organization of the workspace, explicit without one makes the task
+// explicitly personal, and inherited makes it follow its group again. The
+// embedded members are inlined.
+type AssignTaskOrganizationParams struct {
+	ChangeTaskParams
+
+	OrganizationAssignment OrganizationAssignment `json:"organization_assignment"`
+	OrganizationID         string                 `json:"organization_id,omitzero" jsonschema:"format=uuid"`
 }
 
 // MoveTaskParams moves a task to a group or to Inbox, or reorders it in
@@ -324,12 +386,14 @@ type MutationResult struct {
 	// names every one.
 	Affected          []Affected `json:"affected" jsonschema:"maxItems=5000"`
 	AffectedTruncated bool       `json:"affected_truncated,omitzero"`
-	// Task, Group or Organization is the entity the command left, by the
-	// kind its method changes; it is absent when the outcome is
-	// already_applied.
+	// Task, Group, Organization or Contact is the entity the command
+	// left, by the kind its method changes; it is absent when the outcome
+	// is already_applied. A command on a task's contacts or links leaves
+	// the task.
 	Task         *Task         `json:"task,omitzero"`
 	Group        *Group        `json:"group,omitzero"`
 	Organization *Organization `json:"organization,omitzero"`
+	Contact      *Contact      `json:"contact,omitzero"`
 	// Refetch lists what to read again after an already_applied outcome.
 	Refetch []Ref `json:"refetch,omitzero"`
 	// StaleState is, with the outcome stale_action, the state that made

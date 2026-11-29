@@ -246,7 +246,16 @@ func duplicateName() error {
 }
 
 func invalidScopes() error {
-	return domain.Invalid("scopes", domain.ReasonInvalidValue, "a client has the read scope, or the read and write scopes")
+	return domain.Invalid("scopes", domain.ReasonInvalidValue,
+		"a client has the read scope, the read and write scopes, or the admin scope alone")
+}
+
+// adminFixed is the error for a change of scopes that would grant or take
+// away the admin scope. Only a registration grants it, so a client that
+// was registered for tasks never reaches the administrative controls.
+func adminFixed() error {
+	return domain.Invalid("scopes", domain.ReasonInvalidValue,
+		"only a registration grants the admin scope, and an admin client keeps it; register another client instead")
 }
 
 // RotateClient gives an MCP client a new token and rewrites its token file.
@@ -393,6 +402,9 @@ func (s *Service) SetClientScopes(ctx context.Context, actor Actor, name string,
 	replace := func(ctx context.Context, tx Tx) (err error) {
 		if c, err = activeClient(ctx, tx, actor, n); err != nil {
 			return err
+		}
+		if c.Scopes.Has(domain.ScopeAdmin) != scopes.Has(domain.ScopeAdmin) {
+			return adminFixed()
 		}
 		old, c.Scopes = c.Scopes, scopes
 		if err := tx.UpdateClient(ctx, c); err != nil {

@@ -1,0 +1,14 @@
+{
+  "contacts": [
+    {
+      "id": "8c7b6a59-4837-4261-a5f4-e3d2c1b0a998",
+      "revision": 1,
+      "display_name": "Ada Lovelace"
+    },
+    {
+      "id": "9e8d7c6b-5a49-4382-b716-05f4e3d2c1b0",
+      "revision": 4,
+      "display_name": "Grace Hopper"
+    }
+  ]
+}

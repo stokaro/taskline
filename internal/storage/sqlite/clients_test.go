@@ -79,6 +79,18 @@ func TestClientRoundTrip(t *testing.T) {
 	})
 	c.Assert(list, qt.CmpEquals(cmpDomain), []application.Client{b, a}, qt.Commentf("listed by name"))
 
+	admin := f.newClient(s, "keys", 4)
+	admin.Scopes = domain.ScopeAdmin
+	c.Assert(write(c, s, func(ctx context.Context, tx application.Tx) error { return tx.InsertClient(ctx, admin) }), qt.IsNil)
+	got = view(c, s, func(ctx context.Context, tx application.ReadTx) (application.Client, error) {
+		return tx.Client(ctx, admin.ID)
+	})
+	c.Assert(got, qt.CmpEquals(cmpDomain), admin)
+	c.Assert(write(c, s, func(ctx context.Context, tx application.Tx) error {
+		admin.State, admin.TokenHash, admin.RevokedAt = application.ClientRevoked, domain.ClientTokenHash{}, admin.CreatedAt
+		return tx.UpdateClient(ctx, admin)
+	}), qt.IsNil)
+
 	// Every changeable field round-trips; the revoked client leaves the
 	// list and frees its name.
 	a.Scopes = domain.ScopeRead
@@ -269,7 +281,9 @@ func TestClientChecksRefuseInvalidRows(t *testing.T) {
 		"leading hyphen":         func(r row) row { r.name = "-a"; return r },
 		"trailing hyphen":        func(r row) row { r.name = "a-"; return r },
 		"underscore":             func(r row) row { r.name = "a_b"; return r },
-		"unknown scope":          func(r row) row { r.scopes = "admin"; return r },
+		"admin":                  func(r row) row { r.scopes = "admin"; return r },
+		"unknown scope":          func(r row) row { r.scopes = "owner"; return r },
+		"admin with read":        func(r row) row { r.scopes = "read admin"; return r },
 		"write only":             func(r row) row { r.scopes = "write"; return r },
 		"scope order":            func(r row) row { r.scopes = "write read"; return r },
 		"unknown state":          func(r row) row { r.state = "pending"; return r },
@@ -292,7 +306,7 @@ func TestClientChecksRefuseInvalidRows(t *testing.T) {
 				`INSERT INTO mcp_clients (id, principal_id, name, scopes, state, token_hash, created_at, token_issued_at, revoked_at)
 				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 				f.clientID().String(), s.Info().Owner.String(), r.name, r.scopes, r.state, r.hash, at, at, r.revoked)
-			if name == "valid" {
+			if name == "valid" || name == "admin" {
 				c.Assert(err, qt.IsNil)
 				return
 			}
