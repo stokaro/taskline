@@ -22,8 +22,10 @@ struct MainWindow: View {
             .navigationSplitViewColumnWidth(min: 160, ideal: 190, max: 260)
             .hostingViewLabel(String(localized: "Lists"))
         } detail: {
-            TaskListPane(filter: model.filter)
+            TaskListPane(filter: model.filter, search: TaskSearch(model.search))
                 .navigationTitle(Text(model.filter.title))
+                // In the toolbar, where Cmd+F (Edit > Find) moves the focus.
+                .searchable(text: $model.search, placement: .toolbar, prompt: Text("Search Tasks"))
                 .inspector(isPresented: $model.showsInspector) {
                     TaskInspector()
                         .inspectorColumnWidth(min: 240, ideal: 300, max: 420)
@@ -57,18 +59,22 @@ struct MainWindow: View {
         .onChange(of: store.hasLoaded, initial: true) { _, loaded in
             if loaded { Metrics.coldStart("list") }
         }
+        .onChange(of: model.windowState) { _, state in store.windowState = state }
+        .onChange(of: model.search) { _, query in Metrics.searchChanged(query) }
     }
 }
 
-/// The capture field, the status and the rows of one list.
+/// The capture field, the status and the rows of one list. While the search
+/// has a word, the rows are the matching tasks of every list.
 private struct TaskListPane: View {
     let filter: TaskFilter
+    let search: TaskSearch
     @Environment(AppModel.self) private var model
     @Environment(TaskStore.self) private var store
 
     var body: some View {
         @Bindable var model = model
-        let rows = store.rows(filter)
+        let rows = search.isEmpty ? store.rows(filter) : store.rows(.all, matching: search)
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 8) {
                 CaptureField(surface: .window, focusRequest: model.captureFocusRequest) { focused in
@@ -84,7 +90,10 @@ private struct TaskListPane: View {
             .padding(.bottom, 8)
 
             Group {
-                if rows.isEmpty {
+                if rows.isEmpty && !search.isEmpty {
+                    ContentUnavailableView.search(text: model.search)
+                        .accessibilityIdentifier("search.empty")
+                } else if rows.isEmpty {
                     EmptyListView(filter: filter)
                 } else {
                     List(selection: $model.selection) {
@@ -93,7 +102,7 @@ private struct TaskListPane: View {
                         }
                     }
                     .animation(.default, value: rows)
-                    .accessibilityLabel(Text(filter.title))
+                    .accessibilityLabel(search.isEmpty ? Text(filter.title) : Text("Search Results"))
                     .accessibilityIdentifier("task.list")
                 }
             }

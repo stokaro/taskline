@@ -363,7 +363,9 @@ public struct AppState: Codable, Hashable, Sendable {
         try container.encode(welcomeShown, forKey: .welcomeShown)
         try container.encode(drafts, forKey: .drafts)
         try container.encode(outbox, forKey: .outbox)
-        try container.encode(window, forKey: .window)
+        // Written only once it differs from the default, so a file of a
+        // version without it reads and writes back unchanged.
+        if window != WindowState() { try container.encode(window, forKey: .window) }
     }
 }
 

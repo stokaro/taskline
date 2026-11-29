@@ -1,5 +1,6 @@
 import AppKit
 import Darwin
+import TasklineKit
 import os
 
 /// The timings of docs/measurements/p1-01.md. They go to the unified log at
@@ -12,7 +13,9 @@ import os
 /// - menu open: from the click on the menu bar item to the popover's
 ///   content shown, each time;
 /// - capture panel: from the global shortcut or the menu command to the
-///   panel's content shown with the field focused, each time.
+///   panel's content shown with the field focused, each time;
+/// - search: from the key typed in the main window's search field to the
+///   list of its results laid out, each time the search has a word.
 @MainActor
 enum Metrics {
     static let subsystem = "com.stokaro.taskline"
@@ -94,6 +97,20 @@ enum Metrics {
             guard elapsed < .seconds(5) else { return }
             let milliseconds = Double(elapsed.components.attoseconds) / 1e15 + Double(elapsed.components.seconds) * 1e3
             log.info("capture-panel ms=\(milliseconds, format: .fixed(precision: 1), privacy: .public)")
+        }
+    }
+
+    /// Records how long the search typed in the main window took to show
+    /// its results. Called when the search text changed, it takes the
+    /// time from the key event one main-actor turn later, after the list
+    /// of results was laid out, as menuShown does.
+    static func searchChanged(_ query: String) {
+        guard !TaskSearch(query).isEmpty, let event = NSApp.currentEvent, event.type == .keyDown else { return }
+        let typed = event.timestamp
+        Task { @MainActor in
+            let elapsed = ProcessInfo.processInfo.systemUptime - typed
+            guard elapsed >= 0, elapsed < 5 else { return }
+            log.info("search ms=\(elapsed * 1e3, format: .fixed(precision: 1), privacy: .public)")
         }
     }
 

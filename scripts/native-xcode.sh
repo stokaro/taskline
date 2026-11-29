@@ -549,8 +549,9 @@ ui() {
 	new_ui_scratch
 	base=$scratch_dir
 	mkdir -m 0700 "$base/run"
-	# MenuPerformanceTests opens the menu over 10,000 tasks, as docs/product.md
-	# budgets it, from a copy of the performance lane's store (TestApp).
+	# MenuPerformanceTests opens the menu and SearchPerformanceTests searches
+	# over 10,000 tasks, as docs/product.md budgets them, from a copy of the
+	# performance lane's store (TestApp).
 	seed_template 10000
 	mkdir -p "$base/seeds/tasks-10000"
 	cp "$template_dir/taskline.sqlite" "$base/seeds/tasks-10000/"
@@ -614,6 +615,30 @@ ui() {
 			sort(w, nw)
 			printf "menu-open warm p50 %.1f ms, p95 %.1f ms, max %.1f ms (%d openings)\n", p(w, nw, 0.5), p(w, nw, 0.95), w[nw], nw
 		}' >"$summary"
+	# The searches of SearchPerformanceTests: the first in a launch builds
+	# the folded texts and counts as the cold one, the next three are
+	# warm-up runs, and the rest are measured against the budget of Find
+	# any task, first results under 200 ms (docs/ux.md, section 8).
+	sed -nE 's/.*\[([0-9]+):[0-9a-f]+\].*search ms=([0-9.]+).*/\1 \2/p' "$metrics" | awk '
+		{ k = ++seen[$1] }
+		k == 1 { c[++nc] = $2; next }
+		k <= 4 { next }
+		{ w[++nw] = $2 }
+		function sort(a, n,    i, j, t) {
+			for (i = 1; i <= n; i++) for (j = i + 1; j <= n; j++) if (a[j] < a[i]) { t = a[i]; a[i] = a[j]; a[j] = t }
+		}
+		function p(a, n, q,    k) {
+			k = int(q * n + 0.999999); if (k < 1) k = 1; if (k > n) k = n
+			return a[k]
+		}
+		END {
+			if (nc == 0) exit
+			sort(c, nc)
+			printf "search cold max %.1f ms (%d launches)\n", c[nc], nc
+			if (nw == 0) exit
+			sort(w, nw)
+			printf "search warm p50 %.1f ms, p95 %.1f ms, max %.1f ms (%d searches)\n", p(w, nw, 0.5), p(w, nw, 0.95), w[nw], nw
+		}' >>"$summary"
 	sed 's/^/    /' "$summary"
 	# A run without a test proves nothing, and neither does a skipped one.
 	grep -qE 'Executed [1-9][0-9]* tests?, with 0 failures' "$log" || die "no passing XCTest run in $log"
@@ -626,6 +651,15 @@ ui() {
 		warm=$(sed -nE 's/^menu-open warm .*\(([0-9]+) openings\)$/\1/p' "$summary")
 		[[ ${warm:-0} -ge 30 ]] ||
 			die "MenuPerformanceTests ran, but the log has ${warm:-0} of its 30 measured menu openings ($metrics)"
+	fi
+	if grep -q "Test Case '-\[TasklineUITests\.SearchPerformanceTests " "$log"; then
+		local searches p95
+		searches=$(sed -nE 's/^search warm .*\(([0-9]+) searches\)$/\1/p' "$summary")
+		[[ ${searches:-0} -ge 30 ]] ||
+			die "SearchPerformanceTests ran, but the log has ${searches:-0} of its 30 measured searches ($metrics)"
+		p95=$(sed -nE 's/^search warm .*, p95 ([0-9.]+) ms,.*/\1/p' "$summary")
+		awk -v p95="$p95" 'BEGIN { exit !(p95 < 200) }' ||
+			die "search p95 is $p95 ms over 10,000 tasks, above the 200 ms budget (docs/ux.md, section 8)"
 	fi
 	check_leftovers "$leftover" "$before"
 }

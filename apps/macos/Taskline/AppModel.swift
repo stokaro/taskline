@@ -35,6 +35,15 @@ final class AppModel {
     /// Whether the main window shows the inspector (Option+Cmd+I).
     var showsInspector = false
 
+    /// The text of the main window's search field (Cmd+F). While it has a
+    /// word, the window lists the matching tasks of every list.
+    var search = ""
+
+    /// What the main window shows, which the next launch restores.
+    var windowState: WindowState {
+        WindowState(filter: filter, selection: selection, showsInspector: showsInspector)
+    }
+
     /// The task the user completed last, which Cmd+Z in the menu undoes.
     private(set) var lastCompleted: String?
 
@@ -81,6 +90,11 @@ final class AppModel {
         if let linger = TaskStore.completedLinger(environment: environment, bundleID: bundle.bundleIdentifier) {
             store.completedLinger = linger
         }
+        // The main window opens as it was left (docs/ux.md §10).
+        let restored = store.windowState
+        filter = restored.filter
+        selection = restored.selection
+        showsInspector = restored.showsInspector
     }
 
     /// Takes the notification callbacks and registers the task category.

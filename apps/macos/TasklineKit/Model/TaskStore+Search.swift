@@ -4,7 +4,7 @@ import Foundation
 /// and the task an App Intent adds.
 extension TaskStore {
     /// What the main window showed last, which the next launch shows again
-    /// (docs/ux.md §9, "Window and state restoration").
+    /// (docs/ux.md §10, "Window and state restoration").
     public var windowState: WindowState {
         get { state.window }
         set {

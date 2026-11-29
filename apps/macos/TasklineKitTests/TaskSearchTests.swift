@@ -74,11 +74,15 @@ struct TaskStoreSearchTests {
     @Test func searchSeesARenamedTask() async {
         let id = core.external(title: "Renew the passport")
         let store = await started()
+        // A visible surface makes the store follow the change feed.
+        store.setVisible(.window, true)
         #expect(store.rows(.all, matching: TaskSearch("passport")).count == 1)
         core.external(id) { $0.title = "Renew the visa" }
         await eventually("the rename arrives") { store.task(id)?.title == "Renew the visa" }
         #expect(store.rows(.all, matching: TaskSearch("passport")).isEmpty)
         #expect(store.rows(.all, matching: TaskSearch("visa")).map(\.id) == [id])
+        store.setVisible(.window, false)
+        await store.prepareForQuit()
     }
 
     /// An App Intent adds a task through the outbox, with a key of its own,
@@ -103,6 +107,16 @@ struct TaskStoreSearchTests {
         store.windowState = WindowState(filter: .all, selection: "t-1", showsInspector: true)
         await store.prepareForQuit()
         #expect(stateStore.load().window == WindowState(filter: .all, selection: "t-1", showsInspector: true))
+    }
+
+    @Test func theDefaultWindowStateIsNotWritten() throws {
+        let encoder = JSONEncoder()
+        let json = try #require(String(bytes: encoder.encode(AppState()), encoding: .utf8))
+        #expect(!json.contains("window"))
+        var state = AppState()
+        state.window.showsInspector = true
+        let decoded = try JSONDecoder().decode(AppState.self, from: encoder.encode(state))
+        #expect(decoded.window.showsInspector)
     }
 
     @Test func aStateFileWithoutWindowStateReadsTheDefault() throws {

@@ -1030,6 +1030,26 @@
         }
       }
     },
+    "Search Results" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Результаты поиска"
+          }
+        }
+      }
+    },
+    "Search Tasks" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Поиск задач"
+          }
+        }
+      }
+    },
     "Search Time Zones" : {
       "localizations" : {
         "ru" : {
