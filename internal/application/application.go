@@ -210,6 +210,21 @@ type ReadTx interface {
 	// Proposals returns up to limit proposals of ws that the filter
 	// selects, the latest created first and then by ID, descending.
 	Proposals(ctx context.Context, ws domain.WorkspaceID, filter ProposalFilter, limit int) ([]domain.CaptureProposal, error)
+	// SourceSchedule returns the schedule of the connection's resource,
+	// and whether it has one.
+	SourceSchedule(ctx context.Context, ws domain.WorkspaceID, c domain.SourceConnectionID, resource string) (SourceSchedule, bool, error)
+	// SourceSchedules returns the schedules of ws by connection and
+	// resource.
+	SourceSchedules(ctx context.Context, ws domain.WorkspaceID) ([]SourceSchedule, error)
+	// DueSourceSchedules returns up to limit enabled schedules of ws that
+	// are eligible at or before now, the earliest eligible first, then by
+	// connection and resource. The store reads them through an index.
+	DueSourceSchedules(ctx context.Context, ws domain.WorkspaceID, now time.Time, limit int) ([]SourceSchedule, error)
+	// SourceRun returns the run, or an error classified [ErrNotFound].
+	SourceRun(ctx context.Context, ws domain.WorkspaceID, id domain.SourceRunID) (SourceRun, error)
+	// SourceRuns returns up to limit runs of the connection's resource,
+	// the latest started first, then by ID, descending.
+	SourceRuns(ctx context.Context, ws domain.WorkspaceID, c domain.SourceConnectionID, resource string, limit int) ([]SourceRun, error)
 
 	// Reminders returns the live reminders of the task, active or
 	// disabled, for the recipient, or for every recipient when it is zero,
@@ -441,6 +456,15 @@ type Tx interface {
 	// UpdateProposal replaces the stored proposal when its revision is
 	// still expected, and reports [ErrRevisionConflict] otherwise.
 	UpdateProposal(ctx context.Context, p domain.CaptureProposal, expected domain.Revision) error
+	// SaveSourceSchedule stores the schedule of its scope, in place of the
+	// one it had. The scope must be a selected resource of the connection.
+	SaveSourceSchedule(ctx context.Context, s SourceSchedule) error
+	// SaveSourceRun stores the run, in place of the one with its ID. Its
+	// scope must have a schedule.
+	SaveSourceRun(ctx context.Context, r SourceRun) error
+	// TrimSourceRuns removes the finished runs of the connection's
+	// resource beyond the latest keep started; a running one stays.
+	TrimSourceRuns(ctx context.Context, ws domain.WorkspaceID, c domain.SourceConnectionID, resource string, keep int) error
 
 	// The source access and credential records. Credential management
 	// (P1-14) adds their updates.
