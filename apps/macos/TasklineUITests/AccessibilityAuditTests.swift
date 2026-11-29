@@ -327,6 +327,51 @@ final class AccessibilityAuditTests: XCTestCase {
         taskline.quit()
     }
 
+    /// The popover with a current context, which it shows first.
+    @MainActor
+    func testTheMenuPopoverWithACurrentContext() throws {
+        let taskline = try TestApp("audit-menu-context", welcomeShown: true)
+        addTeardownBlock { @MainActor in taskline.finish() }
+        let app = taskline.app
+        app.launch()
+        XCTAssert(taskline.windowCapture.waitForExistence(timeout: 15))
+        taskline.capture(["Renew the passport"])
+        taskline.resume("Renew the passport")
+        app.typeKey("w", modifierFlags: .command)
+        taskline.openMenu()
+        XCTAssert(app.descendants(matching: .any)["menu.currentContext"].waitForExistence(timeout: 10))
+        try audit(app, "menu popover with a current context")
+        taskline.closeMenu()
+        taskline.quit()
+    }
+
+    /// Open Quickly with its list, a task's context card, and the card's
+    /// park field.
+    @MainActor
+    func testOpenQuicklyAndTheContextCard() throws {
+        let taskline = try TestApp("audit-open-quickly", welcomeShown: true)
+        addTeardownBlock { @MainActor in taskline.finish() }
+        let app = taskline.app
+        app.launch()
+        XCTAssert(taskline.windowCapture.waitForExistence(timeout: 15))
+        taskline.capture(["Renew the passport", "Call the landlord"])
+        taskline.resume("Renew the passport")
+        taskline.openQuickly()
+        XCTAssert(app.buttons["openQuickly.row"].waitForExistence(timeout: 10), "Open Quickly lists nothing")
+        try audit(app, "Open Quickly")
+        app.typeKey("1", modifierFlags: .command)
+        taskline.expectCard("Renew the passport")
+        try audit(app, "context card")
+        app.typeKey("l", modifierFlags: .command)
+        XCTAssert(app.descendants(matching: .any)["park.field"].waitForExistence(timeout: 10), "no park field")
+        try audit(app, "park field")
+        app.typeKey(.escape, modifierFlags: [])
+        app.typeKey(.escape, modifierFlags: [])
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssert(taskline.openQuicklyField.waitForNonExistence(timeout: 10), "Escape did not close Open Quickly")
+        taskline.quit()
+    }
+
     /// The sheet that names a group, with the reason a name is refused,
     /// and the main window with a group and a subgroup in the sidebar and
     /// the inspector's Group.

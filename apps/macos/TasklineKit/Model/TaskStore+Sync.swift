@@ -153,6 +153,7 @@ extension TaskStore {
         context.currentStale = true
         hasLoaded = true
         lastSynced = now()
+        refreshCoreSearch()
     }
 
     /// Reads the commits after the last position and the tasks they changed,
@@ -173,6 +174,7 @@ extension TaskStore {
         // records of it read before are read again, which changes nothing.
         let indexed = Self.indexes(session)
         var groupsChanged = false
+        var tasksChanged = false
         while true {
             let page: IPC.ListChangesResult
             do {
@@ -198,6 +200,7 @@ extension TaskStore {
                 }
                 .map(\.id))
             guard changed.count <= 50 else { return false }
+            tasksChanged = tasksChanged || !changed.isEmpty
             for id in changed.sorted() {
                 try await reload(id, session: session, workspace: workspace)
             }
@@ -209,6 +212,7 @@ extension TaskStore {
             if !page.more { break }
         }
         if groupsChanged { try await loadGroups(session) }
+        if tasksChanged { refreshCoreSearch() }
         lastSynced = now()
         return true
     }

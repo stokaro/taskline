@@ -81,12 +81,17 @@ const (
 	RefusedUrgency Refusal = "urgency"
 	// RefusedEmpty: no item of a digest is left for the channel.
 	RefusedEmpty Refusal = "empty"
+	// RefusedZone: the channel has quiet hours, but its time zone could
+	// not be loaded, so the window cannot be placed. Nothing is sent
+	// rather than sent into the quiet hours.
+	RefusedZone Refusal = "zone"
 )
 
 // Refusals returns every refusal.
 func Refusals() []Refusal {
 	return []Refusal{
 		RefusedPaused, RefusedDirection, RefusedUnpaired, RefusedRecipient, RefusedAudience, RefusedUrgency, RefusedEmpty,
+		RefusedZone,
 	}
 }
 
@@ -111,8 +116,8 @@ func deferTo(t time.Time) Decision { return Decision{Verdict: VerdictDefer, Unti
 func send(m Message) Decision { return Decision{Verdict: VerdictSend, Message: m} }
 
 // outbound refuses a notification that the channel does not carry
-// whatever it is about: it is paused, its direction is inbound only, or
-// it has no peer.
+// whatever it is about: it is paused, its direction is inbound only, it
+// has no peer, or it has quiet hours whose zone is not loaded.
 func (t Target) outbound() (Refusal, bool) {
 	r := t.Channel.Record()
 	switch {
@@ -122,6 +127,8 @@ func (t Target) outbound() (Refusal, bool) {
 		return RefusedDirection, true
 	case !t.paired():
 		return RefusedUnpaired, true
+	case !r.Quiet.IsZero() && t.Zone == nil:
+		return RefusedZone, true
 	}
 	return "", false
 }
@@ -130,7 +137,7 @@ func (t Target) outbound() (Refusal, bool) {
 // them.
 func (t Target) quiet(now time.Time) (time.Time, bool) {
 	q := t.Channel.Record().Quiet
-	if q.IsZero() || t.Zone == nil {
+	if q.IsZero() {
 		return time.Time{}, false
 	}
 	return q.Until(now, t.Zone)

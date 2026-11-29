@@ -141,6 +141,19 @@ struct ContextModelTests {
         #expect(content.links.isEmpty && content.people.isEmpty && content.note.isEmpty)
     }
 
+    @Test func recentContextsKeepTheirKindTitleAndArchive() throws {
+        let url = try TestBundle.url("fixtures").appending(path: "RecentContextsResult/task-and-group.json")
+        let result = try JSONDecoder().decode(IPC.RecentContextsResult.self, from: Data(contentsOf: url))
+        let recent = result.contexts.map(RecentContext.init)
+        #expect(
+            recent.map(\.ref) == [
+                .task("3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f"), .group("4a3b2c1d-0e9f-4a8b-b7c6-d5e4f3a2b1c0"),
+            ])
+        #expect(recent.map(\.title) == ["Renew the passport", "Paperwork"])
+        #expect(recent.map(\.archived) == [false, true])
+        #expect(recent[0].status == .open && recent[1].status == nil)
+    }
+
     @Test func activityNamesTheCommandsByTheirVerb() {
         let cases: [(String, ContextCardContent.Action)] = [
             ("tasks.create", .created), ("tasks.update", .edited), ("groups.rename", .edited),

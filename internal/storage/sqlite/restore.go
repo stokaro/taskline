@@ -33,6 +33,10 @@ type Restored struct {
 	// Organizations lists the organizations whose personal-sources
 	// setting the restore changed, with the restored value.
 	Organizations []OrganizationSetting
+	// Unpaired names the notification channels that the backup had as
+	// paired, or waiting for an answer to a pairing challenge, and that
+	// the restore unpaired ([Restore]).
+	Unpaired []string
 	// Unmerged is set when the write-ahead log of the replaced store could
 	// not be merged into it before the restore removed the log: the cause.
 	// The recovery copy keeps the store and its log as they were.
@@ -64,8 +68,11 @@ type Fence func(name, hash string) bool
 // migrated, without a pre-migration backup, since the backup is one, and a
 // newer one refused, and the integrity, foreign key and domain
 // checks run. Every active MCP client that fence does not keep is revoked
-// in the staged copy. Only a staging store that passes all of them is
-// activated. A write-ahead log that a crashed core left is first merged
+// in the staged copy, and every notification channel is unpaired there:
+// the backup holds the peer of its time, and a channel that was paired
+// again or unpaired since would talk to the old peer. The channel's
+// settings stay, and its owner pairs it again. Only a staging store that
+// passes all of them is activated. A write-ahead log that a crashed core left is first merged
 // into the live store. The live store, with any log, is copied to
 // backups/pre-restore-<time>.sqlite as the recovery copy; then the log is
 // removed and the staged store renamed over the live one, which is atomic.
@@ -83,7 +90,7 @@ func Restore(ctx context.Context, src string, opts Options, fence Fence) (Restor
 	if err != nil {
 		return Restored{}, errx.Wrap("create the staging directory", err)
 	}
-	r, err := activate(ctx, src, stageDir, opts, fence)
+	r, err := activate(ctx, src, stageDir, opts, fences{clients: fence, channels: true})
 	if err != nil {
 		return Restored{}, errors.Join(errx.Wrap("restore "+src, err), errx.Wrap("remove the staging directory", os.RemoveAll(stageDir)))
 	}
@@ -92,7 +99,7 @@ func Restore(ctx context.Context, src string, opts Options, fence Fence) (Restor
 
 // activate stages the backup at src in the directory stageDir, checks it
 // and puts it in place of the live store.
-func activate(ctx context.Context, src, stageDir string, opts Options, fence Fence) (Restored, error) {
+func activate(ctx context.Context, src, stageDir string, opts Options, fence fences) (Restored, error) {
 	staging := filepath.Join(stageDir, stagedStore)
 	r, err := stageAndCheck(ctx, src, staging, opts, fence)
 	if err != nil {
@@ -131,7 +138,7 @@ func activate(ctx context.Context, src, stageDir string, opts Options, fence Fen
 
 // stageAndCheck copies the backup at src to the new file staging, which
 // only the owner can read, and checks the copy as a restore does.
-func stageAndCheck(ctx context.Context, src, staging string, opts Options, fence Fence) (Restored, error) {
+func stageAndCheck(ctx context.Context, src, staging string, opts Options, fence fences) (Restored, error) {
 	f, err := os.OpenFile(filepath.Clean(staging), os.O_WRONLY|os.O_CREATE|os.O_EXCL, fileMode)
 	if err != nil {
 		return Restored{}, errx.Wrap("create the staging file", err)
@@ -161,7 +168,7 @@ func VerifyRestore(ctx context.Context, src, dir string, opts Options) (Manifest
 	// The directory is the caller's to choose, so the staged copy is not
 	// mapped ([storeURI]).
 	opts.unmapped = true
-	r, err := stageAndCheck(ctx, src, filepath.Join(stageDir, stagedStore), opts, keepClients)
+	r, err := stageAndCheck(ctx, src, filepath.Join(stageDir, stagedStore), opts, fences{clients: keepClients})
 	err = errors.Join(err, errx.Wrap("remove the staging directory", os.RemoveAll(stageDir)))
 	if err != nil {
 		return Manifest{}, errx.Wrap("verify the restore of "+src, err)
@@ -171,6 +178,15 @@ func VerifyRestore(ctx context.Context, src, dir string, opts Options) (Manifest
 
 // keepClients is the fence of a restore check, whose copy no client uses.
 func keepClients(string, string) bool { return true }
+
+// fences says what a restore fences in the staged copy: the MCP clients
+// that clients does not keep, and, for a restore that goes live, the
+// pairing of every channel. A check of a backup fences nothing, so its
+// manifest is the one of the store the backup came from.
+type fences struct {
+	clients  Fence
+	channels bool
+}
 
 // at marks a step of a restore for the crash tests ([Options.crash]).
 func (o Options) at(step string) {
@@ -230,14 +246,17 @@ func stage(ctx context.Context, src, stagingURI string) error {
 // ([Info.SearchRebuilt]). It then revokes the clients that fence does not
 // keep, reads every record back through the domain and exports it for its
 // manifest. It leaves the staging file closed, as a single file, synced.
-func check(ctx context.Context, staging string, opts Options, fence Fence) (Restored, error) {
+func check(ctx context.Context, staging string, opts Options, fence fences) (Restored, error) {
 	opts.Path, opts.HighWaterMark, opts.staged = staging, "", true
 	s, err := Open(ctx, opts)
 	if err != nil {
 		return Restored{}, err
 	}
 	r := Restored{Info: s.Info()}
-	r.Revoked, err = s.fenceClients(ctx, fence)
+	r.Revoked, err = s.fenceClients(ctx, fence.clients)
+	if err == nil && fence.channels {
+		r.Unpaired, err = s.unpairChannels(ctx)
+	}
 	if err == nil {
 		err = s.scanRecords(ctx)
 	}
@@ -285,6 +304,35 @@ func (s *Store) fenceClients(ctx context.Context, fence Fence) (revoked []string
 		return nil, errx.Wrap("commit the revoked MCP clients", err)
 	}
 	return revoked, nil
+}
+
+// unpairChannels unpairs every channel that has a peer or an open pairing
+// challenge, ends every consumer lease, and returns the names of the
+// channels it unpaired. The pairing generation grows, so an action
+// reference made under the old pairing is refused.
+func (s *Store) unpairChannels(ctx context.Context) (unpaired []string, err error) {
+	tx, err := s.writer.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, errx.Wrap("begin a write transaction", err)
+	}
+	defer func() { err = finish(tx, err) }()
+	unpaired, err = queryAll(ctx, tx, "list the paired channels", scanString,
+		`SELECT c.name`+channelFrom+` WHERE s.pairing_status <> 'unpaired' ORDER BY c.name`)
+	if err != nil {
+		return nil, err
+	}
+	_, err = tx.ExecContext(ctx,
+		`UPDATE channel_states
+		    SET pairing_generation = pairing_generation + (pairing_status <> 'unpaired'), pairing_status = 'unpaired',
+		        pairing_code_hash = NULL, pairing_expires_at = NULL, peer_conversation = NULL, peer_sender = NULL,
+		        paired_at = NULL, lease_owner = NULL, lease_until = NULL`)
+	if err != nil {
+		return nil, errx.Wrap("unpair the channels", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, errx.Wrap("commit the unpaired channels", err)
+	}
+	return unpaired, nil
 }
 
 // mergeLog merges the write-ahead log that a crashed core left into the
