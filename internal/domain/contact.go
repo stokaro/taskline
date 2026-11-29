@@ -1,8 +1,8 @@
 package domain
 
 import (
+	"encoding/hex"
 	"errors"
-	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -250,28 +250,100 @@ func secretParam(name string) bool {
 // errors: absolute HTTP or HTTPS with a host, no white space or control
 // characters, no user information, and no query parameter that carries a
 // credential. It does not rewrite the URL, so a signed URL keeps every
-// parameter.
+// parameter. The domain imports no net package, so the check reads the
+// parts it needs itself (RFC 3986 §3).
 func CheckWebURL(s, field string) error {
 	if strings.ContainsFunc(s, unicode.IsSpace) || strings.ContainsFunc(s, unicode.IsControl) {
 		return Invalid(field, ReasonInvalidValue, "the URL contains white space or a control character")
 	}
-	u, err := url.Parse(s)
-	if err != nil || (!strings.EqualFold(u.Scheme, "http") && !strings.EqualFold(u.Scheme, "https")) || u.Host == "" {
+	authority, query, ok := splitWebURL(s)
+	switch {
+	case ok && strings.Contains(authority, "@"):
+		return Invalid(field, ReasonInvalidValue, "the URL must not contain a user name or a password")
+	case !ok || !validHostPort(authority):
 		return Invalid(field, ReasonInvalidValue, "the URL must be an absolute http or https URL with a host")
 	}
-	if u.User != nil {
-		return Invalid(field, ReasonInvalidValue, "the URL must not contain a user name or a password")
-	}
-	q, err := url.ParseQuery(u.RawQuery)
-	if err != nil {
-		return Invalid(field, ReasonInvalidValue, "the URL has a malformed query")
-	}
-	for name := range q {
+	for pair := range strings.SplitSeq(query, "&") {
+		raw, _, _ := strings.Cut(pair, "=")
+		name, ok := unescapeQuery(raw)
+		if !ok || strings.Contains(pair, ";") {
+			return Invalid(field, ReasonInvalidValue, "the URL has a malformed query")
+		}
 		if secretParam(name) {
 			return Invalid(field, ReasonInvalidValue, "the URL carries a credential in its "+strconv.Quote(name)+" parameter")
 		}
 	}
 	return nil
+}
+
+// splitWebURL returns the authority and the query of an absolute http or
+// https URL, or false when s is not one or has no authority.
+func splitWebURL(s string) (authority, query string, ok bool) {
+	scheme, rest, found := strings.Cut(s, "://")
+	if !found || !strings.EqualFold(scheme, "http") && !strings.EqualFold(scheme, "https") {
+		return "", "", false
+	}
+	end := strings.IndexAny(rest, "/?#")
+	if end < 0 {
+		end = len(rest)
+	}
+	authority, rest = rest[:end], rest[end:]
+	rest, _, _ = strings.Cut(rest, "#")
+	_, query, _ = strings.Cut(rest, "?")
+	return authority, query, authority != ""
+}
+
+// validHostPort reports whether an authority without user information is
+// a host, a registered name or a bracketed IPv6 address, with an optional
+// decimal port.
+func validHostPort(a string) bool {
+	if rest, ok := strings.CutPrefix(a, "["); ok {
+		ip, port, closed := strings.Cut(rest, "]")
+		return closed && ip != "" && strings.Trim(ip, "0123456789abcdefABCDEF:.") == "" && validPort(port)
+	}
+	host, port := a, ""
+	if i := strings.LastIndexByte(a, ':'); i >= 0 {
+		host, port = a[:i], a[i:]
+	}
+	_, escaped := unescapeQuery(host)
+	return host != "" && escaped && validPort(port) && !strings.ContainsFunc(host, func(r rune) bool {
+		return r < utf8.RuneSelf && !isASCIIAlnum(r) && !strings.ContainsRune("-._~%!$&'()*+,;=", r)
+	})
+}
+
+// validPort reports whether p is empty, or a colon and decimal digits.
+func validPort(p string) bool {
+	return p == "" || p[0] == ':' && strings.Trim(p[1:], "0123456789") == ""
+}
+
+func isASCIIAlnum(r rune) bool {
+	return r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9'
+}
+
+// unescapeQuery decodes a query component as a form does: a plus is a
+// space and a percent sign starts two hexadecimal digits. It reports false
+// for a malformed escape.
+func unescapeQuery(s string) (string, bool) {
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '+':
+			b.WriteByte(' ')
+		case '%':
+			if i+2 >= len(s) {
+				return "", false
+			}
+			v, err := hex.DecodeString(s[i+1 : i+3])
+			if err != nil {
+				return "", false
+			}
+			b.Write(v)
+			i += 2
+		default:
+			b.WriteByte(s[i])
+		}
+	}
+	return b.String(), true
 }
 
 // RestoreContact rebuilds a contact from a stored record and checks the

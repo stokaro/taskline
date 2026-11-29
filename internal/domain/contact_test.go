@@ -2,7 +2,6 @@ package domain_test
 
 import (
 	"errors"
-	"net/url"
 	"slices"
 	"strings"
 	"testing"
@@ -65,7 +64,7 @@ func TestCreateContactRefuses(t *testing.T) {
 	email := func(v string) []domain.ContactMethod {
 		return []domain.ContactMethod{{ID: methodID(c, 1), Kind: domain.ContactEmail, Value: v}}
 	}
-	withPassword := (&url.URL{Scheme: "https", Host: "x.test", User: url.UserPassword("a", "b")}).String()
+	withUserInfo := userInfoURL("a", "b", "x.test")
 	many := make([]domain.ContactMethod, domain.MaxContactMethods+1)
 	for i := range many {
 		many[i] = domain.ContactMethod{ID: methodID(c, byte(i+1)), Kind: domain.ContactPhone, Value: "1"}
@@ -99,7 +98,7 @@ func TestCreateContactRefuses(t *testing.T) {
 			DisplayName: "A", Methods: []domain.ContactMethod{{ID: methodID(c, 1), Kind: domain.ContactPhone, Value: "+()"}},
 		}},
 		{"a URL with a password", "methods[0].value", domain.NewContact{
-			DisplayName: "A", Methods: []domain.ContactMethod{{ID: methodID(c, 1), Kind: domain.ContactURL, Value: withPassword}},
+			DisplayName: "A", Methods: []domain.ContactMethod{{ID: methodID(c, 1), Kind: domain.ContactURL, Value: withUserInfo}},
 		}},
 	} {
 		in := tc.in
@@ -173,20 +172,30 @@ func TestRestoreContactRefusesStoredRows(t *testing.T) {
 	}
 }
 
+// userInfoURL returns an HTTPS URL of host with a user name and a
+// password, which [domain.CheckWebURL] refuses.
+func userInfoURL(user, password, host string) string {
+	return "https://" + user + ":" + password + "@" + host + "/"
+}
+
 func TestCheckWebURL(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)
-	withPassword := (&url.URL{Scheme: "https", Host: "example.test", User: url.UserPassword("u", "p")}).String()
+	withUserInfo := userInfoURL("u", "p", "example.test")
 	for _, ok := range []string{
 		"https://example.test", "HTTP://example.test/a?b=c#d", "https://example.test/?X-Amz-Signature=abc&X-Amz-Expires=60",
-		"https://example.test/?token_type=bearer",
+		"https://example.test/?token_type=bearer", "https://example.test:8443/a@b", "https://[2001:db8::1]:8443/",
+		"https://b\u00fccher.test/", "https://example.test/?q=a+b&r=%41", "https://example.test?", "https://example.test/#?password=x",
 	} {
 		c.Assert(domain.CheckWebURL(ok, "url"), qt.IsNil, qt.Commentf("%s", ok))
 	}
 	for _, bad := range []string{
-		"", "example.test", "ftp://example.test", "https://", "https://u@example.test", withPassword,
+		"", "example.test", "ftp://example.test", "https://", "https://u@example.test", withUserInfo,
 		"https://example.test/a b", "https://example.test/?access_token=x", "https://example.test/?API_KEY=x",
 		"https://example.test/?a=1&password=2", "https://example.test/?%zz", "javascript:alert(1)", "file:///etc/hosts",
+		"https://example.test/?pass%77ord=1", "https://example.test/?x&PASSWORD", "https://example.test/?a=1;b=2",
+		"https://example.test/?a%2", "https:example.test", "https://:443/", "https://example.test:80a/", "https://[::1/",
+		"https://[]/", "https://ex<ample.test/", "https://ex%zzample.test/", "mailto:a@example.test", "https://@example.test/",
 	} {
 		c.Assert(domain.CheckWebURL(bad, "url"), qt.ErrorIs, domain.ErrValidation, qt.Commentf("%q", bad))
 	}
