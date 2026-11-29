@@ -231,7 +231,9 @@ jobs:
   # commit on every push, and committing the higher numbers is optional. A
   # change to the ratchet itself sweeps every package and records the whole
   # baseline again, lower numbers included, and the merge guard lists every
-  # lowered number. A baseline that HEAD lacks fails the leg, so a pull
+  # lowered number; there a higher number fails the leg too, so the
+  # committed baselines are exactly what the sweeps of the new ratchet
+  # recorded. A baseline that HEAD lacks fails the leg, so a pull
   # request that deletes one cannot pass. A push to master has no change
   # against master, so only pull requests run it.
   mutation:
@@ -277,6 +279,7 @@ jobs:
         env:
           BASELINE: quality/mutation-baseline-${{ matrix.system }}.json
           ARTIFACT: mutation-baseline-${{ matrix.system }}
+          RATCHET: ${{ needs.changes.outputs.ratchet }}
         run: |
           if ! git cat-file -e "HEAD:$BASELINE" 2>/dev/null; then
             echo "::error file=$BASELINE::HEAD has no $BASELINE; a pull request must not delete a mutation baseline."
@@ -321,7 +324,10 @@ jobs:
           if [ "$status" -ne 0 ]; then
             echo "differs=true" >>"$GITHUB_OUTPUT"
           fi
-          if [ "$status" -eq 3 ]; then
+          if [ "$status" -eq 3 ] && [ "$RATCHET" = true ]; then
+            echo "::error file=$BASELINE::This ratchet change recorded higher numbers than $BASELINE holds. A ratchet change commits exactly what its sweep recorded: commit the file from this run's $ARTIFACT artifact as $BASELINE and push."
+            exit 1
+          elif [ "$status" -eq 3 ]; then
             echo "::notice file=$BASELINE::This run recorded higher numbers than $BASELINE holds. Committing the file from its $ARTIFACT artifact locks them in; it is optional."
           elif [ "$status" -ne 0 ]; then
             echo "::error file=$BASELINE::$BASELINE is behind this run. Commit the file from this run's $ARTIFACT artifact as $BASELINE and push."
