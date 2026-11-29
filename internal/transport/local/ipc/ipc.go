@@ -78,7 +78,7 @@ func Methods() []string {
 		MethodChangesList, MethodChangesSubscribe,
 		MethodOrganizationsCreate, MethodOrganizationsRename, MethodOrganizationsList,
 		MethodGroupsCreate, MethodGroupsUpdate, MethodGroupsMove, MethodGroupsArchive, MethodGroupsUnarchive, MethodGroupsList,
-		MethodGroupsDelete, MethodStoreBackup, MethodStoreExport,
+		MethodGroupsDelete, MethodContextPark, MethodContextResume, MethodContextGet, MethodStoreBackup, MethodStoreExport,
 	}
 }
 

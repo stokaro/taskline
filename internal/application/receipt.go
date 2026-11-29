@@ -55,6 +55,11 @@ const (
 	CommandArchiveGroup       = "groups.archive"
 	CommandUnarchiveGroup     = "groups.unarchive"
 	CommandDeleteGroup        = "groups.delete"
+
+	// CommandParkContext saves the resume note of a task or a group, and
+	// CommandResumeContext makes one the actor's current context.
+	CommandParkContext   = "context.park"
+	CommandResumeContext = "context.resume"
 )
 
 // Entity kinds in [Affected], [Ref], [ChangeRecord] and [AuditEntry]
@@ -63,6 +68,9 @@ const (
 	KindTask         = "task"
 	KindGroup        = "group"
 	KindOrganization = "organization"
+	// KindCurrentContext names a principal's current context in a
+	// workspace by the principal's ID.
+	KindCurrentContext = "current_context"
 	// KindClient names an MCP client by its ID; it appears only in audit
 	// records.
 	KindClient = "mcp_client"
@@ -199,6 +207,10 @@ type taskDoc struct {
 	OrganizationAssignment  string `json:"organization_assignment,omitzero"`
 	OrganizationID          string `json:"organization_id,omitzero"`
 	EffectiveOrganizationID string `json:"effective_organization_id,omitzero"`
+	// The resume note is absent from results stored before schema 12 and
+	// when the task has none.
+	ResumeNote      string    `json:"resume_note,omitzero"`
+	ResumeUpdatedAt time.Time `json:"resume_updated_at,omitzero"`
 }
 
 // deadlineDoc is the stored form of a deadline in a receipt result, with
@@ -265,6 +277,9 @@ func encodeTask(e TaskEntity) ([]byte, error) {
 		OrganizationAssignment:  string(r.Organization.Assignment),
 		OrganizationID:          r.Organization.ID.String(),
 		EffectiveOrganizationID: e.Organization.String(),
+
+		ResumeNote:      r.Resume.Text,
+		ResumeUpdatedAt: r.Resume.UpdatedAt,
 	}, json.Deterministic(true))
 	if err != nil {
 		return nil, errx.Wrap("encode the receipt result", err)
@@ -330,6 +345,7 @@ func restoreTaskDoc(b []byte) (TaskEntity, error) {
 		ActivationSeq: d.ActivationSeq,
 		SortKey:       domain.SortKey(d.SortKey),
 		Organization:  domain.TaskOrganization{Assignment: domain.OrganizationAssignment(d.OrganizationAssignment)},
+		Resume:        domain.ResumeNote{Text: d.ResumeNote, UpdatedAt: d.ResumeUpdatedAt},
 	}
 	if d.ActivationSeq == 0 {
 		r.ActivationSeq = 1

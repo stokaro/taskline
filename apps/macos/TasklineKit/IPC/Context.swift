@@ -1,0 +1,162 @@
+import Foundation
+
+extension IPC {
+    /// The kind of entity a context card shows.
+    public enum ContextKind: String, Codable, CaseIterable, Sendable {
+        case task, group
+    }
+
+    /// How the principal reached the core when it ran a command that a card
+    /// lists; the core's own jobs are not activity.
+    public enum ClientKind: String, Codable, CaseIterable, Sendable {
+        case local
+        case mcpClient = "mcp_client"
+    }
+
+    /// Saves the resume note of a task or a group at the revision the client
+    /// last saw. Exactly one of taskID and groupID names the target; an
+    /// absent note clears it.
+    public struct ParkContextParams: Codable, Hashable, Sendable {
+        public var workspaceID: String
+        public var idempotencyKey: String
+        public var taskID: String?
+        public var groupID: String?
+        public var expectedRevision: Int64
+        public var resumeNote: String?
+
+        public init(
+            workspaceID: String, idempotencyKey: String, taskID: String? = nil, groupID: String? = nil,
+            expectedRevision: Int64, resumeNote: String? = nil
+        ) {
+            self.workspaceID = workspaceID
+            self.idempotencyKey = idempotencyKey
+            self.taskID = taskID
+            self.groupID = groupID
+            self.expectedRevision = expectedRevision
+            self.resumeNote = resumeNote
+        }
+
+        public enum CodingKeys: String, CodingKey, CaseIterable {
+            case workspaceID = "workspace_id"
+            case idempotencyKey = "idempotency_key"
+            case taskID = "task_id"
+            case groupID = "group_id"
+            case expectedRevision = "expected_revision"
+            case resumeNote = "resume_note"
+        }
+    }
+
+    /// Makes a task or a group the principal's current context. Exactly one
+    /// of taskID and groupID names the target.
+    public struct ResumeContextParams: Codable, Hashable, Sendable {
+        public var workspaceID: String
+        public var idempotencyKey: String
+        public var taskID: String?
+        public var groupID: String?
+
+        public init(workspaceID: String, idempotencyKey: String, taskID: String? = nil, groupID: String? = nil) {
+            self.workspaceID = workspaceID
+            self.idempotencyKey = idempotencyKey
+            self.taskID = taskID
+            self.groupID = groupID
+        }
+
+        public enum CodingKeys: String, CodingKey, CaseIterable {
+            case workspaceID = "workspace_id"
+            case idempotencyKey = "idempotency_key"
+            case taskID = "task_id"
+            case groupID = "group_id"
+        }
+    }
+
+    /// Asks for the card of a task or a group, or of the current context
+    /// when it names neither.
+    public struct GetContextParams: Codable, Hashable, Sendable {
+        public var workspaceID: String
+        public var taskID: String?
+        public var groupID: String?
+
+        public init(workspaceID: String, taskID: String? = nil, groupID: String? = nil) {
+            self.workspaceID = workspaceID
+            self.taskID = taskID
+            self.groupID = groupID
+        }
+
+        public enum CodingKeys: String, CodingKey, CaseIterable {
+            case workspaceID = "workspace_id"
+            case taskID = "task_id"
+            case groupID = "group_id"
+        }
+    }
+
+    /// The card; absent when the params name no target and there is no
+    /// current context.
+    public struct GetContextResult: Codable, Hashable, Sendable {
+        public var card: ContextCard?
+
+        public enum CodingKeys: String, CodingKey, CaseIterable {
+            case card
+        }
+    }
+
+    /// What the context card of a task or a group shows.
+    public struct ContextCard: Codable, Hashable, Sendable, Identifiable {
+        public var kind: ContextKind
+        public var id: String
+        /// The title of a task.
+        public var title: String?
+        /// The name of a group.
+        public var name: String?
+        /// The status of a task.
+        public var status: TaskStatus?
+        /// The group of a task; absent for Inbox.
+        public var groupID: String?
+        /// The root group of a subgroup.
+        public var parentID: String?
+        /// The revision context.park expects.
+        public var revision: Int64
+        public var resumeNote: String?
+        public var resumeUpdatedAt: Timestamp?
+        public var archivedAt: Timestamp?
+        public var deletedAt: Timestamp?
+        public var current: Bool
+        public var resumedAt: Timestamp?
+        /// Up to 5 tasks in the order of Next.
+        public var nextTasks: [TaskSummary]
+        /// Up to 10 of the latest commands, the latest first.
+        public var recent: [ContextActivity]
+
+        public enum CodingKeys: String, CodingKey, CaseIterable {
+            case kind, id, title, name, status
+            case groupID = "group_id"
+            case parentID = "parent_id"
+            case revision
+            case resumeNote = "resume_note"
+            case resumeUpdatedAt = "resume_updated_at"
+            case archivedAt = "archived_at"
+            case deletedAt = "deleted_at"
+            case current
+            case resumedAt = "resumed_at"
+            case nextTasks = "next_tasks"
+            case recent
+        }
+    }
+
+    /// One command in the recent activity of a card.
+    public struct ContextActivity: Codable, Hashable, Sendable {
+        public var at: Timestamp
+        public var command: String
+        public var clientKind: ClientKind
+        /// Absent when a local program gave no name.
+        public var clientName: String?
+        /// The command's own entity at the revision it left.
+        public var target: Affected
+
+        public enum CodingKeys: String, CodingKey, CaseIterable {
+            case at, command
+            case clientKind = "client_kind"
+            case clientName = "client_name"
+            case target
+        }
+    }
+}

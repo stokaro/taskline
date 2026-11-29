@@ -67,6 +67,9 @@ func methods() []method {
 		{ipc.MethodGroupsUnarchive, reflect.TypeFor[ipc.ChangeGroupParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodGroupsList, reflect.TypeFor[ipc.ListGroupsParams](), reflect.TypeFor[ipc.ListGroupsResult]()},
 		{ipc.MethodGroupsDelete, reflect.TypeFor[ipc.DeleteGroupParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodContextPark, reflect.TypeFor[ipc.ParkContextParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodContextResume, reflect.TypeFor[ipc.ResumeContextParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodContextGet, reflect.TypeFor[ipc.GetContextParams](), reflect.TypeFor[ipc.GetContextResult]()},
 		{ipc.MethodStoreBackup, reflect.TypeFor[ipc.StoreFileParams](), reflect.TypeFor[ipc.BackupResult]()},
 		{ipc.MethodStoreExport, reflect.TypeFor[ipc.StoreFileParams](), reflect.TypeFor[ipc.ExportResult]()},
 	}

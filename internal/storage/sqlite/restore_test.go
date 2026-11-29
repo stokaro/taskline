@@ -212,6 +212,12 @@ func TestRestoreRefusesABadBackup(t *testing.T) {
 			backupOf(c, path)
 			(&fixture{c: c, path: path}).exec(`UPDATE tasks SET title = 'Pad' || char(1) || 'ding'`)
 		}, nil, `restore .*: .*the title contains a control character`},
+		{"a current context the store cannot read", func(c *qt.C, path string) {
+			backupOf(c, path)
+			f := &fixture{c: c, path: path}
+			f.exec(`INSERT INTO current_contexts (workspace_id, principal_id, revision, target_kind, target_id, resumed_at)
+				SELECT workspace_id, created_by, 1, 'task', id, 'yesterday' FROM tasks`)
+		}, nil, `restore .*: current context [0-9a-f-]+/[0-9a-f-]+ breaks a rule of this build: .*parse a stored time.*`},
 		// The staged copy is migrated before the record is refused, and no
 		// pre-migration backup reaches the data directory.
 		{"an older schema with a record the domain refuses", func(c *qt.C, path string) {

@@ -80,6 +80,9 @@ func provenanceRules() map[string]provenanceRule {
 		CommandUnarchiveGroup:     noTask,
 		CommandDeleteGroup: none("the tasks of a deleted group go to Inbox as a consequence of the delete, not by an edit of " +
 			"each task: the audit record lists what changed in each, and an inherited task becomes personal when it is read"),
+		CommandParkContext: none("a resume note is the user's own note, never extracted from a source, and is not among " +
+			"the fields a source assigns"),
+		CommandResumeContext:      none("resuming changes the actor's current context, not the task or the group"),
 		CommandReconcileDeadlines: none("the overdue time is derived from the time zone rules; no one edited the deadline"),
 		CommandPurgeDeleted:       none("the purge removes the task's provenance with the task"),
 	}

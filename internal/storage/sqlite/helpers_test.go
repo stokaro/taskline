@@ -108,7 +108,7 @@ func checkStore(t *testing.T, check func(ctx context.Context, rt *rapid.T)) {
 // fields unexported, with ==.
 var cmpDomain = cmpopts.EquateComparable(domain.Task{}, domain.TaskID{}, domain.WorkspaceID{}, domain.PrincipalID{},
 	domain.IdempotencyKey{}, domain.ClientID{}, domain.ClientName{}, domain.ClientTokenHash{}, domain.Group{}, domain.GroupID{},
-	domain.Organization{}, domain.OrganizationID{})
+	domain.Organization{}, domain.OrganizationID{}, domain.CurrentContext{})
 
 // assertCorrupt checks that err reports corrupt stored data and carries
 // nothing a transport would take for invalid input.

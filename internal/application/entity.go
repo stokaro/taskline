@@ -1,6 +1,7 @@
 package application
 
 import (
+	"encoding/json/v2"
 	"errors"
 	"strconv"
 
@@ -104,7 +105,25 @@ func receiptResults() map[string]func([]byte) (Entity, error) {
 		CommandArchiveGroup:       decodeGroupEntity,
 		CommandUnarchiveGroup:     decodeGroupEntity,
 		CommandDeleteGroup:        decodeGroupEntity,
+
+		CommandParkContext:   decodeContextEntity,
+		CommandResumeContext: decodeContextEntity,
 	}
+}
+
+// decodeContextEntity restores the target that a context command stored:
+// a task, whose stored form has a title, or a group.
+func decodeContextEntity(b []byte) (Entity, error) {
+	var probe struct {
+		Title *string `json:"title"`
+	}
+	if err := json.Unmarshal(b, &probe); err != nil {
+		return nil, errx.ClassifyNew("decode the receipt result: "+err.Error(), domain.ErrCorruptRecord)
+	}
+	if probe.Title != nil {
+		return decodeTaskEntity(b)
+	}
+	return decodeGroupEntity(b)
 }
 
 func decodeTaskEntity(b []byte) (Entity, error) {

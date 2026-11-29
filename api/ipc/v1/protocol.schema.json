@@ -296,6 +296,13 @@
       ],
       "type": "object"
     },
+    "ClientKind": {
+      "enum": [
+        "local",
+        "mcp_client"
+      ],
+      "type": "string"
+    },
     "ClientParams": {
       "additionalProperties": false,
       "properties": {
@@ -370,6 +377,120 @@
         "expected_revision"
       ],
       "type": "object"
+    },
+    "ContextActivity": {
+      "properties": {
+        "at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "client_kind": {
+          "$ref": "#/$defs/ClientKind"
+        },
+        "client_name": {
+          "type": "string"
+        },
+        "command": {
+          "type": "string"
+        },
+        "target": {
+          "$ref": "#/$defs/Affected"
+        }
+      },
+      "required": [
+        "at",
+        "command",
+        "client_kind",
+        "target"
+      ],
+      "type": "object"
+    },
+    "ContextCard": {
+      "properties": {
+        "archived_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "current": {
+          "type": "boolean"
+        },
+        "deleted_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "group_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/ContextKind"
+        },
+        "name": {
+          "maxLength": 200,
+          "type": "string"
+        },
+        "next_tasks": {
+          "items": {
+            "$ref": "#/$defs/TaskSummary"
+          },
+          "maxItems": 5,
+          "type": "array"
+        },
+        "parent_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "recent": {
+          "items": {
+            "$ref": "#/$defs/ContextActivity"
+          },
+          "maxItems": 10,
+          "type": "array"
+        },
+        "resume_note": {
+          "maxLength": 1000,
+          "type": "string"
+        },
+        "resume_updated_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "resumed_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "status": {
+          "$ref": "#/$defs/Status"
+        },
+        "title": {
+          "maxLength": 200,
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "id",
+        "revision",
+        "current",
+        "next_tasks",
+        "recent"
+      ],
+      "type": "object"
+    },
+    "ContextKind": {
+      "enum": [
+        "task",
+        "group"
+      ],
+      "type": "string"
     },
     "CreateGroupParams": {
       "additionalProperties": false,
@@ -791,6 +912,35 @@
         "reason",
         "message"
       ],
+      "type": "object"
+    },
+    "GetContextParams": {
+      "additionalProperties": false,
+      "properties": {
+        "group_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "task_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id"
+      ],
+      "type": "object"
+    },
+    "GetContextResult": {
+      "properties": {
+        "card": {
+          "$ref": "#/$defs/ContextCard"
+        }
+      },
       "type": "object"
     },
     "GetTaskParams": {
@@ -1458,6 +1608,41 @@
       ],
       "type": "string"
     },
+    "ParkContextParams": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "group_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "resume_note": {
+          "maxLength": 1000,
+          "type": "string"
+        },
+        "task_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "idempotency_key",
+        "expected_revision"
+      ],
+      "type": "object"
+    },
     "Ref": {
       "properties": {
         "id": {
@@ -1607,6 +1792,32 @@
       "required": [
         "jsonrpc",
         "id"
+      ],
+      "type": "object"
+    },
+    "ResumeContextParams": {
+      "additionalProperties": false,
+      "properties": {
+        "group_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "task_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "idempotency_key"
       ],
       "type": "object"
     },
@@ -2071,6 +2282,14 @@
         "pinned": {
           "type": "boolean"
         },
+        "resume_note": {
+          "maxLength": 1000,
+          "type": "string"
+        },
+        "resume_updated_at": {
+          "format": "date-time",
+          "type": "string"
+        },
         "revision": {
           "minimum": 1,
           "type": "integer"
@@ -2516,6 +2735,18 @@
       "clients.set_scopes": {
         "params": "#/$defs/SetClientScopesParams",
         "result": "#/$defs/Client"
+      },
+      "context.get": {
+        "params": "#/$defs/GetContextParams",
+        "result": "#/$defs/GetContextResult"
+      },
+      "context.park": {
+        "params": "#/$defs/ParkContextParams",
+        "result": "#/$defs/MutationResult"
+      },
+      "context.resume": {
+        "params": "#/$defs/ResumeContextParams",
+        "result": "#/$defs/MutationResult"
       },
       "drain": {
         "params": "#/$defs/DrainParams",

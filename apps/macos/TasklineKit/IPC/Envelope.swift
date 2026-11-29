@@ -221,5 +221,8 @@ extension IPC {
         case tasksRestore = "tasks.restore"
         case tasksMove = "tasks.move"
         case changesList = "changes.list"
+        case contextPark = "context.park"
+        case contextResume = "context.resume"
+        case contextGet = "context.get"
     }
 }

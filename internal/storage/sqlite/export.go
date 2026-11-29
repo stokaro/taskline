@@ -43,6 +43,7 @@ func exportRules() map[string]exportRule {
 		"audit_records":     {},
 		"change_records":    {},
 		"command_receipts":  {},
+		"current_contexts":  {},
 		"deleted_ids":       {},
 		"effect_outbox":     {},
 		"field_overrides":   {},

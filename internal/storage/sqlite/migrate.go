@@ -294,8 +294,8 @@ func (r *refusal) Error() string {
 
 // restoreAll reads every record that has a domain restore through it:
 // each task, MCP client, receipt, organization, group, change record,
-// source origin, provenance edge and field override, as a later read
-// would, and the client kind, outcome and reason of each audit record
+// source origin, provenance edge, field override and current context, as
+// a later read would, and the client kind, outcome and reason of each audit record
 // ([application.CheckAuditRecord]). The first record the domain refuses
 // ends the scan with a [refusal]. Each query selects the
 // record's key first, so the refusal can name the record even when
@@ -326,7 +326,13 @@ func restoreAll(ctx context.Context, tx *sql.Tx) error {
 	if err != nil {
 		return err
 	}
-	if err := restoreProvenance(ctx, tx); err != nil {
+	err = restoreProvenance(ctx, tx)
+	if err != nil {
+		return err
+	}
+	err = eachRecord(ctx, tx, "current context",
+		`SELECT workspace_id || '/' || principal_id, `+contextColumns+` FROM current_contexts`, restoreContext)
+	if err != nil {
 		return err
 	}
 	return eachRecord(ctx, tx, "audit record",
@@ -390,6 +396,11 @@ func restoreOrganization(row scanner) error {
 
 func restoreGroup(row scanner) error {
 	_, err := scanGroup(row)
+	return err
+}
+
+func restoreContext(row scanner) error {
+	_, err := scanContext(row)
 	return err
 }
 

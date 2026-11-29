@@ -309,8 +309,14 @@ func TestSearchMigrationIndexesExistingTasks(t *testing.T) {
 	before := slicesIndex(c, all, "_task_search.sql")
 	f.base = all[:before]
 	s := f.open()
-	f.insert(s, f.newTask(s, "Water the насчёт plants"))
+	ws, owner := s.Info().Workspace.String(), s.Info().Owner.String()
 	c.Assert(s.Close(), qt.IsNil)
+	// The task is written with the columns of the schema before the index.
+	_, err := f.raw().ExecContext(bounded(c), `INSERT INTO tasks (workspace_id, id, revision, title, status, urgency, created_at,
+		created_by, updated_at, updated_by, activation_seq, pinned, deadline_kind, sort_key, organization_assignment)
+		VALUES (?, ?, 1, 'Water the насчёт plants', 'open', 'normal', ?, ?, ?, ?, 1, 0, 'none', 'V', 'inherited')`,
+		ws, f.taskID().String(), "2026-11-26T08:00:00.000000Z", owner, "2026-11-26T08:00:00.000000Z", owner)
+	c.Assert(err, qt.IsNil)
 
 	f.base = nil
 	upgraded := f.open()

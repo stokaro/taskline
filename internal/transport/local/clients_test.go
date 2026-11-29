@@ -68,14 +68,15 @@ func TestHelloAsClient(t *testing.T) {
 	}{
 		{"read", domain.ScopeRead, []string{
 			ipc.MethodHello, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodTasksSearch, ipc.MethodChangesList,
-			ipc.MethodOrganizationsList, ipc.MethodGroupsList,
+			ipc.MethodOrganizationsList, ipc.MethodGroupsList, ipc.MethodContextGet,
 		}},
 		{"read write", domain.DefaultScopes, []string{
 			ipc.MethodHello, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodTasksSearch, ipc.MethodChangesList,
-			ipc.MethodOrganizationsList, ipc.MethodGroupsList,
+			ipc.MethodOrganizationsList, ipc.MethodGroupsList, ipc.MethodContextGet,
 			ipc.MethodTasksCreate, ipc.MethodTasksUpdate, ipc.MethodTasksComplete,
 			ipc.MethodTasksCancel, ipc.MethodTasksReopen, ipc.MethodTasksSetStatus, ipc.MethodTasksMove,
 			ipc.MethodOrganizationsCreate, ipc.MethodOrganizationsRename, ipc.MethodGroupsCreate, ipc.MethodGroupsUpdate, ipc.MethodGroupsMove,
+			ipc.MethodContextPark, ipc.MethodContextResume,
 		}},
 	}
 	for _, tc := range tests {

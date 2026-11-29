@@ -316,6 +316,7 @@ func TestReceiptsDecodeByCommandType(t *testing.T) {
 		application.CommandCreateGroup, application.CommandUpdateGroup, application.CommandMoveGroup,
 		application.CommandArchiveGroup, application.CommandUnarchiveGroup,
 		application.CommandMoveTask, application.CommandDeleteGroup,
+		application.CommandParkContext, application.CommandResumeContext,
 	})
 	slices.Sort(want)
 	c.Assert(application.ResultCommandTypes(), qt.DeepEquals, want)

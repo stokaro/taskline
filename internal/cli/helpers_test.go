@@ -69,9 +69,11 @@ type fakeCore struct {
 	ids         *ids.Sequence
 	gets        []application.GetTask
 	registry    registry
-	// GroupService serves the organizations and groups methods; nil fails
-	// the test that reaches one.
+	// GroupService serves the organizations and groups methods, and
+	// ContextService the context methods; nil fails the test that reaches
+	// one.
 	local.GroupService
+	local.ContextService
 }
 
 func newFakeCore(c *qt.C) *fakeCore {

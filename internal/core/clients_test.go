@@ -155,10 +155,10 @@ func TestClientsCoexist(t *testing.T) {
 		c.Assert(h.Actor.Client.Name, qt.Equals, name)
 		c.Assert(h.Methods, qt.DeepEquals, []string{
 			ipc.MethodHello, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodTasksSearch, ipc.MethodChangesList, ipc.MethodChangesSubscribe,
-			ipc.MethodOrganizationsList, ipc.MethodGroupsList,
+			ipc.MethodOrganizationsList, ipc.MethodGroupsList, ipc.MethodContextGet,
 			ipc.MethodTasksCreate, ipc.MethodTasksUpdate, ipc.MethodTasksComplete, ipc.MethodTasksCancel, ipc.MethodTasksReopen,
 			ipc.MethodTasksSetStatus, ipc.MethodTasksMove, ipc.MethodOrganizationsCreate, ipc.MethodOrganizationsRename,
-			ipc.MethodGroupsCreate, ipc.MethodGroupsUpdate, ipc.MethodGroupsMove,
+			ipc.MethodGroupsCreate, ipc.MethodGroupsUpdate, ipc.MethodGroupsMove, ipc.MethodContextPark, ipc.MethodContextResume,
 		})
 	}
 	c.Assert(names(e.clients()), qt.DeepEquals, all)
@@ -221,7 +221,7 @@ func TestClientsCoexist(t *testing.T) {
 	acme := e.as("claude-acme")
 	c.Assert(acme.Hello().Methods, qt.DeepEquals, []string{
 		ipc.MethodHello, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodTasksSearch, ipc.MethodChangesList, ipc.MethodChangesSubscribe,
-		ipc.MethodOrganizationsList, ipc.MethodGroupsList,
+		ipc.MethodOrganizationsList, ipc.MethodGroupsList, ipc.MethodContextGet,
 	})
 	c.Assert(acme.Hello().Actor.Scopes, qt.DeepEquals, []ipc.Scope{"read"})
 	err = e.create(acme, "aaaaaaaa-0000-4000-8000-000000000004", "x")

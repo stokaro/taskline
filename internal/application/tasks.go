@@ -295,10 +295,16 @@ func (s *Service) TransitionTask(ctx context.Context, actor Actor, cmd Transitio
 		hash:      hash,
 		target:    taskTarget(cmd.ID),
 		apply: func(ctx context.Context, tx Tx, now time.Time) (applied, error) {
-			return changeTask(ctx, tx, cmd.Workspace, cmd.ID, cmd.ExpectedRevision, transitionFields(command),
+			a, err := changeTask(ctx, tx, cmd.Workspace, cmd.ID, cmd.ExpectedRevision, transitionFields(command),
 				func(task domain.Task) (domain.Task, bool, error) {
 					return task.Apply(cmd.Transition, now, actor.Principal)
 				})
+			// Deleting a task clears the current contexts that point at
+			// it; completing or archiving it keeps them (docs/ux.md §4).
+			if err != nil || command != CommandDeleteTask {
+				return a, err
+			}
+			return clearContexts(ctx, tx, cmd.Workspace, domain.TaskContext(cmd.ID), a)
 		},
 	})
 }

@@ -117,6 +117,8 @@ type TaskRecord struct {
 	// Organization is the task's organization assignment; the zero value
 	// is not valid, [Inherited] is the default.
 	Organization TaskOrganization
+	// Resume is the task's resume note, set only by [Task.Park].
+	Resume ResumeNote
 }
 
 // Task is a task aggregate whose fields satisfy every rule of this package.
@@ -250,6 +252,7 @@ func RestoreTask(r TaskRecord) (Task, error) {
 	r.CanceledAt = optionalInstant(r.CanceledAt)
 	r.ArchivedAt = optionalInstant(r.ArchivedAt)
 	r.DeletedAt = optionalInstant(r.DeletedAt)
+	r.Resume = r.Resume.restored()
 	return Task{r: r}, nil
 }
 
@@ -260,7 +263,7 @@ func checkRecord(r TaskRecord) error {
 	if err := checkStoredLine("title", r.Title, MaxTitleLength); err != nil {
 		return err
 	}
-	if err := errors.Join(CheckExcerpt(r.Excerpt), CheckDetails(r.Details)); err != nil {
+	if err := errors.Join(CheckExcerpt(r.Excerpt), CheckDetails(r.Details), r.Resume.check()); err != nil {
 		return err
 	}
 	if r.ActivationSeq < 1 {
@@ -337,6 +340,8 @@ func (t Task) ChangedFields(next Task) []string {
 		{"sort_key", a.SortKey != b.SortKey},
 		{"organization_assignment", a.Organization.Assignment != b.Organization.Assignment},
 		{"organization_id", a.Organization.ID != b.Organization.ID},
+		{FieldResumeNote, a.Resume.Text != b.Resume.Text},
+		{FieldResumeUpdatedAt, !a.Resume.UpdatedAt.Equal(b.Resume.UpdatedAt)},
 	}
 	var out []string
 	for _, f := range fields {

@@ -92,6 +92,10 @@ private let codecs: [String: @Sendable (Data) throws -> Data] = [
     "MutationResult": roundTrip(IPC.MutationResult.self),
     "ListChangesParams": roundTrip(IPC.ListChangesParams.self),
     "ListChangesResult": roundTrip(IPC.ListChangesResult.self),
+    "ParkContextParams": roundTrip(IPC.ParkContextParams.self),
+    "ResumeContextParams": roundTrip(IPC.ResumeContextParams.self),
+    "GetContextParams": roundTrip(IPC.GetContextParams.self),
+    "GetContextResult": roundTrip(IPC.GetContextResult.self),
 ]
 
 @Suite("Golden messages")
@@ -457,6 +461,12 @@ struct SchemaTests {
             ("ListChangesResult", Self.keys(IPC.ListChangesResult.CodingKeys.self)),
             ("Group", Self.keys(IPC.Group.CodingKeys.self)),
             ("Organization", Self.keys(IPC.Organization.CodingKeys.self)),
+            ("ParkContextParams", Self.keys(IPC.ParkContextParams.CodingKeys.self)),
+            ("ResumeContextParams", Self.keys(IPC.ResumeContextParams.CodingKeys.self)),
+            ("GetContextParams", Self.keys(IPC.GetContextParams.CodingKeys.self)),
+            ("GetContextResult", Self.keys(IPC.GetContextResult.CodingKeys.self)),
+            ("ContextCard", Self.keys(IPC.ContextCard.CodingKeys.self)),
+            ("ContextActivity", Self.keys(IPC.ContextActivity.CodingKeys.self)),
         ]
         for (name, swift) in types {
             let schema = try #require(properties(name), "the schema has no \(name)")
@@ -590,6 +600,8 @@ struct SchemaTests {
             ("OrganizationAssignment", IPC.OrganizationAssignment.allCases.map(\.rawValue)),
             ("ListOrder", IPC.ListOrder.allCases.map(\.rawValue)),
             ("SearchField", IPC.SearchField.allCases.map(\.rawValue)),
+            ("ContextKind", IPC.ContextKind.allCases.map(\.rawValue)),
+            ("ClientKind", IPC.ClientKind.allCases.map(\.rawValue)),
         ]
         for (name, swift) in enums {
             let schema = try #require(values(name), "the schema has no enum \(name)")

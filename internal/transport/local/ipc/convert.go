@@ -69,7 +69,8 @@ func InputOf(s DeadlineSpec) domain.DeadlineInput {
 
 // TaskOf renders a complete task.
 func TaskOf(e application.TaskEntity) Task {
-	return Task{TaskSummary: SummaryOf(e), Details: e.Task.Record().Details}
+	r := e.Task.Record()
+	return Task{TaskSummary: SummaryOf(e), Details: r.Details, ResumeNote: r.Resume.Text, ResumeUpdatedAt: r.Resume.UpdatedAt}
 }
 
 // MutationOf renders a command result.

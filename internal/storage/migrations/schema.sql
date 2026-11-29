@@ -91,6 +91,22 @@ CREATE TABLE "command_receipts" (
 , affected_truncated INTEGER NOT NULL DEFAULT 0
     CHECK (affected_truncated IN (0, 1))) STRICT;
 
+CREATE TABLE current_contexts (
+    workspace_id TEXT    NOT NULL,
+    principal_id TEXT    NOT NULL,
+    revision     INTEGER NOT NULL CHECK (revision >= 1),
+    target_kind  TEXT    CHECK (target_kind IN ('task', 'group')),
+    target_id    TEXT
+        CHECK (target_id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-'
+                              || '[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-4[0-9a-f][0-9a-f][0-9a-f]-[89ab][0-9a-f][0-9a-f][0-9a-f]-'
+                              || '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'),
+    resumed_at   TEXT,
+    CHECK ((target_kind IS NULL) = (target_id IS NULL)),
+    CHECK ((target_kind IS NULL) = (resumed_at IS NULL)),
+    PRIMARY KEY (workspace_id, principal_id),
+    FOREIGN KEY (workspace_id, principal_id) REFERENCES workspace_members (workspace_id, principal_id)
+) STRICT, WITHOUT ROWID;
+
 CREATE TABLE deleted_ids (
     workspace_id TEXT    NOT NULL REFERENCES workspaces (id),
     entity_kind  TEXT    NOT NULL CHECK (entity_kind IN ('task')),
@@ -171,7 +187,9 @@ CREATE TABLE groups (
     updated_at      TEXT    NOT NULL,
     updated_by      TEXT    NOT NULL REFERENCES principals (id),
     archived_at     TEXT,
-    deleted_at      TEXT,
+    deleted_at      TEXT, resume_note TEXT
+    CHECK (resume_note IS NULL OR length(resume_note) BETWEEN 1 AND 1000), resume_updated_at TEXT
+    CHECK ((resume_updated_at IS NULL) = (resume_note IS NULL)),
     CHECK ((parent_id IS NULL) = (depth = 1)),
     CHECK ((parent_id IS NULL) = (parent_depth IS NULL)),
     CHECK (parent_id IS NULL OR parent_id <> id),
@@ -372,7 +390,9 @@ CREATE TABLE "tasks" (
     organization_assignment TEXT    NOT NULL CHECK (organization_assignment IN ('inherited', 'explicit')),
     -- Set only for an explicit organization; NULL with 'explicit' is
     -- explicitly personal.
-    organization_id         TEXT,
+    organization_id         TEXT, resume_note TEXT
+    CHECK (resume_note IS NULL OR length(resume_note) BETWEEN 1 AND 1000), resume_updated_at TEXT
+    CHECK ((resume_updated_at IS NULL) = (resume_note IS NULL)),
     CHECK (activation_seq >= 1 AND activation_seq <= revision),
     CHECK (CASE deadline_kind
         WHEN 'none' THEN deadline_date IS NULL AND deadline_at IS NULL AND deadline_zone IS NULL
@@ -418,6 +438,9 @@ CREATE INDEX audit_denials ON audit_records (client_id, command_type, reason, af
     WHERE outcome = 'denied';
 
 CREATE INDEX audit_denials_by_client ON audit_records (client_id, created_at) WHERE outcome = 'denied';
+
+CREATE INDEX audit_records_by_entity ON audit_records (workspace_id, json_extract(affected, '$[0].id'), created_at)
+    WHERE outcome = 'applied';
 
 CREATE INDEX command_receipts_by_age ON command_receipts (created_at);
 

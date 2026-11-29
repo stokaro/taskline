@@ -44,6 +44,9 @@ func (s *Server) handler(method string) handlerFunc {
 		if h := s.groupHandler(method); h != nil {
 			return h
 		}
+		if h := s.contextHandler(method); h != nil {
+			return h
+		}
 		if h := s.storeHandler(method); h != nil {
 			return h
 		}
@@ -60,17 +63,19 @@ func clientMethods(scopes domain.Scopes) []string {
 	if scopes.Has(domain.ScopeRead) {
 		out = append(out, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodTasksSearch, ipc.MethodChangesList,
 			ipc.MethodChangesSubscribe,
-			ipc.MethodOrganizationsList, ipc.MethodGroupsList)
+			ipc.MethodOrganizationsList, ipc.MethodGroupsList, ipc.MethodContextGet)
 	}
 	// Creating and renaming organizations, creating, editing and moving
-	// groups and moving tasks are ordinary categorization, part of the
-	// write scope (docs/security-and-policy.md); archiving and deleting a
-	// group are the owner's.
+	// groups and moving tasks are ordinary categorization, and parking and
+	// resuming are ordinary work, part of the write scope
+	// (docs/security-and-policy.md); archiving and deleting a group are
+	// the owner's.
 	if scopes.Has(domain.ScopeWrite) {
 		out = append(out, ipc.MethodTasksCreate, ipc.MethodTasksUpdate, ipc.MethodTasksComplete,
 			ipc.MethodTasksCancel, ipc.MethodTasksReopen, ipc.MethodTasksSetStatus, ipc.MethodTasksMove,
 			ipc.MethodOrganizationsCreate, ipc.MethodOrganizationsRename,
-			ipc.MethodGroupsCreate, ipc.MethodGroupsUpdate, ipc.MethodGroupsMove)
+			ipc.MethodGroupsCreate, ipc.MethodGroupsUpdate, ipc.MethodGroupsMove,
+			ipc.MethodContextPark, ipc.MethodContextResume)
 	}
 	return out
 }

@@ -89,7 +89,7 @@ func TestAMaximalMutationResultFitsInAFrame(t *testing.T) {
 		OverdueAt: ts, CreatedAt: ts, CreatedBy: id, UpdatedAt: ts, UpdatedBy: id, CompletedAt: ts, CanceledAt: ts,
 		ArchivedAt: ts, DeletedAt: ts, ActivationSeq: 1<<63 - 1, GroupID: id, SortKey: strings.Repeat("z", domain.MaxSortKeyLength),
 		OrganizationAssignment: "explicit", OrganizationID: id, EffectiveOrganizationID: id,
-		Details: wide(domain.MaxDetailsLength),
+		Details: wide(domain.MaxDetailsLength), ResumeNote: wide(domain.MaxResumeNoteLength), ResumeUpdatedAt: ts,
 	}
 	full := ipc.MutationResult{
 		Outcome: "already_applied", Replayed: true, Command: ipc.MethodGroupsDelete, CommitSeq: 1<<63 - 1, Task: &task,

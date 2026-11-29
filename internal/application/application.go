@@ -113,6 +113,19 @@ type ReadTx interface {
 	// deleted at or before the given time, the earliest deletion first,
 	// then by ID.
 	PurgeableTasks(ctx context.Context, ws domain.WorkspaceID, deletedBy time.Time, limit int) ([]domain.Task, error)
+	// CurrentContext returns the principal's current context in ws, and
+	// false when the principal never resumed anything there.
+	CurrentContext(ctx context.Context, ws domain.WorkspaceID, p domain.PrincipalID) (domain.CurrentContext, bool, error)
+	// ContextsOn returns the current contexts in ws that point at the
+	// target, in any order.
+	ContextsOn(ctx context.Context, ws domain.WorkspaceID, target domain.ContextTarget) ([]domain.CurrentContext, error)
+	// Activity returns up to limit of the latest commands in ws that were
+	// applied for a local program or an MCP client, not by the system, and
+	// whose own entity, the first of their affected set, is the target: the
+	// task, or for a group the group, one of its subgroups or a task placed
+	// in either. The latest comes first: by time, then by commit sequence,
+	// then by audit ID, each descending.
+	Activity(ctx context.Context, ws domain.WorkspaceID, target domain.ContextTarget, limit int) ([]Activity, error)
 }
 
 // Tx reads and writes within a transaction.
@@ -205,6 +218,11 @@ type Tx interface {
 	// not grow with the number of tasks: one indexed statement covers
 	// them all.
 	PurgeTasks(ctx context.Context, ws domain.WorkspaceID, tasks []domain.Task, at time.Time) error
+	// SaveCurrentContext stores the current context: a new one when
+	// expected is 0, and otherwise in place of the stored one when its
+	// revision is still expected, reporting [ErrRevisionConflict] when it
+	// is not.
+	SaveCurrentContext(ctx context.Context, c domain.CurrentContext, expected domain.Revision) error
 }
 
 // Clock reads the current time and makes the timers that end the bursts
