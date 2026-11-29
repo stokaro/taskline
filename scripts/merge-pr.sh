@@ -38,16 +38,19 @@
 #     the ratchet paths of scripts/ci-changes.sh.
 # The head of a pull request that needs either mutation job, a ratchet
 # change included, must contain the base branch's latest commit to those
-# four ratchet files or to .github/workflows/ci.yml, since the jobs ran
-# with the head's ratchet and the head's workflow.
+# four ratchet files, to scripts/ci-changes.sh, mise.toml, mise.lock or
+# .github/workflows/ci.yml, since the jobs ran with the head's ratchet,
+# rule, toolchain and workflow. The guard refuses a shallow clone, whose
+# history is cut short.
 # A job that was skipped, failed, cancelled or is still running counts as
-# missing, and so does a run on another commit, from another event or for
-# another head branch or repository, or a check run that does not name this
-# pull request and base branch. A check run names every open pull request
-# whose head is its commit or branch, not only the one whose event started
-# the run, so the guard also refuses a head commit that another open pull
-# request shares and a head branch that any other pull request, open or
-# closed, came from.
+# missing, and so does a run on another commit, from another event, for
+# another head branch or repository, or started before this pull request
+# was opened, or a check run that does not name this pull request and base
+# branch. A check run names every open pull request whose head is its
+# commit or branch, not only the one whose event started the run, so the
+# guard also refuses a head commit that another open pull request shares,
+# and a head branch that another open pull request comes from or that a
+# closed one left on this commit.
 #
 # The guard also refuses, unless the merger overrides it for the head
 # commit after a review:
@@ -126,7 +129,7 @@ repo=$(gh repo view --json nameWithOwner --jq .nameWithOwner)
 field() { jq -r "$1" <<<"$info"; }
 # GitHub computes mergeability lazily and reports UNKNOWN for a while after a push.
 for attempt in 1 2 3 4 5 6; do
-	info=$(gh pr view "$pr" --repo "$repo" --json state,isDraft,mergeable,headRefOid,headRefName,headRepository,headRepositoryOwner,baseRefName,title,isCrossRepository 2>/dev/null)
+	info=$(gh pr view "$pr" --repo "$repo" --json state,isDraft,mergeable,headRefOid,headRefName,headRepository,headRepositoryOwner,baseRefName,title,isCrossRepository,createdAt 2>/dev/null)
 	[[ $(field .mergeable) != UNKNOWN ]] && break
 	[[ $attempt -lt 6 ]] && sleep 5
 done
@@ -143,20 +146,29 @@ head_owner=$(field '.headRepositoryOwner.login // empty')
 head_repo_name=$(field '.headRepository.name // empty')
 [[ -n $head_owner && -n $head_repo_name ]] || fail "could not read the repository of the head branch $branch"
 head_repo=$head_owner/$head_repo_name
+opened=$(field .createdAt)
+[[ $opened =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]] || fail "could not read when #$pr was opened"
 
-# Every pull request ever opened from the head branch. A check run names
-# every open one whose head is its branch, and a branch that served another
-# pull request before can carry the runs of that one, so the guard requires
-# this pull request to be the only one the branch ever had. The endpoint
+# The other pull requests from the head branch. A check run names every
+# open pull request whose head is its branch, so another open one could
+# claim this one's runs, or lend it its own. A closed one that left the
+# branch on this commit had runs on it, which now name this pull request;
+# runs started before this pull request was opened do not count below, but
+# the closed one may have been open next to this one, against another base.
+# A closed one on an older commit of the branch had no runs on this one, so
+# a branch can serve again, as a bot's update branch does. The endpoint
 # returns every pull request of the repository when it cannot read the
 # filter, so this one must be among those it lists.
 head_filter=$(jq -rn --arg v "$head_owner:$branch" '$v | @uri')
-branch_prs=$(gh api --paginate "repos/$repo/pulls?head=$head_filter&state=all&per_page=100" --jq '.[].number') ||
+branch_prs=$(gh api --paginate "repos/$repo/pulls?head=$head_filter&state=all&per_page=100" \
+	--jq '.[] | [.number, .state, .head.sha] | @tsv') ||
 	fail "could not list the pull requests from $head_owner:$branch"
-grep -qx "$pr" <<<"$branch_prs" || fail "could not find #$pr among the pull requests from $head_owner:$branch"
-branch_prs=$(awk -v pr="$pr" 'NF && $1 != pr { printf "%s#%s", sep, $1; sep = ", " }' <<<"$branch_prs")
+awk -F '\t' -v pr="$pr" '$1 == pr { found = 1 } END { exit !found }' <<<"$branch_prs" ||
+	fail "could not find #$pr among the pull requests from $head_owner:$branch"
+branch_prs=$(awk -F '\t' -v pr="$pr" -v sha="$sha" \
+	'$1 != "" && $1 != pr && ($2 != "closed" || $3 == sha) { printf "%s#%s (%s)", sep, $1, $2; sep = ", " }' <<<"$branch_prs")
 [[ -z $branch_prs ]] ||
-	fail "the head branch $branch also served $branch_prs, and a check run of the branch can belong to either; push the change to a new branch and open a new pull request"
+	fail "the head branch $branch also serves $branch_prs, open or closed on $sha, and a check run of the branch names every open pull request of it; close the other one or push the change to a new branch and open a new pull request"
 
 # A check run names every open pull request whose head commit or branch is
 # its own, not only the one whose event started the run, so the filter in
@@ -175,19 +187,22 @@ shared=$(awk -F '\t' -v pr="$pr" -v sha="$sha" -v ref="$branch" \
 
 # The check suites of the ci workflow's pull_request runs on the head,
 # matched by the workflow's id and path and by the head branch and its
-# repository. A check run counts only from one of them, so another
-# workflow, a run of another event, or a run for a branch of another name
-# or repository on the same commit, cannot stand in for a lane by naming a
-# job after it.
+# repository, and started once this pull request was open. A check run
+# counts only from one of them, so another workflow, a run of another
+# event, a run for a branch of another name or repository on the same
+# commit, or a run that another pull request from the branch started
+# before this one existed, cannot stand in for a lane by naming a job
+# after it.
 workflow_id=$(gh api "repos/$repo/actions/workflows/ci.yml" --jq .id) || fail "could not read the ci workflow of $repo"
 [[ $workflow_id =~ ^[0-9]+$ ]] || fail "could not read the id of the ci workflow of $repo"
 suites=$(gh api --paginate "repos/$repo/actions/runs?head_sha=$sha&event=pull_request&per_page=100" \
-	--jq '.workflow_runs[] | {workflow_id, path, event, head_branch, head_repo: .head_repository.full_name, check_suite_id}') ||
+	--jq '.workflow_runs[] | {workflow_id, path, event, head_branch, head_repo: .head_repository.full_name, created_at, check_suite_id}') ||
 	fail "could not list the workflow runs on $sha"
 # shellcheck disable=SC2016 # the $ names are jq variables
-suites=$(jq -s -c --argjson id "$workflow_id" --arg branch "$branch" --arg head_repo "$head_repo" '[.[]
+suites=$(jq -s -c --argjson id "$workflow_id" --arg branch "$branch" --arg head_repo "$head_repo" --arg opened "$opened" '[.[]
 	| select(.workflow_id == $id and .path == ".github/workflows/ci.yml" and .event == "pull_request")
 	| select(.head_branch == $branch and ((.head_repo // "") | ascii_downcase) == ($head_repo | ascii_downcase))
+	| select((.created_at | fromdateiso8601) >= ($opened | fromdateiso8601))
 	| .check_suite_id]' <<<"$suites") || fail "could not read the workflow runs on $sha"
 
 # require_check NAME HINT requires check runs named NAME from GitHub Actions
@@ -266,6 +281,10 @@ origin_url=$(git remote get-url origin 2>/dev/null) || fail "this checkout has n
 origin_repo=$(sed -E 's#^(https://|ssh://)?([^@/]+@)?github\.com[:/]##; s#/$##; s#\.git$##' <<<"$origin_url" | tr '[:upper:]' '[:lower:]')
 [[ $origin_repo == "$(tr '[:upper:]' '[:lower:]' <<<"$repo")" ]] ||
 	fail "origin ($origin_url) is not $repo; run from a clone whose origin is $repo"
+# The ancestry check of the mutation ratchet and the merge of the head into
+# the base below walk the history, which a shallow clone cuts short.
+[[ $(git rev-parse --is-shallow-repository) == false ]] ||
+	fail "this clone is shallow, so the history that the checks below walk is incomplete; run git fetch --unshallow origin"
 heads=$(git ls-remote origin "refs/heads/$base") || fail "could not list $base on origin"
 base_commit=$(awk -v ref="refs/heads/$base" '$2 == ref { print $1 }' <<<"$heads")
 [[ $base_commit =~ ^[0-9a-f]{40}$ ]] || fail "could not resolve exactly one refs/heads/$base on origin"
@@ -309,23 +328,24 @@ if grep -qiE '^(scripts/mutation(-shim)?\.sh|tools/go\.(mod|sum))$' <<<"$files";
 	ratchet_change=true
 fi
 
-# The mutation jobs run the head's ratchet under the head's ci workflow, so
-# the head of any pull request that needs them, a ratchet change included,
-# must contain the base branch's latest change to either. Otherwise the runs
-# measured with a ratchet or with jobs that the merge replaces, and a
+# The mutation jobs run the head's ratchet under the head's ci workflow,
+# with the toolchain of the head's mise files, and the head's
+# scripts/ci-changes.sh decides what they sweep, so the head of any pull
+# request that needs them, a ratchet change included, must contain the base
+# branch's latest change to any of these. Otherwise the runs measured with
+# a ratchet, a rule, a toolchain or jobs that the merge replaces, and a
 # ratchet change could land baselines that the merged ratchet never
-# recorded. A shallow clone would hide that history.
+# recorded.
 if [[ $mutation_required == mutation=true || $ratchet_change == true ]]; then
-	[[ $(git rev-parse --is-shallow-repository) == false ]] ||
-		fail "this clone is shallow, so the history of the mutation ratchet on $base is incomplete; run git fetch --unshallow origin"
-	last=$(git rev-list -1 "$base_commit" -- scripts/mutation.sh scripts/mutation-shim.sh tools/go.mod tools/go.sum .github/workflows/ci.yml) ||
+	last=$(git rev-list -1 "$base_commit" -- scripts/mutation.sh scripts/mutation-shim.sh tools/go.mod tools/go.sum \
+		scripts/ci-changes.sh mise.toml mise.lock .github/workflows/ci.yml) ||
 		fail "could not read the history of the mutation ratchet on $base"
 	if [[ -n $last ]]; then
 		contains=0
 		git merge-base --is-ancestor "$last" "$sha" || contains=$?
 		case $contains in
 		0) ;;
-		1) fail "the head ($sha) lacks $last, $base's latest change to the mutation ratchet or the ci workflow, so its mutation runs used an older ratchet or older jobs; merge $base into the branch" ;;
+		1) fail "the head ($sha) lacks $last, $base's latest change to the mutation ratchet, scripts/ci-changes.sh, the mise files or the ci workflow, so its mutation runs used an older ratchet, rule, toolchain or jobs; merge $base into the branch" ;;
 		*) fail "could not tell whether the head ($sha) contains $last" ;;
 		esac
 	fi
