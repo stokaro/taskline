@@ -72,6 +72,7 @@ type target struct {
 	group   domain.GroupID
 	org     domain.OrganizationID
 	contact domain.ContactID
+	cred    domain.CredentialID
 	name    domain.ClientName
 }
 
@@ -90,6 +91,10 @@ func organizationTarget(id domain.OrganizationID) target { return target{org: id
 // contactTarget is the target of a command on the contact id; none for a
 // zero ID.
 func contactTarget(id domain.ContactID) target { return target{contact: id} }
+
+// credentialTarget is the target of a command on the credential id; none
+// for a zero ID.
+func credentialTarget(id domain.CredentialID) target { return target{cred: id} }
 
 // clientTarget is the target of a clients.* command on the client name,
 // when it is one a client can have, or none.
@@ -118,6 +123,9 @@ func (t target) kind() string {
 	if !t.contact.IsZero() {
 		return KindContact
 	}
+	if !t.cred.IsZero() {
+		return KindCredential
+	}
 	if !t.name.IsZero() {
 		return KindClientName
 	}
@@ -144,6 +152,9 @@ func (t target) affected(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, 
 	case KindContact:
 		_, err := tx.Contact(ctx, ws, t.contact)
 		return existing(err, KindContact, t.contact.String())
+	case KindCredential:
+		_, err := tx.ManagedCredential(ctx, ws, t.cred)
+		return existing(err, KindCredential, t.cred.String())
 	case KindClientName:
 		registered, err := tx.HasClient(ctx, principal, t.name)
 		if err != nil || !registered {

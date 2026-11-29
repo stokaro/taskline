@@ -5,7 +5,6 @@ import (
 	"time"
 
 	qt "github.com/frankban/quicktest"
-	"github.com/google/go-cmp/cmp/cmpopts"
 
 	"github.com/stokaro/taskline/internal/domain"
 	"github.com/stokaro/taskline/internal/keyrouting"
@@ -44,11 +43,14 @@ func TestRank(t *testing.T) {
 	}
 	c.Assert(order, qt.DeepEquals, []string{keys[2].ID().String(), keys[1].ID().String(), keys[0].ID().String()},
 		qt.Commentf("unrestricted by priority, the probe last"))
-	c.Assert(r.Excluded, qt.CmpEquals(cmpopts.EquateComparable(domain.CredentialID{})), []keyrouting.Excluded{
+	c.Assert(len(r.Excluded), qt.Equals, 3)
+	for i, want := range []keyrouting.Excluded{
 		{Credential: keys[3].ID(), Reason: domain.ExcludedBackoff, Until: later},
 		{Credential: keys[4].ID(), Reason: domain.ExcludedDisabled},
 		{Credential: keys[5].ID(), Reason: domain.ExcludedUnmanaged},
-	})
+	} {
+		c.Check(r.Excluded[i] == want, qt.IsTrue, qt.Commentf("exclusion %d: %+v", i, r.Excluded[i]))
+	}
 	c.Assert(r.NextRetry.IsZero(), qt.IsTrue, qt.Commentf("a usable grant needs no retry time"))
 
 	// Nothing usable: the earliest automatic end is the next retry, and an

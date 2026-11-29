@@ -39,7 +39,10 @@ type exportRule struct{ omit []string }
 // out as well, and the restore generation is a fact of the open store, not
 // of its data, so the export header carries it instead. A credential
 // eligibility names the credential and where it may be used, never the
-// key, so the routing records go out whole.
+// key, so the routing records go out whole. A credential control holds
+// the reference of its key in the secret store, never the key, so it and
+// its health go out whole too; a store restored on another machine
+// finds no key under the reference until the user replaces it.
 func exportRules() map[string]exportRule {
 	return map[string]exportRule{
 		"audit_records":                      {},
@@ -47,8 +50,10 @@ func exportRules() map[string]exportRule {
 		"command_receipts":                   {},
 		"contact_methods":                    {},
 		"contacts":                           {},
+		"credential_controls":                {},
 		"credential_eligibilities":           {},
 		"credential_endpoints":               {},
+		"credential_health":                  {},
 		"credential_models":                  {},
 		"current_contexts":                   {},
 		"deleted_ids":                        {},

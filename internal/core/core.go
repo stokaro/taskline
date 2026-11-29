@@ -28,6 +28,7 @@ import (
 	"github.com/stokaro/taskline/internal/platform/procexec"
 	"github.com/stokaro/taskline/internal/platform/runtime"
 	"github.com/stokaro/taskline/internal/platform/tz"
+	"github.com/stokaro/taskline/internal/secrets"
 	"github.com/stokaro/taskline/internal/storage/sqlite"
 	"github.com/stokaro/taskline/internal/transport/local"
 	"github.com/stokaro/taskline/internal/transport/local/ipc"
@@ -87,6 +88,9 @@ type Options struct {
 	// the purge removes it ([application.Service.PurgeDeleted]). Zero
 	// means [application.DefaultRetention], 30 days.
 	Retention time.Duration
+	// Secrets keeps inference keys and source credentials outside the
+	// store; nil refuses the commands that keep one.
+	Secrets secrets.Store
 
 	// wrapStore, when set, wraps the store that the command layer uses.
 	// Only the tests set it (export_internal_test.go), to watch what the
@@ -249,10 +253,14 @@ func serve(ctx context.Context, opts Options, ep *runtime.Endpoint) (target stri
 	// The hub hands each commit to the sessions that subscribed to its
 	// workspace; it lives as long as the store it reads.
 	hub := application.NewHub(application.HubConfig{Store: appStore})
-	svc := application.New(application.Config{
+	cfg := application.Config{
 		Store: appStore, Clock: opts.Clock, IDs: opts.IDs, Lineage: info.AuthorityLineage, Tokens: tokenFiles{paths: opts.Paths},
 		Logger: log, Version: opts.Version, BuildID: opts.BuildID, Zones: zones, Publisher: hub,
-	})
+	}
+	if opts.Secrets != nil {
+		cfg.Secrets = credentialSecrets{store: opts.Secrets}
+	}
+	svc := application.New(cfg)
 	// The rules of a zone may have changed since the last start; while the
 	// pass runs, connections still get the starting answer. So do they
 	// while the first purge of deleted tasks runs.
@@ -551,7 +559,12 @@ func Run(ctx context.Context, paths config.Paths, stdout, stderr io.Writer) erro
 		return err
 	}
 	log := slog.New(logredact.Handler(slog.NewTextHandler(stderr, nil), domain.RedactClientTokens))
+	store, err := defaultSecrets()
+	if err != nil {
+		return err
+	}
 	return ServeLocal(ctx, Options{
+		Secrets: store,
 		Paths:   paths,
 		BuildID: build.ID,
 		Version: version,
