@@ -65,13 +65,13 @@ func (t txn) UpdateCredentialBudget(ctx context.Context, budget domain.Credentia
 	return updated("credential budget "+b.Credential.String(), expected, res, err)
 }
 
-// runColumns selects an inference run.
-const runColumns = `workspace_id, id, revision, purpose, state, max_attempts, max_tokens, deadline, attempts, spent,
+// inferenceRunColumns selects an inference run.
+const inferenceRunColumns = `workspace_id, id, revision, purpose, state, max_attempts, max_tokens, deadline, attempts, spent,
        reserved, created_at, updated_at`
 
 func (t txn) InferenceRun(ctx context.Context, ws domain.WorkspaceID, id domain.RunID) (domain.InferenceRun, error) {
-	r, err := scanRun(t.tx.QueryRowContext(ctx,
-		`SELECT `+runColumns+` FROM inference_runs WHERE workspace_id = ? AND id = ?`, ws.String(), id.String()))
+	r, err := scanInferenceRun(t.tx.QueryRowContext(ctx,
+		`SELECT `+inferenceRunColumns+` FROM inference_runs WHERE workspace_id = ? AND id = ?`, ws.String(), id.String()))
 	if errors.Is(err, sql.ErrNoRows) {
 		return domain.InferenceRun{}, errx.Classify(errors.New("the run "+id.String()+" does not exist"), application.ErrNotFound)
 	}
@@ -80,7 +80,7 @@ func (t txn) InferenceRun(ctx context.Context, ws domain.WorkspaceID, id domain.
 
 func (t txn) InsertInferenceRun(ctx context.Context, run domain.InferenceRun) error {
 	r := run.Record()
-	_, err := t.tx.ExecContext(ctx, `INSERT INTO inference_runs (`+runColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+	_, err := t.tx.ExecContext(ctx, `INSERT INTO inference_runs (`+inferenceRunColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		r.WorkspaceID.String(), r.ID.String(), int64(r.Revision), string(r.Purpose), string(r.State), r.MaxAttempts,
 		r.MaxTokens, formatTime(r.Deadline), r.Attempts, r.Spent, r.Reserved, formatTime(r.CreatedAt), formatTime(r.UpdatedAt))
 	return insertError("insert inference run "+r.ID.String(), err)
@@ -96,7 +96,7 @@ func (t txn) UpdateInferenceRun(ctx context.Context, run domain.InferenceRun, ex
 	return updated("inference run "+r.ID.String(), expected, res, err)
 }
 
-func scanRun(row scanner) (domain.InferenceRun, error) {
+func scanInferenceRun(row scanner) (domain.InferenceRun, error) {
 	var (
 		ws, id, purpose, state, deadline, createdAt, updatedAt string
 		revision, maxTokens, spent, reserved                   int64
@@ -216,8 +216,8 @@ func scanReservation(row scanner) (domain.Reservation, error) {
 	return res, nil
 }
 
-func restoreRun(row scanner) error {
-	_, err := scanRun(row)
+func restoreInferenceRun(row scanner) error {
+	_, err := scanInferenceRun(row)
 	return err
 }
 

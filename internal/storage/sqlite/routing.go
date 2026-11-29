@@ -299,7 +299,7 @@ func restoreRouting(ctx context.Context, tx *sql.Tx) error {
 	if err != nil {
 		return err
 	}
-	err = eachRecord(ctx, tx, "inference run", `SELECT id, `+runColumns+` FROM inference_runs`, restoreRun)
+	err = eachRecord(ctx, tx, "inference run", `SELECT id, `+inferenceRunColumns+` FROM inference_runs`, restoreInferenceRun)
 	if err != nil {
 		return err
 	}
