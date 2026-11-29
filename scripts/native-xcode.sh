@@ -91,10 +91,11 @@ packages=${NATIVE_PACKAGE_CACHE:-$root/build/native/SourcePackages}
 
 scratch=()
 # The ui lane's input source tool, the input source it selects again when
-# it ends, and the process that holds the layout meanwhile
-# (select_ascii_layout).
+# it ends, the one that was current before the lane began, and the process
+# that holds the layout meanwhile (select_ascii_layout).
 input_source=
 previous_layout=
+saved_layout=
 hold_pid=
 hold_log=
 # Background processes a lane started, such as a log stream.
@@ -113,6 +114,7 @@ cleanup() {
 	for pattern in ${opened[@]+"${opened[@]}"}; do
 		pkill -KILL -f "$pattern" 2>/dev/null || true
 	done
+	settle_layout || true
 	for dir in ${scratch[@]+"${scratch[@]}"}; do
 		rm -rf "$dir"
 	done
@@ -402,6 +404,7 @@ select_ascii_layout() {
 	input_source=$scratch_dir/input-source
 	previous_layout=$("$input_source" current)
 	[[ -n $previous_layout ]] || die "no current keyboard input source"
+	saved_layout=$previous_layout
 	# On a failure the previous source stays recorded: selecting it again
 	# is harmless if nothing changed.
 	selected=$("$input_source" ascii) || die "no keyboard layout that types ASCII could be selected"
@@ -448,6 +451,28 @@ restore_layout() {
 		note "keyboard: selected $layout again"
 	else
 		echo "native-xcode: could not select the keyboard input source $layout again; select it by hand" >&2
+		return 1
+	fi
+}
+
+# Once the app under test has ended, another window becomes active, and
+# with "Automatically switch to a document's input source" on, macOS may
+# select that window's own last source: after a lane stopped with SIGTERM
+# had selected the previous source again, U.S. was current a minute later.
+# So cleanup looks again once the windows have settled, and selects the
+# source of before the lane again if it changed.
+settle_layout() {
+	[[ -n $saved_layout && -x $input_source ]] || return 0
+	local layout=$saved_layout current
+	saved_layout=
+	sleep 2
+	current=$("$input_source" current) || return 1
+	if [[ $current == "$layout" ]]; then
+		note "keyboard: $layout is still selected after the tests"
+	elif "$input_source" select "$layout"; then
+		note "keyboard: $current was selected after the tests instead of $layout; selected $layout again"
+	else
+		echo "native-xcode: $current was selected after the tests, and $layout could not be selected again; select it by hand" >&2
 		return 1
 	fi
 }
