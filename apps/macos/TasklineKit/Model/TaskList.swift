@@ -20,18 +20,24 @@ public enum TaskList: Hashable, Sendable {
         }
     }
 
-    public func includes(_ task: IPC.TaskSummary) -> Bool {
+    /// Whether the list holds task at now, the time Next is computed for.
+    public func includes(_ task: IPC.TaskSummary, at now: Date = DisplayClock.now) -> Bool {
+        var time = AttentionTime(now)
+        return includes(task, &time)
+    }
+
+    func includes(_ task: IPC.TaskSummary, _ time: inout AttentionTime) -> Bool {
         switch self {
-        case .filter(let filter): filter.includes(task)
+        case .filter(let filter): filter.includes(task, &time)
         case .group(let id): task.isWorking && task.groupID == id
         }
     }
 
     /// The tasks of the list in display order.
-    public func apply(to tasks: some Sequence<IPC.TaskSummary>) -> [IPC.TaskSummary] {
+    public func apply(to tasks: some Sequence<IPC.TaskSummary>, at now: Date = DisplayClock.now) -> [IPC.TaskSummary] {
         switch self {
-        case .filter(let filter): filter.apply(to: tasks)
-        case .group: tasks.filter(includes).sorted(by: TaskFilter.manuallyPrecedes)
+        case .filter(let filter): filter.apply(to: tasks, at: now)
+        case .group(let id): tasks.filter { $0.isWorking && $0.groupID == id }.sorted(by: TaskFilter.manuallyPrecedes)
         }
     }
 

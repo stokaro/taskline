@@ -178,6 +178,15 @@ type ReadTx interface {
 	// whose instant is at or before by and which have no open occurrence,
 	// by ID.
 	PassedReminders(ctx context.Context, ws domain.WorkspaceID, by time.Time, after domain.ReminderID, limit int) ([]domain.Reminder, error)
+
+	// Channel returns a notification channel with its state, or an error
+	// classified [ErrNotFound].
+	Channel(ctx context.Context, ws domain.WorkspaceID, id domain.ChannelID) (StoredChannel, error)
+	// Channels returns the channels of ws with their states, by name.
+	Channels(ctx context.Context, ws domain.WorkspaceID) ([]StoredChannel, error)
+	// ChannelRefusals returns how many updates the channel refused, by
+	// reason.
+	ChannelRefusals(ctx context.Context, ws domain.WorkspaceID, id domain.ChannelID) ([]RefusalCount, error)
 	// PendingAlerts returns up to limit open occurrences, pending or
 	// snoozed, of the recipient's reminders in ws, on one side of the
 	// instant at: [AlertsDue] are the ones that alert at or before it,
@@ -363,6 +372,26 @@ type Tx interface {
 	// with [ErrDuplicate]; an execution principal that is not a member of
 	// the workspace is refused.
 	InsertCredentialEligibility(ctx context.Context, c domain.CredentialEligibility) error
+
+	// InsertChannel stores a new channel with the state of one that
+	// never ran ([domain.NewChannelState]). An ID or a name the workspace
+	// has is reported with [ErrDuplicate].
+	InsertChannel(ctx context.Context, c domain.Channel) error
+	// UpdateChannel replaces the settings of the stored channel when its
+	// revision is still expected, and reports [ErrRevisionConflict]
+	// otherwise, and [ErrDuplicate] for a name the workspace has. It
+	// leaves the channel's state as it is.
+	UpdateChannel(ctx context.Context, c domain.Channel, expected domain.Revision) error
+	// SaveChannelState replaces the state of the channel, which has no
+	// revision; an unknown channel is [ErrNotFound].
+	SaveChannelState(ctx context.Context, ws domain.WorkspaceID, id domain.ChannelID, s domain.ChannelState) error
+	// DeleteChannel removes the channel with its state and its counts of
+	// refused updates when its revision is still expected, and reports
+	// [ErrRevisionConflict] otherwise.
+	DeleteChannel(ctx context.Context, ws domain.WorkspaceID, id domain.ChannelID, expected domain.Revision) error
+	// CountChannelRefusal counts one more update the channel refused for
+	// the reason at the time.
+	CountChannelRefusal(ctx context.Context, ws domain.WorkspaceID, id domain.ChannelID, reason domain.UpdateRefusal, at time.Time) error
 }
 
 // Clock reads the current time and makes the timers that end the bursts

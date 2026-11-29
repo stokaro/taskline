@@ -538,6 +538,15 @@ func TestChannelUpdate(t *testing.T) {
 	c.Assert(reflect.DeepEqual(again, paused), qt.IsTrue)
 	_, _, err = ch.SetPaused(true, later, domain.PrincipalID{})
 	c.Assert(fieldReasons(err), qt.DeepEquals, []string{"actor: required"})
+
+	removed, err := paused.Removed(later.Add(time.Hour), f.other)
+	c.Assert(err, qt.IsNil)
+	r = removed.Record()
+	c.Assert([]any{r.Revision, r.UpdatedAt, r.Paused}, qt.DeepEquals, []any{domain.Revision(3), domain.Instant(later.Add(time.Hour)), true},
+		qt.Commentf("a removal is the revision after the last, with nothing else changed"))
+	c.Assert(r.UpdatedBy, qt.Equals, f.other)
+	_, err = paused.Removed(later, domain.PrincipalID{})
+	c.Assert(fieldReasons(err), qt.DeepEquals, []string{"actor: required"})
 }
 
 func TestRestoreChannelRefusesCorruptRecords(t *testing.T) {

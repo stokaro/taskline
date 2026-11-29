@@ -86,6 +86,7 @@ struct MainWindow: View {
         .onChange(of: model.windowState) { _, state in store.windowState = state }
         .onChange(of: model.search) { _, query in
             Metrics.searchChanged(query) { store.rows(.all, matching: TaskSearch(query)).count }
+            store.searchCore(query)
         }
     }
 }
@@ -142,6 +143,8 @@ private struct TaskListPane: View {
                             TaskRowView(row: row).tag(row.id)
                                 .itemProvider { TaskDrag.provider(for: row) }
                         }
+                        // Inbox and groups reorder by a drag (AppModel+Lists.swift).
+                        .onMove(perform: model.canReorder ? { model.reorder($0, to: $1, in: rows) } : nil)
                     }
                     .animation(.default, value: rows)
                     .accessibilityLabel(search.isEmpty ? Text(verbatim: listName) : Text("Search Results"))
@@ -212,7 +215,7 @@ private struct EmptyListView: View {
                     Image(systemName: symbol)
                 }
             } description: {
-                Text(emptyMessage)
+                Text(list.emptyMessage)
             } actions: {
                 Button("Capture a Task") { model.newTask() }
             }
@@ -222,10 +225,6 @@ private struct EmptyListView: View {
 
     private var emptyTitle: LocalizedStringResource {
         if case .filter(let filter) = list { filter.emptyTitle } else { "No Tasks in This Group" }
-    }
-
-    private var emptyMessage: LocalizedStringResource {
-        if case .filter(let filter) = list { filter.emptyMessage } else { "Tasks you add to this group appear here." }
     }
 
     private var symbol: String {

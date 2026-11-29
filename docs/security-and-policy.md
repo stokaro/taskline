@@ -82,7 +82,7 @@ Audit administrative changes, policy decisions, task mutations, source/profile s
 | Personal-source switch | Gather, API-model tool calls, flow steps, scheduled collection and CLI acquisition send organization, mixed and unknown-origin content to personal channels only as section 1 allows, including when the switch changes while work is queued; ordinary MCP clients cannot change the switch |
 | Revocation | Reset/delete/disable during an active stream or job; stale commits and reconnects rejected |
 | Key controls | Retry-now, pause expiry, indefinite disable, deletion and generation races preserve desired state |
-| Notification channels | Property test of the audience: a task reaches a channel only when the audience allows its effective organization and every origin of its content, and no message shows more than the content level; direction matrix; forged, expired and replayed action references |
+| Notification channels | Property test of the audience: a task reaches a channel only when the audience allows its effective organization and every origin of its content, and no message shows more than the content level; direction matrix; forged, altered, expired and stale (made under another pairing) action references, and one spelling per reference |
 | Secrets | Structured redaction and secret-free browser payloads, exports and fixtures |
 | Identity migration | Verified issuer/subject binding; duplicate-email accounts remain distinct |
 

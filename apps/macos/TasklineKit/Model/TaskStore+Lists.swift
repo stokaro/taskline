@@ -13,7 +13,7 @@ extension TaskStore {
         pool += recentlyCompleted.values.filter { tasks[$0.id] == nil }.map {
             Self.asWorking($0, status: statusBeforeEnd[$0.id])
         }
-        var rows = list.apply(to: pool).map { task in
+        var rows = list.apply(to: pool, at: listTime(for: list)).map { task in
             let state: Row.State =
                 if recentlyCompleted[task.id] != nil && tasks[task.id] == nil {
                     .completed
@@ -43,7 +43,8 @@ extension TaskStore {
     /// The number of rows of a list that are not completed, as its badge
     /// shows it, counted without sorting them.
     public func count(in list: TaskList) -> Int {
-        let saved = tasks.values.count(where: list.includes)
+        var time = AttentionTime(listTime(for: list))
+        let saved = tasks.values.count { list.includes($0, &time) }
         let saving = state.outbox.count { entry in
             guard case .create(let params) = entry.kind, let id = params.id else { return false }
             return tasks[id] == nil && revisions[id] == nil && list.showsPending(params)

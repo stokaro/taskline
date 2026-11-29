@@ -417,6 +417,16 @@
         }
       }
     },
+    "Choose the list the menu shows" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выбрать список, который показывает меню"
+          }
+        }
+      }
+    },
     "Click the checklist icon at the top of the screen to capture or complete a task from any app. If the menu bar hides it, open Taskline from the Dock or Spotlight." : {
       "localizations" : {
         "ru" : {
@@ -1044,6 +1054,26 @@
         }
       }
     },
+    "Move Down" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Переместить вниз"
+          }
+        }
+      }
+    },
+    "Move Up" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Переместить вверх"
+          }
+        }
+      }
+    },
     "Move to Group" : {
       "comment" : "The menu of groups a task can be moved to.",
       "localizations" : {
@@ -1622,22 +1652,22 @@
         }
       }
     },
-    "Pinned and urgent tasks appear here." : {
-      "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Здесь появляются закреплённые и срочные задачи."
-          }
-        }
-      }
-    },
     "Pinned to Next" : {
       "localizations" : {
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Закреплена в списке «На очереди»"
+          }
+        }
+      }
+    },
+    "Pinned, due and urgent tasks appear here." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Здесь появляются закреплённые, срочные задачи и задачи со сроком."
           }
         }
       }
@@ -3203,6 +3233,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "На этом Mac сочетание %@ занято macOS."
+          }
+        }
+      }
+    },
+    "menu.listChoice" : {
+      "comment" : "The menu's pop-up button that picks the list it shows.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "List"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Список"
           }
         }
       }
