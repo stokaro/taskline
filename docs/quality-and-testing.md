@@ -142,11 +142,14 @@ Bootstrap the host's required automation permissions once through supported OS a
 
 What still needs a real Mac: `make native-check-full`, because notification integration needs each test host's notification permission, which a person grants once per Mac and a fresh runner does not have, and because the performance budgets apply to the reference Mac, not to a shared runner; the sleep/wake and login-session tests below; and checking a change by hand before it is pushed. Sleep/wake and login-session tests need a dedicated Mac or VM with a separate controller; they must not suspend the developer's working session.
 
-Three checks of the system integration (docs/ux.md §10) are not automated; each has a one-line manual check before a release candidate:
+Some checks of the system integration (docs/ux.md §10) and of notifications are not automated; each has a one-line manual check before a release candidate:
 
 - App Intents in Shortcuts. The build fails without the App Intents metadata for Capture Task, Complete Task, Park Context, Resume Context and their App Shortcuts, and unit tests run all four actions against the fake core, but a runner has no Shortcuts that a test could drive. Check: in Shortcuts, run Capture Task from Taskline with a title, see the task in Taskline, then run Complete Task on it; run Resume Context on a task and Park Context with a note, and see the task first in the menu popover with that note.
 - The current context as menu-bar text. XCTest reads the status item's label, not the pixels the menu bar draws, and the system may hide the item. Check: turn on Settings > Show Current Context in Menu Bar, resume a task with a long title, and see the title cut with an ellipsis at a fixed width, in light and dark mode.
 - Reduce Transparency. The accessibility settings are protected, so a test cannot turn it on. Check: turn on System Settings > Accessibility > Display > Reduce transparency and read the menu popover, the capture panel and the main window in light and dark mode.
+- A click on a banner's button. Unit tests send every action through the delegate seam with the userInfo a scheduled request carries, and the notifications lane of `make native-check-full` does the same with a notification the system delivered; a real click needs the screen. Check: set a reminder one minute ahead, and on the banner use Snooze 15 Minutes, then on the next one Complete; the task is completed and no banner remains.
+- The system's permission prompt. Tests use a notification center with a fixed permission (`TASKLINE_NOTIFICATION_PERMISSION` in a test build) and the two test hosts with a permission set once. Check: in a fresh user account, add a reminder, press Allow Notifications in the banner and answer the prompt; Settings then says Allowed.
+- A wake from sleep and a change of the time zone. Tests call the adapter's refresh, which the app's observers of those events call; the events themselves need a Mac that may sleep. Check: set a reminder two minutes ahead, put the Mac to sleep for five minutes and wake it; the reminder shows once.
 
 ### 5.2 Required native workflows
 

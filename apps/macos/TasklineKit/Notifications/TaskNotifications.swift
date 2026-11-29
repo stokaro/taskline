@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import Observation
 import UserNotifications
 
 /// The user's notification choice for Taskline, as the system reports it.
@@ -25,55 +26,65 @@ public enum NotificationPermission: Sendable, Equatable {
     public var allowsDelivery: Bool { self == .authorized || self == .provisional }
 }
 
-/// What the user did with a task notification. UNNotificationResponse has
-/// no public initializer, so the delegate reduces each response to this
+/// What the user did with a reminder notification. UNNotificationResponse
+/// has no public initializer, so the delegate reduces each response to this
 /// value, and tests send it the same way (the delegate seam).
 public struct TaskNotificationResponse: Sendable, Equatable {
     public enum Action: Sendable, Equatable {
         /// The Complete button.
         case complete
+        /// A Snooze button.
+        case snooze(SnoozePreset)
         /// A click on the notification itself, which opens the task.
         case open
+        /// The notification was dismissed: closed or cleared.
+        case dismiss
     }
 
     public var action: Action
-    public var taskID: String
-    /// The task's revision when the notification was posted.
-    public var revision: Int64
+    /// The occurrences the notification stands for; none for the summary
+    /// of missed alerts.
+    public var members: [AlertRef]
     /// The identifier of the notification request.
     public var notificationID: String
 
-    /// notificationID defaults to the identifier the adapter posts the
-    /// task's notification with.
-    public init(action: Action, taskID: String, revision: Int64, notificationID: String? = nil) {
+    public init(action: Action, members: [AlertRef], notificationID: String) {
         self.action = action
-        self.taskID = taskID
-        self.revision = revision
-        self.notificationID = notificationID ?? TaskNotifications.identifier(of: taskID)
+        self.members = members
+        self.notificationID = notificationID
     }
 
     /// The response for an action of a notification with userInfo, or nil
-    /// when it is not a task notification or not an action Taskline offers.
-    public init?(actionIdentifier: String, userInfo: [AnyHashable: Any], notificationID: String? = nil) {
-        let action: Action
-        switch actionIdentifier {
-        case TaskNotifications.completeAction: action = .complete
-        case UNNotificationDefaultActionIdentifier: action = .open
-        default: return nil
+    /// when it is not one of Taskline's or not an action Taskline offers.
+    public init?(actionIdentifier: String, userInfo: [AnyHashable: Any], notificationID: String) {
+        guard let action = Action(identifier: actionIdentifier) else { return nil }
+        if notificationID == AlertIdentifier.summary {
+            self.init(action: action, members: [], notificationID: notificationID)
+            return
         }
-        guard let id = userInfo[TaskNotifications.taskIDKey] as? String, !id.isEmpty,
-            let revision = (userInfo[TaskNotifications.revisionKey] as? NSNumber)?.int64Value, revision > 0
+        guard let task = userInfo[TaskNotifications.taskIDKey] as? String, !task.isEmpty,
+            let alerts = userInfo[TaskNotifications.alertsKey] as? [[String: Any]], !alerts.isEmpty
         else { return nil }
-        self.init(action: action, taskID: id, revision: revision, notificationID: notificationID)
+        var members: [AlertRef] = []
+        for alert in alerts {
+            guard let occurrence = alert[TaskNotifications.occurrenceKey] as? String, !occurrence.isEmpty,
+                let generation = (alert[TaskNotifications.generationKey] as? NSNumber)?.int64Value, generation > 0
+            else { return nil }
+            members.append(AlertRef(taskID: task, occurrenceID: occurrence, generation: generation))
+        }
+        self.init(action: action, members: members, notificationID: notificationID)
     }
 
-    /// The idempotency key of the command the response asks for. It is
-    /// derived from the notification, the action and the revision the
-    /// notification showed, so the system delivering one response twice,
-    /// also across a relaunch, sends one command, which the core replays.
-    /// A version 8 UUID (RFC 9562 §5.8) of the SHA-256 of those values.
-    public var idempotencyKey: String {
-        let name = ["taskline.notification-response", notificationID, action.identifier, taskID, String(revision)]
+    /// The idempotency key of the command the response asks for on one
+    /// member. It is derived from the notification, the action and the
+    /// occurrence, so the system delivering one response twice, also across
+    /// a relaunch, sends one command, which the core replays. A version 8
+    /// UUID (RFC 9562 §5.8) of the SHA-256 of those values.
+    public func idempotencyKey(for member: AlertRef) -> String {
+        let name = [
+            "taskline.notification-response", notificationID, action.identifier, member.taskID, member.occurrenceID,
+            String(member.generation),
+        ]
         var bytes = Array(SHA256.hash(data: Data(name.joined(separator: "\u{0}").utf8)).prefix(16))
         bytes[6] = (bytes[6] & 0x0F) | 0x80
         bytes[8] = (bytes[8] & 0x3F) | 0x80
@@ -87,31 +98,85 @@ extension TaskNotificationResponse.Action {
     var identifier: String {
         switch self {
         case .complete: TaskNotifications.completeAction
+        case .snooze(let preset): TaskNotifications.snoozeAction(preset)
         case .open: UNNotificationDefaultActionIdentifier
+        case .dismiss: UNNotificationDismissActionIdentifier
+        }
+    }
+
+    init?(identifier: String) {
+        switch identifier {
+        case TaskNotifications.completeAction: self = .complete
+        case UNNotificationDefaultActionIdentifier: self = .open
+        case UNNotificationDismissActionIdentifier: self = .dismiss
+        default:
+            guard let preset = SnoozePreset.allCases.first(where: { TaskNotifications.snoozeAction($0) == identifier })
+            else { return nil }
+            self = .snooze(preset)
         }
     }
 }
 
-/// A task notification to post, in values that cross to the notification
-/// center's queue; request is what the system receives.
+/// A notification to hand to the system, in values that cross to the
+/// notification center's queue; request is what the system receives.
 public struct TaskNotificationRequest: Sendable, Equatable {
     public var identifier: String
     public var title: String
-    public var taskID: String
-    /// The task's revision, which a Complete action expects.
-    public var revision: Int64
-    /// Seconds until the system shows it; nil shows it at once.
-    public var delay: TimeInterval?
+    public var body: String
+    public var category: String
+    /// The occurrences the notification stands for; none for the summary.
+    public var members: [AlertRef]
+    /// When the system shows it; nil, or a time that has come, shows it at
+    /// once.
+    public var fireAt: Date?
 
-    public var request: UNNotificationRequest {
+    public init(
+        identifier: String, title: String, body: String, category: String, members: [AlertRef], fireAt: Date?
+    ) {
+        self.identifier = identifier
+        self.title = title
+        self.body = body
+        self.category = category
+        self.members = members
+        self.fireAt = fireAt
+    }
+
+    /// The trigger for fireAt at the time now: the first whole second at or
+    /// after it, on the UTC calendar, so the notification follows the wall
+    /// clock when it is set and never fires before its alert's time, when
+    /// the core would not take an acknowledgement yet. Nil for a time that
+    /// has come.
+    public func trigger(now: Date) -> UNCalendarNotificationTrigger? {
+        guard let fireAt, fireAt.timeIntervalSince(now) > 1 else { return nil }
+        let second = Date(timeIntervalSince1970: fireAt.timeIntervalSince1970.rounded(.up))
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        var parts = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: second)
+        parts.calendar = calendar
+        parts.timeZone = .gmt
+        return UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)
+    }
+
+    public func request(now: Date = Date()) -> UNNotificationRequest {
         let content = UNMutableNotificationContent()
         content.title = title
-        content.categoryIdentifier = TaskNotifications.category
-        content.userInfo = [
-            TaskNotifications.taskIDKey: taskID, TaskNotifications.revisionKey: NSNumber(value: revision),
-        ]
-        let trigger = delay.map { UNTimeIntervalNotificationTrigger(timeInterval: max(1, $0), repeats: false) }
-        return UNNotificationRequest(identifier: identifier, content: content, trigger: trigger)
+        content.body = body
+        content.sound = .default
+        content.categoryIdentifier = category
+        if let task = members.first?.taskID {
+            // The alerts of one task stay together in Notification Center.
+            content.threadIdentifier = task
+            content.userInfo = [
+                TaskNotifications.taskIDKey: task,
+                TaskNotifications.alertsKey: members.map {
+                    [
+                        TaskNotifications.occurrenceKey: $0.occurrenceID,
+                        TaskNotifications.generationKey: NSNumber(value: $0.generation),
+                    ] as [String: Any]
+                },
+            ]
+        }
+        return UNNotificationRequest(identifier: identifier, content: content, trigger: trigger(now: now))
     }
 }
 
@@ -119,8 +184,12 @@ public struct TaskNotificationRequest: Sendable, Equatable {
 /// can drive it without the system.
 public protocol NotificationCenterClient: AnyObject, Sendable {
     func permission() async -> NotificationPermission
+    /// Makes the system's request for permission and returns the answer.
+    func requestPermission() async -> NotificationPermission
     func setNotificationCategories(_ categories: Set<UNNotificationCategory>)
     func schedule(_ notification: TaskNotificationRequest) async throws
+    func pendingIdentifiers() async -> Set<String>
+    func deliveredIdentifiers() async -> Set<String>
     func removePendingNotificationRequests(withIdentifiers identifiers: [String])
     func removeDeliveredNotifications(withIdentifiers identifiers: [String])
 }
@@ -130,110 +199,300 @@ extension UNUserNotificationCenter: NotificationCenterClient {
         NotificationPermission(await notificationSettings().authorizationStatus)
     }
 
+    public func requestPermission() async -> NotificationPermission {
+        // The answer is in the settings; an error means the system did not
+        // ask, and the settings say why.
+        _ = try? await requestAuthorization(options: [.alert, .sound])
+        return await permission()
+    }
+
     public func schedule(_ notification: TaskNotificationRequest) async throws {
-        try await add(notification.request)
+        try await add(notification.request())
+    }
+
+    public func pendingIdentifiers() async -> Set<String> {
+        Set(await pendingNotificationRequests().map(\.identifier))
+    }
+
+    public func deliveredIdentifiers() async -> Set<String> {
+        Set(await deliveredNotifications().map(\.request.identifier))
     }
 }
 
-/// The native notification adapter of docs/notifications.md: Swift owns the
-/// category, the posting and the callbacks; the core owns the task. A
-/// notification carries the task's ID and the revision it showed, and its
-/// Complete action completes the task at that revision through the store's
-/// outbox, so an old notification never undoes a later change made
-/// elsewhere: the core refuses it as a revision conflict.
-///
-/// Scheduling reminders is P1-04b. Until then nothing in the app posts a
-/// notification; the notification smoke tests post one.
+/// Where the adapter reads the alerts and sends what a notification's
+/// actions ask for. TaskStore is the real one; tests provide a fake.
 @MainActor
+public protocol AlertSource: AnyObject {
+    /// The caller's open alerts as the core last listed them.
+    var alerts: IPC.ListAlertsResult? { get }
+    var deliveryLedger: DeliveryLedger { get set }
+    /// The occurrences with an action of the person that the core has not
+    /// acknowledged yet.
+    var answeredOccurrences: Set<String> { get }
+    /// Lists the alerts again; the source tells its owner when it has.
+    func refreshAlerts()
+    func completeFromAlert(_ alert: AlertRef, key: String)
+    func snooze(_ alert: AlertRef, until: Date, key: String)
+    func acknowledge(_ alert: AlertRef, key: String)
+}
+
+/// The native notification adapter of docs/notifications.md: Swift owns the
+/// permission, the categories, the requests and the callbacks; the core
+/// owns the reminders. Each reconcile makes the system's requests match the
+/// core's alert listing through a ``ReminderPlanner``, and each action of a
+/// notification goes to the core with the occurrence and generation the
+/// notification carries, so an old notification never acts on a newer
+/// alert: the core answers it as stale.
+@MainActor
+@Observable
 public final class TaskNotifications {
-    nonisolated public static let category = "task"
+    nonisolated public static let category = "reminder"
+    /// The category of the summary of missed alerts, which has no actions.
+    nonisolated public static let summaryCategory = "reminder.missed"
     nonisolated public static let completeAction = "complete"
     nonisolated static let taskIDKey = "task_id"
-    nonisolated static let revisionKey = "revision"
+    nonisolated static let alertsKey = "alerts"
+    nonisolated static let occurrenceKey = "occurrence_id"
+    nonisolated static let generationKey = "generation"
 
-    public enum PostOutcome: Sendable, Equatable {
-        case posted(identifier: String)
-        /// The user did not allow notifications; nothing was posted.
-        case notAllowed(NotificationPermission)
-    }
-
-    let center: any NotificationCenterClient
-    private let completeTitle: String
-    private let onComplete: @MainActor (_ taskID: String, _ revision: Int64, _ key: String) -> Void
-    /// Shows the task of a notification the user clicked.
-    public var onOpen: @MainActor (_ taskID: String) -> Void
-
-    /// completeTitle is the localized title of the Complete button, which the
-    /// app's String Catalog holds.
-    public init(
-        center: any NotificationCenterClient, completeTitle: String,
-        onComplete: @escaping @MainActor (_ taskID: String, _ revision: Int64, _ key: String) -> Void,
-        onOpen: @escaping @MainActor (_ taskID: String) -> Void = { _ in }
-    ) {
-        self.center = center
-        self.completeTitle = completeTitle
-        self.onComplete = onComplete
-        self.onOpen = onOpen
-    }
-
-    /// Registers the task category with its Complete action. The app does
-    /// this at launch, before a response can arrive. Complete runs without
-    /// bringing the app forward; snoozing arrives with reminders (P1-04b).
-    public func register() {
-        let complete = UNNotificationAction(identifier: Self.completeAction, title: completeTitle, options: [])
-        center.setNotificationCategories([
-            UNNotificationCategory(identifier: Self.category, actions: [complete], intentIdentifiers: [])
-        ])
-    }
-
-    /// The notification identifier of a task, stable so a later
-    /// notification replaces an earlier one and both can be withdrawn.
-    nonisolated public static func identifier(of taskID: String) -> String { "task.\(taskID)" }
-
-    /// Posts a notification for task after delay, or at once. It asks for
-    /// nothing: without permission it reports why and posts nothing.
-    public func post(_ task: IPC.TaskSummary, after delay: Duration? = nil) async throws -> PostOutcome {
-        let permission = await center.permission()
-        guard permission.allowsDelivery else { return .notAllowed(permission) }
-        let identifier = Self.identifier(of: task.id)
-        try await center.schedule(
-            TaskNotificationRequest(
-                identifier: identifier, title: task.title, taskID: task.id, revision: task.revision,
-                delay: delay.map(Self.seconds)))
-        return .posted(identifier: identifier)
-    }
-
-    /// Acts on a response: Complete queues the completion, with the key the
-    /// response derives, and withdraws the task's notifications; a click
-    /// opens the task.
-    public func handle(_ response: TaskNotificationResponse) {
-        switch response.action {
-        case .complete:
-            onComplete(response.taskID, response.revision, response.idempotencyKey)
-            withdraw(response.taskID)
-        case .open:
-            onOpen(response.taskID)
+    nonisolated public static func snoozeAction(_ preset: SnoozePreset) -> String {
+        switch preset {
+        case .fifteenMinutes: "snooze.15m"
+        case .oneHour: "snooze.1h"
+        case .tomorrow: "snooze.tomorrow"
         }
     }
 
-    /// Removes the task's pending and delivered notifications.
-    public func withdraw(_ taskID: String) {
-        let identifier = Self.identifier(of: taskID)
-        center.removePendingNotificationRequests(withIdentifiers: [identifier])
-        center.removeDeliveredNotifications(withIdentifiers: [identifier])
+    /// The localized texts, which the app's String Catalog holds.
+    public struct Texts: Sendable {
+        public var complete: String
+        public var snooze: @Sendable (SnoozePreset) -> String
+        /// The body under a task's title.
+        public var reminder: String
+        /// The title of the summary for a number of tasks.
+        public var missedTitle: @Sendable (Int) -> String
+        /// The body of the summary: some titles and how many tasks in all.
+        public var missedBody: @Sendable ([String], Int) -> String
+
+        public init(
+            complete: String, snooze: @escaping @Sendable (SnoozePreset) -> String, reminder: String,
+            missedTitle: @escaping @Sendable (Int) -> String,
+            missedBody: @escaping @Sendable ([String], Int) -> String
+        ) {
+            self.complete = complete
+            self.snooze = snooze
+            self.reminder = reminder
+            self.missedTitle = missedTitle
+            self.missedBody = missedBody
+        }
     }
 
-    nonisolated private static func seconds(_ duration: Duration) -> TimeInterval {
-        let (seconds, attoseconds) = duration.components
-        return TimeInterval(seconds) + TimeInterval(attoseconds) / 1e18
+    /// The user's choice as last read; nil before the first reconcile.
+    public private(set) var permission: NotificationPermission?
+    /// How many requests the last reconcile could not hand to the system.
+    public private(set) var failedRequests = 0
+
+    @ObservationIgnored let center: any NotificationCenterClient
+    @ObservationIgnored let source: any AlertSource
+    @ObservationIgnored private let texts: Texts
+    @ObservationIgnored private let planner: ReminderPlanner
+    @ObservationIgnored private let now: @Sendable () -> Date
+    @ObservationIgnored private let zone: @Sendable () -> TimeZone
+    /// Shows the task of a notification the user clicked.
+    @ObservationIgnored public var onOpen: @MainActor (_ taskID: String) -> Void = { _ in }
+    /// Shows the reminders that are due, for a click on the summary.
+    @ObservationIgnored public var onOpenDue: @MainActor () -> Void = {}
+    @ObservationIgnored private var reconciling = false
+    @ObservationIgnored private var reconcileAgain = false
+    @ObservationIgnored private var timer: Task<Void, Never>?
+    @ObservationIgnored private var stopped = false
+
+    public init(
+        center: any NotificationCenterClient, source: any AlertSource, texts: Texts,
+        planner: ReminderPlanner = ReminderPlanner(), now: @escaping @Sendable () -> Date = Date.init,
+        zone: @escaping @Sendable () -> TimeZone = { .current }
+    ) {
+        self.center = center
+        self.source = source
+        self.texts = texts
+        self.planner = planner
+        self.now = now
+        self.zone = zone
+    }
+
+    /// Registers the reminder category with its four actions and the
+    /// summary's category. The app does this at launch, before a response
+    /// can arrive. No action brings the app forward: a click on the
+    /// notification itself opens the task (docs/ux.md §2). A dismissal is
+    /// reported, since closing an alert acknowledges it.
+    public func register() {
+        let actions =
+            [UNNotificationAction(identifier: Self.completeAction, title: texts.complete, options: [])]
+            + SnoozePreset.allCases.map {
+                UNNotificationAction(identifier: Self.snoozeAction($0), title: texts.snooze($0), options: [])
+            }
+        center.setNotificationCategories([
+            UNNotificationCategory(
+                identifier: Self.category, actions: actions, intentIdentifiers: [], options: [.customDismissAction]),
+            UNNotificationCategory(identifier: Self.summaryCategory, actions: [], intentIdentifiers: []),
+        ])
+    }
+
+    // MARK: Reconcile
+
+    /// Asks the core for the alerts again and reconciles when they arrive:
+    /// after launch, a wake, a change of the time zone or of the clock, and
+    /// when the permission may have changed (docs/notifications.md).
+    public func refresh() {
+        guard !stopped else { return }
+        source.refreshAlerts()
+    }
+
+    /// Makes the system's requests match the alert listing. Calls that
+    /// arrive while one runs are folded into one more run after it.
+    public func reconcile() async {
+        guard !stopped else { return }
+        guard !reconciling else {
+            reconcileAgain = true
+            return
+        }
+        reconciling = true
+        defer { reconciling = false }
+        repeat {
+            reconcileAgain = false
+            await reconcileOnce()
+        } while reconcileAgain && !stopped
+    }
+
+    private func reconcileOnce() async {
+        let permission = await center.permission()
+        self.permission = permission
+        guard let alerts = source.alerts else { return }
+        let pending = await center.pendingIdentifiers()
+        let delivered = await center.deliveredIdentifiers()
+        let time = now()
+        var plan = planner.plan(
+            alerts: alerts,
+            current: .init(
+                pending: pending, delivered: delivered, ledger: source.deliveryLedger,
+                answered: source.answeredOccurrences, allowed: permission.allowsDelivery),
+            now: time)
+        center.removePendingNotificationRequests(withIdentifiers: plan.withdrawPending)
+        center.removeDeliveredNotifications(withIdentifiers: plan.withdrawDelivered)
+        var failed: Set<String> = []
+        for post in plan.post {
+            do {
+                try await center.schedule(request(for: post))
+            } catch {
+                failed.insert(post.group.identifier)
+            }
+        }
+        if let summary = plan.summary {
+            try? await center.schedule(
+                TaskNotificationRequest(
+                    identifier: AlertIdentifier.summary, title: texts.missedTitle(summary.count),
+                    body: texts.missedBody(summary.titles, summary.count), category: Self.summaryCategory,
+                    members: [], fireAt: nil))
+        }
+        // A request the system refused has no record, so the next
+        // reconcile hands it over again.
+        plan.ledger.deliveries.removeAll { failed.contains($0.id) }
+        failedRequests = failed.count
+        if source.deliveryLedger != plan.ledger { source.deliveryLedger = plan.ledger }
+        let retry = failed.isEmpty ? nil : time.addingTimeInterval(Self.retryDelay)
+        schedule(check: [plan.nextCheck, retry].compactMap { $0 }.min(), from: time)
+    }
+
+    /// How long after a request the system refused the adapter tries again.
+    nonisolated static let retryDelay: TimeInterval = 60
+
+    private func request(for post: ReminderPlan.Post) -> TaskNotificationRequest {
+        TaskNotificationRequest(
+            identifier: post.group.identifier, title: post.group.title, body: texts.reminder,
+            category: Self.category, members: post.group.members, fireAt: post.fireAt)
+    }
+
+    /// Lists the alerts again at the time, in place of an earlier wait.
+    private func schedule(check: Date?, from time: Date) {
+        timer?.cancel()
+        timer = nil
+        guard let check else { return }
+        let delay = max(0.5, check.timeIntervalSince(time))
+        timer = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled else { return }
+            self?.refresh()
+        }
+    }
+
+    /// The time the adapter waits for, for tests.
+    var hasPendingCheck: Bool { timer != nil }
+
+    // MARK: Permission
+
+    /// Makes the system's request, as the banner's Allow button does, and
+    /// reconciles with the answer. Never called at launch (docs/ux.md §2).
+    public func requestPermission() async {
+        permission = await center.requestPermission()
+        await reconcile()
+    }
+
+    // MARK: Actions
+
+    /// Acts on a response. Every command carries the occurrence and the
+    /// generation of the notification, and a key derived from the
+    /// response; the notification leaves the screen at once, and the core
+    /// decides whether the action still applied.
+    public func handle(_ response: TaskNotificationResponse) {
+        guard !response.members.isEmpty else {
+            // The summary: a click shows what is due; closing it changes
+            // nothing, since no single alert was shown.
+            if response.action == .open { onOpenDue() }
+            return
+        }
+        switch response.action {
+        case .complete:
+            // Completing the task cancels every alert of it.
+            let first = response.members[0]
+            source.completeFromAlert(first, key: response.idempotencyKey(for: first))
+        case .snooze(let preset):
+            let until = preset.until(from: now(), in: zone())
+            for member in response.members {
+                source.snooze(member, until: until, key: response.idempotencyKey(for: member))
+            }
+        case .open:
+            acknowledge(response)
+            onOpen(response.members[0].taskID)
+        case .dismiss:
+            acknowledge(response)
+        }
+        center.removePendingNotificationRequests(withIdentifiers: [response.notificationID])
+        center.removeDeliveredNotifications(withIdentifiers: [response.notificationID])
+    }
+
+    private func acknowledge(_ response: TaskNotificationResponse) {
+        for member in response.members {
+            source.acknowledge(member, key: response.idempotencyKey(for: member))
+        }
+    }
+
+    // MARK: Quit
+
+    /// Stops reconciling, as an explicit Quit asks (docs/architecture.md,
+    /// "Lifecycle"). The requests the system already holds stay: it may
+    /// still deliver them, and their actions start the app again.
+    public func stop() {
+        stopped = true
+        timer?.cancel()
+        timer = nil
     }
 }
 
 /// The delegate of UNUserNotificationCenter. It reduces each response to a
 /// TaskNotificationResponse on the system's queue and delivers that to the
-/// adapter. A response cannot be made outside the system, so the smoke
-/// tests take the same two steps: TaskNotificationResponse(actionIdentifier:
-/// userInfo:) with a delivered notification's userInfo, then deliver(_:).
+/// adapter. A response cannot be made outside the system, so the tests take
+/// the same two steps: TaskNotificationResponse(actionIdentifier:userInfo:
+/// notificationID:) with a notification's userInfo, then deliver(_:).
 public final class TaskNotificationDelegate: NSObject, UNUserNotificationCenterDelegate, Sendable {
     private let notifications: TaskNotifications
 
@@ -254,11 +513,11 @@ public final class TaskNotificationDelegate: NSObject, UNUserNotificationCenterD
     }
 
     /// A notification that arrives while Taskline is frontmost still shows,
-    /// in the list and as a banner.
+    /// in the list and as a banner, with its sound.
     public func userNotificationCenter(
         _ center: UNUserNotificationCenter, willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
-        [.banner, .list]
+        [.banner, .list, .sound]
     }
 
     /// Hands a reduced response to the adapter.

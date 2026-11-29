@@ -203,6 +203,16 @@ public final class TaskStore {
     var detailsRead: [String: Int64] = [:]
     /// Tasks whose details a surface waits for.
     var detailsWanted: Set<String> = []
+    /// The caller's reminders of the tasks whose details are kept, as last
+    /// read with them (TaskStore+Reminders.swift).
+    var remindersCache: [String: [IPC.Reminder]] = [:]
+    /// The caller's open alerts as the core last listed them: nil before
+    /// the first listing, and with a core that has no alerts.list.
+    public internal(set) var alerts: IPC.ListAlertsResult?
+    /// Whether the alert listing must be read again.
+    var alertsStale = true
+    /// Called after each alert listing, for the notification adapter.
+    @ObservationIgnored public var onAlerts: (@MainActor () -> Void)?
     /// Edits the core refused because the task changed elsewhere, latest
     /// per field.
     var conflictedEdits: [String: [TaskEdit]] = [:]
@@ -252,6 +262,15 @@ public final class TaskStore {
 
     /// How often a visible list asks the core for changes.
     public var pollInterval: Duration = .seconds(2)
+    /// Whether the store lists the caller's open alerts and keeps the
+    /// listing current, also while no surface is visible: a reminder made
+    /// through the command line must reach the system while the app sits in
+    /// the menu bar. The app turns it on for the notification adapter;
+    /// without it the store stays idle in the background.
+    public var followsAlerts = false
+    /// How often the store then asks the core for changes while no surface
+    /// is visible.
+    public var hiddenPollInterval: Duration = .seconds(60)
     /// How long a completed row stays, with its inline Undo, before it
     /// leaves the list.
     public var completedLinger: Duration = .seconds(5)
@@ -521,10 +540,9 @@ public final class TaskStore {
         return queueCompletion(id, at: task.revision, origin: nil)
     }
 
-    /// The origin of a completion that a notification asked for. The flush
-    /// never moves such a completion onto the app's own chain of changes:
-    /// the revision it expects is the notification's, not one the app
-    /// showed.
+    /// The origin of a command that a notification's action asked for. It
+    /// names an occurrence instead of a revision, and the core refusing it
+    /// needs no notice: the alert it answered is gone or out of date.
     static let notificationOrigin = "notification"
 
     /// The origin of an undo or a redo. The core refusing one means the
@@ -532,32 +550,10 @@ public final class TaskStore {
     /// and nothing waits to be applied again.
     static let undoOrigin = "undo"
 
-    /// Completes a task at a revision seen outside the list, such as the one
-    /// a notification was posted with. The task need not be loaded: a
-    /// notification action can launch the app before the first list. When
-    /// the task changed since, also through the app's own complete and
-    /// Undo, the core refuses the completion as a revision conflict, so an
-    /// old notification never undoes a later reopen (docs/notifications.md,
-    /// "Lifecycle").
-    ///
-    /// Interim rule until P1-04b: the completion expects the task's full
-    /// revision, not the activation_seq that docs/data-model.md §4 gives
-    /// notification actions. An ordinary edit after the notification was
-    /// posted therefore makes its Complete fail as a conflict too, where
-    /// the contract would let it through.
-    ///
-    /// key is the idempotency key; a notification derives it from its
-    /// response, so the system delivering the same response twice sends
-    /// one command, which the core replays.
-    @discardableResult
-    public func complete(_ id: String, atRevision revision: Int64, key: String? = nil) -> Bool {
-        queueCompletion(id, at: revision, origin: Self.notificationOrigin, key: key)
-    }
-
-    private func queueCompletion(_ id: String, at revision: Int64, origin: String?, key: String? = nil) -> Bool {
+    private func queueCompletion(_ id: String, at revision: Int64, origin: String?) -> Bool {
         guard revision > 0, pendingLifecycle(id) != .completing else { return false }
         if let task = tasks[id] { statusBeforeEnd[id] = task.status }
-        let key = key ?? Self.newKey()
+        let key = Self.newKey()
         let params = IPC.CompleteTaskParams(workspaceID: "", idempotencyKey: key, id: id, expectedRevision: revision)
         enqueue(PendingMutation(id: key, kind: .complete(params), queuedAt: now(), origin: origin))
         return true

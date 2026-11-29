@@ -160,6 +160,7 @@ extension TaskStore {
         detailsCache[id] = nil
         detailsRead[id] = nil
         detailsWanted.remove(id)
+        remindersCache[id] = nil
     }
 
     /// The edits of a task the core refused because it changed elsewhere,
@@ -369,6 +370,9 @@ extension TaskStore {
         detailsCache[id] = pendingDetails(id) ?? task.details ?? ""
         detailsRead[id] = task.summary.revision
         detailsWanted.remove(id)
+        // The task's reminders come and go with its details: both are read
+        // for the task a surface shows.
+        remindersCache[id] = task.reminders ?? []
     }
 
     /// Reads the details that surfaces asked for.
