@@ -4,7 +4,7 @@ Read README.md, docs/roadmap.md and the acceptance criteria of the issue before 
 
 ## Setup
 
-1. Install [mise](https://mise.jdx.dev) and run `mise install` in the repository. It installs the pinned Go toolchain and the linters listed in `mise.toml`; `mise.lock` records their checksums. Go-based tools (nolintguard, govulncheck, gremlins) are pinned in `tools/go.mod` and run through `go tool -modfile=tools/go.mod`.
+1. Install [mise](https://mise.jdx.dev) and run `mise install` in the repository. It installs the pinned Go toolchain and the linters listed in `mise.toml`; `mise.lock` records their checksums. Go-based tools (nolintguard, govulncheck, gremlins) are pinned in `tools/go.mod` and run through `go tool -modfile=tools/go.mod`, except gremlins, which `scripts/mutation.sh` builds from `tools/go.mod` and runs as a binary, so that its `go` wrapper stays first on PATH.
 2. Run `make hooks` once to install the Git hooks (formatting, spelling and secret scanning before a commit, `make check` before a push).
 3. Native work needs Xcode (the version in `.xcode-version` once the app exists) and an Apple ID signed in under Xcode > Settings > Accounts for Apple Development signing.
 

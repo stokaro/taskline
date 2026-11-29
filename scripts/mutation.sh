@@ -2,10 +2,20 @@
 # Mutation-testing ratchet. Runs gremlins per package and compares two numbers
 # with quality/mutation-baseline-<GOOS>.json:
 #   efficacy  killed / (killed + lived): how many covered mutants the tests catch;
-#   coverage  covered / all viable mutants: how much code the tests reach.
+#   coverage  (killed + lived) / (killed + lived + not covered): how much code
+#             the tests reach.
 # Efficacy alone would reward deleting a weak test (its mutants become "not
 # covered" and drop out), so both are ratcheted. Statement coverage is not a
 # gate (docs/quality-and-testing.md).
+#
+# A covered mutant that does not compile, such as `+` turned into `-` on two
+# strings, is not viable and counts in neither number. gremlins v0.6.0
+# decides a status from the exit code of `go test` alone, 1 for killed and 2
+# for not viable, and `go test` exits 1 when the package does not build or
+# vet rejects it (go-gremlins/gremlins#321). So gremlins runs with a `go`
+# wrapper first on PATH that turns such a run into exit 2; see write_shim.
+# gremlins never builds a mutant that no test covers, so an uncovered mutant
+# that would not compile stays in the coverage denominator as not covered.
 #
 # Each GOOS has its own baseline. Code that builds only on darwin, such as an
 # extended-ACL call, has mutants that a Linux run neither sees nor kills, so
@@ -290,13 +300,72 @@ if [[ $publish != true ]]; then
 	export GOFLAGS="${GOFLAGS:+$GOFLAGS }-count=1"
 fi
 
+# write_shim writes the `go` wrapper that gremlins finds first on PATH. It
+# runs the toolchain's own go, named by its absolute path. A `go test` that
+# exits 1 and prints a "FAIL <package> [build failed]" or "[setup failed]"
+# line did not run the tests, because the mutant does not compile or vet
+# rejects it, so the wrapper exits 2 and gremlins reports NOT VIABLE. Every
+# other call and exit code passes through. gremlins ends a mutant past its
+# budget with SIGKILL, which the wrapper cannot catch, so a watchdog stops
+# the process group of the go test it started once the wrapper is gone;
+# otherwise that run would go on until its own -timeout. When a gremlins
+# release fixes go-gremlins/gremlins#321, a tools/go.mod bump replaces this.
+write_shim() {
+	local real
+	real=$(go env GOROOT)/bin/go
+	if [[ ! -x $real ]]; then
+		echo "mutation: the toolchain's go is not at $real" >&2
+		exit 1
+	fi
+	mkdir "$shim"
+	{
+		echo '#!/usr/bin/env bash'
+		echo '# Written by scripts/mutation.sh for one run; see write_shim there.'
+		printf 'real=%q\n' "$real"
+		cat <<'SHIM'
+if [[ ${1-} != test ]]; then
+	exec "$real" "$@"
+fi
+out=$(mktemp) || exit 1
+set -m
+"$real" "$@" >"$out" 2>&1 &
+child=$!
+set +m
+(
+	while kill -0 "$$" 2>/dev/null; do
+		sleep 1
+	done
+	kill -KILL -- "-$child" 2>/dev/null
+) </dev/null >/dev/null 2>&1 &
+watchdog=$!
+wait "$child"
+rc=$?
+kill "$watchdog" 2>/dev/null
+if ((rc == 1)) && grep -Eq '^FAIL[[:space:]].*\[(build|setup) failed\]$' "$out"; then
+	rc=2
+fi
+rm -f "$out"
+exit "$rc"
+SHIM
+	} >"$shim/go"
+	chmod +x "$shim/go"
+}
+
+# gremlins runs as a binary built from tools/go.mod, not through `go tool`:
+# `go tool` puts GOROOT/bin first on the PATH of the tool it runs, which
+# would hide the wrapper.
+gremlins=$results/bin/gremlins
+shim=$results/shim
+go build -modfile=tools/go.mod -o "$gremlins" github.com/go-gremlins/gremlins/cmd/gremlins
+write_shim
+
 # unleash runs gremlins on one package: unleash PACKAGE BUDGET WORKERS REPORT.
 # Its output goes next to the report, with .log for .json. When gremlins
 # itself fails, for example because the tests of the coverage run fail, the
 # script prints that output and stops.
 unleash() {
 	local log=${4%.json}.log
-	if ! go tool -modfile=tools/go.mod gremlins unleash --config "$gremlins_config" \
+	if ! PATH="$shim:$PATH" "$gremlins" unleash --config "$gremlins_config" \
 		--timeout-coefficient "$2" --workers "$3" --output "$4" "./$1" >"$log" </dev/null; then
 		echo "mutation: gremlins failed on $1 at --timeout-coefficient $2; its output:" >&2
 		cat "$log" >&2
@@ -498,8 +567,13 @@ for line in open(index_path, encoding="utf-8"):
         failed = True
         timed_out_pkgs.add(pkg)
         continue
-    if report.get("mutants_total", 0) == 0:
-        print(f"skip  {pkg}: no mutants")
+    # gremlins counts killed, lived and not viable mutants in mutants_total,
+    # and reports both scores as 0 when no mutant was killed or lived. A
+    # package whose covered mutants are all not viable, such as one error
+    # message built with `+`, has no score, as one with no mutants.
+    not_viable = report.get("mutants_not_viable", 0)
+    if report.get("mutants_total", 0) == not_viable:
+        print(f"skip  {pkg}: no mutants" + (f" that compile ({not_viable} not viable)" if not_viable else ""))
         continue
     now = {"efficacy": round(report["test_efficacy"], 2), "coverage": round(report["mutations_coverage"], 2)}
     current[pkg] = now
@@ -519,7 +593,8 @@ for line in open(index_path, encoding="utf-8"):
 # reported above, not as missing.
 missing = sorted(set(baseline) - set(current) - timed_out_pkgs)
 for pkg in missing:
-    print(f"FAIL  {pkg}: in the baseline but has no mutants now (deleted, or its code moved)")
+    print(f"FAIL  {pkg}: in the baseline but has no scored mutants now (deleted, its code moved, "
+          "or no covered mutant compiles)")
 failed |= bool(missing)
 
 if update:
