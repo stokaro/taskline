@@ -99,8 +99,9 @@ hold_pid=
 hold_log=
 # Background processes a lane started, such as a log stream.
 background=()
-# Command lines of processes that a lane started through open(1), which are
-# not its children: the performance lane's app and the core it starts.
+# Command lines of processes that a lane started but that are not its
+# children: the app that the performance lane opens with open(1), the app
+# under test that XCTest starts, and the core each app starts.
 opened=()
 cleanup() {
 	local dir pid pattern
@@ -496,6 +497,8 @@ ui() {
 	local bundled=$app/Contents/Helpers/taskline
 	local metrics=$results/ui-metrics.log summary=$results/ui-metrics.txt
 	local leftover="${bundled#/private} core serve-local" before warm
+	# A run that ends early, on SIGTERM or a failed launch, can leave them.
+	opened+=("${app#/private}/Contents/MacOS/Taskline( |$)" "$leftover")
 	new_ui_scratch
 	base=$scratch_dir
 	mkdir -m 0700 "$base/run"
