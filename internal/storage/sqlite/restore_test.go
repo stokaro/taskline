@@ -52,6 +52,11 @@ func TestRestoreBringsBackTheBackup(t *testing.T) {
 	backup := filepath.Join(c.TempDir(), "backup.sqlite")
 	backUp(c, s, backup)
 	commitTask(c, f, s, "Later")
+	// After the backup the notes and the current context change; the
+	// restore brings back the ones the backup holds.
+	f.exec(`UPDATE tasks SET resume_note = 'Changed later', resume_updated_at = updated_at`)
+	f.exec(`UPDATE groups SET resume_note = NULL, resume_updated_at = NULL`)
+	f.exec(`UPDATE current_contexts SET revision = revision + 1, target_kind = 'group', target_id = (SELECT id FROM groups)`)
 	c.Assert(s.Close(), qt.IsNil)
 
 	r, err := sqlite.Restore(bounded(t), backup, f.options(nil), keepAll)
@@ -61,6 +66,10 @@ func TestRestoreBringsBackTheBackup(t *testing.T) {
 	c.Assert(r.Manifest.ChangeSeqs, qt.DeepEquals, want.ChangeSeqs)
 	c.Assert(r.Info.StoreID, qt.Equals, s.Info().StoreID)
 	c.Assert(taskTitles(c, f.path), qt.DeepEquals, []string{"Exported"})
+	c.Assert(column[string](c, f.raw(), `SELECT title || ': ' || resume_note FROM tasks UNION ALL
+		SELECT name || ': ' || resume_note FROM groups UNION ALL
+		SELECT 'current: ' || target_kind || ' ' || (SELECT title FROM tasks WHERE id = target_id) FROM current_contexts`),
+		qt.DeepEquals, []string{"Exported: Check the totals", "Work: Plan the quarter\nthen the budget", "current: task Exported"})
 	c.Assert(filepath.Dir(r.Recovery), qt.Equals, filepath.Join(filepath.Dir(f.path), "backups"))
 	c.Assert(filepath.Base(r.Recovery), qt.Matches, `pre-restore-\d{8}T\d{6}\.\d{6}Z\.sqlite`)
 	c.Assert(taskTitles(c, r.Recovery), qt.DeepEquals, []string{"Exported", "Later"})

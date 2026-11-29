@@ -257,14 +257,17 @@ func serve(ctx context.Context, opts Options, ep *runtime.Endpoint) (target stri
 	// pass runs, connections still get the starting answer. So do they
 	// while the first purge of deleted tasks runs.
 	reconcileDeadlines(ctx, svc, info.Owner, boot, log)
-	reconcileReminders(ctx, svc, info.Owner, boot, log)
+	reconcileReminders(ctx, svc, info.Owner, boot+"-0", log)
 	purgeDeleted(ctx, svc, info.Owner, boot+"-0", retention(opts), log)
 	// Each hourly pass has a request ID of its own, boot-0.n, which no
 	// request takes either. One goroutine runs the passes, one at a time.
+	// A core that serves for weeks closes the reminders whose time passed
+	// in each pass, not only at its next start.
 	passes := 0
 	pass := func(ctx context.Context) {
 		passes++
 		request := boot + "-0." + strconv.Itoa(passes)
+		reconcileReminders(ctx, svc, info.Owner, request, log)
 		purgeDeleted(ctx, svc, info.Owner, request, retention(opts), log)
 		backUpDaily(ctx, store, storeOpts, filepath.Join(opts.Paths.DataDir, BackupsDir), request, log)
 	}
@@ -430,10 +433,10 @@ func every(ctx context.Context, clk clock.Clock, interval time.Duration, run fun
 
 // reconcileReminders makes done the reminders whose time passed while
 // their task was not alertable ([application.Service.ReconcileReminders]),
-// under the same request ID as reconcileDeadlines. A failure is logged and
-// the core serves; the next start tries again.
-func reconcileReminders(ctx context.Context, svc *application.Service, owner domain.PrincipalID, boot string, log *slog.Logger) {
-	ctx = application.WithRequestID(ctx, boot+"-0")
+// under the request ID of the start or of the hourly pass it runs in. A
+// failure is logged and the core serves; the next pass tries again.
+func reconcileReminders(ctx context.Context, svc *application.Service, owner domain.PrincipalID, request string, log *slog.Logger) {
+	ctx = application.WithRequestID(ctx, request)
 	n, err := svc.ReconcileReminders(ctx, owner)
 	attrs := application.RequestAttrs(ctx, slog.Int("done", n))
 	if err != nil {

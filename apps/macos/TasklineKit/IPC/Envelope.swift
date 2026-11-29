@@ -245,5 +245,12 @@ extension IPC {
         case contextResume = "context.resume"
         case contextGet = "context.get"
         case contextRecent = "context.recent"
+        case tasksSnooze = "tasks.snooze"
+        case tasksEndSnooze = "tasks.end_snooze"
+        case remindersAcknowledge = "reminders.acknowledge"
+        case remindersCreate = "reminders.create"
+        case remindersUpdate = "reminders.update"
+        case remindersDelete = "reminders.delete"
+        case alertsList = "alerts.list"
     }
 }

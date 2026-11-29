@@ -199,19 +199,56 @@ func SnoozeReminder(id ReminderID, occurrence OccurrenceID, task Task, recipient
 // CheckSnooze refuses a snooze of a task that is not alertable, and a
 // snooze target that is not after now.
 func CheckSnooze(task Task, until, now time.Time) error {
+	if err := checkAlertable(task, "has reminders to snooze"); err != nil {
+		return err
+	}
+	if !until.After(now) {
+		return Invalid("until", ReasonInvalidValue, "the snooze must end after the current time")
+	}
+	return nil
+}
+
+// checkAlertable refuses a deleted task, and a task that is not alertable
+// with what it cannot do, such as "takes a new reminder".
+func checkAlertable(task Task, cannot string) error {
 	if task.Deleted() {
 		return refuseDeleted()
 	}
 	if !task.Alertable() {
 		return errx.Classify(&FieldError{
 			Field: "id", Reason: ReasonInvalidTransition,
-			Message: "only an active task that is not archived has reminders to snooze; this one is " + describe(task),
+			Message: "only an active task that is not archived " + cannot + "; this one is " + describe(task),
 		}, ErrInvalidTransition)
 	}
-	if !until.After(now) {
-		return Invalid("until", ReasonInvalidValue, "the snooze must end after the current time")
+	return nil
+}
+
+// checkRemindAt refuses an instant of a reminder that is not after now:
+// an alert whose time has passed is never created.
+func checkRemindAt(at, now time.Time) error {
+	if !at.After(now) {
+		return Invalid("remind_at", ReasonInvalidValue, "the reminder must be after the current time")
 	}
 	return nil
+}
+
+// PlannedReminder creates the reminder a person sets for a task at the
+// instant at, with its pending occurrence. The task must be alertable and
+// at after now.
+func PlannedReminder(id ReminderID, occurrence OccurrenceID, task Task, recipient PrincipalID, at, now time.Time) (Reminder, error) {
+	if err := checkAlertable(task, "takes a new reminder"); err != nil {
+		return Reminder{}, err
+	}
+	if err := checkRemindAt(at, now); err != nil {
+		return Reminder{}, err
+	}
+	return NewReminder(ReminderRecord{
+		ID: id, WorkspaceID: task.WorkspaceID(), TaskID: task.ID(), Recipient: recipient, At: at, State: ReminderActive,
+		Generation: 1, Revision: 1, CreatedAt: now, CreatedBy: recipient, UpdatedAt: now,
+		Current: OccurrenceRecord{
+			ID: occurrence, Generation: 1, ActivationSeq: task.ActivationSeq(), DueAt: at, State: OccurrencePending,
+		},
+	})
 }
 
 // describe names why a task is not alertable.
@@ -273,18 +310,80 @@ func (m Reminder) EndSnooze(now time.Time) (Reminder, bool) {
 	return m.acknowledge(o, now), true
 }
 
-// Acknowledge records that the recipient has seen the current occurrence.
-// An absolute reminder is then done, so it never fires twice.
+// Acknowledge records that the recipient has seen the alert of the current
+// occurrence. An absolute reminder is then done, so it never fires twice.
+// An occurrence that alerts after now has no alert to see yet
+// ([Reminder.Alerted]), so it is left alone.
 func (m Reminder) Acknowledge(now time.Time) (Reminder, bool) {
-	if !m.Open() {
+	if !m.Alerted(now) {
 		return m, false
 	}
 	return m.acknowledge(m.r.Current, now), true
 }
 
+// Alerted reports whether the current occurrence is open and its time has
+// come: its due time, or the end of its snooze. An occurrence snoozed
+// until later has no alert on screen that could be seen; a banner from
+// before the snooze is out of date.
+func (m Reminder) Alerted(now time.Time) bool {
+	return m.Open() && !m.r.Current.Effective().After(now)
+}
+
 func (m Reminder) acknowledge(o OccurrenceRecord, now time.Time) Reminder {
 	o.State, o.AcknowledgedAt, o.SnoozedUntil = OccurrenceAcknowledged, now, time.Time{}
 	return m.with(o, ReminderDone, now)
+}
+
+// Reschedule gives the reminder the instant at, which must be after now:
+// an explicit time change. It starts a new generation, so the store
+// supersedes the open occurrence and a notification of the old time is
+// stale, and it drops a snooze, since the person named a new time. On an
+// alertable task the new generation gets a pending occurrence with the ID
+// occurrence; on any other the reminder waits for the task's return
+// ([Reminder.Resume]). A done reminder is active again, and one that a
+// snooze created becomes an ordinary reminder. A removed reminder is
+// refused. A reminder that already alerts at the instant, pending, is
+// unchanged.
+func (m Reminder) Reschedule(at time.Time, occurrence OccurrenceID, task Task, now time.Time) (Reminder, bool, error) {
+	if task.Deleted() {
+		return m, false, refuseDeleted()
+	}
+	if m.r.State == ReminderCanceled {
+		return m, false, errx.Classify(&FieldError{
+			Field: "reminder_id", Reason: ReasonInvalidTransition, Message: "the reminder was removed; add a new one",
+		}, ErrInvalidTransition)
+	}
+	if err := checkRemindAt(at, now); err != nil {
+		return m, false, err
+	}
+	o := m.r.Current
+	if m.r.State == ReminderActive && m.r.At.Equal(at) && !m.r.BySnooze &&
+		(!task.Alertable() || (m.Open() && o.State == OccurrencePending)) {
+		return m, false, nil
+	}
+	next := m
+	next.r.At, next.r.BySnooze = at, false
+	next.r.Generation++
+	if task.Alertable() {
+		o = OccurrenceRecord{
+			ID: occurrence, Generation: next.r.Generation, ActivationSeq: task.ActivationSeq(), DueAt: at,
+			State: OccurrencePending,
+		}
+	}
+	return next.with(o, ReminderActive, now), true, nil
+}
+
+// Remove cancels the reminder and its open occurrence. A reminder that is
+// done or already removed is unchanged.
+func (m Reminder) Remove(now time.Time) (Reminder, bool) {
+	if m.r.State == ReminderDone || m.r.State == ReminderCanceled {
+		return m, false
+	}
+	o := m.r.Current
+	if m.Open() {
+		o.State = OccurrenceCanceled
+	}
+	return m.with(o, ReminderCanceled, now), true
 }
 
 // Suspend cancels the open occurrence when the task leaves the alertable
