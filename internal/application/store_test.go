@@ -24,7 +24,7 @@ var (
 	cmpDomain = cmpopts.EquateComparable(domain.Task{}, domain.TaskID{}, domain.WorkspaceID{}, domain.PrincipalID{},
 		domain.IdempotencyKey{}, domain.ClientID{}, domain.ClientName{}, domain.ClientTokenHash{}, domain.AuditID{},
 		domain.EffectID{}, domain.Group{}, domain.GroupID{}, domain.Organization{}, domain.OrganizationID{},
-		domain.ProvenanceEdge{}, domain.FieldOverride{}, domain.SourceOrigin{})
+		domain.ProvenanceEdge{}, domain.FieldOverride{}, domain.SourceOrigin{}, domain.CurrentContext{})
 	cmpState = []gocmp.Option{gocmp.AllowUnexported(memState{}), cmpDomain}
 )
 
@@ -92,6 +92,8 @@ type memState struct {
 	purged map[domain.TaskID]domain.Revision
 	// epoch is the epoch of every workspace's change feed.
 	epoch string
+	// contexts are the current contexts by workspace and principal.
+	contexts map[memberKey]domain.CurrentContext
 }
 
 func newMemStore() *memStore {
@@ -111,6 +113,7 @@ func newMemStore() *memStore {
 		links:     map[domain.TaskLinkID]domain.TaskLink{},
 		purged:    map[domain.TaskID]domain.Revision{},
 		epoch:     "epoch-1",
+		contexts:  map[memberKey]domain.CurrentContext{},
 	}}
 }
 
@@ -138,6 +141,7 @@ func (s memState) clone() memState {
 		links:     maps.Clone(s.links),
 		purged:    maps.Clone(s.purged),
 		epoch:     s.epoch,
+		contexts:  maps.Clone(s.contexts),
 	}
 }
 
@@ -381,17 +385,26 @@ func (tx *memTx) Tasks(
 		}
 		out = append(out, t)
 	}
-	if filter.Order == application.OrderManual {
-		slices.SortFunc(out, orderCompare)
-	} else {
-		slices.SortFunc(out, func(a, b domain.Task) int {
-			return cursorCompare(a.Record().CreatedAt, a.ID(), application.ListTasks{}.CursorAfter(b))
-		})
-	}
+	slices.SortFunc(out, taskCompare(filter.Order))
 	if len(out) > limit {
 		out = out[:limit]
 	}
 	return out, nil
+}
+
+// taskCompare returns the comparison of the tasks of a list in order; the
+// zero order is the order of creation.
+func taskCompare(order application.ListOrder) func(a, b domain.Task) int {
+	switch order {
+	case application.OrderManual:
+		return orderCompare
+	case application.OrderNext:
+		return nextCompare
+	case application.OrderCreated:
+	}
+	return func(a, b domain.Task) int {
+		return cursorCompare(a.Record().CreatedAt, a.ID(), application.ListTasks{}.CursorAfter(b))
+	}
 }
 
 func (tx *memTx) DateDeadlineTasks(

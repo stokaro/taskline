@@ -56,6 +56,7 @@ type fakeService struct {
 	update   func(ctx context.Context, cmd application.UpdateTask) (application.MutationResult, error)
 	list     func(ctx context.Context, q application.ListTasks) (application.TaskPage, error)
 	get      func(ctx context.Context, q application.GetTask) (application.TaskDetail, error)
+	search   func(ctx context.Context, q application.SearchTasks) ([]application.SearchHit, error)
 	move     func(ctx context.Context, cmd application.MoveTask) (application.MutationResult, error)
 	assign   func(ctx context.Context, cmd application.AssignTaskOrganization) (application.MutationResult, error)
 	changes  func(ctx context.Context, q application.ListChanges) (application.ChangePage, error)
@@ -66,10 +67,12 @@ type fakeService struct {
 	rotate   func(ctx context.Context, name string) (application.IssuedClient, error)
 	revoke   func(ctx context.Context, name string) (application.Client, error)
 	actors   []application.Actor
-	// GroupService serves the organizations and groups methods, and
+	// GroupService serves the organizations and groups methods,
 	// ContactService the contacts methods and those on a task's contacts
-	// and links; nil fails the test that reaches one.
+	// and links, and ContextService the context methods; nil fails the
+	// test that reaches one.
 	local.GroupService
+	local.ContextService
 	local.ContactService
 }
 
@@ -202,6 +205,16 @@ func (f *fakeService) UpdateTask(ctx context.Context, a application.Actor, cmd a
 		return application.MutationResult{}, f.unexpected(ipc.MethodTasksUpdate)
 	}
 	return f.update(ctx, cmd)
+}
+
+func (f *fakeService) SearchTasks(
+	ctx context.Context, a application.Actor, q application.SearchTasks,
+) ([]application.SearchHit, error) {
+	f.record(a)
+	if f.search == nil {
+		return nil, f.unexpected(ipc.MethodTasksSearch)
+	}
+	return f.search(ctx, q)
 }
 
 func (f *fakeService) ListTasks(ctx context.Context, a application.Actor, q application.ListTasks) (application.TaskPage, error) {

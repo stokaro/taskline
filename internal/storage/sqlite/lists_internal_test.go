@@ -137,3 +137,31 @@ func queryPlan(c *qt.C, s *Store, query string, args []any) string {
 	c.Assert(rows.Err(), qt.IsNil)
 	return strings.Join(plan, "; ")
 }
+
+// TestActivityFindsRecordsByIndex is a white-box test for the same reason
+// as TestListsUseTheirIndexes: the recent activity of a context card must
+// search audit_records_by_entity for each ID in its scope, and find the
+// scope of a group by index, or every card scans the whole audit table.
+func TestActivityFindsRecordsByIndex(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	s, err := Open(boundedPlan(t), Options{
+		Path: filepath.Join(c.TempDir(), "plan.sqlite"), BuildID: "sha256:synthetic-build",
+		Clock: fixedClock{}, IDs: ids.NewSequence(c.Name()),
+	})
+	c.Assert(err, qt.IsNil)
+	c.Cleanup(func() { c.Check(s.Close(), qt.IsNil) })
+	task, err := domain.ParseTaskID("aaaaaaaa-0000-4000-8000-000000000001")
+	c.Assert(err, qt.IsNil)
+	group, err := domain.ParseGroupID("aaaaaaaa-0000-4000-8000-000000000002")
+	c.Assert(err, qt.IsNil)
+	for _, target := range []domain.ContextTarget{domain.TaskContext(task), domain.GroupContext(group)} {
+		query, args := activityQuery(s.Info().Workspace, target, 10)
+		got := queryPlan(c, s, query, args)
+		c.Assert(got, qt.Matches, `.*SCAN scope; SEARCH audit_records USING INDEX audit_records_by_entity \(workspace_id=\? AND <expr>=\?\).*`,
+			qt.Commentf("%s", target.Kind()))
+		for _, table := range []string{"audit_records", "groups", "tasks"} {
+			c.Assert(strings.Contains(got, "SCAN "+table), qt.IsFalse, qt.Commentf("%s: %s", target.Kind(), got))
+		}
+	}
+}

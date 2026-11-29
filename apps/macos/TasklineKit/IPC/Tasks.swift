@@ -180,14 +180,23 @@ extension IPC {
     public struct Task: Codable, Hashable, Sendable {
         public var summary: TaskSummary
         public var details: String?
+        /// Where the work stopped and the next step; only context.park sets it.
+        public var resumeNote: String?
+        public var resumeUpdatedAt: Timestamp?
 
-        public init(summary: TaskSummary, details: String? = nil) {
+        public init(
+            summary: TaskSummary, details: String? = nil, resumeNote: String? = nil, resumeUpdatedAt: Timestamp? = nil
+        ) {
             self.summary = summary
             self.details = details
+            self.resumeNote = resumeNote
+            self.resumeUpdatedAt = resumeUpdatedAt
         }
 
         public enum CodingKeys: String, CodingKey, CaseIterable {
             case details
+            case resumeNote = "resume_note"
+            case resumeUpdatedAt = "resume_updated_at"
         }
 
         /// The members of the schema's Task definition.
@@ -197,13 +206,18 @@ extension IPC {
 
         public init(from decoder: any Decoder) throws {
             summary = try TaskSummary(from: decoder)
-            details = try decoder.container(keyedBy: CodingKeys.self).decodeIfPresent(String.self, forKey: .details)
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            details = try container.decodeIfPresent(String.self, forKey: .details)
+            resumeNote = try container.decodeIfPresent(String.self, forKey: .resumeNote)
+            resumeUpdatedAt = try container.decodeIfPresent(Timestamp.self, forKey: .resumeUpdatedAt)
         }
 
         public func encode(to encoder: any Encoder) throws {
             try summary.encode(to: encoder)
             var container = encoder.container(keyedBy: CodingKeys.self)
             try container.encodeIfPresent(details, forKey: .details)
+            try container.encodeIfPresent(resumeNote, forKey: .resumeNote)
+            try container.encodeIfPresent(resumeUpdatedAt, forKey: .resumeUpdatedAt)
         }
     }
 

@@ -73,7 +73,8 @@ const (
 // Methods returns every method of this version in a fixed order.
 func Methods() []string {
 	return []string{
-		MethodHello, MethodDrain, MethodTasksCreate, MethodTasksUpdate, MethodTasksList, MethodTasksGet, MethodTasksComplete,
+		MethodHello, MethodDrain, MethodTasksCreate, MethodTasksUpdate, MethodTasksList, MethodTasksGet, MethodTasksSearch,
+		MethodTasksComplete,
 		MethodTasksCancel, MethodTasksReopen, MethodTasksSetStatus, MethodTasksArchive, MethodTasksUnarchive,
 		MethodTasksDelete, MethodTasksRestore, MethodTasksMove, MethodTasksAssignOrganization,
 		MethodClientsRegister, MethodClientsList, MethodClientsSetScopes, MethodClientsRotate, MethodClientsRevoke,
@@ -83,7 +84,7 @@ func Methods() []string {
 		MethodGroupsDelete,
 		MethodContactsCreate, MethodContactsUpdate, MethodContactsDelete, MethodContactsList, MethodContactsGet,
 		MethodTasksAddLink, MethodTasksUpdateLink, MethodTasksRemoveLink, MethodTasksAddContact, MethodTasksRemoveContact,
-		MethodStoreBackup, MethodStoreExport,
+		MethodContextPark, MethodContextResume, MethodContextGet, MethodStoreBackup, MethodStoreExport,
 	}
 }
 

@@ -153,7 +153,7 @@ func TestRestoreAllReadsOrganizationsAndGroups(t *testing.T) {
 				return insertErr
 			}
 			_, insertErr = tx.ExecContext(ctx,
-				`INSERT INTO groups (`+groupColumns+`) VALUES (?, ?, 1, NULL, 1, NULL, ?, ?, 'V', ?, ?, ?, ?, ?, NULL, ?)`,
+				`INSERT INTO groups (`+groupColumns+`) VALUES (?, ?, 1, NULL, 1, NULL, ?, ?, 'V', ?, ?, ?, ?, ?, NULL, ?, NULL, NULL)`,
 				group, ws, groupName, groupKey, org, at, owner, at, owner, nullable(deletedAt))
 			if insertErr != nil {
 				return insertErr

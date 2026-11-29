@@ -106,6 +106,12 @@ func (s *Service) purgeBatch(ctx context.Context, owner domain.PrincipalID, ws d
 		for i := range tasks {
 			t := &tasks[i]
 			a.touched = append(a.touched, AuditEntry{Kind: KindTask, ID: t.ID().String(), Before: t.Revision(), After: t.Revision() + 1})
+			// The delete cleared the contexts on the task, and a deleted
+			// task cannot be resumed; a context left on one by a store
+			// edited outside the application is cleared with it.
+			if a, err = clearContexts(ctx, tx, ws, domain.TaskContext(t.ID()), a); err != nil {
+				return err
+			}
 		}
 		n = len(tasks)
 		committed, err := s.commitSystem(ctx, tx, owner, ws, CommandPurgeDeleted, ReasonRetentionExpired, a, now)

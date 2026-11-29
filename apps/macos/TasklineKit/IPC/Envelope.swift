@@ -221,6 +221,7 @@ extension IPC {
         case tasksUpdate = "tasks.update"
         case tasksList = "tasks.list"
         case tasksGet = "tasks.get"
+        case tasksSearch = "tasks.search"
         case tasksComplete = "tasks.complete"
         case tasksCancel = "tasks.cancel"
         case tasksReopen = "tasks.reopen"
@@ -233,5 +234,8 @@ extension IPC {
         case tasksAssignOrganization = "tasks.assign_organization"
         case organizationsUpdate = "organizations.update"
         case changesList = "changes.list"
+        case contextPark = "context.park"
+        case contextResume = "context.resume"
+        case contextGet = "context.get"
     }
 }

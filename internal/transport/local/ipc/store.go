@@ -8,10 +8,14 @@ type StoreFileParams struct {
 }
 
 // BackupResult reports a backup: the file and the schema version of the
-// store it holds.
+// store it holds. SearchIndexRebuilt is set when the search index of the
+// copy failed the integrity check and was rebuilt from its tasks: it names
+// the findings. The store's own index is damaged the same way and is
+// rebuilt when the core starts again.
 type BackupResult struct {
-	Path          string `json:"path" jsonschema:"minLength=1"`
-	SchemaVersion int    `json:"schema_version" jsonschema:"minimum=1"`
+	Path               string `json:"path" jsonschema:"minLength=1"`
+	SchemaVersion      int    `json:"schema_version" jsonschema:"minimum=1"`
+	SearchIndexRebuilt string `json:"search_index_rebuilt,omitzero"`
 }
 
 // ExportResult reports an export: the file, the schema version of the
@@ -41,15 +45,18 @@ type ExportedTable struct {
 // the organizations whose personal-sources setting the restore changed,
 // with the restored value. Unmerged is the cause when the write-ahead log
 // of the replaced store could not be merged into it; the recovery copy
-// keeps both files.
+// keeps both files. SearchIndexRebuilt is set when the restore rebuilt
+// the search index of the restored store from its tasks, because the
+// index was damaged or did not match them: it says why.
 type RestoreReport struct {
-	StoreID        string                `json:"store_id"`
-	SchemaVersion  int                   `json:"schema_version"`
-	Recovery       string                `json:"recovery,omitzero"`
-	Tables         []ExportedTable       `json:"tables"`
-	RevokedClients []string              `json:"revoked_clients,omitzero"`
-	Organizations  []OrganizationSetting `json:"organizations,omitzero"`
-	Unmerged       string                `json:"unmerged,omitzero"`
+	StoreID            string                `json:"store_id"`
+	SchemaVersion      int                   `json:"schema_version"`
+	Recovery           string                `json:"recovery,omitzero"`
+	Tables             []ExportedTable       `json:"tables"`
+	RevokedClients     []string              `json:"revoked_clients,omitzero"`
+	Organizations      []OrganizationSetting `json:"organizations,omitzero"`
+	Unmerged           string                `json:"unmerged,omitzero"`
+	SearchIndexRebuilt string                `json:"search_index_rebuilt,omitzero"`
 }
 
 // OrganizationSetting is the personal-sources setting a restore gave an

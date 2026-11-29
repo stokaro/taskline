@@ -129,9 +129,8 @@ func newRoot(env Env) *cobra.Command {
 	}
 	core := &cobra.Command{Use: "core", Short: "Run the local core"}
 	core.AddCommand(serveLocalCmd(env))
-	root.AddCommand(core, statusCmd(env), taskCmd(env), orgCmd(env), groupCmd(env), contactCmd(env), changesCmd(env), mcpCmd(env),
-		storeCmd(env),
-		versionCmd(env))
+	root.AddCommand(core, statusCmd(env), taskCmd(env), orgCmd(env), groupCmd(env), contactCmd(env), contextCmd(env), changesCmd(env),
+		mcpCmd(env), storeCmd(env), versionCmd(env))
 	return root
 }
 

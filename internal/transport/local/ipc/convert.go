@@ -71,7 +71,8 @@ func InputOf(s DeadlineSpec) domain.DeadlineInput {
 
 // TaskOf renders a complete task.
 func TaskOf(e application.TaskEntity) Task {
-	return Task{TaskSummary: SummaryOf(e), Details: e.Task.Record().Details}
+	r := e.Task.Record()
+	return Task{TaskSummary: SummaryOf(e), Details: r.Details, ResumeNote: r.Resume.Text, ResumeUpdatedAt: r.Resume.UpdatedAt}
 }
 
 // TaskDetailOf renders a task with its contacts, its links and the summary

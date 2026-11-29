@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"text/tabwriter"
+	"time"
 
 	"github.com/go-extras/errx"
 	"github.com/spf13/cobra"
@@ -20,9 +21,10 @@ import (
 
 func taskCmd(env Env) *cobra.Command {
 	cmd := &cobra.Command{Use: taskNoun, Short: "Create, list and change tasks through the running core"}
-	cmd.AddCommand(taskAddCmd(env), taskListCmd(env), taskEditCmd(env), taskCompleteCmd(env), taskCancelCmd(env), taskReopenCmd(env),
-		taskStatusCmd(env), taskArchiveCmd(env), taskUnarchiveCmd(env), taskDeleteCmd(env), taskRestoreCmd(env),
-		taskMoveCmd(env), taskOrgCmd(env), taskShowCmd(env), taskLinkCmd(env), taskContactCmd(env))
+	cmd.AddCommand(taskAddCmd(env), taskListCmd(env), taskSearchCmd(env), taskEditCmd(env), taskCompleteCmd(env),
+		taskCancelCmd(env), taskReopenCmd(env), taskStatusCmd(env), taskArchiveCmd(env), taskUnarchiveCmd(env),
+		taskDeleteCmd(env), taskRestoreCmd(env), taskMoveCmd(env), taskOrgCmd(env), taskShowCmd(env), taskLinkCmd(env),
+		taskContactCmd(env))
 	return cmd
 }
 
@@ -181,13 +183,20 @@ func summary(res ipc.MutationResult, exp expectation) string {
 	if due := dueText(t.Deadline); due != "" {
 		line += ", " + due
 	}
-	if !t.ArchivedAt.IsZero() {
-		line += archivedMark
+	return line + stateText(t.ArchivedAt, t.DeletedAt) + ", " + revisions(exp, t.Revision) + " (" + outcome + ")"
+}
+
+// stateText marks an archived and a deleted task or group in a line of
+// text: ", archived", ", deleted", both or neither.
+func stateText(archivedAt, deletedAt time.Time) string {
+	var out string
+	if !archivedAt.IsZero() {
+		out += archivedMark
 	}
-	if !t.DeletedAt.IsZero() {
-		line += deletedMark
+	if !deletedAt.IsZero() {
+		out += deletedMark
 	}
-	return line + ", " + revisions(exp, t.Revision) + " (" + outcome + ")"
+	return out
 }
 
 // revisions describes the revision a command expected and the one it

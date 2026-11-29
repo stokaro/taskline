@@ -295,10 +295,16 @@ func (s *Service) TransitionTask(ctx context.Context, actor Actor, cmd Transitio
 		hash:      hash,
 		target:    taskTarget(cmd.ID),
 		apply: func(ctx context.Context, tx Tx, now time.Time) (applied, error) {
-			return changeTask(ctx, tx, cmd.Workspace, cmd.ID, cmd.ExpectedRevision, transitionFields(command),
+			a, err := changeTask(ctx, tx, cmd.Workspace, cmd.ID, cmd.ExpectedRevision, transitionFields(command),
 				func(task domain.Task) (domain.Task, bool, error) {
 					return task.Apply(cmd.Transition, now, actor.Principal)
 				})
+			// Deleting a task clears the current contexts that point at
+			// it; completing or archiving it keeps them (docs/ux.md §4).
+			if err != nil || command != CommandDeleteTask {
+				return a, err
+			}
+			return clearContexts(ctx, tx, cmd.Workspace, domain.TaskContext(cmd.ID), a)
 		},
 	})
 }
@@ -665,20 +671,28 @@ func filterOf(q ListTasks) (TaskFilter, error) {
 	if !f.Visibility.Valid() {
 		return TaskFilter{}, domain.Invalid("scope", domain.ReasonInvalidValue, "the scope must be working, archived or deleted")
 	}
-	all := domain.Statuses()
-	if len(f.Statuses) > len(all) {
-		return TaskFilter{}, domain.Invalid("statuses", domain.ReasonInvalidValue,
-			"at most "+strconv.Itoa(len(all))+" statuses can be listed")
-	}
-	for i, st := range f.Statuses {
-		if !st.Valid() {
-			return TaskFilter{}, domain.Invalid("statuses", domain.ReasonInvalidValue, "unknown status "+strconv.Quote(string(st)))
-		}
-		if slices.Contains(f.Statuses[:i], st) {
-			return TaskFilter{}, domain.Invalid("statuses", domain.ReasonInvalidValue, "the status "+string(st)+" is listed twice")
-		}
+	if err := checkStatuses(f.Statuses); err != nil {
+		return TaskFilter{}, err
 	}
 	return f, nil
+}
+
+// checkStatuses checks the statuses a list or a search keeps: known ones,
+// each at most once.
+func checkStatuses(statuses []domain.Status) error {
+	all := domain.Statuses()
+	if len(statuses) > len(all) {
+		return domain.Invalid("statuses", domain.ReasonInvalidValue, "at most "+strconv.Itoa(len(all))+" statuses can be listed")
+	}
+	for i, st := range statuses {
+		if !st.Valid() {
+			return domain.Invalid("statuses", domain.ReasonInvalidValue, "unknown status "+strconv.Quote(string(st)))
+		}
+		if slices.Contains(statuses[:i], st) {
+			return domain.Invalid("statuses", domain.ReasonInvalidValue, "the status "+string(st)+" is listed twice")
+		}
+	}
+	return nil
 }
 
 // GetTask asks for one task.

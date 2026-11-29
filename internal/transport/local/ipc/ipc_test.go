@@ -101,7 +101,7 @@ func TestLimitsAndMethods(t *testing.T) {
 		MaxNotificationChanges: 1000,
 	})
 	c.Assert(ipc.Methods(), qt.DeepEquals, []string{
-		"hello", "drain", "tasks.create", "tasks.update", "tasks.list", "tasks.get", "tasks.complete",
+		"hello", "drain", "tasks.create", "tasks.update", "tasks.list", "tasks.get", "tasks.search", "tasks.complete",
 		"tasks.cancel", "tasks.reopen", "tasks.set_status", "tasks.archive", "tasks.unarchive", "tasks.delete", "tasks.restore",
 		"tasks.move", "tasks.assign_organization",
 		"clients.register", "clients.list", "clients.set_scopes", "clients.rotate", "clients.revoke", "changes.list",
@@ -110,7 +110,7 @@ func TestLimitsAndMethods(t *testing.T) {
 		"groups.create", "groups.update", "groups.move", "groups.archive", "groups.unarchive", "groups.list", "groups.delete",
 		"contacts.create", "contacts.update", "contacts.delete", "contacts.list", "contacts.get",
 		"tasks.add_link", "tasks.update_link", "tasks.remove_link", "tasks.add_contact", "tasks.remove_contact",
-		"store.backup", "store.export",
+		"context.park", "context.resume", "context.get", "store.backup", "store.export",
 	})
 	c.Assert(ipc.Notifications(), qt.DeepEquals, []string{"changes.committed", "changes.resync"})
 	c.Assert(ipc.Code("").Enum(), qt.DeepEquals, []string{
@@ -131,6 +131,9 @@ func TestLimitsAndMethods(t *testing.T) {
 	c.Assert(ipc.ContactMethodKind("").Enum(), qt.DeepEquals, []string{"email", "phone", "url"})
 	c.Assert(ipc.OrganizationAssignment("").Enum(), qt.DeepEquals, []string{"inherited", "explicit"})
 	c.Assert(ipc.ListOrder("").Enum(), qt.DeepEquals, []string{"created", "manual"})
+	c.Assert(ipc.SearchField("").Enum(), qt.DeepEquals, []string{"title", "excerpt", "details"})
+	c.Assert(ipc.ContextKind("").Enum(), qt.DeepEquals, []string{"task", "group"})
+	c.Assert(ipc.ClientKind("").Enum(), qt.DeepEquals, []string{"local", "mcp_client"})
 }
 
 func id[T any](c *qt.C, parse func(uuid.UUID) (T, error)) T {
@@ -165,6 +168,7 @@ func TestConversions(t *testing.T) {
 		GroupID:       id(c, domain.GroupIDFrom),
 		SortKey:       "V",
 		Organization:  domain.TaskOrganization{Assignment: domain.AssignmentExplicit, ID: id(c, domain.OrganizationIDFrom)},
+		Resume:        domain.ResumeNote{Text: "Next: the totals", UpdatedAt: at.Add(time.Minute)},
 	}
 	task, err := domain.RestoreTask(rec)
 	c.Assert(err, qt.IsNil)
@@ -180,7 +184,7 @@ func TestConversions(t *testing.T) {
 		ArchivedAt: at.Add(2 * time.Minute), DeletedAt: at.Add(3 * time.Minute), ActivationSeq: 4,
 		GroupID: rec.GroupID.String(), SortKey: "V", OrganizationAssignment: "explicit",
 		OrganizationID: rec.Organization.ID.String(), EffectiveOrganizationID: rec.Organization.ID.String(),
-		Details: "Long",
+		Details: "Long", ResumeNote: "Next: the totals", ResumeUpdatedAt: at.Add(time.Minute),
 	})
 	b, err := json.Marshal(full)
 	c.Assert(err, qt.IsNil)
@@ -188,7 +192,7 @@ func TestConversions(t *testing.T) {
 		`"archived_at":"2026-11-26T10:02:00\.000001Z","deleted_at":"2026-11-26T10:03:00\.000001Z","activation_seq":4,`+
 		`"group_id":"`+rec.GroupID.String()+`","sort_key":"V","organization_assignment":"explicit",`+
 		`"organization_id":"`+rec.Organization.ID.String()+`","effective_organization_id":"`+rec.Organization.ID.String()+`",`+
-		`"details":"Long"\}`)
+		`"details":"Long","resume_note":"Next: the totals","resume_updated_at":"2026-11-26T10:01:00\.000001Z"\}`)
 
 	res := ipc.MutationOf(application.MutationResult{
 		Outcome: application.OutcomeApplied, Replayed: true, CommandType: "tasks.complete", CommitSeq: 9,

@@ -44,6 +44,9 @@ type ReadTx interface {
 	// after the cursor, in the order of the filter: creation time, then
 	// ID, or the sort key, then ID.
 	Tasks(ctx context.Context, ws domain.WorkspaceID, filter TaskFilter, after Cursor, limit int) ([]domain.Task, error)
+	// SearchTasks returns up to limit tasks of ws that the filter selects,
+	// best match first, ties in creation order and then by ID.
+	SearchTasks(ctx context.Context, ws domain.WorkspaceID, filter SearchFilter, limit int) ([]SearchMatch, error)
 	// DateDeadlineTasks returns up to limit tasks of ws with a date
 	// deadline whose ID sorts after the given one (from the first when it
 	// is zero), in ID order, deleted and archived ones included. The store
@@ -110,6 +113,19 @@ type ReadTx interface {
 	// deleted at or before the given time, the earliest deletion first,
 	// then by ID.
 	PurgeableTasks(ctx context.Context, ws domain.WorkspaceID, deletedBy time.Time, limit int) ([]domain.Task, error)
+	// CurrentContext returns the principal's current context in ws, and
+	// false when the principal never resumed anything there.
+	CurrentContext(ctx context.Context, ws domain.WorkspaceID, p domain.PrincipalID) (domain.CurrentContext, bool, error)
+	// ContextsOn returns the current contexts in ws that point at the
+	// target, in any order.
+	ContextsOn(ctx context.Context, ws domain.WorkspaceID, target domain.ContextTarget) ([]domain.CurrentContext, error)
+	// Activity returns up to limit of the latest commands in ws that were
+	// applied for a local program or an MCP client, not by the system, and
+	// whose own entity, the first of their affected set, is the target: the
+	// task, or for a group the group, one of its subgroups or a task placed
+	// in either. The latest comes first: by time, then by commit sequence,
+	// then by audit ID, each descending.
+	Activity(ctx context.Context, ws domain.WorkspaceID, target domain.ContextTarget, limit int) ([]Activity, error)
 	// SourceOrigin returns a source origin of the workspace, or
 	// [ErrNotFound].
 	SourceOrigin(ctx context.Context, ws domain.WorkspaceID, id domain.SourceOriginID) (domain.SourceOrigin, error)
@@ -231,6 +247,11 @@ type Tx interface {
 	// not grow with the number of tasks: one indexed statement covers
 	// them all.
 	PurgeTasks(ctx context.Context, ws domain.WorkspaceID, tasks []domain.Task, at time.Time) error
+	// SaveCurrentContext stores the current context: a new one when
+	// expected is 0, and otherwise in place of the stored one when its
+	// revision is still expected, reporting [ErrRevisionConflict] when it
+	// is not.
+	SaveCurrentContext(ctx context.Context, c domain.CurrentContext, expected domain.Revision) error
 	// InsertContact stores a new contact and its methods. A contact ID
 	// or a method ID that is taken is reported with [ErrDuplicate].
 	InsertContact(ctx context.Context, c domain.Contact) error

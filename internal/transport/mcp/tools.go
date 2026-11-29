@@ -54,6 +54,7 @@ func toolsFor(methods []string) []tool {
 	all := []tool{
 		{listTool(), []string{ipc.MethodTasksList}, runList},
 		{getTool(), []string{ipc.MethodTasksGet}, runGet},
+		{searchTool(), []string{ipc.MethodTasksSearch}, runSearch},
 		{createTool(), []string{ipc.MethodTasksCreate}, runCreate},
 		{updateTool(), []string{ipc.MethodTasksUpdate}, runUpdate},
 		{completeTool(), []string{ipc.MethodTasksComplete}, runComplete},
@@ -62,6 +63,9 @@ func toolsFor(methods []string) []tool {
 		{moveTool(), []string{ipc.MethodTasksMove}, runMove},
 		{assignTool(), []string{ipc.MethodTasksAssignOrganization}, runAssign},
 		{groupsListTool(), []string{ipc.MethodGroupsList, ipc.MethodOrganizationsList}, runGroupsList},
+		{contextGetTool(), []string{ipc.MethodContextGet}, runContextGet},
+		{contextParkTool(), []string{ipc.MethodContextPark}, runContextPark},
+		{contextResumeTool(), []string{ipc.MethodContextResume}, runContextResume},
 	}
 	return slices.DeleteFunc(all, func(t tool) bool {
 		return slices.ContainsFunc(t.methods, func(m string) bool { return !slices.Contains(methods, m) })
@@ -116,7 +120,7 @@ func pageLimit(n *wholeNumber, def int) (int, error) {
 		return def, nil
 	}
 	if *n < 1 || *n > maxLimit {
-		return 0, invalid("limit", "the limit must be from 1 to "+strconv.Itoa(maxLimit))
+		return 0, invalid(memberLimit, "the limit must be from 1 to "+strconv.Itoa(maxLimit))
 	}
 	return int(*n), nil
 }

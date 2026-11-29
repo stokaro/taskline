@@ -68,12 +68,12 @@ func TestHelloAsClient(t *testing.T) {
 	}{
 		{"admin", domain.ScopeAdmin, []string{ipc.MethodHello}},
 		{"read", domain.ScopeRead, []string{
-			ipc.MethodHello, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodChangesList, ipc.MethodOrganizationsList, ipc.MethodGroupsList,
-			ipc.MethodContactsList, ipc.MethodContactsGet,
+			ipc.MethodHello, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodTasksSearch, ipc.MethodChangesList,
+			ipc.MethodOrganizationsList, ipc.MethodGroupsList, ipc.MethodContactsList, ipc.MethodContactsGet, ipc.MethodContextGet,
 		}},
 		{"read write", domain.DefaultScopes, []string{
-			ipc.MethodHello, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodChangesList, ipc.MethodOrganizationsList, ipc.MethodGroupsList,
-			ipc.MethodContactsList, ipc.MethodContactsGet,
+			ipc.MethodHello, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodTasksSearch, ipc.MethodChangesList,
+			ipc.MethodOrganizationsList, ipc.MethodGroupsList, ipc.MethodContactsList, ipc.MethodContactsGet, ipc.MethodContextGet,
 			ipc.MethodTasksCreate, ipc.MethodTasksUpdate, ipc.MethodTasksComplete,
 			ipc.MethodTasksCancel, ipc.MethodTasksReopen, ipc.MethodTasksSetStatus, ipc.MethodTasksMove,
 			ipc.MethodTasksAssignOrganization, ipc.MethodOrganizationsCreate, ipc.MethodOrganizationsRename,
@@ -81,6 +81,7 @@ func TestHelloAsClient(t *testing.T) {
 			ipc.MethodContactsCreate, ipc.MethodContactsUpdate,
 			ipc.MethodTasksAddLink, ipc.MethodTasksUpdateLink, ipc.MethodTasksRemoveLink,
 			ipc.MethodTasksAddContact, ipc.MethodTasksRemoveContact,
+			ipc.MethodContextPark, ipc.MethodContextResume,
 		}},
 	}
 	for _, tc := range tests {

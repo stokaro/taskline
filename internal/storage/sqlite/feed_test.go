@@ -82,7 +82,7 @@ func TestARestoredStoreHasANewEpoch(t *testing.T) {
 	s := f.reopen()
 	c.Assert(createTasks(c, f, s, 3), qt.Equals, int64(3))
 	backup := filepath.Join(c.TempDir(), "backups", "at-3.sqlite")
-	c.Assert(s.Backup(bounded(t), backup), qt.IsNil)
+	backUp(c, s, backup)
 	c.Assert(createTasks(c, f, s, 2), qt.Equals, int64(5))
 	client := pageOf(c, f, s, "", 0)
 	c.Assert([]any{client.Next, client.More, client.Reset, len(client.Changes)}, qt.DeepEquals, []any{int64(5), false, false, 5})
