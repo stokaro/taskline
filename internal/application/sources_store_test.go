@@ -289,8 +289,8 @@ func (tx *memTx) SourceSchedule(
 
 func (tx *memTx) SourceSchedules(_ context.Context, ws domain.WorkspaceID) ([]application.SourceSchedule, error) {
 	var out []application.SourceSchedule
-	for _, sc := range tx.s.collection.schedules {
-		if sc.Workspace == ws {
+	for k := range tx.s.collection.schedules {
+		if sc := tx.s.collection.schedules[k]; sc.Workspace == ws {
 			out = append(out, sc)
 		}
 	}
@@ -303,13 +303,13 @@ func (tx *memTx) SourceSchedules(_ context.Context, ws domain.WorkspaceID) ([]ap
 func (tx *memTx) DueSourceSchedules(
 	ctx context.Context, ws domain.WorkspaceID, now time.Time, limit int,
 ) ([]application.SourceSchedule, error) {
-	all, _ := tx.SourceSchedules(ctx, ws)
-	var out []application.SourceSchedule
-	for _, sc := range all {
-		if sc.Enabled && !sc.NextAt.IsZero() && !sc.NextAt.After(now) {
-			out = append(out, sc)
-		}
+	all, err := tx.SourceSchedules(ctx, ws)
+	if err != nil {
+		return nil, err
 	}
+	out := slices.DeleteFunc(all, func(sc application.SourceSchedule) bool {
+		return !sc.Enabled || sc.NextAt.IsZero() || sc.NextAt.After(now)
+	})
 	slices.SortStableFunc(out, func(a, b application.SourceSchedule) int { return a.NextAt.Compare(b.NextAt) })
 	return out[:min(limit, len(out))], nil
 }
@@ -332,8 +332,8 @@ func (tx *memTx) SourceRuns(
 // scopeRuns returns the runs of a scope, the latest started first.
 func (tx *memTx) scopeRuns(ws domain.WorkspaceID, c domain.SourceConnectionID, resource string) []application.SourceRun {
 	var out []application.SourceRun
-	for _, r := range tx.s.collection.runs {
-		if r.Workspace == ws && r.Connection == c && r.Resource == resource {
+	for id := range tx.s.collection.runs {
+		if r := tx.s.collection.runs[id]; r.Workspace == ws && r.Connection == c && r.Resource == resource {
 			out = append(out, r)
 		}
 	}
@@ -365,8 +365,8 @@ func (tx *memTx) SaveSourceRun(ctx context.Context, r application.SourceRun) err
 	if err := r.Check(); err != nil {
 		return err
 	}
-	if _, ok, _ := tx.SourceSchedule(ctx, r.Workspace, r.Connection, r.Resource); !ok {
-		return errors.New("the run's scope has no schedule")
+	if _, ok, err := tx.SourceSchedule(ctx, r.Workspace, r.Connection, r.Resource); err != nil || !ok {
+		return errors.Join(err, errors.New("the run's scope has no schedule"))
 	}
 	if tx.s.collection.runs == nil {
 		tx.s.collection.runs = map[domain.SourceRunID]application.SourceRun{}
@@ -376,9 +376,10 @@ func (tx *memTx) SaveSourceRun(ctx context.Context, r application.SourceRun) err
 }
 
 func (tx *memTx) TrimSourceRuns(_ context.Context, ws domain.WorkspaceID, c domain.SourceConnectionID, resource string, keep int) error {
-	for i, r := range tx.scopeRuns(ws, c, resource) {
-		if i >= keep && r.State != application.RunStateRunning {
-			delete(tx.s.collection.runs, r.ID)
+	runs := tx.scopeRuns(ws, c, resource)
+	for i := range runs {
+		if i >= keep && runs[i].State != application.RunStateRunning {
+			delete(tx.s.collection.runs, runs[i].ID)
 		}
 	}
 	return nil

@@ -45,7 +45,9 @@ type exportRule struct{ omit []string }
 // key, so the routing records go out whole. Collected evidence, the
 // versions seen, the positions and the proposals go out whole too: an
 // export is the owner's copy of the store, and a restore that lost them
-// would read every source again and propose again what was dismissed.
+// would read every source again and propose again what was dismissed. The
+// schedules and their runs go out whole as well; a run left running in a
+// restored store is fenced when the core starts.
 func exportRules() map[string]exportRule {
 	return map[string]exportRule{
 		"audit_records":                      {},
@@ -83,6 +85,8 @@ func exportRules() map[string]exportRule {
 		"source_evidence_versions":           {},
 		"source_origins":                     {},
 		"source_progress":                    {},
+		"source_runs":                        {},
+		"source_schedules":                   {},
 		"store_metadata":                     {omit: []string{"restore_generation"}},
 		"task_contacts":                      {},
 		"task_links":                         {},

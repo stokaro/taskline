@@ -37,7 +37,9 @@ func newSchedEnv(c *qt.C) schedEnv {
 	return schedEnv{env: e, conn: conn}
 }
 
-func (e schedEnv) set(expected domain.Revision, s schedule.Schedule, jitter time.Duration, enabled bool) (application.SourceSchedule, error) {
+func (e schedEnv) set(
+	expected domain.Revision, s schedule.Schedule, jitter time.Duration, enabled bool,
+) (application.SourceSchedule, error) {
 	return e.svc.SetSourceSchedule(e.c.Context(), e.actor.Principal, application.SetSourceSchedule{
 		Workspace: e.ws, Connection: e.conn.ID(), Resource: sourceResource, ExpectedRevision: expected, Schedule: s,
 		Capability: domain.CapabilityDelta, Jitter: jitter, Enabled: enabled,
@@ -86,7 +88,9 @@ func (e schedEnv) schedule() application.SourceSchedule {
 	return all[0]
 }
 
-func hourly() schedule.Schedule { return schedule.Schedule{Kind: schedule.KindInterval, Every: time.Hour} }
+func hourly() schedule.Schedule {
+	return schedule.Schedule{Kind: schedule.KindInterval, Every: time.Hour}
+}
 
 // A new interval schedule is due at once; its run holds the scope, so no
 // second run starts; after it, the next slot is one interval on, and an
