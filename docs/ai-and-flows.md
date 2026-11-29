@@ -51,6 +51,8 @@ This table applies to stored planning evidence. Restricted source acquisition st
 
 Selection order is: resolve principal and purpose; authorize records; derive origins; filter credential scope; filter capabilities and permitted endpoint; apply manual state, health and budget; rank by configured preference/cost; reserve concurrency and estimated cost; dispatch. There is no fallback across an eligibility boundary. If all candidates are unavailable, preserve the queued work with a reason and next retry time while manual task use continues.
 
+The key router (`internal/keyrouting`) performs the eligibility steps of that order, and nothing else picks a key. For each candidate it checks the workspace and execution-principal binding, then the model and endpoint allowlists, then the scope against every note in the request. It returns a grant for each eligible credential and a reason for each refused one: `workspace`, `principal`, `model`, `endpoint` or `scope`. A request that carries no note is refused rather than routed, since an empty batch would make every organization key eligible. An inference adapter takes only a grant, whose fields only the router sets, and the `inference-keys-through-keyrouting` archtest rule keeps adapter packages under `internal/ai` from reaching stored credentials or secrets. Health, budget and ranking (P1-14) order the grants and cannot add a credential the router refused. The router reads the current credentials at every call and caches no decision; revalidating queued work comes with P1-07 and P1-18.
+
 ## 3. Key lifecycle and operational controls
 
 Keep two independent state axes:
