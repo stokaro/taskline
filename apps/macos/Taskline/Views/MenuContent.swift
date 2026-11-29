@@ -7,6 +7,8 @@ import TasklineKit
 struct MenuContent: View {
     @Environment(AppModel.self) private var model
     @Environment(TaskStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         let rows = store.rows(.next)
@@ -41,13 +43,27 @@ struct MenuContent: View {
             }
 
             Divider()
+            // Each button that opens another window closes the popover
+            // first. The popover hides when that window takes the focus, but
+            // its menu bar item still counts it as open until the next mouse
+            // click: after Open Taskline and Cmd+W, the first click on the
+            // item only closed the hidden popover, and the second opened it.
             HStack {
-                Button("Quick Capture") { model.capturePanel.show() }
-                    .accessibilityIdentifier("menu.quickCapture")
-                Button("Open Taskline") { model.showMainWindow() }
-                    .accessibilityIdentifier("menu.open")
-                SettingsLink { Text("Settings…") }
-                    .accessibilityIdentifier("menu.settings")
+                Button("Quick Capture") {
+                    dismiss()
+                    model.capturePanel.show()
+                }
+                .accessibilityIdentifier("menu.quickCapture")
+                Button("Open Taskline") {
+                    dismiss()
+                    model.showMainWindow()
+                }
+                .accessibilityIdentifier("menu.open")
+                Button("Settings…") {
+                    dismiss()
+                    openSettings()
+                }
+                .accessibilityIdentifier("menu.settings")
                 Spacer()
                 Button("Quit Taskline") { NSApp.terminate(nil) }
                     .accessibilityIdentifier("menu.quit")
