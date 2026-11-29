@@ -513,14 +513,16 @@ for pkg in scored:
 
 # The wrapper records every go test it could not judge, such as a setup
 # failure, a full disk or a killed linker. gremlins reads such a run as
-# LIVED, so the numbers of this run mean nothing.
-runs = broken.count("\n== go ") + broken.startswith("== go ")
-if runs:
+# LIVED, so the numbers of this run mean nothing. Anything in the log
+# counts, whatever its shape, so a record cut short still fails the run.
+broken_run = bool(broken.strip())
+if broken_run:
+    runs = max(broken.count("\n== go ") + broken.startswith("== go "), 1)
     print(f"FAIL  the go wrapper recorded {runs} go test run(s) that failed for another reason than "
           "a test failure or a compile error, so this run's numbers mean nothing; the first lines:")
     print("\n".join("      " + line for line in broken.splitlines()[:40]))
 
-failed = lowered or bool(timed_out_pkgs) or bool(unnamed) or bool(scored) or bool(runs)
+failed = lowered or bool(timed_out_pkgs) or bool(unnamed) or bool(scored) or broken_run
 if update:
     # Writing current now would drop the entry of every package that timed
     # out, so no flag allows it, and none allows the other refusals but a
@@ -529,7 +531,7 @@ if update:
         print("refusing --update: mutants timed out in " + ", ".join(sorted(timed_out_pkgs)) +
               ", so this run has no numbers for them")
         sys.exit(1)
-    if runs:
+    if broken_run:
         print("refusing --update: the go wrapper recorded runs it could not judge; fix the host or the "
               "toolchain and run again")
         sys.exit(1)
