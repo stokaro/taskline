@@ -49,7 +49,7 @@ func TestRestoreAllReadsChangeRecords(t *testing.T) {
 		})
 	}
 
-	for _, kind := range []string{"task", "group", "organization"} {
+	for _, kind := range []string{"task", "group", "organization", "reminder"} {
 		err = plant(kind, ws)
 		c.Assert(err, qt.ErrorIs, errRollBack)
 		_, refused := errors.AsType[*refusal](err)
@@ -65,6 +65,78 @@ func TestRestoreAllReadsChangeRecords(t *testing.T) {
 	r, refused = errors.AsType[*refusal](err)
 	c.Assert(refused, qt.IsTrue, qt.Commentf("%v", err))
 	c.Assert(r.Error(), qt.Matches, `change record not a workspace/4/2 breaks a rule of this build: read a change record: .*`)
+}
+
+// TestRestoreAllReadsReminders is white-box for the reason of
+// [TestRestoreAllReadsChangeRecords]. The scan reads every reminder with
+// its latest occurrence, and every occurrence, a superseded one included,
+// as a later read would, so an upgrade refuses a row this build could not
+// read and names it.
+func TestRestoreAllReadsReminders(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	s, err := Open(boundedPlan(t), Options{
+		Path: filepath.Join(c.TempDir(), "taskline.sqlite"), BuildID: "sha256:synthetic", Clock: clock.Real{},
+		IDs: ids.NewSequence(c.Name()),
+	})
+	c.Assert(err, qt.IsNil)
+	c.Cleanup(func() { c.Check(s.Close(), qt.IsNil) })
+	const (
+		task     = "ca1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b"
+		reminder = "da1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b"
+		first    = "ea1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b"
+		second   = "fa1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b"
+		at       = "2026-11-26T08:00:00.000000Z"
+		later    = "2026-11-27T08:00:00.000000Z"
+	)
+	ws, owner := s.Info().Workspace.String(), s.Info().Owner.String()
+	plant := func(remindAt, firstDue string) error {
+		ctx := boundedPlan(t)
+		return s.update(ctx, func(tx *sql.Tx) error {
+			for _, stmt := range []struct {
+				sql  string
+				args []any
+			}{
+				{
+					`INSERT INTO tasks (workspace_id, id, revision, title, status, urgency, created_at, created_by, updated_at,
+					updated_by, activation_seq, pinned, deadline_kind, sort_key, organization_assignment)
+					VALUES (?, ?, 1, 'Kept', 'open', 'normal', ?, ?, ?, ?, 1, 0, 'none', 'V', 'inherited')`,
+					[]any{ws, task, at, owner, at, owner},
+				},
+				{
+					`INSERT INTO reminders (workspace_id, id, task_id, recipient_id, remind_at, state, generation, by_snooze,
+					revision, created_at, created_by, updated_at) VALUES (?, ?, ?, ?, ?, 'active', 2, 0, 2, ?, ?, ?)`,
+					[]any{ws, reminder, task, owner, remindAt, at, owner, at},
+				},
+				{`INSERT INTO reminder_occurrences (workspace_id, id, reminder_id, generation, activation_seq, due_at, state)
+					VALUES (?, ?, ?, 1, 1, ?, 'superseded')`, []any{ws, first, reminder, firstDue}},
+				{`INSERT INTO reminder_occurrences (workspace_id, id, reminder_id, generation, activation_seq, due_at, state)
+					VALUES (?, ?, ?, 2, 1, ?, 'pending')`, []any{ws, second, reminder, later}},
+			} {
+				if _, execErr := tx.ExecContext(ctx, stmt.sql, stmt.args...); execErr != nil {
+					return execErr
+				}
+			}
+			return errors.Join(restoreAll(ctx, tx), errRollBack)
+		})
+	}
+
+	err = plant(later, at)
+	c.Assert(err, qt.ErrorIs, errRollBack)
+	_, refused := errors.AsType[*refusal](err)
+	c.Assert(refused, qt.IsFalse, qt.Commentf("rows this build reads pass: %v", err))
+
+	// The reminder's own read joins only its latest occurrence, so only
+	// the scan of every occurrence finds the superseded one.
+	for _, tc := range []struct{ remindAt, firstDue, rule string }{
+		{"soon", at, `reminder ` + reminder + ` breaks a rule of this build: read reminder ` + reminder + `: .*`},
+		{later, "soon", `occurrence ` + first + ` breaks a rule of this build: read occurrence ` + first + `: .*`},
+	} {
+		err = plant(tc.remindAt, tc.firstDue)
+		r, refused := errors.AsType[*refusal](err)
+		c.Assert(refused, qt.IsTrue, qt.Commentf("%v", err))
+		c.Assert(r.Error(), qt.Matches, tc.rule)
+	}
 }
 
 var errRollBack = errors.New("roll back")

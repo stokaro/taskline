@@ -73,22 +73,30 @@ func afterArg(id domain.ReminderID) string {
 	return id.String()
 }
 
+// The columns of an occurrence of any generation, with its reminder's
+// task.
+const occurrenceColumns = `o.reminder_id, r.task_id, o.id, o.generation, o.activation_seq, o.due_at,
+       o.snoozed_until, o.acknowledged_at, o.state`
+
+const occurrenceFrom = ` FROM reminder_occurrences o
+       JOIN reminders r ON r.workspace_id = o.workspace_id AND r.id = o.reminder_id`
+
 func (t txn) Occurrence(ctx context.Context, ws domain.WorkspaceID, id domain.OccurrenceID) (application.StoredOccurrence, error) {
-	var (
-		reminder, task, oid, dueAt, state string
-		snoozedUntil, acknowledgedAt      sql.NullString
-		generation, activation            int64
-	)
-	err := t.tx.QueryRowContext(ctx, `SELECT o.reminder_id, r.task_id, o.id, o.generation, o.activation_seq, o.due_at,
-		       o.snoozed_until, o.acknowledged_at, o.state
-		  FROM reminder_occurrences o
-		  JOIN reminders r ON r.workspace_id = o.workspace_id AND r.id = o.reminder_id
-		 WHERE o.workspace_id = ? AND o.id = ?`, ws.String(), id.String()).
-		Scan(&reminder, &task, &oid, &generation, &activation, &dueAt, &snoozedUntil, &acknowledgedAt, &state)
+	o, err := scanOccurrence(t.tx.QueryRowContext(ctx, `SELECT `+occurrenceColumns+occurrenceFrom+`
+		 WHERE o.workspace_id = ? AND o.id = ?`, ws.String(), id.String()))
 	if errors.Is(err, sql.ErrNoRows) {
 		return application.StoredOccurrence{}, errx.Classify(errors.New("the occurrence "+id.String()+" does not exist"),
 			application.ErrNotFound)
 	}
+	return o, err
+}
+
+func scanOccurrence(row scanner) (application.StoredOccurrence, error) {
+	var (
+		reminder, task string
+		s              storedOccurrence
+	)
+	err := row.Scan(&reminder, &task, &s.id, &s.generation, &s.activation, &s.dueAt, &s.snoozedUntil, &s.acknowledgedAt, &s.state)
 	if err != nil {
 		return application.StoredOccurrence{}, errx.Wrap("read an occurrence", err)
 	}
@@ -98,14 +106,10 @@ func (t txn) Occurrence(ctx context.Context, ws domain.WorkspaceID, id domain.Oc
 	errs = append(errs, err)
 	o.Task, err = domain.ParseTaskID(task)
 	errs = append(errs, err)
-	o.OccurrenceRecord, err = occurrenceRecord(storedOccurrence{
-		id: sql.NullString{String: oid, Valid: true}, generation: sql.NullInt64{Int64: generation, Valid: true},
-		activation: sql.NullInt64{Int64: activation, Valid: true}, dueAt: sql.NullString{String: dueAt, Valid: true},
-		snoozedUntil: snoozedUntil, acknowledgedAt: acknowledgedAt, state: sql.NullString{String: state, Valid: true},
-	})
+	o.OccurrenceRecord, err = occurrenceRecord(s)
 	errs = append(errs, err)
 	if joined := errors.Join(errs...); joined != nil {
-		return application.StoredOccurrence{}, corrupt("read occurrence "+id.String(), joined)
+		return application.StoredOccurrence{}, corrupt("read occurrence "+s.id.String, joined)
 	}
 	return o, nil
 }

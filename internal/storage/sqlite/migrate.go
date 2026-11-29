@@ -258,8 +258,8 @@ func (r *refusal) Error() string {
 
 // restoreAll reads every record that has a domain restore through it:
 // each task, MCP client, receipt, organization, group, change record,
-// source origin, provenance edge and field override, as a later read
-// would, and the client kind, outcome and reason of each audit record
+// source origin, provenance edge, field override, reminder and
+// occurrence, as a later read would, and the client kind, outcome and reason of each audit record
 // ([application.CheckAuditRecord]). The first record the domain refuses
 // ends the scan with a [refusal]. Each query selects the
 // record's key first, so the refusal can name the record even when
@@ -293,6 +293,9 @@ func restoreAll(ctx context.Context, tx *sql.Tx) error {
 	if err := restoreProvenance(ctx, tx); err != nil {
 		return err
 	}
+	if err := restoreReminders(ctx, tx); err != nil {
+		return err
+	}
 	return eachRecord(ctx, tx, "audit record",
 		`SELECT id, client_kind, outcome, ifnull(reason, '') FROM audit_records`, restoreAudit)
 }
@@ -310,6 +313,26 @@ func restoreProvenance(ctx context.Context, tx *sql.Tx) error {
 	}
 	return eachRecord(ctx, tx, "field override",
 		`SELECT task_id || '/' || field, `+overrideColumns+` FROM field_overrides`, restoreOverride)
+}
+
+// restoreReminders reads every reminder with its latest occurrence, and
+// then every occurrence, the earlier generations included, which the
+// notification actions still read.
+func restoreReminders(ctx context.Context, tx *sql.Tx) error {
+	if err := eachRecord(ctx, tx, "reminder", `SELECT r.id, `+reminderColumns+reminderFrom, restoreReminder); err != nil {
+		return err
+	}
+	return eachRecord(ctx, tx, "occurrence", `SELECT o.id, `+occurrenceColumns+occurrenceFrom, restoreOccurrence)
+}
+
+func restoreReminder(row scanner) error {
+	_, err := scanReminder(row)
+	return err
+}
+
+func restoreOccurrence(row scanner) error {
+	_, err := scanOccurrence(row)
+	return err
 }
 
 func restoreOrigin(row scanner) error {
