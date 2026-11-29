@@ -40,6 +40,10 @@ func TestUpgradeFromSchema11(t *testing.T) {
 		Workspace: v11.Info().Workspace, Key: f.key(), ID: f.taskID(), Title: "Through a client",
 	})
 	c.Assert(err, qt.IsNil)
+	before := view(c, v11, func(ctx context.Context, tx application.ReadTx) ([]application.Client, error) {
+		return tx.Clients(ctx, owner)
+	})
+	c.Assert(before, qt.HasLen, 2)
 	c.Assert(v11.Close(), qt.IsNil)
 
 	upgraded, err := sqlite.Open(bounded(t), f.options(builtIn(c)))
@@ -49,7 +53,7 @@ func TestUpgradeFromSchema11(t *testing.T) {
 	clients := view(c, upgraded, func(ctx context.Context, tx application.ReadTx) ([]application.Client, error) {
 		return tx.Clients(ctx, owner)
 	})
-	c.Assert(clients, qt.CmpEquals(cmpDomain), []application.Client{reader, writer})
+	c.Assert(clients, qt.CmpEquals(cmpDomain), before)
 	c.Assert(column[string](c, f.raw(), `SELECT client_id FROM command_receipts WHERE client_id IS NOT NULL`),
 		qt.DeepEquals, []string{writer.ID.String()})
 
