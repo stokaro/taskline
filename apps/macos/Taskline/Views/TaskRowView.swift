@@ -130,5 +130,10 @@ struct TaskActions: View {
             .disabled(row.state != .saved)
         Button(row.pinned ? "Unpin from Next" : "Pin to Next") { store.setPinned(row.id, !row.pinned) }
             .disabled(row.state != .saved)
+        Divider()
+        Button("Park…") { model.context.parkInInspector(row.id) }
+            .disabled(row.state == .saving)
+        Button("Resume") { model.context.resume(.task(row.id), title: row.title) }
+            .disabled(row.state == .saving || store.currentContext?.ref == .task(row.id))
     }
 }
