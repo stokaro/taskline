@@ -51,6 +51,7 @@ func exportRules() map[string]exportRule {
 		"audit_records":                      {},
 		"capture_proposals":                  {},
 		"change_records":                     {},
+		"channel_deliveries":                 {},
 		"channel_organizations":              {},
 		"channel_refusals":                   {},
 		"channel_states":                     {omit: []string{"pairing_code_hash"}},

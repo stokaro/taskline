@@ -177,6 +177,7 @@ func healthArgs(h domain.ChannelHealth) []any {
 
 func (t txn) DeleteChannel(ctx context.Context, ws domain.WorkspaceID, id domain.ChannelID, expected domain.Revision) error {
 	for _, query := range []string{
+		`DELETE FROM channel_deliveries WHERE workspace_id = ? AND channel_id = ?`,
 		`DELETE FROM channel_refusals WHERE workspace_id = ? AND channel_id = ?`,
 		`DELETE FROM channel_states WHERE workspace_id = ? AND channel_id = ?`,
 		`DELETE FROM channel_organizations WHERE workspace_id = ? AND channel_id = ?`,
