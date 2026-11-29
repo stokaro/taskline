@@ -1,0 +1,12 @@
+diff --git a/apps/macos/Taskline/Views/StatusViews.swift b/apps/macos/Taskline/Views/StatusViews.swift
+index ddf92f3..afe2094 100644
+--- a/apps/macos/Taskline/Views/StatusViews.swift
++++ b/apps/macos/Taskline/Views/StatusViews.swift
+@@ -19,7 +19,6 @@ struct StatusBanner: View {
+             VStack(alignment: .leading, spacing: 2) {
+                 Text(status.title).font(.callout.weight(.semibold))
+                 Text(status.detail).font(.callout)
+-                    .fixedSize(horizontal: false, vertical: true)
+             }
+             .help(status.reason ?? "")
+             Spacer(minLength: 8)

@@ -1,0 +1,52 @@
+diff --git a/apps/macos/Taskline/Views/MainWindow.swift b/apps/macos/Taskline/Views/MainWindow.swift
+index 67e28fe..1c357e0 100644
+--- a/apps/macos/Taskline/Views/MainWindow.swift
++++ b/apps/macos/Taskline/Views/MainWindow.swift
+@@ -69,7 +69,22 @@ private struct TaskListPane: View {
+     var body: some View {
+         @Bindable var model = model
+         let rows = store.rows(filter)
+-        VStack(spacing: 0) {
++        Group {
++            if rows.isEmpty {
++                EmptyListView(filter: filter)
++            } else {
++                List(selection: $model.selection) {
++                    ForEach(rows) { row in
++                        TaskRowView(row: row).tag(row.id)
++                    }
++                }
++                .animation(.default, value: rows)
++                .accessibilityLabel(Text(filter.title))
++                .accessibilityIdentifier("task.list")
++            }
++        }
++        .frame(maxWidth: .infinity, maxHeight: .infinity)
++        .safeAreaInset(edge: .top, spacing: 0) {
+             VStack(alignment: .leading, spacing: 8) {
+                 CaptureField(surface: .window, focusRequest: model.captureFocusRequest) { focused in
+                     model.windowCaptureFocused = focused
+@@ -82,22 +97,7 @@ private struct TaskListPane: View {
+             }
+             .padding([.horizontal, .top], 16)
+             .padding(.bottom, 8)
+-
+-            Group {
+-                if rows.isEmpty {
+-                    EmptyListView(filter: filter)
+-                } else {
+-                    List(selection: $model.selection) {
+-                        ForEach(rows) { row in
+-                            TaskRowView(row: row).tag(row.id)
+-                        }
+-                    }
+-                    .animation(.default, value: rows)
+-                    .accessibilityLabel(Text(filter.title))
+-                    .accessibilityIdentifier("task.list")
+-                }
+-            }
+-            .frame(maxWidth: .infinity, maxHeight: .infinity)
++            .background(.background)
+         }
+         .hostingViewLabel(String(localized: "Tasks"))
+     }

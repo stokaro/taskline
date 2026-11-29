@@ -1,0 +1,13 @@
+diff --git a/apps/macos/Taskline/Views/StatusViews.swift b/apps/macos/Taskline/Views/StatusViews.swift
+index ddf92f3..19a3cf5 100644
+--- a/apps/macos/Taskline/Views/StatusViews.swift
++++ b/apps/macos/Taskline/Views/StatusViews.swift
+@@ -10,7 +10,7 @@ struct StatusBanner: View {
+         HStack(alignment: .firstTextBaseline, spacing: 8) {
+             Group {
+                 if status.inProgress {
+-                    ProgressView().controlSize(.small)
++                    Image(systemName: "hourglass")
+                 } else {
+                     Image(systemName: status.symbol).foregroundStyle(.orange)
+                 }
