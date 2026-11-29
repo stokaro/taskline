@@ -76,6 +76,7 @@ type memState struct {
 	effects  []application.Effect
 	orgs     map[domain.OrganizationID]domain.Organization
 	groups   map[domain.GroupID]domain.Group
+	routing  memRouting
 	// edges and origins are only ever appended; overrides are keyed by
 	// task and field.
 	edges     []domain.ProvenanceEdge
@@ -124,6 +125,7 @@ func (s memState) clone() memState {
 		effects:   slices.Clone(s.effects),
 		orgs:      maps.Clone(s.orgs),
 		groups:    maps.Clone(s.groups),
+		routing:   s.routing.clone(),
 		edges:     slices.Clone(s.edges),
 		overrides: maps.Clone(s.overrides),
 		origins:   maps.Clone(s.origins),

@@ -125,6 +125,45 @@ CREATE TABLE contacts (
     PRIMARY KEY (workspace_id, id)
 ) STRICT;
 
+CREATE TABLE credential_eligibilities (
+    workspace_id    TEXT    NOT NULL REFERENCES workspaces (id),
+    id              TEXT    NOT NULL UNIQUE
+        CHECK (id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-'
+                       || '[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-4[0-9a-f][0-9a-f][0-9a-f]-[89ab][0-9a-f][0-9a-f][0-9a-f]-'
+                       || '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'),
+    revision        INTEGER NOT NULL CHECK (revision >= 1),
+    scope           TEXT    NOT NULL CHECK (scope IN ('general', 'organization')),
+    -- Set exactly for the organization scope.
+    organization_id TEXT,
+    -- The execution principal the credential is bound to, a member of the
+    -- workspace.
+    principal_id    TEXT    NOT NULL,
+    created_at      TEXT    NOT NULL,
+    created_by      TEXT    NOT NULL REFERENCES principals (id),
+    updated_at      TEXT    NOT NULL,
+    updated_by      TEXT    NOT NULL REFERENCES principals (id),
+    CHECK ((scope = 'organization') = (organization_id IS NOT NULL)),
+    PRIMARY KEY (workspace_id, id),
+    FOREIGN KEY (workspace_id, organization_id) REFERENCES organizations (workspace_id, id),
+    FOREIGN KEY (workspace_id, principal_id) REFERENCES workspace_members (workspace_id, principal_id)
+) STRICT;
+
+CREATE TABLE credential_endpoints (
+    workspace_id  TEXT NOT NULL,
+    credential_id TEXT NOT NULL,
+    endpoint      TEXT NOT NULL CHECK (length(endpoint) BETWEEN 1 AND 2048),
+    PRIMARY KEY (workspace_id, credential_id, endpoint),
+    FOREIGN KEY (workspace_id, credential_id) REFERENCES credential_eligibilities (workspace_id, id)
+) STRICT;
+
+CREATE TABLE credential_models (
+    workspace_id  TEXT NOT NULL,
+    credential_id TEXT NOT NULL,
+    model         TEXT NOT NULL CHECK (length(model) BETWEEN 1 AND 200),
+    PRIMARY KEY (workspace_id, credential_id, model),
+    FOREIGN KEY (workspace_id, credential_id) REFERENCES credential_eligibilities (workspace_id, id)
+) STRICT;
+
 CREATE TABLE effect_outbox (
     id           TEXT    PRIMARY KEY
         CHECK (id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-'
@@ -302,6 +341,68 @@ CREATE TABLE schema_migrations (
     sha256           TEXT NOT NULL CHECK (length(sha256) = 64),
     applied_at       TEXT NOT NULL,
     applied_by_build TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE source_access_profile_capabilities (
+    workspace_id TEXT NOT NULL,
+    profile_id   TEXT NOT NULL,
+    capability   TEXT NOT NULL
+        CHECK (capability IN ('delta', 'conditional_read', 'search', 'full_scan', 'model_assisted')),
+    PRIMARY KEY (workspace_id, profile_id, capability),
+    FOREIGN KEY (workspace_id, profile_id) REFERENCES source_access_profiles (workspace_id, id)
+) STRICT;
+
+CREATE TABLE source_access_profiles (
+    workspace_id    TEXT    NOT NULL REFERENCES workspaces (id),
+    id              TEXT    NOT NULL UNIQUE
+        CHECK (id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-'
+                       || '[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-4[0-9a-f][0-9a-f][0-9a-f]-[89ab][0-9a-f][0-9a-f][0-9a-f]-'
+                       || '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'),
+    revision        INTEGER NOT NULL CHECK (revision >= 1),
+    engine          TEXT    NOT NULL CHECK (engine IN ('api', 'agent_cli', 'mcp')),
+    host            TEXT    NOT NULL CHECK (length(host) BETWEEN 1 AND 255),
+    source_identity TEXT    NOT NULL CHECK (length(source_identity) BETWEEN 1 AND 500),
+    -- NULL for a personal profile.
+    organization_id TEXT,
+    owner           TEXT    NOT NULL CHECK (owner = ifnull(organization_id, 'personal')),
+    created_at      TEXT    NOT NULL,
+    created_by      TEXT    NOT NULL REFERENCES principals (id),
+    updated_at      TEXT    NOT NULL,
+    updated_by      TEXT    NOT NULL REFERENCES principals (id),
+    PRIMARY KEY (workspace_id, id),
+    UNIQUE (workspace_id, id, owner),
+    FOREIGN KEY (workspace_id, organization_id) REFERENCES organizations (workspace_id, id)
+) STRICT;
+
+CREATE TABLE source_connection_resources (
+    workspace_id  TEXT NOT NULL,
+    connection_id TEXT NOT NULL,
+    resource      TEXT NOT NULL CHECK (length(resource) BETWEEN 1 AND 500),
+    PRIMARY KEY (workspace_id, connection_id, resource),
+    FOREIGN KEY (workspace_id, connection_id) REFERENCES source_connections (workspace_id, id)
+) STRICT;
+
+CREATE TABLE source_connections (
+    workspace_id      TEXT    NOT NULL REFERENCES workspaces (id),
+    id                TEXT    NOT NULL UNIQUE
+        CHECK (id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-'
+                       || '[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-4[0-9a-f][0-9a-f][0-9a-f]-[89ab][0-9a-f][0-9a-f][0-9a-f]-'
+                       || '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'),
+    revision          INTEGER NOT NULL CHECK (revision >= 1),
+    provider          TEXT    NOT NULL
+        CHECK (length(provider) BETWEEN 1 AND 64 AND provider NOT GLOB '*[^a-z0-9_]*'),
+    account           TEXT    NOT NULL CHECK (length(account) BETWEEN 1 AND 500),
+    -- NULL for a personal source.
+    organization_id   TEXT,
+    owner             TEXT    NOT NULL CHECK (owner = ifnull(organization_id, 'personal')),
+    access_profile_id TEXT    NOT NULL,
+    created_at        TEXT    NOT NULL,
+    created_by        TEXT    NOT NULL REFERENCES principals (id),
+    updated_at        TEXT    NOT NULL,
+    updated_by        TEXT    NOT NULL REFERENCES principals (id),
+    PRIMARY KEY (workspace_id, id),
+    FOREIGN KEY (workspace_id, organization_id) REFERENCES organizations (workspace_id, id),
+    FOREIGN KEY (workspace_id, access_profile_id, owner) REFERENCES source_access_profiles (workspace_id, id, owner)
 ) STRICT;
 
 CREATE TABLE source_origins (
@@ -490,6 +591,10 @@ CREATE INDEX command_receipts_by_age ON command_receipts (created_at);
 CREATE UNIQUE INDEX command_receipts_key
     ON command_receipts (authority_lineage, actor_id, ifnull(client_id, ''), idempotency_key);
 
+CREATE INDEX credential_eligibilities_by_organization ON credential_eligibilities (workspace_id, organization_id);
+
+CREATE INDEX credential_eligibilities_by_principal ON credential_eligibilities (workspace_id, principal_id);
+
 CREATE INDEX group_children ON groups (workspace_id, parent_id, parent_depth, sort_key);
 
 CREATE UNIQUE INDEX group_sibling_names ON groups (workspace_id, ifnull(parent_id, ''), name_key)
@@ -503,6 +608,12 @@ CREATE INDEX provenance_edges_by_origin ON provenance_edges (workspace_id, sourc
     WHERE source_origin_id IS NOT NULL;
 
 CREATE INDEX provenance_edges_by_task ON provenance_edges (workspace_id, task_id, output_revision);
+
+CREATE INDEX source_access_profiles_by_organization ON source_access_profiles (workspace_id, organization_id);
+
+CREATE INDEX source_connections_by_organization ON source_connections (workspace_id, organization_id);
+
+CREATE INDEX source_connections_by_profile ON source_connections (workspace_id, access_profile_id, owner);
 
 CREATE INDEX source_origins_by_organization ON source_origins (workspace_id, organization_id);
 

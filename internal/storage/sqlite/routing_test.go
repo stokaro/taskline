@@ -1,0 +1,422 @@
+package sqlite_test
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"testing"
+
+	qt "github.com/frankban/quicktest"
+
+	"github.com/stokaro/taskline/internal/application"
+	"github.com/stokaro/taskline/internal/domain"
+	"github.com/stokaro/taskline/internal/keyrouting"
+)
+
+// newRoutingID returns a fresh identifier of the kind parse reads.
+func newRoutingID[T any](f *fixture, parse func(string) (T, error)) T {
+	f.c.Helper()
+	id, err := parse(f.taskID().String())
+	f.c.Assert(err, qt.IsNil)
+	return id
+}
+
+// routingRecords are a profile and a connection of Acme, a personal
+// profile and connection, and a general and an Acme credential, all valid
+// for the environment's workspace.
+type routingRecords struct {
+	acmeProfile, personalProfile domain.SourceAccessProfile
+	acmeConn, personalConn       domain.SourceConnection
+	general, acmeKey             domain.CredentialEligibility
+}
+
+func (e *provenanceEnv) profile(c *qt.C, org domain.OrganizationID, identity string) domain.SourceAccessProfile {
+	c.Helper()
+	p, err := domain.CreateSourceAccessProfile(domain.NewSourceAccessProfile{
+		ID: newRoutingID(e.f, domain.ParseSourceAccessProfileID), WorkspaceID: e.ws, Engine: domain.EngineMCP,
+		Host: "work-laptop", SourceIdentity: identity, Organization: org,
+		Capabilities: []domain.AcquisitionCapability{domain.CapabilitySearch, domain.CapabilityDelta},
+		At:           e.f.clock.Now(), By: e.owner.Principal,
+	})
+	c.Assert(err, qt.IsNil)
+	return p
+}
+
+func (e *provenanceEnv) connection(
+	c *qt.C, org domain.OrganizationID, account string, profile domain.SourceAccessProfileID,
+) domain.SourceConnection {
+	c.Helper()
+	conn, err := domain.CreateSourceConnection(domain.NewSourceConnection{
+		ID: newRoutingID(e.f, domain.ParseSourceConnectionID), WorkspaceID: e.ws, Provider: "slack", Account: account,
+		Organization: org, Resources: []string{"C042", "C001"}, AccessProfile: profile, At: e.f.clock.Now(), By: e.owner.Principal,
+	})
+	c.Assert(err, qt.IsNil)
+	return conn
+}
+
+func (e *provenanceEnv) credential(c *qt.C, org domain.OrganizationID, principal domain.PrincipalID) domain.CredentialEligibility {
+	c.Helper()
+	in := domain.NewCredentialEligibility{
+		ID: newRoutingID(e.f, domain.ParseCredentialID), WorkspaceID: e.ws, Scope: domain.CredentialGeneral, Principal: principal,
+		Models: []string{"model-b", "model-a"}, Endpoints: []string{"https://api.example.test/v1"},
+		At: e.f.clock.Now(), By: e.owner.Principal,
+	}
+	if !org.IsZero() {
+		in.Scope, in.Organization = domain.CredentialOrganization, org
+	}
+	k, err := domain.CreateCredentialEligibility(in)
+	c.Assert(err, qt.IsNil)
+	return k
+}
+
+func (e *provenanceEnv) routingRecords(c *qt.C) routingRecords {
+	c.Helper()
+	var r routingRecords
+	r.acmeProfile = e.profile(c, e.acme, "dev@acme.example")
+	r.personalProfile = e.profile(c, domain.OrganizationID{}, "me@example.test")
+	r.acmeConn = e.connection(c, e.acme, "dev@acme.example", r.acmeProfile.ID())
+	r.personalConn = e.connection(c, domain.OrganizationID{}, "me@example.test", r.personalProfile.ID())
+	r.general = e.credential(c, domain.OrganizationID{}, e.owner.Principal)
+	r.acmeKey = e.credential(c, e.acme, e.owner.Principal)
+	return r
+}
+
+func (e *provenanceEnv) insertRouting(c *qt.C, r routingRecords) {
+	c.Helper()
+	err := e.s.Update(bounded(c), func(ctx context.Context, tx application.Tx) error {
+		return errors.Join(
+			tx.InsertSourceAccessProfile(ctx, r.acmeProfile), tx.InsertSourceAccessProfile(ctx, r.personalProfile),
+			tx.InsertSourceConnection(ctx, r.acmeConn), tx.InsertSourceConnection(ctx, r.personalConn),
+			tx.InsertCredentialEligibility(ctx, r.general), tx.InsertCredentialEligibility(ctx, r.acmeKey),
+		)
+	})
+	c.Assert(err, qt.IsNil)
+}
+
+// same compares records by their printed fields: the IDs inside them
+// have unexported fields, so the records are not compared directly.
+func same(c *qt.C, got, want any) {
+	c.Helper()
+	c.Assert(fmt.Sprintf("%+v", got), qt.Equals, fmt.Sprintf("%+v", want))
+}
+
+func TestRoutingRecordsRoundTrip(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newProvenanceEnv(c)
+	r := e.routingRecords(c)
+	e.insertRouting(c, r)
+
+	err := e.s.View(bounded(c), func(ctx context.Context, tx application.ReadTx) error {
+		profiles, err := tx.SourceAccessProfiles(ctx, e.ws)
+		c.Assert(err, qt.IsNil)
+		want := []domain.SourceAccessProfile{r.acmeProfile, r.personalProfile}
+		slices.SortFunc(want, func(a, b domain.SourceAccessProfile) int { return compareIDs(a.ID().String(), b.ID().String()) })
+		c.Assert(profiles, qt.HasLen, 2)
+		for i := range want {
+			same(c, profiles[i].Record(), want[i].Record())
+		}
+
+		for _, conn := range []domain.SourceConnection{r.acmeConn, r.personalConn} {
+			got, getErr := tx.SourceConnection(ctx, e.ws, conn.ID())
+			c.Assert(getErr, qt.IsNil)
+			same(c, got.Record(), conn.Record())
+		}
+
+		creds, err := tx.CredentialEligibilities(ctx, e.ws)
+		c.Assert(err, qt.IsNil)
+		wantCreds := []domain.CredentialEligibility{r.general, r.acmeKey}
+		slices.SortFunc(wantCreds, func(a, b domain.CredentialEligibility) int { return compareIDs(a.ID().String(), b.ID().String()) })
+		c.Assert(creds, qt.HasLen, 2)
+		for i := range wantCreds {
+			same(c, creds[i].Record(), wantCreds[i].Record())
+		}
+		c.Assert(creds[0].Record().Models, qt.DeepEquals, []string{"model-a", "model-b"})
+		return nil
+	})
+	c.Assert(err, qt.IsNil)
+}
+
+func compareIDs(a, b string) int {
+	switch {
+	case a < b:
+		return -1
+	case a > b:
+		return 1
+	}
+	return 0
+}
+
+// TestRoutersReadTheStoreAtEveryCall routes through the store's read
+// transaction, as the core will: a key and a profile that the store holds
+// are granted, and the decision follows a note's organization.
+func TestRoutersReadTheStoreAtEveryCall(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newProvenanceEnv(c)
+	r := e.routingRecords(c)
+	e.insertRouting(c, r)
+
+	err := e.s.View(bounded(c), func(ctx context.Context, tx application.ReadTx) error {
+		req := keyrouting.Request{
+			Workspace: e.ws, Principal: e.owner.Principal, Model: "model-a", Endpoint: "https://api.example.test/v1",
+			Notes: []domain.NoteOrigins{domain.TaskOrigins(e.acme, domain.TaskContent{Typed: true})},
+		}
+		d, err := keyrouting.Route(ctx, tx, req)
+		c.Assert(err, qt.IsNil)
+		c.Assert(d.Grants(), qt.HasLen, 2)
+
+		req.Notes = []domain.NoteOrigins{domain.TaskOrigins(e.beta, domain.TaskContent{Typed: true})}
+		d, err = keyrouting.Route(ctx, tx, req)
+		c.Assert(err, qt.IsNil)
+		c.Assert(d.Grants(), qt.HasLen, 1)
+		cred, err := d.Grants()[0].Credential()
+		c.Assert(err, qt.IsNil)
+		c.Assert(cred.ID(), qt.Equals, r.general.ID())
+
+		g, err := keyrouting.SelectAcquisition(ctx, tx, keyrouting.AcquisitionRequest{
+			Workspace: e.ws, Connection: r.acmeConn.ID(), Resource: "C042", Capability: domain.CapabilitySearch,
+			Content: domain.NewOriginSet(domain.OrganizationOrigin(e.acme)),
+		})
+		c.Assert(err, qt.IsNil)
+		p, err := g.Profile()
+		c.Assert(err, qt.IsNil)
+		c.Assert(p.ID(), qt.Equals, r.acmeProfile.ID())
+
+		_, err = keyrouting.SelectAcquisition(ctx, tx, keyrouting.AcquisitionRequest{
+			Workspace: e.ws, Connection: r.personalConn.ID(), Resource: "C042", Capability: domain.CapabilitySearch,
+			Content: domain.NewOriginSet(domain.OrganizationOrigin(e.acme)),
+		})
+		c.Assert(err, qt.ErrorIs, keyrouting.ErrAcquisitionRefused, qt.Commentf("Acme does not allow personal sources"))
+		return nil
+	})
+	c.Assert(err, qt.IsNil)
+}
+
+func TestSourceConnectionNotFound(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newProvenanceEnv(c)
+	r := e.routingRecords(c)
+	e.insertRouting(c, r)
+	err := e.s.View(bounded(c), func(ctx context.Context, tx application.ReadTx) error {
+		_, err := tx.SourceConnection(ctx, e.ws, newRoutingID(e.f, domain.ParseSourceConnectionID))
+		c.Assert(err, qt.ErrorIs, application.ErrNotFound)
+		_, err = tx.SourceConnection(ctx, newRoutingID(e.f, domain.ParseWorkspaceID), r.acmeConn.ID())
+		c.Assert(err, qt.ErrorIs, application.ErrNotFound, qt.Commentf("another workspace does not see the connection"))
+		profiles, err := tx.SourceAccessProfiles(ctx, newRoutingID(e.f, domain.ParseWorkspaceID))
+		c.Assert(err, qt.IsNil)
+		c.Assert(profiles, qt.HasLen, 0)
+		return nil
+	})
+	c.Assert(err, qt.IsNil)
+}
+
+// TestStoreRefusesRoutingRecordsThatBreakTheSchema writes through the
+// store records the domain accepts but the schema refuses, because only
+// the schema sees the other rows: a taken ID, a connection whose profile
+// is missing or has another owner, an execution principal that is not a
+// member, and an organization of no record. A refused write leaves
+// nothing behind.
+func TestStoreRefusesRoutingRecordsThatBreakTheSchema(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newProvenanceEnv(c)
+	r := e.routingRecords(c)
+	e.insertRouting(c, r)
+	stranger := newRoutingID(e.f, domain.ParsePrincipalID)
+	ghostOrg := newRoutingID(e.f, domain.ParseOrganizationID)
+
+	tests := []struct {
+		name  string
+		write func(context.Context, application.Tx) error
+		want  string
+		dup   bool
+	}{
+		{"a taken profile ID", func(ctx context.Context, tx application.Tx) error {
+			return tx.InsertSourceAccessProfile(ctx, r.acmeProfile)
+		}, "", true},
+		{"a taken connection ID", func(ctx context.Context, tx application.Tx) error {
+			return tx.InsertSourceConnection(ctx, r.acmeConn)
+		}, "", true},
+		{"a taken credential ID", func(ctx context.Context, tx application.Tx) error {
+			return tx.InsertCredentialEligibility(ctx, r.general)
+		}, "", true},
+		{"an Acme connection on a personal profile", func(ctx context.Context, tx application.Tx) error {
+			return tx.InsertSourceConnection(ctx, e.connection(c, e.acme, "dev@acme.example", r.personalProfile.ID()))
+		}, "(?s).*FOREIGN KEY constraint failed.*", false},
+		{"a personal connection on Acme's profile", func(ctx context.Context, tx application.Tx) error {
+			return tx.InsertSourceConnection(ctx, e.connection(c, domain.OrganizationID{}, "dev@acme.example", r.acmeProfile.ID()))
+		}, "(?s).*FOREIGN KEY constraint failed.*", false},
+		{"a Beta connection on Acme's profile", func(ctx context.Context, tx application.Tx) error {
+			return tx.InsertSourceConnection(ctx, e.connection(c, e.beta, "dev@acme.example", r.acmeProfile.ID()))
+		}, "(?s).*FOREIGN KEY constraint failed.*", false},
+		{"a connection on a missing profile", func(ctx context.Context, tx application.Tx) error {
+			return tx.InsertSourceConnection(ctx,
+				e.connection(c, e.acme, "dev@acme.example", newRoutingID(e.f, domain.ParseSourceAccessProfileID)))
+		}, "(?s).*FOREIGN KEY constraint failed.*", false},
+		{"a credential of a principal that is not a member", func(ctx context.Context, tx application.Tx) error {
+			return tx.InsertCredentialEligibility(ctx, e.credential(c, domain.OrganizationID{}, stranger))
+		}, "(?s).*FOREIGN KEY constraint failed.*", false},
+		{"a credential of an organization of no record", func(ctx context.Context, tx application.Tx) error {
+			return tx.InsertCredentialEligibility(ctx, e.credential(c, ghostOrg, e.owner.Principal))
+		}, "(?s).*FOREIGN KEY constraint failed.*", false},
+		{"a profile of an organization of no record", func(ctx context.Context, tx application.Tx) error {
+			return tx.InsertSourceAccessProfile(ctx, e.profile(c, ghostOrg, "dev@ghost.example"))
+		}, "(?s).*FOREIGN KEY constraint failed.*", false},
+	}
+	for _, tc := range tests {
+		err := e.s.Update(bounded(c), tc.write)
+		if tc.dup {
+			c.Check(err, qt.ErrorIs, application.ErrDuplicate, qt.Commentf("%s", tc.name))
+			continue
+		}
+		c.Check(err, qt.ErrorMatches, tc.want, qt.Commentf("%s", tc.name))
+	}
+
+	err := e.s.View(bounded(c), func(ctx context.Context, tx application.ReadTx) error {
+		profiles, err := tx.SourceAccessProfiles(ctx, e.ws)
+		c.Assert(err, qt.IsNil)
+		c.Assert(profiles, qt.HasLen, 2)
+		creds, err := tx.CredentialEligibilities(ctx, e.ws)
+		c.Assert(err, qt.IsNil)
+		c.Assert(creds, qt.HasLen, 2)
+		return nil
+	})
+	c.Assert(err, qt.IsNil)
+	for table, want := range map[string]int{
+		"source_connections": 2, "source_connection_resources": 4, "source_access_profile_capabilities": 4,
+		"credential_models": 4, "credential_endpoints": 2,
+	} {
+		c.Check(column[int](c, e.f.raw(), `SELECT count(*) FROM `+table), qt.DeepEquals, []int{want}, qt.Commentf("%s", table))
+	}
+}
+
+// TestRawSQLCannotBreakRoutingRecords writes routing rows with plain SQL,
+// as another tool could, and checks that the schema refuses each row that
+// breaks a rule of docs/data-model.md §8 without the core.
+func TestRawSQLCannotBreakRoutingRecords(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newProvenanceEnv(c)
+	r := e.routingRecords(c)
+	e.insertRouting(c, r)
+	db := foreignKeys(c, e.f)
+	ws, owner, at := e.ws.String(), e.owner.Principal.String(), "2026-11-29T08:00:00.000000Z"
+	acme, profile, conn, cred := e.acme.String(), r.acmeProfile.ID().String(), r.acmeConn.ID().String(), r.general.ID().String()
+	fresh := func() string { return e.f.taskID().String() }
+
+	const (
+		insertProfile = `INSERT INTO source_access_profiles (workspace_id, id, revision, engine, host, source_identity,
+			organization_id, owner, created_at, created_by, updated_at, updated_by) VALUES (?, ?, 1, ?, ?, 'id', ?, ?, ?, ?, ?, ?)`
+		insertConnection = `INSERT INTO source_connections (workspace_id, id, revision, provider, account, organization_id, owner,
+			access_profile_id, created_at, created_by, updated_at, updated_by) VALUES (?, ?, 1, ?, 'acct', ?, ?, ?, ?, ?, ?, ?)`
+		insertCredential = `INSERT INTO credential_eligibilities (workspace_id, id, revision, scope, organization_id, principal_id,
+			created_at, created_by, updated_at, updated_by) VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?, ?)`
+	)
+	tests := []struct {
+		name  string
+		query string
+		args  []any
+	}{
+		{
+			"a profile whose owner is not its organization", insertProfile,
+			[]any{ws, fresh(), "api", "h", acme, "personal", at, owner, at, owner},
+		},
+		{
+			"a personal profile owned by an organization", insertProfile,
+			[]any{ws, fresh(), "api", "h", nil, acme, at, owner, at, owner},
+		},
+		{"a profile of an unknown engine", insertProfile, []any{ws, fresh(), "browser", "h", nil, "personal", at, owner, at, owner}},
+		{"a profile without a host", insertProfile, []any{ws, fresh(), "api", "", nil, "personal", at, owner, at, owner}},
+		{
+			"a profile with an uppercase ID", insertProfile,
+			[]any{ws, "AAAAAAAA-0000-4000-8000-000000000001", "api", "h", nil, "personal", at, owner, at, owner},
+		},
+		{"a write capability", `INSERT INTO source_access_profile_capabilities VALUES (?, ?, 'write')`, []any{ws, profile}},
+		{"a capability of no profile", `INSERT INTO source_access_profile_capabilities VALUES (?, ?, 'delta')`, []any{ws, fresh()}},
+		{"an uppercase provider", insertConnection, []any{ws, fresh(), "Slack", acme, acme, profile, at, owner, at, owner}},
+		{
+			"a connection whose owner is not its organization", insertConnection,
+			[]any{ws, fresh(), "slack", acme, "personal", profile, at, owner, at, owner},
+		},
+		{
+			"a personal connection on Acme's profile", insertConnection,
+			[]any{ws, fresh(), "slack", nil, "personal", profile, at, owner, at, owner},
+		},
+		{"an empty resource", `INSERT INTO source_connection_resources VALUES (?, ?, '')`, []any{ws, conn}},
+		{"a resource of no connection", `INSERT INTO source_connection_resources VALUES (?, ?, 'C1')`, []any{ws, fresh()}},
+		{
+			"a general credential with an organization", insertCredential,
+			[]any{ws, fresh(), "general", acme, owner, at, owner, at, owner},
+		},
+		{"an organization credential without one", insertCredential, []any{ws, fresh(), "organization", nil, owner, at, owner, at, owner}},
+		{"a credential of an unknown scope", insertCredential, []any{ws, fresh(), "team", nil, owner, at, owner, at, owner}},
+		{"a credential of a stranger", insertCredential, []any{ws, fresh(), "general", nil, fresh(), at, owner, at, owner}},
+		{"a model of no credential", `INSERT INTO credential_models VALUES (?, ?, 'm')`, []any{ws, fresh()}},
+		{"an empty endpoint", `INSERT INTO credential_endpoints VALUES (?, ?, '')`, []any{ws, cred}},
+	}
+	for _, tc := range tests {
+		_, err := db.ExecContext(bounded(c), tc.query, tc.args...)
+		c.Check(err, qt.ErrorMatches, "(?s).*(CHECK|FOREIGN KEY) constraint failed.*", qt.Commentf("%s", tc.name))
+	}
+	_, err := db.ExecContext(bounded(c), insertProfile, ws, fresh(), "api", "h", acme, acme, at, owner, at, owner)
+	c.Assert(err, qt.IsNil, qt.Commentf("a well-formed row passes, so the refusals above are not about the statement"))
+}
+
+// TestCorruptRoutingRecordsAreRefused reads records that another tool
+// stored without a list the domain requires: each read reports corrupt
+// data and names the record.
+func TestCorruptRoutingRecordsAreRefused(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newProvenanceEnv(c)
+	ws, owner, at := e.ws.String(), e.owner.Principal.String(), "2026-11-29T08:00:00.000000Z"
+	profile, conn, cred := e.f.taskID().String(), e.f.taskID().String(), e.f.taskID().String()
+	for _, q := range []struct {
+		sql  string
+		args []any
+	}{
+		{
+			`INSERT INTO source_access_profiles (workspace_id, id, revision, engine, host, source_identity, owner, created_at,
+			created_by, updated_at, updated_by) VALUES (?, ?, 1, 'api', 'h', 'me', 'personal', ?, ?, ?, ?)`,
+			[]any{ws, profile, at, owner, at, owner},
+		},
+		{
+			`INSERT INTO source_connections (workspace_id, id, revision, provider, account, owner, access_profile_id, created_at,
+			created_by, updated_at, updated_by) VALUES (?, ?, 1, 'slack', 'me', 'personal', ?, ?, ?, ?, ?)`,
+			[]any{ws, conn, profile, at, owner, at, owner},
+		},
+		{`INSERT INTO credential_eligibilities (workspace_id, id, revision, scope, principal_id, created_at, created_by,
+			updated_at, updated_by) VALUES (?, ?, 1, 'general', ?, ?, ?, ?, ?)`, []any{ws, cred, owner, at, owner, at, owner}},
+		{`INSERT INTO credential_models VALUES (?, ?, 'm')`, []any{ws, cred}},
+	} {
+		_, err := e.f.raw().ExecContext(bounded(c), q.sql, q.args...)
+		c.Assert(err, qt.IsNil)
+	}
+	connID, err := domain.ParseSourceConnectionID(conn)
+	c.Assert(err, qt.IsNil)
+	for _, r := range []struct {
+		name string
+		read func(context.Context, application.ReadTx) error
+		msg  string
+	}{
+		{"a profile", func(ctx context.Context, tx application.ReadTx) (err error) {
+			_, err = tx.SourceAccessProfiles(ctx, e.ws)
+			return err
+		}, `read a source access profile: restore source access profile ` + profile + `: capabilities: .* list is empty`},
+		{"a connection", func(ctx context.Context, tx application.ReadTx) (err error) {
+			_, err = tx.SourceConnection(ctx, e.ws, connID)
+			return err
+		}, `read a source connection: restore source connection ` + conn + `: resources: .* list is empty`},
+		{"a credential", func(ctx context.Context, tx application.ReadTx) (err error) {
+			_, err = tx.CredentialEligibilities(ctx, e.ws)
+			return err
+		}, `read a credential eligibility: restore credential eligibility ` + cred + `: endpoints: .* list is empty`},
+	} {
+		err = e.s.View(bounded(c), r.read)
+		assertCorrupt(c, err)
+		c.Check(err, qt.ErrorMatches, `(?s).*`+r.msg+`.*`, qt.Commentf("%s", r.name))
+	}
+}

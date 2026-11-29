@@ -118,6 +118,19 @@ type ReadTx interface {
 	TaskContacts(ctx context.Context, ws domain.WorkspaceID, task domain.TaskID) ([]domain.TaskContact, error)
 	// TaskLinks returns the links of the task by sort key, then ID.
 	TaskLinks(ctx context.Context, ws domain.WorkspaceID, task domain.TaskID) ([]domain.TaskLink, error)
+
+	// The source access and credential records that key and acquisition
+	// routing read (internal/keyrouting).
+
+	// CredentialEligibilities returns the credential eligibilities of ws
+	// by ID, each with its models and endpoints.
+	CredentialEligibilities(ctx context.Context, ws domain.WorkspaceID) ([]domain.CredentialEligibility, error)
+	// SourceAccessProfiles returns the source access profiles of ws by
+	// ID, each with its capabilities.
+	SourceAccessProfiles(ctx context.Context, ws domain.WorkspaceID) ([]domain.SourceAccessProfile, error)
+	// SourceConnection returns the source connection, with its selected
+	// resources, or an error classified [ErrNotFound].
+	SourceConnection(ctx context.Context, ws domain.WorkspaceID, id domain.SourceConnectionID) (domain.SourceConnection, error)
 }
 
 // Tx reads and writes within a transaction.
@@ -220,6 +233,24 @@ type Tx interface {
 	UpdateTaskLink(ctx context.Context, l domain.TaskLink) error
 	// DeleteTaskLink removes a link of the task, or reports [ErrNotFound].
 	DeleteTaskLink(ctx context.Context, ws domain.WorkspaceID, task domain.TaskID, id domain.TaskLinkID) error
+
+	// The source access and credential records. Credential management
+	// (P1-14) adds their updates.
+
+	// InsertSourceAccessProfile stores a new source access profile with
+	// its capabilities. An ID that is already taken is reported with
+	// [ErrDuplicate].
+	InsertSourceAccessProfile(ctx context.Context, p domain.SourceAccessProfile) error
+	// InsertSourceConnection stores a new source connection with its
+	// selected resources. An ID that is already taken is reported with
+	// [ErrDuplicate]; a connection whose access profile is missing or has
+	// another owner, personal or another organization, is refused.
+	InsertSourceConnection(ctx context.Context, c domain.SourceConnection) error
+	// InsertCredentialEligibility stores a new credential eligibility with
+	// its models and endpoints. An ID that is already taken is reported
+	// with [ErrDuplicate]; an execution principal that is not a member of
+	// the workspace is refused.
+	InsertCredentialEligibility(ctx context.Context, c domain.CredentialEligibility) error
 }
 
 // Clock reads the current time and makes the timers that end the bursts

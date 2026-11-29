@@ -259,8 +259,9 @@ func (r *refusal) Error() string {
 // restoreAll reads every record that has a domain restore through it:
 // each task, MCP client, receipt, organization, group, change record,
 // source origin, provenance edge, field override, contact, contact method,
-// task contact and task link, as a later read
-// would, and the client kind, outcome and reason of each audit record
+// task contact, task link, source access profile, source connection and
+// credential eligibility, as a later read would, and the client kind,
+// outcome and reason of each audit record
 // ([application.CheckAuditRecord]). The first record the domain refuses
 // ends the scan with a [refusal]. Each query selects the
 // record's key first, so the refusal can name the record even when
@@ -295,6 +296,9 @@ func restoreAll(ctx context.Context, tx *sql.Tx) error {
 		return err
 	}
 	if err := restoreContacts(ctx, tx); err != nil {
+		return err
+	}
+	if err := restoreRouting(ctx, tx); err != nil {
 		return err
 	}
 	return eachRecord(ctx, tx, "audit record",
