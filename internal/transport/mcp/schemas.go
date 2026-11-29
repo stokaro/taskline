@@ -6,6 +6,7 @@ import (
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/stokaro/taskline/internal/domain"
 	"github.com/stokaro/taskline/internal/transport/local/ipc"
 )
 
@@ -236,15 +237,33 @@ func taskDetailSchema() schema {
 				"False for a personal task. A general-purpose key may process every task."),
 	}, "origins", "organization_key_eligible"),
 		"Derived, not part of the revision: an assignment or a move changes the organization of the typed text.")
-	props["contacts"] = described(array(object(schema{
+	props["contacts"] = described(array(taskContactSchema()).with("maxItems", domain.MaxTaskContacts),
+		"The people related to the task, in order. "+contactRule)
+	props["links"] = described(array(taskLinkSchema()).with("maxItems", domain.MaxTaskLinks),
+		"The task's links, in order. "+linkRule)
+	return object(props, append(summaryRequired(), "origin_summary", "contacts", "links")...)
+}
+
+// contactRule and linkRule say what a contact and a link of a task are
+// not.
+const (
+	contactRule = "A contact is a description of a person, not an account: relating one sends them nothing."
+	linkRule    = "Taskline never fetches a link's target; a task reference grants no access to that task."
+)
+
+// taskContactSchema is a contact related to a task.
+func taskContactSchema() schema {
+	return object(schema{
 		"id":           described(uuidString(), "The relation of the contact to the task."),
 		"contact_id":   uuidString(),
 		"display_name": described(text(200), "The contact's current display name."),
 		"role":         enum(ipc.ContactRole("").Enum()),
-	}, "id", "contact_id", "display_name", "role")).with("maxItems", 50),
-		"The people related to the task, in order. A contact is a description of a person, not an account: "+
-			"relating one sends them nothing.")
-	props["links"] = described(array(object(schema{
+	}, "id", "contact_id", "display_name", "role")
+}
+
+// taskLinkSchema is a link of a task.
+func taskLinkSchema() schema {
+	return object(schema{
 		"id":               uuidString(),
 		memberKind:         enum(ipc.LinkKind("").Enum()),
 		"target":           described(text(2048), "An HTTP or HTTPS URL, a reference to a source object, or the ID of another task."),
@@ -254,9 +273,7 @@ func taskDetailSchema() schema {
 			"Present and true on a task reference whose target task is deleted, in Recently Deleted or purged."),
 		memberCreatedAt: timestamp(),
 		memberUpdatedAt: timestamp(),
-	}, "id", memberKind, "target", memberCreatedAt, memberUpdatedAt)).with("maxItems", 100),
-		"The task's links, in order. Taskline never fetches a link's target; a task reference grants no access to that task.")
-	return object(props, append(summaryRequired(), "origin_summary", "contacts", "links")...)
+	}, "id", memberKind, "target", memberCreatedAt, memberUpdatedAt)
 }
 
 func mutationSchema() schema { return mutationOf(schema{}) }

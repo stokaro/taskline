@@ -99,6 +99,8 @@ private let codecs: [String: @Sendable (Data) throws -> Data] = [
     "ResumeContextParams": roundTrip(IPC.ResumeContextParams.self),
     "GetContextParams": roundTrip(IPC.GetContextParams.self),
     "GetContextResult": roundTrip(IPC.GetContextResult.self),
+    "ListGroupsParams": roundTrip(IPC.ListGroupsParams.self),
+    "ListGroupsResult": roundTrip(IPC.ListGroupsResult.self),
     "Contact": roundTrip(IPC.Contact.self),
     "ListContactsResult": roundTrip(IPC.ListContactsResult.self),
 ]
