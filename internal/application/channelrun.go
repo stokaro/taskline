@@ -106,6 +106,25 @@ func (s *Service) ReleaseChannel(ctx context.Context, ws domain.WorkspaceID, id 
 func (s *Service) RecordChannelReceive(
 	ctx context.Context, ws domain.WorkspaceID, id domain.ChannelID, fault domain.ChannelFault, retryAt time.Time,
 ) error {
+	return s.recordHealth(ctx, ws, id, fault, retryAt, func(st *domain.ChannelState) *domain.ChannelHealth { return &st.Receive })
+}
+
+// RecordChannelSend records how sending an answer through the channel
+// went, as its send health; a delivery records its own outcome
+// ([Service.FinishChannelDelivery]).
+func (s *Service) RecordChannelSend(
+	ctx context.Context, ws domain.WorkspaceID, id domain.ChannelID, fault domain.ChannelFault, retryAt time.Time,
+) error {
+	return s.recordHealth(ctx, ws, id, fault, retryAt, func(st *domain.ChannelState) *domain.ChannelHealth { return &st.Send })
+}
+
+// recordHealth records the outcome of a call in the health that side
+// selects. A run of successes writes once a minute at most: the health of
+// a channel that works does not grow the store's log with every call.
+func (s *Service) recordHealth(
+	ctx context.Context, ws domain.WorkspaceID, id domain.ChannelID, fault domain.ChannelFault, retryAt time.Time,
+	side func(*domain.ChannelState) *domain.ChannelHealth,
+) error {
 	return s.store.Update(ctx, func(ctx context.Context, tx Tx) error {
 		now := s.now()
 		stored, err := tx.Channel(ctx, ws, id)
@@ -115,16 +134,14 @@ func (s *Service) RecordChannelReceive(
 		if err != nil {
 			return err
 		}
-		h := stored.State.Receive
-		// A run of successes writes once: the health of a channel that
-		// works does not grow the store's log with every poll.
+		h := side(&stored.State)
 		if fault == "" && h.Fault == "" && !h.LastOKAt.IsZero() && now.Sub(h.LastOKAt) < time.Minute {
 			return nil
 		}
 		if fault == "" {
-			stored.State.Receive = h.OK(now)
+			*h = h.OK(now)
 		} else {
-			stored.State.Receive = h.Failed(fault, now, retryAt)
+			*h = h.Failed(fault, now, retryAt)
 		}
 		return tx.SaveChannelState(ctx, ws, id, stored.State)
 	})

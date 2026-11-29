@@ -92,10 +92,11 @@ type Options struct {
 	// Secrets keeps inference keys and source credentials outside the
 	// store; nil refuses the commands that keep one.
 	Secrets secrets.Store
-	// ChannelSecrets keeps the secrets of the notification channels. With
-	// it the core runs the channels: it sends what is due and takes their
-	// updates. Nil runs none, and the channel commands that need a secret
-	// fail.
+	// ChannelSecrets keeps the secrets of the notification channels; nil
+	// means Secrets, under the channels' own prefix. With either the core
+	// runs the channels: it sends what is due and takes their updates.
+	// Without both it runs none, and the channel commands that need a
+	// secret fail.
 	ChannelSecrets channels.SecretStore
 	// ChannelAdapters are the adapters of the channel kinds; nil means the
 	// built-in ones. Tests hand in fakes, so no test reaches a provider.
@@ -335,6 +336,11 @@ func serve(ctx context.Context, opts Options, ep *runtime.Endpoint) (target stri
 	}
 	stopPurging := every(ctx, opts.Clock, purgeMinutes*time.Minute, pass)
 	stopChannels := func() {}
+	// The channels keep their secrets in the core's secret store, under
+	// their own prefix, unless the options name another store for them.
+	if opts.ChannelSecrets == nil && opts.Secrets != nil {
+		opts.ChannelSecrets = channelSecrets(opts.Secrets)
+	}
 	if opts.ChannelSecrets != nil {
 		stopChannels = runChannels(ctx, channelRunner(opts, svc, info.Owner), log)
 	}
