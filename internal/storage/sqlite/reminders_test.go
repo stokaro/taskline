@@ -540,3 +540,34 @@ func TestUpgradeFromSchema9(t *testing.T) {
 		[]any{domain.Revision(1), 1, until})
 	c.Assert(remindersOf(c, upgraded, id, info.Owner), qt.HasLen, 1)
 }
+
+// TestTheFeedCarriesReminderChanges snoozes a task on a real store and
+// reads the change feed back: the snooze's commit holds the reminder it
+// added and the task's derived change, and the feed reads both.
+func TestTheFeedCarriesReminderChanges(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	f := newFixture(c)
+	s := f.open()
+	created := createTasks(c, f, s, 1)
+	owner := application.Actor{Principal: s.Info().Owner}
+	page := pageOf(c, f, s, "", 0)
+	task := page.Changes[0].ID
+	id, err := domain.ParseTaskID(task)
+	c.Assert(err, qt.IsNil)
+	res, err := f.service(s).SnoozeTask(bounded(t), owner, application.SnoozeTask{
+		Workspace: s.Info().Workspace, Key: f.key(), ID: id, Until: f.clock.Now().Add(time.Hour),
+	})
+	c.Assert(err, qt.IsNil)
+
+	page = pageOf(c, f, s, page.Epoch, created)
+	var got []any
+	for _, r := range page.Changes {
+		got = append(got, []any{r.Seq, r.Kind, r.Op})
+	}
+	c.Assert(got, qt.DeepEquals, []any{
+		[]any{res.CommitSeq, application.KindReminder, application.ChangeChanged},
+		[]any{res.CommitSeq, application.KindTask, application.ChangeDerived},
+	})
+	c.Assert(page.Changes[1].ID, qt.Equals, task)
+}
