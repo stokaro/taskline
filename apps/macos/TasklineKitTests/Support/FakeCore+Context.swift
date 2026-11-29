@@ -54,7 +54,8 @@ extension FakeCore {
     static func full(_ task: IPC.TaskSummary, _ state: State) -> IPC.Task {
         let note = state.context.notes[task.id]
         return IPC.Task(
-            summary: task, details: state.details[task.id], resumeNote: note?.text, resumeUpdatedAt: note?.at)
+            summary: task, details: state.details[task.id], resumeNote: note?.text, resumeUpdatedAt: note?.at,
+            reminders: state.reminders.live(task.id))
     }
 
     /// Applies a context method and returns the JSON of its result, or nil

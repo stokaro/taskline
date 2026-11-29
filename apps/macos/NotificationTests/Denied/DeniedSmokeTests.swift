@@ -25,13 +25,21 @@ struct DeniedSmokeTests {
                     + "run make native-notifications-setup and deny them"))
 
         try await SmokeCore.run { core in
-            let notifications = TaskNotifications(
-                center: center, completeTitle: "Complete",
-                onComplete: { _, _, _ in Issue.record("no notification was shown, so none can be acted on") })
+            let store = core.store
+            store.followsAlerts = true
+            let notifications = TaskNotifications(center: center, source: store, texts: SmokeCore.texts)
+            store.onAlerts = { Task { await notifications.reconcile() } }
+            defer { notifications.stop() }
             notifications.register()
             let task = try await core.capture("Call the plumber")
-            #expect(try await notifications.post(task, after: .seconds(1)) == .notAllowed(.denied))
-            #expect(await center.pendingNotificationRequests().isEmpty)
+            try #require(store.addReminder(to: task.id, at: Date().addingTimeInterval(3600)) != nil)
+            await eventually("the reminder is listed", timeout: .seconds(30)) {
+                store.alerts?.upcoming.contains { $0.taskID == task.id } == true
+            }
+            await notifications.reconcile()
+            #expect(notifications.permission == .denied)
+            #expect(await center.pendingNotificationRequests().isEmpty, "nothing is scheduled without permission")
+            #expect(store.deliveryLedger.isEmpty, "and nothing counts as handed over")
 
             let content = UNMutableNotificationContent()
             content.title = "Probe"

@@ -33,56 +33,76 @@ struct GrantedSmokeTests {
 
     private func completeThroughTheCore(_ core: SmokeCore, center: UNUserNotificationCenter) async throws {
         let store = core.store
-        let notifications = TaskNotifications(
-            center: center, completeTitle: "Complete",
-            onComplete: { id, revision, key in store.complete(id, atRevision: revision, key: key) })
+        store.followsAlerts = true
+        let notifications = TaskNotifications(center: center, source: store, texts: SmokeCore.texts)
+        store.onAlerts = { Task { await notifications.reconcile() } }
         let delegate = TaskNotificationDelegate(notifications: notifications)
         center.delegate = delegate
-        defer { center.delegate = nil }
+        defer {
+            center.delegate = nil
+            notifications.stop()
+        }
         notifications.register()
         let categories = await center.notificationCategories()
         let category = try #require(categories.first { $0.identifier == TaskNotifications.category })
-        #expect(category.actions.map(\.identifier) == [TaskNotifications.completeAction])
-        #expect(category.actions.first?.options.contains(.foreground) == false, "Complete does not open the app")
+        #expect(
+            category.actions.map(\.identifier) == [
+                TaskNotifications.completeAction, "snooze.15m", "snooze.1h", "snooze.tomorrow",
+            ])
+        #expect(category.actions.allSatisfy { !$0.options.contains(.foreground) }, "no action opens the app")
 
+        // A reminder two seconds ahead: the adapter hands it to the system,
+        // and the system delivers it.
         let task = try await core.capture("Water the plants")
-        let identifier = TaskNotifications.identifier(of: task.id)
-        #expect(try await notifications.post(task, after: .seconds(1)) == .posted(identifier: identifier))
-
+        try #require(store.addReminder(to: task.id, at: Date().addingTimeInterval(2)) != nil)
         var delivered: UNNotification?
-        await eventually("the system did not deliver the notification", timeout: .seconds(30)) {
-            delivered = await center.deliveredNotifications().first { $0.request.identifier == identifier }
+        await eventually("the system did not deliver the reminder", timeout: .seconds(30)) {
+            delivered = await center.deliveredNotifications().first { $0.request.content.threadIdentifier == task.id }
             return delivered != nil
         }
         let notification = try #require(delivered)
+        let identifier = notification.request.identifier
+        #expect(AlertIdentifier.isReminder(identifier))
         #expect(notification.request.content.title == "Water the plants")
         #expect(notification.request.content.categoryIdentifier == TaskNotifications.category)
-        // The Complete button, as UNUserNotificationCenter would report it
-        // for this notification.
-        let action = try #require(
+
+        // Snooze 15 Minutes, as UNUserNotificationCenter would report it
+        // for this notification: the banner goes, and the same occurrence
+        // is pending again under the same identifier.
+        let snooze = try #require(
+            TaskNotificationResponse(
+                actionIdentifier: "snooze.15m", userInfo: notification.request.content.userInfo,
+                notificationID: identifier),
+            "the delivered notification does not name its occurrences")
+        await delegate.deliver(snooze)
+        await eventually("the snoozed reminder is pending again", timeout: .seconds(30)) {
+            await center.pendingNotificationRequests().contains { $0.identifier == identifier }
+        }
+        #expect(await center.deliveredNotifications().allSatisfy { $0.request.identifier != identifier })
+        #expect(try await core.stored(task.id).revision == task.revision, "a snooze does not change the task")
+
+        // Complete from the old banner completes the task and withdraws
+        // what was scheduled.
+        let complete = try #require(
             TaskNotificationResponse(
                 actionIdentifier: TaskNotifications.completeAction, userInfo: notification.request.content.userInfo,
-                notificationID: notification.request.identifier),
-            "the delivered notification does not name its task and revision")
-        #expect(action == TaskNotificationResponse(action: .complete, taskID: task.id, revision: task.revision))
-        await delegate.deliver(action)
+                notificationID: identifier))
+        await delegate.deliver(complete)
         await eventually("the completion is acknowledged", timeout: .seconds(30)) { store.pendingCount == 0 }
         let completed = try await core.stored(task.id)
         #expect(completed.status == .completed)
-        await eventually("the notification is withdrawn") {
-            await center.deliveredNotifications().allSatisfy { $0.request.identifier != identifier }
+        await eventually("the pending reminder is withdrawn") {
+            await center.pendingNotificationRequests().allSatisfy { $0.identifier != identifier }
         }
 
         // An old notification never undoes a later change: after a reopen
-        // elsewhere, its Complete is refused as a revision conflict.
+        // elsewhere, its Complete is stale and the task stays open.
         try await core.reopenElsewhere(completed)
-        await delegate.deliver(action)
+        let again = TaskNotificationResponse(
+            action: .complete, members: complete.members, notificationID: identifier + ".again")
+        await delegate.deliver(again)
         await eventually("the stale completion is answered", timeout: .seconds(30)) { store.pendingCount == 0 }
         #expect(try await core.stored(task.id).status == .open)
-        #expect(
-            store.notices.contains {
-                if case .changedElsewhere = $0.kind { return true }
-                return false
-            })
+        #expect(store.notices.isEmpty, "a stale action is not an error")
     }
 }
