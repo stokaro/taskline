@@ -69,7 +69,7 @@ func contextPeer(c *qt.C, f *fakeContexts) *peer {
 
 // TestContextMethodsPassTheirCommands sends each context method with a
 // task, a group or no target, and checks the command or the query it
-// becomes; an absent note clears the note.
+// becomes; an empty note clears the note.
 func TestContextMethodsPassTheirCommands(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)
@@ -89,12 +89,13 @@ func TestContextMethodsPassTheirCommands(t *testing.T) {
 			application.ParkContext{Workspace: ws, Key: key, Target: task, ExpectedRevision: 3, Note: "Stopped at the totals.\nNext: send it."},
 		},
 		{
-			"clear the note of a group", ipc.MethodContextPark, `{` + base + `,"group_id":"` + groupA + `","expected_revision":2}`,
+			"clear the note of a group", ipc.MethodContextPark,
+			`{` + base + `,"group_id":"` + groupA + `","expected_revision":2,"resume_note":""}`,
 			application.ParkContext{Workspace: ws, Key: key, Target: group, ExpectedRevision: 2},
 		},
 		{
 			// The command layer refuses a missing target with its field.
-			"park nothing", ipc.MethodContextPark, `{` + base + `,"expected_revision":2}`,
+			"park nothing", ipc.MethodContextPark, `{` + base + `,"expected_revision":2,"resume_note":""}`,
 			application.ParkContext{Workspace: ws, Key: key, ExpectedRevision: 2},
 		},
 		{
@@ -143,14 +144,27 @@ func TestContextMethodsReportEveryInvalidMember(t *testing.T) {
 	}{
 		{
 			"park", ipc.MethodContextPark,
-			`{"workspace_id":"bogus","idempotency_key":"","task_id":"bogus","expected_revision":1}`,
+			`{"workspace_id":"bogus","idempotency_key":"","task_id":"bogus","expected_revision":1,"resume_note":""}`,
 			[][2]string{{"workspace_id", "invalid_id"}, {"idempotency_key", "required"}, {"task_id", "invalid_id"}},
 		},
 		{
 			"park a task and a group", ipc.MethodContextPark,
 			`{"workspace_id":"` + wsID + `","idempotency_key":"` + keyA + `","task_id":"` + taskA + `","group_id":"` + groupA +
-				`","expected_revision":1}`,
+				`","expected_revision":1,"resume_note":"Next"}`,
 			[][2]string{{"group_id", "invalid_value"}},
+		},
+		{
+			// An absent note would read as the empty one, which clears
+			// the note, so the method refuses it.
+			"park without a note", ipc.MethodContextPark,
+			`{"workspace_id":"` + wsID + `","idempotency_key":"` + keyA + `","task_id":"` + taskA + `","expected_revision":1}`,
+			[][2]string{{"resume_note", "required"}},
+		},
+		{
+			"park with a null note", ipc.MethodContextPark,
+			`{"workspace_id":"` + wsID + `","idempotency_key":"` + keyA + `","task_id":"` + taskA +
+				`","expected_revision":1,"resume_note":null}`,
+			[][2]string{{"resume_note", "required"}},
 		},
 		{
 			"resume", ipc.MethodContextResume, `{"workspace_id":"` + wsID + `","idempotency_key":"bogus","group_id":"bogus"}`,
@@ -170,6 +184,7 @@ func TestContextMethodsReportEveryInvalidMember(t *testing.T) {
 			p := contextPeer(c, f)
 			r := p.call(1, tc.method, jsontext.Value(tc.params))
 			c.Assert(code(c, r), qt.Equals, ipc.CodeValidationFailed)
+			c.Assert(r.Error.Code, qt.Equals, ipc.RPCInvalidParams)
 			var got [][2]string
 			for _, fe := range r.Error.Data.Fields {
 				got = append(got, [2]string{fe.Field, fe.Reason})

@@ -117,7 +117,7 @@ func TestRestoreMergesTheLogOfACrashedCore(t *testing.T) {
 	if fi, statErr := os.Stat(r.Recovery + "-wal"); statErr == nil {
 		c.Assert(fi.Size(), qt.Equals, int64(0), qt.Commentf("the log was merged before the copy"))
 	}
-	db, err := sql.Open("sqlite", readOnlyURI(r.Recovery))
+	db, err := sql.Open("sqlite", fileURI(r.Recovery, readOnly()))
 	c.Assert(err, qt.IsNil)
 	c.Cleanup(func() { c.Check(db.Close(), qt.IsNil) })
 	var name string

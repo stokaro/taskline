@@ -66,8 +66,13 @@ type Activity struct {
 	At          time.Time
 	CommandType string
 	ClientKind  ClientKind
+	// Client is the registered MCP client that ran the command, zero for
+	// a local program.
+	Client domain.ClientID
 	// ClientName is the MCP client's registered name, or the name a local
-	// program gave for itself; "" when it gave none.
+	// program gave for itself; "" when it gave none, and in the card of an
+	// MCP client for a command another client or a local program ran
+	// ([Service.GetContext]).
 	ClientName string
 	// Target is the command's own entity at the revision it left.
 	Target Affected
@@ -283,7 +288,10 @@ func contextTarget(t domain.ContextTarget) target { return target{task: t.Task()
 // GetContext returns the context card of the target, or of the actor's
 // current context when the query names none, and true; false when it
 // names none and the actor has no current context. A deleted target has
-// a card, which the commands refuse.
+// a card, which the commands refuse. An MCP client sees the name only of
+// the commands it ran itself: the names of the other clients are the
+// owner's to list ([Service.ListClients]), and the name a local program
+// gives is the owner's too.
 func (s *Service) GetContext(ctx context.Context, actor Actor, q GetContext) (ContextCard, bool, error) {
 	if q.Workspace.IsZero() {
 		return ContextCard{}, false, domain.Invalid("workspace_id", domain.ReasonRequired, "the workspace ID is missing")
@@ -316,6 +324,7 @@ func (s *Service) GetContext(ctx context.Context, actor Actor, q GetContext) (Co
 		if current.Target() == target {
 			card.Current, card.ResumedAt = true, current.ResumedAt()
 		}
+		hideOtherClients(actor, card.Recent)
 		found = true
 		return nil
 	})
@@ -323,6 +332,20 @@ func (s *Service) GetContext(ctx context.Context, actor Actor, q GetContext) (Co
 		return ContextCard{}, false, err
 	}
 	return card, found, nil
+}
+
+// hideOtherClients clears, for an MCP client, the client name of every
+// entry of recent that another client or a local program made. The owner
+// sees every name.
+func hideOtherClients(actor Actor, recent []Activity) {
+	if actor.Client.IsZero() {
+		return
+	}
+	for i := range recent {
+		if recent[i].Client != actor.Client {
+			recent[i].ClientName = ""
+		}
+	}
 }
 
 // contextCard reads the card of the target, without the current context.
