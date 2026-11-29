@@ -386,6 +386,16 @@
         }
       }
     },
+    "Assignee" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Исполнитель"
+          }
+        }
+      }
+    },
     "At 09:00 on that day." : {
       "comment" : "A note in the reminder picker when no time is chosen.",
       "localizations" : {
@@ -580,6 +590,16 @@
         }
       }
     },
+    "Collaborator" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Участник"
+          }
+        }
+      }
+    },
     "Command" : {
       "comment" : "An Open Quickly row that runs a command.",
       "localizations" : {
@@ -684,6 +704,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Снова подключиться к ядру Taskline"
+          }
+        }
+      }
+    },
+    "Contact" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Контакт"
+          }
+        }
+      }
+    },
+    "Content from" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Источник содержимого"
           }
         }
       }
@@ -805,6 +845,26 @@
         }
       }
     },
+    "Deleted task" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалённая задача"
+          }
+        }
+      }
+    },
+    "Deleted tasks stay here for 30 days before they are removed." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалённые задачи хранятся здесь 30 дней, затем удаляются."
+          }
+        }
+      }
+    },
     "Details" : {
       "localizations" : {
         "ru" : {
@@ -905,6 +965,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Файлы не добавляются в задачи. Перетащите текст или веб-ссылку."
+          }
+        }
+      }
+    },
+    "From the Group (%@)" : {
+      "comment" : "The organization a task takes from its group; the argument names it.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Из группы (%@)"
           }
         }
       }
@@ -1073,6 +1144,27 @@
         }
       }
     },
+    "Inherited from the group %@." : {
+      "comment" : "Where a task's organization comes from; the argument is the group's name.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Унаследована от группы %@."
+          }
+        }
+      }
+    },
+    "Inherited: tasks in Inbox are personal." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Унаследована: задачи во «Входящих» личные."
+          }
+        }
+      }
+    },
     "Inspector" : {
       "localizations" : {
         "ru" : {
@@ -1124,6 +1216,16 @@
         }
       }
     },
+    "Link" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ссылка"
+          }
+        }
+      }
+    },
     "Links" : {
       "comment" : "The links section of a task card.",
       "localizations" : {
@@ -1142,6 +1244,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ссылки изменены"
+          }
+        }
+      }
+    },
+    "Links, Contacts and Provenance" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ссылки, контакты и происхождение"
           }
         }
       }
@@ -1366,6 +1478,16 @@
         }
       }
     },
+    "No Results" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ничего не найдено"
+          }
+        }
+      }
+    },
     "No Task Selected" : {
       "localizations" : {
         "ru" : {
@@ -1392,6 +1514,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "В группе нет задач"
+          }
+        }
+      }
+    },
+    "No content yet" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Содержимого пока нет"
           }
         }
       }
@@ -1500,6 +1632,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Заметка сохранена"
+          }
+        }
+      }
+    },
+    "Nothing Archived" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Архив пуст"
+          }
+        }
+      }
+    },
+    "Nothing Completed" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет выполненных задач"
+          }
+        }
+      }
+    },
+    "Nothing Deleted" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет удалённых задач"
           }
         }
       }
@@ -1718,6 +1880,16 @@
         }
       }
     },
+    "Organization" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Организация"
+          }
+        }
+      }
+    },
     "Organization changed" : {
       "comment" : "Recent activity: the organization changed.",
       "localizations" : {
@@ -1863,6 +2035,16 @@
         }
       }
     },
+    "Personal" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Личное"
+          }
+        }
+      }
+    },
     "Pin to Next" : {
       "localizations" : {
         "ru" : {
@@ -1942,6 +2124,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Недавние действия"
+          }
+        }
+      }
+    },
+    "Recently Deleted" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Недавно удалённые"
           }
         }
       }
@@ -2107,6 +2299,16 @@
         }
       }
     },
+    "Reopen Task" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вернуть в работу"
+          }
+        }
+      }
+    },
     "Reopened" : {
       "comment" : "Recent activity: a task was reopened.",
       "localizations" : {
@@ -2129,12 +2331,32 @@
         }
       }
     },
+    "Requester" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Заказчик"
+          }
+        }
+      }
+    },
     "Restart Core" : {
       "localizations" : {
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Перезапустить ядро"
+          }
+        }
+      }
+    },
+    "Restore Task" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Восстановить задачу"
           }
         }
       }
@@ -2382,6 +2604,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Назначить"
+          }
+        }
+      }
+    },
+    "Set for this task; moves do not change it." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Задана для этой задачи; перемещение её не меняет."
           }
         }
       }
@@ -2891,12 +3123,32 @@
         }
       }
     },
+    "Tasks you archive appear here, out of the other lists." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Здесь появляются задачи, убранные в архив из других списков."
+          }
+        }
+      }
+    },
     "Tasks you capture appear here." : {
       "localizations" : {
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Здесь появляются добавленные вами задачи."
+          }
+        }
+      }
+    },
+    "Tasks you complete appear here." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Здесь появляются выполненные задачи."
           }
         }
       }
@@ -3351,6 +3603,16 @@
         }
       }
     },
+    "Unarchive Task" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вернуть из архива"
+          }
+        }
+      }
+    },
     "Unarchived" : {
       "comment" : "Recent activity: taken out of the archive.",
       "localizations" : {
@@ -3390,6 +3652,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Отменить выполнение задачи «%@»"
+          }
+        }
+      }
+    },
+    "Unknown Organization" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Неизвестная организация"
+          }
+        }
+      }
+    },
+    "Unknown origin" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Неизвестный источник"
           }
         }
       }
@@ -3682,6 +3964,40 @@
         }
       }
     },
+    "shelf.archived" : {
+      "comment" : "A list's name.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Archived"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Архив"
+          }
+        }
+      }
+    },
+    "shelf.completed" : {
+      "comment" : "A list's name.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Completed"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выполненные"
+          }
+        }
+      }
+    },
     "the deadline" : {
       "localizations" : {
         "ru" : {
@@ -3709,6 +4025,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "группа"
+          }
+        }
+      }
+    },
+    "the organization" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "организацию"
           }
         }
       }
@@ -3885,6 +4211,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "изменение напоминания"
+          }
+        }
+      }
+    },
+    "undo.organization" : {
+      "comment" : "Undo and Redo name the change.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change Organization"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изменение организации"
           }
         }
       }

@@ -254,6 +254,15 @@ public final class TaskStore {
     /// The core's matches of the search shown (TaskStore+CoreSearch.swift).
     var coreMatches: CoreMatches?
     @ObservationIgnored var coreSearchTask: Task<Void, Never>?
+    /// The contacts, links and origins of the tasks read with tasks.get
+    /// (TaskReferences.swift).
+    var references: [String: TaskReferences] = [:]
+    /// The workspace's organizations, by name, as last loaded
+    /// (TaskStore+Organizations.swift).
+    var organizations: [IPC.Organization] = []
+    /// The tasks of each shelf as last loaded (TaskStore+Shelf.swift).
+    var shelves: [Shelf: [IPC.TaskSummary]] = [:]
+    @ObservationIgnored var shelfLoad: Task<Void, Never>?
     /// The search the core was last asked for; nil without one.
     @ObservationIgnored var coreSearchQuery: String?
     /// The current context, resume notes, recent contexts and groups

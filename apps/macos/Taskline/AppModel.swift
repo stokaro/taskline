@@ -29,10 +29,19 @@ final class AppModel {
     var filter: TaskFilter = .next
     /// The group the main window shows in place of the filter.
     var group: String?
+    /// Completed, Archived or Recently Deleted, shown in place of the filter
+    /// or the group.
+    var shelf: Shelf?
     /// The new group or the new name the window asks for.
     var groupSheet: GroupSheet?
-    /// The list the menu popover shows; Next until the user picks another.
-    var menuList: TaskList = .filter(.next)
+    /// The list the menu popover shows: Next until the user picks another,
+    /// kept between runs.
+    var menuList: TaskList {
+        get { store.menuList }
+        set { store.menuList = newValue }
+    }
+    /// The words typed in the menu popover's search field.
+    var menuSearch = ""
     /// The selected row of the main window.
     var selection: String?
     /// Incremented to move the focus to the main window's capture field.
@@ -49,19 +58,23 @@ final class AppModel {
 
     /// What the main window shows, which the next launch restores.
     var windowState: WindowState {
-        WindowState(filter: filter, selection: selection, group: group)
+        WindowState(filter: filter, selection: selection, group: group, shelf: shelf)
     }
 
     /// The list the main window shows: a filter or a group.
     var list: TaskList {
-        get { group.map(TaskList.group) ?? .filter(filter) }
+        get { shelf.map(TaskList.shelf) ?? group.map(TaskList.group) ?? .filter(filter) }
         set {
             switch newValue {
             case .filter(let shown):
                 filter = shown
                 group = nil
+                shelf = nil
             case .group(let id):
                 group = id
+                shelf = nil
+            case .shelf(let shown):
+                shelf = shown
             }
         }
     }
@@ -118,6 +131,7 @@ final class AppModel {
         let restored = store.windowState
         filter = restored.filter
         group = restored.group
+        shelf = restored.shelf
         selection = restored.selection
     }
 
@@ -405,6 +419,10 @@ final class AppModel {
                 comment: "Undo and Redo name the change.")
         case .group:
             String(localized: "undo.move", defaultValue: "Move Task", comment: "Undo and Redo name the change.")
+        case .organization:
+            String(
+                localized: "undo.organization", defaultValue: "Change Organization",
+                comment: "Undo and Redo name the change.")
         }
     }
 
@@ -426,7 +444,7 @@ final class AppModel {
             }
             return
         }
-        if let top = store.rows(in: menuList).first(where: { $0.state == .saved }) {
+        if let top = menuRows.first(where: { $0.state == .saved }) {
             complete(top.id, undoManager: NSApp.keyWindow?.undoManager)
         }
     }

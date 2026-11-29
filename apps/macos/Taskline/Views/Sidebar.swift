@@ -35,6 +35,7 @@ struct Sidebar: View {
                     }
                 }
             }
+            ShelfSidebarRows()
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             Button {

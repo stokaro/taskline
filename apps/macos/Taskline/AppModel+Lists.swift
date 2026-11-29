@@ -45,4 +45,11 @@ extension AppModel {
         guard let group = menuList.groupID, store.hasLoaded, store.groupRow(group) == nil else { return }
         menuList = .filter(.next)
     }
+
+    /// The rows the menu popover shows: the list it shows, or while its
+    /// search has a word, the matching tasks of every list.
+    var menuRows: [TaskStore.Row] {
+        let search = TaskSearch(menuSearch)
+        return search.isEmpty ? store.rows(in: menuList) : store.rows(.all, matching: search)
+    }
 }
