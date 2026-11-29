@@ -195,6 +195,14 @@ func connectorRules() []Rule {
 		AllowOnly: []string{m("internal/connectors/contract"), m("internal/domain"), m("internal/invariant"), pkgErrx},
 		AllowStd:  true,
 		Deny:      []string{pkgSQL, "net/http", "os", pkgExec, "syscall", pkgUnsafe},
+	}, {
+		Name: "source-schedule-is-pure",
+		Reason: "when a scan is due, how missed slots coalesce and how retries back off are decided from values " +
+			"alone, so the scheduler, the store and the property tests share the rules without a clock",
+		Scope:     []string{m("internal/connectors/schedule")},
+		AllowOnly: []string{m("internal/connectors/schedule")},
+		AllowStd:  true,
+		Deny:      impure(),
 	}}
 }
 
@@ -308,6 +316,13 @@ func MethodRules() []MethodRule {
 				"hands it one",
 			Method:  "ReceiveChannelUpdate",
 			AllowIn: []string{m("internal/application"), m("internal/channels/runner"), m("internal/storage/sqlite/_test")},
+		},
+		{
+			Name: "channel-deliveries-sent-by-the-runner",
+			Reason: "a claimed delivery is marked attempted and must be sent and finished; only the channel runner, " +
+				"which holds the adapters and the secrets, claims and finishes one",
+			Method:  "ClaimChannelDelivery",
+			AllowIn: []string{m("internal/application"), m("internal/channels/runner")},
 		},
 		{
 			Name: "grants-redeemed-by-the-core",
