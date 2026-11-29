@@ -193,3 +193,34 @@ func TestRestoreCredentialControl(t *testing.T) {
 		c.Check(err, qt.ErrorIs, domain.ErrCorruptRecord, qt.Commentf("%s", tc.name))
 	}
 }
+
+func TestCredentialControlRetry(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	f := fixed(c)
+	k := control(c)
+	at := created.Add(time.Hour)
+
+	retried, err := k.Retry(at, f.other)
+	c.Assert(err, qt.IsNil)
+	c.Assert(retried.Generation(), qt.Equals, k.Generation()+1, qt.Commentf("a retry starts a generation"))
+	c.Assert(retried.Revision(), qt.Equals, k.Revision()+1)
+	c.Assert(retried.Record().UpdatedBy, qt.Equals, f.other)
+	c.Assert(k.ChangedFields(retried), qt.HasLen, 0, qt.Commentf("a retry changes no field the user sees"))
+
+	paused, err := k.Pause(at.Add(time.Hour), at, f.owner)
+	c.Assert(err, qt.IsNil)
+	_, err = paused.Retry(at, f.owner)
+	c.Assert(err, qt.ErrorIs, domain.ErrInvalidTransition)
+	c.Assert(err, qt.ErrorMatches, "state: cannot retry a credential that is paused")
+	ended, err := paused.Retry(at.Add(time.Hour), f.owner)
+	c.Assert(err, qt.IsNil, qt.Commentf("a pause that ended is no pause"))
+	c.Assert(ended.State(), qt.Equals, domain.CredentialEnabled)
+	c.Assert(ended.PausedUntil().IsZero(), qt.IsTrue)
+
+	disabled, err := k.Disable(at, f.owner)
+	c.Assert(err, qt.IsNil)
+	_, err = disabled.Retry(at, f.owner)
+	c.Assert(err, qt.ErrorMatches, "state: cannot retry a credential that is disabled")
+	c.Assert(k.Name(), qt.Equals, "Team key")
+}

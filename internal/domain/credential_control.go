@@ -54,8 +54,11 @@ func CredentialStates() []CredentialState {
 func (s CredentialState) Valid() bool { return slices.Contains(CredentialStates(), s) }
 
 // Limits of a credential control. The name's length is in code points,
-// the secret reference's in bytes.
+// the secret reference's in bytes. A workspace holds at most
+// [MaxCredentials] managed credentials, deleted ones included, so the
+// status of all of them is one answer of the local protocol.
 const (
+	MaxCredentials          = 100
 	MaxCredentialNameLength = 100
 	MaxCredentialPriority   = 999
 	MaxSecretRefLength      = 128
@@ -227,6 +230,16 @@ func (c CredentialControl) Revision() Revision { return c.r.Revision }
 // Generation returns the control's generation.
 func (c CredentialControl) Generation() int64 { return c.r.Generation }
 
+// Name returns the credential's display name.
+func (c CredentialControl) Name() string { return c.r.Name }
+
+// State returns the stored state. A pause that ended is still paused here;
+// [CredentialControl.StateAt] says what is in effect.
+func (c CredentialControl) State() CredentialState { return c.r.State }
+
+// PausedUntil returns the end of a pause, or the zero time.
+func (c CredentialControl) PausedUntil() time.Time { return c.r.PausedUntil }
+
 // Provider returns the API the key is for.
 func (c CredentialControl) Provider() CredentialProvider { return c.r.Provider }
 
@@ -292,6 +305,19 @@ func (c CredentialControl) Enable(at time.Time, by PrincipalID) (CredentialContr
 	}
 	next := c.changed(at, by)
 	next.r.State = CredentialEnabled
+	return next, nil
+}
+
+// Retry returns the control at its next generation, as the user's request
+// for one probe now ([CredentialHealth.RetryNow]). Only a credential
+// enabled at at may be retried; a pause that ended counts as enabled, and
+// its stored state catches up.
+func (c CredentialControl) Retry(at time.Time, by PrincipalID) (CredentialControl, error) {
+	if c.StateAt(Instant(at)) != CredentialEnabled {
+		return CredentialControl{}, c.transition("retry")
+	}
+	next := c.changed(at, by)
+	next.r.State, next.r.PausedUntil = CredentialEnabled, time.Time{}
 	return next, nil
 }
 
