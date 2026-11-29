@@ -10,6 +10,7 @@ import (
 	qt "github.com/frankban/quicktest"
 
 	"github.com/stokaro/taskline/internal/application"
+	"github.com/stokaro/taskline/internal/connectors/collector"
 	"github.com/stokaro/taskline/internal/connectors/contract"
 	"github.com/stokaro/taskline/internal/connectors/fake"
 	"github.com/stokaro/taskline/internal/domain"
@@ -33,12 +34,16 @@ type collectionEnv struct {
 
 func newCollectionEnv(c *qt.C, cfg fake.Config) *collectionEnv {
 	c.Helper()
-	e := &collectionEnv{provenanceEnv: newProvenanceEnv(c), source: fake.New(cfg)}
+	e := &collectionEnv{provenanceEnv: newProvenanceEnv(c)}
 	r := e.routingRecords(c)
 	e.insertRouting(c, r)
 	e.conn = r.acmeConn
 	rec := e.conn.Record()
 	e.account, e.resource = rec.Account, rec.Resources[0]
+	// The fake is the adapter that acquisition routing finds for the
+	// connection's profile.
+	cfg.Engine, cfg.Provider = r.acmeProfile.Engine(), rec.Provider
+	e.source = fake.New(cfg)
 	m := e.source.Manifest()
 	e.access = contract.Access{Engine: m.Engine, Capability: m.Capabilities[0]}
 	return e
@@ -59,53 +64,49 @@ func (e *collectionEnv) position(c *qt.C) contract.Progress {
 	return p
 }
 
-// scan runs one incremental scan of the fake source through the command
-// layer and returns the changes of its pages.
+// scan runs one incremental scan of the fake source through the
+// collector and returns the changes of its pages.
 func (e *collectionEnv) scan(c *qt.C) []application.EvidenceChange {
 	c.Helper()
-	return e.scanFrom(c, func(held contract.Progress, now time.Time) contract.Progress {
-		return held.Begin(now, contract.DefaultWindow())
-	})
+	return e.run(c, e.job())
 }
 
 // resync runs one full scan of the fake source, as [collectionEnv.scan]
 // runs an incremental one.
 func (e *collectionEnv) resync(c *qt.C) []application.EvidenceChange {
 	c.Helper()
-	return e.scanFrom(c, contract.Progress.Resync)
+	j := e.job()
+	j.Resync = true
+	return e.run(c, j)
 }
 
-// scanFrom runs one scan that starts as begin says from the position held.
-func (e *collectionEnv) scanFrom(
-	c *qt.C, begin func(held contract.Progress, now time.Time) contract.Progress,
-) []application.EvidenceChange {
+func (e *collectionEnv) job() collector.Job {
+	return collector.Job{Workspace: e.ws, Connection: e.conn.ID(), Resource: e.resource, Capability: e.access.Capability}
+}
+
+// run runs the job and checks that the position the last commit returned
+// is the one the store holds.
+func (e *collectionEnv) run(c *qt.C, j collector.Job) []application.EvidenceChange {
 	c.Helper()
 	e.at += 10
-	now := sourceMinute(e.at)
-	held := e.position(c)
-	p := begin(held, now)
-	c.Assert(e.svc.MoveSourceProgress(bounded(c), e.owner.Principal, application.MoveSourceProgress{
-		Workspace: e.ws, Connection: e.conn.ID(), Resource: e.resource, From: held, To: p,
-	}), qt.IsNil)
-	src := contract.Source{Connection: e.conn.ID(), Provider: "fake", Account: e.account, Resource: e.resource}
-	var out []application.EvidenceChange
-	for p = e.position(c); p.Scanning; {
-		req := p.Request(src, e.access, 2)
-		page, err := e.source.Acquire(bounded(c), req)
-		c.Assert(err, qt.IsNil)
-		checked, err := contract.Check(e.source.URLPrefixes(src), req, page)
-		c.Assert(err, qt.IsNil)
-		res, err := e.svc.CommitSourcePage(bounded(c), e.owner.Principal, application.CommitSourcePage{
-			Workspace: e.ws, Connection: e.conn.ID(), Resource: e.resource, Progress: p, Page: checked, Access: e.access,
-			Manifest: e.source.Manifest(),
-		})
-		c.Assert(err, qt.IsNil)
-		// The position the commit returns is the one the store holds.
-		same(c, e.position(c), res.Progress)
-		out, p = append(out, res.Changes...), res.Progress
-	}
-	return out
+	adapters, err := contract.NewRegistry(e.source)
+	c.Assert(err, qt.IsNil)
+	col, err := collector.New(collector.Config{
+		Core: e.svc, Adapters: adapters, Owner: e.owner, Clock: clockAt(sourceMinute(e.at)), PageLimit: 2,
+	})
+	c.Assert(err, qt.IsNil)
+	res, err := col.Scan(bounded(c), j)
+	c.Assert(err, qt.IsNil)
+	c.Assert(res.InFlight, qt.IsFalse)
+	c.Assert(res.Pages, qt.Not(qt.HasLen), 0)
+	same(c, e.position(c), res.Pages[len(res.Pages)-1].Progress)
+	return res.Changes
 }
+
+// clockAt is a clock that tells one time.
+type clockAt time.Time
+
+func (a clockAt) Now() time.Time { return time.Time(a) }
 
 func (e *collectionEnv) proposals(c *qt.C, states ...domain.ProposalState) []application.ProposalView {
 	c.Helper()

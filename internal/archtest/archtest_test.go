@@ -106,6 +106,8 @@ func TestModuleObeysCallRules(t *testing.T) {
 				{"/internal/storage/sqlite/_test", "CredentialEligibilities"},
 				{"/internal/keyrouting/_test", "Redeem"},
 				{"/internal/connectors/contract/contracttest", "Acquire"},
+				{"/internal/connectors/collector", "Acquire"},
+				{"/internal/connectors/collector", "RouteAcquisition"},
 			} {
 				c.Assert(slices.Contains(calls[archtest.Module+want.pkg], want.method), qt.IsTrue,
 					qt.Commentf("the loader sees no call of %s in %s", want.method, want.pkg))

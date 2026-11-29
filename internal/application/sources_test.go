@@ -1,6 +1,7 @@
 package application_test
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"testing"
@@ -9,6 +10,7 @@ import (
 	qt "github.com/frankban/quicktest"
 
 	"github.com/stokaro/taskline/internal/application"
+	"github.com/stokaro/taskline/internal/connectors/collector"
 	"github.com/stokaro/taskline/internal/connectors/contract"
 	"github.com/stokaro/taskline/internal/connectors/fake"
 	"github.com/stokaro/taskline/internal/domain"
@@ -21,15 +23,16 @@ const (
 	sourceResource = "acme/web"
 )
 
-// collection reads a fake source into the command layer the way the
-// collector does: it begins a scan, reads a page, has the contract check
-// it and commits it with the position it was read from.
+// collection reads a fake source into the command layer through the
+// collector.
 type collection struct {
 	e      *env
 	conn   domain.SourceConnection
 	source *fake.Source
 	access contract.Access
 	limit  int
+	// maxPages is the page budget of a scan; zero is the collector's.
+	maxPages int
 	// at is the minute the next scan is told.
 	at int
 	// beforeCommit, when set, runs once right before the next commit of
@@ -49,10 +52,6 @@ func (e *env) collect(conn domain.SourceConnection, cfg fake.Config) *collection
 
 func minute(n int) time.Time {
 	return time.Date(2026, time.December, 1, 9, 0, 0, 0, time.UTC).Add(time.Duration(n) * time.Minute)
-}
-
-func (k *collection) src() contract.Source {
-	return contract.Source{Connection: k.conn.ID(), Provider: "github", Account: sourceAccount, Resource: sourceResource}
 }
 
 func (k *collection) put(id, title string, at int) {
@@ -79,6 +78,10 @@ type scanned struct {
 	// lost reports that the run lost a page before it committed it.
 	lost bool
 	err  error
+	// inFlight reports that the run used up its page budget, and
+	// expirations counts the cursors that expired during it.
+	inFlight    bool
+	expirations int
 }
 
 // material returns the changes of the run that are material.
@@ -99,63 +102,70 @@ type run struct {
 	lose   int
 }
 
-// scan runs the collection until the scan in flight ends, an acquisition
-// or a commit fails or the run loses a page.
+// errLost is the failure of a run that lost a page before its commit.
+var errLost = errors.New("the run lost the page")
+
+// scan runs one scan through the collector, which routes the
+// acquisition, reads the pages and commits them, until the scan in flight
+// ends, an acquisition or a commit fails or the run loses a page.
 func (k *collection) scan(r run) scanned {
 	k.e.c.Helper()
 	k.at += 10
-	now, window := minute(k.at), contract.DefaultWindow()
-	held := k.position()
-	p := held.Begin(now, window)
-	if r.resync {
-		p = held.Resync(now)
+	core := &faultyCore{Service: k.e.svc, lose: r.lose, before: k.beforeCommit}
+	k.beforeCommit = nil
+	col, err := collector.New(collector.Config{
+		Core: core, Adapters: k.adapters(), Owner: k.e.actor, Clock: fixedClock(minute(k.at)), PageLimit: k.limit,
+		MaxPages: k.maxPages,
+	})
+	k.e.c.Assert(err, qt.IsNil)
+	res, err := col.Scan(k.e.c.Context(), collector.Job{
+		Workspace: k.e.ws, Connection: k.conn.ID(), Resource: sourceResource, Capability: k.access.Capability,
+		Resync: r.resync,
+	})
+	if k.maxPages == 0 {
+		k.e.c.Assert(res.InFlight, qt.IsFalse, qt.Commentf("the scan did not end"))
 	}
-	var out scanned
-	if p != held {
-		if out.err = k.move(held, p); out.err != nil {
-			return out
-		}
-		p = k.position()
+	return scanned{
+		changes: res.Changes, pages: res.Pages, lost: errors.Is(err, errLost), err: err, inFlight: res.InFlight,
+		expirations: res.Expirations,
 	}
-	for read := 1; read <= 64; read++ {
-		req := p.Request(k.src(), k.access, k.limit)
-		page, err := k.source.Acquire(k.e.c.Context(), req)
-		if contract.ClassOf(err) == contract.ClassCursorExpired {
-			restarted, _ := p.Expire(now, window)
-			k.e.c.Assert(k.move(p, restarted), qt.IsNil)
-			p = k.position()
-			continue
-		}
-		if err != nil {
-			out.err = err
-			return out
-		}
-		checked, err := contract.Check(k.source.URLPrefixes(k.src()), req, page)
-		k.e.c.Assert(err, qt.IsNil)
-		if read == r.lose {
-			out.lost = true
-			return out
-		}
-		if k.beforeCommit != nil {
-			k.beforeCommit()
-			k.beforeCommit = nil
-		}
-		res, err := k.e.svc.CommitSourcePage(k.e.c.Context(), k.e.actor.Principal, application.CommitSourcePage{
-			Workspace: k.e.ws, Connection: k.conn.ID(), Resource: sourceResource, Progress: p, Page: checked,
-			Access: k.access, Manifest: k.source.Manifest(),
-		})
-		if err != nil {
-			out.err = err
-			return out
-		}
-		out.pages, out.changes = append(out.pages, res), append(out.changes, res.Changes...)
-		if p = res.Progress; !p.Scanning {
-			return out
-		}
-	}
-	k.e.c.Fatalf("the scan did not end")
-	return out
 }
+
+func (k *collection) adapters() *contract.Registry {
+	k.e.c.Helper()
+	r, err := contract.NewRegistry(k.source)
+	k.e.c.Assert(err, qt.IsNil)
+	return r
+}
+
+// faultyCore is the command layer as a collector sees it, with faults: it
+// loses the page of the commit numbered lose, from 1, and runs before
+// once right before the first commit.
+type faultyCore struct {
+	*application.Service
+	lose    int
+	before  func()
+	commits int
+}
+
+func (f *faultyCore) CommitSourcePage(
+	ctx context.Context, owner domain.PrincipalID, cmd application.CommitSourcePage,
+) (application.SourcePage, error) {
+	f.commits++
+	if f.commits == f.lose {
+		return application.SourcePage{}, errLost
+	}
+	if f.before != nil {
+		f.before()
+		f.before = nil
+	}
+	return f.Service.CommitSourcePage(ctx, owner, cmd)
+}
+
+// fixedClock is a clock that tells one time.
+type fixedClock time.Time
+
+func (f fixedClock) Now() time.Time { return time.Time(f) }
 
 // ok runs a scan that must not fail.
 func (k *collection) ok(r run) scanned {
