@@ -6,6 +6,7 @@ import (
 
 	qt "github.com/frankban/quicktest"
 
+	"github.com/stokaro/taskline/internal/core"
 	"github.com/stokaro/taskline/internal/platform/clock"
 	"github.com/stokaro/taskline/internal/platform/ids"
 	"github.com/stokaro/taskline/internal/transport/local"
@@ -115,4 +116,45 @@ func TestRemindersOverTheSocket(t *testing.T) {
 	c.Assert([]any{done.Outcome, done.Task.Status}, qt.DeepEquals, []any{ipc.Outcome("applied"), ipc.Status("completed")})
 	last := alerts(cl)
 	c.Assert([]any{len(last.Due), len(last.Upcoming)}, qt.DeepEquals, []any{0, 0})
+}
+
+// TestServingCoreClosesPassedRemindersEveryHour: a reminder whose time
+// passes while its task is completed is done at the next hourly pass of a
+// serving core, so a core that runs for weeks does not keep showing it.
+func TestServingCoreClosesPassedRemindersEveryHour(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	p := paths(c)
+	k := &purgeClock{armed: make(chan chan time.Time, 8)}
+	socket := serveOpts(c, p, core.Options{Clock: k})
+	fire := awaitArmed(c, k)
+	cl := dial(c, socket)
+	ws := cl.Hello().Workspaces[0].ID
+
+	var created, planned, done ipc.MutationResult
+	c.Assert(cl.Call(c.Context(), ipc.MethodTasksCreate, ipc.CreateTaskParams{
+		WorkspaceID: ws, IdempotencyKey: newKey(c), Title: "Done before its reminder",
+	}, &created), qt.IsNil)
+	task := created.Task.ID
+	c.Assert(cl.Call(c.Context(), ipc.MethodRemindersCreate, ipc.CreateReminderParams{
+		WorkspaceID: ws, IdempotencyKey: newKey(c), ID: task, RemindAt: k.Now().Add(10 * time.Minute).UTC().Format(time.RFC3339),
+	}, &planned), qt.IsNil)
+	c.Assert(cl.Call(c.Context(), ipc.MethodTasksComplete, ipc.CompleteTaskParams{
+		WorkspaceID: ws, IdempotencyKey: newKey(c), ID: task, ExpectedRevision: new(int64(1)),
+	}, &done), qt.IsNil)
+	c.Assert(done.Task.Reminders, qt.HasLen, 1, qt.Commentf("the reminder waits for a reopen"))
+
+	// The pass before the reminder's time leaves it; the one after it
+	// makes it done, and the task shows no reminder any more.
+	fire <- k.Now()
+	fire = awaitArmed(c, k)
+	var read ipc.TaskDetail
+	c.Assert(cl.Call(c.Context(), ipc.MethodTasksGet, ipc.GetTaskParams{WorkspaceID: ws, ID: task}, &read), qt.IsNil)
+	c.Assert(read.Reminders, qt.HasLen, 1)
+	k.offset.Store(int64(30 * time.Minute))
+	fire <- k.Now()
+	awaitArmed(c, k)
+	read = ipc.TaskDetail{}
+	c.Assert(cl.Call(c.Context(), ipc.MethodTasksGet, ipc.GetTaskParams{WorkspaceID: ws, ID: task}, &read), qt.IsNil)
+	c.Assert(read.Reminders, qt.HasLen, 0)
 }
