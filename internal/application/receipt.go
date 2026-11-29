@@ -55,6 +55,15 @@ const (
 	CommandArchiveGroup       = "groups.archive"
 	CommandUnarchiveGroup     = "groups.unarchive"
 	CommandDeleteGroup        = "groups.delete"
+
+	CommandCreateContact     = "contacts.create"
+	CommandUpdateContact     = "contacts.update"
+	CommandDeleteContact     = "contacts.delete"
+	CommandAddTaskLink       = "tasks.add_link"
+	CommandUpdateTaskLink    = "tasks.update_link"
+	CommandRemoveTaskLink    = "tasks.remove_link"
+	CommandAddTaskContact    = "tasks.add_contact"
+	CommandRemoveTaskContact = "tasks.remove_contact"
 )
 
 // Entity kinds in [Affected], [Ref], [ChangeRecord] and [AuditEntry]
@@ -63,6 +72,7 @@ const (
 	KindTask         = "task"
 	KindGroup        = "group"
 	KindOrganization = "organization"
+	KindContact      = "contact"
 	// KindClient names an MCP client by its ID; it appears only in audit
 	// records.
 	KindClient = "mcp_client"

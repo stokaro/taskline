@@ -29,6 +29,10 @@ type (
 	groupTag     struct{}
 	originTag    struct{}
 	edgeTag      struct{}
+	contactTag   struct{}
+	methodTag    struct{}
+	relationTag  struct{}
+	linkTag      struct{}
 )
 
 // Identifier kinds. A distinct type per kind keeps a task ID from being
@@ -57,6 +61,14 @@ type (
 	SourceOriginID = ID[originTag]
 	// ProvenanceEdgeID identifies a provenance edge.
 	ProvenanceEdgeID = ID[edgeTag]
+	// ContactID identifies a contact.
+	ContactID = ID[contactTag]
+	// ContactMethodID identifies one method of a contact.
+	ContactMethodID = ID[methodTag]
+	// TaskContactID identifies the relation of a contact to a task.
+	TaskContactID = ID[relationTag]
+	// TaskLinkID identifies a link of a task.
+	TaskLinkID = ID[linkTag]
 )
 
 // String returns the lowercase canonical form, or "" for the zero ID.
@@ -133,6 +145,33 @@ func ParseProvenanceEdgeID(s string) (ProvenanceEdgeID, error) { return parseID[
 // ProvenanceEdgeIDFrom checks that u is a UUIDv4 and returns it as a
 // provenance edge ID.
 func ProvenanceEdgeIDFrom(u uuid.UUID) (ProvenanceEdgeID, error) { return idFrom[edgeTag](u) }
+
+// ParseContactID parses a lowercase canonical UUIDv4 string.
+func ParseContactID(s string) (ContactID, error) { return parseID[contactTag](s) }
+
+// ContactIDFrom checks that u is a UUIDv4 and returns it as a contact ID.
+func ContactIDFrom(u uuid.UUID) (ContactID, error) { return idFrom[contactTag](u) }
+
+// ParseContactMethodID parses a lowercase canonical UUIDv4 string.
+func ParseContactMethodID(s string) (ContactMethodID, error) { return parseID[methodTag](s) }
+
+// ContactMethodIDFrom checks that u is a UUIDv4 and returns it as a
+// contact method ID.
+func ContactMethodIDFrom(u uuid.UUID) (ContactMethodID, error) { return idFrom[methodTag](u) }
+
+// ParseTaskContactID parses a lowercase canonical UUIDv4 string.
+func ParseTaskContactID(s string) (TaskContactID, error) { return parseID[relationTag](s) }
+
+// TaskContactIDFrom checks that u is a UUIDv4 and returns it as a task
+// contact ID.
+func TaskContactIDFrom(u uuid.UUID) (TaskContactID, error) { return idFrom[relationTag](u) }
+
+// ParseTaskLinkID parses a lowercase canonical UUIDv4 string.
+func ParseTaskLinkID(s string) (TaskLinkID, error) { return parseID[linkTag](s) }
+
+// TaskLinkIDFrom checks that u is a UUIDv4 and returns it as a task link
+// ID.
+func TaskLinkIDFrom(u uuid.UUID) (TaskLinkID, error) { return idFrom[linkTag](u) }
 
 func parseID[K any](s string) (ID[K], error) {
 	u, err := parseCanonical(s)

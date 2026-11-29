@@ -27,6 +27,8 @@ const (
 	ToolTasksReopen   = "tasks_reopen"
 	ToolTasksMove     = "tasks_move"
 	ToolGroupsList    = "groups_list"
+
+	ToolTasksAssignOrganization = "tasks_assign_organization"
 )
 
 // Page sizes of tasks_list and groups_list. They keep one answer well
@@ -58,6 +60,7 @@ func toolsFor(methods []string) []tool {
 		{cancelTool(), []string{ipc.MethodTasksCancel}, runCancel},
 		{reopenTool(), []string{ipc.MethodTasksReopen}, runReopen},
 		{moveTool(), []string{ipc.MethodTasksMove}, runMove},
+		{assignTool(), []string{ipc.MethodTasksAssignOrganization}, runAssign},
 		{groupsListTool(), []string{ipc.MethodGroupsList, ipc.MethodOrganizationsList}, runGroupsList},
 	}
 	return slices.DeleteFunc(all, func(t tool) bool {
@@ -152,7 +155,7 @@ func runGet(ctx context.Context, b *bridge, args jsontext.Value) (any, error) {
 	if err := decode(args, &in); err != nil {
 		return nil, err
 	}
-	var out ipc.Task
+	var out ipc.TaskDetail
 	err := b.call(ctx, ipc.MethodTasksGet, ipc.GetTaskParams{WorkspaceID: b.workspaceOr(in.WorkspaceID), ID: uuidArg(in.ID)}, &out)
 	withoutSortKey(&out.TaskSummary)
 	return out, err
@@ -357,6 +360,42 @@ func runMove(ctx context.Context, b *bridge, args jsontext.Value) (any, error) {
 	}
 	return b.mutate(ctx, ipc.MethodTasksMove, p.IdempotencyKey, ipc.MoveTaskParams{
 		ChangeTaskParams: p, GroupID: uuidPatch(in.GroupID), AfterID: uuidPatch(in.AfterID),
+	})
+}
+
+// assignInput adds the assignment of tasks_assign_organization. The
+// embedded members are inlined.
+type assignInput struct {
+	changeInput
+
+	OrganizationAssignment string            `json:"organization_assignment,omitzero"`
+	OrganizationID         ipc.Patch[string] `json:"organization_id,omitzero"`
+}
+
+func runAssign(ctx context.Context, b *bridge, args jsontext.Value) (any, error) {
+	var in assignInput
+	if err := decode(args, &in); err != nil {
+		return nil, err
+	}
+	p, err := b.changeParams(nil, &in.changeInput)
+	if err != nil {
+		return nil, err
+	}
+	if in.OrganizationAssignment == "" {
+		return nil, invalid(memberAssignment, "the organization_assignment is required: explicit for an organization of the "+
+			"task's own or none, inherited for its group's")
+	}
+	// An empty organization_id would reach the core as the member left
+	// out and make the task personal, so an agent that failed to find its
+	// organization would make a personal task. Leaving it out is how an
+	// agent asks for that.
+	org, named := in.OrganizationID.Value()
+	if in.OrganizationID.IsNull() || (named && org == "") {
+		return nil, invalid(memberOrganization, "the organization_id needs the ID of an organization from groups_list; "+
+			"leave it out to make the task personal")
+	}
+	return b.mutate(ctx, ipc.MethodTasksAssignOrganization, p.IdempotencyKey, ipc.AssignTaskOrganizationParams{
+		ChangeTaskParams: p, OrganizationAssignment: ipc.OrganizationAssignment(in.OrganizationAssignment), OrganizationID: uuidArg(org),
 	})
 }
 

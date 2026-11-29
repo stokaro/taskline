@@ -234,7 +234,13 @@ func TestRegisterClientValidates(t *testing.T) {
 		{"empty name", application.RegisterClient{}, "name", domain.ReasonRequired},
 		{"bad name", application.RegisterClient{Name: "Claude"}, "name", domain.ReasonInvalidValue},
 		{"write only", application.RegisterClient{Name: "a", Scopes: domain.ScopeWrite}, "scopes", domain.ReasonInvalidValue},
-		{"unknown scope", application.RegisterClient{Name: "a", Scopes: 4 | domain.ScopeRead}, "scopes", domain.ReasonInvalidValue},
+		{"unknown scope", application.RegisterClient{Name: "a", Scopes: 8 | domain.ScopeRead}, "scopes", domain.ReasonInvalidValue},
+		{
+			"admin with read",
+			application.RegisterClient{Name: "a", Scopes: domain.ScopeAdmin | domain.ScopeRead},
+			"scopes",
+			domain.ReasonInvalidValue,
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -414,6 +420,43 @@ func TestSetClientScopes(t *testing.T) {
 	c.Assert(err, qt.ErrorIs, application.ErrNotFound)
 	_, err = e.svc.SetClientScopes(t.Context(), e.actor, "No", domain.ScopeRead)
 	assertField(c, err, "name", domain.ReasonInvalidValue)
+}
+
+// TestAdminClients checks that an admin client binds the workspace and
+// reaches no task, and that only a registration grants the admin scope.
+func TestAdminClients(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newClientEnv(c)
+	ctx := t.Context()
+	got, tok := e.register("keys", domain.ScopeAdmin)
+	c.Assert(got.Scopes, qt.Equals, domain.ScopeAdmin)
+	actor := e.login("keys", tok)
+
+	ws, err := e.svc.Workspaces(ctx, actor)
+	c.Assert(err, qt.IsNil)
+	c.Assert(ws, qt.HasLen, 1)
+	c.Assert(ws[0], qt.Equals, e.ws)
+	_, err = e.svc.ListTasks(ctx, actor, application.ListTasks{Workspace: e.ws})
+	c.Assert(err, qt.ErrorIs, application.ErrForbidden)
+	c.Assert(err, qt.ErrorMatches, "the MCP client keys does not have the read scope")
+	_, err = e.createAs(actor, "Refused")
+	c.Assert(err, qt.ErrorMatches, "the MCP client keys does not have the write scope")
+
+	_, err = e.svc.SetClientScopes(ctx, e.actor, "keys", domain.DefaultScopes)
+	assertField(c, err, "scopes", domain.ReasonInvalidValue)
+	kept, err := e.svc.SetClientScopes(ctx, e.actor, "keys", domain.ScopeAdmin)
+	c.Assert(err, qt.IsNil)
+	c.Assert(kept.Scopes, qt.Equals, domain.ScopeAdmin)
+
+	e.register("reader", domain.ScopeRead)
+	_, err = e.svc.SetClientScopes(ctx, e.actor, "reader", domain.ScopeAdmin)
+	assertField(c, err, "scopes", domain.ReasonInvalidValue)
+	_, err = e.svc.SetClientScopes(ctx, e.actor, "reader", domain.ScopeAdmin|domain.ScopeRead)
+	assertField(c, err, "scopes", domain.ReasonInvalidValue)
+	clients, err := e.svc.ListClients(ctx, e.actor)
+	c.Assert(err, qt.IsNil)
+	c.Assert([]domain.Scopes{clients[0].Scopes, clients[1].Scopes}, qt.DeepEquals, []domain.Scopes{domain.ScopeAdmin, domain.ScopeRead})
 }
 
 // TestClientsCannotManageClients checks that no client, whatever its
@@ -654,16 +697,13 @@ func TestScopeChecksProperty(t *testing.T) {
 		rapid.Check(inBubble{t}, func(rt *rapid.T) {
 			e := newClientEnv(c)
 			task := e.create("Existing")
-			scopes := rapid.SampledFrom([]domain.Scopes{domain.ScopeRead, domain.DefaultScopes}).Draw(rt, "scopes")
+			scopes := rapid.SampledFrom([]domain.Scopes{domain.ScopeRead, domain.DefaultScopes, domain.ScopeAdmin}).Draw(rt, "scopes")
 			_, tok := e.register("agent", scopes)
 			actor := e.login("agent", tok)
 			for i := range rapid.IntRange(1, 8).Draw(rt, "commands") {
 				op := rapid.SampledFrom([]string{"list", "get", "create", "complete", "widen", "narrow"}).Draw(rt, "op")
 				if op == "widen" || op == "narrow" {
-					scopes = map[string]domain.Scopes{"widen": domain.DefaultScopes, "narrow": domain.ScopeRead}[op]
-					if _, err := e.svc.SetClientScopes(c.Context(), e.actor, "agent", scopes); err != nil {
-						rt.Fatalf("set the scopes to %v: %v", scopes, err)
-					}
+					scopes = e.setScopes(rt, scopes, op)
 					continue
 				}
 				// Each command comes after the burst of the one before
@@ -673,18 +713,45 @@ func TestScopeChecksProperty(t *testing.T) {
 				before := e.store.snapshot()
 				need, err := e.run(actor, op, task.Task().ID(), i)
 				synctest.Wait()
-				switch {
-				case scopes.Has(need) && err != nil:
-					rt.Fatalf("%s with %v: %v", op, scopes, err)
-				case !scopes.Has(need) && !errors.Is(err, application.ErrForbidden):
-					rt.Fatalf("%s with %v = %v, want forbidden", op, scopes, err)
-				case !scopes.Has(need) && !deniedOnce(before, e.store.snapshot(), "tasks."+op, application.ReasonMissingScope):
-					rt.Fatalf("a refused %s changed more than its denial's audit", op)
-				}
+				checkScoped(rt, before, e.store.snapshot(), scopes, need, op, err)
 			}
 			e.svc.Close()
 		})
 	})
+}
+
+// setScopes widens or narrows the scopes of the property's client and
+// returns them. An admin client keeps its scope: the change is refused.
+func (e *clientEnv) setScopes(rt *rapid.T, scopes domain.Scopes, op string) domain.Scopes {
+	want := map[string]domain.Scopes{"widen": domain.DefaultScopes, "narrow": domain.ScopeRead}[op]
+	_, err := e.svc.SetClientScopes(e.c.Context(), e.actor, "agent", want)
+	admin := scopes == domain.ScopeAdmin
+	switch {
+	case admin && !errors.Is(err, domain.ErrValidation):
+		rt.Fatalf("an admin client took %v: %v", want, err)
+	case !admin && err != nil:
+		rt.Fatalf("set the scopes to %v: %v", want, err)
+	case admin:
+		return scopes
+	}
+	return want
+}
+
+// checkScoped checks one command of the scope property, which needed need
+// and returned err, run by a client with scopes.
+func checkScoped(rt *rapid.T, before, after memState, scopes, need domain.Scopes, op string, err error) {
+	switch {
+	case scopes.Has(need) && err != nil:
+		rt.Fatalf("%s with %v: %v", op, scopes, err)
+	case scopes.Has(need):
+	case !errors.Is(err, application.ErrForbidden):
+		rt.Fatalf("%s with %v = %v, want forbidden", op, scopes, err)
+	case need == domain.ScopeRead && !gocmp.Equal(after, before, cmpState...):
+		// A read is no command, so its refusal is not audited.
+		rt.Fatalf("a refused %s changed the store", op)
+	case need != domain.ScopeRead && !deniedOnce(before, after, "tasks."+op, application.ReasonMissingScope):
+		rt.Fatalf("a refused %s changed more than its denial's audit", op)
+	}
 }
 
 // deniedOnce reports whether after differs from before only by the audit

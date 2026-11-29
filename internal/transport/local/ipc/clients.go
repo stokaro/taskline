@@ -50,8 +50,9 @@ type ClientRef struct {
 // Scope is a permission of an MCP client.
 type Scope string
 
-// Enum lists the scopes a client may hold.
-func (Scope) Enum() []string { return domain.DefaultScopes.Names() }
+// Enum lists every scope. A client holds read, read and write, or admin
+// alone.
+func (Scope) Enum() []string { return domain.AllScopes.Names() }
 
 // Client is a registered MCP client. It never carries the token.
 type Client struct {
@@ -70,7 +71,8 @@ type Client struct {
 // RegisterClientParams registers an MCP client. It takes effect at once.
 type RegisterClientParams struct {
 	Name string `json:"name" jsonschema:"minLength=1,maxLength=64"`
-	// Scopes default to read and write.
+	// Scopes default to read and write. An admin client has the admin
+	// scope alone; only a registration grants it.
 	Scopes []Scope `json:"scopes,omitzero"`
 }
 

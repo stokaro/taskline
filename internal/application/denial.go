@@ -68,10 +68,11 @@ func errDenied(reason AuditReason, message string) error {
 // a group or an organization by ID, an MCP client by name, or none.
 // Nothing else from the parameters reaches the audit record.
 type target struct {
-	task  domain.TaskID
-	group domain.GroupID
-	org   domain.OrganizationID
-	name  domain.ClientName
+	task    domain.TaskID
+	group   domain.GroupID
+	org     domain.OrganizationID
+	contact domain.ContactID
+	name    domain.ClientName
 }
 
 // taskTarget is the target of a command on the task id; none for a zero
@@ -85,6 +86,10 @@ func groupTarget(id domain.GroupID) target { return target{group: id} }
 // organizationTarget is the target of a command on the organization id;
 // none for a zero ID.
 func organizationTarget(id domain.OrganizationID) target { return target{org: id} }
+
+// contactTarget is the target of a command on the contact id; none for a
+// zero ID.
+func contactTarget(id domain.ContactID) target { return target{contact: id} }
 
 // clientTarget is the target of a clients.* command on the client name,
 // when it is one a client can have, or none.
@@ -110,6 +115,9 @@ func (t target) kind() string {
 	if !t.org.IsZero() {
 		return KindOrganization
 	}
+	if !t.contact.IsZero() {
+		return KindContact
+	}
 	if !t.name.IsZero() {
 		return KindClientName
 	}
@@ -133,6 +141,9 @@ func (t target) affected(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, 
 	case KindOrganization:
 		_, err := tx.Organization(ctx, ws, t.org)
 		return existing(err, KindOrganization, t.org.String())
+	case KindContact:
+		_, err := tx.Contact(ctx, ws, t.contact)
+		return existing(err, KindContact, t.contact.String())
 	case KindClientName:
 		registered, err := tx.HasClient(ctx, principal, t.name)
 		if err != nil || !registered {

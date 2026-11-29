@@ -44,7 +44,7 @@ var (
 	readWrite = []string{
 		ipc.MethodHello, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodOrganizationsList, ipc.MethodGroupsList,
 		ipc.MethodTasksCreate, ipc.MethodTasksUpdate, ipc.MethodTasksComplete, ipc.MethodTasksCancel, ipc.MethodTasksReopen,
-		ipc.MethodTasksSetStatus, ipc.MethodTasksMove,
+		ipc.MethodTasksSetStatus, ipc.MethodTasksMove, ipc.MethodTasksAssignOrganization,
 	}
 )
 
@@ -253,7 +253,7 @@ func (f *fakeCore) tasksLogic(method string, p map[string]any) (any, error) {
 		return out, nil
 	case ipc.MethodTasksGet:
 		if i := find(str("id")); i >= 0 {
-			return f.tasks[i], nil
+			return ipc.TaskDetail{Task: f.tasks[i], OriginSummary: typedOrigins(&f.tasks[i])}, nil
 		}
 		return nil, refusal(method, ipc.CodeNotFound, "the task "+str("id")+" does not exist")
 	case ipc.MethodTasksCreate:
@@ -281,12 +281,26 @@ func (f *fakeCore) tasksLogic(method string, p map[string]any) (any, error) {
 		return r, nil
 	case ipc.MethodTasksComplete, ipc.MethodTasksCancel, ipc.MethodTasksReopen, ipc.MethodTasksUpdate, ipc.MethodTasksMove:
 		return f.transition(method, p, str("id"), find(str("id")), str("status"))
+	case ipc.MethodTasksAssignOrganization:
+		return f.assign(p, str("id"), find(str("id")), str("organization_assignment"), str("organization_id"))
 	case ipc.MethodGroupsList:
 		return ipc.ListGroupsResult{Groups: append([]ipc.Group{}, f.groups...)}, nil
 	case ipc.MethodOrganizationsList:
 		return ipc.ListOrganizationsResult{Organizations: append([]ipc.Organization{}, f.orgs...)}, nil
 	}
 	return nil, errors.New("the fake core has no method " + method)
+}
+
+// typedOrigins is the origin summary of a task whose content its author
+// typed: its organization's, which that organization's key may process,
+// or personal.
+func typedOrigins(t *ipc.Task) ipc.OriginSummary {
+	if t.EffectiveOrganizationID == "" {
+		return ipc.OriginSummary{Origins: []ipc.Origin{{Scope: "personal"}}}
+	}
+	return ipc.OriginSummary{
+		Origins: []ipc.Origin{{Scope: "organization", OrganizationID: t.EffectiveOrganizationID}}, OrganizationKeyEligible: true,
+	}
 }
 
 // transition is enough of the lifecycle to drive the tools: the revision
@@ -333,6 +347,38 @@ func (f *fakeCore) transition(method string, p map[string]any, id string, i int,
 		}
 		t.Status, t.ActivationSeq = ipc.Status(cmp.Or(status, "open")), t.ActivationSeq+1
 	}
+	t.Revision++
+	out := *t
+	return ipc.MutationResult{
+		Outcome: "applied", Command: method, CommitSeq: 9, Task: &out,
+		Affected: []ipc.Affected{{Kind: "task", ID: out.ID, Revision: out.Revision}},
+	}, nil
+}
+
+// assign is enough of an assignment to drive tasks_assign_organization:
+// the revision check, an unknown assignment and an inherited one that
+// names an organization refused, and the task's own organization set. The
+// caller holds the lock.
+func (f *fakeCore) assign(p map[string]any, id string, i int, assignment, org string) (any, error) {
+	const method = ipc.MethodTasksAssignOrganization
+	if i < 0 {
+		return nil, refusal(method, ipc.CodeNotFound, "the task "+id+" does not exist")
+	}
+	if rev, ok := p["expected_revision"].(float64); !ok || int64(rev) != f.tasks[i].Revision {
+		current := f.tasks[i]
+		return nil, &local.CallError{Method: method, Err: ipc.Error{
+			Code: ipc.RPCCommandFailed, Message: "the task changed",
+			Data: &ipc.ErrorData{Code: ipc.CodeRevisionConflict, RequestID: "r-3", Current: &current},
+		}}
+	}
+	if !slices.Contains(ipc.OrganizationAssignment("").Enum(), assignment) {
+		return nil, refusal(method, ipc.CodeValidationFailed, "organization_assignment: the assignment must be inherited or explicit")
+	}
+	if assignment == "inherited" && org != "" {
+		return nil, refusal(method, ipc.CodeValidationFailed, "organization_id: an inherited assignment names no organization")
+	}
+	t := &f.tasks[i]
+	t.OrganizationAssignment, t.OrganizationID, t.EffectiveOrganizationID = ipc.OrganizationAssignment(assignment), org, org
 	t.Revision++
 	out := *t
 	return ipc.MutationResult{

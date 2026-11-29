@@ -148,7 +148,7 @@ extension IPC {
     }
 
     public enum Scope: String, Codable, CaseIterable, Sendable {
-        case read, write
+        case read, write, admin
     }
 
     /// Who the session runs as.

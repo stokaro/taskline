@@ -165,6 +165,10 @@ func TestToolsListSnapshot(t *testing.T) {
 		mcp.ToolTasksMove: {
 			"workspace_id": wsID, "idempotency_key": wsID, "id": wsID, "expected_revision": 3, "group_id": nil, "after_id": wsID,
 		},
+		mcp.ToolTasksAssignOrganization: {
+			"workspace_id": wsID, "idempotency_key": wsID, "id": wsID, "expected_revision": 3, "organization_assignment": "explicit",
+			"organization_id": wsID,
+		},
 		mcp.ToolTasksUpdate: {
 			"workspace_id": wsID, "idempotency_key": wsID, "id": wsID, "expected_revision": 3, "title": "t", "excerpt": nil,
 			"details": "d", "urgency": "low", "pinned": false,
@@ -293,8 +297,9 @@ func testEachTool(c *qt.C, rev string) {
 
 	page := ok[ipc.ListTasksResult](c, b, mcp.ToolTasksList, nil)
 	c.Assert(page.Tasks, qt.HasLen, 1)
-	got := ok[ipc.Task](c, b, mcp.ToolTasksGet, map[string]any{"id": id})
+	got := ok[ipc.TaskDetail](c, b, mcp.ToolTasksGet, map[string]any{"id": id})
 	c.Assert(got.Details, qt.Equals, "All of them")
+	c.Assert(got.OriginSummary, qt.DeepEquals, ipc.OriginSummary{Origins: []ipc.Origin{{Scope: "personal"}}})
 	done := ok[mutation](c, b, mcp.ToolTasksComplete, map[string]any{"id": id, "expected_revision": 1})
 	c.Assert(done.Task.Status, qt.Equals, ipc.Status("completed"))
 	c.Assert(done.IdempotencyKey, qt.Equals, k2.String())

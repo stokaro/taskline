@@ -100,7 +100,7 @@ func TestChangeRecordsThisBuildCannotReadAreCorrupt(t *testing.T) {
 	tests := []struct {
 		name, column, value, msg string
 	}{
-		{"kind of a later build", "entity_kind", "contact", `read a change record: unknown entity kind "contact"`},
+		{"kind of a later build", "entity_kind", "reminder", `read a change record: unknown entity kind "reminder"`},
 		{"unreadable time", "committed_at", "yesterday", "parse a stored time: .*"},
 	}
 	for _, tc := range tests {

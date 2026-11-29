@@ -72,10 +72,11 @@ func argOfAssignment(o domain.TaskOrganization) assignmentArg {
 }
 
 // assignmentArgOf returns the hashed form of a new task's assignment,
-// or nil for the zero one, so a request without it hashes as it did
-// before the member existed.
+// or nil for the zero one and for the inherited one, which create the
+// same task: a request without the member hashes as it did before the
+// member existed, and as one that names the inherited assignment.
 func assignmentArgOf(o domain.TaskOrganization) *assignmentArg {
-	if o == (domain.TaskOrganization{}) {
+	if o == (domain.TaskOrganization{}) || o == domain.Inherited() {
 		return nil
 	}
 	a := argOfAssignment(o)

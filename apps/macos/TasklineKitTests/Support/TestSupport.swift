@@ -64,6 +64,25 @@ func eventually(
     return false
 }
 
+extension AppStateStore {
+    /// The state on disk once the draft debounce wrote the draft of surface.
+    /// A runner under the Thread Sanitizer can write it well after the
+    /// debounce, so the file is read again until it holds the draft, for up
+    /// to timeout, instead of once after a fixed wait.
+    @MainActor
+    func loadAfterDebounce(
+        draftOf surface: TaskStore.Surface, timeout: Duration = .seconds(10),
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) async -> AppState? {
+        var state: AppState?
+        await eventually("the draft was not written", timeout: timeout, sourceLocation: sourceLocation) {
+            state = load()
+            return state?.drafts[surface.rawValue] != nil
+        }
+        return state
+    }
+}
+
 extension Process {
     /// Waits up to timeout for the process to exit. A process that is still
     /// running then fails the test with comment and is ended, so a wait for

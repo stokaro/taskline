@@ -44,15 +44,36 @@ func (f *fakeCore) registryCalls() []string {
 	return slices.Clone(f.registry.calls)
 }
 
-func (f *fakeCore) GetTask(_ context.Context, _ application.Actor, q application.GetTask) (application.TaskEntity, error) {
+// GetTaskDetail reads a task whose content its author typed, unless the
+// test gave its content.
+func (f *fakeCore) GetTaskDetail(_ context.Context, _ application.Actor, q application.GetTask) (application.TaskDetail, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.gets = append(f.gets, q)
 	i := slices.IndexFunc(f.tasks, func(t domain.Task) bool { return t.ID() == q.ID })
 	if i < 0 {
-		return application.TaskEntity{}, errx.ClassifyNew("the task "+q.ID.String()+" does not exist", application.ErrNotFound)
+		return application.TaskDetail{}, errx.ClassifyNew("the task "+q.ID.String()+" does not exist", application.ErrNotFound)
 	}
-	return f.entity(f.tasks[i]), nil
+	e := f.entity(f.tasks[i])
+	content, ok := f.content[q.ID]
+	if !ok {
+		content = domain.TaskContent{Typed: true}
+	}
+	d := application.TaskDetail{Task: e, Origins: domain.TaskOrigins(e.Organization, content)}
+	if f.relations != nil {
+		d.Contacts, d.Links = f.relations.of(q.ID)
+	}
+	for j := range d.Links {
+		r := d.Links[j].Record()
+		if r.Kind != domain.LinkTaskReference {
+			continue
+		}
+		k := slices.IndexFunc(f.tasks, func(t domain.Task) bool { return t.ID().String() == r.Target })
+		if k < 0 || f.tasks[k].Deleted() {
+			d.DeletedTargets = append(d.DeletedTargets, r.ID)
+		}
+	}
+	return d, nil
 }
 
 func (f *fakeCore) AuthenticateClient(_ context.Context, name, token string) (application.Actor, application.Client, error) {
@@ -86,7 +107,11 @@ func (f *fakeCore) RegisterClient(
 	r := &f.registry
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.calls = append(r.calls, "register "+n.String())
+	call := "register " + n.String()
+	if cmd.Scopes != 0 {
+		call += " " + cmd.Scopes.String()
+	}
+	r.calls = append(r.calls, call)
 	if slices.ContainsFunc(r.clients, func(c registered) bool { return c.client.Name == n }) {
 		return application.IssuedClient{}, domain.Invalid("name", domain.ReasonDuplicate, "an MCP client with this name is already registered")
 	}

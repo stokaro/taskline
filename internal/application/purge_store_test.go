@@ -35,9 +35,10 @@ func (tx *memTx) PurgeTasks(_ context.Context, _ domain.WorkspaceID, tasks []dom
 	return nil
 }
 
-// purgeTask removes the task with its edges, its overrides and the origins
-// that only its edges named, drops the results that hold it and records
-// it in the ledger.
+// purgeTask removes the task with its edges, its overrides, its contact
+// relations and links and the origins that only its edges and links named,
+// drops the results that hold it and records it in the ledger. The
+// contacts stay.
 func (tx *memTx) purgeTask(t domain.Task) error {
 	cur, ok := tx.s.tasks[t.ID()]
 	if !ok || cur.Revision() != t.Revision() || cur.Record().DeletedAt.IsZero() {
@@ -54,8 +55,12 @@ func (tx *memTx) purgeTask(t domain.Task) error {
 		}
 		return true
 	})
+	tx.dropRelations(t.ID(), named)
 	for i := range tx.s.edges {
 		delete(named, tx.s.edges[i].Record().SourceOrigin)
+	}
+	for id := range tx.s.links {
+		delete(named, tx.s.links[id].Record().SourceOrigin)
 	}
 	for id := range named {
 		delete(tx.s.origins, id)
@@ -75,4 +80,22 @@ func (tx *memTx) purgeTask(t domain.Task) error {
 	delete(tx.s.tasks, t.ID())
 	tx.s.purged[t.ID()] = t.Revision() + 1
 	return nil
+}
+
+// dropRelations removes the contact relations and links of the task and
+// adds the source origins its links named to named.
+func (tx *memTx) dropRelations(task domain.TaskID, named map[domain.SourceOriginID]bool) {
+	for id := range tx.s.links {
+		if r := tx.s.links[id].Record(); r.TaskID == task {
+			if !r.SourceOrigin.IsZero() {
+				named[r.SourceOrigin] = true
+			}
+			delete(tx.s.links, id)
+		}
+	}
+	for id := range tx.s.relations {
+		if tx.s.relations[id].Record().TaskID == task {
+			delete(tx.s.relations, id)
+		}
+	}
 }

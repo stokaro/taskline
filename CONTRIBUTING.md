@@ -4,7 +4,7 @@ Read README.md, docs/roadmap.md and the acceptance criteria of the issue before 
 
 ## Setup
 
-1. Install [mise](https://mise.jdx.dev) and run `mise install` in the repository. It installs the pinned Go toolchain and the linters listed in `mise.toml`; `mise.lock` records their checksums. Go-based tools (nolintguard, govulncheck, gremlins) are pinned in `tools/go.mod` and run through `go tool -modfile=tools/go.mod`.
+1. Install [mise](https://mise.jdx.dev) and run `mise install` in the repository. It installs the pinned Go toolchain and the linters listed in `mise.toml`; `mise.lock` records their checksums. Go-based tools (nolintguard, govulncheck, gremlins) are pinned in `tools/go.mod` and run through `go tool -modfile=tools/go.mod`, except gremlins, which `scripts/mutation.sh` builds from `tools/go.mod` and runs as a binary, so that its `go` wrapper stays first on PATH.
 2. Run `make hooks` once to install the Git hooks (formatting, spelling and secret scanning before a commit, `make check` before a push).
 3. Native work needs Xcode (the version in `.xcode-version` once the app exists) and an Apple ID signed in under Xcode > Settings > Accounts for Apple Development signing.
 
@@ -12,7 +12,7 @@ Read README.md, docs/roadmap.md and the acceptance criteria of the issue before 
 
 | Command | What it runs |
 | --- | --- |
-| `make check` | Format check, linters, shell linters, unit tests, planning validation |
+| `make check` | Format check, linters, shell linters and the self-test of the mutation ratchet's `go` wrapper, unit tests, planning validation |
 | `make ci` | Every Linux CI lane: the above plus the lint self-test, race detector, fuzz smoke, module checks, govulncheck, the darwin cross-check, workflow linting, secret scanning and spelling |
 | `make fmt` | Apply Go and shell formatting |
 | `make native-check` | macOS lanes that do not take over the keyboard; CI runs them as the `native-check` job, and run on a Mac they publish a `native-check` status that a merge does not need |
@@ -20,7 +20,7 @@ Read README.md, docs/roadmap.md and the acceptance criteria of the issue before 
 | `make screenshots` | The README's screenshots in `docs/screenshots`, which also take over the keyboard and mouse; CI's `screenshots` job uploads them as an artifact to commit unedited (docs/quality-and-testing.md §5.3) |
 | `make mutation` | Mutation-testing ratchet against `quality/mutation-baseline-<GOOS>.json`, every package |
 | `scripts/mutation.sh --update PACKAGE...` | The ratchet for the named package directories and the packages that enclose them, such as `internal/cli`, to look at their numbers; the committed baselines come from CI |
-| `scripts/mutation.sh --changed --update` | The ratchet for the packages whose files the branch changes since its merge base with `origin/master`. CI's `mutation-darwin` job runs it on macOS and `mutation-linux` on Linux for a change under `cmd/` or `internal/` or to `go.mod` or `go.sum`; when a baseline changes, commit the file from that job's `mutation-baseline-darwin` or `mutation-baseline-linux` artifact unedited and push. A change to `scripts/mutation.sh`, `tools/go.mod` or `tools/go.sum` makes both jobs sweep every package |
+| `scripts/mutation.sh --changed --update` | The ratchet for the packages whose files the branch changes since its merge base with `origin/master` and the packages whose tests import one of them. CI's `mutation-darwin` job runs it on macOS and `mutation-linux` on Linux for a change under `cmd/` or `internal/` or to `go.mod` or `go.sum`; when a baseline changes, commit the file from that job's `mutation-baseline-darwin` or `mutation-baseline-linux` artifact unedited and push. A change to `scripts/mutation.sh`, `scripts/mutation-shim.sh`, `tools/go.mod` or `tools/go.sum` makes both jobs sweep every package |
 | `make release-migrations` | Freeze the migrations of a release in `released.sum`; step 1 of a release (docs/release-operations.md) |
 
 ## Running the core
