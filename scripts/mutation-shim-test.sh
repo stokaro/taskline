@@ -42,6 +42,22 @@ example.com/m/linker)
 	printf '# example.com/m/linker\n/usr/local/go/pkg/tool/linux_amd64/link: signal: killed\nFAIL\texample.com/m/linker [build failed]\nFAIL\n'
 	exit 1
 	;;
+example.com/m/nodiagnostic)
+	printf '# example.com/m/nodiagnostic\nFAIL\texample.com/m/nodiagnostic [build failed]\nFAIL\n'
+	exit 1
+	;;
+example.com/m/compilekilled)
+	printf '# example.com/m/compilekilled\ncompilekilled/sum.go:7:14: syntax error: unexpected newline\ncompile: signal: killed\nFAIL\texample.com/m/compilekilled [build failed]\nFAIL\n'
+	exit 1
+	;;
+example.com/m/host)
+	printf '# example.com/m/host\nhost/sum.go:3:8: could not import fmt (open /tmp/fmt.a: %s)\nFAIL\texample.com/m/host [build failed]\nFAIL\n' "$HOST_ERROR"
+	exit 1
+	;;
+example.com/m/notimed)
+	printf 'FAIL\texample.com/m/notimed\t(unknown)\nFAIL\n'
+	exit 1
+	;;
 example.com/m/disk)
 	printf '# example.com/m/disk\ndisk/sum.go:3:8: could not import fmt (open /tmp/fmt.a: no space left on device)\nFAIL\texample.com/m/disk [build failed]\nFAIL\n'
 	exit 1
@@ -106,7 +122,13 @@ grep -q 'sum_test.go:9: got 3' "$tmp/out" || fail "the output of go test is not 
 expect "a compile error" 2 0 "${args[@]}" example.com/m/build
 expect "a setup failure" 125 1 "${args[@]}" example.com/m/setup
 expect "a build failure without a diagnostic" 125 1 "${args[@]}" example.com/m/linker
+expect "a build failure without a diagnostic or a signal" 125 1 "${args[@]}" example.com/m/nodiagnostic
+expect "a diagnostic from a compiler that was killed" 125 1 "${args[@]}" example.com/m/compilekilled
 expect "a build failure on a full disk" 125 1 "${args[@]}" example.com/m/disk
+for error in "input/output error" "read-only file system" "disk quota exceeded" "too many open files" "cannot allocate memory"; do
+	HOST_ERROR=$error expect "a diagnostic with $error" 125 1 "${args[@]}" example.com/m/host
+done
+expect "a FAIL line of the package without a time" 125 1 "${args[@]}" example.com/m/notimed
 expect "a build failure of another package" 125 1 "${args[@]}" example.com/m/dependency
 expect "exit code 2 of go test itself" 125 1 "${args[@]}" example.com/m/usage
 expect "a coverage run over a pattern" 1 0 test -cover -coverprofile "$tmp/cover.out" ./...

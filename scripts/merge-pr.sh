@@ -32,18 +32,22 @@
 #     ratchet;
 #   - `mutation-darwin` and `mutation-linux` when the pull request changes
 #     the ratchet: scripts/mutation.sh, scripts/mutation-shim.sh,
-#     tools/go.mod or tools/go.sum. Each
-#     job then sweeps every package and passes only when the committed
-#     baseline of its system has the packages the sweep recorded and no
-#     number above the sweep's. The guard
-#     decides this with the pattern below, the ratchet paths of
-#     scripts/ci-changes.sh.
+#     tools/go.mod or tools/go.sum. Each job then sweeps every package and
+#     passes only when the committed baseline of its system is exactly what
+#     the sweep recorded. The guard decides this with the pattern below,
+#     the ratchet paths of scripts/ci-changes.sh.
+# The head of a pull request that needs either mutation job, a ratchet
+# change included, must contain the base branch's latest commit to those
+# four ratchet files or to .github/workflows/ci.yml, since the jobs ran
+# with the head's ratchet and the head's workflow.
 # A job that was skipped, failed, cancelled or is still running counts as
-# missing, and so does a run on another commit or from another event, or a
-# check run that does not name this pull request and base branch. A check
-# run names every open pull request whose head is its commit, not only the
-# one whose event started the run, so the guard also refuses a head that
-# another open pull request shares.
+# missing, and so does a run on another commit, from another event or for
+# another head branch or repository, or a check run that does not name this
+# pull request and base branch. A check run names every open pull request
+# whose head is its commit or branch, not only the one whose event started
+# the run, so the guard also refuses a head commit that another open pull
+# request shares and a head branch that any other pull request, open or
+# closed, came from.
 #
 # The guard also refuses, unless the merger overrides it for the head
 # commit after a review:
@@ -56,17 +60,19 @@
 #     lists every such entry; --accept-baseline-drop <head sha> accepts them;
 #   - a pull request that changes CI or what CI runs with: anything under
 #     .github/, scripts/ or tools/, go.work, .xcode-version, .config/, the
-#     golangci-lint and zizmor configurations, the gitleaks configuration
-#     and ignore file, gremlins configuration files, apps/macos/project.yml
-#     and any .xcconfig file, and at any depth a Makefile, GNUmakefile,
-#     makefile or .mk file, a mise configuration, .tool-versions,
-#     .shellcheckrc, a typos configuration and the SwiftLint and
-#     swift-format configurations. The ci workflow runs from the pull request's own
-#     copy, like every pull_request workflow, so its result proves nothing
-#     about such a change: a new .mise.toml could set GOFLAGS so that the go
-#     job runs no test. The list errs on the side of asking. It lists those
-#     files; --reviewed-ci-change <head sha> passes them once an independent
-#     review has covered the change.
+#     zizmor configuration, the gitleaks configuration and ignore file,
+#     gremlins configuration files, apps/macos/project.yml, any .xcconfig
+#     file and any go.mod below the root, and at any depth a Makefile,
+#     GNUmakefile, makefile or .mk file, a mise configuration,
+#     .tool-versions, a golangci-lint configuration (.yml, .yaml, .toml or
+#     .json), a shellcheckrc with or without the dot, a typos
+#     configuration, the SwiftLint and swift-format configurations,
+#     .editorconfig and .ignore. The ci workflow runs from the pull
+#     request's own copy, like every pull_request workflow, so its result
+#     proves nothing about such a change: a new .mise.toml could set GOFLAGS
+#     so that the go job runs no test. The list errs on the side of asking.
+#     It lists those files; --reviewed-ci-change <head sha> passes them once
+#     an independent review has covered the change.
 # Only the merger passes an override, after an independent review; the
 # author of a pull request never passes one for it. Neither override helps
 # a pull request that deletes or renames away a mutation baseline or whose
@@ -120,7 +126,7 @@ repo=$(gh repo view --json nameWithOwner --jq .nameWithOwner)
 field() { jq -r "$1" <<<"$info"; }
 # GitHub computes mergeability lazily and reports UNKNOWN for a while after a push.
 for attempt in 1 2 3 4 5 6; do
-	info=$(gh pr view "$pr" --repo "$repo" --json state,isDraft,mergeable,headRefOid,headRefName,baseRefName,title,isCrossRepository 2>/dev/null)
+	info=$(gh pr view "$pr" --repo "$repo" --json state,isDraft,mergeable,headRefOid,headRefName,headRepository,headRepositoryOwner,baseRefName,title,isCrossRepository 2>/dev/null)
 	[[ $(field .mergeable) != UNKNOWN ]] && break
 	[[ $attempt -lt 6 ]] && sleep 5
 done
@@ -133,6 +139,24 @@ sha=$(field .headRefOid)
 branch=$(field .headRefName)
 base=$(field .baseRefName)
 title=$(field .title)
+head_owner=$(field '.headRepositoryOwner.login // empty')
+head_repo_name=$(field '.headRepository.name // empty')
+[[ -n $head_owner && -n $head_repo_name ]] || fail "could not read the repository of the head branch $branch"
+head_repo=$head_owner/$head_repo_name
+
+# Every pull request ever opened from the head branch. A check run names
+# every open one whose head is its branch, and a branch that served another
+# pull request before can carry the runs of that one, so the guard requires
+# this pull request to be the only one the branch ever had. The endpoint
+# returns every pull request of the repository when it cannot read the
+# filter, so this one must be among those it lists.
+head_filter=$(jq -rn --arg v "$head_owner:$branch" '$v | @uri')
+branch_prs=$(gh api --paginate "repos/$repo/pulls?head=$head_filter&state=all&per_page=100" --jq '.[].number') ||
+	fail "could not list the pull requests from $head_owner:$branch"
+grep -qx "$pr" <<<"$branch_prs" || fail "could not find #$pr among the pull requests from $head_owner:$branch"
+branch_prs=$(awk -v pr="$pr" 'NF && $1 != pr { printf "%s#%s", sep, $1; sep = ", " }' <<<"$branch_prs")
+[[ -z $branch_prs ]] ||
+	fail "the head branch $branch also served $branch_prs, and a check run of the branch can belong to either; push the change to a new branch and open a new pull request"
 
 # A check run names every open pull request whose head commit or branch is
 # its own, not only the one whose event started the run, so the filter in
@@ -150,15 +174,21 @@ shared=$(awk -F '\t' -v pr="$pr" -v sha="$sha" -v ref="$branch" \
 	fail "another open pull request has the head $sha of #$pr ($shared), and a check run names each of them, so it cannot tell which one started it; close it or push a new commit to $branch"
 
 # The check suites of the ci workflow's pull_request runs on the head,
-# matched by the workflow's id and path. A check run counts only from one of
-# them, so another workflow, or a run of another event, cannot stand in for
-# a lane by naming a job after it.
+# matched by the workflow's id and path and by the head branch and its
+# repository. A check run counts only from one of them, so another
+# workflow, a run of another event, or a run for a branch of another name
+# or repository on the same commit, cannot stand in for a lane by naming a
+# job after it.
 workflow_id=$(gh api "repos/$repo/actions/workflows/ci.yml" --jq .id) || fail "could not read the ci workflow of $repo"
 [[ $workflow_id =~ ^[0-9]+$ ]] || fail "could not read the id of the ci workflow of $repo"
 suites=$(gh api --paginate "repos/$repo/actions/runs?head_sha=$sha&event=pull_request&per_page=100" \
-	--jq ".workflow_runs[] | select(.workflow_id == $workflow_id and .path == \".github/workflows/ci.yml\" and .event == \"pull_request\") | .check_suite_id") ||
+	--jq '.workflow_runs[] | {workflow_id, path, event, head_branch, head_repo: .head_repository.full_name, check_suite_id}') ||
 	fail "could not list the workflow runs on $sha"
-suites=$(jq -s -c . <<<"$suites") || fail "could not read the workflow runs on $sha"
+# shellcheck disable=SC2016 # the $ names are jq variables
+suites=$(jq -s -c --argjson id "$workflow_id" --arg branch "$branch" --arg head_repo "$head_repo" '[.[]
+	| select(.workflow_id == $id and .path == ".github/workflows/ci.yml" and .event == "pull_request")
+	| select(.head_branch == $branch and ((.head_repo // "") | ascii_downcase) == ($head_repo | ascii_downcase))
+	| .check_suite_id]' <<<"$suites") || fail "could not read the workflow runs on $sha"
 
 # require_check NAME HINT requires check runs named NAME from GitHub Actions
 # in the ci workflow on the head that name this pull request and base
@@ -274,6 +304,33 @@ if [[ $native_required == native=true ]]; then
 	done
 fi
 
+ratchet_change=false
+if grep -qiE '^(scripts/mutation(-shim)?\.sh|tools/go\.(mod|sum))$' <<<"$files"; then
+	ratchet_change=true
+fi
+
+# The mutation jobs run the head's ratchet under the head's ci workflow, so
+# the head of any pull request that needs them, a ratchet change included,
+# must contain the base branch's latest change to either. Otherwise the runs
+# measured with a ratchet or with jobs that the merge replaces, and a
+# ratchet change could land baselines that the merged ratchet never
+# recorded. A shallow clone would hide that history.
+if [[ $mutation_required == mutation=true || $ratchet_change == true ]]; then
+	[[ $(git rev-parse --is-shallow-repository) == false ]] ||
+		fail "this clone is shallow, so the history of the mutation ratchet on $base is incomplete; run git fetch --unshallow origin"
+	last=$(git rev-list -1 "$base_commit" -- scripts/mutation.sh scripts/mutation-shim.sh tools/go.mod tools/go.sum .github/workflows/ci.yml) ||
+		fail "could not read the history of the mutation ratchet on $base"
+	if [[ -n $last ]]; then
+		contains=0
+		git merge-base --is-ancestor "$last" "$sha" || contains=$?
+		case $contains in
+		0) ;;
+		1) fail "the head ($sha) lacks $last, $base's latest change to the mutation ratchet or the ci workflow, so its mutation runs used an older ratchet or older jobs; merge $base into the branch" ;;
+		*) fail "could not tell whether the head ($sha) contains $last" ;;
+		esac
+	fi
+fi
+
 if [[ $mutation_required == mutation=true ]]; then
 	if grep -qiE '^(scripts/mutation(-shim)?\.sh|tools/go\.(mod|sum)|\.gremlins(\.[a-z]+)?)$' <<<"$files"; then
 		fail "#$pr changes the mutation ratchet (scripts/mutation.sh, scripts/mutation-shim.sh, tools/go.mod or go.sum, or a root .gremlins file) together with files that need the macOS mutation run, which would then use the pull request's own ratchet; split the pull request and merge the ratchet change first"
@@ -291,7 +348,7 @@ if [[ $mutation_required == mutation=true ]]; then
 	require_check mutation-linux "commit the Linux baseline from the job's mutation-baseline-linux artifact if it asks for one"
 fi
 
-if grep -qiE '^(scripts/mutation(-shim)?\.sh|tools/go\.(mod|sum))$' <<<"$files"; then
+if [[ $ratchet_change == true ]]; then
 	require_check mutation-darwin "the ratchet changed, so the job sweeps every package; commit the darwin baseline from its mutation-baseline-darwin artifact"
 	require_check mutation-linux "the ratchet changed, so the job sweeps every package; commit the Linux baseline from its mutation-baseline-linux artifact"
 fi
@@ -328,11 +385,15 @@ def constant(name):
 try:
     with open(sys.argv[1], encoding="utf-8") as f:
         data = json.load(f, object_pairs_hook=pairs, parse_constant=constant)
-except ValueError as error:
+except (ValueError, OverflowError, RecursionError) as error:
     print(f"merge-pr: {error}", file=sys.stderr)
     sys.exit(1)
 number = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and 0 <= v <= 100
-ok = isinstance(data, dict) and all(isinstance(e, dict) and all(map(number, e.values())) for e in data.values())
+try:
+    ok = isinstance(data, dict) and all(isinstance(e, dict) and all(map(number, e.values())) for e in data.values())
+except OverflowError:
+    # math.isfinite cannot convert an integer such as 10**400 to a float.
+    ok = False
 sys.exit(0 if ok else 1)
 PY
 }
@@ -371,12 +432,16 @@ fi
 # configuration from every directory above the one it runs in, so a mise
 # file counts at any depth; so does a path that merely starts like one.
 # make prefers a GNUmakefile or makefile to the Makefile and includes .mk
-# files, so one at the root could make every CI target exit 0; shellcheck,
-# typos, SwiftLint and swift-format read a configuration from the
+# files, so one at the root could make every CI target exit 0;
+# golangci-lint, shellcheck, typos, SwiftLint, swift-format and the tools
+# that honor .editorconfig or .ignore read a configuration from the
 # directories above the file they check, so a .shellcheckrc with
-# disable=all silences make shell. All of these count at any depth. The
-# match ignores case.
-ci_paths='^(\.github/|scripts/|tools/|go\.work(\.sum)?$|\.xcode-version$|\.config/|\.golangci\.ya?ml$|\.gitleaks\.toml$|\.gitleaksignore$|zizmor\.ya?ml$|\.gremlins|apps/macos/project\.yml$)|(^|/)\.?mise|(^|/)\.tool-versions$|(^|/)(gnu)?makefile$|\.mk$|(^|/)\.shellcheckrc$|(^|/)[._]?typos\.toml$|(^|/)\.swiftlint\.ya?ml$|(^|/)\.swift-format$|\.xcconfig$'
+# disable=all silences make shell, and golangci-lint takes a .json or
+# .toml configuration ahead of the .yml one. All of these count at any
+# depth. A go.mod below the root makes its directory a module of its own,
+# which go test ./... and the mutation sweep then skip. The match ignores
+# case.
+ci_paths='^(\.github/|scripts/|tools/|go\.work(\.sum)?$|\.xcode-version$|\.config/|\.gitleaks\.toml$|\.gitleaksignore$|zizmor\.ya?ml$|\.gremlins|apps/macos/project\.yml$)|(^|/)\.?mise|(^|/)\.tool-versions$|(^|/)(gnu)?makefile$|\.mk$|(^|/)\.golangci\.(ya?ml|toml|json)$|(^|/)\.?shellcheckrc$|(^|/)[._]?typos\.toml$|(^|/)\.swiftlint\.ya?ml$|(^|/)\.swift-format$|(^|/)\.editorconfig$|(^|/)\.ignore$|\.xcconfig$|.+/go\.mod$'
 grep -iE "$ci_paths" <<<"$files" >"$tmp/ci-files" || true
 if [[ -s $tmp/ci-files ]]; then
 	echo "merge-pr: #$pr changes CI or what it runs with:" >&2
