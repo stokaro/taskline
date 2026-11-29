@@ -288,10 +288,12 @@ merged_tree=$(git merge-tree --write-tree --no-messages "$base_commit" "$sha") |
 
 # check_baseline FILE NAME fails unless FILE holds what scripts/mutation.sh
 # reads with json.load: one JSON document, an object whose every entry is an
-# object of numbers, with no repeated key and no NaN or Infinity.
+# object of numbers, with no repeated key, and every number a percentage
+# from 0 to 100. json.load reads 1e400 as infinity without calling
+# parse_constant, and such a number would pass the drop check as a raise.
 check_baseline() {
-	python3 -I - "$1" <<'PY' || fail "$2 is not one JSON object of package entries that hold numbers"
-import json, sys
+	python3 -I - "$1" <<'PY' || fail "$2 is not one JSON object of package entries that hold percentages from 0 to 100"
+import json, math, sys
 
 
 def pairs(items):
@@ -311,7 +313,7 @@ try:
 except ValueError as error:
     print(f"merge-pr: {error}", file=sys.stderr)
     sys.exit(1)
-number = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
+number = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and 0 <= v <= 100
 ok = isinstance(data, dict) and all(isinstance(e, dict) and all(map(number, e.values())) for e in data.values())
 sys.exit(0 if ok else 1)
 PY
