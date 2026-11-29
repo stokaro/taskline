@@ -21,6 +21,8 @@ import (
 	"github.com/stokaro/taskline/internal/application"
 	"github.com/stokaro/taskline/internal/channels"
 	"github.com/stokaro/taskline/internal/config"
+	"github.com/stokaro/taskline/internal/connectors/collector"
+	"github.com/stokaro/taskline/internal/connectors/contract"
 	"github.com/stokaro/taskline/internal/domain"
 	"github.com/stokaro/taskline/internal/platform/buildinfo"
 	"github.com/stokaro/taskline/internal/platform/clock"
@@ -89,6 +91,10 @@ type Options struct {
 	// the purge removes it ([application.Service.PurgeDeleted]). Zero
 	// means [application.DefaultRetention], 30 days.
 	Retention time.Duration
+	// Adapters are the source adapters the scheduler collects with; nil
+	// means none, and every scheduled run then fails as blocked with no
+	// adapter, which its run records show.
+	Adapters collector.Adapters
 	// Secrets keeps inference keys and source credentials outside the
 	// store; nil refuses the commands that keep one.
 	Secrets secrets.Store
@@ -285,14 +291,7 @@ func serve(ctx context.Context, opts Options, ep *runtime.Endpoint) (target stri
 	// request takes either. One goroutine runs the passes, one at a time.
 	// A core that serves for weeks closes the reminders whose time passed
 	// in each pass, not only at its next start.
-	passes := 0
-	pass := func(ctx context.Context) {
-		passes++
-		request := boot + "-0." + strconv.Itoa(passes)
-		reconcileReminders(ctx, svc, info.Owner, request, log)
-		purgeDeleted(ctx, svc, info.Owner, request, retention(opts), log)
-		backUpDaily(ctx, store, storeOpts, filepath.Join(opts.Paths.DataDir, BackupsDir), request, log)
-	}
+	pass := hourlyPass(svc, store, storeOpts, opts, info.Owner, boot)
 	// Clients wait in the listen backlog from here on, so none sees the
 	// starting answer once the marker is gone.
 	if serr := starting.Stop(); serr != nil {
@@ -335,6 +334,12 @@ func serve(ctx context.Context, opts Options, ep *runtime.Endpoint) (target stri
 		opts.Ready(ep.Socket)
 	}
 	stopPurging := every(ctx, opts.Clock, purgeMinutes*time.Minute, pass)
+	stopSources, err := startSources(ctx, opts, svc, info.Owner, boot)
+	if err != nil {
+		stopPurging()
+		svc.Close()
+		return "", nil, err
+	}
 	stopChannels := func() {}
 	// The channels keep their secrets in the core's secret store, under
 	// their own prefix, unless the options name another store for them.
@@ -351,6 +356,7 @@ func serve(ctx context.Context, opts Options, ep *runtime.Endpoint) (target stri
 	// first. The denials that the service still counts in memory are
 	// written before the store closes, and before a handoff replaces the
 	// process.
+	stopSources()
 	stopPurging()
 	svc.Close()
 	log.InfoContext(ctx, "stopped")
@@ -692,4 +698,43 @@ func subscribeOn(hub *application.Hub) local.SubscribeFunc {
 		}
 		return sub, nil
 	}
+}
+
+// hourlyPass returns the hourly pass of a serving core. Each pass has a
+// request ID of its own, boot-0.n, which no request takes, and one
+// goroutine runs them, one at a time.
+func hourlyPass(
+	svc *application.Service, store *sqlite.Store, storeOpts sqlite.Options, opts Options, owner domain.PrincipalID, boot string,
+) func(context.Context) {
+	passes := 0
+	return func(ctx context.Context) {
+		passes++
+		request := boot + "-0." + strconv.Itoa(passes)
+		reconcileReminders(ctx, svc, owner, request, opts.Logger)
+		purgeDeleted(ctx, svc, owner, request, retention(opts), opts.Logger)
+		backUpDaily(ctx, store, storeOpts, filepath.Join(opts.Paths.DataDir, BackupsDir), request, opts.Logger)
+	}
+}
+
+// startSources starts the source scheduler under the request ID
+// boot-0-sources, which no request takes, with the adapters of opts.
+func startSources(
+	ctx context.Context, opts Options, svc *application.Service, owner domain.PrincipalID, boot string,
+) (stop func(), err error) {
+	adapters := opts.Adapters
+	if adapters == nil {
+		adapters = noAdapters{}
+	}
+	sources, err := newSourceScheduler(svc, adapters, owner, opts.Clock, opts.Logger)
+	if err != nil {
+		return nil, err
+	}
+	return runSources(application.WithRequestID(ctx, boot+"-0-sources"), sources), nil
+}
+
+// noAdapters is the adapter registry of a build that has none.
+type noAdapters struct{}
+
+func (noAdapters) Adapter(domain.AcquisitionEngine, string) (contract.Adapter, bool) {
+	return nil, false
 }

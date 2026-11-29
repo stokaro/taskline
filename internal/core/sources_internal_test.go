@@ -1,0 +1,303 @@
+package core
+
+// These are white-box tests: the source scheduler is unexported wiring of
+// the serving core, and its passes run on the core's clock every minute,
+// which the exported ServeLocal cannot step without waiting for real
+// minutes.
+
+import (
+	"context"
+	"log/slog"
+	"path/filepath"
+	"slices"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	qt "github.com/frankban/quicktest"
+
+	"github.com/stokaro/taskline/internal/application"
+	"github.com/stokaro/taskline/internal/connectors/collector"
+	"github.com/stokaro/taskline/internal/connectors/contract"
+	"github.com/stokaro/taskline/internal/connectors/fake"
+	"github.com/stokaro/taskline/internal/connectors/schedule"
+	"github.com/stokaro/taskline/internal/domain"
+	"github.com/stokaro/taskline/internal/platform/clock"
+	"github.com/stokaro/taskline/internal/platform/ids"
+	"github.com/stokaro/taskline/internal/platform/tz"
+	"github.com/stokaro/taskline/internal/storage/sqlite"
+)
+
+// manualClock is a clock the test moves; its timers fire when it passes
+// their instant.
+type manualClock struct {
+	mu     sync.Mutex
+	now    time.Time
+	timers []*manualTimer
+}
+
+func (c *manualClock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.now
+}
+
+func (c *manualClock) advance(d time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.now = c.now.Add(d)
+	c.timers = slices.DeleteFunc(c.timers, func(t *manualTimer) bool {
+		if t.at.After(c.now) {
+			return false
+		}
+		t.ch <- c.now
+		return true
+	})
+}
+
+func (c *manualClock) NewTimer(d time.Duration) clock.Timer {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	t := &manualTimer{c: c, at: c.now.Add(d), ch: make(chan time.Time, 1)}
+	c.timers = append(c.timers, t)
+	return t
+}
+
+type manualTimer struct {
+	c  *manualClock
+	at time.Time
+	ch chan time.Time
+}
+
+func (t *manualTimer) C() <-chan time.Time { return t.ch }
+
+func (t *manualTimer) Stop() bool {
+	t.c.mu.Lock()
+	defer t.c.mu.Unlock()
+	n := len(t.c.timers)
+	t.c.timers = slices.DeleteFunc(t.c.timers, func(x *manualTimer) bool { return x == t })
+	return len(t.c.timers) < n
+}
+
+// sourcesEnv is a store with a personal source connection that a fake
+// source serves, and the service and scheduler of a core.
+type sourcesEnv struct {
+	c      *qt.C
+	clock  *manualClock
+	store  *sqlite.Store
+	svc    *application.Service
+	info   sqlite.Info
+	conn   domain.SourceConnection
+	source *fake.Source
+}
+
+const (
+	sourcesAccount  = "dev@example.org"
+	sourcesResource = "inbox"
+)
+
+func newSourcesEnv(c *qt.C) *sourcesEnv {
+	clk := &manualClock{now: time.Date(2026, time.December, 1, 9, 0, 0, 0, time.UTC)}
+	idSrc := ids.NewSequence("sources")
+	store, err := sqlite.Open(c.Context(), sqlite.Options{
+		Path: filepath.Join(c.TempDir(), StoreFile), BuildID: "test-build", Clock: clk, IDs: idSrc,
+	})
+	c.Assert(err, qt.IsNil)
+	c.Cleanup(func() { c.Check(store.Close(), qt.IsNil) })
+	info := store.Info()
+	svc := application.New(application.Config{
+		Store: store, Clock: clk, IDs: idSrc, Lineage: info.AuthorityLineage, Zones: tz.Database{},
+	})
+	c.Cleanup(svc.Close)
+	e := &sourcesEnv{c: c, clock: clk, store: store, svc: svc, info: info, source: fake.New(fake.Config{Provider: "github"})}
+	e.conn = e.addConnection(idSrc)
+	return e
+}
+
+func (e *sourcesEnv) addConnection(idSrc ids.Source) domain.SourceConnection {
+	u, err := idSrc.NewUUID()
+	e.c.Assert(err, qt.IsNil)
+	pid, err := domain.SourceAccessProfileIDFrom(u)
+	e.c.Assert(err, qt.IsNil)
+	p, err := domain.CreateSourceAccessProfile(domain.NewSourceAccessProfile{
+		ID: pid, WorkspaceID: e.info.Workspace, Engine: domain.EngineAPI, Host: "work-laptop", SourceIdentity: sourcesAccount,
+		Capabilities: []domain.AcquisitionCapability{domain.CapabilityDelta, domain.CapabilityFullScan},
+		At:           e.clock.Now(), By: e.info.Owner,
+	})
+	e.c.Assert(err, qt.IsNil)
+	u, err = idSrc.NewUUID()
+	e.c.Assert(err, qt.IsNil)
+	cid, err := domain.SourceConnectionIDFrom(u)
+	e.c.Assert(err, qt.IsNil)
+	conn, err := domain.CreateSourceConnection(domain.NewSourceConnection{
+		ID: cid, WorkspaceID: e.info.Workspace, Provider: "github", Account: sourcesAccount, Resources: []string{sourcesResource},
+		AccessProfile: pid, At: e.clock.Now(), By: e.info.Owner,
+	})
+	e.c.Assert(err, qt.IsNil)
+	err = e.store.Update(e.c.Context(), func(ctx context.Context, tx application.Tx) error {
+		if ierr := tx.InsertSourceAccessProfile(ctx, p); ierr != nil {
+			return ierr
+		}
+		return tx.InsertSourceConnection(ctx, conn)
+	})
+	e.c.Assert(err, qt.IsNil)
+	return conn
+}
+
+// withFake returns the adapters of the env's fake source.
+func (e *sourcesEnv) withFake() collector.Adapters {
+	e.c.Helper()
+	r, err := contract.NewRegistry(e.source)
+	e.c.Assert(err, qt.IsNil)
+	return r
+}
+
+func (e *sourcesEnv) scheduler(adapters collector.Adapters) *sourceScheduler {
+	e.c.Helper()
+	s, err := newSourceScheduler(e.svc, adapters, e.info.Owner, e.clock, slog.New(slog.DiscardHandler))
+	e.c.Assert(err, qt.IsNil)
+	return s
+}
+
+func (e *sourcesEnv) setHourly() {
+	e.c.Helper()
+	_, err := e.svc.SetSourceSchedule(e.c.Context(), e.info.Owner, application.SetSourceSchedule{
+		Workspace: e.info.Workspace, Connection: e.conn.ID(), Resource: sourcesResource,
+		Schedule: schedule.Schedule{Kind: schedule.KindInterval, Every: time.Hour}, Capability: domain.CapabilityDelta, Enabled: true,
+	})
+	e.c.Assert(err, qt.IsNil)
+}
+
+func (e *sourcesEnv) runs() []application.SourceRun {
+	e.c.Helper()
+	runs, err := e.svc.SourceRuns(e.c.Context(), e.info.Owner, e.info.Workspace, e.conn.ID(), sourcesResource, 10)
+	e.c.Assert(err, qt.IsNil)
+	return runs
+}
+
+func (e *sourcesEnv) put(id string) {
+	e.source.Put(sourcesAccount, sourcesResource, fake.Object{ID: id, Title: "Task " + id, At: e.clock.Now().Add(-time.Minute)})
+}
+
+// A pass runs what is due through the collector and finishes it; the
+// next slot runs after the interval, and nothing runs before it.
+func TestSourcePassRunsDueSchedules(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newSourcesEnv(c)
+	for _, id := range []string{"a", "b", "c"} {
+		e.put(id)
+	}
+	e.setHourly()
+	s := e.scheduler(e.withFake())
+	c.Assert(s.pass(c.Context()), qt.Equals, sourcePoll)
+	runs := e.runs()
+	c.Assert(runs, qt.HasLen, 1)
+	c.Assert(runs[0].State, qt.Equals, application.RunStateSucceeded)
+	c.Assert(runs[0].Coverage, qt.Equals, application.CoverageComplete)
+	c.Assert(runs[0].Changes, qt.Equals, 3)
+
+	e.clock.advance(30 * time.Minute)
+	s.pass(c.Context())
+	c.Assert(e.runs(), qt.HasLen, 1)
+	e.clock.advance(59 * time.Minute)
+	e.put("d")
+	c.Assert(s.pass(c.Context()), qt.Equals, sourcePoll)
+	runs = e.runs()
+	c.Assert(runs, qt.HasLen, 2)
+	c.Assert(runs[0].Trigger, qt.Equals, application.RunScheduled)
+	c.Assert(runs[0].Changes, qt.Equals, 1)
+}
+
+// After a restart the run that the ended process left is fenced and its
+// occurrence runs again in the first pass.
+func TestSourceSchedulerResumesAfterARestart(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newSourcesEnv(c)
+	e.put("a")
+	e.setHourly()
+	left, ok, err := e.svc.ClaimSourceRun(c.Context(), e.info.Owner, application.ClaimSourceRun{Workspace: e.info.Workspace})
+	c.Assert(err, qt.IsNil)
+	c.Assert(ok, qt.IsTrue)
+
+	s := e.scheduler(e.withFake())
+	s.recover(c.Context())
+	s.pass(c.Context())
+	runs := e.runs()
+	c.Assert(runs, qt.HasLen, 2)
+	c.Assert(runs[1].ID, qt.Equals, left.Run.ID)
+	c.Assert(runs[1].State, qt.Equals, application.RunStateFenced)
+	c.Assert(runs[0].Trigger, qt.Equals, application.RunContinue)
+	c.Assert(runs[0].Occurrence, qt.Equals, left.Run.Occurrence)
+	c.Assert(runs[0].State, qt.Equals, application.RunStateSucceeded)
+}
+
+// Without an adapter a run fails as blocked and backs off; the source is
+// never read.
+func TestSourceRunWithoutAnAdapterIsBlocked(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newSourcesEnv(c)
+	e.setHourly()
+	e.scheduler(noAdapters{}).pass(c.Context())
+	runs := e.runs()
+	c.Assert(runs, qt.HasLen, 1)
+	c.Assert(runs[0].State, qt.Equals, application.RunStateFailed)
+	c.Assert(runs[0].Failure, qt.Equals, "no_adapter")
+	c.Assert(runs[0].Coverage, qt.Equals, application.CoverageBlocked)
+	c.Assert(e.source.Requests(), qt.Equals, 0)
+}
+
+// A failure of the source is classified, and a rate limit's wait is
+// honored.
+func TestOutcomeOfAFailedScan(t *testing.T) {
+	t.Parallel()
+	limited := contract.RateLimited(2*time.Hour, nil)
+	out := outcomeOf(collector.Result{}, limited)
+	qt.Assert(t, out.Failure, qt.Equals, string(contract.ClassRateLimited))
+	qt.Assert(t, out.RetryAfter, qt.Equals, 2*time.Hour)
+	qt.Assert(t, out.Blocked, qt.IsFalse)
+	denied := outcomeOf(collector.Result{}, contract.Fail(contract.ClassAccessDenied, nil))
+	qt.Assert(t, denied.Blocked, qt.IsTrue)
+	qt.Assert(t, denied.Failure, qt.Equals, "access_denied")
+}
+
+// fakeWorkspaces is a command layer with no workspaces: the loop's passes
+// then only sleep.
+type fakeWorkspaces struct {
+	sourceCore
+	passes *atomic.Int32
+}
+
+func (f fakeWorkspaces) Workspaces(context.Context, application.Actor) ([]domain.WorkspaceID, error) {
+	f.passes.Add(1)
+	return nil, nil
+}
+
+// The loop runs a pass each poll interval and ends at once when stopped
+// or when its context ends.
+func TestRunSourcesLoopStops(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var calls atomic.Int32
+		owner, err := domain.ParsePrincipalID("00000000-0000-4000-8000-000000000001")
+		qt.Assert(t, err, qt.IsNil)
+		s, err := newSourceScheduler(fakeWorkspaces{passes: &calls}, noAdapters{}, owner, clock.Real{},
+			slog.New(slog.DiscardHandler))
+		qt.Assert(t, err, qt.IsNil)
+		stop := runSources(t.Context(), s)
+		qt.Assert(t, clock.Sleep(t.Context(), clock.Real{}, 3*sourcePoll+time.Second), qt.IsNil)
+		synctest.Wait()
+		// One list for the recovery, then one per pass: at 0, 1, 2 and 3 polls.
+		qt.Check(t, calls.Load(), qt.Equals, int32(5))
+		stop()
+
+		ctx, cancel := context.WithCancel(t.Context())
+		stop = runSources(ctx, s)
+		cancel()
+		synctest.Wait()
+		stop()
+	})
+}
