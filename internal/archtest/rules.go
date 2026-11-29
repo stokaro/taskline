@@ -7,10 +7,12 @@ const Module = "github.com/stokaro/taskline"
 
 // Import paths named by more than one rule.
 const (
-	pkgSQL    = "database/sql"
-	pkgSQLite = "modernc.org/sqlite"
-	pkgExec   = "os/exec"
-	pkgUnsafe = "unsafe"
+	pkgSQL     = "database/sql"
+	pkgSQLite  = "modernc.org/sqlite"
+	pkgExec    = "os/exec"
+	pkgUnsafe  = "unsafe"
+	pkgSyscall = "syscall"
+	pkgErrx    = "github.com/go-extras/errx"
 )
 
 func m(rel string) string { return Module + "/" + rel }
@@ -48,9 +50,9 @@ func Rules() []Rule {
 			Name:      "domain-is-pure",
 			Reason:    "domain rules must be deterministic and testable without I/O",
 			Scope:     []string{m("internal/domain")},
-			AllowOnly: []string{m("internal/domain"), m("internal/invariant"), "github.com/go-extras/errx"},
+			AllowOnly: []string{m("internal/domain"), m("internal/invariant"), pkgErrx},
 			AllowStd:  true,
-			Deny:      []string{pkgSQL, "net", "os", pkgExec, "syscall", pkgUnsafe, "log"},
+			Deny:      []string{pkgSQL, "net", "os", pkgExec, pkgSyscall, pkgUnsafe, "log"},
 		},
 		{
 			Name:   "application-has-no-drivers",
@@ -138,7 +140,26 @@ func Rules() []Rule {
 			Exempt: []string{m("internal/archtest")},
 			Deny:   []string{"golang.org/x/tools"},
 		},
-	}, keyRoutingRules()...)
+	}, slices.Concat(keyRoutingRules(), connectorRules())...)
+}
+
+// connectorRules keep the connector contract (docs/connectors-and-agents.md
+// §2) a set of rules without state: what an adapter must return, how a
+// page is checked and deduplicated and how the position moves are decided
+// from values alone, so the collector, the contract test suite and the
+// property tests all run the same code. [MethodRules] keeps the reading
+// of a source inside the connector packages.
+func connectorRules() []Rule {
+	return []Rule{{
+		Name: "connector-contract-is-pure",
+		Reason: "the connector contract decides only from the values it is given, so the collector, the contract " +
+			"suite and the property tests share its rules without a store, a network or a clock",
+		Scope:     []string{m("internal/connectors/contract")},
+		Exempt:    []string{m("internal/connectors/contract/contracttest")},
+		AllowOnly: []string{m("internal/connectors/contract"), m("internal/domain"), m("internal/invariant"), pkgErrx},
+		AllowStd:  true,
+		Deny:      []string{pkgSQL, "net/http", "os", pkgExec, pkgSyscall, pkgUnsafe},
+	}}
 }
 
 // keyRoutingRules keep the choice of an inference credential in
@@ -155,9 +176,9 @@ func keyRoutingRules() []Rule {
 			Reason: "key and acquisition routing decide only from the records and origins they are given or read " +
 				"through their own ports, so property tests check them without a store",
 			Scope:     []string{m("internal/keyrouting")},
-			AllowOnly: []string{m("internal/keyrouting"), m("internal/domain"), m("internal/invariant"), "github.com/go-extras/errx"},
+			AllowOnly: []string{m("internal/keyrouting"), m("internal/domain"), m("internal/invariant"), pkgErrx},
 			AllowStd:  true,
-			Deny:      []string{pkgSQL, "net", "os", pkgExec, "syscall", pkgUnsafe, "log"},
+			Deny:      []string{pkgSQL, "net", "os", pkgExec, pkgSyscall, pkgUnsafe, "log"},
 		},
 		{
 			Name: "inference-keys-through-keyrouting",
@@ -213,6 +234,10 @@ func keyRoutingRules() []Rule {
 // names the method alone, so a package cannot redeem through an
 // interface of its own either. The router's package and its tests are
 // allowed as well.
+//
+// A source is read only inside the connector packages: the collector,
+// the adapters, which may wrap one another, and the contract suite that
+// tests them.
 func MethodRules() []MethodRule {
 	return []MethodRule{
 		{
@@ -221,6 +246,14 @@ func MethodRules() []MethodRule {
 				"decided from one read with the notes' origins",
 			Method:  "CredentialEligibilities",
 			AllowIn: []string{m("internal/application"), m("internal/storage")},
+		},
+		{
+			Name: "sources-read-by-the-collector",
+			Reason: "an adapter reads a source, and an installed CLI runs a model to do it; only the collector calls " +
+				"one, after acquisition routing selected the access profile (application.Service.RouteAcquisition), " +
+				"so no command, transport or inference adapter reaches a source around that decision",
+			Method:  "Acquire",
+			AllowIn: []string{m("internal/connectors")},
 		},
 		{
 			Name: "grants-redeemed-by-the-core",
