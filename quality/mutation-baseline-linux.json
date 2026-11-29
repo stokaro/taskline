@@ -21,7 +21,7 @@
   },
   "internal/domain": {
     "efficacy": 100,
-    "coverage": 96.59
+    "coverage": 97.06
   },
   "internal/invariant": {
     "efficacy": 100,
@@ -65,7 +65,7 @@
   },
   "internal/storage/sqlite": {
     "efficacy": 100,
-    "coverage": 93.84
+    "coverage": 94.47
   },
   "internal/transport/local": {
     "efficacy": 100,
