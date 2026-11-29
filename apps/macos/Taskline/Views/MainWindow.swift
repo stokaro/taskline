@@ -13,7 +13,7 @@ struct MainWindow: View {
     /// room the sidebar and the inspector leave at their minimum widths.
     static let listWidth = ColumnWidth(
         min: minimumSize.width - sidebarWidth.min - inspectorWidth.min,
-        ideal: defaultSize.width - sidebarWidth.ideal, max: .infinity)
+        ideal: minimumSize.width - sidebarWidth.min - inspectorWidth.min, max: .infinity)
 
     @Environment(AppModel.self) private var model
     @Environment(TaskStore.self) private var store
@@ -87,25 +87,33 @@ struct ColumnWidth {
 }
 
 extension View {
-    /// Gives a column of the main window fixed minimum, ideal and maximum
-    /// sizes, whatever its content (#78).
+    /// Gives the content of a column of the main window fixed sizes, whatever
+    /// it shows (#78): the column's minimum and maximum width, an ideal width
+    /// equal to the minimum, and no height of its own.
     ///
-    /// The split view takes a column's sizes from its content. When the
-    /// status banner appeared above the list beside the open inspector, the
-    /// split view changed the list column's minimum size on every Update
-    /// Constraints pass, until AppKit raised NSGenericException and the app
-    /// ended. A probe on the CI runner found that it takes content wider on
-    /// one line than the column: the banner still ended the app with a
+    /// The split view reads a column's sizes from its content, and it keeps
+    /// a column at least as wide as the content's ideal width, the width of
+    /// its widest line. When the status banner appeared above the list
+    /// beside the open inspector, that width became larger than the room the
+    /// list had, and the split view changed the column's sizes on every
+    /// Update Constraints pass until AppKit raised NSGenericException and the
+    /// app ended. A probe on the CI runner showed that it takes content wider
+    /// on one line than the column: the banner still ended the app with a
     /// fixed height, with its texts cut to one line, without its spinner and
-    /// centered, and a short one-line text in its place did not. A frame
-    /// with a minimum, an ideal and a maximum in both dimensions takes the
-    /// size proposed to it, clamped, or its ideal when none is proposed,
-    /// and never its content's, so nothing a column shows can change the
-    /// sizes the split view reads.
+    /// centered, and a short one-line text in its place did not. An ideal
+    /// width of 530 points for the list, in turn, made the split view squeeze
+    /// the sidebar and the inspector until their content was cut off.
+    ///
+    /// A frame with a minimum, an ideal and a maximum in both dimensions
+    /// takes the size proposed to it, clamped, or its ideal when none is
+    /// proposed, and never its content's. With the ideal at the minimum, a
+    /// column never asks for more than the window has room for at its
+    /// minimum size; the widths the columns open at come from
+    /// navigationSplitViewColumnWidth and inspectorColumnWidth.
     func column(_ width: ColumnWidth) -> some View {
         frame(
-            minWidth: width.min, idealWidth: width.ideal, maxWidth: width.max,
-            minHeight: 0, idealHeight: MainWindow.defaultSize.height, maxHeight: .infinity)
+            minWidth: width.min, idealWidth: width.min, maxWidth: width.max,
+            minHeight: 0, idealHeight: 0, maxHeight: .infinity)
     }
 }
 
