@@ -309,9 +309,23 @@ extension Draft {
     }
 }
 
+/// What the main window showed: the list, the selected task and whether the
+/// inspector was open. The next launch shows them again.
+public struct WindowState: Codable, Hashable, Sendable {
+    public var filter: TaskFilter
+    public var selection: String?
+    public var showsInspector: Bool
+
+    public init(filter: TaskFilter = .next, selection: String? = nil, showsInspector: Bool = false) {
+        self.filter = filter
+        self.selection = selection
+        self.showsInspector = showsInspector
+    }
+}
+
 /// What the app keeps between runs. It is the app's own state, separate from
-/// the core's store: drafts, unacknowledged changes and whether the welcome
-/// window was shown. Every member but the outbox has a default, and the
+/// the core's store: drafts, unacknowledged changes, whether the welcome
+/// window was shown and what the main window showed. Every member but the outbox has a default, and the
 /// outbox is read entry by entry, so a file that another version wrote
 /// loses at most the entries this one cannot read.
 public struct AppState: Codable, Hashable, Sendable {
@@ -322,13 +336,14 @@ public struct AppState: Codable, Hashable, Sendable {
     public var welcomeShown = false
     public var drafts: [String: Draft] = [:]
     public var outbox: [PendingMutation] = []
+    public var window = WindowState()
     /// How many queued changes in the file could not be read. Not written.
     public var unreadableChanges = 0
 
     public init() {}
 
     public enum CodingKeys: String, CodingKey {
-        case version, welcomeShown, drafts, outbox
+        case version, welcomeShown, drafts, outbox, window
     }
 
     public init(from decoder: any Decoder) throws {
@@ -336,6 +351,7 @@ public struct AppState: Codable, Hashable, Sendable {
         version = try container.decodeIfPresent(Int.self, forKey: .version) ?? Self.currentVersion
         welcomeShown = (try? container.decodeIfPresent(Bool.self, forKey: .welcomeShown)) ?? false
         drafts = (try? container.decodeIfPresent([String: Draft].self, forKey: .drafts)) ?? [:]
+        window = (try? container.decodeIfPresent(WindowState.self, forKey: .window)) ?? WindowState()
         let entries = try container.decodeIfPresent([Readable<PendingMutation>].self, forKey: .outbox) ?? []
         outbox = entries.compactMap(\.value)
         unreadableChanges = entries.count - outbox.count
@@ -347,6 +363,7 @@ public struct AppState: Codable, Hashable, Sendable {
         try container.encode(welcomeShown, forKey: .welcomeShown)
         try container.encode(drafts, forKey: .drafts)
         try container.encode(outbox, forKey: .outbox)
+        try container.encode(window, forKey: .window)
     }
 }
 

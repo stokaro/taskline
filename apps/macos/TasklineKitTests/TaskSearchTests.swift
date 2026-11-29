@@ -1,0 +1,114 @@
+import Foundation
+import Testing
+
+@testable import TasklineKit
+
+@Suite("Task search")
+struct TaskSearchTests {
+    @Test(
+        "Case, width and diacritics do not count, and ё is е",
+        arguments: [
+            ("насчет", "Позвонить Ёлкину насчёт счёта"),
+            ("ЕЛКИНУ", "Позвонить Ёлкину насчёт счёта"),
+            ("dvorak", "Zavolat Dvořákovi"),
+            ("ＡＢ", "ab"),
+            ("passport renew", "Renew the passport"),
+            ("Мой", "мой отчёт"),
+        ])
+    func matches(query: String, text: String) {
+        #expect(TaskSearch(query).matches(folded: TaskSearch.fold(text)))
+    }
+
+    /// In Russian "й" and "и" make different words, such as "мой" and "мои".
+    @Test("й stays apart from и", arguments: [("мои", "Мой отчёт"), ("и", "й"), ("й", "и")])
+    func shortIStays(query: String, text: String) {
+        #expect(!TaskSearch(query).matches(folded: TaskSearch.fold(text)))
+    }
+
+    @Test("Every word must match, in any order")
+    func everyWord() {
+        let text = TaskSearch.fold("Renew the passport")
+        #expect(TaskSearch("passport the").matches(folded: text))
+        #expect(!TaskSearch("passport visa").matches(folded: text))
+    }
+
+    @Test("A query of spaces is empty")
+    func emptyQuery() {
+        #expect(TaskSearch("  \t ").isEmpty)
+        #expect(!TaskSearch(" a ").isEmpty)
+    }
+}
+
+@MainActor
+@Suite("Task store search, intents and window state")
+struct TaskStoreSearchTests {
+    let core = FakeCore()
+    let scratch: ScratchDirectory
+    let stateStore: AppStateStore
+
+    init() throws {
+        scratch = try ScratchDirectory()
+        stateStore = AppStateStore(url: URL(fileURLWithPath: scratch.path).appending(path: "app/state.json"))
+    }
+
+    func started() async -> TaskStore {
+        let store = TaskStore(provider: FakeProvider(core: core), stateStore: stateStore)
+        store.pollInterval = .milliseconds(20)
+        store.start()
+        await eventually("the store loads") { store.hasLoaded }
+        return store
+    }
+
+    @Test func searchesTitlesAndSummaries() async {
+        core.external(title: "Renew the passport")
+        let summarized = core.external(title: "Call the office")
+        core.external(summarized) { $0.excerpt = "Ask about the Ёлкин invoice" }
+        core.external(title: "Water the plants")
+        let store = await started()
+        #expect(store.rows(.all, matching: TaskSearch("passport")).map(\.title) == ["Renew the passport"])
+        #expect(store.rows(.all, matching: TaskSearch("елкин")).map(\.id) == [summarized])
+        #expect(store.rows(.all, matching: TaskSearch("")).count == 3)
+        #expect(store.rows(.all, matching: TaskSearch("nothing")).isEmpty)
+    }
+
+    @Test func searchSeesARenamedTask() async {
+        let id = core.external(title: "Renew the passport")
+        let store = await started()
+        #expect(store.rows(.all, matching: TaskSearch("passport")).count == 1)
+        core.external(id) { $0.title = "Renew the visa" }
+        await eventually("the rename arrives") { store.task(id)?.title == "Renew the visa" }
+        #expect(store.rows(.all, matching: TaskSearch("passport")).isEmpty)
+        #expect(store.rows(.all, matching: TaskSearch("visa")).map(\.id) == [id])
+    }
+
+    /// An App Intent adds a task through the outbox, with a key of its own,
+    /// so it is created exactly once.
+    @Test func addQueuesATaskWithItsOwnKey() async throws {
+        let store = await started()
+        let outcome = store.add(title: " Buy stamps ", details: "Two books", origin: TaskStore.intentOrigin)
+        guard case .queued(let id) = outcome else {
+            Issue.record("the task was not queued")
+            return
+        }
+        await eventually { core.tasks[id] != nil && store.pendingCount == 0 }
+        #expect(core.tasks[id]?.title == "Buy stamps")
+        #expect(core.calls(.tasksCreate).count == 1)
+        #expect(store.add(title: "  ", origin: TaskStore.intentOrigin) == .empty)
+        #expect(store.add(title: "a\tb", origin: TaskStore.intentOrigin) == .invalidCharacter)
+        await store.prepareForQuit()
+    }
+
+    @Test func windowStateSurvivesARestart() async {
+        let store = await started()
+        store.windowState = WindowState(filter: .all, selection: "t-1", showsInspector: true)
+        await store.prepareForQuit()
+        #expect(stateStore.load().window == WindowState(filter: .all, selection: "t-1", showsInspector: true))
+    }
+
+    @Test func aStateFileWithoutWindowStateReadsTheDefault() throws {
+        let data = Data(#"{"version":1,"welcomeShown":true,"drafts":{},"outbox":[]}"#.utf8)
+        let state = try JSONDecoder().decode(AppState.self, from: data)
+        #expect(state.window == WindowState())
+        #expect(state.welcomeShown)
+    }
+}
