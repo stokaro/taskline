@@ -66,15 +66,21 @@ func TestHelloAsClient(t *testing.T) {
 		scopes  domain.Scopes
 		methods []string
 	}{
+		{"admin", domain.ScopeAdmin, []string{ipc.MethodHello}},
 		{"read", domain.ScopeRead, []string{
 			ipc.MethodHello, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodChangesList, ipc.MethodOrganizationsList, ipc.MethodGroupsList,
+			ipc.MethodContactsList, ipc.MethodContactsGet,
 		}},
 		{"read write", domain.DefaultScopes, []string{
 			ipc.MethodHello, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodChangesList, ipc.MethodOrganizationsList, ipc.MethodGroupsList,
+			ipc.MethodContactsList, ipc.MethodContactsGet,
 			ipc.MethodTasksCreate, ipc.MethodTasksUpdate, ipc.MethodTasksComplete,
 			ipc.MethodTasksCancel, ipc.MethodTasksReopen, ipc.MethodTasksSetStatus, ipc.MethodTasksMove,
 			ipc.MethodTasksAssignOrganization, ipc.MethodOrganizationsCreate, ipc.MethodOrganizationsRename,
 			ipc.MethodGroupsCreate, ipc.MethodGroupsUpdate, ipc.MethodGroupsMove,
+			ipc.MethodContactsCreate, ipc.MethodContactsUpdate,
+			ipc.MethodTasksAddLink, ipc.MethodTasksUpdateLink, ipc.MethodTasksRemoveLink,
+			ipc.MethodTasksAddContact, ipc.MethodTasksRemoveContact,
 		}},
 	}
 	for _, tc := range tests {
@@ -235,6 +241,8 @@ func TestGetTask(t *testing.T) {
 	c.Assert(res, qt.DeepEquals, ipc.TaskDetail{
 		Task:          ipc.TaskOf(want),
 		OriginSummary: ipc.OriginSummary{Origins: []ipc.Origin{{Scope: "organization", OrganizationID: orgA}, {Scope: "personal"}}},
+		Contacts:      []ipc.TaskContact{},
+		Links:         []ipc.TaskLink{},
 	})
 	c.Assert(got.Workspace.String(), qt.Equals, wsID)
 
@@ -301,7 +309,7 @@ func TestClientMethods(t *testing.T) {
 	})
 
 	for i, params := range []map[string]any{
-		{"name": "x", "scopes": []string{"admin"}},
+		{"name": "x", "scopes": []string{"read", "admin"}},
 		{"name": "x", "scopes": []string{"write"}},
 		{"name": "x", "scopes": []string{}},
 	} {

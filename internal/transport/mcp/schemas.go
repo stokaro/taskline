@@ -207,8 +207,8 @@ func taskProps() schema {
 
 func taskSchema() schema { return object(taskProps(), summaryRequired()...) }
 
-// taskDetailSchema is the answer of tasks_get: the task and the summary
-// of its origins.
+// taskDetailSchema is the answer of tasks_get: the task, its contacts
+// and links, and the summary of its origins.
 func taskDetailSchema() schema {
 	props := taskProps()
 	props["origin_summary"] = described(object(schema{
@@ -224,7 +224,25 @@ func taskDetailSchema() schema {
 				"False for a personal task. A general-purpose key may process every task."),
 	}, "origins", "organization_key_eligible"),
 		"Derived, not part of the revision: an assignment or a move changes the organization of the typed text.")
-	return object(props, append(summaryRequired(), "origin_summary")...)
+	props["contacts"] = described(array(object(schema{
+		"id":           described(uuidString(), "The relation of the contact to the task."),
+		"contact_id":   uuidString(),
+		"display_name": described(text(200), "The contact's current display name."),
+		"role":         enum(ipc.ContactRole("").Enum()),
+	}, "id", "contact_id", "display_name", "role")).with("maxItems", 50),
+		"The people related to the task, in order. A contact is a description of a person, not an account: "+
+			"relating one sends them nothing.")
+	props["links"] = described(array(object(schema{
+		"id":               uuidString(),
+		memberKind:         enum(ipc.LinkKind("").Enum()),
+		"target":           described(text(2048), "An HTTP or HTTPS URL, a reference to a source object, or the ID of another task."),
+		"label":            text(200),
+		"source_origin_id": described(uuidString(), "The source origin of a source reference, present only for that kind."),
+		memberCreatedAt:    timestamp(),
+		memberUpdatedAt:    timestamp(),
+	}, "id", memberKind, "target", memberCreatedAt, memberUpdatedAt)).with("maxItems", 100),
+		"The task's links, in order. Taskline never fetches a link's target; a task reference grants no access to that task.")
+	return object(props, append(summaryRequired(), "origin_summary", "contacts", "links")...)
 }
 
 func mutationSchema() schema {

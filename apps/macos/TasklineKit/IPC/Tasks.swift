@@ -562,11 +562,14 @@ extension IPC {
         /// as after deleting a large group; the change feed has them all.
         /// Absent when the list is whole, and from an older helper.
         public var affectedTruncated: Bool?
-        /// The task, group or organization the command left, by the kind
-        /// its method changes; absent when the outcome is already_applied.
+        /// The task, group, organization or contact the command left, by
+        /// the kind its method changes; absent when the outcome is
+        /// already_applied. A command on a task's contacts or links leaves
+        /// the task.
         public var task: Task?
         public var group: Group?
         public var organization: Organization?
+        public var contact: Contact?
         public var refetch: [Ref]?
 
         public enum CodingKeys: String, CodingKey, CaseIterable {
@@ -574,7 +577,7 @@ extension IPC {
             case commitSeq = "commit_seq"
             case affected
             case affectedTruncated = "affected_truncated"
-            case task, group, organization, refetch
+            case task, group, organization, contact, refetch
         }
     }
 }

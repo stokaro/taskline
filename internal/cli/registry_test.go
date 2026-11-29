@@ -59,7 +59,11 @@ func (f *fakeCore) GetTaskDetail(_ context.Context, _ application.Actor, q appli
 	if !ok {
 		content = domain.TaskContent{Typed: true}
 	}
-	return application.TaskDetail{Task: e, Origins: domain.TaskOrigins(e.Organization, content)}, nil
+	d := application.TaskDetail{Task: e, Origins: domain.TaskOrigins(e.Organization, content)}
+	if f.relations != nil {
+		d.Contacts, d.Links = f.relations.of(q.ID)
+	}
+	return d, nil
 }
 
 func (f *fakeCore) AuthenticateClient(_ context.Context, name, token string) (application.Actor, application.Client, error) {
@@ -93,7 +97,11 @@ func (f *fakeCore) RegisterClient(
 	r := &f.registry
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.calls = append(r.calls, "register "+n.String())
+	call := "register " + n.String()
+	if cmd.Scopes != 0 {
+		call += " " + cmd.Scopes.String()
+	}
+	r.calls = append(r.calls, call)
 	if slices.ContainsFunc(r.clients, func(c registered) bool { return c.client.Name == n }) {
 		return application.IssuedClient{}, domain.Invalid("name", domain.ReasonDuplicate, "an MCP client with this name is already registered")
 	}

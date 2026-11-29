@@ -111,22 +111,35 @@ func (s *Server) updateOrganization(ctx context.Context, actor application.Actor
 
 func (s *Server) listOrganizations(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error) {
 	var p ipc.ListOrganizationsParams
-	if err := decodeParams(params, &p); err != nil {
-		return nil, invalidParams(err)
-	}
-	ws, errs := parse(nil, "workspace_id", p.WorkspaceID, domain.ParseWorkspaceID)
-	if err := errors.Join(errs...); err != nil {
+	ws, err := workspaceParams(params, &p, func() string { return p.WorkspaceID })
+	if err != nil {
 		return nil, err
 	}
 	orgs, err := s.cfg.Service.ListOrganizations(ctx, actor, ws)
 	if err != nil {
 		return nil, err
 	}
-	out := ipc.ListOrganizationsResult{Organizations: make([]ipc.Organization, 0, len(orgs))}
-	for i := range orgs {
-		out.Organizations = append(out.Organizations, ipc.OrganizationOf(orgs[i]))
+	return ipc.ListOrganizationsResult{Organizations: convertAll(orgs, ipc.OrganizationOf)}, nil
+}
+
+// workspaceParams decodes the params of a list of a workspace into p and
+// returns the workspace that id reads from them.
+func workspaceParams(params jsontext.Value, p any, id func() string) (domain.WorkspaceID, error) {
+	if err := decodeParams(params, p); err != nil {
+		return domain.WorkspaceID{}, invalidParams(err)
 	}
-	return out, nil
+	ws, errs := parse(nil, "workspace_id", id(), domain.ParseWorkspaceID)
+	return ws, errors.Join(errs...)
+}
+
+// convertAll converts each member of in with conv, into a list that is
+// empty, not null, when in is.
+func convertAll[T, W any](in []T, conv func(T) W) []W {
+	out := make([]W, 0, len(in))
+	for i := range in {
+		out = append(out, conv(in[i]))
+	}
+	return out
 }
 
 func (s *Server) createGroup(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error) {

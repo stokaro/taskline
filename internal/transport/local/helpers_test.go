@@ -66,9 +66,11 @@ type fakeService struct {
 	rotate   func(ctx context.Context, name string) (application.IssuedClient, error)
 	revoke   func(ctx context.Context, name string) (application.Client, error)
 	actors   []application.Actor
-	// GroupService serves the organizations and groups methods; nil fails
-	// the test that reaches one.
+	// GroupService serves the organizations and groups methods, and
+	// ContactService the contacts methods and those on a task's contacts
+	// and links; nil fails the test that reaches one.
 	local.GroupService
+	local.ContactService
 }
 
 func (f *fakeService) GetTaskDetail(ctx context.Context, a application.Actor, q application.GetTask) (application.TaskDetail, error) {

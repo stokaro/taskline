@@ -97,7 +97,9 @@ $ taskline task show --json faf1f4af-980a-450e-9a82-c95c59165416
       }
     ],
     "organization_key_eligible": false
-  }
+  },
+  "contacts": [],
+  "links": []
 }
 exit 0
 

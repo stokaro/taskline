@@ -47,20 +47,29 @@ extension IPC {
         }
     }
 
-    /// A task as tasks.get returns it: the task's members, inlined, and the
-    /// summary of its origins.
+    /// A task as tasks.get returns it: the task's members, inlined, the
+    /// summary of its origins, and its contacts and links in their order.
     public struct TaskDetail: Codable, Hashable, Sendable {
         public var task: Task
         /// Absent from an older helper, which records no provenance.
         public var originSummary: OriginSummary?
+        /// At most 50; absent from an older helper, which has no contacts.
+        public var contacts: [TaskContact]?
+        /// At most 100; absent from an older helper, which has no links.
+        public var links: [TaskLink]?
 
-        public init(task: Task, originSummary: OriginSummary? = nil) {
+        public init(
+            task: Task, originSummary: OriginSummary? = nil, contacts: [TaskContact]? = nil, links: [TaskLink]? = nil
+        ) {
             self.task = task
             self.originSummary = originSummary
+            self.contacts = contacts
+            self.links = links
         }
 
         public enum CodingKeys: String, CodingKey, CaseIterable {
             case originSummary = "origin_summary"
+            case contacts, links
         }
 
         /// The members of the schema's TaskDetail definition.
@@ -70,14 +79,18 @@ extension IPC {
 
         public init(from decoder: any Decoder) throws {
             task = try Task(from: decoder)
-            originSummary = try decoder.container(keyedBy: CodingKeys.self)
-                .decodeIfPresent(OriginSummary.self, forKey: .originSummary)
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            originSummary = try container.decodeIfPresent(OriginSummary.self, forKey: .originSummary)
+            contacts = try container.decodeIfPresent([TaskContact].self, forKey: .contacts)
+            links = try container.decodeIfPresent([TaskLink].self, forKey: .links)
         }
 
         public func encode(to encoder: any Encoder) throws {
             try task.encode(to: encoder)
             var container = encoder.container(keyedBy: CodingKeys.self)
             try container.encodeIfPresent(originSummary, forKey: .originSummary)
+            try container.encodeIfPresent(contacts, forKey: .contacts)
+            try container.encodeIfPresent(links, forKey: .links)
         }
     }
 }

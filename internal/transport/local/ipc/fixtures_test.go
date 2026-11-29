@@ -46,6 +46,12 @@ const (
 	fxEpoch     = "e1-9d8c7b6a5f4e4d3c-1"
 	fxGroup     = "4a3b2c1d-0e9f-4a8b-b7c6-d5e4f3a2b1c0"
 	fxOrg       = "5d4c3b2a-1908-4f7e-8d6c-5b4a39281706"
+	fxContact   = "8c7b6a59-4837-4261-a5f4-e3d2c1b0a998"
+	fxMethod    = "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5e"
+	fxRelation  = "9e8d7c6b-5a49-4382-b716-05f4e3d2c1b0"
+	fxLink      = "6f5e4d3c-2b1a-4098-8f7e-6d5c4b3a2910"
+	fxLinkB     = "0a9b8c7d-6e5f-4a4b-9c3d-2e1f0a9b8c7d"
+	fxSource    = "3d2c1b0a-9f8e-4d7c-a6b5-4c3b2a190807"
 )
 
 func fxTime(minute int) time.Time { return time.Date(2026, 11, 27, 9, minute, 0, 123456000, time.UTC) }
@@ -158,6 +164,26 @@ func fixtures(c *qt.C) []fixture {
 		ID: fxOrg, WorkspaceID: fxWorkspace, Revision: 2, Name: "Acme", PersonalSourcesAllowed: true,
 		CreatedAt: fxTime(1), CreatedBy: fxOwner, UpdatedAt: fxTime(2), UpdatedBy: fxOwner,
 	}
+	ada := ipc.Contact{
+		ID: fxContact, WorkspaceID: fxWorkspace, Revision: 1, DisplayName: "Ada Lovelace", OrganizationName: "Acme",
+		Note: "Prefers mornings.", Methods: []ipc.ContactMethod{{ID: fxMethod, Kind: "email", Value: "ada@example.com"}},
+		CreatedAt: fxTime(5), CreatedBy: fxOwner, UpdatedAt: fxTime(5), UpdatedBy: fxOwner,
+	}
+	related := ipc.TaskDetail{
+		Task: done, OriginSummary: ipc.OriginSummary{Origins: []ipc.Origin{{Scope: "organization", OrganizationID: fxOrg}}},
+		Contacts: []ipc.TaskContact{{ID: fxRelation, ContactID: fxContact, DisplayName: "Ada Lovelace", Role: "requester"}},
+		Links: []ipc.TaskLink{
+			{
+				ID: fxLink, Kind: "external_url", Target: "https://example.com/passport", Label: "Appointment form",
+				CreatedAt: fxTime(6), UpdatedAt: fxTime(7),
+			},
+			{ID: fxLinkB, Kind: "source_reference", Target: "mail:42", SourceOriginID: fxSource, CreatedAt: fxTime(6), UpdatedAt: fxTime(6)},
+		},
+	}
+	stale := failure(ipc.CodeRevisionConflict, false, "the contact changed since revision 1")
+	staleContact := ada
+	staleContact.Revision, staleContact.DisplayName, staleContact.UpdatedAt = 2, "Ada King", fxTime(8)
+	stale.Data.CurrentContact = &staleContact
 	busy := failure(ipc.CodeTemporarilyUnavailable, true, "the core is opening its store")
 	client := ipc.Actor{
 		Kind: ipc.ActorClient, Client: &ipc.ClientRef{ID: fxClient, Name: "claude-personal"}, Scopes: []ipc.Scope{"read"},
@@ -176,6 +202,7 @@ func fixtures(c *qt.C) []fixture {
 		{"Response/ambiguous-time", ipc.Response{JSONRPC: ipc.JSONRPCVersion, ID: jsontext.Value("4"), Error: ambiguous}},
 		{"Response/revision-conflict", ipc.Response{JSONRPC: ipc.JSONRPCVersion, ID: jsontext.Value("3"), Error: conflict}},
 		{"Response/revision-conflict-fields", ipc.Response{JSONRPC: ipc.JSONRPCVersion, ID: jsontext.Value("5"), Error: edited}},
+		{"Response/revision-conflict-contact", ipc.Response{JSONRPC: ipc.JSONRPCVersion, ID: jsontext.Value("6"), Error: stale}},
 		{"Response/incompatible-version", ipc.Response{JSONRPC: ipc.JSONRPCVersion, ID: jsontext.Value("1"), Error: notReplaced}},
 		{"Response/temporarily-unavailable", ipc.Response{JSONRPC: ipc.JSONRPCVersion, ID: jsontext.Value("null"), Error: busy}},
 		{"Response/no-data", ipc.Response{
@@ -296,6 +323,17 @@ func fixtures(c *qt.C) []fixture {
 			Origins: []ipc.Origin{{Scope: "organization", OrganizationID: fxOrg}}, OrganizationKeyEligible: true,
 		}}},
 		{"TaskDetail/no-content", ipc.TaskDetail{Task: created, OriginSummary: ipc.OriginSummary{Origins: []ipc.Origin{}}}},
+		{"TaskDetail/relations", related},
+		{"Contact/full", ada},
+		{"Contact/minimal", ipc.Contact{
+			ID: fxContact, WorkspaceID: fxWorkspace, Revision: 3, DisplayName: "Grace Hopper", Methods: []ipc.ContactMethod{},
+			CreatedAt: fxTime(5), CreatedBy: fxOwner, UpdatedAt: fxTime(9), UpdatedBy: fxOwner,
+		}},
+		{"ListContactsResult/two", ipc.ListContactsResult{Contacts: []ipc.ContactSummary{
+			{ID: fxContact, Revision: 1, DisplayName: "Ada Lovelace"},
+			{ID: fxRelation, Revision: 4, DisplayName: "Grace Hopper"},
+		}}},
+		{"ListContactsResult/empty", ipc.ListContactsResult{Contacts: []ipc.ContactSummary{}}},
 		{"MutationResult/applied", ipc.MutationResult{
 			Outcome: "applied", Command: ipc.MethodTasksCreate, CommitSeq: 12, Task: &created,
 			Affected: []ipc.Affected{{Kind: "task", ID: fxTaskA, Revision: 1}},
@@ -313,6 +351,10 @@ func fixtures(c *qt.C) []fixture {
 		{"MutationResult/organization", ipc.MutationResult{
 			Outcome: "applied", Command: ipc.MethodOrganizationsUpdate, CommitSeq: 15, Organization: &acme,
 			Affected: []ipc.Affected{{Kind: "organization", ID: fxOrg, Revision: 2}},
+		}},
+		{"MutationResult/contact", ipc.MutationResult{
+			Outcome: "applied", Command: ipc.MethodContactsCreate, CommitSeq: 16, Contact: &ada,
+			Affected: []ipc.Affected{{Kind: "contact", ID: fxContact, Revision: 1}},
 		}},
 		{"MutationResult/already-applied", ipc.MutationResult{
 			Outcome: "already_applied", Command: ipc.MethodTasksCreate, CommitSeq: 12,

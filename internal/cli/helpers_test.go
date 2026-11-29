@@ -75,9 +75,13 @@ type fakeCore struct {
 	// conflicting names the fields a revision conflict reports as edited
 	// since the expected revision.
 	conflicting []string
-	// GroupService serves the organizations and groups methods; nil fails
-	// the test that reaches one.
+	// GroupService serves the organizations and groups methods, and
+	// ContactService the contacts methods and those on a task's contacts
+	// and links; nil fails the test that reaches one. relations, when
+	// set, gives tasks.get the contacts and links of a task.
 	local.GroupService
+	local.ContactService
+	relations *fakeContacts
 }
 
 func newFakeCore(c *qt.C) *fakeCore {

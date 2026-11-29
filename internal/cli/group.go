@@ -34,7 +34,7 @@ func groupCmd(env Env) *cobra.Command {
 func orgAddCmd(env Env) *cobra.Command {
 	var flags mutationFlags
 	cmd := &cobra.Command{
-		Use:   "add NAME...",
+		Use:   addNamesUse,
 		Short: "Create an organization; the words of NAME are joined with spaces",
 		Args:  cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -104,25 +104,7 @@ func orgSetCmd(env Env) *cobra.Command {
 }
 
 func orgListCmd(env Env) *cobra.Command {
-	var asJSON bool
-	cmd := &cobra.Command{
-		Use:   listUse,
-		Short: "List the organizations by name",
-		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			s, err := open(cmd.Context(), env)
-			if err != nil {
-				return err
-			}
-			out, err := s.organizations(cmd.Context())
-			if err != nil {
-				return s.close(err)
-			}
-			return s.close(printer{env.Stdout, asJSON}.organizations(out))
-		},
-	}
-	cmd.Flags().BoolVar(&asJSON, "json", false, "print the result as JSON")
-	return cmd
+	return readCmd(env, listUse, "List the organizations by name", (*session).organizations, printer.organizations)
 }
 
 // placeFlags place a group among its siblings: last by default, first
@@ -167,7 +149,7 @@ func groupAddCmd(env Env) *cobra.Command {
 		parent, org string
 	)
 	cmd := &cobra.Command{
-		Use:   "add NAME...",
+		Use:   addNamesUse,
 		Short: "Create a root group, or with --parent a subgroup; the words of NAME are joined with spaces",
 		Long: "Create a root group, or with --parent a subgroup of an active root group; the words of NAME are joined " +
 			"with spaces. Groups have two levels: a subgroup cannot have subgroups. The group goes last among its " +
@@ -463,6 +445,9 @@ func entityText(res ipc.MutationResult) (string, int64) {
 		}
 		return line, o.Revision
 	}
+	if c := res.Contact; c != nil {
+		return contactText(c), c.Revision
+	}
 	return "", 0
 }
 
@@ -472,7 +457,8 @@ func entityText(res ipc.MutationResult) (string, int64) {
 // siblings lists them after it.
 func prunedText(res ipc.MutationResult) (string, int64, bool) {
 	for _, a := range res.Affected {
-		if a.Kind == application.KindTask || a.Kind == application.KindGroup || a.Kind == application.KindOrganization {
+		switch a.Kind {
+		case application.KindTask, application.KindGroup, application.KindOrganization, application.KindContact:
 			return a.ID, a.Revision, true
 		}
 	}

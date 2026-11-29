@@ -93,6 +93,8 @@ private let codecs: [String: @Sendable (Data) throws -> Data] = [
     "MutationResult": roundTrip(IPC.MutationResult.self),
     "ListChangesParams": roundTrip(IPC.ListChangesParams.self),
     "ListChangesResult": roundTrip(IPC.ListChangesResult.self),
+    "Contact": roundTrip(IPC.Contact.self),
+    "ListContactsResult": roundTrip(IPC.ListContactsResult.self),
 ]
 
 @Suite("Golden messages")
@@ -460,6 +462,12 @@ struct SchemaTests {
             ("ListChangesResult", Self.keys(IPC.ListChangesResult.CodingKeys.self)),
             ("Group", Self.keys(IPC.Group.CodingKeys.self)),
             ("Organization", Self.keys(IPC.Organization.CodingKeys.self)),
+            ("Contact", Self.keys(IPC.Contact.CodingKeys.self)),
+            ("ContactMethod", Self.keys(IPC.ContactMethod.CodingKeys.self)),
+            ("ContactSummary", Self.keys(IPC.ContactSummary.CodingKeys.self)),
+            ("ListContactsResult", Self.keys(IPC.ListContactsResult.CodingKeys.self)),
+            ("TaskContact", Self.keys(IPC.TaskContact.CodingKeys.self)),
+            ("TaskLink", Self.keys(IPC.TaskLink.CodingKeys.self)),
         ]
         for (name, swift) in types {
             let schema = try #require(properties(name), "the schema has no \(name)")
@@ -510,13 +518,14 @@ struct SchemaTests {
     /// has neither of the first two (FixtureTests.anOlderHelloDecodes),
     /// whose tasks have no organization assignment
     /// (FixtureTests.tasksCarryTheirPlace), whose organizations have no
-    /// settings (OrganizationFixtureTests.organizationsCarryTheirSettings)
-    /// and whose task reads have no origin summary
-    /// (OriginFixtureTests.readsCarryTheOrigins).
+    /// settings (OrganizationFixtureTests.organizationsCarryTheirSettings),
+    /// whose task reads have no origin summary
+    /// (OriginFixtureTests.readsCarryTheOrigins) and no contacts or links
+    /// (ContactFixtureTests.readsCarryContactsAndLinks).
     private static let readAsOptional: Set<String> = [
         "HelloResult.features", "Limits.max_notification_changes", "Task.organization_assignment",
         "TaskSummary.organization_assignment", "Organization.personal_sources_allowed",
-        "TaskDetail.organization_assignment", "TaskDetail.origin_summary",
+        "TaskDetail.organization_assignment", "TaskDetail.origin_summary", "TaskDetail.contacts", "TaskDetail.links",
     ]
 
     /// An object in a fixture, where it is and the schema type it has.
@@ -597,6 +606,9 @@ struct SchemaTests {
             ("OrganizationAssignment", IPC.OrganizationAssignment.allCases.map(\.rawValue)),
             ("OriginScope", IPC.OriginScope.allCases.map(\.rawValue)),
             ("ListOrder", IPC.ListOrder.allCases.map(\.rawValue)),
+            ("ContactMethodKind", IPC.ContactMethodKind.allCases.map(\.rawValue)),
+            ("ContactRole", IPC.ContactRole.allCases.map(\.rawValue)),
+            ("LinkKind", IPC.LinkKind.allCases.map(\.rawValue)),
         ]
         for (name, swift) in enums {
             let schema = try #require(values(name), "the schema has no enum \(name)")

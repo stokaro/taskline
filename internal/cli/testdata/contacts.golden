@@ -1,0 +1,191 @@
+$ taskline contact add Ada Lovelace --org-name Acme --note Prefers mornings. --email ada@example.com --phone +1 555 0100
+62a3c5ef-7137-4ab8-92ee-d59d2837f205 "Ada Lovelace", revision 1 (applied)
+exit 0
+
+$ taskline contact add Grace Hopper
+8ce0a3fa-da3f-47ee-a111-97cebd95306c "Grace Hopper", revision 1 (applied)
+exit 0
+
+$ taskline contact list
+ID                                    REVISION  NAME
+62a3c5ef-7137-4ab8-92ee-d59d2837f205  1         Ada Lovelace
+8ce0a3fa-da3f-47ee-a111-97cebd95306c  1         Grace Hopper
+exit 0
+
+$ taskline contact show 62a3c5ef-7137-4ab8-92ee-d59d2837f205
+ID                 62a3c5ef-7137-4ab8-92ee-d59d2837f205
+NAME               Ada Lovelace
+ORGANIZATION NAME  Acme
+REVISION           1
+EMAIL              ada@example.com
+PHONE              +1 555 0100
+
+NOTE
+  Prefers mornings.
+exit 0
+
+$ taskline contact edit 62a3c5ef-7137-4ab8-92ee-d59d2837f205 --name Ada King --clear-note
+62a3c5ef-7137-4ab8-92ee-d59d2837f205 "Ada King", revision 1 (looked up) -> 2 (applied)
+! taskline: revision 1 looked up
+exit 0
+
+$ taskline contact edit --revision 1 62a3c5ef-7137-4ab8-92ee-d59d2837f205 --note Evenings
+! taskline: contacts.update: expected revision 1, but the contact is at revision 2 (revision_conflict)
+exit 1
+
+$ taskline contact edit 62a3c5ef-7137-4ab8-92ee-d59d2837f205
+! taskline: nothing to change: pass --name, --org-name, --clear-org-name, --note, --clear-note, --email, --phone, --url or --clear-methods
+exit 1
+
+$ taskline task link add 605c7185-0aa6-4831-87ab-5e64c52cdad8 https://example.com/passport --label Appointment form
+link bf6167f1-36f3-4114-953e-d6b26422394f on 605c7185-0aa6-4831-87ab-5e64c52cdad8 open, revision 2 (applied)
+exit 0
+
+$ taskline task link add --position 0 605c7185-0aa6-4831-87ab-5e64c52cdad8 81e91378-001c-452d-9049-f0daf9fc755e
+link 5293d3fa-2d70-4e4c-9b56-9ca1b3eedd57 on 605c7185-0aa6-4831-87ab-5e64c52cdad8 open, revision 3 (applied)
+exit 0
+
+$ taskline task contact add --role requester 605c7185-0aa6-4831-87ab-5e64c52cdad8 62a3c5ef-7137-4ab8-92ee-d59d2837f205
+relation bae9bb55-bdb1-4b10-bb7c-a8f893dd5560 on 605c7185-0aa6-4831-87ab-5e64c52cdad8 open, revision 4 (applied)
+exit 0
+
+$ taskline task contact add --role assignee --revision 4 605c7185-0aa6-4831-87ab-5e64c52cdad8 8ce0a3fa-da3f-47ee-a111-97cebd95306c
+relation 8f1896d7-83a2-4d1f-98e2-603d68c78ddc on 605c7185-0aa6-4831-87ab-5e64c52cdad8 open, revision 4 -> 5 (applied)
+exit 0
+
+$ taskline task show 605c7185-0aa6-4831-87ab-5e64c52cdad8
+ID            605c7185-0aa6-4831-87ab-5e64c52cdad8
+TITLE         Renew the passport
+STATUS        open
+REVISION      5
+URGENCY       normal
+GROUP         Inbox
+ORGANIZATION  personal (inherited)
+
+CONTACTS
+  ID                                    ROLE       NAME          CONTACT
+  bae9bb55-bdb1-4b10-bb7c-a8f893dd5560  requester  Ada King      62a3c5ef-7137-4ab8-92ee-d59d2837f205
+  8f1896d7-83a2-4d1f-98e2-603d68c78ddc  assignee   Grace Hopper  8ce0a3fa-da3f-47ee-a111-97cebd95306c
+
+LINKS
+  ID                                    KIND            TARGET                                LABEL
+  5293d3fa-2d70-4e4c-9b56-9ca1b3eedd57  task_reference  81e91378-001c-452d-9049-f0daf9fc755e
+  bf6167f1-36f3-4114-953e-d6b26422394f  external_url    https://example.com/passport          Appointment form
+exit 0
+
+$ taskline task link edit 605c7185-0aa6-4831-87ab-5e64c52cdad8 bf6167f1-36f3-4114-953e-d6b26422394f --clear-label
+605c7185-0aa6-4831-87ab-5e64c52cdad8 open, revision 6 (applied)
+exit 0
+
+$ taskline task link edit 605c7185-0aa6-4831-87ab-5e64c52cdad8 bf6167f1-36f3-4114-953e-d6b26422394f --position 0
+605c7185-0aa6-4831-87ab-5e64c52cdad8 open, revision 7 (applied)
+exit 0
+
+$ taskline task link rm 605c7185-0aa6-4831-87ab-5e64c52cdad8 5293d3fa-2d70-4e4c-9b56-9ca1b3eedd57
+605c7185-0aa6-4831-87ab-5e64c52cdad8 open, revision 8 (applied)
+exit 0
+
+$ taskline task contact rm 605c7185-0aa6-4831-87ab-5e64c52cdad8 bae9bb55-bdb1-4b10-bb7c-a8f893dd5560
+605c7185-0aa6-4831-87ab-5e64c52cdad8 open, revision 9 (applied)
+exit 0
+
+$ taskline task show --json 605c7185-0aa6-4831-87ab-5e64c52cdad8
+{
+  "id": "605c7185-0aa6-4831-87ab-5e64c52cdad8",
+  "workspace_id": "7a1c0000-0000-4000-8000-000000000002",
+  "revision": 9,
+  "title": "Renew the passport",
+  "status": "open",
+  "urgency": "normal",
+  "pinned": false,
+  "deadline": {
+    "kind": "none"
+  },
+  "created_at": "2026-11-26T09:00:00Z",
+  "created_by": "7a1c0000-0000-4000-8000-000000000001",
+  "updated_at": "2026-11-27T09:11:00Z",
+  "updated_by": "7a1c0000-0000-4000-8000-000000000001",
+  "activation_seq": 1,
+  "sort_key": "V",
+  "organization_assignment": "inherited",
+  "origin_summary": {
+    "origins": [
+      {
+        "scope": "personal"
+      }
+    ],
+    "organization_key_eligible": false
+  },
+  "contacts": [
+    {
+      "id": "8f1896d7-83a2-4d1f-98e2-603d68c78ddc",
+      "contact_id": "8ce0a3fa-da3f-47ee-a111-97cebd95306c",
+      "display_name": "Grace Hopper",
+      "role": "assignee"
+    }
+  ],
+  "links": [
+    {
+      "id": "bf6167f1-36f3-4114-953e-d6b26422394f",
+      "kind": "external_url",
+      "target": "https://example.com/passport",
+      "created_at": "2026-11-27T09:04:00Z",
+      "updated_at": "2026-11-27T09:08:00Z"
+    }
+  ]
+}
+exit 0
+
+$ taskline task link add --json 81e91378-001c-452d-9049-f0daf9fc755e https://example.com/report
+{
+  "link_id": "30811f4d-79d0-4e2c-a833-4d3f23ce5fbb",
+  "outcome": "applied",
+  "command": "tasks.add_link",
+  "commit_seq": 0,
+  "affected": [],
+  "task": {
+    "id": "81e91378-001c-452d-9049-f0daf9fc755e",
+    "workspace_id": "7a1c0000-0000-4000-8000-000000000002",
+    "revision": 2,
+    "title": "Draft report",
+    "status": "open",
+    "urgency": "normal",
+    "pinned": false,
+    "deadline": {
+      "kind": "none"
+    },
+    "created_at": "2026-11-26T09:01:00Z",
+    "created_by": "7a1c0000-0000-4000-8000-000000000001",
+    "updated_at": "2026-11-27T09:12:00Z",
+    "updated_by": "7a1c0000-0000-4000-8000-000000000001",
+    "activation_seq": 1,
+    "sort_key": "V001",
+    "organization_assignment": "inherited"
+  }
+}
+exit 0
+
+$ taskline task contact add 605c7185-0aa6-4831-87ab-5e64c52cdad8 62a3c5ef-7137-4ab8-92ee-d59d2837f205
+! taskline: --role: pass assignee, requester, collaborator or external
+exit 1
+
+$ taskline task link add 605c7185-0aa6-4831-87ab-5e64c52cdad8 ftp://example.com/file
+! taskline: tasks.add_link: target: the URL must be an absolute http or https URL with a host (validation_failed)
+exit 1
+
+$ taskline task link edit 605c7185-0aa6-4831-87ab-5e64c52cdad8 bf6167f1-36f3-4114-953e-d6b26422394f
+! taskline: nothing to change: pass --label, --clear-label or --position
+exit 1
+
+$ taskline task link add --revision 1 605c7185-0aa6-4831-87ab-5e64c52cdad8 https://example.com/other
+! taskline: tasks.add_link: expected revision 1, but the task is at revision 9 (revision_conflict)
+exit 1
+
+$ taskline task link add --position -1 605c7185-0aa6-4831-87ab-5e64c52cdad8 https://example.com/other
+! taskline: --position: the position must be 0 or more
+exit 1
+
+$ taskline contact show 7a1c0000-5555-4222-8333-444455556666
+! taskline: contacts.get: the contact 7a1c0000-5555-4222-8333-444455556666 does not exist (not_found)
+exit 1
+

@@ -1453,6 +1453,45 @@
           "format": "date-time",
           "type": "string"
         },
+        "contacts": {
+          "description": "The people related to the task, in order. A contact is a description of a person, not an account: relating one sends them nothing.",
+          "items": {
+            "properties": {
+              "contact_id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "display_name": {
+                "description": "The contact's current display name.",
+                "maxLength": 200,
+                "type": "string"
+              },
+              "id": {
+                "description": "The relation of the contact to the task.",
+                "format": "uuid",
+                "type": "string"
+              },
+              "role": {
+                "enum": [
+                  "assignee",
+                  "requester",
+                  "collaborator",
+                  "external"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "contact_id",
+              "display_name",
+              "role"
+            ],
+            "type": "object"
+          },
+          "maxItems": 50,
+          "type": "array"
+        },
         "created_at": {
           "format": "date-time",
           "type": "string"
@@ -1519,6 +1558,57 @@
         "id": {
           "format": "uuid",
           "type": "string"
+        },
+        "links": {
+          "description": "The task's links, in order. Taskline never fetches a link's target; a task reference grants no access to that task.",
+          "items": {
+            "properties": {
+              "created_at": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "external_url",
+                  "source_reference",
+                  "task_reference"
+                ],
+                "type": "string"
+              },
+              "label": {
+                "maxLength": 200,
+                "type": "string"
+              },
+              "source_origin_id": {
+                "description": "The source origin of a source reference, present only for that kind.",
+                "format": "uuid",
+                "type": "string"
+              },
+              "target": {
+                "description": "An HTTP or HTTPS URL, a reference to a source object, or the ID of another task.",
+                "maxLength": 2048,
+                "type": "string"
+              },
+              "updated_at": {
+                "format": "date-time",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "kind",
+              "target",
+              "created_at",
+              "updated_at"
+            ],
+            "type": "object"
+          },
+          "maxItems": 100,
+          "type": "array"
         },
         "organization_assignment": {
           "description": "inherited: the task takes the organization of its group. explicit: the task has its own organization, or none.",
@@ -1635,7 +1725,9 @@
         "created_by",
         "updated_at",
         "updated_by",
-        "origin_summary"
+        "origin_summary",
+        "contacts",
+        "links"
       ],
       "type": "object"
     },

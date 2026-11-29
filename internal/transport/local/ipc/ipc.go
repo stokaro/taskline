@@ -76,6 +76,8 @@ func Methods() []string {
 		MethodOrganizationsCreate, MethodOrganizationsRename, MethodOrganizationsUpdate, MethodOrganizationsList,
 		MethodGroupsCreate, MethodGroupsUpdate, MethodGroupsMove, MethodGroupsArchive, MethodGroupsUnarchive, MethodGroupsList,
 		MethodGroupsDelete,
+		MethodContactsCreate, MethodContactsUpdate, MethodContactsList, MethodContactsGet,
+		MethodTasksAddLink, MethodTasksUpdateLink, MethodTasksRemoveLink, MethodTasksAddContact, MethodTasksRemoveContact,
 	}
 }
 
@@ -179,11 +181,13 @@ type ErrorData struct {
 	// Fields lists the invalid fields of a validation_failed error.
 	Fields []FieldError `json:"fields,omitzero"`
 	// Current is the stored task of a revision_conflict error over a task,
-	// CurrentGroup the stored group and CurrentOrganization the stored
-	// organization of one over those.
+	// CurrentGroup the stored group, CurrentOrganization the stored
+	// organization and CurrentContact the stored contact of one over
+	// those.
 	Current             *Task         `json:"current,omitzero"`
 	CurrentGroup        *Group        `json:"current_group,omitzero"`
 	CurrentOrganization *Organization `json:"current_organization,omitzero"`
+	CurrentContact      *Contact      `json:"current_contact,omitzero"`
 	// ConflictingFields lists, for a revision_conflict over a task, the
 	// fields the request sets that an explicit edit changed after its
 	// expected_revision; absent when none is known to have changed.

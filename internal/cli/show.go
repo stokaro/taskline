@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/spf13/cobra"
 
@@ -14,8 +15,10 @@ func taskShowCmd(env Env) *cobra.Command {
 	var asJSON, provenance bool
 	cmd := &cobra.Command{
 		Use:   "show ID",
-		Short: "Show a task with its excerpt and details",
-		Long: "Show a task as the core stores it now. --provenance adds where its content comes from, each origin " +
+		Short: "Show a task with its excerpt, details, contacts and links",
+		Long: "Show a task as the core stores it now, with its contacts and links in their order: a contact by the " +
+			"ID of its relation, which task contact rm takes, its role, name and contact ID; a link by its ID, " +
+			"kind, target and label. --provenance adds where its content comes from, each origin " +
 			"once: personal, an organization, or unknown. It also says whether a key of the task's organization may " +
 			"process the task, which needs every origin to be that organization. A general-purpose key may process " +
 			"every task. --json prints the answer of tasks.get as it is, with the origins.",
@@ -45,8 +48,9 @@ type taskPrinter struct {
 }
 
 // task prints one task: its members in two aligned columns, then its
-// excerpt and details. With provenance it adds the origins of its content
-// and whether a key of its organization may process it.
+// excerpt, details, contacts and links. With provenance it adds the
+// origins of its content and whether a key of its organization may
+// process it.
 func (p taskPrinter) task(d ipc.TaskDetail) error {
 	if p.json {
 		return writeJSON(p.w, d)
@@ -75,7 +79,54 @@ func (p taskPrinter) task(d ipc.TaskDetail) error {
 	if t.Details != "" {
 		bodies = append(bodies, "\nDETAILS\n"+indented(t.Details))
 	}
+	if len(d.Contacts) > 0 {
+		var contacts strings.Builder
+		for _, c := range d.Contacts {
+			contacts.WriteString(c.ID + "\t" + string(c.Role) + "\t" + display(c.DisplayName) + "\t" + c.ContactID + "\n")
+		}
+		bodies = append(bodies, "\nCONTACTS\n"+subTable("ID\tROLE\tNAME\tCONTACT\n"+contacts.String()))
+	}
+	if len(d.Links) > 0 {
+		var links strings.Builder
+		for i := range d.Links {
+			l := &d.Links[i]
+			links.WriteString(l.ID + "\t" + string(l.Kind) + "\t" + display(l.Target) + "\t" + display(l.Label) + "\n")
+		}
+		bodies = append(bodies, "\nLINKS\n"+subTable("ID\tKIND\tTARGET\tLABEL\n"+links.String()))
+	}
 	return p.table(rows.String(), bodies...)
+}
+
+// subTable is a table inside the text form of a task: the tab-separated
+// rows aligned in columns, as the main table aligns them, and indented by
+// two spaces. The core refuses a tab in a name, a target and a label, so
+// no cell holds one.
+func subTable(rows string) string {
+	var (
+		cells  [][]string
+		widths []int
+	)
+	for line := range strings.Lines(rows) {
+		row := strings.Split(strings.TrimSuffix(line, "\n"), "\t")
+		for i, cell := range row {
+			if i == len(widths) {
+				widths = append(widths, 0)
+			}
+			widths[i] = max(widths[i], utf8.RuneCountInString(cell))
+		}
+		cells = append(cells, row)
+	}
+	var b strings.Builder
+	for _, row := range cells {
+		var line strings.Builder
+		line.WriteString("  ")
+		for i, cell := range row[:len(row)-1] {
+			line.WriteString(cell + strings.Repeat(" ", widths[i]-utf8.RuneCountInString(cell)+2))
+		}
+		line.WriteString(row[len(row)-1])
+		b.WriteString(strings.TrimRight(line.String(), " ") + "\n")
+	}
+	return b.String()
 }
 
 // statusText is the task's status with a pinned, an archived and a

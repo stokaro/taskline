@@ -72,7 +72,8 @@ func TaskOf(e application.TaskEntity) Task {
 	return Task{TaskSummary: SummaryOf(e), Details: e.Task.Record().Details}
 }
 
-// TaskDetailOf renders a task with the summary of its origins.
+// TaskDetailOf renders a task with its contacts, its links and the summary
+// of its origins.
 func TaskDetailOf(d application.TaskDetail) TaskDetail {
 	origins := d.Origins.Origins.Origins()
 	out := TaskDetail{
@@ -85,6 +86,14 @@ func TaskDetailOf(d application.TaskDetail) TaskDetail {
 	for _, o := range origins {
 		out.OriginSummary.Origins = append(out.OriginSummary.Origins,
 			Origin{Scope: OriginScope(o.Scope), OrganizationID: o.Organization.String()})
+	}
+	out.Contacts = make([]TaskContact, 0, len(d.Contacts))
+	for i := range d.Contacts {
+		out.Contacts = append(out.Contacts, TaskContactOf(d.Contacts[i]))
+	}
+	out.Links = make([]TaskLink, 0, len(d.Links))
+	for i := range d.Links {
+		out.Links = append(out.Links, TaskLinkOf(d.Links[i]))
 	}
 	return out
 }
@@ -118,7 +127,10 @@ func MutationOf(res application.MutationResult) MutationResult {
 	case application.OrganizationEntity:
 		org := OrganizationOf(e.Organization)
 		out.Organization = &org
-	case *application.TaskEntity, *application.GroupEntity, *application.OrganizationEntity:
+	case application.ContactEntity:
+		contact := ContactOf(e.Contact)
+		out.Contact = &contact
+	case *application.TaskEntity, *application.GroupEntity, *application.OrganizationEntity, *application.ContactEntity:
 	}
 	for _, r := range res.Refetch {
 		out.Refetch = append(out.Refetch, Ref(r))

@@ -68,6 +68,15 @@ func methods() []method {
 		{ipc.MethodGroupsUnarchive, reflect.TypeFor[ipc.ChangeGroupParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodGroupsList, reflect.TypeFor[ipc.ListGroupsParams](), reflect.TypeFor[ipc.ListGroupsResult]()},
 		{ipc.MethodGroupsDelete, reflect.TypeFor[ipc.DeleteGroupParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodContactsCreate, reflect.TypeFor[ipc.CreateContactParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodContactsUpdate, reflect.TypeFor[ipc.UpdateContactParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodContactsList, reflect.TypeFor[ipc.ListContactsParams](), reflect.TypeFor[ipc.ListContactsResult]()},
+		{ipc.MethodContactsGet, reflect.TypeFor[ipc.GetContactParams](), reflect.TypeFor[ipc.Contact]()},
+		{ipc.MethodTasksAddLink, reflect.TypeFor[ipc.AddTaskLinkParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodTasksUpdateLink, reflect.TypeFor[ipc.UpdateTaskLinkParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodTasksRemoveLink, reflect.TypeFor[ipc.RemoveTaskRelationParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodTasksAddContact, reflect.TypeFor[ipc.AddTaskContactParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodTasksRemoveContact, reflect.TypeFor[ipc.RemoveTaskRelationParams](), reflect.TypeFor[ipc.MutationResult]()},
 	}
 }
 
@@ -246,6 +255,7 @@ func generate(t *testing.T) []byte {
 	// The server decodes the members of versioned params strictly at any
 	// depth.
 	g.strict[reflect.TypeFor[ipc.DeadlineSpec]()] = true
+	g.strict[reflect.TypeFor[ipc.ContactMethodSpec]()] = true
 	envelope := map[string]any{}
 	for _, part := range []struct {
 		name string

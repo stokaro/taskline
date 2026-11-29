@@ -108,6 +108,8 @@ func TestLimitsAndMethods(t *testing.T) {
 		"changes.subscribe",
 		"organizations.create", "organizations.rename", "organizations.update", "organizations.list",
 		"groups.create", "groups.update", "groups.move", "groups.archive", "groups.unarchive", "groups.list", "groups.delete",
+		"contacts.create", "contacts.update", "contacts.list", "contacts.get",
+		"tasks.add_link", "tasks.update_link", "tasks.remove_link", "tasks.add_contact", "tasks.remove_contact",
 	})
 	c.Assert(ipc.Notifications(), qt.DeepEquals, []string{"changes.committed", "changes.resync"})
 	c.Assert(ipc.Code("").Enum(), qt.DeepEquals, []string{
@@ -121,8 +123,11 @@ func TestLimitsAndMethods(t *testing.T) {
 	c.Assert(ipc.Status("").Enum(), qt.HasLen, 5)
 	c.Assert(ipc.ActiveStatus("").Enum(), qt.DeepEquals, []string{"open", "in_progress", "waiting"})
 	c.Assert(ipc.ListScope("").Enum(), qt.DeepEquals, []string{"working", "archived", "deleted"})
-	c.Assert(ipc.Scope("").Enum(), qt.DeepEquals, []string{"read", "write"})
+	c.Assert(ipc.Scope("").Enum(), qt.DeepEquals, []string{"read", "write", "admin"})
 	c.Assert(ipc.ActorKind("").Enum(), qt.DeepEquals, []string{"owner", "mcp_client"})
+	c.Assert(ipc.ContactRole("").Enum(), qt.DeepEquals, []string{"assignee", "requester", "collaborator", "external"})
+	c.Assert(ipc.LinkKind("").Enum(), qt.DeepEquals, []string{"external_url", "source_reference", "task_reference"})
+	c.Assert(ipc.ContactMethodKind("").Enum(), qt.DeepEquals, []string{"email", "phone", "url"})
 	c.Assert(ipc.OrganizationAssignment("").Enum(), qt.DeepEquals, []string{"inherited", "explicit"})
 	c.Assert(ipc.ListOrder("").Enum(), qt.DeepEquals, []string{"created", "manual"})
 }
@@ -297,7 +302,10 @@ func TestTaskDetailOf(t *testing.T) {
 	for _, tc := range tests {
 		entity := application.TaskEntity{Task: task, Organization: tc.effective}
 		got := ipc.TaskDetailOf(application.TaskDetail{Task: entity, Origins: domain.TaskOrigins(tc.effective, tc.content)})
-		c.Assert(got, qt.DeepEquals, ipc.TaskDetail{Task: ipc.TaskOf(entity), OriginSummary: tc.want}, qt.Commentf("%s", tc.name))
+		// A task with no contacts and no links has empty lists, never null.
+		c.Assert(got, qt.DeepEquals, ipc.TaskDetail{
+			Task: ipc.TaskOf(entity), OriginSummary: tc.want, Contacts: []ipc.TaskContact{}, Links: []ipc.TaskLink{},
+		}, qt.Commentf("%s", tc.name))
 		b, err := json.Marshal(got.OriginSummary)
 		c.Assert(err, qt.IsNil)
 		c.Assert(string(b), qt.Equals, tc.json, qt.Commentf("%s", tc.name))

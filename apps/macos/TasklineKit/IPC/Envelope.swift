@@ -135,6 +135,8 @@ extension IPC {
         /// The stored organization of a revision_conflict error on an
         /// organization.
         public var currentOrganization: Organization?
+        /// The stored contact of a revision_conflict error on a contact.
+        public var currentContact: Contact?
         /// The fields of a revision_conflict error on a task that an edit
         /// changed after the expected revision and that the request sets;
         /// absent when none is known to have changed.
@@ -144,8 +146,8 @@ extension IPC {
 
         public init(
             code: ErrorCode, retryable: Bool, requestID: String, fields: [FieldError]? = nil, current: Task? = nil,
-            currentGroup: Group? = nil, currentOrganization: Organization? = nil, conflictingFields: [String]? = nil,
-            supported: VersionRange? = nil
+            currentGroup: Group? = nil, currentOrganization: Organization? = nil, currentContact: Contact? = nil,
+            conflictingFields: [String]? = nil, supported: VersionRange? = nil
         ) {
             self.code = code
             self.retryable = retryable
@@ -154,6 +156,7 @@ extension IPC {
             self.current = current
             self.currentGroup = currentGroup
             self.currentOrganization = currentOrganization
+            self.currentContact = currentContact
             self.conflictingFields = conflictingFields
             self.supported = supported
         }
@@ -164,6 +167,7 @@ extension IPC {
             case fields, current
             case currentGroup = "current_group"
             case currentOrganization = "current_organization"
+            case currentContact = "current_contact"
             case conflictingFields = "conflicting_fields"
             case supported
         }

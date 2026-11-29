@@ -37,6 +37,19 @@ func (s *Server) handler(method string) handlerFunc {
 		return s.assignTaskOrganization
 	case ipc.MethodChangesList:
 		return s.listChanges
+	default:
+		for _, of := range []func(string) handlerFunc{s.clientHandler, s.groupHandler, s.contactHandler} {
+			if h := of(method); h != nil {
+				return h
+			}
+		}
+		return s.lifecycleHandler(method)
+	}
+}
+
+// clientHandler returns the handler of a clients.* method, or nil.
+func (s *Server) clientHandler(method string) handlerFunc {
+	switch method {
 	case ipc.MethodClientsRegister:
 		return s.registerClient
 	case ipc.MethodClientsList:
@@ -47,12 +60,8 @@ func (s *Server) handler(method string) handlerFunc {
 		return s.rotateClient
 	case ipc.MethodClientsRevoke:
 		return s.revokeClient
-	default:
-		if h := s.groupHandler(method); h != nil {
-			return h
-		}
-		return s.lifecycleHandler(method)
 	}
+	return nil
 }
 
 // clientMethods returns the methods an MCP client session with scopes may
@@ -63,19 +72,24 @@ func clientMethods(scopes domain.Scopes) []string {
 	out := []string{ipc.MethodHello}
 	if scopes.Has(domain.ScopeRead) {
 		out = append(out, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodChangesList, ipc.MethodChangesSubscribe,
-			ipc.MethodOrganizationsList, ipc.MethodGroupsList)
+			ipc.MethodOrganizationsList, ipc.MethodGroupsList, ipc.MethodContactsList, ipc.MethodContactsGet)
 	}
 	// Creating and renaming organizations, creating, editing and moving
 	// groups, and moving tasks and assigning their organizations are
 	// ordinary categorization, part of the write scope
 	// (docs/security-and-policy.md); archiving and deleting a group and
-	// changing an organization's settings are the owner's.
+	// changing an organization's settings are the owner's. Contacts and a
+	// task's contacts and links are task content: relating a contact sends
+	// nothing to anyone, and a link is never fetched.
 	if scopes.Has(domain.ScopeWrite) {
 		out = append(out, ipc.MethodTasksCreate, ipc.MethodTasksUpdate, ipc.MethodTasksComplete,
 			ipc.MethodTasksCancel, ipc.MethodTasksReopen, ipc.MethodTasksSetStatus, ipc.MethodTasksMove,
 			ipc.MethodTasksAssignOrganization,
 			ipc.MethodOrganizationsCreate, ipc.MethodOrganizationsRename,
-			ipc.MethodGroupsCreate, ipc.MethodGroupsUpdate, ipc.MethodGroupsMove)
+			ipc.MethodGroupsCreate, ipc.MethodGroupsUpdate, ipc.MethodGroupsMove,
+			ipc.MethodContactsCreate, ipc.MethodContactsUpdate,
+			ipc.MethodTasksAddLink, ipc.MethodTasksUpdateLink, ipc.MethodTasksRemoveLink,
+			ipc.MethodTasksAddContact, ipc.MethodTasksRemoveContact)
 	}
 	return out
 }
@@ -453,6 +467,7 @@ func (s *Server) failed(ctx context.Context, req ipc.Request, rid string, err er
 		data.Code = ipc.CodeRevisionConflict
 		current := ipc.MutationOf(application.MutationResult{Entity: rc.Current})
 		data.Current, data.CurrentGroup, data.CurrentOrganization = current.Task, current.Group, current.Organization
+		data.CurrentContact = current.Contact
 		data.ConflictingFields = rc.ConflictingFields
 	case errors.Is(err, application.ErrIdempotencyConflict):
 		data.Code = ipc.CodeIdempotencyConflict

@@ -234,7 +234,7 @@ const scopeNote = "Scopes limit what the agent can do through Taskline. They do 
 	"that runs as your user, which can read the token file.\n"
 
 func mcpRegisterCmd(env Env) *cobra.Command {
-	var asJSON bool
+	var asJSON, admin bool
 	cmd := &cobra.Command{
 		Use:   "register NAME",
 		Short: "Register an MCP client for one agent instance, with read and write scopes",
@@ -242,15 +242,20 @@ func mcpRegisterCmd(env Env) *cobra.Command {
 			"change tasks at once; narrow it with `taskline mcp scopes`. NAME has 1 to 64 lowercase letters, digits " +
 			"and hyphens, and starts and ends with a letter or a digit. Give each agent instance its own client, " +
 			"such as claude-personal and codex-work. The command prints the line that adds the client to Claude " +
-			"Code or to the Codex CLI.",
+			"Code or to the Codex CLI.\n\nWith --admin the client gets the admin scope alone: it reaches the " +
+			"administrative controls, such as the key controls that come with P1-14, and no task. Only a " +
+			"registration grants the admin scope, and `taskline mcp scopes` neither grants nor removes it.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			exe, err := executable(env)
 			if err != nil {
 				return err
 			}
-			issued, err := callCore[ipc.IssuedClient](cmd.Context(), env, ipc.MethodClientsRegister,
-				ipc.RegisterClientParams{Name: args[0]})
+			params := ipc.RegisterClientParams{Name: args[0]}
+			if admin {
+				params.Scopes = ipc.ScopesOf(domain.ScopeAdmin)
+			}
+			issued, err := callCore[ipc.IssuedClient](cmd.Context(), env, ipc.MethodClientsRegister, params)
 			if err != nil {
 				return explainDuplicate(err, args[0])
 			}
@@ -272,6 +277,7 @@ func mcpRegisterCmd(env Env) *cobra.Command {
 		},
 	}
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print the result as JSON")
+	cmd.Flags().BoolVar(&admin, "admin", false, "give the client the admin scope alone, for administrative controls")
 	return cmd
 }
 
@@ -372,6 +378,7 @@ func mcpScopesCmd(env Env) *cobra.Command {
 		Use:   "scopes NAME SCOPE...",
 		Short: "Replace the scopes of an MCP client; the change applies at once",
 		Long: "Replace the scopes of an MCP client. The scopes are read, and write, which also needs read. " +
+			"The admin scope is granted only by `taskline mcp register --admin`, and an admin client keeps it. " +
 			"The core ends the client's open sessions, so the next call runs with the new scopes. A running " +
 			"`taskline mcp --client NAME` opens a new session at once and tells the agent that its tool list " +
 			"changed; while the core cannot be reached it tries again, at most 30 s apart.",

@@ -22,7 +22,7 @@ func taskCmd(env Env) *cobra.Command {
 	cmd := &cobra.Command{Use: taskNoun, Short: "Create, list and change tasks through the running core"}
 	cmd.AddCommand(taskAddCmd(env), taskListCmd(env), taskEditCmd(env), taskCompleteCmd(env), taskCancelCmd(env), taskReopenCmd(env),
 		taskStatusCmd(env), taskArchiveCmd(env), taskUnarchiveCmd(env), taskDeleteCmd(env), taskRestoreCmd(env),
-		taskMoveCmd(env), taskOrgCmd(env), taskShowCmd(env))
+		taskMoveCmd(env), taskOrgCmd(env), taskShowCmd(env), taskLinkCmd(env), taskContactCmd(env))
 	return cmd
 }
 
@@ -75,6 +75,13 @@ func key(env Env, given string) (string, error) {
 // the command succeeded but its result could not be printed, the error
 // says what happened, so the outcome is not lost with the output.
 func (s *session) mutate(ctx context.Context, p printer, exp expectation, method, retry string, params any) error {
+	return s.mutateAs(ctx, func(res ipc.MutationResult) error { return p.mutation(res, exp) }, exp, method, retry, params)
+}
+
+// mutateAs is mutate with the result printed by out.
+func (s *session) mutateAs(
+	ctx context.Context, out func(ipc.MutationResult) error, exp expectation, method, retry string, params any,
+) error {
 	var res ipc.MutationResult
 	err := s.cl.Call(ctx, method, params, &res)
 	ce, answered := errors.AsType[*local.CallError](err)
@@ -89,7 +96,7 @@ func (s *session) mutate(ctx context.Context, p printer, exp expectation, method
 	if err != nil {
 		return err
 	}
-	if err := p.mutation(res, exp); err != nil {
+	if err := out(res); err != nil {
 		return errx.Wrap(method+" done: "+summary(res, exp)+"; "+retry+" repeats it without effect; the output failed", err)
 	}
 	return nil
