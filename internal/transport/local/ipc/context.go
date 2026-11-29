@@ -153,7 +153,8 @@ func ContextCardOf(card application.ContextCard) ContextCard {
 		r := e.Group.Record()
 		out.Kind, out.ID, out.Name, out.ParentID = domain.ContextKindGroup, r.ID.String(), r.Name, r.ParentID.String()
 		out.Revision, out.ArchivedAt, out.DeletedAt, note = int64(r.Revision), r.ArchivedAt, r.DeletedAt, r.Resume
-	case application.OrganizationEntity, *application.TaskEntity, *application.GroupEntity, *application.OrganizationEntity:
+	case application.OrganizationEntity, application.ContactEntity,
+		*application.TaskEntity, *application.GroupEntity, *application.OrganizationEntity, *application.ContactEntity:
 	}
 	out.ResumeNote, out.ResumeUpdatedAt = note.Text, note.UpdatedAt
 	for i := range card.NextTasks {

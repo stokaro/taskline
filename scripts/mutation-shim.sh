@@ -14,9 +14,10 @@
 #   1    the tests ran and failed ("FAIL <package> <time>"): killed;
 #   2    "FAIL <package> [build failed]" with a compiler or vet diagnostic
 #        (file.go:line:column:) and no sign that the toolchain or the host
-#        failed: no "signal: " of a process that died, no full disk, I/O
-#        error, read-only file system, exhausted quota, file descriptors or
-#        memory. Then the mutant does not compile;
+#        failed: no line that ends in go's report of a process that died,
+#        "<command>: signal: <name>", no full disk, I/O error, read-only
+#        file system, exhausted quota, file descriptors or memory. Then the
+#        mutant does not compile;
 #   125  anything else: a setup failure, a build failure without a diagnostic
 #        or of another package, any other exit code of go test, or a failure
 #        of this wrapper. The command and its output are appended to
@@ -75,7 +76,7 @@ if [[ $pkg != *...* ]]; then
 	if ((rc == 1)) && [[ $kind == ran ]]; then
 		:
 	elif ((rc == 1)) && [[ $kind == build ]] && grep -Eq '\.go:[0-9]+:[0-9]+: ' "$out" &&
-		! grep -Eq 'signal: ' "$out" &&
+		! grep -Eq ': signal: [^:]+$' "$out" &&
 		! grep -Eiq 'no space left on device|input/output error|read-only file system|disk quota exceeded|too many open files|cannot allocate memory' "$out"; then
 		rc=2
 	elif ((rc != 0)); then
