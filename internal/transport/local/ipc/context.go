@@ -1,6 +1,7 @@
 package ipc
 
 import (
+	"slices"
 	"time"
 
 	"github.com/stokaro/taskline/internal/application"
@@ -121,6 +122,12 @@ type ContextCard struct {
 	// in them. A command that changed nothing, a refused one and the
 	// core's own jobs are left out.
 	Recent []ContextActivity `json:"recent" jsonschema:"maxItems=10"`
+	// Links are the first 3 links of a task by their sort order, as
+	// tasks.get returns them, and Contacts the people of the task, every
+	// contact related to it, in their order. Each is absent when the task
+	// has none, and on a group's card.
+	Links    []TaskLink    `json:"links,omitzero" jsonschema:"maxItems=3"`
+	Contacts []TaskContact `json:"contacts,omitzero" jsonschema:"maxItems=50"`
 }
 
 // ContextActivity is one command in the recent activity of a card.
@@ -169,6 +176,14 @@ func ContextCardOf(card application.ContextCard) ContextCard {
 			At: a.At, Command: a.CommandType, ClientKind: ClientKind(a.ClientKind), ClientName: a.ClientName,
 			Target: Affected{Kind: a.Target.Kind, ID: a.Target.ID, Revision: int64(a.Target.Revision)},
 		}
+	}
+	for i := range card.Links {
+		l := TaskLinkOf(card.Links[i])
+		l.TargetDeleted = slices.Contains(card.DeletedTargets, card.Links[i].ID())
+		out.Links = append(out.Links, l)
+	}
+	for i := range card.Contacts {
+		out.Contacts = append(out.Contacts, TaskContactOf(card.Contacts[i]))
 	}
 	return out
 }

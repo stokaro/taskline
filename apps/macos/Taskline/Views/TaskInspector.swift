@@ -7,9 +7,8 @@ import TasklineKit
 /// revision shown, and Edit > Undo makes it back. A change that would
 /// replace one made elsewhere, because the core refused it or because the
 /// field changed while the user typed, waits in a banner until the user
-/// applies it again or discards it. The group joins these fields with
-/// P1-02, as one more ``TaskEdit`` that queues, shows and undoes the same
-/// way.
+/// applies it again or discards it. The group is one more ``TaskEdit``
+/// that queues, shows and undoes the same way (GroupField).
 struct TaskInspector: View {
     @Environment(AppModel.self) private var model
 
@@ -51,6 +50,7 @@ private struct TaskFields: View {
                 }
             }
             Section {
+                GroupField(task: task)
                 choice(
                     "Status",
                     PopUpChoice(
@@ -392,6 +392,7 @@ extension TaskField {
         case .pinned: String(localized: "pinning")
         case .status: String(localized: "the status")
         case .deadline: String(localized: "the deadline")
+        case .group: String(localized: "the group")
         }
     }
 }

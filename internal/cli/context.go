@@ -204,7 +204,8 @@ func contextResumeCmd(env Env) *cobra.Command {
 }
 
 // card writes a context card: a line that names its target, the resume
-// note, the next tasks and the recent changes.
+// note, a task's first links and its people, the next tasks and the
+// recent changes.
 func (p printer) card(out ipc.GetContextResult) error {
 	if p.json {
 		return writeJSON(p.w, out)
@@ -219,6 +220,13 @@ func (p printer) card(out ipc.GetContextResult) error {
 		b.WriteString("No resume note.\n")
 	} else {
 		b.WriteString("Resume note, saved " + stamp(c.ResumeUpdatedAt) + ":\n" + noteText(c.ResumeNote))
+	}
+	// A group's card has neither, and a task's only when it has some.
+	if len(c.Links) > 0 {
+		b.WriteString("\nLinks:\n" + subTable(linkRows(c.Links)))
+	}
+	if len(c.Contacts) > 0 {
+		b.WriteString("\nPeople:\n" + subTable(contactRows(c.Contacts)))
 	}
 	var next, recent strings.Builder
 	next.WriteString("ID\tSTATUS\tREVISION\tTITLE\n")

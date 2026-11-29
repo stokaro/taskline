@@ -2,6 +2,7 @@ package application_test
 
 import (
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -431,6 +432,53 @@ func TestContextCardNextTasks(t *testing.T) {
 	}
 	card, _ = e.card(domain.GroupContext(root.ID()))
 	c.Assert(card.NextTasks, qt.HasLen, application.MaxCardTasks)
+}
+
+// TestContextCardLinksAndPeople: a task's card lists its first three
+// links by their sort order, marks a task reference whose target is
+// deleted, and lists every person related to the task in their order. A
+// group's card and a task without either list none.
+func TestContextCardLinksAndPeople(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newEnv(c)
+	task, booked := e.create("Plan").Task(), e.create("Book the room").Task()
+	_, _, err := e.addLink(task.ID(), "https://example.test/b", nil)
+	c.Assert(err, qt.IsNil)
+	zero := 0
+	_, _, err = e.addLink(task.ID(), "https://example.test/a", &zero)
+	c.Assert(err, qt.IsNil)
+	_, _, err = e.addLink(task.ID(), "https://example.test/c", nil)
+	c.Assert(err, qt.IsNil)
+	ref := e.linkID()
+	_, err = e.svc.AddTaskLink(t.Context(), e.actor, application.AddTaskLink{
+		Workspace: e.ws, Key: e.key(), Task: task.ID(), ID: ref, Kind: domain.LinkTaskReference,
+		Target: booked.ID().String(), Position: new(1),
+	})
+	c.Assert(err, qt.IsNil)
+	e.deleteTask(booked)
+	bob, ann := e.createContact("Bob"), e.createContact("Ann")
+	e.relate(task.ID(), bob.ID(), domain.RoleRequester)
+	e.relate(task.ID(), ann.ID(), domain.RoleAssignee)
+
+	card, _ := e.card(domain.TaskContext(task.ID()))
+	var links []string
+	for i := range card.Links {
+		links = append(links, card.Links[i].Record().Target)
+	}
+	c.Assert(links, qt.DeepEquals, []string{"https://example.test/a", booked.ID().String(), "https://example.test/b"})
+	c.Assert(slices.Equal(card.DeletedTargets, []domain.TaskLinkID{ref}), qt.IsTrue, qt.Commentf("%v", card.DeletedTargets))
+	var people []string
+	for i := range card.Contacts {
+		r := card.Contacts[i].Relation.Record()
+		people = append(people, card.Contacts[i].DisplayName+" "+string(r.Role))
+	}
+	c.Assert(people, qt.DeepEquals, []string{"Bob requester", "Ann assignee"})
+
+	card, _ = e.card(domain.TaskContext(e.create("Alone").Task().ID()))
+	c.Assert([]int{len(card.Links), len(card.DeletedTargets), len(card.Contacts)}, qt.DeepEquals, []int{0, 0, 0})
+	card, _ = e.card(domain.GroupContext(e.root("Home").ID()))
+	c.Assert([]int{len(card.Links), len(card.DeletedTargets), len(card.Contacts)}, qt.DeepEquals, []int{0, 0, 0})
 }
 
 // TestContextCardActivity: a card lists the latest commands applied to its
