@@ -18,6 +18,10 @@ struct MenuContent: View {
                 StatusBanner(status: status)
             }
             NoticeList()
+            if let current = store.currentContext {
+                CurrentContextRow(current: current).id(current.ref)
+                Divider()
+            }
 
             Text(TaskFilter.next.title)
                 .font(.headline)
@@ -80,13 +84,17 @@ struct MenuContent: View {
             // active and has no menu bar then (docs/ux.md §2). Cmd+Return
             // saves the field's text and shows it in the window, or
             // completes the top task when the field is empty; Cmd+Z undoes
-            // the last completion while the field is empty.
+            // the last completion while the field is empty; Cmd+L parks the
+            // current context.
             Group {
                 Button("Complete Top Task") { model.menuCommandReturn() }
                     .keyboardShortcut(AppShortcut.popoverCommandReturn)
                 Button("Undo Complete Task") { model.undoLastCompletion() }
                     .keyboardShortcut(AppShortcut.popoverUndo)
                     .disabled(!model.canUndoLastCompletion)
+                Button("Park Current Context") { model.context.parkInPopover() }
+                    .keyboardShortcut(AppShortcut.popoverPark)
+                    .disabled(store.currentContext == nil)
             }
             .frame(width: 0, height: 0)
             .opacity(0)

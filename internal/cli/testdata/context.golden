@@ -94,6 +94,15 @@ task faf1f4af-980a-450e-9a82-c95c59165416 "Renew contract" open, in group e0ef2e
 
 No resume note.
 
+Links:
+  ID                                    KIND            TARGET                                               LABEL
+  7bb7e712-37c6-4453-a92f-219b1f472076  external_url    https://example.test/contract                        Draft
+  8b8a5335-91f2-44e6-9190-ff29b70d943e  task_reference  7a1c0000-5555-4222-8333-444455556666 (deleted task)
+
+People:
+  ID                                    ROLE       NAME           CONTACT
+  5a1134c3-8d66-4d46-8569-4f0d2527f188  requester  Ivana Petrova  6c4651ae-1075-416f-a2d5-410f9cae7ce8
+
 Next tasks:
 ID  STATUS  REVISION  TITLE
 
@@ -167,5 +176,15 @@ exit 1
 
 $ taskline context resume --group 7a1c0000-5555-4222-8333-444455556666
 ! taskline: context.resume: not found (not_found)
+exit 1
+
+$ taskline context recent
+KIND   ID                                    RESUMED               TARGET
+task   605c7185-0aa6-4831-87ab-5e64c52cdad8  2026-11-26T12:00:00Z  "Draft report" open, current
+group  aab95e2b-7872-43de-ad47-b68830e6b7af  2026-11-26T10:00:00Z  "Work"
+exit 0
+
+$ taskline context recent extra
+! taskline: unknown command "extra" for "taskline context recent"
 exit 1
 

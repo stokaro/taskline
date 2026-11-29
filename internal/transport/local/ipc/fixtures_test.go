@@ -416,6 +416,46 @@ func fixtures(c *qt.C) []fixture {
 			Outcome: "applied", Command: ipc.MethodContextResume, CommitSeq: 15, Task: &parked,
 			Affected: []ipc.Affected{{Kind: "task", ID: fxTaskA, Revision: 2}, {Kind: "current_context", ID: fxOwner, Revision: 3}},
 		}},
+		{"SnoozeTaskParams/task", ipc.SnoozeTaskParams{
+			WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, ID: fxTaskA, Until: "2026-11-28T09:00:00+01:00",
+		}},
+		{"SnoozeTaskParams/notification", ipc.SnoozeTaskParams{
+			WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, ID: fxTaskA, Until: "2026-11-27T09:20:00.123Z",
+			OccurrenceID: fxOccurrence, Generation: 2,
+		}},
+		{"EndSnoozeParams/basic", ipc.EndSnoozeParams{WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, ID: fxTaskA}},
+		{"AcknowledgeReminderParams/basic", ipc.AcknowledgeReminderParams{
+			WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, ID: fxTaskA, OccurrenceID: fxOccurrence, Generation: 2,
+		}},
+		{"CreateReminderParams/basic", ipc.CreateReminderParams{
+			WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, ID: fxTaskA, RemindAt: "2026-12-03T09:00:00+01:00",
+		}},
+		{"CreateReminderParams/chosen-id", ipc.CreateReminderParams{
+			WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, ID: fxTaskA, ReminderID: fxReminderA, RemindAt: "2026-12-03T08:00:00Z",
+		}},
+		{"UpdateReminderParams/basic", ipc.UpdateReminderParams{
+			WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, ID: fxTaskA, ReminderID: fxReminderA, RemindAt: "2026-12-04T09:00:00+01:00",
+		}},
+		{"DeleteReminderParams/basic", ipc.DeleteReminderParams{
+			WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, ID: fxTaskA, ReminderID: fxReminderA,
+		}},
+		{"ListAlertsParams/default", ipc.ListAlertsParams{WorkspaceID: fxWorkspace}},
+		{"ListAlertsParams/limit", ipc.ListAlertsParams{WorkspaceID: fxWorkspace, Limit: 48}},
+		// One alert whose time has come and one snoozed until later; more
+		// are ahead than the listing holds.
+		{"ListAlertsResult/due-and-upcoming", ipc.ListAlertsResult{
+			At: fxTime(30),
+			Due: []ipc.Alert{{
+				TaskID: fxTaskA, Title: "Renew the passport", ReminderID: fxReminderA, OccurrenceID: fxOccurrence, Generation: 2,
+				ActivationSeq: 2, AlertAt: fxTime(20), DueAt: fxTime(20), State: "pending",
+			}},
+			Upcoming: []ipc.Alert{{
+				TaskID: fxTaskB, Title: "Water the plants", ReminderID: fxReminderB, OccurrenceID: fxOccurrenceB, Generation: 1,
+				ActivationSeq: 1, AlertAt: fxTime(45), DueAt: fxTime(10), SnoozedUntil: fxTime(45), State: "snoozed", BySnooze: true,
+			}},
+			UpcomingMore: true,
+		}},
+		{"ListAlertsResult/none", ipc.ListAlertsResult{At: fxTime(30), Due: []ipc.Alert{}, Upcoming: []ipc.Alert{}}},
 		{"ParkContextParams/task", ipc.ParkContextParams{
 			WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, TaskID: fxTaskA, ExpectedRevision: 1,
 			ResumeNote: new("Stopped at the photo booth.\nNext: book the appointment."),
@@ -443,6 +483,7 @@ func fixtures(c *qt.C) []fixture {
 				},
 				{At: fxTime(1), Command: ipc.MethodTasksCreate, ClientKind: "local", Target: ipc.Affected{Kind: "task", ID: fxTaskA, Revision: 1}},
 			},
+			Links: related.Links[:2], Contacts: related.Contacts,
 		}}},
 		// A subgroup that is archived and not current, without a note.
 		{"GetContextResult/archived-group", ipc.GetContextResult{Card: &ipc.ContextCard{
@@ -450,6 +491,29 @@ func fixtures(c *qt.C) []fixture {
 			NextTasks: []ipc.TaskSummary{}, Recent: []ipc.ContextActivity{},
 		}}},
 		{"GetContextResult/none", ipc.GetContextResult{}},
+		{"RecentContextsParams/workspace", ipc.RecentContextsParams{WorkspaceID: fxWorkspace}},
+		// The current task, then an archived subgroup resumed before it.
+		{"RecentContextsResult/task-and-group", ipc.RecentContextsResult{Contexts: []ipc.RecentContext{
+			{Kind: "task", ID: fxTaskA, Title: "Renew the passport", Status: "open", ResumedAt: fxTime(10), Current: true},
+			{Kind: "group", ID: fxGroup, Name: "Paperwork", ArchivedAt: fxTime(11), ResumedAt: fxTime(8)},
+		}}},
+		{"RecentContextsResult/none", ipc.RecentContextsResult{Contexts: []ipc.RecentContext{}}},
+		{"ListGroupsParams/active", ipc.ListGroupsParams{WorkspaceID: fxWorkspace}},
+		{"ListGroupsParams/with-archived", ipc.ListGroupsParams{WorkspaceID: fxWorkspace, IncludeArchived: true}},
+		// A root group of an organization, then its archived subgroup,
+		// which inherits the organization.
+		{"ListGroupsResult/sidebar", ipc.ListGroupsResult{Groups: []ipc.Group{
+			{
+				ID: fxRootGroup, WorkspaceID: fxWorkspace, Revision: 3, Name: "Work", SortKey: "V", OrganizationID: fxOrg,
+				EffectiveOrganizationID: fxOrg, CreatedAt: fxTime(1), CreatedBy: fxOwner, UpdatedAt: fxTime(2), UpdatedBy: fxOwner,
+			},
+			{
+				ID: fxGroup, WorkspaceID: fxWorkspace, Revision: 4, ParentID: fxRootGroup, Name: "Paperwork", SortKey: "V",
+				EffectiveOrganizationID: fxOrg, CreatedAt: fxTime(1), CreatedBy: fxOwner, UpdatedAt: fxTime(11), UpdatedBy: fxOwner,
+				ArchivedAt: fxTime(11),
+			},
+		}}},
+		{"ListGroupsResult/empty", ipc.ListGroupsResult{Groups: []ipc.Group{}}},
 		{"ListChangesParams/start", ipc.ListChangesParams{WorkspaceID: fxWorkspace}},
 		{"ListChangesParams/position", ipc.ListChangesParams{WorkspaceID: fxWorkspace, Epoch: fxEpoch, AfterSeq: 12, Limit: 100}},
 		{"ListChangesParams/inside-a-commit", ipc.ListChangesParams{

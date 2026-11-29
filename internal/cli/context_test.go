@@ -3,6 +3,7 @@ package cli_test
 import (
 	"context"
 	"slices"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -16,9 +17,10 @@ import (
 )
 
 // fakeContexts serves the context methods over the tasks of a fake core
-// and the groups of its fake group service, with one current context and
-// a fixed activity. It parks with the domain's rules after the revision
-// check, as the command layer does.
+// and the groups of its fake group service, with one current context, a
+// fixed activity, and fixed links and people on the card of one task. It
+// parks with the domain's rules after the revision check, as the command
+// layer does.
 type fakeContexts struct {
 	f *fakeCore
 	g *fakeGroups
@@ -26,6 +28,13 @@ type fakeContexts struct {
 	mu      sync.Mutex
 	current domain.ContextTarget
 	recent  []application.Activity
+	// related is the task whose card has links, deleted and contacts.
+	related  domain.TaskID
+	links    []domain.TaskLink
+	deleted  []domain.TaskLinkID
+	contacts []application.TaskContactSummary
+	// resumed is the answer of context.recent.
+	resumed []application.RecentContext
 	parks   []application.ParkContext
 	resumes []application.ResumeContext
 	gets    []application.GetContext
@@ -77,6 +86,7 @@ func (x *fakeContexts) GetContext(
 	x.mu.Lock()
 	x.gets = append(x.gets, q)
 	target, current, recent := q.Target, x.current, x.recent
+	related, links, deleted, contacts := x.related, x.links, x.deleted, x.contacts
 	x.mu.Unlock()
 	if target.IsZero() {
 		target = current
@@ -95,7 +105,51 @@ func (x *fakeContexts) GetContext(
 	if id := target.Task(); !id.IsZero() {
 		card.NextTasks = x.next(id)
 	}
+	if target == domain.TaskContext(related) {
+		card.Links, card.DeletedTargets, card.Contacts = links, deleted, contacts
+	}
 	return card, true, nil
+}
+
+// relate gives the card of the task with id a link to a page, a reference
+// to a deleted task, and a person.
+func (x *fakeContexts) relate(c *qt.C, id, deletedTask string) {
+	c.Helper()
+	task := must(c, id, domain.ParseTaskID)
+	ws := x.f.workspaces[0]
+	author := domain.Author{Principal: x.f.owner(), Kind: domain.ClientLocal}
+	link := func(n int, kind domain.LinkKind, target, label string) domain.TaskLink {
+		c.Helper()
+		l, err := domain.CreateTaskLink(domain.NewTaskLink{
+			ID: must(c, fakeID(c, 20+n), domain.ParseTaskLinkID), WorkspaceID: ws, TaskID: task, Kind: kind, Target: target,
+			Label: label, SortKey: domain.SortKey("V" + strconv.Itoa(n)), Author: author, At: epoch,
+		})
+		c.Assert(err, qt.IsNil)
+		return l
+	}
+	relation, err := domain.NewTaskContact(domain.TaskContactRecord{
+		ID: must(c, fakeID(c, 30), domain.ParseTaskContactID), WorkspaceID: ws, TaskID: task,
+		ContactID: must(c, fakeID(c, 31), domain.ParseContactID), Role: domain.RoleRequester, SortKey: "V", Author: author,
+		CreatedAt: epoch,
+	})
+	c.Assert(err, qt.IsNil)
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	x.related = task
+	x.links = []domain.TaskLink{
+		link(1, domain.LinkExternalURL, "https://example.test/contract", "Draft"),
+		link(2, domain.LinkTaskReference, deletedTask, ""),
+	}
+	x.deleted = []domain.TaskLinkID{x.links[1].ID()}
+	x.contacts = []application.TaskContactSummary{{Relation: relation, DisplayName: "Ivana Petrova"}}
+}
+
+func (x *fakeContexts) RecentContexts(
+	_ context.Context, _ application.Actor, _ domain.WorkspaceID,
+) ([]application.RecentContext, error) {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	return x.resumed, nil
 }
 
 // entity reads the task or the group of target.
@@ -165,6 +219,15 @@ func TestContextTranscript(t *testing.T) {
 		},
 	}
 	const missing = "7a1c0000-5555-4222-8333-444455556666"
+	x.relate(c, contract, missing)
+	reportEntity, err := x.entity(domain.TaskContext(must(c, report, domain.ParseTaskID)))
+	c.Assert(err, qt.IsNil)
+	workEntity, err := x.entity(domain.GroupContext(must(c, work, domain.ParseGroupID)))
+	c.Assert(err, qt.IsNil)
+	x.resumed = []application.RecentContext{
+		{Entity: reportEntity, ResumedAt: epoch.Add(3 * time.Hour), Current: true},
+		{Entity: workEntity, ResumedAt: epoch.Add(time.Hour)},
+	}
 
 	script := [][]string{
 		{"context", "get"},
@@ -196,6 +259,8 @@ func TestContextTranscript(t *testing.T) {
 		{"context", "get", "extra"},
 		{"context", "resume"},
 		{"context", "resume", "--group", missing},
+		{"context", "recent"},
+		{"context", "recent", "extra"},
 	}
 	matchGolden(c, "context.golden", h.transcript(script))
 
@@ -244,6 +309,9 @@ func TestContextJSON(t *testing.T) {
 	report := addTask(c, f, 1, "Draft report", domain.GroupID{})
 
 	c.Assert(h.ok("context", "get", "--json"), qt.Equals, "{}\n")
+	c.Assert(h.ok("context", "recent"), qt.Equals,
+		"nothing resumed yet; resume a task or a group with taskline context resume\n")
+	c.Assert(h.ok("context", "recent", "--json"), qt.Equals, "{\n  \"contexts\": []\n}\n")
 	parked := decode[ipc.MutationResult](c, h.lookedUp(1, "context", "park", "--json", "--task", report, "Next: totals"))
 	c.Assert([]any{parked.Task.ResumeNote, parked.Task.Revision}, qt.DeepEquals, []any{"Next: totals", int64(2)})
 	resumed := decode[ipc.MutationResult](c, h.ok("context", "resume", "--json", "--task", report))

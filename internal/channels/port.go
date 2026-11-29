@@ -15,6 +15,7 @@ package channels
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"time"
 
@@ -92,8 +93,33 @@ type Identity struct {
 // internal/channelrouting built, and the sealed reference of each of its
 // actions, in the order of [channelrouting.Message.Actions].
 type Outgoing struct {
+	// Channel is the channel whose credentials and peer the call uses.
+	Channel    domain.ChannelID
 	Message    channelrouting.Message
 	References []string
+}
+
+// Check refuses what no adapter may send: a zero message, a message made
+// for another channel than the one the call is for, and references that
+// do not match the message's actions one to one. Every adapter calls it
+// before it sends, so a message cannot leave through a channel it was not
+// decided for.
+func (o Outgoing) Check() error {
+	switch {
+	case o.Message.IsZero():
+		return errors.New("the message is empty")
+	case o.Channel.IsZero() || o.Message.Channel() != o.Channel:
+		return errors.New("the message was made for another channel")
+	case len(o.References) != len(o.Message.Actions()):
+		return errors.New("the message has " + strconv.Itoa(len(o.Message.Actions())) + " actions and " +
+			strconv.Itoa(len(o.References)) + " references")
+	}
+	for _, ref := range o.References {
+		if len(ref) != channelrouting.ReferenceLength {
+			return errors.New("a reference is not a sealed reference")
+		}
+	}
+	return nil
 }
 
 // Receipt is what a provider returned for an accepted message. Acceptance

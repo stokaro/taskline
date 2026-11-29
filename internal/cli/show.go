@@ -81,21 +81,35 @@ func (p taskPrinter) task(d ipc.TaskDetail) error {
 		bodies = append(bodies, "\nDETAILS\n"+indented(t.Details))
 	}
 	if len(d.Contacts) > 0 {
-		var contacts strings.Builder
-		for _, c := range d.Contacts {
-			contacts.WriteString(c.ID + "\t" + string(c.Role) + "\t" + display(c.DisplayName) + "\t" + c.ContactID + "\n")
-		}
-		bodies = append(bodies, "\nCONTACTS\n"+subTable("ID\tROLE\tNAME\tCONTACT\n"+contacts.String()))
+		bodies = append(bodies, "\nCONTACTS\n"+subTable(contactRows(d.Contacts)))
 	}
 	if len(d.Links) > 0 {
-		var links strings.Builder
-		for i := range d.Links {
-			l := &d.Links[i]
-			links.WriteString(l.ID + "\t" + string(l.Kind) + "\t" + linkTarget(l) + "\t" + display(l.Label) + "\n")
-		}
-		bodies = append(bodies, "\nLINKS\n"+subTable("ID\tKIND\tTARGET\tLABEL\n"+links.String()))
+		bodies = append(bodies, "\nLINKS\n"+subTable(linkRows(d.Links)))
 	}
 	return p.table(rows.String(), bodies...)
+}
+
+// contactRows are the tab-separated rows of a task's contacts, with
+// their heading.
+func contactRows(contacts []ipc.TaskContact) string {
+	var b strings.Builder
+	b.WriteString("ID\tROLE\tNAME\tCONTACT\n")
+	for _, c := range contacts {
+		b.WriteString(c.ID + "\t" + string(c.Role) + "\t" + display(c.DisplayName) + "\t" + c.ContactID + "\n")
+	}
+	return b.String()
+}
+
+// linkRows are the tab-separated rows of a task's links, with their
+// heading.
+func linkRows(links []ipc.TaskLink) string {
+	var b strings.Builder
+	b.WriteString("ID\tKIND\tTARGET\tLABEL\n")
+	for i := range links {
+		l := &links[i]
+		b.WriteString(l.ID + "\t" + string(l.Kind) + "\t" + linkTarget(l) + "\t" + display(l.Label) + "\n")
+	}
+	return b.String()
 }
 
 // subTable is a table inside the text form of a task: the tab-separated

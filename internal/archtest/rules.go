@@ -146,7 +146,7 @@ func Rules() []Rule {
 			Exempt: []string{m("internal/archtest")},
 			Deny:   []string{"golang.org/x/tools"},
 		},
-	}, slices.Concat(keyRoutingRules(), channelRules())...)
+	}, slices.Concat(keyRoutingRules(), channelRules(), connectorRules())...)
 }
 
 // channelRules keep the choice of what leaves through a notification
@@ -177,6 +177,25 @@ func channelRules() []Rule {
 			Transitive: true,
 		},
 	}
+}
+
+// connectorRules keep the connector contract (docs/connectors-and-agents.md
+// §2) a set of rules without state: what an adapter must return, how a
+// page is checked and deduplicated and how the position moves are decided
+// from values alone, so the collector, the contract test suite and the
+// property tests all run the same code. [MethodRules] keeps the reading
+// of a source inside the connector packages.
+func connectorRules() []Rule {
+	return []Rule{{
+		Name: "connector-contract-is-pure",
+		Reason: "the connector contract decides only from the values it is given, so the collector, the contract " +
+			"suite and the property tests share its rules without a store, a network or a clock",
+		Scope:     []string{m("internal/connectors/contract")},
+		Exempt:    []string{m("internal/connectors/contract/contracttest")},
+		AllowOnly: []string{m("internal/connectors/contract"), m("internal/domain"), m("internal/invariant"), pkgErrx},
+		AllowStd:  true,
+		Deny:      []string{pkgSQL, "net/http", "os", pkgExec, "syscall", pkgUnsafe},
+	}}
 }
 
 // keyRoutingRules keep the choice of an inference credential in
@@ -232,8 +251,11 @@ func keyRoutingRules() []Rule {
 			Exempt: []string{
 				m("internal/keyrouting"), m("internal/storage"), m("internal/core"), m("internal/application"), m("cmd/taskline"),
 			},
-			Deny:       []string{m("internal/storage"), m("internal/secrets"), m("internal/core"), pkgSQL, pkgSQLite},
-			Transitive: true,
+			// The secret store's own tests import it. A package below it
+			// is not exempt: it would be one more holder of secrets.
+			ExemptPackages: []string{m("internal/secrets")},
+			Deny:           []string{m("internal/storage"), m("internal/secrets"), m("internal/core"), pkgSQL, pkgSQLite},
+			Transitive:     true,
 		},
 	}
 }
@@ -251,6 +273,10 @@ func keyRoutingRules() []Rule {
 // names the method alone, so a package cannot redeem through an
 // interface of its own either. The router's package and its tests are
 // allowed as well.
+//
+// A source is read only inside the connector packages: the collector,
+// the adapters, which may wrap one another, and the contract suite that
+// tests them.
 func MethodRules() []MethodRule {
 	return []MethodRule{
 		{
@@ -259,6 +285,14 @@ func MethodRules() []MethodRule {
 				"decided from one read with the notes' origins",
 			Method:  "CredentialEligibilities",
 			AllowIn: []string{m("internal/application"), m("internal/storage")},
+		},
+		{
+			Name: "sources-read-by-the-collector",
+			Reason: "an adapter reads a source, and an installed CLI runs a model to do it; only the collector calls " +
+				"one, after acquisition routing selected the access profile (application.Service.RouteAcquisition), " +
+				"so no command, transport or inference adapter reaches a source around that decision",
+			Method:  "Acquire",
+			AllowIn: []string{m("internal/connectors")},
 		},
 		{
 			Name: "grants-redeemed-by-the-core",
@@ -301,6 +335,9 @@ func FuncRules() []FuncRule {
 				channel("Paired"), channel("Test"),
 			},
 			AllowIn: []string{m("internal/application"), m("internal/channelrouting")},
+			// An adapter's and the runner's tests need a message to
+			// carry, and a test node is no part of the product.
+			AllowTests: true,
 		},
 		{
 			Name: "services-built-by-the-core",

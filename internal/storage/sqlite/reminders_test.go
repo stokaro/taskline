@@ -140,7 +140,7 @@ func TestReminderRoundTrip(t *testing.T) {
 		Reminder: pending.ID(), Task: task.ID(), OccurrenceRecord: resumed.Record().Current,
 	})
 
-	done, changed := resumed.Acknowledge(f.clock.Now())
+	done, changed := resumed.Acknowledge(resumed.Record().Current.Effective())
 	c.Assert(changed, qt.IsTrue)
 	c.Assert(f.updateReminder(s, done, resumed.Revision()), qt.IsNil)
 	sameReminders(c, remindersOf(c, s, task.ID(), s.Info().Owner), []domain.Reminder{bare})

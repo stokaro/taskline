@@ -13,8 +13,9 @@ import (
 )
 
 // TestContextCardOf renders the card of a task and of a group: the target
-// with its note, the current context, the next tasks as summaries and the
-// recent activity.
+// with its note, the current context, the next tasks as summaries, the
+// recent activity, and a task's links, marked where their target is
+// deleted, and people.
 func TestContextCardOf(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)
@@ -38,10 +39,31 @@ func TestContextCardOf(t *testing.T) {
 		Target: application.Affected{Kind: "task", ID: rec.ID.String(), Revision: 3},
 	}
 
+	author := domain.Author{Principal: by, Kind: domain.ClientLocal}
+	link := func(kind domain.LinkKind, target string) domain.TaskLink {
+		c.Helper()
+		l, linkErr := domain.CreateTaskLink(domain.NewTaskLink{
+			ID: id(c, domain.TaskLinkIDFrom), WorkspaceID: ws, TaskID: rec.ID, Kind: kind, Target: target, SortKey: "V",
+			Author: author, At: at,
+		})
+		c.Assert(linkErr, qt.IsNil)
+		return l
+	}
+	links := []domain.TaskLink{link(domain.LinkTaskReference, nextRec.ID.String()), link(domain.LinkExternalURL, "https://example.test/")}
+	relation, err := domain.NewTaskContact(domain.TaskContactRecord{
+		ID: id(c, domain.TaskContactIDFrom), WorkspaceID: ws, TaskID: rec.ID, ContactID: id(c, domain.ContactIDFrom),
+		Role: domain.RoleAssignee, SortKey: "V", Author: author, CreatedAt: at,
+	})
+	c.Assert(err, qt.IsNil)
+
 	card := ipc.ContextCardOf(application.ContextCard{
 		Entity: application.TaskEntity{Task: task}, Current: true, ResumedAt: at.Add(3 * time.Minute),
 		NextTasks: []application.TaskEntity{{Task: next}}, Recent: []application.Activity{activity},
+		Links: links, DeletedTargets: []domain.TaskLinkID{links[0].ID()},
+		Contacts: []application.TaskContactSummary{{Relation: relation, DisplayName: "Ada"}},
 	})
+	deletedRef := ipc.TaskLinkOf(links[0])
+	deletedRef.TargetDeleted = true
 	c.Assert(card, qt.DeepEquals, ipc.ContextCard{
 		Kind: "task", ID: rec.ID.String(), Title: "Write the report", Status: "waiting", GroupID: group.String(), Revision: 3,
 		ResumeNote: "Check the totals", ResumeUpdatedAt: at.Add(time.Minute), ArchivedAt: at.Add(time.Hour),
@@ -50,6 +72,10 @@ func TestContextCardOf(t *testing.T) {
 		Recent: []ipc.ContextActivity{{
 			At: at.Add(2 * time.Minute), Command: "context.park", ClientKind: "mcp_client", ClientName: "codex",
 			Target: ipc.Affected{Kind: "task", ID: rec.ID.String(), Revision: 3},
+		}},
+		Links: []ipc.TaskLink{deletedRef, ipc.TaskLinkOf(links[1])},
+		Contacts: []ipc.TaskContact{{
+			ID: relation.ID().String(), ContactID: relation.Record().ContactID.String(), DisplayName: "Ada", Role: "assignee",
 		}},
 	})
 

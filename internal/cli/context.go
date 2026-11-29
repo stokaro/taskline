@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"text/tabwriter"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -20,8 +21,61 @@ func contextCmd(env Env) *cobra.Command {
 		Use:   "context",
 		Short: "Show context cards, save resume notes and resume a task or a group through the running core",
 	}
-	cmd.AddCommand(contextGetCmd(env), contextParkCmd(env), contextResumeCmd(env))
+	cmd.AddCommand(contextGetCmd(env), contextParkCmd(env), contextResumeCmd(env), contextRecentCmd(env))
 	return cmd
+}
+
+func contextRecentCmd(env Env) *cobra.Command {
+	var asJSON bool
+	cmd := &cobra.Command{
+		Use:   "recent",
+		Short: "List the tasks and the groups resumed last",
+		Long: "List up to five tasks and groups that context resume made the current context, the latest resume " +
+			"first, each once. Resuming the current context again does not move it up, and a deleted one is left out.",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			s, err := open(cmd.Context(), env)
+			if err != nil {
+				return err
+			}
+			var out ipc.RecentContextsResult
+			err = s.cl.Call(cmd.Context(), ipc.MethodContextRecent, ipc.RecentContextsParams{WorkspaceID: s.ws}, &out)
+			if err != nil {
+				return s.close(err)
+			}
+			return s.close(printer{env.Stdout, asJSON}.recentContexts(out))
+		},
+	}
+	cmd.Flags().BoolVar(&asJSON, "json", false, "print the list as JSON")
+	return cmd
+}
+
+// recentContexts writes the recent contexts as a table: the kind, the ID,
+// when it was last resumed, and the target as a card's heading names it,
+// with its title or name, a task's status, the archive marker and the
+// current context marked.
+func (p printer) recentContexts(out ipc.RecentContextsResult) error {
+	if p.json {
+		return writeJSON(p.w, out)
+	}
+	if len(out.Contexts) == 0 {
+		return write(p.w, "nothing resumed yet; resume a task or a group with taskline context resume\n")
+	}
+	var rows strings.Builder
+	rows.WriteString("KIND\tID\tRESUMED\tTARGET\n")
+	for i := range out.Contexts {
+		r := &out.Contexts[i]
+		target := strconv.Quote(cmp.Or(r.Title, r.Name))
+		if r.Status != "" {
+			target += " " + string(r.Status)
+		}
+		target += stateText(r.ArchivedAt, time.Time{})
+		if r.Current {
+			target += ", current"
+		}
+		rows.WriteString(string(r.Kind) + "\t" + r.ID + "\t" + stamp(r.ResumedAt) + "\t" + target + "\n")
+	}
+	return p.table(rows.String())
 }
 
 // targetFlags name the task or the group of a context command.
@@ -204,7 +258,8 @@ func contextResumeCmd(env Env) *cobra.Command {
 }
 
 // card writes a context card: a line that names its target, the resume
-// note, the next tasks and the recent changes.
+// note, a task's first links and its people, the next tasks and the
+// recent changes.
 func (p printer) card(out ipc.GetContextResult) error {
 	if p.json {
 		return writeJSON(p.w, out)
@@ -219,6 +274,13 @@ func (p printer) card(out ipc.GetContextResult) error {
 		b.WriteString("No resume note.\n")
 	} else {
 		b.WriteString("Resume note, saved " + stamp(c.ResumeUpdatedAt) + ":\n" + noteText(c.ResumeNote))
+	}
+	// A group's card has neither, and a task's only when it has some.
+	if len(c.Links) > 0 {
+		b.WriteString("\nLinks:\n" + subTable(linkRows(c.Links)))
+	}
+	if len(c.Contacts) > 0 {
+		b.WriteString("\nPeople:\n" + subTable(contactRows(c.Contacts)))
 	}
 	var next, recent strings.Builder
 	next.WriteString("ID\tSTATUS\tREVISION\tTITLE\n")

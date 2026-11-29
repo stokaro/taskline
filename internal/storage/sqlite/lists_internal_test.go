@@ -165,3 +165,26 @@ func TestActivityFindsRecordsByIndex(t *testing.T) {
 		}
 	}
 }
+
+// TestRecentContextsFindResumesByIndex is a white-box test for the same
+// reason as TestListsUseTheirIndexes: the recent contexts must walk
+// audit_resumes_by_actor from the newest resume in the index order, with
+// no sort that would read every resume first, and look up each target by
+// its key, or every Open Quickly scans the whole audit table, which grows
+// with every command.
+func TestRecentContextsFindResumesByIndex(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	s, err := Open(boundedPlan(t), Options{
+		Path: filepath.Join(c.TempDir(), "plan.sqlite"), BuildID: "sha256:synthetic-build",
+		Clock: fixedClock{}, IDs: ids.NewSequence(c.Name()),
+	})
+	c.Assert(err, qt.IsNil)
+	c.Cleanup(func() { c.Check(s.Close(), qt.IsNil) })
+	info := s.Info()
+	got := queryPlan(c, s, recentContextsQuery, []any{info.Workspace.String(), info.Owner.String()})
+	c.Assert(got, qt.Matches,
+		`SEARCH a USING INDEX audit_resumes_by_actor \(workspace_id=\? AND actor_id=\?\); `+
+			`CORRELATED SCALAR SUBQUERY \d+; SEARCH t USING INDEX sqlite_autoindex_tasks_\d+ \(workspace_id=\? AND id=\?\); `+
+			`CORRELATED SCALAR SUBQUERY \d+; SEARCH g USING INDEX sqlite_autoindex_groups_\d+ \(workspace_id=\? AND id=\?\)`)
+}

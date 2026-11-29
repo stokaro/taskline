@@ -116,6 +116,9 @@ func provenanceRules() map[string]provenanceRule {
 		CommandEndSnooze:           none("ending a snooze changes when the recipient is reminded, never a field of the task"),
 		CommandAcknowledgeReminder: none("an acknowledgement records what the recipient saw, never a field of the task"),
 		CommandReconcileReminders:  none("a reminder whose time passed is done; no field of the task changes"),
+		CommandCreateReminder:      none("a reminder says when to alert the recipient, never a field of the task"),
+		CommandUpdateReminder:      none("a reminder's time says when to alert the recipient, never a field of the task"),
+		CommandDeleteReminder:      none("removing a reminder changes who is alerted when, never a field of the task"),
 	}
 }
 

@@ -23,7 +23,7 @@ extension TaskStore {
 
     /// Whether the store needs a session now: something is visible or
     /// queued, or nothing was loaded yet.
-    var needsSession: Bool { !hasLoaded || !visible.isEmpty || !state.outbox.isEmpty }
+    var needsSession: Bool { !hasLoaded || !visible.isEmpty || !state.outbox.isEmpty || context.waiting > 0 }
 
     func run() async {
         while !Task.isCancelled {
@@ -45,6 +45,7 @@ extension TaskStore {
             try await flush(session)
             if !visible.isEmpty { try await follow(session) }
             try await loadWantedDetails(session)
+            if context.currentStale { try await refreshCurrentContext(session) }
         } catch {
             if session.isBroken {
                 connectionLost()
@@ -126,6 +127,7 @@ extension TaskStore {
             loaded += page.tasks
             cursor = page.nextCursor
         } while cursor != nil
+        try await loadGroups(session)
         // Another epoch is another history, for example a store restored
         // from a backup: revisions seen before may be ahead of the store's.
         if let feed, feed.epoch != head.epoch {
@@ -148,6 +150,7 @@ extension TaskStore {
         detailsRead = detailsRead.filter { detailsCache[$0.key] != nil }
         detailsWanted.formUnion(detailsCache.keys)
         feed = FeedPosition(epoch: head.epoch, next: head.nextSeq, index: 0)
+        context.currentStale = true
         hasLoaded = true
         lastSynced = now()
     }
@@ -169,6 +172,7 @@ extension TaskStore {
         // Without the feature, the next commit is read from its start; the
         // records of it read before are read again, which changes nothing.
         let indexed = Self.indexes(session)
+        var groupsChanged = false
         while true {
             let page: IPC.ListChangesResult
             do {
@@ -182,6 +186,7 @@ extension TaskStore {
                 return false
             }
             guard !page.reset else { return false }
+            noteContextChanges(page.changes)
             // A derived record keeps the task's revision: a commit changed
             // what the task shows, such as its effective organization after
             // a group change. An operation this app does not know, from a
@@ -196,10 +201,14 @@ extension TaskStore {
             for id in changed.sorted() {
                 try await reload(id, session: session, workspace: workspace)
             }
+            // A group change of any kind, a derived one included, reads
+            // every group again: there are at most 500.
+            if page.changes.contains(where: { $0.kind == "group" }) { groupsChanged = true }
             position = FeedPosition(epoch: page.epoch, next: page.nextSeq, index: page.nextIndex ?? 0)
             feed = position
             if !page.more { break }
         }
+        if groupsChanged { try await loadGroups(session) }
         lastSynced = now()
         return true
     }
