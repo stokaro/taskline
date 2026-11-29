@@ -43,7 +43,9 @@ type ExportedTable struct {
 // clients the restore revoked because the backup held a credential that
 // is no longer in use; each needs a new registration. Organizations lists
 // the organizations whose personal-sources setting the restore changed,
-// with the restored value. Unmerged is the cause when the write-ahead log
+// with the restored value. UnpairedChannels names the notification
+// channels the restore unpaired, because the backup held the peer of its
+// time; each is paired again by its owner. Unmerged is the cause when the write-ahead log
 // of the replaced store could not be merged into it; the recovery copy
 // keeps both files. SearchIndexRebuilt is set when the restore rebuilt
 // the search index of the restored store from its tasks, because the
@@ -55,6 +57,7 @@ type RestoreReport struct {
 	Tables             []ExportedTable       `json:"tables"`
 	RevokedClients     []string              `json:"revoked_clients,omitzero"`
 	Organizations      []OrganizationSetting `json:"organizations,omitzero"`
+	UnpairedChannels   []string              `json:"unpaired_channels,omitzero"`
 	Unmerged           string                `json:"unmerged,omitzero"`
 	SearchIndexRebuilt string                `json:"search_index_rebuilt,omitzero"`
 }

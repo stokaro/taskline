@@ -120,7 +120,9 @@ func TestExportHoldsEveryTable(t *testing.T) {
 		var cols []string
 		c.Assert(json.Unmarshal(table.Columns, &cols), qt.IsNil)
 		want := column[string](c, f.raw(), `SELECT name FROM pragma_table_info(?) ORDER BY cid`, table.Name)
-		want = slices.DeleteFunc(want, func(col string) bool { return col == "token_hash" || col == "restore_generation" })
+		want = slices.DeleteFunc(want, func(col string) bool {
+			return col == "token_hash" || col == "restore_generation" || col == "pairing_code_hash"
+		})
 		c.Assert(cols, qt.DeepEquals, want, qt.Commentf("%s", table.Name))
 		count := column[int](c, f.raw(), `SELECT count(*) FROM "`+table.Name+`"`)
 		c.Assert(table.Rows, qt.HasLen, count[0], qt.Commentf("%s", table.Name))
