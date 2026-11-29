@@ -67,7 +67,9 @@ final class AppModel {
 
     /// The quick capture panel and its global shortcut.
     @ObservationIgnored private(set) lazy var capturePanel = CapturePanelController(model: self)
-    let shortcut = QuickCaptureShortcut()
+    let shortcut = GlobalShortcut(.quickCapture)
+    /// Open Quickly, Park and Resume.
+    @ObservationIgnored private(set) lazy var context = ContextModel(model: self)
 
     @ObservationIgnored private var openWindow: OpenWindowAction?
     @ObservationIgnored private var dismissWindow: DismissWindowAction?
@@ -140,6 +142,9 @@ final class AppModel {
     }
 
     /// A window that needs the main menu opened or closed.
+    /// Whether the main window is open.
+    var isMainWindowOpen: Bool { dock.openWindows.contains(Self.mainWindow) }
+
     func windowOpened(_ id: String) {
         dock.windowOpened(id)
         applyDockPolicy()
