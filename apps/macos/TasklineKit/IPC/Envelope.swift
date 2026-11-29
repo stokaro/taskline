@@ -238,5 +238,6 @@ extension IPC {
         case contextPark = "context.park"
         case contextResume = "context.resume"
         case contextGet = "context.get"
+        case contextRecent = "context.recent"
     }
 }

@@ -147,3 +147,47 @@ func scanActivity(row scanner) (application.Activity, error) {
 	a.Target = application.Affected{Kind: kind, ID: id, Revision: domain.Revision(revision)}
 	return a, nil
 }
+
+func (t txn) RecentContexts(
+	ctx context.Context, ws domain.WorkspaceID, p domain.PrincipalID, limit int,
+) ([]application.ResumedTarget, error) {
+	return queryAll(ctx, t.tx, "read the recent contexts", scanResumed, recentContextsQuery,
+		ws.String(), p.String(), application.CommandResumeContext, ws.String(), ws.String(), limit)
+}
+
+// recentContextsQuery reads the targets a principal resumed, each once.
+// The first entity of a resume's affected set is its target; its aliases
+// differ from every column of audit_records, whose own id the grouping
+// would otherwise take. With the aggregate max(seq), SQLite takes
+// created_at from the row of that maximum, the target's latest resume. No
+// index serves the scan, which reads every audit record of the
+// workspace; the targets it keeps are checked against their tables.
+const recentContextsQuery = `SELECT target_kind, target_id, resumed_at FROM (
+	SELECT json_extract(affected, '$[0].kind') AS target_kind, json_extract(affected, '$[0].id') AS target_id,
+	       max(seq) AS latest, created_at AS resumed_at
+	  FROM audit_records
+	 WHERE workspace_id = ? AND actor_id = ? AND command_type = ? AND outcome = 'applied'
+	 GROUP BY target_kind, target_id) AS r
+	WHERE (target_kind = 'task' AND EXISTS (SELECT 1 FROM tasks t
+	           WHERE t.workspace_id = ? AND t.id = r.target_id AND t.deleted_at IS NULL))
+	   OR (target_kind = 'group' AND EXISTS (SELECT 1 FROM groups g
+	           WHERE g.workspace_id = ? AND g.id = r.target_id AND g.deleted_at IS NULL))
+	ORDER BY latest DESC LIMIT ?`
+
+func scanResumed(row scanner) (application.ResumedTarget, error) {
+	var kind, id, at string
+	if err := row.Scan(&kind, &id, &at); err != nil {
+		return application.ResumedTarget{}, errx.Wrap("read the recent contexts", err)
+	}
+	var (
+		r   application.ResumedTarget
+		err error
+	)
+	if r.Target, err = domain.ParseContextTarget(kind, id); err != nil {
+		return application.ResumedTarget{}, corrupt("read the recent contexts", err)
+	}
+	if r.At, err = parseTime(at); err != nil {
+		return application.ResumedTarget{}, err
+	}
+	return r, nil
+}

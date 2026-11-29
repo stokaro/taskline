@@ -60,7 +60,7 @@ func clientMethods(scopes domain.Scopes) []string {
 	if scopes.Has(domain.ScopeRead) {
 		out = append(out, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodTasksSearch, ipc.MethodChangesList,
 			ipc.MethodChangesSubscribe, ipc.MethodOrganizationsList, ipc.MethodGroupsList, ipc.MethodContactsList,
-			ipc.MethodContactsGet, ipc.MethodContextGet)
+			ipc.MethodContactsGet, ipc.MethodContextGet, ipc.MethodContextRecent)
 	}
 	// Creating and renaming organizations, creating, editing and moving
 	// groups, and moving tasks and assigning their organizations are
