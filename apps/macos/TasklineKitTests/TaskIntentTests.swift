@@ -43,14 +43,27 @@ struct TaskIntentTests {
             try CaptureTaskIntent(title: String(repeating: "a", count: TitleCheck.maxLength + 1)).capture(in: store)
         }
         #expect(throws: TaskIntentError.detailsTooLong) {
-            try CaptureTaskIntent(title: "Notes", details: String(repeating: "a", count: BodyCheck.detailsLimit + 1)).capture(in: store)
+            let details = String(repeating: "a", count: BodyCheck.detailsLimit + 1)
+            return try CaptureTaskIntent(title: "Notes", details: details).capture(in: store)
         }
         #expect(core.calls(.tasksCreate).isEmpty)
         await store.prepareForQuit()
     }
 
-    @Test func captureTaskWithoutACoreIsUnavailable() {
+    /// Like the capture field, the intent queues a task while the core is
+    /// away; the store sends it once the core is back.
+    @Test func captureTaskQueuesWhileTheCoreIsAway() throws {
         let store = TaskStore(provider: FakeProvider(core: core), stateStore: stateStore)
+        let task = try CaptureTaskIntent(title: "Later").capture(in: store)
+        #expect(task.title == "Later")
+        #expect(store.pendingCount == 1)
+        #expect(core.calls(.tasksCreate).isEmpty)
+    }
+
+    /// Without its state file the app could keep nothing, so the intent
+    /// says Taskline cannot save the task.
+    @Test func captureTaskWithoutAStateFileIsUnavailable() {
+        let store = TaskStore(provider: FakeProvider(core: core), stateStore: nil, canCapture: false)
         #expect(throws: TaskIntentError.unavailable) { try CaptureTaskIntent(title: "Later").capture(in: store) }
     }
 

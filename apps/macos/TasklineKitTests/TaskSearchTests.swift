@@ -151,6 +151,21 @@ struct TaskStoreSearchTests {
     }
 }
 
+/// A test build may open the main window at another size; the release app
+/// and the Debug build ignore the variable.
+@Test func onlyATestBuildSizesTheWindow() {
+    let size = [WindowSize.variable: "1000x620"]
+    let test = "com.stokaro.taskline.test.ui"
+    #expect(WindowSize.main(environment: size, bundleID: test) == CGSize(width: 1000, height: 620))
+    for id in [CorePaths.releaseBundleID, CorePaths.developmentBundleID, nil] {
+        #expect(WindowSize.main(environment: size, bundleID: id) == WindowSize.standard)
+    }
+    for value in ["", "1000", "1000x", "x620", "0x620", "-5x620", "1000x620x1", "wide"] {
+        #expect(WindowSize.main(environment: [WindowSize.variable: value], bundleID: test) == WindowSize.standard)
+    }
+    #expect(WindowSize.main(environment: [:], bundleID: test) == WindowSize.standard)
+}
+
 /// A test build may pin the clock that marks deadlines as passed; the
 /// release app and the Debug build ignore the variable.
 @Test func onlyATestBuildPinsTheClock() throws {

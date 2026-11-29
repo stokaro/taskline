@@ -46,7 +46,7 @@ final class ScreenshotTests: XCTestCase {
         app.launch()
         XCTAssert(taskline.windowCapture.waitForExistence(timeout: 15))
         let window = app.windows.containing(.textField, identifier: "capture.window").firstMatch
-        Stage.resize(window, to: Stage.windowSize)
+        Stage.expectSize(window)
         taskline.showAllTasks()
         XCTAssert(taskline.rows(demo.selected).firstMatch.waitForExistence(timeout: 30), "the demo store did not load")
         let finder = Stage.finderWithoutWindows(taskline)
@@ -101,7 +101,7 @@ final class ScreenshotTests: XCTestCase {
         }
 
         let window = app.windows.containing(.textField, identifier: "capture.window").firstMatch
-        Stage.resize(window, to: Stage.windowSize)
+        Stage.expectSize(window)
         taskline.showAllTasks()
         let selected = taskline.rows(demo.selected).firstMatch
         XCTAssert(selected.waitForExistence(timeout: 30), "the demo store did not load")
@@ -177,6 +177,8 @@ extension TestApp {
         arguments += ["-NSTextInsertionPointBlinkPeriodOn", "3600000", "-NSTextInsertionPointBlinkPeriodOff", "1"]
         app.launchArguments = arguments
         app.launchEnvironment["TASKLINE_PINNED_NOW"] = Self.demoNow
+        // A test build opens the main window at this size (WindowSize).
+        app.launchEnvironment["TASKLINE_WINDOW_SIZE"] = "\(Int(Stage.windowSize.width))x\(Int(Stage.windowSize.height))"
     }
 
     /// Starts with text as the capture panel's draft.
@@ -268,18 +270,12 @@ enum Stage {
         RunLoop.current.run(until: Date.now.addingTimeInterval(1))
     }
 
-    /// Drags the bottom right corner of window until it has size, unless it
-    /// has it already.
-    static func resize(_ window: XCUIElement, to size: CGSize) {
+    /// Checks that the main window opened at the size of the screenshots.
+    static func expectSize(_ window: XCUIElement) {
         XCTAssert(window.waitForExistence(timeout: 10), "no main window")
         let frame = window.frame
-        guard abs(frame.width - size.width) > 1 || abs(frame.height - size.height) > 1 else { return }
-        let corner = window.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 1))
-            .withOffset(CGVector(dx: -2, dy: -2))
-        let target = corner.withOffset(CGVector(dx: size.width - frame.width, dy: size.height - frame.height))
-        corner.press(forDuration: 0.3, thenDragTo: target)
-        XCTAssertEqual(window.frame.width, size.width, accuracy: 2, "the main window did not take the width")
-        XCTAssertEqual(window.frame.height, size.height, accuracy: 2, "the main window did not take the height")
+        XCTAssertEqual(frame.width, windowSize.width, accuracy: 2, "the main window did not open at its width")
+        XCTAssertEqual(frame.height, windowSize.height, accuracy: 2, "the main window did not open at its height")
     }
 
     /// Activates the Finder with all its windows closed, so the capture
