@@ -17,14 +17,15 @@
 #     native paths, as decided by master's copy of scripts/ci-changes.sh
 #     over the full file list (old names of renamed files included). The
 #     pull request's own copy of the rule is not trusted;
-#   - `mutation-darwin` when the file list holds a file under cmd/ or
-#     internal/, or go.mod or go.sum, as decided by the same master copy of
-#     scripts/ci-changes.sh. That job fails until the darwin baseline its
-#     run wrote is committed, so its success on the head means the head
-#     holds that baseline. Such a pull request must not change the ratchet
-#     itself (scripts/mutation.sh, tools/go.mod, tools/go.sum or a
-#     gremlins configuration file .gremlins or .gremlins.<ext> at the root),
-#     since the run would then use its own copy of the ratchet;
+#   - `mutation-darwin` and `mutation-linux` when the file list holds a file
+#     under cmd/ or internal/, or go.mod or go.sum, as decided by the same
+#     master copy of scripts/ci-changes.sh. Each job fails until the
+#     baseline of its system that its run wrote is committed, so their
+#     success on the head means the head holds both baselines. Such a pull
+#     request must not change the ratchet itself (scripts/mutation.sh,
+#     tools/go.mod, tools/go.sum or a gremlins configuration file .gremlins
+#     or .gremlins.<ext> at the root), since the runs would then use its own
+#     copy of the ratchet;
 #   - `mutation-darwin` and `mutation-linux` when the pull request changes
 #     the ratchet: scripts/mutation.sh, tools/go.mod or tools/go.sum. Each
 #     job then sweeps every package and passes only when the committed
@@ -234,6 +235,7 @@ if [[ $mutation_required == mutation=true ]]; then
 		fail "#$pr changes the mutation ratchet (scripts/mutation.sh, tools/go.mod or go.sum, or a root .gremlins file) together with files that need the macOS mutation run, which would then use the pull request's own ratchet; split the pull request and merge the ratchet change first"
 	fi
 	require_check mutation-darwin "commit the darwin baseline from the job's mutation-baseline-darwin artifact if it asks for one"
+	require_check mutation-linux "commit the Linux baseline from the job's mutation-baseline-linux artifact if it asks for one"
 fi
 
 if grep -qiE '^(scripts/mutation\.sh|tools/go\.(mod|sum))$' <<<"$files"; then
