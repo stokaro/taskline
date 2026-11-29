@@ -103,6 +103,9 @@ targets:
       # The UI tests' own contrast measurement, which RenderedContrastTests
       # checks on drawn images.
       - path: TasklineUITests/Support/RenderedContrast.swift
+      # The App Intents, whose actions TaskIntentTests run against the fake
+      # core. Their App Shortcuts stay in the app alone.
+      - path: Taskline/Intents/TaskIntents.swift
     dependencies:
       - target: TasklineKit
 

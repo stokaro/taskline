@@ -130,7 +130,7 @@ Taskline uses the system's own entry points so that capture and switching work f
 | App Intents for capture and complete | 1A (P1-03) | The actions appear in Shortcuts and wherever macOS offers app actions, and they run the same commands as the UI |
 | App Intents for park and resume | 1A (P1-21) | Same commands and results as the Context menu |
 | Services item "New Task from Selection" | 1A (P1-03) | Selected text becomes a capture draft; a selected URL becomes a link |
-| Drag and drop | 1A (P1-03) | Reorder within a list, move to a group by dropping on the sidebar, drop text or a URL on the capture panel |
+| Drag and drop | 1A (P1-03) | A task dragged out of a list is its title as text; text or a URL dropped on the capture panel or on the list becomes a capture draft; a task dropped back on a list adds nothing. Reorder within a list and move to a group by dropping on the sidebar follow with manual order and groups |
 | Window and state restoration | 1A (P1-03) | Windows, selection and sidebar state are restored after relaunch |
 | Share extension | 1B (P1-22) | A shared page becomes a quick note with its URL as a link |
 | Focus filter that sets the current context | Later | Not scheduled in Phase 1 |

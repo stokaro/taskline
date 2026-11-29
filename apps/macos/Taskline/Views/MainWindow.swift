@@ -1,11 +1,10 @@
 import SwiftUI
 import TasklineKit
+import UniformTypeIdentifiers
 
 /// The main window: the lists in the sidebar, the capture field and the
 /// selected list in the content, and the selected task in the inspector.
 struct MainWindow: View {
-    /// The size of the window when it first opens.
-    static let defaultSize = CGSize(width: 720, height: 520)
     /// The inspector's width. The inspector is a pane of fixed width in the
     /// list column, not SwiftUI's inspector (#78). With `.inspector`, a line
     /// in the list wider than the room beside the inspector, such as the
@@ -21,6 +20,7 @@ struct MainWindow: View {
 
     @Environment(AppModel.self) private var model
     @Environment(TaskStore.self) private var store
+    @FocusState private var searchFocused: Bool
 
     var body: some View {
         @Bindable var model = model
@@ -38,7 +38,7 @@ struct MainWindow: View {
             .hostingViewLabel(String(localized: "Lists"))
         } detail: {
             HStack(spacing: 0) {
-                TaskListPane(filter: model.filter)
+                TaskListPane(filter: model.filter, search: TaskSearch(model.search))
                     .frame(minWidth: Self.listWidth, idealWidth: Self.listWidth, maxWidth: .infinity)
                 if model.showsInspector {
                     Divider()
@@ -49,6 +49,8 @@ struct MainWindow: View {
                 }
             }
             .navigationTitle(Text(model.filter.title))
+            .searchable(text: $model.search, placement: .toolbar, prompt: Text("Search Tasks"))
+            .searchFocused($searchFocused)
             .toolbar {
                 ToolbarItem {
                     Button {
@@ -64,6 +66,17 @@ struct MainWindow: View {
             .hostingViewLabel(String(localized: model.filter.title))
         }
         .frame(minWidth: 560, minHeight: 360)
+        .background {
+            // Cmd+F moves the focus to the search field. The window takes
+            // the key before Edit > Find, whose Find… left the focus in the
+            // capture field (UI tests, macOS 27).
+            Button("Search Tasks") { searchFocused = true }
+                .keyboardShortcut("f")
+                .frame(width: 0, height: 0)
+                .opacity(0)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
         .hostingViewLabel(String(localized: "Taskline"))
         // On screen: open, not minimized and not covered by other windows.
         .background(WindowVisibilityReader { store.setVisible(.window, $0) })
@@ -78,18 +91,25 @@ struct MainWindow: View {
         .onChange(of: store.hasLoaded, initial: true) { _, loaded in
             if loaded { Metrics.coldStart("list") }
         }
+        .onChange(of: model.windowState) { _, state in store.windowState = state }
+        .onChange(of: model.search) { _, query in
+            Metrics.searchChanged(query) { store.rows(.all, matching: TaskSearch(query)).count }
+        }
     }
 }
 
-/// The capture field, the status and the rows of one list.
+/// The capture field, the status and the rows of one list. While the search
+/// has a word, the rows are the matching tasks of every list.
 private struct TaskListPane: View {
     let filter: TaskFilter
+    let search: TaskSearch
     @Environment(AppModel.self) private var model
     @Environment(TaskStore.self) private var store
+    @State private var dropTargeted = false
 
     var body: some View {
         @Bindable var model = model
-        let rows = store.rows(filter)
+        let rows = search.isEmpty ? store.rows(filter) : store.rows(.all, matching: search)
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 8) {
                 CaptureField(surface: .window, focusRequest: model.captureFocusRequest) { focused in
@@ -105,20 +125,33 @@ private struct TaskListPane: View {
             .padding(.bottom, 8)
 
             Group {
-                if rows.isEmpty {
+                if rows.isEmpty && !search.isEmpty {
+                    ContentUnavailableView.search(text: model.search)
+                        .accessibilityIdentifier("search.empty")
+                } else if rows.isEmpty {
                     EmptyListView(filter: filter)
                 } else {
                     List(selection: $model.selection) {
                         ForEach(rows) { row in
                             TaskRowView(row: row).tag(row.id)
+                                .itemProvider { TaskDrag.provider(for: row) }
                         }
                     }
                     .animation(.default, value: rows)
-                    .accessibilityLabel(Text(filter.title))
+                    .accessibilityLabel(search.isEmpty ? Text(filter.title) : Text("Search Results"))
                     .accessibilityIdentifier("task.list")
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .onDrop(of: [.url, .plainText], delegate: ListDrop(model: model, targeted: $dropTargeted))
+            .overlay {
+                if dropTargeted {
+                    RoundedRectangle(cornerRadius: 8)
+                        .strokeBorder(.tint, lineWidth: 2)
+                        .padding(4)
+                        .accessibilityHidden(true)
+                }
+            }
         }
         .hostingViewLabel(String(localized: "Tasks"))
     }

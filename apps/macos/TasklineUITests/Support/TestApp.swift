@@ -29,11 +29,15 @@ final class TestApp {
         /// the plumber" of high urgency. "Water the plants", for a test to
         /// complete, and "Book the dentist" are plain open tasks.
         case states
+        /// The demo store of the README screenshots in a language, en or ru
+        /// (scripts/seed-store.py demo).
+        case demo(String)
 
         var directory: String {
             switch self {
             case .tasks(let count): "tasks-\(count)"
             case .states: "states"
+            case .demo(let language): "demo-\(language)"
             }
         }
     }

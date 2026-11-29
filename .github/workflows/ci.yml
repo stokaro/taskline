@@ -30,6 +30,7 @@ jobs:
       native: ${{ steps.diff.outputs.native }}
       mutation: ${{ steps.diff.outputs.mutation }}
       ratchet: ${{ steps.diff.outputs.ratchet }}
+      screenshots: ${{ steps.diff.outputs.screenshots }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -84,8 +85,8 @@ jobs:
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
           version: 2026.11.11
-      - name: Planning, workflows, secrets and spelling
-        run: make plan actions secrets spell
+      - name: Planning, workflows, secrets, spelling and image sizes
+        run: make plan actions secrets spell images
 
   # The native lanes run on the `xcode-27` runner, with the Xcode of
   # .xcode-version, signed ad hoc: no team, certificate or other secret.
@@ -146,6 +147,45 @@ jobs:
         with:
           name: native-ui-evidence
           path: build/evidence
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # The README screenshots (make screenshots), when a change touches them or
+  # what draws them (scripts/ci-changes.sh). The job uploads docs/screenshots
+  # as an artifact, and the pull request commits those files unedited.
+  screenshots:
+    name: screenshots
+    needs: changes
+    if: needs.changes.outputs.screenshots == 'true'
+    runs-on: xcode-27
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Select the Xcode of .xcode-version
+        run: scripts/ci-xcode.sh >> "$GITHUB_ENV"
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          version: 2026.11.11
+          install_args: go xcodegen oxipng
+      - name: Screenshots in light and dark mode
+        run: scripts/native-xcode.sh screenshots
+      - name: Keep the screenshots
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screenshots
+          path: docs/screenshots
+          if-no-files-found: error
+          retention-days: 30
+      - name: Keep the logs and the result bundles
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screenshots-logs
+          path: build/native/results
           if-no-files-found: ignore
           retention-days: 14
 
@@ -444,7 +484,7 @@ jobs:
   ci:
     name: ci
     if: always()
-    needs: [changes, go, repo, native-check, native-ui, native-min-os-build, native-min-os, mutation-shard, mutation]
+    needs: [changes, go, repo, native-check, native-ui, native-min-os-build, native-min-os, screenshots, mutation-shard, mutation]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
@@ -462,6 +502,7 @@ jobs:
           NATIVE: ${{ needs.changes.outputs.native }}
           MUTATION: ${{ needs.changes.outputs.mutation }}
           RATCHET: ${{ needs.changes.outputs.ratchet }}
+          SCREENSHOTS: ${{ needs.changes.outputs.screenshots }}
           EVENT: ${{ github.event_name }}
           NATIVE_CHECK: ${{ needs.native-check.result }}
           NATIVE_UI: ${{ needs.native-ui.result }}
@@ -472,6 +513,7 @@ jobs:
           # succeeded.
           MUTATION_SHARDS: ${{ needs.mutation-shard.result }}
           MUTATION_LEGS: ${{ needs.mutation.result }}
+          SCREENSHOTS_JOB: ${{ needs.screenshots.result }}
         run: |
           failed=0
           # require NAME RESULT NEEDED
@@ -492,9 +534,9 @@ jobs:
           require changes "$CHANGES" true
           require go "$GO" true
           require repo "$REPO" true
-          for decision in "$NATIVE" "$MUTATION" "$RATCHET"; do
+          for decision in "$NATIVE" "$MUTATION" "$RATCHET" "$SCREENSHOTS"; do
             if [ "$decision" != true ] && [ "$decision" != false ]; then
-              echo "::error::changes decided native=\"$NATIVE\", mutation=\"$MUTATION\" and ratchet=\"$RATCHET\""
+              echo "::error::changes decided native=\"$NATIVE\", mutation=\"$MUTATION\", ratchet=\"$RATCHET\" and screenshots=\"$SCREENSHOTS\""
               exit 1
             fi
           done
@@ -508,5 +550,6 @@ jobs:
           require native-min-os "$NATIVE_MIN_OS" "$NATIVE"
           require "the mutation shards" "$MUTATION_SHARDS" "$mutation"
           require "mutation-darwin and mutation-linux" "$MUTATION_LEGS" "$mutation"
-          echo "native=$NATIVE, mutation=$mutation, ratchet=$RATCHET; lanes: changes $CHANGES, go $GO, repo $REPO, native-check $NATIVE_CHECK, native-ui $NATIVE_UI, native-min-os-build $NATIVE_MIN_OS_BUILD, native-min-os $NATIVE_MIN_OS, mutation shards $MUTATION_SHARDS, mutation-darwin and mutation-linux $MUTATION_LEGS"
+          require screenshots "$SCREENSHOTS_JOB" "$SCREENSHOTS"
+          echo "native=$NATIVE, mutation=$mutation, ratchet=$RATCHET, screenshots=$SCREENSHOTS; lanes: changes $CHANGES, go $GO, repo $REPO, native-check $NATIVE_CHECK, native-ui $NATIVE_UI, native-min-os-build $NATIVE_MIN_OS_BUILD, native-min-os $NATIVE_MIN_OS, screenshots $SCREENSHOTS_JOB, mutation shards $MUTATION_SHARDS, mutation-darwin and mutation-linux $MUTATION_LEGS"
           exit "$failed"

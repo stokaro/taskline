@@ -17,4 +17,6 @@ shfmt = "3.14.1"
 # comes with the Xcode toolchain pinned in .xcode-version.
 xcodegen = { version = "2.48.0", os = ["macos"] }
 swiftlint = { version = "0.65.1", os = ["macos"] }
+# Lossless PNG optimization of the README screenshots (make screenshots).
+oxipng = { version = "10.2.1", os = ["macos"] }
 

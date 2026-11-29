@@ -1,0 +1,44 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Add a task to ${applicationName}" : {
+      "localizations" : {
+        "ru" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Добавь задачу в ${applicationName}"
+            ]
+          }
+        }
+      }
+    },
+    "Capture a task in ${applicationName}" : {
+      "localizations" : {
+        "ru" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Запиши задачу в ${applicationName}",
+              "Новая задача в ${applicationName}"
+            ]
+          }
+        }
+      }
+    },
+    "Complete a task in ${applicationName}" : {
+      "localizations" : {
+        "ru" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Отметь задачу в ${applicationName} выполненной",
+              "Выполни задачу в ${applicationName}"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}
