@@ -24,7 +24,10 @@ struct MenuContent: View {
                 emptyState
             } else {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 4) {
+                    // Lazy: Next can hold thousands of tasks, and building a
+                    // row, with its accessibility elements, for each of them
+                    // kept the main thread busy for seconds at every opening.
+                    LazyVStack(alignment: .leading, spacing: 4) {
                         ForEach(rows) { row in
                             TaskRowView(row: row)
                         }

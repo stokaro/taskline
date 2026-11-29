@@ -69,7 +69,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillFinishLaunching(_ notification: Notification) {
         model.startNotifications()
         model.applyDockPolicy()
-        Metrics.start()
+        Metrics.start(
+            clicksElsewhere: MenuTiming.watchesClicksElsewhere(
+                environment: ProcessInfo.processInfo.environment, bundleID: Bundle.main.bundleIdentifier))
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {

@@ -20,6 +20,9 @@ final class MenuPerformanceTests: XCTestCase {
         let taskline = try TestApp("perf-menu", welcomeShown: true, seed: .tasks(10000))
         addTeardownBlock { @MainActor in taskline.finish() }
         let app = taskline.app
+        // The app times an opening from a click that the system takes only
+        // when asked for, in a test build (TasklineKit/Core/MenuTiming.swift).
+        app.launchEnvironment["TASKLINE_MENU_TIMING"] = "1"
         app.launch()
         XCTAssert(taskline.windowCapture.waitForExistence(timeout: 15))
         for title in ["Call the bank", "Read the lease", "Pay the rent"] {
