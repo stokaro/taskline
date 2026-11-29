@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"testing"
 
 	qt "github.com/frankban/quicktest"
@@ -77,6 +78,9 @@ func refusalReason(c *qt.C, err error) keyrouting.AcquisitionReason {
 	c.Assert(err, qt.ErrorIs, keyrouting.ErrAcquisitionRefused)
 	r, ok := errors.AsType[*keyrouting.AcquisitionRefusedError](err)
 	c.Assert(ok, qt.IsTrue)
+	for _, part := range []string{strconv.Quote(r.Resource), r.Connection.String(), string(r.Reason)} {
+		c.Assert(err.Error(), qt.Contains, part, qt.Commentf("the refusal names the resource, the connection and the reason"))
+	}
 	return r.Reason
 }
 
@@ -265,6 +269,9 @@ type sourceStore struct {
 	profiles []domain.SourceAccessProfile
 	orgs     []domain.Organization
 	reads    int
+	// profilesErr and orgsErr, when set, fail the read of the profiles
+	// and of the organizations.
+	profilesErr, orgsErr error
 }
 
 var errNoConnection = errors.New("no such connection")
@@ -281,11 +288,11 @@ func (s *sourceStore) SourceConnection(
 }
 
 func (s *sourceStore) SourceAccessProfiles(context.Context, domain.WorkspaceID) ([]domain.SourceAccessProfile, error) {
-	return s.profiles, nil
+	return s.profiles, s.profilesErr
 }
 
 func (s *sourceStore) Organizations(context.Context, domain.WorkspaceID) ([]domain.Organization, error) {
-	return s.orgs, nil
+	return s.orgs, s.orgsErr
 }
 
 func (w world) organization(c *qt.C, id domain.OrganizationID, allowed bool) domain.Organization {
@@ -524,5 +531,39 @@ func checkReceived(t *rapid.T, conn domain.SourceConnection, o domain.Origin, al
 		t.Fatal("a personal source receives content of unknown origin")
 	case org.IsZero() && o.Scope == domain.OriginOrganization && !allowed[o.Organization]:
 		t.Fatalf("a personal source receives content of %v, which does not allow it", o.Organization)
+	}
+}
+
+// TestSelectAcquisitionFailsOnAStoreError checks that a failed read of the
+// profiles or the organizations grants nothing and returns the store's
+// error, with the workspace it read.
+func TestSelectAcquisitionFailsOnAStoreError(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	w := newWorld(c)
+	profile := w.profile(c, 1, domain.OrganizationID{}, personalAccount)
+	conn := w.connection(c, 1, domain.OrganizationID{}, personalAccount, profile.ID())
+	errRead := errors.New("the store is closed")
+	for _, tc := range []struct {
+		name string
+		fail func(*sourceStore)
+		what string
+	}{
+		{"profiles", func(s *sourceStore) { s.profilesErr = errRead }, "source access profiles"},
+		{"organizations", func(s *sourceStore) { s.orgsErr = errRead }, "organizations"},
+	} {
+		c.Run(tc.name, func(c *qt.C) {
+			store := &sourceStore{
+				conns:    map[domain.SourceConnectionID]domain.SourceConnection{conn.ID(): conn},
+				profiles: []domain.SourceAccessProfile{profile},
+				orgs:     []domain.Organization{w.organization(c, w.acme, true)},
+			}
+			tc.fail(store)
+			g, err := keyrouting.SelectAcquisition(c.Context(), store, w.acquire(conn))
+			c.Assert(err, qt.ErrorIs, errRead)
+			c.Assert(err, qt.Not(qt.ErrorIs), keyrouting.ErrAcquisitionRefused)
+			c.Assert(err.Error(), qt.Contains, tc.what+" of workspace "+w.ws.String())
+			c.Assert(g.IsZero(), qt.IsTrue)
+		})
 	}
 }
