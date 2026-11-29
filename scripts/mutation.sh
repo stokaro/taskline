@@ -114,8 +114,9 @@
 #
 # The ci workflow sweeps a pull request's head in shards on each system,
 # with --changed --shard I/N, or --shard I/N alone for a change to the
-# ratchet, and its mutation-darwin and mutation-linux jobs merge each
-# system's shards with --merge --update. When a baseline changes, the job
+# ratchet or a manual run of the workflow, and its mutation-darwin and
+# mutation-linux jobs merge each system's shards with the same --changed or
+# none, --merge and --update. When a baseline changes, the job
 # uploads the file as an artifact and fails until that file is committed.
 # scripts/merge-pr.sh requires both jobs' check runs on the head commit
 # when the change holds a file under cmd/ or internal/, or go.mod or

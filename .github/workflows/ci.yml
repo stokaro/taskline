@@ -10,13 +10,19 @@ on:
   pull_request:
   push:
     branches: [master]
+  # A manual run sweeps every package in shards on both systems and keeps
+  # the merged baselines as artifacts, so that a branch's baselines, such
+  # as master's, can be refreshed without a pull request. It runs the
+  # Linux lanes too, and no native lane.
+  workflow_dispatch:
 
 permissions: {}
 
 # A pull request keeps only its newest run. Each push to master gets its own
-# group, so a queued push is never replaced and every commit gets a result.
+# group, so a queued push is never replaced and every commit gets a result,
+# and a manual run on the same commit does not wait for it.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.sha }}
+  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -36,9 +42,11 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      # A manual run compares the commit with itself: no change, so no
+      # native lane; its mutation jobs sweep every package anyway.
       - id: diff
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE: ${{ github.event_name == 'workflow_dispatch' && github.sha || github.event.pull_request.base.sha || github.event.before }}
           HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
         run: scripts/ci-changes.sh "$BASE" "$HEAD" >> "$GITHUB_OUTPUT"
 
@@ -288,12 +296,15 @@ jobs:
   # sweeps of the new ratchet recorded. A baseline that HEAD lacks fails
   # the job, so a pull request that deletes one cannot pass. The merge
   # checks that the shards ran on the job's system and made the selection
-  # the job asks for. A push to master has no change against master, so
-  # only pull requests run it.
+  # the job asks for. A push to master has no change against master and
+  # runs no sweep; a manual run of the workflow sweeps every package, as
+  # for a change to the ratchet, but only lower numbers and entries that
+  # differ fail it, and its artifacts are what a branch commits to refresh
+  # its baselines. The merge guard counts only pull request runs.
   mutation-shard:
     name: mutation-${{ matrix.system }}-shard-${{ matrix.shard }}
     needs: changes
-    if: (needs.changes.outputs.mutation == 'true' || needs.changes.outputs.ratchet == 'true') && github.event_name == 'pull_request'
+    if: github.event_name == 'workflow_dispatch' || ((needs.changes.outputs.mutation == 'true' || needs.changes.outputs.ratchet == 'true') && github.event_name == 'pull_request')
     strategy:
       # Every shard's result is wanted even when another fails.
       fail-fast: false
@@ -348,7 +359,7 @@ jobs:
             shard: 8
             shards: 8
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: ${{ needs.changes.outputs.ratchet == 'true' && 360 || 180 }}
+    timeout-minutes: ${{ (needs.changes.outputs.ratchet == 'true' || github.event_name == 'workflow_dispatch') && 360 || 180 }}
     permissions:
       contents: read
     steps:
@@ -365,10 +376,10 @@ jobs:
         env:
           GOWORK: "off"
           GOFLAGS: -count=1
-          RATCHET: ${{ needs.changes.outputs.ratchet }}
+          FULL: ${{ needs.changes.outputs.ratchet == 'true' || github.event_name == 'workflow_dispatch' }}
           SHARD: ${{ matrix.shard }}/${{ matrix.shards }}
         run: |
-          if [ "$RATCHET" = true ]; then
+          if [ "$FULL" = true ]; then
             scripts/mutation.sh --shard "$SHARD" --partial "$RUNNER_TEMP/partial"
           else
             scripts/mutation.sh --changed --shard "$SHARD" --partial "$RUNNER_TEMP/partial"
@@ -387,7 +398,7 @@ jobs:
     needs: [changes, mutation-shard]
     # It runs when a shard failed too, so that the check run reports the
     # missing shard instead of going missing itself.
-    if: "!cancelled() && (needs.changes.outputs.mutation == 'true' || needs.changes.outputs.ratchet == 'true') && github.event_name == 'pull_request'"
+    if: "!cancelled() && (github.event_name == 'workflow_dispatch' || ((needs.changes.outputs.mutation == 'true' || needs.changes.outputs.ratchet == 'true') && github.event_name == 'pull_request'))"
     strategy:
       # Each system's baseline artifact is wanted even when the other fails.
       fail-fast: false
@@ -409,11 +420,11 @@ jobs:
           path: ${{ runner.temp }}/partials
       - name: Merge the shards
         env:
-          RATCHET: ${{ needs.changes.outputs.ratchet }}
+          FULL: ${{ needs.changes.outputs.ratchet == 'true' || github.event_name == 'workflow_dispatch' }}
           SYSTEM: ${{ matrix.system }}
         run: |
           mkdir -p "$RUNNER_TEMP/partials"
-          if [ "$RATCHET" = true ]; then
+          if [ "$FULL" = true ]; then
             scripts/mutation.sh --merge "$RUNNER_TEMP/partials" --goos "$SYSTEM" --update --allow-drop
           else
             scripts/mutation.sh --changed --merge "$RUNNER_TEMP/partials" --goos "$SYSTEM" --update
@@ -562,6 +573,8 @@ jobs:
           done
           mutation=false
           if { [ "$MUTATION" = true ] || [ "$RATCHET" = true ]; } && [ "$EVENT" = pull_request ]; then
+            mutation=true
+          elif [ "$EVENT" = workflow_dispatch ]; then
             mutation=true
           fi
           require native-check "$NATIVE_CHECK" "$NATIVE"
