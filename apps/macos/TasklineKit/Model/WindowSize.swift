@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// The size the main window opens at the first time. A test build can set
