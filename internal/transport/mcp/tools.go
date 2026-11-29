@@ -155,7 +155,7 @@ func runGet(ctx context.Context, b *bridge, args jsontext.Value) (any, error) {
 	if err := decode(args, &in); err != nil {
 		return nil, err
 	}
-	var out ipc.Task
+	var out ipc.TaskDetail
 	err := b.call(ctx, ipc.MethodTasksGet, ipc.GetTaskParams{WorkspaceID: b.workspaceOr(in.WorkspaceID), ID: uuidArg(in.ID)}, &out)
 	withoutSortKey(&out.TaskSummary)
 	return out, err

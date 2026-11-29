@@ -89,6 +89,7 @@ private let codecs: [String: @Sendable (Data) throws -> Data] = [
     "ListTasksResult": roundTrip(IPC.ListTasksResult.self),
     "GetTaskParams": roundTrip(IPC.GetTaskParams.self),
     "Task": roundTrip(IPC.Task.self),
+    "TaskDetail": roundTrip(IPC.TaskDetail.self),
     "MutationResult": roundTrip(IPC.MutationResult.self),
     "ListChangesParams": roundTrip(IPC.ListChangesParams.self),
     "ListChangesResult": roundTrip(IPC.ListChangesResult.self),
@@ -436,6 +437,9 @@ struct SchemaTests {
             ("DeadlineSpec", Self.keys(IPC.DeadlineSpec.CodingKeys.self)),
             ("TaskSummary", Self.keys(IPC.TaskSummary.CodingKeys.self)),
             ("Task", IPC.Task.memberNames),
+            ("TaskDetail", IPC.TaskDetail.memberNames),
+            ("OriginSummary", Self.keys(IPC.OriginSummary.CodingKeys.self)),
+            ("Origin", Self.keys(IPC.Origin.CodingKeys.self)),
             ("CreateTaskParams", Self.keys(IPC.CreateTaskParams.CodingKeys.self)),
             ("CompleteTaskParams", Self.keys(IPC.CompleteTaskParams.CodingKeys.self)),
             ("ReopenTaskParams", Self.keys(IPC.ReopenTaskParams.CodingKeys.self)),
@@ -505,11 +509,14 @@ struct SchemaTests {
     /// purpose: during a handoff it can meet an older core, whose hello
     /// has neither of the first two (FixtureTests.anOlderHelloDecodes),
     /// whose tasks have no organization assignment
-    /// (FixtureTests.tasksCarryTheirPlace) and whose organizations have no
-    /// settings (OrganizationFixtureTests.organizationsCarryTheirSettings).
+    /// (FixtureTests.tasksCarryTheirPlace), whose organizations have no
+    /// settings (OrganizationFixtureTests.organizationsCarryTheirSettings)
+    /// and whose task reads have no origin summary
+    /// (OriginFixtureTests.readsCarryTheOrigins).
     private static let readAsOptional: Set<String> = [
         "HelloResult.features", "Limits.max_notification_changes", "Task.organization_assignment",
         "TaskSummary.organization_assignment", "Organization.personal_sources_allowed",
+        "TaskDetail.organization_assignment", "TaskDetail.origin_summary",
     ]
 
     /// An object in a fixture, where it is and the schema type it has.
@@ -588,6 +595,7 @@ struct SchemaTests {
             ("RefusalReason", IPC.RefusalReason.allCases.map(\.rawValue)),
             ("Code", IPC.ErrorCode.known.map(\.rawValue)),
             ("OrganizationAssignment", IPC.OrganizationAssignment.allCases.map(\.rawValue)),
+            ("OriginScope", IPC.OriginScope.allCases.map(\.rawValue)),
             ("ListOrder", IPC.ListOrder.allCases.map(\.rawValue)),
         ]
         for (name, swift) in enums {

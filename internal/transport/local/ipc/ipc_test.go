@@ -248,6 +248,62 @@ func TestConversions(t *testing.T) {
 	c.Assert(params, qt.Equals, any(ipc.ChangesResync{WorkspaceID: rec.WorkspaceID.String(), Seq: 7}))
 }
 
+// TestTaskDetailOf renders the origin summary of a task of each kind:
+// only its organization's content, which that organization's key may
+// process; content of its organization and personal evidence, which no
+// organization's key may; personal; and no content at all, whose origins
+// are an empty list.
+func TestTaskDetailOf(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	at := time.Date(2026, 11, 26, 10, 0, 0, 0, time.UTC)
+	task, err := domain.CreateTask(domain.NewTask{
+		ID: id(c, domain.TaskIDFrom), WorkspaceID: id(c, domain.WorkspaceIDFrom), Title: "Synthetic", At: at,
+		By: id(c, domain.PrincipalIDFrom),
+	})
+	c.Assert(err, qt.IsNil)
+	acme := id(c, domain.OrganizationIDFrom)
+	typed := domain.TaskContent{Typed: true}
+	tests := []struct {
+		name      string
+		effective domain.OrganizationID
+		content   domain.TaskContent
+		want      ipc.OriginSummary
+		json      string
+	}{
+		{
+			name: "the organization's own", effective: acme, content: typed,
+			want: ipc.OriginSummary{Origins: []ipc.Origin{{Scope: "organization", OrganizationID: acme.String()}}, OrganizationKeyEligible: true},
+			json: `{"origins":[{"scope":"organization","organization_id":"` + acme.String() + `"}],"organization_key_eligible":true}`,
+		},
+		{
+			name: "with personal evidence", effective: acme,
+			content: domain.TaskContent{Typed: true, Evidence: []domain.Origin{domain.PersonalOrigin()}},
+			want:    ipc.OriginSummary{Origins: []ipc.Origin{{Scope: "organization", OrganizationID: acme.String()}, {Scope: "personal"}}},
+			json: `{"origins":[{"scope":"organization","organization_id":"` + acme.String() + `"},{"scope":"personal"}],` +
+				`"organization_key_eligible":false}`,
+		},
+		{
+			name: "personal", content: typed,
+			want: ipc.OriginSummary{Origins: []ipc.Origin{{Scope: "personal"}}},
+			json: `{"origins":[{"scope":"personal"}],"organization_key_eligible":false}`,
+		},
+		{
+			name: "no content", effective: acme,
+			want: ipc.OriginSummary{Origins: []ipc.Origin{}},
+			json: `{"origins":[],"organization_key_eligible":false}`,
+		},
+	}
+	for _, tc := range tests {
+		entity := application.TaskEntity{Task: task, Organization: tc.effective}
+		got := ipc.TaskDetailOf(application.TaskDetail{Task: entity, Origins: domain.TaskOrigins(tc.effective, tc.content)})
+		c.Assert(got, qt.DeepEquals, ipc.TaskDetail{Task: ipc.TaskOf(entity), OriginSummary: tc.want}, qt.Commentf("%s", tc.name))
+		b, err := json.Marshal(got.OriginSummary)
+		c.Assert(err, qt.IsNil)
+		c.Assert(string(b), qt.Equals, tc.json, qt.Commentf("%s", tc.name))
+	}
+}
+
 // TestAMaximalNotificationFitsInAFrame encodes a changes.committed with
 // MaxNotifiedChanges references whose numbers have the most digits and
 // whose kind is far longer than any the feed records, and checks that the

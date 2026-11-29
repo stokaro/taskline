@@ -44,15 +44,22 @@ func (f *fakeCore) registryCalls() []string {
 	return slices.Clone(f.registry.calls)
 }
 
-func (f *fakeCore) GetTask(_ context.Context, _ application.Actor, q application.GetTask) (application.TaskEntity, error) {
+// GetTaskDetail reads a task whose content its author typed, unless the
+// test gave its content.
+func (f *fakeCore) GetTaskDetail(_ context.Context, _ application.Actor, q application.GetTask) (application.TaskDetail, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.gets = append(f.gets, q)
 	i := slices.IndexFunc(f.tasks, func(t domain.Task) bool { return t.ID() == q.ID })
 	if i < 0 {
-		return application.TaskEntity{}, errx.ClassifyNew("the task "+q.ID.String()+" does not exist", application.ErrNotFound)
+		return application.TaskDetail{}, errx.ClassifyNew("the task "+q.ID.String()+" does not exist", application.ErrNotFound)
 	}
-	return f.entity(f.tasks[i]), nil
+	e := f.entity(f.tasks[i])
+	content, ok := f.content[q.ID]
+	if !ok {
+		content = domain.TaskContent{Typed: true}
+	}
+	return application.TaskDetail{Task: e, Origins: domain.TaskOrigins(e.Organization, content)}, nil
 }
 
 func (f *fakeCore) AuthenticateClient(_ context.Context, name, token string) (application.Actor, application.Client, error) {

@@ -287,6 +287,15 @@ func fixtures(c *qt.C) []fixture {
 		{"Task/completed", done},
 		{"Task/canceled-archived-deleted", archived},
 		{"Task/legacy-replay", legacy},
+		// Content of the organization, personal and unknown: no
+		// organization's key may process it.
+		{"TaskDetail/mixed", ipc.TaskDetail{Task: done, OriginSummary: ipc.OriginSummary{Origins: []ipc.Origin{
+			{Scope: "organization", OrganizationID: fxOrg}, {Scope: "personal"}, {Scope: "unknown"},
+		}}}},
+		{"TaskDetail/organization", ipc.TaskDetail{Task: done, OriginSummary: ipc.OriginSummary{
+			Origins: []ipc.Origin{{Scope: "organization", OrganizationID: fxOrg}}, OrganizationKeyEligible: true,
+		}}},
+		{"TaskDetail/no-content", ipc.TaskDetail{Task: created, OriginSummary: ipc.OriginSummary{Origins: []ipc.Origin{}}}},
 		{"MutationResult/applied", ipc.MutationResult{
 			Outcome: "applied", Command: ipc.MethodTasksCreate, CommitSeq: 12, Task: &created,
 			Affected: []ipc.Affected{{Kind: "task", ID: fxTaskA, Revision: 1}},

@@ -211,24 +211,31 @@ func TestScopeErrors(t *testing.T) {
 	}
 }
 
+// TestGetTask reads a task with the summary of its origins: Acme's
+// typed content and personal evidence, which Acme's key may not process.
 func TestGetTask(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)
 	fake := newFake(c)
-	want := task(c, 1, "short")
+	acme := mustParse(c, orgA, domain.ParseOrganizationID)
+	want := application.TaskEntity{Task: task(c, 1, "short"), Organization: acme}
 	var got application.GetTask
-	fake.get = func(_ context.Context, q application.GetTask) (application.TaskEntity, error) {
+	fake.get = func(_ context.Context, q application.GetTask) (application.TaskDetail, error) {
 		got = q
-		if q.ID != want.ID() {
-			return application.TaskEntity{}, errx.ClassifyNew("the task does not exist", application.ErrNotFound)
+		if q.ID != want.Task.ID() {
+			return application.TaskDetail{}, errx.ClassifyNew("the task does not exist", application.ErrNotFound)
 		}
-		return application.TaskEntity{Task: want}, nil
+		origins := domain.TaskOrigins(acme, domain.TaskContent{Typed: true, Evidence: []domain.Origin{domain.PersonalOrigin()}})
+		return application.TaskDetail{Task: want, Origins: origins}, nil
 	}
 	p := connect(c, newServer(c, fake))
 	p.hello()
 
-	res := result[ipc.Task](c, p.call(1, ipc.MethodTasksGet, map[string]any{"workspace_id": wsID, "id": want.ID().String()}))
-	c.Assert(res, qt.DeepEquals, ipc.TaskOf(application.TaskEntity{Task: want}))
+	res := result[ipc.TaskDetail](c, p.call(1, ipc.MethodTasksGet, map[string]any{"workspace_id": wsID, "id": want.Task.ID().String()}))
+	c.Assert(res, qt.DeepEquals, ipc.TaskDetail{
+		Task:          ipc.TaskOf(want),
+		OriginSummary: ipc.OriginSummary{Origins: []ipc.Origin{{Scope: "organization", OrganizationID: orgA}, {Scope: "personal"}}},
+	})
 	c.Assert(got.Workspace.String(), qt.Equals, wsID)
 
 	r := p.call(2, ipc.MethodTasksGet, map[string]any{"workspace_id": wsID, "id": taskA})

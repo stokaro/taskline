@@ -1412,7 +1412,7 @@
       "openWorldHint": false,
       "readOnlyHint": true
     },
-    "description": "Returns one task with its details and its current revision.",
+    "description": "Returns one task with its details, its current revision and where its content comes from.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -1533,6 +1533,45 @@
           "format": "uuid",
           "type": "string"
         },
+        "origin_summary": {
+          "description": "Derived, not part of the revision: an assignment or a move changes the organization of the typed text.",
+          "properties": {
+            "organization_key_eligible": {
+              "description": "A key of the task's organization may process the task: every origin is that organization. False for a personal task. A general-purpose key may process every task.",
+              "type": "boolean"
+            },
+            "origins": {
+              "description": "Each origin of the content once: the task's organization, or personal, for the text typed into it, and the origin of each piece of evidence collected from a source. unknown: evidence whose organization is not known.",
+              "items": {
+                "properties": {
+                  "organization_id": {
+                    "description": "The organization, present only for the organization scope.",
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "scope": {
+                    "enum": [
+                      "personal",
+                      "organization",
+                      "unknown"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "scope"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "origins",
+            "organization_key_eligible"
+          ],
+          "type": "object"
+        },
         "overdue_at": {
           "description": "When the task becomes overdue: the end of the due date in its zone, or the due instant. Present when the task has a deadline. It is derived; you cannot set it.",
           "format": "date-time",
@@ -1595,7 +1634,8 @@
         "created_at",
         "created_by",
         "updated_at",
-        "updated_by"
+        "updated_by",
+        "origin_summary"
       ],
       "type": "object"
     },

@@ -72,6 +72,23 @@ func TaskOf(e application.TaskEntity) Task {
 	return Task{TaskSummary: SummaryOf(e), Details: e.Task.Record().Details}
 }
 
+// TaskDetailOf renders a task with the summary of its origins.
+func TaskDetailOf(d application.TaskDetail) TaskDetail {
+	origins := d.Origins.Origins.Origins()
+	out := TaskDetail{
+		Task: TaskOf(d.Task),
+		OriginSummary: OriginSummary{
+			Origins:                 make([]Origin, 0, len(origins)),
+			OrganizationKeyEligible: d.Origins.OrganizationKeyEligible(d.Origins.Effective),
+		},
+	}
+	for _, o := range origins {
+		out.OriginSummary.Origins = append(out.OriginSummary.Origins,
+			Origin{Scope: OriginScope(o.Scope), OrganizationID: o.Organization.String()})
+	}
+	return out
+}
+
 // MutationOf renders a command result.
 func MutationOf(res application.MutationResult) MutationResult {
 	out := MutationResult{

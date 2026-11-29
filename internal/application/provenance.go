@@ -254,17 +254,24 @@ func saveOverride(
 	return tx.SaveFieldOverride(ctx, o)
 }
 
-// NoteOrigins returns what key routing knows about a task: its current
-// effective organization and the origins of its content
-// ([domain.NoteOrigins]), from which [domain.NoteOrigins.OrganizationKeyEligible]
-// and [domain.NoteOrigins.GeneralKeyEligible] decide which keys may
-// process it. It is read in one transaction with the task, so a command
-// that committed before it is in it.
-func (s *Service) NoteOrigins(ctx context.Context, actor Actor, q GetTask) (domain.NoteOrigins, error) {
+// TaskDetail is a task with its effective organization and what key
+// routing knows about it, read in one transaction. It is a query's answer,
+// not an [Entity].
+type TaskDetail struct {
+	Task TaskEntity
+	// Origins are the task's current effective organization and the
+	// origins of its content ([domain.NoteOrigins]).
+	Origins domain.NoteOrigins
+}
+
+// GetTaskDetail returns one task as [Service.GetTask] does, with the
+// origins of its content, read in the same transaction: a command that
+// committed before it is in both.
+func (s *Service) GetTaskDetail(ctx context.Context, actor Actor, q GetTask) (TaskDetail, error) {
 	if err := checkGetTask(q); err != nil {
-		return domain.NoteOrigins{}, err
+		return TaskDetail{}, err
 	}
-	var out domain.NoteOrigins
+	var out TaskDetail
 	err := s.store.View(ctx, func(ctx context.Context, tx ReadTx) error {
 		if _, err := authorize(ctx, tx, q.Workspace, actor, domain.ScopeRead); err != nil {
 			return err
@@ -273,17 +280,30 @@ func (s *Service) NoteOrigins(ctx context.Context, actor Actor, q GetTask) (doma
 		if err != nil {
 			return err
 		}
-		e, err := taskEntity(ctx, tx, task)
+		out.Task, err = taskEntity(ctx, tx, task)
 		if err != nil {
 			return err
 		}
-		out, err = noteOrigins(ctx, tx, e)
+		out.Origins, err = noteOrigins(ctx, tx, out.Task)
 		return err
 	})
 	if err != nil {
-		return domain.NoteOrigins{}, err
+		return TaskDetail{}, err
 	}
 	return out, nil
+}
+
+// NoteOrigins returns what key routing knows about a task: its current
+// effective organization and the origins of its content
+// ([domain.NoteOrigins]), from which [domain.NoteOrigins.OrganizationKeyEligible]
+// and [domain.NoteOrigins.GeneralKeyEligible] decide which keys may
+// process it. It reads them as [Service.GetTaskDetail] does.
+func (s *Service) NoteOrigins(ctx context.Context, actor Actor, q GetTask) (domain.NoteOrigins, error) {
+	d, err := s.GetTaskDetail(ctx, actor, q)
+	if err != nil {
+		return domain.NoteOrigins{}, err
+	}
+	return d.Origins, nil
 }
 
 // noteOrigins reads the provenance of the task e names and returns its

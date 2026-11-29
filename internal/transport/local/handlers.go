@@ -341,11 +341,11 @@ func (s *Server) getTask(ctx context.Context, actor application.Actor, params js
 	if err := errors.Join(errs...); err != nil {
 		return nil, err
 	}
-	task, err := s.cfg.Service.GetTask(ctx, actor, q)
+	d, err := s.cfg.Service.GetTaskDetail(ctx, actor, q)
 	if err != nil {
 		return nil, err
 	}
-	return ipc.TaskOf(task), nil
+	return ipc.TaskDetailOf(d), nil
 }
 
 func (s *Server) listTasks(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error) {

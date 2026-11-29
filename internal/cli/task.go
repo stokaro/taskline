@@ -22,7 +22,7 @@ func taskCmd(env Env) *cobra.Command {
 	cmd := &cobra.Command{Use: taskNoun, Short: "Create, list and change tasks through the running core"}
 	cmd.AddCommand(taskAddCmd(env), taskListCmd(env), taskEditCmd(env), taskCompleteCmd(env), taskCancelCmd(env), taskReopenCmd(env),
 		taskStatusCmd(env), taskArchiveCmd(env), taskUnarchiveCmd(env), taskDeleteCmd(env), taskRestoreCmd(env),
-		taskMoveCmd(env), taskOrgCmd(env))
+		taskMoveCmd(env), taskOrgCmd(env), taskShowCmd(env))
 	return cmd
 }
 
@@ -130,6 +130,13 @@ func (p printer) mutation(res ipc.MutationResult, exp expectation) error {
 	return write(p.w, summary(res, exp)+"\n")
 }
 
+// The markers of an archived and a deleted task or group in the text
+// output.
+const (
+	archivedMark = ", archived"
+	deletedMark  = ", deleted"
+)
+
 // summary is the one-line text form of a mutation result: the task's
 // status with a pinned, an archived and a deleted marker, the revision the
 // command expected and the one the task has now, and the outcome, for
@@ -168,10 +175,10 @@ func summary(res ipc.MutationResult, exp expectation) string {
 		line += ", " + due
 	}
 	if !t.ArchivedAt.IsZero() {
-		line += ", archived"
+		line += archivedMark
 	}
 	if !t.DeletedAt.IsZero() {
-		line += ", deleted"
+		line += deletedMark
 	}
 	return line + ", " + revisions(exp, t.Revision) + " (" + outcome + ")"
 }

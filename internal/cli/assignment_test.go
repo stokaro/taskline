@@ -140,11 +140,11 @@ func TestAssignedTaskKeepsItsOrganization(t *testing.T) {
 
 	effective := func(id string) domain.OrganizationID {
 		c.Helper()
-		res, err := f.GetTask(c.Context(), application.Actor{}, application.GetTask{
+		res, err := f.GetTaskDetail(c.Context(), application.Actor{}, application.GetTask{
 			Workspace: f.workspaces[0], ID: must(c, id, domain.ParseTaskID),
 		})
 		c.Assert(err, qt.IsNil)
-		return res.Organization
+		return res.Task.Organization
 	}
 	c.Check(effective(report), qt.Equals, must(c, acme, domain.ParseOrganizationID))
 	c.Check(effective(plan).IsZero(), qt.IsTrue, qt.Commentf("the inherited organization follows the personal group"))

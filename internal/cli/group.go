@@ -385,10 +385,10 @@ func groupText(g *ipc.Group) string {
 		line += ", organization " + org
 	}
 	if !g.ArchivedAt.IsZero() {
-		line += ", archived"
+		line += archivedMark
 	}
 	if !g.DeletedAt.IsZero() {
-		line += ", deleted"
+		line += deletedMark
 	}
 	return line
 }

@@ -68,7 +68,10 @@ type fakeCore struct {
 	defaultPage int
 	ids         *ids.Sequence
 	gets        []application.GetTask
-	registry    registry
+	// content is what the provenance of a task says about its content;
+	// a task without an entry has typed content only.
+	content  map[domain.TaskID]domain.TaskContent
+	registry registry
 	// conflicting names the fields a revision conflict reports as edited
 	// since the expected revision.
 	conflicting []string

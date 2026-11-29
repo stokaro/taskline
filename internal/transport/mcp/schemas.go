@@ -199,10 +199,32 @@ func summaryRequired() []string {
 
 func summarySchema() schema { return object(summaryProps(), summaryRequired()...) }
 
-func taskSchema() schema {
+func taskProps() schema {
 	props := summaryProps()
 	props[memberDetails] = text(10000)
-	return object(props, summaryRequired()...)
+	return props
+}
+
+func taskSchema() schema { return object(taskProps(), summaryRequired()...) }
+
+// taskDetailSchema is the answer of tasks_get: the task and the summary
+// of its origins.
+func taskDetailSchema() schema {
+	props := taskProps()
+	props["origin_summary"] = described(object(schema{
+		"origins": described(array(object(schema{
+			"scope":            enum(ipc.OriginScope("").Enum()),
+			memberOrganization: described(uuidString(), "The organization, present only for the organization scope."),
+		}, "scope")),
+			"Each origin of the content once: the task's organization, or personal, for the text typed into it, "+
+				"and the origin of each piece of evidence collected from a source. unknown: evidence whose organization "+
+				"is not known."),
+		"organization_key_eligible": described(typed("boolean"),
+			"A key of the task's organization may process the task: every origin is that organization. "+
+				"False for a personal task. A general-purpose key may process every task."),
+	}, "origins", "organization_key_eligible"),
+		"Derived, not part of the revision: an assignment or a move changes the organization of the typed text.")
+	return object(props, append(summaryRequired(), "origin_summary")...)
 }
 
 func mutationSchema() schema {
@@ -301,11 +323,11 @@ func getTool() *mcpsdk.Tool {
 	return &mcpsdk.Tool{
 		Name:        ToolTasksGet,
 		Title:       "Get a task",
-		Description: "Returns one task with its details and its current revision.",
+		Description: "Returns one task with its details, its current revision and where its content comes from.",
 		InputSchema: input(schema{
 			"id": described(uuidString(), "The ID of the task."),
 		}, "id"),
-		OutputSchema: taskSchema(),
+		OutputSchema: taskDetailSchema(),
 		Annotations:  &mcpsdk.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: new(false)},
 	}
 }

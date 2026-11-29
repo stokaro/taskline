@@ -69,6 +69,13 @@ type OrganizationAssignment string
 // Enum lists the assignments for the schema.
 func (OrganizationAssignment) Enum() []string { return names(domain.OrganizationAssignments()) }
 
+// OriginScope is where a piece of a task's content comes from: personal,
+// one organization, or unknown.
+type OriginScope string
+
+// Enum lists the scopes for the schema.
+func (OriginScope) Enum() []string { return names(domain.OriginScopes()) }
+
 // ListOrder is the order of a task list.
 type ListOrder string
 
@@ -151,6 +158,40 @@ type Task struct {
 	TaskSummary
 
 	Details string `json:"details,omitzero" jsonschema:"maxLength=10000"`
+}
+
+// TaskDetail is a task as tasks.get returns it: the complete task and
+// the summary of where its content comes from, read together. The
+// embedded task's members are inlined.
+type TaskDetail struct {
+	Task
+
+	OriginSummary OriginSummary `json:"origin_summary"`
+}
+
+// OriginSummary is what key routing knows about a task's content
+// (docs/data-model.md §8). It is derived, not part of the revision: an
+// assignment or a move that changes the task's effective organization
+// changes it.
+type OriginSummary struct {
+	// Origins lists each origin of the content once, by scope and then
+	// by organization ID: the origin of each piece of evidence collected
+	// from a source, and the task's effective organization, or personal,
+	// for the content typed into it. It is empty for a task with no
+	// content of either kind.
+	Origins []Origin `json:"origins"`
+	// OrganizationKeyEligible reports whether a key of the task's
+	// effective organization may process it: every origin is that
+	// organization. It is false for a personal task. A general-purpose
+	// key may process every task.
+	OrganizationKeyEligible bool `json:"organization_key_eligible"`
+}
+
+// Origin is one origin of a task's content. OrganizationID is set
+// exactly for the organization scope.
+type Origin struct {
+	Scope          OriginScope `json:"scope"`
+	OrganizationID string      `json:"organization_id,omitzero" jsonschema:"format=uuid"`
 }
 
 // CreateTaskParams creates a task.

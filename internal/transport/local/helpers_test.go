@@ -55,7 +55,7 @@ type fakeService struct {
 	change   func(ctx context.Context, cmd application.TransitionTask) (application.MutationResult, error)
 	update   func(ctx context.Context, cmd application.UpdateTask) (application.MutationResult, error)
 	list     func(ctx context.Context, q application.ListTasks) (application.TaskPage, error)
-	get      func(ctx context.Context, q application.GetTask) (application.TaskEntity, error)
+	get      func(ctx context.Context, q application.GetTask) (application.TaskDetail, error)
 	move     func(ctx context.Context, cmd application.MoveTask) (application.MutationResult, error)
 	assign   func(ctx context.Context, cmd application.AssignTaskOrganization) (application.MutationResult, error)
 	changes  func(ctx context.Context, q application.ListChanges) (application.ChangePage, error)
@@ -71,10 +71,10 @@ type fakeService struct {
 	local.GroupService
 }
 
-func (f *fakeService) GetTask(ctx context.Context, a application.Actor, q application.GetTask) (application.TaskEntity, error) {
+func (f *fakeService) GetTaskDetail(ctx context.Context, a application.Actor, q application.GetTask) (application.TaskDetail, error) {
 	f.record(a)
 	if f.get == nil {
-		return application.TaskEntity{}, f.unexpected(ipc.MethodTasksGet)
+		return application.TaskDetail{}, f.unexpected(ipc.MethodTasksGet)
 	}
 	return f.get(ctx, q)
 }

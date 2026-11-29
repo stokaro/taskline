@@ -1,0 +1,111 @@
+$ taskline task show 605c7185-0aa6-4831-87ab-5e64c52cdad8
+ID            605c7185-0aa6-4831-87ab-5e64c52cdad8
+TITLE         Renew the passport
+STATUS        open, pinned
+REVISION      1
+URGENCY       high
+DUE           2026-12-04 (Europe/Prague)
+GROUP         Inbox
+ORGANIZATION  personal (inherited)
+
+EXCERPT
+  Book a slot.
+  Bring the old one.
+
+DETAILS
+  Photos first.
+  Then the form.\rDone
+exit 0
+
+$ taskline task show --provenance 81e91378-001c-452d-9049-f0daf9fc755e
+ID                81e91378-001c-452d-9049-f0daf9fc755e
+TITLE             Draft report
+STATUS            open
+REVISION          1
+URGENCY           normal
+GROUP             aab95e2b-7872-43de-ad47-b68830e6b7af
+ORGANIZATION      47617d86-9761-49c1-b1af-a7e112cd61fb (inherited)
+ORIGINS           organization 47617d86-9761-49c1-b1af-a7e112cd61fb
+ORGANIZATION KEY  eligible
+exit 0
+
+$ taskline task show --provenance faf1f4af-980a-450e-9a82-c95c59165416
+ID                faf1f4af-980a-450e-9a82-c95c59165416
+TITLE             Renew contract
+STATUS            open
+REVISION          1
+URGENCY           normal
+GROUP             Inbox
+ORGANIZATION      47617d86-9761-49c1-b1af-a7e112cd61fb (explicit)
+ORIGINS           organization 47617d86-9761-49c1-b1af-a7e112cd61fb, personal
+ORGANIZATION KEY  not eligible
+exit 0
+
+$ taskline task show --provenance 95e9a6ce-6c27-4c7c-b455-db532be92b3b
+ID                95e9a6ce-6c27-4c7c-b455-db532be92b3b
+TITLE             Water the plants
+STATUS            open, archived, deleted
+REVISION          3
+URGENCY           normal
+GROUP             Inbox
+ORGANIZATION      personal (inherited)
+ORIGINS           personal
+ORGANIZATION KEY  not eligible
+exit 0
+
+$ taskline task show --provenance 8809ff07-4289-4e76-b500-28fa501b7db4
+ID                8809ff07-4289-4e76-b500-28fa501b7db4
+TITLE             Nothing yet
+STATUS            open
+REVISION          1
+URGENCY           normal
+GROUP             Inbox
+ORGANIZATION      personal (inherited)
+ORIGINS           none
+ORGANIZATION KEY  not eligible
+exit 0
+
+$ taskline task show --json faf1f4af-980a-450e-9a82-c95c59165416
+{
+  "id": "faf1f4af-980a-450e-9a82-c95c59165416",
+  "workspace_id": "7a1c0000-0000-4000-8000-000000000002",
+  "revision": 1,
+  "title": "Renew contract",
+  "status": "open",
+  "urgency": "normal",
+  "pinned": false,
+  "deadline": {
+    "kind": "none"
+  },
+  "created_at": "2026-11-26T09:02:00Z",
+  "created_by": "7a1c0000-0000-4000-8000-000000000001",
+  "updated_at": "2026-11-26T09:02:00Z",
+  "updated_by": "7a1c0000-0000-4000-8000-000000000001",
+  "activation_seq": 1,
+  "sort_key": "V001",
+  "organization_assignment": "explicit",
+  "organization_id": "47617d86-9761-49c1-b1af-a7e112cd61fb",
+  "effective_organization_id": "47617d86-9761-49c1-b1af-a7e112cd61fb",
+  "origin_summary": {
+    "origins": [
+      {
+        "scope": "organization",
+        "organization_id": "47617d86-9761-49c1-b1af-a7e112cd61fb"
+      },
+      {
+        "scope": "personal"
+      }
+    ],
+    "organization_key_eligible": false
+  }
+}
+exit 0
+
+$ taskline task show 7a1c0000-5555-4222-8333-444455556666
+! taskline: tasks.get: the task 7a1c0000-5555-4222-8333-444455556666 does not exist (not_found)
+exit 1
+
+$ taskline task show
+! taskline: accepts 1 arg(s), received 0
+exit 1
+

@@ -297,8 +297,9 @@ func testEachTool(c *qt.C, rev string) {
 
 	page := ok[ipc.ListTasksResult](c, b, mcp.ToolTasksList, nil)
 	c.Assert(page.Tasks, qt.HasLen, 1)
-	got := ok[ipc.Task](c, b, mcp.ToolTasksGet, map[string]any{"id": id})
+	got := ok[ipc.TaskDetail](c, b, mcp.ToolTasksGet, map[string]any{"id": id})
 	c.Assert(got.Details, qt.Equals, "All of them")
+	c.Assert(got.OriginSummary, qt.DeepEquals, ipc.OriginSummary{Origins: []ipc.Origin{{Scope: "personal"}}})
 	done := ok[mutation](c, b, mcp.ToolTasksComplete, map[string]any{"id": id, "expected_revision": 1})
 	c.Assert(done.Task.Status, qt.Equals, ipc.Status("completed"))
 	c.Assert(done.IdempotencyKey, qt.Equals, k2.String())

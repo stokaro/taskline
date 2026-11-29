@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"testing"
 	"testing/synctest"
 
@@ -49,7 +50,7 @@ func (e *env) provenanceOf(id domain.TaskID) (edges, overrides []string) {
 		edges = append(edges, fmt.Sprintf("%s %s %s %s %d-%d %s %s", field, r.Relation, r.Assignment.Assignment, org,
 			r.InputRevision, r.OutputRevision, r.Author.Kind, r.Author.ClientName))
 	}
-	for _, k := range slices.SortedFunc(maps.Keys(byField), func(a, b overrideKey) int { return compareStrings(a.field, b.field) }) {
+	for _, k := range slices.SortedFunc(maps.Keys(byField), func(a, b overrideKey) int { return strings.Compare(a.field, b.field) }) {
 		if k.task != id {
 			continue
 		}
@@ -57,16 +58,6 @@ func (e *env) provenanceOf(id domain.TaskID) (edges, overrides []string) {
 		overrides = append(overrides, fmt.Sprintf("%s %d %s %s", r.Field, r.Revision, r.Author.Kind, r.Author.ClientName))
 	}
 	return edges, overrides
-}
-
-func compareStrings(a, b string) int {
-	if a < b {
-		return -1
-	}
-	if a > b {
-		return 1
-	}
-	return 0
 }
 
 func (e *env) originsOf(id domain.TaskID) domain.NoteOrigins {
@@ -646,4 +637,34 @@ func TestNoteOriginsRefuses(t *testing.T) {
 		_, err := e.svc.NoteOrigins(t.Context(), e.actor, tc.q)
 		c.Assert(err, qt.ErrorIs, tc.class, qt.Commentf("%s", tc.name))
 	}
+}
+
+// TestGetTaskDetail returns the task as GetTask does, with the origins of
+// its content from the same read.
+func TestGetTaskDetail(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newEnv(c)
+	acme := e.createOrg("Acme")
+	res, err := e.svc.CreateTask(t.Context(), e.actor, application.CreateTask{
+		Workspace: e.ws, Key: e.key(), ID: e.taskID(), Title: "Plan", Organization: explicitOrg(acme.ID()),
+	})
+	c.Assert(err, qt.IsNil)
+	task := res.Task()
+	e.addPersonalEvidence(task)
+	q := application.GetTask{Workspace: e.ws, ID: task.ID()}
+
+	d, err := e.svc.GetTaskDetail(t.Context(), e.actor, q)
+	c.Assert(err, qt.IsNil)
+	got, err := e.svc.GetTask(t.Context(), e.actor, q)
+	c.Assert(err, qt.IsNil)
+	c.Assert(d.Task, qt.Equals, got)
+	c.Assert(d.Origins.Effective == acme.ID(), qt.IsTrue)
+	want := domain.NewOriginSet(domain.OrganizationOrigin(acme.ID()), domain.PersonalOrigin()).Origins()
+	c.Assert(slices.Equal(d.Origins.Origins.Origins(), want), qt.IsTrue, qt.Commentf("%+v", d.Origins.Origins.Origins()))
+
+	_, err = e.svc.GetTaskDetail(t.Context(), e.actor, application.GetTask{ID: task.ID()})
+	c.Assert(err, qt.ErrorIs, domain.ErrValidation)
+	_, err = e.svc.GetTaskDetail(t.Context(), e.actor, application.GetTask{Workspace: e.ws, ID: e.taskID()})
+	c.Assert(err, qt.ErrorIs, application.ErrNotFound)
 }

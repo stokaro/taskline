@@ -253,7 +253,7 @@ func (f *fakeCore) tasksLogic(method string, p map[string]any) (any, error) {
 		return out, nil
 	case ipc.MethodTasksGet:
 		if i := find(str("id")); i >= 0 {
-			return f.tasks[i], nil
+			return ipc.TaskDetail{Task: f.tasks[i], OriginSummary: typedOrigins(&f.tasks[i])}, nil
 		}
 		return nil, refusal(method, ipc.CodeNotFound, "the task "+str("id")+" does not exist")
 	case ipc.MethodTasksCreate:
@@ -289,6 +289,18 @@ func (f *fakeCore) tasksLogic(method string, p map[string]any) (any, error) {
 		return ipc.ListOrganizationsResult{Organizations: append([]ipc.Organization{}, f.orgs...)}, nil
 	}
 	return nil, errors.New("the fake core has no method " + method)
+}
+
+// typedOrigins is the origin summary of a task whose content its author
+// typed: its organization's, which that organization's key may process,
+// or personal.
+func typedOrigins(t *ipc.Task) ipc.OriginSummary {
+	if t.EffectiveOrganizationID == "" {
+		return ipc.OriginSummary{Origins: []ipc.Origin{{Scope: "personal"}}}
+	}
+	return ipc.OriginSummary{
+		Origins: []ipc.Origin{{Scope: "organization", OrganizationID: t.EffectiveOrganizationID}}, OrganizationKeyEligible: true,
+	}
 }
 
 // transition is enough of the lifecycle to drive the tools: the revision
