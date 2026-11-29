@@ -233,6 +233,7 @@ extension IPC {
         case tasksMove = "tasks.move"
         case tasksAssignOrganization = "tasks.assign_organization"
         case organizationsUpdate = "organizations.update"
+        case groupsList = "groups.list"
         case changesList = "changes.list"
         case contextPark = "context.park"
         case contextResume = "context.resume"
