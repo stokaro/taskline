@@ -6,6 +6,14 @@ import TasklineKit
 struct MainWindow: View {
     /// The size of the window when it first opens.
     static let defaultSize = CGSize(width: 720, height: 520)
+    static let minimumSize = CGSize(width: 560, height: 360)
+    static let sidebarWidth = ColumnWidth(min: 160, ideal: 190, max: 260)
+    static let inspectorWidth = ColumnWidth(min: 240, ideal: 300, max: 420)
+    /// The list takes the rest. At the window's minimum width it keeps the
+    /// room the sidebar and the inspector leave at their minimum widths.
+    static let listWidth = ColumnWidth(
+        min: minimumSize.width - sidebarWidth.min - inspectorWidth.min,
+        ideal: defaultSize.width - sidebarWidth.ideal, max: .infinity)
 
     @Environment(AppModel.self) private var model
     @Environment(TaskStore.self) private var store
@@ -22,16 +30,22 @@ struct MainWindow: View {
                 .badge(store.rows(filter).count { $0.state != .completed })
                 .accessibilityIdentifier("sidebar.\(filter.rawValue)")
             }
-            .navigationSplitViewColumnWidth(min: 160, ideal: 190, max: 260)
+            .column(Self.sidebarWidth)
+            .navigationSplitViewColumnWidth(
+                min: Self.sidebarWidth.min, ideal: Self.sidebarWidth.ideal,
+                max: Self.sidebarWidth.max
+            )
             .hostingViewLabel(String(localized: "Lists"))
         } detail: {
             TaskListPane(filter: model.filter)
-                .columnHeight()
+                .column(Self.listWidth)
                 .navigationTitle(Text(model.filter.title))
                 .inspector(isPresented: $model.showsInspector) {
                     TaskInspector()
-                        .columnHeight()
-                        .inspectorColumnWidth(min: 240, ideal: 300, max: 420)
+                        .column(Self.inspectorWidth)
+                        .inspectorColumnWidth(
+                            min: Self.inspectorWidth.min, ideal: Self.inspectorWidth.ideal,
+                            max: Self.inspectorWidth.max)
                 }
                 .toolbar {
                     ToolbarItem {
@@ -47,7 +61,7 @@ struct MainWindow: View {
                 }
                 .hostingViewLabel(String(localized: model.filter.title))
         }
-        .frame(minWidth: 560, minHeight: 360)
+        .frame(minWidth: Self.minimumSize.width, minHeight: Self.minimumSize.height)
         .hostingViewLabel(String(localized: "Taskline"))
         // On screen: open, not minimized and not covered by other windows.
         .background(WindowVisibilityReader { store.setVisible(.window, $0) })
@@ -65,24 +79,33 @@ struct MainWindow: View {
     }
 }
 
+/// The widths of a column of the main window.
+struct ColumnWidth {
+    let min: CGFloat
+    let ideal: CGFloat
+    let max: CGFloat
+}
+
 extension View {
-    /// Makes a column of the main window as tall as the split view makes it,
-    /// whatever its content (#78).
+    /// Gives a column of the main window fixed minimum, ideal and maximum
+    /// sizes, whatever its content (#78).
     ///
-    /// The split view takes a column's minimum and ideal sizes from its
-    /// content. Text that wraps outside a scroll view, such as the status
-    /// banner above the list or the reason an empty list gives, is taller in
-    /// a narrower column, so the column's minimum height followed its
-    /// width. When the banner appeared in the list column beside the
-    /// inspector, after the core ended or while Quit closed the
-    /// connection, SwiftUI's split view changed that minimum on every
-    /// Update Constraints pass, until AppKit raised NSGenericException and
-    /// the app ended. A frame with a minimum, an ideal and a maximum height
-    /// takes the height proposed to it, clamped, and never its content's,
-    /// so the column asks for no height of its own and the window's minimum
-    /// applies.
-    func columnHeight() -> some View {
-        frame(minHeight: 0, idealHeight: MainWindow.defaultSize.height, maxHeight: .infinity)
+    /// The split view takes a column's sizes from its content. When the
+    /// status banner appeared above the list beside the open inspector, the
+    /// split view changed the list column's minimum size on every Update
+    /// Constraints pass, until AppKit raised NSGenericException and the app
+    /// ended. A probe on the CI runner found that it takes content wider on
+    /// one line than the column: the banner still ended the app with a
+    /// fixed height, with its texts cut to one line, without its spinner and
+    /// centered, and a short one-line text in its place did not. A frame
+    /// with a minimum, an ideal and a maximum in both dimensions takes the
+    /// size proposed to it, clamped, or its ideal when none is proposed,
+    /// and never its content's, so nothing a column shows can change the
+    /// sizes the split view reads.
+    func column(_ width: ColumnWidth) -> some View {
+        frame(
+            minWidth: width.min, idealWidth: width.ideal, maxWidth: width.max,
+            minHeight: 0, idealHeight: MainWindow.defaultSize.height, maxHeight: .infinity)
     }
 }
 
