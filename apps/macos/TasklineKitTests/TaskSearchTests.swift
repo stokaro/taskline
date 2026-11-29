@@ -128,9 +128,9 @@ struct TaskStoreSearchTests {
 
     @Test func windowStateSurvivesARestart() async {
         let store = await started()
-        store.windowState = WindowState(filter: .all, selection: "t-1", showsInspector: true)
+        store.windowState = WindowState(filter: .all, selection: "t-1")
         await store.prepareForQuit()
-        #expect(stateStore.load().window == WindowState(filter: .all, selection: "t-1", showsInspector: true))
+        #expect(stateStore.load().window == WindowState(filter: .all, selection: "t-1"))
     }
 
     @Test func theDefaultWindowStateIsNotWritten() throws {
@@ -138,9 +138,9 @@ struct TaskStoreSearchTests {
         let json = try #require(String(bytes: encoder.encode(AppState()), encoding: .utf8))
         #expect(!json.contains("window"))
         var state = AppState()
-        state.window.showsInspector = true
+        state.window.selection = "t-1"
         let decoded = try JSONDecoder().decode(AppState.self, from: encoder.encode(state))
-        #expect(decoded.window.showsInspector)
+        #expect(decoded.window.selection == "t-1")
     }
 
     @Test func aStateFileWithoutWindowStateReadsTheDefault() throws {

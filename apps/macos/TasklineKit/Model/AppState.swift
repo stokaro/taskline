@@ -309,17 +309,17 @@ extension Draft {
     }
 }
 
-/// What the main window showed: the list, the selected task and whether the
-/// inspector was open. The next launch shows them again.
+/// What the main window showed: the list and the selected task. The next
+/// launch shows them again. The inspector starts hidden: shown while a new
+/// window was first laid out, it changed its minimum size once its task
+/// loaded, and AppKit stopped the app for a layout loop (macOS 27).
 public struct WindowState: Codable, Hashable, Sendable {
     public var filter: TaskFilter
     public var selection: String?
-    public var showsInspector: Bool
 
-    public init(filter: TaskFilter = .next, selection: String? = nil, showsInspector: Bool = false) {
+    public init(filter: TaskFilter = .next, selection: String? = nil) {
         self.filter = filter
         self.selection = selection
-        self.showsInspector = showsInspector
     }
 }
 

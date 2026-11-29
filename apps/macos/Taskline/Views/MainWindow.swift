@@ -6,6 +6,7 @@ import TasklineKit
 struct MainWindow: View {
     @Environment(AppModel.self) private var model
     @Environment(TaskStore.self) private var store
+    @FocusState private var searchFocused: Bool
 
     var body: some View {
         @Bindable var model = model
@@ -24,8 +25,8 @@ struct MainWindow: View {
         } detail: {
             TaskListPane(filter: model.filter, search: TaskSearch(model.search))
                 .navigationTitle(Text(model.filter.title))
-                // In the toolbar, where Cmd+F (Edit > Find) moves the focus.
                 .searchable(text: $model.search, placement: .toolbar, prompt: Text("Search Tasks"))
+                .searchFocused($searchFocused)
                 .inspector(isPresented: $model.showsInspector) {
                     TaskInspector()
                         .inspectorColumnWidth(min: 240, ideal: 300, max: 420)
@@ -45,6 +46,17 @@ struct MainWindow: View {
                 .hostingViewLabel(String(localized: model.filter.title))
         }
         .frame(minWidth: 560, minHeight: 360)
+        .background {
+            // Cmd+F moves the focus to the search field. The window takes
+            // the key before Edit > Find, whose Find… left the focus in the
+            // capture field (UI tests, macOS 27).
+            Button("Search Tasks") { searchFocused = true }
+                .keyboardShortcut("f")
+                .frame(width: 0, height: 0)
+                .opacity(0)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
         .hostingViewLabel(String(localized: "Taskline"))
         // On screen: open, not minimized and not covered by other windows.
         .background(WindowVisibilityReader { store.setVisible(.window, $0) })
@@ -60,7 +72,9 @@ struct MainWindow: View {
             if loaded { Metrics.coldStart("list") }
         }
         .onChange(of: model.windowState) { _, state in store.windowState = state }
-        .onChange(of: model.search) { _, query in Metrics.searchChanged(query) }
+        .onChange(of: model.search) { _, query in
+            Metrics.searchChanged(query) { store.rows(.all, matching: TaskSearch(query)).count }
+        }
     }
 }
 

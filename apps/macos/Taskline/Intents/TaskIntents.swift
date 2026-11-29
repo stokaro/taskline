@@ -90,7 +90,10 @@ struct CompleteTaskIntent: AppIntent {
     @MainActor
     func complete(in store: TaskStore, timeout: Duration = .seconds(10)) async throws {
         guard await store.waitUntilLoaded(timeout: timeout) else { throw TaskIntentError.unavailable }
-        guard store.complete(task.id) else { throw TaskIntentError.notFound }
+        // A completed task can linger in the list for a moment; only a saved
+        // open one is completed.
+        guard store.rows(.all).contains(where: { $0.id == task.id && $0.state == .saved }), store.complete(task.id)
+        else { throw TaskIntentError.notFound }
     }
 }
 

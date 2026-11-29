@@ -696,6 +696,13 @@ ui() {
 		p95=$(sed -nE 's/^search warm .*, p95 ([0-9.]+) ms,.*/\1/p' "$summary")
 		awk -v p95="$p95" 'BEGIN { exit !(p95 < 200) }' ||
 			die "search p95 is $p95 ms over 10,000 tasks, above the 200 ms budget (docs/ux.md, section 8)"
+		# The test types each word of the seeded titles, so every search
+		# finds tasks; the app logs how many, since asking XCTest about
+		# thousands of rows times out.
+		local missed
+		missed=$(grep -cE 'search ms=[0-9.]+' "$metrics" || true)
+		missed=$((missed - $(grep -cE 'search ms=[0-9.]+ found=[1-9]' "$metrics" || true)))
+		((missed == 0)) || die "$missed searches over 10,000 tasks found no task or logged no count ($metrics)"
 	fi
 	check_leftovers "$leftover" "$before"
 }

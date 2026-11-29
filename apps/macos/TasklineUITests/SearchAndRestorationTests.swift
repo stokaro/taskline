@@ -47,10 +47,10 @@ final class SearchAndRestorationTests: XCTestCase {
         taskline.quit()
     }
 
-    /// The list, the selected task and the inspector come back after Quit
-    /// and a new launch, and so does the window's place on the screen,
-    /// which the system keeps with the window state that this launch does
-    /// not ignore.
+    /// The list and the selected task come back after Quit and a new
+    /// launch, and so does the window's place on the screen, which the
+    /// system keeps with the window state that this launch does not ignore.
+    /// The inspector starts hidden (WindowState).
     @MainActor
     func testTheWindowOpensAsItWasLeft() throws {
         let taskline = try TestApp("restore", welcomeShown: true, seed: .states)
@@ -64,9 +64,6 @@ final class SearchAndRestorationTests: XCTestCase {
         let row = taskline.rows("Call the plumber").firstMatch
         XCTAssert(row.waitForExistence(timeout: 30))
         row.click()
-        app.typeKey("i", modifierFlags: [.option, .command])
-        let title = app.textFields["inspector.title"]
-        XCTAssert(title.waitForExistence(timeout: 10), "Option+Cmd+I did not show the inspector")
 
         // A launch that restores the system's window state may bring back
         // other windows too; this is the one with the list.
@@ -79,11 +76,14 @@ final class SearchAndRestorationTests: XCTestCase {
 
         app.launch()
         XCTAssert(taskline.windowCapture.waitForExistence(timeout: 15), "the main window did not open")
-        XCTAssert(title.waitForExistence(timeout: 30), "the inspector is not shown")
-        // The inspector shows the selected task, and the window is named
-        // after its list.
-        XCTAssert(taskline.waitForValue(title, "Call the plumber"), "the inspector does not show the selected task")
+        // The window is named after its list, and the inspector, once
+        // shown, shows the selected task.
         XCTAssertEqual(window.title, "All Tasks", "All Tasks is not the selected list")
+        XCTAssert(row.waitForExistence(timeout: 30), "the list did not load")
+        app.typeKey("i", modifierFlags: [.option, .command])
+        let title = app.textFields["inspector.title"]
+        XCTAssert(title.waitForExistence(timeout: 10), "Option+Cmd+I did not show the inspector")
+        XCTAssert(taskline.waitForValue(title, "Call the plumber"), "the selection did not come back")
         XCTAssertEqual(window.frame.minX, moved.minX, accuracy: 2, "the window moved back")
         XCTAssertEqual(window.frame.minY, moved.minY, accuracy: 2, "the window moved back")
 
@@ -92,10 +92,13 @@ final class SearchAndRestorationTests: XCTestCase {
         taskline.quit()
     }
 
-    /// Drags a window by its title bar.
+    /// Drags a window by its title bar, at the empty place above the
+    /// sidebar between the window buttons and the sidebar button; the
+    /// middle of the bar holds the title and toolbar items, which take the
+    /// drag themselves.
     @MainActor
     private func drag(_ window: XCUIElement, by offset: CGVector) {
-        let bar = window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).withOffset(CGVector(dx: 0, dy: 8))
+        let bar = window.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 120, dy: 14))
         bar.press(forDuration: 0.3, thenDragTo: bar.withOffset(offset))
     }
 }

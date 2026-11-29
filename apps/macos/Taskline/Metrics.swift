@@ -15,7 +15,8 @@ import os
 /// - capture panel: from the global shortcut or the menu command to the
 ///   panel's content shown with the field focused, each time;
 /// - search: from the key typed in the main window's search field to the
-///   list of its results laid out, each time the search has a word.
+///   list of its results laid out, each time the search has a word, in a
+///   test build that SearchPerformanceTests starts.
 @MainActor
 enum Metrics {
     static let subsystem = "com.stokaro.taskline"
@@ -104,15 +105,32 @@ enum Metrics {
     /// its results. Called when the search text changed, it takes the
     /// time from the key event one main-actor turn later, after the list
     /// of results was laid out, as menuShown does.
-    static func searchChanged(_ query: String) {
-        guard !TaskSearch(query).isEmpty, let event = NSApp.currentEvent, event.type == .keyDown else { return }
+    ///
+    /// It also logs how many tasks the search found, counted after the time
+    /// is taken, so the UI lane can tell a search that found nothing without
+    /// asking XCTest about thousands of rows.
+    static func searchChanged(_ query: String, found: @escaping @MainActor () -> Int) {
+        guard measuresSearch, !TaskSearch(query).isEmpty, let event = NSApp.currentEvent, event.type == .keyDown
+        else { return }
         let typed = event.timestamp
         Task { @MainActor in
             let elapsed = ProcessInfo.processInfo.systemUptime - typed
             guard elapsed >= 0, elapsed < 5 else { return }
-            log.info("search ms=\(elapsed * 1e3, format: .fixed(precision: 1), privacy: .public)")
+            let ms = elapsed * 1e3
+            let count = found()
+            log.info("search ms=\(ms, format: .fixed(precision: 1), privacy: .public) found=\(count, privacy: .public)")
         }
     }
+
+    /// Whether this launch measures its searches: a test build started
+    /// with TASKLINE_MEASURE_SEARCH=1, as SearchPerformanceTests does. Other
+    /// tests search a small store, which would only blur the numbers.
+    private static let measuresSearch: Bool = {
+        guard let id = Bundle.main.bundleIdentifier, id != CorePaths.releaseBundleID,
+            id != CorePaths.developmentBundleID
+        else { return false }
+        return ProcessInfo.processInfo.environment["TASKLINE_MEASURE_SEARCH"] == "1"
+    }()
 
     /// The time since the kernel started this process.
     private static func millisecondsSinceProcessStart() -> Double? {

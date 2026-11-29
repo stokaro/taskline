@@ -41,7 +41,7 @@ final class AppModel {
 
     /// What the main window shows, which the next launch restores.
     var windowState: WindowState {
-        WindowState(filter: filter, selection: selection, showsInspector: showsInspector)
+        WindowState(filter: filter, selection: selection)
     }
 
     /// The task the user completed last, which Cmd+Z in the menu undoes.
@@ -94,7 +94,6 @@ final class AppModel {
         let restored = store.windowState
         filter = restored.filter
         selection = restored.selection
-        showsInspector = restored.showsInspector
     }
 
     /// Takes the notification callbacks and registers the task category.
