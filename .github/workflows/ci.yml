@@ -223,9 +223,13 @@ jobs:
   # went up or a package is new, uploads the baseline it wrote and fails
   # until that file is committed, so nobody edits it by hand. A change to
   # the ratchet itself sweeps every package and records the whole darwin
-  # baseline again, lower numbers included: the merge guard then requires
-  # both baselines in the change, so the new numbers are reviewed. A push to
-  # master has no change against master, so only pull requests run it.
+  # baseline again, lower numbers included, and mutation-linux does the same
+  # for the Linux baseline: each job passes only when the committed baseline
+  # equals its sweep, and the merge guard lists every lowered number. The
+  # check reads the file as committed in HEAD and refuses any difference,
+  # an untracked file included, so a pull request that deletes the
+  # baseline cannot pass. A push to master has no change against master, so
+  # only pull requests run it.
   mutation-darwin:
     name: mutation-darwin
     needs: changes
@@ -257,10 +261,22 @@ jobs:
           fi
       - name: Require the committed darwin baseline
         id: baseline
+        env:
+          BASELINE: quality/mutation-baseline-darwin.json
+          ARTIFACT: mutation-baseline-darwin
         run: |
-          if ! git diff --quiet -- quality/mutation-baseline-darwin.json; then
-            git diff --stat -- quality/mutation-baseline-darwin.json
-            echo "::error file=quality/mutation-baseline-darwin.json::This run changed the darwin baseline. Commit the file from this run's mutation-baseline-darwin artifact as quality/mutation-baseline-darwin.json and push."
+          # The baseline must be committed in HEAD, and the sweep must leave
+          # it exactly as committed: git status also reports a file that HEAD
+          # lacks and the run wrote, which git diff would not.
+          if ! git cat-file -e "HEAD:$BASELINE" 2>/dev/null; then
+            echo "::error file=$BASELINE::HEAD has no $BASELINE; a pull request must not delete a mutation baseline."
+            exit 1
+          fi
+          changed=$(git status --porcelain --untracked-files=all -- "$BASELINE")
+          if [ -n "$changed" ]; then
+            echo "$changed"
+            git diff --stat -- "$BASELINE"
+            echo "::error file=$BASELINE::This run changed $BASELINE. Commit the file from this run's $ARTIFACT artifact as $BASELINE and push."
             exit 1
           fi
       - name: Keep the new baseline
@@ -272,10 +288,66 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  # The Linux half of a ratchet change: the same full sweep against the
+  # Linux baseline, which must equal what it records.
+  mutation-linux:
+    name: mutation-linux
+    needs: changes
+    if: needs.changes.outputs.ratchet == 'true' && github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          version: 2026.11.11
+          install_args: go
+      - name: Mutation sweep
+        env:
+          GOWORK: "off"
+          GOFLAGS: -count=1
+        run: scripts/mutation.sh --update --allow-drop
+      - name: Require the committed Linux baseline
+        id: baseline
+        env:
+          BASELINE: quality/mutation-baseline-linux.json
+          ARTIFACT: mutation-baseline-linux
+        run: |
+          # The baseline must be committed in HEAD, and the sweep must leave
+          # it exactly as committed: git status also reports a file that HEAD
+          # lacks and the run wrote, which git diff would not.
+          if ! git cat-file -e "HEAD:$BASELINE" 2>/dev/null; then
+            echo "::error file=$BASELINE::HEAD has no $BASELINE; a pull request must not delete a mutation baseline."
+            exit 1
+          fi
+          changed=$(git status --porcelain --untracked-files=all -- "$BASELINE")
+          if [ -n "$changed" ]; then
+            echo "$changed"
+            git diff --stat -- "$BASELINE"
+            echo "::error file=$BASELINE::This run changed $BASELINE. Commit the file from this run's $ARTIFACT artifact as $BASELINE and push."
+            exit 1
+          fi
+      - name: Keep the new baseline
+        if: failure() && steps.baseline.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mutation-baseline-linux
+          path: quality/mutation-baseline-linux.json
+          if-no-files-found: error
+          retention-days: 14
+
+  # It runs whatever happened before it, a cancellation included, so the
+  # check never goes missing, and any cancelled lane fails it.
   ci:
     name: ci
-    if: ${{ !cancelled() }}
-    needs: [changes, go, repo, native-check, native-ui, native-min-os-build, native-min-os, mutation-darwin]
+    if: always()
+    needs: [changes, go, repo, native-check, native-ui, native-min-os-build, native-min-os, mutation-darwin, mutation-linux]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
@@ -283,7 +355,8 @@ jobs:
       # A lane that the change needs must have succeeded. A native lane may
       # be skipped only because scripts/ci-changes.sh said the change does
       # not need it; skipped for any other reason (a failed changes job, a
-      # runner outage, a cancellation) it fails the aggregate.
+      # runner outage, a cancellation) it fails the aggregate. A cancelled
+      # lane always fails it.
       - name: Require every lane
         env:
           CHANGES: ${{ needs.changes.result }}
@@ -298,11 +371,15 @@ jobs:
           NATIVE_MIN_OS_BUILD: ${{ needs.native-min-os-build.result }}
           NATIVE_MIN_OS: ${{ needs.native-min-os.result }}
           MUTATION_DARWIN: ${{ needs.mutation-darwin.result }}
+          MUTATION_LINUX: ${{ needs.mutation-linux.result }}
         run: |
           failed=0
           # require NAME RESULT NEEDED
           require() {
-            if [ "$3" = true ]; then
+            if [ "$2" = cancelled ]; then
+              echo "::error::$1 was cancelled"
+              failed=1
+            elif [ "$3" = true ]; then
               if [ "$2" != success ]; then
                 echo "::error::$1 is $2, and this change needs it"
                 failed=1
@@ -325,10 +402,15 @@ jobs:
           if { [ "$MUTATION" = true ] || [ "$RATCHET" = true ]; } && [ "$EVENT" = pull_request ]; then
             mutation=true
           fi
+          sweep=false
+          if [ "$RATCHET" = true ] && [ "$EVENT" = pull_request ]; then
+            sweep=true
+          fi
           require native-check "$NATIVE_CHECK" "$NATIVE"
           require native-ui "$NATIVE_UI" "$NATIVE"
           require native-min-os-build "$NATIVE_MIN_OS_BUILD" "$NATIVE"
           require native-min-os "$NATIVE_MIN_OS" "$NATIVE"
           require mutation-darwin "$MUTATION_DARWIN" "$mutation"
-          echo "native=$NATIVE, mutation=$mutation, ratchet=$RATCHET; lanes: changes $CHANGES, go $GO, repo $REPO, native-check $NATIVE_CHECK, native-ui $NATIVE_UI, native-min-os-build $NATIVE_MIN_OS_BUILD, native-min-os $NATIVE_MIN_OS, mutation-darwin $MUTATION_DARWIN"
+          require mutation-linux "$MUTATION_LINUX" "$sweep"
+          echo "native=$NATIVE, mutation=$mutation, ratchet=$RATCHET; lanes: changes $CHANGES, go $GO, repo $REPO, native-check $NATIVE_CHECK, native-ui $NATIVE_UI, native-min-os-build $NATIVE_MIN_OS_BUILD, native-min-os $NATIVE_MIN_OS, mutation-darwin $MUTATION_DARWIN, mutation-linux $MUTATION_LINUX"
           exit "$failed"
