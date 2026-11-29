@@ -14,12 +14,13 @@ extension TaskStore {
         }
     }
 
-    /// The rows of a list whose title or summary matches search, in
-    /// display order; every row when search is empty (TaskSearch).
+    /// The rows of a list whose title or summary matches search, or that
+    /// the core found for it in their details too (searchCore), in display
+    /// order; every row when search is empty (TaskSearch).
     public func rows(_ filter: TaskFilter, matching search: TaskSearch) -> [Row] {
         let rows = rows(filter)
         guard !search.isEmpty else { return rows }
-        return rows.filter { search.matches(folded: searchText(of: $0)) }
+        return rows.filter { search.matches(folded: searchText(of: $0)) || coreFound($0.id, for: search) }
     }
 
     /// The folded title and summary of a row, folded again only after the
