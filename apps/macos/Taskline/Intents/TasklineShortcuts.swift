@@ -12,5 +12,13 @@ struct TasklineShortcuts: AppShortcutsProvider {
             intent: CompleteTaskIntent(),
             phrases: ["Complete a task in \(.applicationName)"],
             shortTitle: "Complete Task", systemImageName: "checkmark.circle")
+        AppShortcut(
+            intent: ParkContextIntent(),
+            phrases: ["Park my context in \(.applicationName)", "Park the current context in \(.applicationName)"],
+            shortTitle: "Park Context", systemImageName: "parkingsign.circle")
+        AppShortcut(
+            intent: ResumeContextIntent(),
+            phrases: ["Resume a context in \(.applicationName)", "Switch context in \(.applicationName)"],
+            shortTitle: "Resume Context", systemImageName: "arrow.uturn.forward.circle")
     }
 }

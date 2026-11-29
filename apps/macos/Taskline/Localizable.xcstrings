@@ -874,6 +874,18 @@
         }
       }
     },
+    "Makes a task or a group the current context in Taskline." : {
+      "comment" : "What the Resume Context intent does.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Делает задачу или группу текущим контекстом в Taskline."
+          }
+        }
+      }
+    },
     "Makes this the current context (%@)." : {
       "comment" : "Help of the Resume button; the shortcut.",
       "localizations" : {
@@ -1039,6 +1051,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Очередь пуста"
+          }
+        }
+      }
+    },
+    "Nothing is the current context. Resume a task or a group first." : {
+      "comment" : "Park Context ran with no current context.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Текущего контекста нет. Сначала продолжите задачу или группу."
           }
         }
       }
@@ -1235,6 +1259,18 @@
         }
       }
     },
+    "Park ${context} with ${note}" : {
+      "comment" : "The summary of Park Context in Shortcuts.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оставить заметку ${note} к ${context}"
+          }
+        }
+      }
+    },
     "Park (%@)" : {
       "comment" : "Help of the Park button; the shortcut.",
       "localizations" : {
@@ -1242,6 +1278,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Оставить заметку (%@)"
+          }
+        }
+      }
+    },
+    "Park Context" : {
+      "comment" : "An App Intent and App Shortcut.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оставить заметку к контексту"
           }
         }
       }
@@ -1275,6 +1323,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Записано %@"
+          }
+        }
+      }
+    },
+    "Parked “%@”" : {
+      "comment" : "What Siri or Shortcuts says after Park Context.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Заметка к «%@» сохранена"
           }
         }
       }
@@ -1470,6 +1530,30 @@
         }
       }
     },
+    "Resume ${context}" : {
+      "comment" : "The summary of Resume Context in Shortcuts.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Продолжить ${context}"
+          }
+        }
+      }
+    },
+    "Resume Context" : {
+      "comment" : "An App Intent and App Shortcut.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Продолжить контекст"
+          }
+        }
+      }
+    },
     "Resume Note" : {
       "comment" : "Where the work stopped and the next step.",
       "localizations" : {
@@ -1542,6 +1626,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Задача «%@» сохранена."
+          }
+        }
+      }
+    },
+    "Saves where you stopped on a task or a group in Taskline, and the next step." : {
+      "comment" : "What the Park Context intent does.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохраняет в Taskline, где вы остановились в задаче или группе, и следующий шаг."
           }
         }
       }
@@ -2079,6 +2175,18 @@
         }
       }
     },
+    "That task or group is not in Taskline." : {
+      "comment" : "A context intent named a missing target.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Такой задачи или группы в Taskline нет."
+          }
+        }
+      }
+    },
     "The Taskline core did not start in time" : {
       "localizations" : {
         "ru" : {
@@ -2163,6 +2271,18 @@
         }
       }
     },
+    "The note changed somewhere else meanwhile. Run the shortcut again to replace it." : {
+      "comment" : "Park Context lost a race with another change.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Тем временем заметку изменили в другом месте. Запустите быструю команду ещё раз, чтобы заменить её."
+          }
+        }
+      }
+    },
     "The note changed somewhere else while you typed." : {
       "comment" : "A park conflict.",
       "localizations" : {
@@ -2170,6 +2290,30 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Пока вы печатали, заметку изменили в другом месте."
+          }
+        }
+      }
+    },
+    "The note holds a control character that cannot be saved." : {
+      "comment" : "Park Context got a bad note.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В заметке есть управляющий символ, такую заметку сохранить нельзя."
+          }
+        }
+      }
+    },
+    "The note is longer than 1,000 characters." : {
+      "comment" : "Park Context got a note past the limit.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Заметка длиннее 1000 символов."
           }
         }
       }
@@ -2559,6 +2703,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Какая задача?"
+          }
+        }
+      }
+    },
+    "Where did you stop, and what is the next step?" : {
+      "comment" : "Siri or Shortcuts asks for a resume note.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Где вы остановились и какой следующий шаг?"
           }
         }
       }
