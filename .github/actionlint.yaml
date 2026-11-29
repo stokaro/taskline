@@ -1,0 +1,6 @@
+# Runner labels that actionlint does not know yet. `xcode-27` is a
+# GitHub-hosted macOS 27 image with Xcode 27.x, newer than the label list of
+# the actionlint version mise.toml pins; it is not a self-hosted runner.
+self-hosted-runner:
+  labels:
+    - xcode-27

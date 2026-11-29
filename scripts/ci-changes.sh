@@ -1,26 +1,32 @@
 #!/usr/bin/env bash
-# Decide whether a change needs the native macOS lanes. Prints `native=true`
-# or `native=false` for $GITHUB_OUTPUT.
+# Decide whether a change needs the native macOS lanes and the macOS
+# mutation run. Prints `native=true|false` and `mutation=true|false` for
+# $GITHUB_OUTPUT.
 #
 # Usage: scripts/ci-changes.sh <base-sha> <head-sha>
 #        scripts/ci-changes.sh --files < paths
 #        scripts/ci-changes.sh --mutation-files < paths
 #
 # The first form compares the merge base of base and head with head, so a
-# moving master does not count as a change of the pull request. An unknown
-# base (a new branch, a force push) counts as native, so the check is never
-# skipped by mistake. Any git failure is an error, never a "not native".
+# moving master does not count as a change of the pull request, and prints
+# both lines; the ci workflow runs the native jobs (native-check, native-ui
+# and native-min-os) on native=true and mutation-darwin on mutation=true. An
+# unknown base (a new branch, a force push) counts as both, so a lane is
+# never skipped by mistake. Any git failure is an error, never a "not
+# native".
 # The second form decides from a list of paths on standard input; the merge
 # guard uses it with the master copy of this script and the paginated file
 # list of a pull request, including the old names of renamed files.
 # The third form prints `mutation=true` or `mutation=false`: whether the
 # paths hold a file under cmd/ or internal/, or go.mod or go.sum, which
-# needs the macOS mutation run that `scripts/mutation.sh --changed --update
-# --publish` publishes as the `mutation-darwin` status. The merge guard uses
-# it like the second.
+# needs the macOS mutation run of the ci workflow's mutation-darwin job. The
+# merge guard uses it like the second.
+#
+# The ci workflow itself is a native path, so a change to the macOS jobs
+# runs them.
 set -euo pipefail
 
-native_paths='^(apps/|cmd/|internal/|api/|go\.(mod|sum)$|mise\.(toml|lock)$|Makefile$|\.xcode-version$|scripts/(native-(check|xcode)\.sh|bundle-helper\.sh|check-string-catalog\.py)$)'
+native_paths='^(apps/|cmd/|internal/|api/|go\.(mod|sum)$|mise\.(toml|lock)$|Makefile$|\.xcode-version$|\.github/workflows/ci\.yml$|scripts/(native-(check|xcode)\.sh|ci-xcode\.sh|bundle-helper\.sh|check-string-catalog\.py)$)'
 mutation_paths='^(cmd/|internal/|go\.(mod|sum)$)'
 
 # decide NAME PATTERN PATHS prints NAME=true when a line of PATHS matches
@@ -52,6 +58,7 @@ head=${2:?head sha required}
 
 if [[ -z $base || $base =~ ^0+$ ]] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
 	echo "native=true"
+	echo "mutation=true"
 	exit 0
 fi
 git cat-file -e "$head^{commit}"
@@ -60,3 +67,4 @@ git cat-file -e "$head^{commit}"
 # fails when grep exits early, and that failure must not read as "no match".
 changed=$(git diff --name-only "$base...$head")
 decide native "$native_paths" "$changed"
+decide mutation "$mutation_paths" "$changed"

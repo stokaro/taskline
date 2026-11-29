@@ -31,6 +31,12 @@
 #   app            Release build of the signed app; prints its path
 #   run            Debug build of the app, then open it; it has its own
 #                  bundle identifier and the development store
+#   min-os-build   Debug build for testing of the app and its unit tests,
+#                  copied with the helpers to NATIVE_MIN_OS_DIR, for
+#                  min-os-test on the oldest supported macOS
+#   min-os-test    on any Xcode: the unit tests of those products without
+#                  building, then a launch of their app that waits for the
+#                  list and the core and quits it
 #
 # Exit status: 0 passed, 99 skipped because the subject does not exist yet,
 # anything else failed. lint and strings read what build left behind.
@@ -46,6 +52,8 @@
 #   NATIVE_PERF_SIZES    store sizes performance measures (default "0 1000 10000")
 #   NATIVE_PERF_RUNS     launches per size (default 5)
 #   NATIVE_PERF_IDLE     seconds of the idle sample (default 60)
+#   NATIVE_MIN_OS_DIR    the products of min-os-build, which min-os-test
+#                        reads (default build/native/min-os)
 #   NATIVE_UI_ONLY       ui runs only these test classes or methods,
 #                        separated by spaces or commas, such as
 #                        "MenuBarTests InspectorTests/testTheDeadlineEditor";
@@ -88,6 +96,7 @@ ui_app_id=com.stokaro.taskline.test.ui
 derived=${NATIVE_DERIVED_DATA:-$root/build/native/DerivedData}
 results=${NATIVE_RESULTS_DIR:-$root/build/native/results}
 packages=${NATIVE_PACKAGE_CACHE:-$root/build/native/SourcePackages}
+min_os_dir=${NATIVE_MIN_OS_DIR:-$root/build/native/min-os}
 
 scratch=()
 # The ui lane's input source tool, the input source it selects again when
@@ -999,6 +1008,92 @@ run() {
 	open ${env[@]+"${env[@]}"} "$bundle"
 }
 
+# The oldest macOS the app supports (MACOSX_DEPLOYMENT_TARGET) has no Xcode
+# of .xcode-version, so CI builds there with that Xcode and runs the result
+# on the older system without building. The products keep the .xctestrun
+# file next to Debug/, as xcodebuild writes it, and the second helper the
+# upgrade tests install.
+min_os_build() {
+	build_helper
+	build_helper_next
+	generate
+	local dd=$derived/min-os log=$results/min-os-build.log
+	rm -rf "$dd" "$min_os_dir"
+	# Without the preview dylib, as the unit lanes build the app.
+	xcb Taskline "$dd" "$log" -configuration Debug ENABLE_DEBUG_DYLIB=NO build-for-testing
+	check_warnings "$log"
+	mkdir -p "$min_os_dir"
+	cp -R "$dd/Build/Products/." "$min_os_dir/"
+	cp "$helper_next" "$min_os_dir/taskline-next"
+	note "products: $min_os_dir"
+}
+
+min_os_test() {
+	local runs=("$min_os_dir"/*.xctestrun) log=$results/min-os-unit.log bundle=$results/min-os-unit.xcresult
+	local app=$min_os_dir/Debug/Taskline.app rc=0 run base stream i app_pid core_pid
+	local bundled=$app/Contents/Helpers/taskline
+	local app_bin="${app#/private}/Contents/MacOS/Taskline" core_cmd="${bundled#/private} core serve-local"
+	[[ -f ${runs[0]} && ${#runs[@]} -eq 1 ]] || die "expected one .xctestrun in $min_os_dir; run min-os-build first"
+	[[ -x $bundled && -x $min_os_dir/taskline-next ]] || die "the helpers are missing from $min_os_dir"
+	note "macOS $(sw_vers -productVersion) ($(sw_vers -buildVersion)), $(xcodebuild -version | tr '\n' ' ')"
+	new_scratch
+	run=$scratch_dir
+	mkdir -m 0700 "$run/data" "$run/run"
+	rm -rf "$bundle"
+	mkdir -p "$results"
+	# The same environment as the unit lanes, with the helper the products'
+	# app bundles.
+	TASKLINE_DATA_DIR=$run/data TASKLINE_RUNTIME_DIR=$run/run \
+		TEST_RUNNER_TASKLINE_DATA_DIR=$run/data TEST_RUNNER_TASKLINE_RUNTIME_DIR=$run/run \
+		TEST_RUNNER_TASKLINE_TEST_HELPER=$bundled TEST_RUNNER_TASKLINE_TEST_HELPER_NEXT=$min_os_dir/taskline-next \
+		TEST_RUNNER_TASKLINE_REQUIRE_HELPER=1 \
+		xcodebuild test-without-building -xctestrun "${runs[0]}" -destination "$destination" \
+		-resultBundlePath "$bundle" >"$log" 2>&1 || rc=$?
+	grep -E '(error|warning): |^\s*✘|Test run with|\*\* [A-Z -]+ \*\*' "$log" | awk '!seen[$0]++' | head -100 || true
+	note "log: $log"
+	((rc == 0)) || die "the unit tests failed on macOS $(sw_vers -productVersion) (exit $rc)"
+	grep -qE 'Test run with [0-9]+ tests? in [0-9]+ suites? passed' "$log" || die "no passing Swift Testing run in $log"
+	if grep -E '^[^ ]* Test .* skipped' "$log"; then
+		die "tests were skipped"
+	fi
+
+	# Launch: the app opens its window behind the front app, shows the list
+	# from its core, and quits on SIGTERM.
+	if pgrep -f "$app_bin" >/dev/null; then
+		die "this build of Taskline is running; quit it first"
+	fi
+	opened+=("$app_bin( |$)" "$core_cmd")
+	new_scratch
+	base=$scratch_dir
+	mkdir -m 0700 "$base/data" "$base/data/app" "$base/run"
+	printf '%s' '{"version":1,"welcomeShown":true,"drafts":{},"outbox":[]}' >"$base/data/app/state.json"
+	chmod 0600 "$base/data/app/state.json"
+	log stream --style compact --level info --predicate "$(metrics_predicate "$app")" >"$base/metrics.log" 2>/dev/null &
+	stream=$!
+	background+=("$stream")
+	sleep 2
+	open -g -n --env "TASKLINE_DATA_DIR=$base/data" --env "TASKLINE_RUNTIME_DIR=$base/run" "$app" \
+		--args -ApplePersistenceIgnoreState YES
+	for ((i = 0; i < 1200; i++)); do
+		grep -q 'cold-start list' "$base/metrics.log" && break
+		sleep 0.1
+	done
+	grep -q 'cold-start list' "$base/metrics.log" || die "launch: no list within 120 s on macOS $(sw_vers -productVersion)"
+	note "launch: $(sed -nE 's/.*(cold-start (window|list) ms=[0-9.]+).*/\1/p' "$base/metrics.log" | tr '\n' ' ')"
+	app_pid=$(first_pid "$app_bin")
+	[[ -n $app_pid ]] || die "launch: the app is not running after its list appeared"
+	core_pid=$(first_pid "$core_cmd")
+	[[ -n $core_pid ]] || die "launch: the app's core is not running after its list appeared"
+	kill -TERM "$app_pid"
+	for ((i = 0; i < 100; i++)); do
+		kill -0 "$app_pid" 2>/dev/null || break
+		sleep 0.2
+	done
+	! kill -0 "$app_pid" 2>/dev/null || die "launch: the app did not quit within 20 s of SIGTERM"
+	stop_background "$stream"
+	note "launch: the list and the core came up, and the app quit"
+}
+
 case ${1:-} in
 helper) build_helper ;;
 generate) generate ;;
@@ -1014,8 +1109,10 @@ ui) ui ;;
 helper-repro) helper_repro ;;
 app) app ;;
 run) run ;;
+min-os-build) min_os_build ;;
+min-os-test) min_os_test ;;
 *)
-	sed -n '6,31p' "$0" >&2
+	sed -n '6,39p' "$0" >&2
 	exit 2
 	;;
 esac
