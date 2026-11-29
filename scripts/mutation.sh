@@ -39,17 +39,20 @@
 #   --update      rewrite the baseline from this run to lock in an improvement;
 #                 refused if any number would go down, any mutant timed out,
 #                 the wrapper recorded a run it could not judge, or an entry
-#                 has no score now
-#   --allow-drop  with --update, accept lower numbers (say why in the commit);
-#                 the other refusals stay
+#                 has no score now and neither flag below removes it
+#   --allow-drop  with --update, accept lower numbers (say why in the commit).
+#                 In a full sweep, which records the whole baseline again, as
+#                 the ci workflow does for a change to the ratchet, it also
+#                 removes every entry the sweep finds no score for and prints
+#                 each one. The other refusals stay
 #   --drop PACKAGE
 #                 with --update, remove the baseline entry of PACKAGE, a
 #                 package directory such as internal/invariant. The run must
 #                 compare that entry and find no score for it: the package
 #                 was deleted or moved, or none of its mutants is scored.
-#                 Without --drop such an entry fails the run, --allow-drop or
-#                 not, so no entry disappears unnamed. Repeat it for each
-#                 entry.
+#                 Without --drop such an entry fails a run over named or
+#                 changed packages, --allow-drop or not, so no entry of a
+#                 partial run disappears unnamed. Repeat it for each entry.
 #   PACKAGE       a package directory relative to the module root, such as
 #                 internal/cli. With packages named, the run sweeps, compares
 #                 and updates only those and every package that encloses one
@@ -435,7 +438,8 @@ try:
 except FileNotFoundError:
     stored = {}
 # A run over named packages compares and rewrites only their entries; the
-# others are kept as stored.
+# others are kept as stored. A full sweep compares every entry.
+full = not selected
 baseline = {k: v for k, v in stored.items() if not selected or k in selected}
 kept = {k: v for k, v in stored.items() if selected and k not in selected}
 
@@ -483,17 +487,24 @@ for line in open(index_path, encoding="utf-8"):
           f"coverage {now['coverage']}% (baseline {before.get('coverage')}%){note}")
 
 # A package with timed-out mutants has no numbers in this run; it is
-# reported above, not as missing. An entry without a score is removed only
-# when --drop names it.
+# reported above, not as missing. An entry without a score is removed when
+# --drop names it, or by a full sweep with --update --allow-drop, which
+# records the whole baseline again and has no list of packages to name it
+# in. Such a sweep comes with a ratchet change, which commits both
+# baselines, so every removed entry is in the reviewed diff.
+rerecord = full and update and allow_drop
 missing = sorted(set(baseline) - set(current) - timed_out_pkgs)
 for pkg in missing:
     if pkg in dropping:
         print(f"drop  {pkg}: in the baseline but has no scored mutants now; --drop removes its entry")
+    elif rerecord:
+        print(f"drop  {pkg}: in the baseline but has no scored mutants now; the full sweep with "
+              f"--update --allow-drop records the baseline again without it")
     else:
         print(f"FAIL  {pkg}: in the baseline but has no scored mutants now (deleted, its code moved, "
               f"or all of its mutants are covered and none compiles); if so, remove the entry with "
               f"--update --drop {pkg}")
-unnamed = [pkg for pkg in missing if pkg not in dropping]
+unnamed = [] if rerecord else [pkg for pkg in missing if pkg not in dropping]
 # --drop never removes an entry that has numbers, or one this run could not
 # score because it timed out.
 scored = sorted(dropping & (set(current) | timed_out_pkgs))
@@ -524,7 +535,7 @@ if update:
         sys.exit(1)
     if unnamed or scored:
         print("refusing --update: every entry without a score must be named with --drop, and only such "
-              "an entry")
+              "an entry, unless a full sweep runs with --allow-drop")
         sys.exit(1)
     if lowered and not allow_drop:
         print("refusing --update: a number went down; use --allow-drop and say why in the commit")
