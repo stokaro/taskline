@@ -41,6 +41,7 @@ shell:
 	shellcheck --severity=style scripts/*.sh
 	scripts/mutation-shim-test.sh
 	scripts/mutation-test.sh
+	python3 -I scripts/test_mutation_cache.py
 
 ## lint-selftest: prove the guardrail linters still fire on known violations
 lint-selftest:

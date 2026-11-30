@@ -257,8 +257,13 @@ xcb() {
 	local scheme=$1 dd=$2 log=$3 rc=0
 	shift 3
 	mkdir -p "$results"
-	xcodebuild -project "$project" -scheme "$scheme" -destination "$destination" -derivedDataPath "$dd" \
-		-clonedSourcePackagesDirPath "$packages" -onlyUsePackageVersionsFromResolvedFile "$@" >"$log" 2>&1 || rc=$?
+	local command=(xcodebuild -project "$project" -scheme "$scheme" -destination "$destination" -derivedDataPath "$dd"
+		-clonedSourcePackagesDirPath "$packages" -onlyUsePackageVersionsFromResolvedFile "$@")
+	if [[ ${CI:-false} == true && $scheme == TasklineUITests && ${!#} == test-without-building ]]; then
+		"${command[@]}" 2>&1 | tee "$log" | awk '/Test Case |Test Suite |\*\* [A-Z -]+ \*\*/ {print; fflush()}' || rc=$?
+	else
+		"${command[@]}" >"$log" 2>&1 || rc=$?
+	fi
 	grep -E '(error|warning): |^\s*✘|Test run with|\*\* [A-Z -]+ \*\*' "$log" | awk '!seen[$0]++' | head -100 || true
 	note "log: $log"
 	return "$rc"
