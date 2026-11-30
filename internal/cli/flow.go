@@ -66,7 +66,7 @@ func readRule(path string) (*flows.Rule, error) {
 }
 
 func readFlowInput(path string) ([]byte, error) {
-	file, err := os.Open(path) //nolint:gosec // The user names this fixture on the command line.
+	file, err := os.Open(path) // #nosec G304 -- The user names this fixture on the command line.
 	if err != nil {
 		return nil, errors.New("could not open the flow input")
 	}
