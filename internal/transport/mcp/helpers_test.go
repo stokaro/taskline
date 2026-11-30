@@ -42,17 +42,18 @@ var (
 		ipc.MethodHello, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodTasksSearch, ipc.MethodOrganizationsList,
 		ipc.MethodGroupsList, ipc.MethodContextGet, ipc.MethodProposalsList, ipc.MethodSourcesList, ipc.MethodSourcesRuns,
 		ipc.MethodContextItemsGet, ipc.MethodContextItemsList,
-		ipc.MethodReviewsList,
+		ipc.MethodReviewsList, ipc.MethodContextChanges,
 	}
 	// The tools of a client with the read scope alone.
 	readOnlyTools = []string{
-		mcp.ToolContextGet, mcp.ToolContextItemsGet, mcp.ToolContextItemsList, mcp.ToolGroupsList,
+		mcp.ToolContextChanges, mcp.ToolContextGet, mcp.ToolContextItemsGet, mcp.ToolContextItemsList, mcp.ToolGroupsList,
 		mcp.ToolProposalsList, mcp.ToolReviewsList, mcp.ToolSourcesList, mcp.ToolSourcesRuns,
 		mcp.ToolTasksGet, mcp.ToolTasksList, mcp.ToolTasksSearch,
 	}
 	// The tools of a client with the read and write scopes, sorted.
 	readWriteTools = []string{
-		mcp.ToolContextGet, mcp.ToolContextItemsGet, mcp.ToolContextItemsList, mcp.ToolContextItemsRecord,
+		mcp.ToolContextChanges, mcp.ToolContextGet, mcp.ToolContextItemsGet, mcp.ToolContextItemsList, mcp.ToolContextItemsRecord,
+		mcp.ToolContextMarkSeen,
 		mcp.ToolContextPark, mcp.ToolContextResume, mcp.ToolGroupsList,
 		mcp.ToolProposalsAccept, mcp.ToolProposalsAssociate, mcp.ToolProposalsAttach, mcp.ToolProposalsDismiss, mcp.ToolProposalsList,
 		mcp.ToolProposalsSeparate,
@@ -70,7 +71,7 @@ var (
 		ipc.MethodProposalsAccept, ipc.MethodProposalsAttach, ipc.MethodProposalsDismiss, ipc.MethodSourcesRefresh,
 		ipc.MethodProposalsAssociate, ipc.MethodProposalsSeparate,
 		ipc.MethodContextItemsGet, ipc.MethodContextItemsList, ipc.MethodContextItemsRecord,
-		ipc.MethodReviewsList, ipc.MethodReviewsSet, ipc.MethodReviewsResolve,
+		ipc.MethodReviewsList, ipc.MethodContextChanges, ipc.MethodReviewsSet, ipc.MethodReviewsResolve, ipc.MethodContextMarkSeen,
 	}
 )
 

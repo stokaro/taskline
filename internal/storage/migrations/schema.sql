@@ -298,6 +298,31 @@ CREATE TABLE contacts (
     PRIMARY KEY (workspace_id, id)
 ) STRICT;
 
+CREATE TABLE context_change_reads (
+    workspace_id    TEXT NOT NULL,
+    principal_id    TEXT NOT NULL REFERENCES principals (id),
+    change_sequence INTEGER NOT NULL,
+    exposed_at      TEXT NOT NULL,
+    seen_at         TEXT,
+    PRIMARY KEY (workspace_id, principal_id, change_sequence),
+    FOREIGN KEY (workspace_id, change_sequence) REFERENCES context_changes (workspace_id, sequence),
+    FOREIGN KEY (workspace_id, principal_id) REFERENCES workspace_members (workspace_id, principal_id),
+    CHECK (seen_at IS NULL OR seen_at >= exposed_at)
+) STRICT;
+
+CREATE TABLE context_changes (
+    sequence      INTEGER PRIMARY KEY AUTOINCREMENT CHECK (sequence >= 1),
+    workspace_id  TEXT NOT NULL REFERENCES workspaces (id),
+    target_kind   TEXT NOT NULL CHECK (target_kind IN ('task', 'group')),
+    target_id     TEXT NOT NULL CHECK (length(target_id) = 36),
+    item_id       TEXT NOT NULL,
+    item_revision INTEGER NOT NULL CHECK (item_revision >= 1),
+    recorded_at   TEXT NOT NULL,
+    UNIQUE (workspace_id, sequence),
+    FOREIGN KEY (workspace_id, item_id, item_revision)
+        REFERENCES context_item_versions (workspace_id, item_id, revision)
+) STRICT;
+
 CREATE TABLE context_item_evidence (
     workspace_id      TEXT NOT NULL,
     item_id           TEXT NOT NULL,
@@ -1343,6 +1368,8 @@ CREATE INDEX command_receipts_by_result_entity ON command_receipts (workspace_id
 
 CREATE UNIQUE INDEX command_receipts_key
     ON command_receipts (authority_lineage, actor_id, ifnull(client_id, ''), idempotency_key);
+
+CREATE INDEX context_changes_by_target ON context_changes (workspace_id, target_kind, target_id, sequence);
 
 CREATE INDEX context_item_evidence_reverse ON context_item_evidence (workspace_id, evidence_id, item_id) WHERE is_head = 1;
 

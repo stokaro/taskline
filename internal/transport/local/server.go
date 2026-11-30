@@ -46,6 +46,7 @@ type Service interface {
 	GroupService
 	ContextService
 	ContextItemService
+	ContextChangeService
 	ReviewService
 	ContactService
 	ReminderService

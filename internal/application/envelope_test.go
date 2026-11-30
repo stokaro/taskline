@@ -321,7 +321,7 @@ func TestReceiptsDecodeByCommandType(t *testing.T) {
 		application.CommandArchiveGroup, application.CommandUnarchiveGroup,
 		application.CommandMoveTask, application.CommandDeleteGroup,
 		application.CommandParkContext, application.CommandResumeContext, application.CommandRecordContextItem,
-		application.CommandSetReview, application.CommandResolveReview,
+		application.CommandSetReview, application.CommandResolveReview, application.CommandMarkContextSeen,
 		application.CommandCreateContact, application.CommandUpdateContact, application.CommandDeleteContact,
 		application.CommandAddTaskLink, application.CommandUpdateTaskLink, application.CommandRemoveTaskLink,
 		application.CommandAddTaskContact, application.CommandRemoveTaskContact,

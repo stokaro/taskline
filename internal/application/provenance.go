@@ -118,6 +118,7 @@ func provenanceRules() map[string]provenanceRule {
 			"the fields a source assigns"),
 		CommandResumeContext:     none("resuming changes the actor's current context, not the task or the group"),
 		CommandRecordContextItem: none("recording a fact or decision does not write a task field"),
+		CommandMarkContextSeen:   noTask,
 		CommandSetReview:         none("a review sets a separate follow-up time and can plan its reminder"),
 		CommandResolveReview:     none("resolving a review preserves the task status and fields"),
 

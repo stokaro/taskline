@@ -86,6 +86,8 @@ The compact card projection reads verified knowledge, items that need review, an
 
 `ContextSeen` is per principal and context. Reads, background generation, provider acceptance and notification delivery never advance it. The UI offers Mark Seen for the displayed changes; `context_mark_seen` accepts their exact change IDs or a bounded cursor tied to the actual exposure manifest. It cannot skip omitted, unrendered or inaccessible changes. Partial pages and digest truncation retain the unseen remainder. An explicitly requested Mark All Seen still covers only the exposed set, with that scope visible.
 
+The change reader returns the exact saved version for each material fact or decision revision in the selected task or group. Formatting-only edits preserve the existing change ID. Acknowledgement persists by principal and exact change ID. It refuses IDs outside that context or beyond the page already offered, even when the caller can predict them. Failed batches leave the entire seen state unchanged.
+
 A digest records the included change IDs and delivery state separately from this seen baseline. Concurrent arrivals or corrected versions remain new until actually acknowledged. The card preserves the user's resume note, provides the material delta, and links to evidence and unresolved conflicts. A source gap yields a scoped partial-state message rather than a claim that nothing changed. Summaries never assert coverage beyond the [recorded collection and processing progress](refresh-and-reconciliation.md).
 
 ## 7. Attention, Inbox and noise preferences

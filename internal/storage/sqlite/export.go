@@ -70,6 +70,8 @@ func exportRules() map[string]exportRule {
 		"context_item_evidence":              {},
 		"context_item_versions":              {},
 		"context_items":                      {},
+		"context_changes":                    {},
+		"context_change_reads":               {},
 		"credential_budgets":                 {},
 		"credential_controls":                {},
 		"credential_eligibilities":           {},

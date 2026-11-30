@@ -1625,6 +1625,76 @@
       ],
       "type": "object"
     },
+    "ContextChange": {
+      "properties": {
+        "change_id": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "changed_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "statement": {
+          "$ref": "#/$defs/ContextItemView"
+        }
+      },
+      "required": [
+        "change_id",
+        "changed_at",
+        "statement"
+      ],
+      "type": "object"
+    },
+    "ContextChangesParams": {
+      "additionalProperties": false,
+      "properties": {
+        "after": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "group_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "limit": {
+          "maximum": 20,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "task_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id"
+      ],
+      "type": "object"
+    },
+    "ContextChangesResult": {
+      "properties": {
+        "changes": {
+          "items": {
+            "$ref": "#/$defs/ContextChange"
+          },
+          "maxItems": 20,
+          "type": "array"
+        },
+        "more": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "changes",
+        "more"
+      ],
+      "type": "object"
+    },
     "ContextEvidenceRef": {
       "properties": {
         "evidence_id": {
@@ -1756,6 +1826,38 @@
         "revision",
         "title",
         "status"
+      ],
+      "type": "object"
+    },
+    "ContextSeen": {
+      "properties": {
+        "change_ids": {
+          "items": {
+            "type": "integer"
+          },
+          "maxItems": 20,
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "kind": {
+          "$ref": "#/$defs/ContextKind"
+        },
+        "marked": {
+          "maximum": 20,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "target_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "target_id",
+        "change_ids",
+        "marked"
       ],
       "type": "object"
     },
@@ -3881,6 +3983,42 @@
       ],
       "type": "object"
     },
+    "MarkContextSeenParams": {
+      "additionalProperties": false,
+      "properties": {
+        "change_ids": {
+          "items": {
+            "type": "integer"
+          },
+          "maxItems": 20,
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "group_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "task_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "idempotency_key",
+        "change_ids"
+      ],
+      "type": "object"
+    },
     "MoveGroupParams": {
       "additionalProperties": false,
       "properties": {
@@ -4010,6 +4148,9 @@
         },
         "context_item": {
           "$ref": "#/$defs/ContextItem"
+        },
+        "context_seen": {
+          "$ref": "#/$defs/ContextSeen"
         },
         "flow": {
           "$ref": "#/$defs/FlowSelection"
@@ -7541,9 +7682,17 @@
         "params": "#/$defs/UpdateContactParams",
         "result": "#/$defs/MutationResult"
       },
+      "context.changes": {
+        "params": "#/$defs/ContextChangesParams",
+        "result": "#/$defs/ContextChangesResult"
+      },
       "context.get": {
         "params": "#/$defs/GetContextParams",
         "result": "#/$defs/GetContextResult"
+      },
+      "context.mark_seen": {
+        "params": "#/$defs/MarkContextSeenParams",
+        "result": "#/$defs/MutationResult"
       },
       "context.park": {
         "params": "#/$defs/ParkContextParams",

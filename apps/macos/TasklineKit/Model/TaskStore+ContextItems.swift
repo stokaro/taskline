@@ -34,3 +34,29 @@ extension TaskStore {
         poke()
     }
 }
+
+extension TaskStore {
+    public var canReviewContextChanges: Bool {
+        let methods = session?.hello.methods ?? []
+        return methods.contains(IPC.Method.contextChanges.rawValue)
+            && methods.contains(IPC.Method.contextMarkSeen.rawValue)
+    }
+
+    public func contextChanges(for ref: ContextRef, after: Int64? = nil) async throws -> IPC.ContextChangesResult {
+        let session = try await settingsSession()
+        let params = IPC.ContextChangesParams(
+            workspaceID: try workspace(session), taskID: ref.taskID, groupID: ref.groupID, after: after, limit: 6)
+        return try await session.call(
+            .contextChanges, params, as: IPC.ContextChangesResult.self, timeout: IPC.defaultTimeout)
+    }
+
+    public func markContextChanges(_ ids: [Int64], asSeenIn ref: ContextRef) async throws {
+        let session = try await settingsSession()
+        let params = IPC.MarkContextSeenParams(
+            workspaceID: try workspace(session), idempotencyKey: Self.newKey(),
+            taskID: ref.taskID, groupID: ref.groupID, changeIDs: ids)
+        _ = try await session.call(
+            .contextMarkSeen, params, as: IPC.MutationResult.self, timeout: IPC.defaultTimeout)
+        poke()
+    }
+}

@@ -120,7 +120,9 @@ func changeKinds() map[string]func(string) error {
 		application.KindProposal:     checkID(domain.ParseProposalID),
 		application.KindFlow:         checkID(domain.ParseFlowRecordID),
 		application.KindContextItem:  checkID(domain.ParseContextItemID),
-		application.KindReview:       checkID(domain.ParseReviewConditionID),
+		application.KindContextSeen:  checkID(domain.ParseTaskID),
+
+		application.KindReview: checkID(domain.ParseReviewConditionID),
 		// A current context is named by its principal.
 		application.KindCurrentContext: checkID(domain.ParsePrincipalID),
 	}

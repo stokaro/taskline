@@ -183,15 +183,19 @@ func MutationOf(res application.MutationResult, now time.Time) MutationResult {
 	case application.ReviewEntity:
 		review := ReviewConditionOf(e.Review)
 		out.Review = &review
+	case application.ContextSeenEntity:
+		out.ContextSeen = &ContextSeen{
+			Kind: ContextKind(e.Target.Kind()), TargetID: e.Target.ID(), ChangeIDs: e.ChangeIDs, Marked: e.Marked,
+		}
 	case application.ChannelEntity:
 		channel := ChannelOf(e)
 		out.Channel = &channel
-	case application.CredentialEntity:
-		// Credential methods have their own results.
-	case *application.TaskEntity, *application.GroupEntity, *application.OrganizationEntity, *application.ContactEntity,
+	case application.CredentialEntity, *application.TaskEntity, *application.GroupEntity,
+		*application.OrganizationEntity, *application.ContactEntity,
 		*application.ProposalEntity, *application.ChannelEntity, *application.CredentialEntity,
 		*application.SourceScheduleEntity, *application.SourceConnectionEntity, *application.FlowEntity, *application.ContextItemEntity,
-		*application.ReviewEntity:
+		*application.ReviewEntity, *application.ContextSeenEntity:
+		// Credential methods have their own results.
 	}
 	for _, r := range res.Refetch {
 		out.Refetch = append(out.Refetch, Ref(r))

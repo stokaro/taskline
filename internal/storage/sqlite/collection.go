@@ -428,5 +428,8 @@ func restoreCollection(ctx context.Context, tx *sql.Tx) error {
 	if scheduleErr := restoreSchedules(ctx, tx); scheduleErr != nil {
 		return scheduleErr
 	}
-	return restoreContextItems(ctx, tx)
+	if itemErr := restoreContextItems(ctx, tx); itemErr != nil {
+		return itemErr
+	}
+	return restoreContextChanges(ctx, tx)
 }

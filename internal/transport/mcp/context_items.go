@@ -17,8 +17,12 @@ const (
 	ToolContextItemsRecord = "context_items_record"
 )
 
+const memberContextStatement = "statement"
+
 func contextItemTools() []tool {
 	return []tool{
+		{contextChangesTool(), []string{ipc.MethodContextChanges}, runContextChanges},
+		{contextMarkSeenTool(), []string{ipc.MethodContextMarkSeen}, runContextMarkSeen},
 		{contextItemGetTool(), []string{ipc.MethodContextItemsGet}, runContextItemGet},
 		{contextItemsListTool(), []string{ipc.MethodContextItemsList}, runContextItemsList},
 		{contextItemRecordTool(), []string{ipc.MethodContextItemsRecord}, runContextItemRecord},
@@ -38,8 +42,8 @@ func contextStatementSchema() schema {
 func contextItemSchema() schema {
 	return object(schema{
 		"id": uuidString(), memberTask: uuidString(), memberGroup: uuidString(), memberRevision: integer(1),
-		"statement": contextStatementSchema(), "observed_at": timestamp(), "recorded_at": timestamp(), "recorded_by": uuidString(),
-	}, "id", memberRevision, "statement", "observed_at", "recorded_at", "recorded_by")
+		memberContextStatement: contextStatementSchema(), "observed_at": timestamp(), "recorded_at": timestamp(), "recorded_by": uuidString(),
+	}, "id", memberRevision, memberContextStatement, "observed_at", "recorded_at", "recorded_by")
 }
 
 func contextItemViewSchema() schema {
@@ -80,8 +84,8 @@ func contextItemRecordTool() *mcpsdk.Tool {
 			"and original target. Use cited revisions and mark an interpretation disputed when evidence conflicts.",
 		InputSchema: inputOf("context item", schema{
 			"id": uuidString(), memberTask: uuidString(), memberGroup: uuidString(), memberRevisionX: integerArg(1),
-			"statement": contextStatementSchema(), "observed_at": timestamp(), memberKey: idempotencyArg(),
-		}, "statement"),
+			memberContextStatement: contextStatementSchema(), "observed_at": timestamp(), memberKey: idempotencyArg(),
+		}, memberContextStatement),
 		OutputSchema: mutationOf(schema{"context_item": contextItemSchema()}),
 		Annotations:  &mcpsdk.ToolAnnotations{DestructiveHint: new(false), IdempotentHint: true, OpenWorldHint: new(false)},
 	}

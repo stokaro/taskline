@@ -61,6 +61,7 @@ struct ContextCardView: View {
             if store.canReviewContextItems {
                 ContextItemsSection(target: content.ref, snapshot: content.snapshot).id(content.ref)
             }
+            if store.canReviewContextChanges { ContextChangesSection(target: content.ref).id(content.ref) }
             actions
         }
         .accessibilityElement(children: .contain)

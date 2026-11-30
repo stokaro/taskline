@@ -910,6 +910,16 @@
         }
       }
     },
+    "Changes Since Last Seen" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изменения с последнего просмотра"
+          }
+        }
+      }
+    },
     "Changes you make are saved when the core is back." : {
       "localizations" : {
         "ru" : {
@@ -1341,6 +1351,16 @@
         }
       }
     },
+    "Could not load context changes." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось загрузить изменения контекста."
+          }
+        }
+      }
+    },
     "Could not load facts and decisions." : {
       "localizations" : {
         "ru" : {
@@ -1397,6 +1417,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Не удалось загрузить источники."
+          }
+        }
+      }
+    },
+    "Could not mark the change as seen." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось отметить изменение прочитанным."
           }
         }
       }
@@ -2625,6 +2655,16 @@
         }
       }
     },
+    "Mark Seen" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отметить прочитанным"
+          }
+        }
+      }
+    },
     "Missed Reminders" : {
       "comment" : "The title of the one notification that stands for many reminders that came due while Taskline could not show them.",
       "localizations" : {
@@ -2958,6 +2998,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Подходящих групп, задач и команд нет."
+          }
+        }
+      }
+    },
+    "No new facts or decisions." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новых фактов и решений нет."
           }
         }
       }
@@ -5113,6 +5163,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Проверка источника в очереди."
+          }
+        }
+      }
+    },
+    "Source verification is incomplete." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сведения из источника проверены не полностью."
           }
         }
       }

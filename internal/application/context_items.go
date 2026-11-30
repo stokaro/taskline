@@ -68,11 +68,12 @@ func (s *Service) recordContextItem(ctx context.Context, tx Tx, actor Actor, cmd
 	if err != nil {
 		return applied{}, err
 	}
-	if err := verifyContextEdit(ctx, tx, cmd, id); err != nil {
+	held, err := verifyContextEdit(ctx, tx, cmd, id)
+	if err != nil {
 		return applied{}, err
 	}
-	if err := checkContextItemInputs(ctx, tx, cmd.Workspace, cmd.Statement); err != nil {
-		return applied{}, err
+	if inputErr := checkContextItemInputs(ctx, tx, cmd.Workspace, cmd.Statement); inputErr != nil {
+		return applied{}, inputErr
 	}
 	observed := storedInstant(cmd.Observed)
 	if observed.IsZero() {
@@ -84,11 +85,16 @@ func (s *Service) recordContextItem(ctx context.Context, tx Tx, actor Actor, cmd
 	}
 	item.Statement.EffectiveFrom = storedInstant(item.Statement.EffectiveFrom)
 	item.Statement.EffectiveUntil = storedInstant(item.Statement.EffectiveUntil)
-	if err := item.Check(); err != nil {
-		return applied{}, err
+	if itemErr := item.Check(); itemErr != nil {
+		return applied{}, itemErr
 	}
-	if err := tx.AppendContextItem(ctx, item); err != nil {
-		return applied{}, err
+	if appendErr := tx.AppendContextItem(ctx, item); appendErr != nil {
+		return applied{}, appendErr
+	}
+	if !item.Target.IsZero() && (held.Revision == 0 || !sameContextStatement(&held.Statement, &item.Statement)) {
+		if changeErr := tx.AppendContextChange(ctx, &item); changeErr != nil {
+			return applied{}, changeErr
+		}
 	}
 	return applied{
 		entity:  ContextItemEntity{Item: item},
@@ -96,21 +102,21 @@ func (s *Service) recordContextItem(ctx context.Context, tx Tx, actor Actor, cmd
 	}, nil
 }
 
-func verifyContextEdit(ctx context.Context, tx ReadTx, cmd RecordContextItem, id domain.ContextItemID) error {
+func verifyContextEdit(ctx context.Context, tx ReadTx, cmd RecordContextItem, id domain.ContextItemID) (domain.ContextItem, error) {
 	if cmd.Expected == 0 {
-		return nil
+		return domain.ContextItem{}, nil
 	}
 	item, err := tx.ContextItem(ctx, cmd.Workspace, id, 0)
 	if err != nil {
-		return err
+		return domain.ContextItem{}, err
 	}
 	if cmd.Expected != item.Revision {
-		return revisionConflict(cmd.Expected, ContextItemEntity{Item: item})
+		return domain.ContextItem{}, revisionConflict(cmd.Expected, ContextItemEntity{Item: item})
 	}
 	if cmd.Target != item.Target || cmd.Statement.Kind != item.Statement.Kind {
-		return domain.Invalid("target", domain.ReasonInvalidValue, "the item's target and kind are fixed")
+		return domain.ContextItem{}, domain.Invalid("target", domain.ReasonInvalidValue, "the item's target and kind are fixed")
 	}
-	return nil
+	return item, nil
 }
 
 func checkContextItemTarget(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, target domain.ContextTarget) error {

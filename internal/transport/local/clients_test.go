@@ -75,7 +75,7 @@ func TestHelloAsClient(t *testing.T) {
 			ipc.MethodContextRecent,
 			ipc.MethodAlertsList,
 			ipc.MethodSourcesList, ipc.MethodSourcesRuns, ipc.MethodProposalsList, ipc.MethodContextItemsGet, ipc.MethodContextItemsList,
-			ipc.MethodReviewsList,
+			ipc.MethodReviewsList, ipc.MethodContextChanges,
 		}},
 		{"read write", domain.DefaultScopes, []string{
 			ipc.MethodHello, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodTasksSearch, ipc.MethodChangesList,
@@ -83,7 +83,7 @@ func TestHelloAsClient(t *testing.T) {
 			ipc.MethodContextRecent,
 			ipc.MethodAlertsList,
 			ipc.MethodSourcesList, ipc.MethodSourcesRuns, ipc.MethodProposalsList, ipc.MethodContextItemsGet, ipc.MethodContextItemsList,
-			ipc.MethodReviewsList,
+			ipc.MethodReviewsList, ipc.MethodContextChanges,
 			ipc.MethodTasksCreate, ipc.MethodTasksUpdate, ipc.MethodTasksComplete,
 			ipc.MethodTasksCancel, ipc.MethodTasksReopen, ipc.MethodTasksSetStatus, ipc.MethodTasksMove,
 			ipc.MethodTasksAssignOrganization, ipc.MethodOrganizationsCreate, ipc.MethodOrganizationsRename,
@@ -96,7 +96,7 @@ func TestHelloAsClient(t *testing.T) {
 			ipc.MethodRemindersCreate, ipc.MethodRemindersUpdate, ipc.MethodRemindersDelete,
 			ipc.MethodSourcesRefresh, ipc.MethodProposalsAccept, ipc.MethodProposalsAttach, ipc.MethodProposalsDismiss,
 			ipc.MethodProposalsAssociate, ipc.MethodProposalsSeparate, ipc.MethodContextItemsRecord,
-			ipc.MethodReviewsSet, ipc.MethodReviewsResolve,
+			ipc.MethodReviewsSet, ipc.MethodReviewsResolve, ipc.MethodContextMarkSeen,
 		}},
 	}
 	for _, tc := range tests {

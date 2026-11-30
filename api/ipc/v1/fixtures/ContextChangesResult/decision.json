@@ -1,0 +1,26 @@
+{
+  "changes": [
+    {
+      "change_id": 12,
+      "changed_at": "2026-11-27T09:08:00.123456Z",
+      "statement": {
+        "item": {
+          "id": "7bed8af9-9780-4124-ba8e-ac522d2cbb5c",
+          "group_id": "4a3b2c1d-0e9f-4a8b-b7c6-d5e4f3a2b1c0",
+          "revision": 2,
+          "statement": {
+            "kind": "decision",
+            "state": "current",
+            "text": "Review on Fridays."
+          },
+          "observed_at": "2026-11-27T09:08:00.123456Z",
+          "recorded_at": "2026-11-27T09:08:00.123456Z",
+          "recorded_by": "6a1d2c3b-4e5f-4a7b-8c9d-0e1f2a3b4c5d"
+        },
+        "verification": "current",
+        "verified_at": "2026-11-27T09:08:00.123456Z"
+      }
+    }
+  ],
+  "more": false
+}

@@ -156,8 +156,10 @@ func TestToolsListSnapshot(t *testing.T) {
 	c.Assert(string(got), qt.Equals, string(want), qt.Commentf("the tools changed; rerun the test with -update and review the diff"))
 	// Each input schema accepts a complete call and resolves.
 	full := map[string]map[string]any{
-		mcp.ToolReviewsList:    {"workspace_id": wsID, "task_id": wsID, "limit": 5, "after_id": wsID},
-		mcp.ToolReviewsResolve: {"workspace_id": wsID, "task_id": wsID, "expected_revision": 3, "state": "satisfied"},
+		mcp.ToolContextChanges:  {"workspace_id": wsID, "task_id": wsID, "after": 2, "limit": 1},
+		mcp.ToolContextMarkSeen: {"workspace_id": wsID, "task_id": wsID, "change_ids": []any{3}, "idempotency_key": wsID},
+		mcp.ToolReviewsList:     {"workspace_id": wsID, "task_id": wsID, "limit": 5, "after_id": wsID},
+		mcp.ToolReviewsResolve:  {"workspace_id": wsID, "task_id": wsID, "expected_revision": 3, "state": "satisfied"},
 		mcp.ToolReviewsSet: {
 			"workspace_id": wsID, "task_id": wsID, "expected_revision": 1, "review_at": "2026-12-08T09:00:00Z",
 			"time_zone": "Europe/Prague", "alert": true, "idempotency_key": wsID,

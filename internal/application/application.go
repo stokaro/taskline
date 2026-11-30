@@ -208,6 +208,8 @@ type ReadTx interface {
 	// ContextItemIDs lists heads of an exact target after the given ID.
 	ContextItemIDs(ctx context.Context, ws domain.WorkspaceID, target domain.ContextTarget, after domain.ContextItemID,
 		limit int) ([]domain.ContextItemID, error)
+	// UnseenContextChanges reads one bounded page in its original sequence.
+	UnseenContextChanges(ctx context.Context, q ContextChangeQuery) ([]ContextChange, error)
 	// ContextItemDependents finds only heads that cite the evidence, newest
 	// versions of each item only, with a bounded continuation.
 	ContextItemDependents(ctx context.Context, ws domain.WorkspaceID, evidence domain.EvidenceID, after domain.ContextItemID,
@@ -466,6 +468,12 @@ type Tx interface {
 	// it reports [ErrRevisionConflict] otherwise. An open occurrence that
 	// is no longer the current one is superseded.
 	UpdateReminder(ctx context.Context, r domain.Reminder, expected domain.Revision) error
+	// AppendContextChange records a material change to one scope's knowledge.
+	AppendContextChange(ctx context.Context, item *domain.ContextItem) error
+	// ExposeContextChange records one exact result offered to its principal.
+	ExposeContextChange(ctx context.Context, ws domain.WorkspaceID, p domain.PrincipalID, sequence int64, at time.Time) error
+	// MarkContextChangeSeen acknowledges one exposed change in the selected scope.
+	MarkContextChangeSeen(ctx context.Context, q ContextChangeQuery, sequence int64, at time.Time) (bool, error)
 	// SaveReview stores the next revision of a review condition.
 	SaveReview(ctx context.Context, r domain.ReviewCondition) error
 	// RecordReviewSourceCheck marks the one scheduling decision for the review revision.
