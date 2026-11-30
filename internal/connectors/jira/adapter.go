@@ -179,15 +179,34 @@ func (a *Adapter) issues(ctx context.Context, token contract.Secret, req contrac
 		Next: contract.Cursor(out.Next), More: out.Next != "", Truncated: out.IsLast != nil && !*out.IsLast && out.Next == "",
 		Usage: contract.Usage{Requests: 3, InputTokens: contract.Exactly(0), OutputTokens: contract.Exactly(0)},
 	}
-	for i := range out.Issues {
-		item, ok := out.Issues[i].item(selected)
+	if err := a.collectIssueEvidence(ctx, token, req, selected, out.Issues, &page); err != nil {
+		return contract.Page{}, err
+	}
+	return page, nil
+}
+
+func (a *Adapter) collectIssueEvidence(
+	ctx context.Context, token contract.Secret, req contract.Request, selected site, issues []issue, page *contract.Page,
+) error {
+	commentBudget := maxCommentRequests
+	for i := range issues {
+		issue := &issues[i]
+		item, ok := issue.item(selected)
 		if !ok {
 			page.Skipped = append(page.Skipped, contract.Skipped{})
 			continue
 		}
-		if !item.UpdatedAt.Before(req.Since) && !item.UpdatedAt.After(req.Until) {
-			page.Items = append(page.Items, item)
+		if item.UpdatedAt.Before(req.Since) || item.UpdatedAt.After(req.Until) {
+			continue
 		}
+		updated, err := a.completeComments(ctx, token, selected, issue, item, &commentBudget)
+		if err != nil {
+			return err
+		}
+		count := len(issue.Fields.Comments.Comments)
+		page.Truncated = page.Truncated || issue.Fields.Comments.Total > count || count > maxComments
+		page.Items = append(page.Items, updated)
 	}
-	return page, nil
+	page.Usage.Requests += maxCommentRequests - commentBudget
+	return nil
 }

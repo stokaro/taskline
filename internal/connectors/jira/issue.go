@@ -15,6 +15,17 @@ type person struct {
 
 func (p person) party() contract.Party { return contract.Party{Handle: p.ID, Name: p.Name} }
 
+type issueComment struct {
+	ID     string `json:"id"`
+	Body   adf    `json:"body"`
+	Author person `json:"author"`
+}
+
+type issueComments struct {
+	Total    int            `json:"total"`
+	Comments []issueComment `json:"comments"`
+}
+
 type issue struct {
 	ID     string `json:"id"`
 	Key    string `json:"key"`
@@ -31,13 +42,7 @@ type issue struct {
 				Key string `json:"key"`
 			} `json:"statusCategory"`
 		} `json:"status"`
-		Comments struct {
-			Total    int `json:"total"`
-			Comments []struct {
-				Body   adf    `json:"body"`
-				Author person `json:"author"`
-			} `json:"comments"`
-		} `json:"comment"`
+		Comments issueComments `json:"comment"`
 	} `json:"fields"`
 }
 
@@ -83,8 +88,9 @@ func parseTime(text string) (time.Time, bool) {
 	return parsed.UTC(), err == nil
 }
 
+const maxComments = 20
+
 func (i *issue) content(out *contract.Item) {
-	const maxComments = 20
 	body := adfText{}
 	body.add(&i.Fields.Description, 0)
 	comments := i.Fields.Comments.Comments

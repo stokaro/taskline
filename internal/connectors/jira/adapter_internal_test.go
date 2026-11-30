@@ -66,6 +66,8 @@ func TestJiraReadsAndNormalizesAClosedIssue(t *testing.T) {
 			return reply(http.StatusOK, resource)
 		case rest + "/myself":
 			return reply(http.StatusOK, `{"accountId":"`+accountID+`"}`)
+		case rest + "/issue/404981/comment":
+			return reply(http.StatusForbidden, `{}`)
 		default:
 			qt.Assert(t, r.URL.Path, qt.Equals, rest+"/search/jql")
 			qt.Assert(t, r.URL.Query().Get("jql"), qt.Equals, query)
@@ -80,7 +82,8 @@ func TestJiraReadsAndNormalizesAClosedIssue(t *testing.T) {
 	out, err := a.read(t.Context(), req)
 	qt.Assert(t, err, qt.IsNil)
 	qt.Assert(t, out.More, qt.IsTrue)
-	qt.Assert(t, out.Usage.Requests, qt.Equals, 3)
+	qt.Assert(t, out.Usage.Requests, qt.Equals, 4)
+	qt.Assert(t, out.Truncated, qt.IsTrue)
 	checked, err := contract.Check(a.URLPrefixes(req.Source), req, out)
 	qt.Assert(t, err, qt.IsNil)
 	qt.Assert(t, checked.Observations, qt.HasLen, 1)
@@ -90,7 +93,7 @@ func TestJiraReadsAndNormalizesAClosedIssue(t *testing.T) {
 	last, err := a.read(t.Context(), req)
 	qt.Assert(t, err, qt.IsNil)
 	qt.Assert(t, last.More, qt.IsFalse)
-	qt.Assert(t, calls, qt.Equals, 6)
+	qt.Assert(t, calls, qt.Equals, 7)
 }
 
 func verifyIssue(t *testing.T, got *contract.Observation) {
