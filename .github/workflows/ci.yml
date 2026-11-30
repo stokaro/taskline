@@ -53,7 +53,9 @@ jobs:
   go:
     name: go
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # The race-instrumented SQLite upgrade and recovery suite runs past
+    # Go's default ten-minute package limit on loaded runners.
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:

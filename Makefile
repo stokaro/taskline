@@ -54,7 +54,7 @@ test:
 	TZ=Pacific/Chatham $(GO) test -count=1 -shuffle=on -run '$(ZONE_TESTS)' $(ZONE_TEST_PACKAGES)
 
 race:
-	$(GO) test -count=1 -race ./...
+	$(GO) test -count=1 -race -timeout=15m ./...
 
 ## fuzz-smoke: run every fuzz target briefly (FUZZTIME, default 10s each)
 fuzz-smoke:
