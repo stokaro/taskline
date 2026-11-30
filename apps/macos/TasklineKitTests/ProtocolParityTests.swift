@@ -237,6 +237,30 @@ struct FixtureTests {
         #expect(organized.organization?.revision == 2)
     }
 
+    @Test func aFlowResultCarriesTheSelectionAndReplayProof() throws {
+        let data = try #require(Fixture.all.first { $0.testDescription == "MutationResult/applied" }).data
+        #expect(try JSONDecoder().decode(IPC.MutationResult.self, from: data).flow == nil)
+        let result = try Self.decode(IPC.MutationResult.self, from: data) { object in
+            object["task"] = nil
+            object["command"] = "flows.activate"
+            object["flow"] = [
+                "flow_id": "review", "record_id": "7e6d5c4b-3a29-4180-9f7e-6d5c4b3a2918", "revision": 5,
+                "latest_version": 2, "active_version": 1, "previous_version": 2,
+                "proof": [
+                    "version": 1, "rule_hash": String(repeating: "a", count: 64),
+                    "input_hash": String(repeating: "b", count: 64), "event_id": "review-1", "evidence_id": "release",
+                    "connection_id": "synthetic", "resource": "releases", "effect": "group", "group": "releases",
+                    "steps": ["is-release", "group"],
+                ],
+            ]
+        }
+        let selection = try #require(result.flow)
+        #expect(selection.activeVersion == 1)
+        #expect(selection.previousVersion == 2)
+        #expect(selection.proof?.steps == ["is-release", "group"])
+        #expect(selection.proof?.resource == "releases")
+    }
+
     /// A revision conflict on a group or an organization carries its stored
     /// state. A conflict without the members, as an older helper sends it,
     /// still decodes.

@@ -618,6 +618,7 @@ extension IPC {
         public var contact: Contact?
         public var channel: Channel?
         public var proposal: Proposal?
+        public var flow: FlowSelection?
         public var sourceSchedule: SourceSchedule?
         public var sourceConnection: SourceConnection?
         public var refetch: [Ref]?
@@ -629,7 +630,7 @@ extension IPC {
             case commitSeq = "commit_seq"
             case affected
             case affectedTruncated = "affected_truncated"
-            case task, group, organization, contact, channel, proposal, refetch
+            case task, group, organization, contact, channel, proposal, flow, refetch
             case sourceSchedule = "source_schedule"
             case sourceConnection = "source_connection"
             case staleState = "stale_state"

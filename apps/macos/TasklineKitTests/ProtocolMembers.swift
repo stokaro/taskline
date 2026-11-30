@@ -68,6 +68,8 @@ enum ProtocolMembers {
         ("Affected", keys(IPC.Affected.CodingKeys.self)),
         ("Ref", keys(IPC.Ref.CodingKeys.self)),
         ("MutationResult", keys(IPC.MutationResult.CodingKeys.self)),
+        ("FlowSelection", keys(IPC.FlowSelection.CodingKeys.self)),
+        ("Proof", keys(IPC.FlowProof.CodingKeys.self)),
     ]
 
     /// The change feed.
