@@ -1,6 +1,8 @@
 package ipc
 
 import (
+	"time"
+
 	"github.com/stokaro/taskline/internal/application"
 	"github.com/stokaro/taskline/internal/flows"
 )
@@ -11,6 +13,7 @@ const (
 	MethodFlowsShadow   = "flows.shadow"
 	MethodFlowsActivate = "flows.activate"
 	MethodFlowsGet      = "flows.get"
+	MethodFlowsRuns     = "flows.runs"
 )
 
 // FlowChangeParams names an exact version at the displayed flow revision.
@@ -59,4 +62,48 @@ func FlowSelectionOf(e application.FlowEntity) FlowSelection {
 		FlowID: e.FlowID, RecordID: e.RecordID, Revision: int64(e.Revision),
 		Latest: e.Latest, Active: e.Active, Previous: e.Previous, Proof: e.Proof,
 	}
+}
+
+// FlowRunsParams asks for recent decisions of a flow, newest first.
+type FlowRunsParams struct {
+	WorkspaceID string `json:"workspace_id" jsonschema:"format=uuid"`
+	FlowID      string `json:"flow_id" jsonschema:"minLength=1,maxLength=64"`
+	Limit       int    `json:"limit,omitzero" jsonschema:"minimum=1,maximum=50"`
+}
+
+// FlowOutcome is the recorded outcome of evaluating a flow.
+type FlowOutcome string
+
+// Enum lists the evaluation outcomes for the schema.
+func (FlowOutcome) Enum() []string { return names(application.FlowOutcomes()) }
+
+// FlowRun reports the effect and evidence revision without storing source text.
+type FlowRun struct {
+	ConnectionID string      `json:"connection_id" jsonschema:"format=uuid"`
+	Resource     string      `json:"resource" jsonschema:"maxLength=500"`
+	Version      int64       `json:"version" jsonschema:"minimum=1"`
+	EvidenceID   string      `json:"evidence_id" jsonschema:"format=uuid"`
+	Revision     int64       `json:"revision" jsonschema:"minimum=1"`
+	Proof        flows.Proof `json:"proof"`
+	Outcome      FlowOutcome `json:"outcome"`
+	ObservedAt   time.Time   `json:"observed_at"`
+}
+
+// FlowRunsResult is a bounded list of recent evaluations.
+type FlowRunsResult struct {
+	Runs []FlowRun `json:"runs" jsonschema:"maxItems=50"`
+}
+
+// FlowRunsOf renders the flow's recent evaluations on the wire.
+func FlowRunsOf(in []application.FlowEvaluation) FlowRunsResult {
+	out := FlowRunsResult{Runs: make([]FlowRun, len(in))}
+	for i := range in {
+		r := &in[i]
+		out.Runs[i] = FlowRun{
+			ConnectionID: r.Scope.Connection.String(), Resource: r.Scope.Resource, Version: r.Version,
+			EvidenceID: r.Evidence.String(), Revision: int64(r.Revision), Proof: r.Proof,
+			Outcome: FlowOutcome(r.Outcome), ObservedAt: r.ObservedAt,
+		}
+	}
+	return out
 }

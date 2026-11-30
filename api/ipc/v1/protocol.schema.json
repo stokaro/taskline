@@ -2541,6 +2541,102 @@
       ],
       "type": "object"
     },
+    "FlowOutcome": {
+      "enum": [
+        "ignored",
+        "capture",
+        "grouped",
+        "invalid_input",
+        "refresh_unavailable",
+        "refresh_pending",
+        "refresh_requested"
+      ],
+      "type": "string"
+    },
+    "FlowRun": {
+      "properties": {
+        "connection_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "evidence_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "observed_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "outcome": {
+          "$ref": "#/$defs/FlowOutcome"
+        },
+        "proof": {
+          "$ref": "#/$defs/Proof"
+        },
+        "resource": {
+          "maxLength": 500,
+          "type": "string"
+        },
+        "revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "version": {
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "connection_id",
+        "resource",
+        "version",
+        "evidence_id",
+        "revision",
+        "proof",
+        "outcome",
+        "observed_at"
+      ],
+      "type": "object"
+    },
+    "FlowRunsParams": {
+      "additionalProperties": false,
+      "properties": {
+        "flow_id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        },
+        "limit": {
+          "maximum": 50,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "flow_id"
+      ],
+      "type": "object"
+    },
+    "FlowRunsResult": {
+      "properties": {
+        "runs": {
+          "items": {
+            "$ref": "#/$defs/FlowRun"
+          },
+          "maxItems": 50,
+          "type": "array"
+        }
+      },
+      "required": [
+        "runs"
+      ],
+      "type": "object"
+    },
     "FlowSelection": {
       "properties": {
         "active_version": {
@@ -3812,6 +3908,12 @@
     },
     "Proof": {
       "properties": {
+        "action_key": {
+          "type": "string"
+        },
+        "connection_id": {
+          "type": "string"
+        },
         "effect": {
           "type": "string"
         },
@@ -3821,7 +3923,13 @@
         "evidence_id": {
           "type": "string"
         },
+        "group": {
+          "type": "string"
+        },
         "input_hash": {
+          "type": "string"
+        },
+        "resource": {
           "type": "string"
         },
         "rule_hash": {
@@ -3843,6 +3951,8 @@
         "input_hash",
         "event_id",
         "evidence_id",
+        "connection_id",
+        "resource",
         "effect",
         "steps"
       ],
@@ -6757,6 +6867,10 @@
       "flows.get": {
         "params": "#/$defs/GetFlowParams",
         "result": "#/$defs/FlowSelection"
+      },
+      "flows.runs": {
+        "params": "#/$defs/FlowRunsParams",
+        "result": "#/$defs/FlowRunsResult"
       },
       "flows.shadow": {
         "params": "#/$defs/ShadowFlowParams",

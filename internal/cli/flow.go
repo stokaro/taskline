@@ -15,7 +15,7 @@ import (
 
 func flowCmd(env Env) *cobra.Command {
 	cmd := &cobra.Command{Use: "flow", Short: "Validate, preview and manage deterministic source rules"}
-	cmd.AddCommand(flowValidateCmd(env), flowReplayCmd(env), flowGetCmd(env), flowDraftCmd(env),
+	cmd.AddCommand(flowValidateCmd(env), flowReplayCmd(env), flowGetCmd(env), flowRunsCmd(env), flowDraftCmd(env),
 		flowSelectionCmd(env, ipc.MethodFlowsActivate), flowSelectionCmd(env, ipc.MethodFlowsShadow))
 	return cmd
 }

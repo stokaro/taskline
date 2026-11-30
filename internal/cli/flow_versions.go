@@ -97,6 +97,27 @@ func flowGetCmd(env Env) *cobra.Command {
 	}
 }
 
+func flowRunsCmd(env Env) *cobra.Command {
+	var limit int
+	cmd := &cobra.Command{
+		Use: "runs FLOW_ID", Short: "Show recent decisions for collected evidence", Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			s, err := open(cmd.Context(), env)
+			if err != nil {
+				return err
+			}
+			query := ipc.FlowRunsParams{WorkspaceID: s.ws, FlowID: args[0], Limit: limit}
+			var result ipc.FlowRunsResult
+			if err := s.cl.Call(cmd.Context(), ipc.MethodFlowsRuns, query, &result); err != nil {
+				return s.close(err)
+			}
+			return s.close(writeJSON(env.Stdout, result))
+		},
+	}
+	cmd.Flags().IntVar(&limit, "limit", 50, "maximum number of recent decisions to show")
+	return cmd
+}
+
 func runFlowChange(ctx context.Context, env Env, method, requestKey string, params func(ws, key string) any) error {
 	k, err := key(env, requestKey)
 	if err != nil {

@@ -199,6 +199,9 @@ func (s *Service) ActivateFlow(ctx context.Context, actor Actor, cmd FlowCommand
 		if v.Shadow.RuleHash == "" {
 			return nil, domain.Invalid("version", domain.ReasonInvalidValue, "this version needs a successful shadow run before activation")
 		}
+		if err := bindVerifiedFlow(ctx, tx, v); err != nil {
+			return nil, err
+		}
 		if head.Active != v.Version {
 			head.Active, head.Previous = v.Version, head.Active
 		}
@@ -260,7 +263,7 @@ func updateFlow(ctx context.Context, tx Tx, head FlowHead, now time.Time, comman
 	if err != nil {
 		return applied{}, err
 	}
-	if command == CommandShadowFlow || head != before {
+	if command == CommandShadowFlow || command == CommandActivateFlow || head != before {
 		head.Revision++
 		if err := tx.WriteFlowHead(ctx, head, before.Revision); err != nil {
 			return applied{}, err
@@ -290,12 +293,11 @@ func shadowFlow(ctx context.Context, tx ReadTx, v FlowVersion, evidence domain.E
 	if err != nil {
 		return flows.Proof{}, err
 	}
-	return rule.Prove(flows.Event{
-		ID:       source.ID.String() + ":" + strconv.FormatInt(int64(source.Revision), 10),
-		Evidence: source.ID.String(), Connection: source.Connection.String(),
-		Resource: source.Resource, Title: source.Title, Excerpt: shadowExcerpt(source.Body),
-		Status: string(source.Status), Kind: source.Kind, Provider: conn.Record().Provider,
-	})
+	return rule.Prove(evidenceFlowEvent(source, source.Resource, conn.Record().Provider))
+}
+
+func flowEventID(source Evidence) string {
+	return source.ID.String() + ":" + strconv.FormatInt(int64(source.Revision), 10)
 }
 
 func shadowExcerpt(s string) string {

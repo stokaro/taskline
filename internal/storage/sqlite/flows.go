@@ -112,3 +112,76 @@ func (t txn) WriteFlowHead(ctx context.Context, head application.FlowHead, expec
 	res, err := t.tx.ExecContext(ctx, query, args...)
 	return oneRow("write flow selection", res, err)
 }
+
+func (t txn) ActiveFlowForScope(ctx context.Context, scope application.FlowScope) (application.FlowVersion, bool, error) {
+	var id string
+	var version int64
+	err := t.tx.QueryRowContext(ctx, `SELECT flow_id, version FROM flow_active_scopes
+		WHERE workspace_id = ? AND connection_id = ? AND resource = ?`,
+		scope.Workspace.String(), scope.Connection.String(), scope.Resource).Scan(&id, &version)
+	if errors.Is(err, sql.ErrNoRows) {
+		return application.FlowVersion{}, false, nil
+	}
+	if err != nil {
+		return application.FlowVersion{}, false, err
+	}
+	v, err := t.FlowVersion(ctx, scope.Workspace, id, version)
+	return v, err == nil, err
+}
+
+func (t txn) BindActiveFlow(ctx context.Context, scope application.FlowScope, id string, version int64) error {
+	_, err := t.tx.ExecContext(ctx, `INSERT INTO flow_active_scopes (workspace_id, connection_id, resource, flow_id, version)
+		VALUES (?, ?, ?, ?, ?)
+		ON CONFLICT (workspace_id, flow_id) DO UPDATE SET
+		    connection_id = excluded.connection_id, resource = excluded.resource, version = excluded.version`,
+		scope.Workspace.String(), scope.Connection.String(), scope.Resource, id, version)
+	err = insertError("bind the active flow to its source scope", err)
+	if errors.Is(err, application.ErrDuplicate) {
+		return domain.Invalid("resource", domain.ReasonDuplicate, "the source scope already has a selected flow")
+	}
+	return err
+}
+
+func (t txn) RecordFlowEvaluation(ctx context.Context, run application.FlowEvaluation) error {
+	proof, err := json.Marshal(run.Proof)
+	if err != nil {
+		return err
+	}
+	_, err = t.tx.ExecContext(ctx, `INSERT INTO flow_evaluations (workspace_id, connection_id, resource, flow_id, version,
+		evidence_id, revision, proof, outcome, observed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		run.Scope.Workspace.String(), run.Scope.Connection.String(), run.Scope.Resource, run.FlowID, run.Version,
+		run.Evidence.String(), run.Revision, string(proof), run.Outcome, formatTime(run.ObservedAt))
+	return insertError("record the flow evaluation", err)
+}
+
+func (t txn) FlowEvaluations(ctx context.Context, ws domain.WorkspaceID, id string, limit int) ([]application.FlowEvaluation, error) {
+	return queryAll(ctx, t.tx, "list flow evaluations", func(row scanner) (application.FlowEvaluation, error) {
+		run, err := scanFlowEvaluation(row)
+		run.Scope.Workspace, run.FlowID = ws, id
+		return run, err
+	}, `SELECT connection_id, resource, version, evidence_id, revision, proof, outcome, observed_at
+		FROM flow_evaluations WHERE workspace_id = ? AND flow_id = ?
+		ORDER BY observed_at DESC, evidence_id, revision DESC LIMIT ?`, ws.String(), id, limit)
+}
+
+func scanFlowEvaluation(row scanner) (application.FlowEvaluation, error) {
+	var run application.FlowEvaluation
+	var connection, evidence, proof, observed string
+	err := row.Scan(&connection, &run.Scope.Resource, &run.Version, &evidence, &run.Revision, &proof, &run.Outcome, &observed)
+	if err != nil {
+		return run, err
+	}
+	if run.Scope.Connection, err = domain.ParseSourceConnectionID(connection); err != nil {
+		return run, corrupt("read flow evaluation connection", err)
+	}
+	if run.Evidence, err = domain.ParseEvidenceID(evidence); err != nil {
+		return run, corrupt("read flow evaluation evidence", err)
+	}
+	if run.ObservedAt, err = parseTime(observed); err != nil {
+		return run, corrupt("read flow evaluation time", err)
+	}
+	if err := json.Unmarshal([]byte(proof), &run.Proof, json.RejectUnknownMembers(true)); err != nil {
+		return run, corrupt("read flow evaluation proof", err)
+	}
+	return run, nil
+}

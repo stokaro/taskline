@@ -19,6 +19,8 @@ type FlowService interface {
 		application.MutationResult, error)
 	ActivateFlow(ctx context.Context, actor application.Actor, cmd application.FlowCommand) (application.MutationResult, error)
 	GetFlow(ctx context.Context, actor application.Actor, ws domain.WorkspaceID, id string, version int64) (application.FlowEntity, error)
+	ListFlowEvaluations(ctx context.Context, actor application.Actor, ws domain.WorkspaceID, id string, limit int) (
+		[]application.FlowEvaluation, error)
 }
 
 func (s *Server) flowHandler(method string) handlerFunc {
@@ -31,6 +33,8 @@ func (s *Server) flowHandler(method string) handlerFunc {
 		return s.activateFlow
 	case ipc.MethodFlowsGet:
 		return s.getFlow
+	case ipc.MethodFlowsRuns:
+		return s.flowRuns
 	default:
 		return nil
 	}
@@ -92,4 +96,17 @@ func (s *Server) getFlow(ctx context.Context, actor application.Actor, raw jsont
 	}
 	result, err := s.cfg.Service.GetFlow(ctx, actor, ws, p.FlowID, p.Version)
 	return ipc.FlowSelectionOf(result), err
+}
+
+func (s *Server) flowRuns(ctx context.Context, actor application.Actor, raw jsontext.Value) (any, error) {
+	var p ipc.FlowRunsParams
+	if err := decodeParams(raw, &p); err != nil {
+		return nil, invalidParams(err)
+	}
+	ws, errs := parse(nil, "workspace_id", p.WorkspaceID, domain.ParseWorkspaceID)
+	if err := domain.JoinInvalid(errs...); err != nil {
+		return nil, err
+	}
+	result, err := s.cfg.Service.ListFlowEvaluations(ctx, actor, ws, p.FlowID, p.Limit)
+	return ipc.FlowRunsOf(result), err
 }

@@ -59,3 +59,36 @@ func (tx *memTx) WriteFlowHead(_ context.Context, head application.FlowHead, rev
 	tx.s.flowHeads[key] = head
 	return nil
 }
+
+type flowBinding struct {
+	ID      string
+	Version int64
+}
+
+func (tx *memTx) ActiveFlowForScope(ctx context.Context, scope application.FlowScope) (application.FlowVersion, bool, error) {
+	bound, found := tx.s.flowBindings[scope]
+	if !found {
+		return application.FlowVersion{}, false, nil
+	}
+	v, err := tx.FlowVersion(ctx, scope.Workspace, bound.ID, bound.Version)
+	return v, err == nil, err
+}
+
+func (tx *memTx) BindActiveFlow(_ context.Context, scope application.FlowScope, id string, version int64) error {
+	if other, found := tx.s.flowBindings[scope]; found && other.ID != id {
+		return domain.Invalid("resource", domain.ReasonDuplicate, "the source scope already has a selected flow")
+	}
+	for existing, binding := range tx.s.flowBindings {
+		if existing.Workspace == scope.Workspace && binding.ID == id {
+			delete(tx.s.flowBindings, existing)
+		}
+	}
+	tx.s.flowBindings[scope] = flowBinding{ID: id, Version: version}
+	return nil
+}
+
+func (*memTx) RecordFlowEvaluation(context.Context, application.FlowEvaluation) error { return nil }
+
+func (*memTx) FlowEvaluations(context.Context, domain.WorkspaceID, string, int) ([]application.FlowEvaluation, error) {
+	return nil, nil
+}

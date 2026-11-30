@@ -79,6 +79,8 @@ func exportRules() map[string]exportRule {
 		"field_overrides":                    {},
 		"flow_heads":                         {},
 		"flow_versions":                      {},
+		"flow_active_scopes":                 {},
+		"flow_evaluations":                   {},
 		"groups":                             {},
 		"inference_reservations":             {},
 		"inference_runs":                     {},

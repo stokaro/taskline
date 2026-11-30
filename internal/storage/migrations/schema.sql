@@ -462,6 +462,35 @@ CREATE TABLE "field_overrides" (
     FOREIGN KEY (client_kind, client_identified) REFERENCES client_kinds (kind, identified)
 ) STRICT;
 
+CREATE TABLE flow_active_scopes (
+    workspace_id  TEXT NOT NULL,
+    connection_id TEXT NOT NULL,
+    resource      TEXT NOT NULL,
+    flow_id       TEXT NOT NULL,
+    version       INTEGER NOT NULL CHECK (version >= 1),
+    PRIMARY KEY (workspace_id, connection_id, resource),
+    UNIQUE (workspace_id, flow_id),
+    FOREIGN KEY (workspace_id, connection_id, resource) REFERENCES source_connection_resources (workspace_id, connection_id, resource),
+    FOREIGN KEY (workspace_id, flow_id, version) REFERENCES flow_versions (workspace_id, flow_id, version)
+) STRICT;
+
+CREATE TABLE flow_evaluations (
+    workspace_id  TEXT NOT NULL,
+    connection_id TEXT NOT NULL,
+    resource      TEXT NOT NULL,
+    flow_id       TEXT NOT NULL,
+    version       INTEGER NOT NULL CHECK (version >= 1),
+    evidence_id   TEXT NOT NULL,
+    revision      INTEGER NOT NULL CHECK (revision >= 1),
+    proof         TEXT NOT NULL CHECK (json_valid(proof) AND length(CAST(proof AS BLOB)) <= 8192),
+    outcome       TEXT NOT NULL CHECK (outcome IN ('ignored', 'capture', 'grouped', 'invalid_input',
+        'refresh_unavailable', 'refresh_pending', 'refresh_requested')),
+    observed_at   TEXT NOT NULL,
+    PRIMARY KEY (workspace_id, flow_id, evidence_id, revision),
+    FOREIGN KEY (workspace_id, flow_id, version) REFERENCES flow_versions (workspace_id, flow_id, version),
+    FOREIGN KEY (workspace_id, evidence_id) REFERENCES source_evidence (workspace_id, id)
+) STRICT;
+
 CREATE TABLE flow_heads (
     workspace_id     TEXT NOT NULL REFERENCES workspaces (id),
     flow_id          TEXT NOT NULL,
@@ -1170,6 +1199,8 @@ CREATE UNIQUE INDEX command_receipts_key
 CREATE INDEX credential_eligibilities_by_organization ON credential_eligibilities (workspace_id, organization_id);
 
 CREATE INDEX credential_eligibilities_by_principal ON credential_eligibilities (workspace_id, principal_id);
+
+CREATE INDEX flow_evaluations_recent ON flow_evaluations (workspace_id, flow_id, observed_at DESC, evidence_id, revision DESC);
 
 CREATE INDEX group_children ON groups (workspace_id, parent_id, parent_depth, sort_key);
 

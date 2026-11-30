@@ -88,6 +88,7 @@ type memState struct {
 	collection   memCollection
 	flowHeads    map[string]application.FlowHead
 	flowVersions map[string]application.FlowVersion
+	flowBindings map[application.FlowScope]flowBinding
 	// edges and origins are only ever appended; overrides are keyed by
 	// task and field.
 	edges     []domain.ProvenanceEdge
@@ -139,6 +140,7 @@ func newMemStore() *memStore {
 		refusals:     map[refusalKey]application.RefusalCount{},
 		flowHeads:    map[string]application.FlowHead{},
 		flowVersions: map[string]application.FlowVersion{},
+		flowBindings: map[application.FlowScope]flowBinding{},
 
 		deliveries:  map[application.DeliveryKey]application.ChannelDelivery{},
 		reminders:   map[domain.ReminderID]domain.Reminder{},
@@ -166,6 +168,7 @@ func (s memState) clone() memState {
 		collection:   s.collection.clone(),
 		flowHeads:    maps.Clone(s.flowHeads),
 		flowVersions: maps.Clone(s.flowVersions),
+		flowBindings: maps.Clone(s.flowBindings),
 		edges:        slices.Clone(s.edges),
 		overrides:    maps.Clone(s.overrides),
 		origins:      maps.Clone(s.origins),

@@ -241,6 +241,11 @@ type ReadTx interface {
 	// immutable rule. Missing records are classified [ErrNotFound].
 	FlowHead(ctx context.Context, ws domain.WorkspaceID, id string) (FlowHead, error)
 	FlowVersion(ctx context.Context, ws domain.WorkspaceID, id string, version int64) (FlowVersion, error)
+	// ActiveFlowForScope returns the selected version of a source scope,
+	// or reports that the scope uses ordinary collection.
+	ActiveFlowForScope(ctx context.Context, scope FlowScope) (FlowVersion, bool, error)
+	// FlowEvaluations returns recent evaluations of the flow, newest first.
+	FlowEvaluations(ctx context.Context, ws domain.WorkspaceID, id string, limit int) ([]FlowEvaluation, error)
 
 	// Reminders returns the live reminders of the task, active or
 	// disabled, for the recipient, or for every recipient when it is zero,
@@ -323,6 +328,10 @@ type Tx interface {
 	SetFlowShadow(ctx context.Context, v FlowVersion, proof flows.Proof) error
 	// WriteFlowHead inserts or replaces a selection at its expected revision.
 	WriteFlowHead(ctx context.Context, head FlowHead, expected domain.Revision) error
+	// BindActiveFlow changes which scope receives a flow's selected version.
+	BindActiveFlow(ctx context.Context, scope FlowScope, id string, version int64) error
+	// RecordFlowEvaluation stores one outcome per flow and evidence revision.
+	RecordFlowEvaluation(ctx context.Context, run FlowEvaluation) error
 	// InsertTask stores a new task. A task ID that is already taken is
 	// reported with [ErrDuplicate], and one of a purged task with
 	// [ErrPurged].

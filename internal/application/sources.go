@@ -11,6 +11,7 @@ import (
 
 	"github.com/stokaro/taskline/internal/connectors/contract"
 	"github.com/stokaro/taskline/internal/domain"
+	"github.com/stokaro/taskline/internal/flows"
 )
 
 // CommandCommitSourcePage is the command type of the audit records that
@@ -286,6 +287,7 @@ type pageCommit struct {
 	conn domain.SourceConnection
 	cmd  CommitSourcePage
 	now  time.Time
+	flow *flows.Rule
 	// next is the position after the page.
 	next contract.Progress
 	// changes, touched and truncated become the result and the envelope.
@@ -297,6 +299,9 @@ type pageCommit struct {
 // apply stores what the page's observations do to the evidence, then
 // marks the objects an exhaustive scan no longer listed.
 func (c *pageCommit) apply(ctx context.Context) error {
+	if err := c.loadFlow(ctx); err != nil {
+		return err
+	}
 	for i := range c.cmd.Page.Observations {
 		if err := c.observe(ctx, c.cmd.Page.Observations[i]); err != nil {
 			return err
@@ -391,7 +396,11 @@ func (c *pageCommit) store(ctx context.Context, e Evidence, change contract.Chan
 	if err := c.queue(ctx, e, change); err != nil {
 		return err
 	}
-	return c.follow(ctx, e)
+	decision, err := c.considerFlow(ctx, e)
+	if err != nil {
+		return err
+	}
+	return c.follow(ctx, e, decision)
 }
 
 // queue queues the durable work entry of a material change.
@@ -418,7 +427,7 @@ func (c *pageCommit) queue(ctx context.Context, e Evidence, change contract.Chan
 // follow creates the proposal of a new task for evidence that asks for
 // something and has none, or lets the proposal there is follow its
 // evidence.
-func (c *pageCommit) follow(ctx context.Context, e Evidence) error {
+func (c *pageCommit) follow(ctx context.Context, e Evidence, decision FlowOutcome) error {
 	key := domain.NewTaskDedupeKey(e.Connection, e.ExternalID)
 	p, found, err := c.tx.ProposalByKey(ctx, e.Workspace, key)
 	if err != nil {
@@ -426,7 +435,7 @@ func (c *pageCommit) follow(ctx context.Context, e Evidence) error {
 	}
 	reason := e.supersededReason()
 	if !found {
-		if reason != "" {
+		if reason != "" || decision.skipsCapture() {
 			return nil
 		}
 		return c.propose(ctx, e, key)
