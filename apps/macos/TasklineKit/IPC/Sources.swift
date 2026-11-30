@@ -1,6 +1,24 @@
 import Foundation
 
 extension IPC {
+    public struct SourceConnection: Codable, Hashable, Sendable {
+        public var id: String
+        public var revision: Int64
+        public var organizationID: String?
+        public var provider: String
+        public var account: String
+        public var resources: [String]
+        public var accessProfileID: String
+        public var createdAt: Timestamp
+
+        enum CodingKeys: String, CodingKey, CaseIterable {
+            case id, revision, provider, account, resources
+            case organizationID = "organization_id"
+            case accessProfileID = "access_profile_id"
+            case createdAt = "created_at"
+        }
+    }
+
     public struct Proposal: Codable, Hashable, Sendable {
         public var id: String
         public var revision: Int64

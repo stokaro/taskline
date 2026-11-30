@@ -16,6 +16,11 @@ import (
 // SourceService runs the client commands and queries of the source
 // scheduler and of capture proposals.
 type SourceService interface {
+	AddSource(ctx context.Context, actor application.Actor, cmd application.AddSource) (application.MutationResult, error)
+	GetSourceConnection(
+		ctx context.Context, actor application.Actor, ws domain.WorkspaceID, id domain.SourceConnectionID,
+	) (domain.SourceConnection, error)
+	ListSourceConnections(ctx context.Context, actor application.Actor, ws domain.WorkspaceID) ([]domain.SourceConnection, error)
 	ListSourceSchedules(ctx context.Context, actor application.Actor, ws domain.WorkspaceID) ([]application.SourceSchedule, error)
 	ListSourceRuns(ctx context.Context, actor application.Actor, q application.ListSourceRuns) ([]application.SourceRun, error)
 	ScheduleSource(ctx context.Context, actor application.Actor, cmd application.ScheduleSource) (application.MutationResult, error)
@@ -37,6 +42,10 @@ func (s *Server) sourceHandler(method string) handlerFunc {
 		return s.setSourceSchedule
 	case ipc.MethodSourcesRefresh:
 		return s.refreshSource
+	case ipc.MethodSourcesAdd:
+		return s.addSource
+	case ipc.MethodSourcesSetToken:
+		return s.setSourceToken
 	case ipc.MethodProposalsList:
 		return s.listProposals
 	case ipc.MethodProposalsAccept:
@@ -58,7 +67,13 @@ func (s *Server) listSources(ctx context.Context, actor application.Actor, param
 	if err != nil {
 		return nil, err
 	}
-	return ipc.ListSourcesResult{Schedules: convertAll(schedules, ipc.SourceScheduleOf)}, nil
+	connections, err := s.cfg.Service.ListSourceConnections(ctx, actor, ws)
+	if err != nil {
+		return nil, err
+	}
+	return ipc.ListSourcesResult{
+		Schedules: convertAll(schedules, ipc.SourceScheduleOf), Connections: convertAll(connections, ipc.SourceConnectionOf),
+	}, nil
 }
 
 func (s *Server) sourceRuns(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error) {

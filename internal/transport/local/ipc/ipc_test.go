@@ -115,7 +115,7 @@ func TestLimitsAndMethods(t *testing.T) {
 		"reminders.create", "reminders.update", "reminders.delete", "alerts.list",
 		"channels.list", "channels.get", "channels.add", "channels.set_token", "channels.update", "channels.pause",
 		"channels.resume", "channels.pair", "channels.unpair", "channels.test", "channels.remove",
-		"sources.list", "sources.runs", "sources.set_schedule", "sources.refresh",
+		"sources.list", "sources.runs", "sources.set_schedule", "sources.refresh", "sources.add", "sources.set_token",
 		"proposals.list", "proposals.accept", "proposals.dismiss",
 		"store.backup", "store.export",
 	})

@@ -38,10 +38,10 @@ const tokenHelp = " The token is read from standard input, or from the file --to
 	"`pbpaste | taskline channel add work-bot --kind telegram`. A terminal is refused as the input, since it would " +
 	"show the token as you type."
 
-// readChannelToken reads the provider token from the file, or from
+// readProviderToken reads the provider token from the file, or from
 // standard input when no file is named, without the white space around
 // it. Its errors never contain the token.
-func readChannelToken(env Env, file string) (ipc.Token, error) {
+func readProviderToken(env Env, file string) (ipc.Token, error) {
 	var (
 		b   []byte
 		err error
@@ -349,7 +349,7 @@ func channelAddCmd(env Env) *cobra.Command {
 			if err := settings.check(cmd); err != nil {
 				return err
 			}
-			token, err := readChannelToken(env, file)
+			token, err := readProviderToken(env, file)
 			if err != nil {
 				return err
 			}
@@ -393,7 +393,7 @@ func channelSetTokenCmd(env Env) *cobra.Command {
 			"the actions of messages already sent keep working." + tokenHelp,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			token, err := readChannelToken(env, file)
+			token, err := readProviderToken(env, file)
 			if err != nil {
 				return err
 			}

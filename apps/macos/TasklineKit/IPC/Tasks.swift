@@ -619,6 +619,7 @@ extension IPC {
         public var channel: Channel?
         public var proposal: Proposal?
         public var sourceSchedule: SourceSchedule?
+        public var sourceConnection: SourceConnection?
         public var refetch: [Ref]?
         /// What made a notification action stale, with outcome stale_action.
         public var staleState: StaleState?
@@ -630,6 +631,7 @@ extension IPC {
             case affectedTruncated = "affected_truncated"
             case task, group, organization, contact, channel, proposal, refetch
             case sourceSchedule = "source_schedule"
+            case sourceConnection = "source_connection"
             case staleState = "stale_state"
         }
     }

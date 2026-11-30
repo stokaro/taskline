@@ -456,6 +456,9 @@ func entityText(res ipc.MutationResult) (string, int64) {
 	if schedule := res.SourceSchedule; schedule != nil {
 		return schedule.ConnectionID + " " + strconv.Quote(schedule.Resource) + ", " + string(schedule.Reason), schedule.Revision
 	}
+	if c := res.SourceConnection; c != nil {
+		return c.ID + " " + c.Provider + " " + strconv.Quote(c.Account), c.Revision
+	}
 	if proposal := res.Proposal; proposal != nil {
 		return proposal.ID + " " + string(proposal.State), proposal.Revision
 	}
@@ -470,7 +473,7 @@ func prunedText(res ipc.MutationResult) (string, int64, bool) {
 	for _, a := range res.Affected {
 		switch a.Kind {
 		case application.KindTask, application.KindGroup, application.KindOrganization, application.KindContact,
-			application.KindChannel, application.KindProposal, application.KindSourceSchedule:
+			application.KindChannel, application.KindProposal, application.KindSourceSchedule, application.KindSourceConnection:
 			return a.ID, a.Revision, true
 		}
 	}

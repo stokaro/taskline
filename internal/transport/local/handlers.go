@@ -98,7 +98,7 @@ func clientMethods(scopes domain.Scopes) []string {
 	// how, an administrative control.
 	// The admin scope also manages notification channels.
 	if scopes.Has(domain.ScopeAdmin) {
-		out = append(out, ipc.MethodSourcesSetSchedule)
+		out = append(out, ipc.MethodSourcesSetSchedule, ipc.MethodSourcesAdd, ipc.MethodSourcesSetToken)
 		out = append(out, ipc.ChannelMethods()...)
 	}
 	return out
@@ -568,8 +568,7 @@ func (s *Server) failed(ctx context.Context, req ipc.Request, rid string, err er
 		// log alone.
 		data.Code, data.Retryable = ipc.CodeSecretUnavailable, secret.cause != nil
 		if secret.cause != nil {
-			s.log.WarnContext(ctx, "channel secret store call failed",
-				slog.String("request_id", rid), slog.String("method", req.Method), slog.String("error", secret.cause.Error()))
+			s.logSecretFailure(ctx, req.Method, rid, secret.cause)
 		}
 	case errors.Is(err, context.DeadlineExceeded), errors.Is(err, context.Canceled):
 		r.Error.Message = "the request did not finish before its deadline"

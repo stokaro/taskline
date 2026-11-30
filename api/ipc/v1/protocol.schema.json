@@ -79,6 +79,14 @@
       ],
       "type": "string"
     },
+    "AcquisitionEngine": {
+      "enum": [
+        "api",
+        "agent_cli",
+        "mcp"
+      ],
+      "type": "string"
+    },
     "ActiveStatus": {
       "enum": [
         "open",
@@ -175,6 +183,66 @@
         "name",
         "kind",
         "token"
+      ],
+      "type": "object"
+    },
+    "AddSourceParams": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "maxLength": 500,
+          "minLength": 1,
+          "type": "string"
+        },
+        "capabilities": {
+          "items": {
+            "$ref": "#/$defs/AcquisitionCapability"
+          },
+          "maxItems": 5,
+          "type": "array"
+        },
+        "engine": {
+          "$ref": "#/$defs/AcquisitionEngine"
+        },
+        "host": {
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string"
+        },
+        "idempotency_key": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "organization_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "provider": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        },
+        "resources": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 100,
+          "type": "array"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "idempotency_key",
+        "provider",
+        "account",
+        "resources",
+        "engine",
+        "host",
+        "capabilities"
       ],
       "type": "object"
     },
@@ -2590,6 +2658,12 @@
     },
     "ListSourcesResult": {
       "properties": {
+        "connections": {
+          "items": {
+            "$ref": "#/$defs/SourceConnection"
+          },
+          "type": "array"
+        },
         "schedules": {
           "items": {
             "$ref": "#/$defs/SourceSchedule"
@@ -2834,6 +2908,9 @@
         },
         "replayed": {
           "type": "boolean"
+        },
+        "source_connection": {
+          "$ref": "#/$defs/SourceConnection"
         },
         "source_schedule": {
           "$ref": "#/$defs/SourceSchedule"
@@ -4087,6 +4164,30 @@
       ],
       "type": "object"
     },
+    "SetSourceTokenParams": {
+      "additionalProperties": false,
+      "properties": {
+        "connection_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "token": {
+          "maxLength": 16384,
+          "minLength": 1,
+          "type": "string"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "connection_id",
+        "token"
+      ],
+      "type": "object"
+    },
     "SetTaskStatusParams": {
       "additionalProperties": false,
       "properties": {
@@ -4152,6 +4253,52 @@
         "idempotency_key",
         "id",
         "until"
+      ],
+      "type": "object"
+    },
+    "SourceConnection": {
+      "properties": {
+        "access_profile_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "account": {
+          "type": "string"
+        },
+        "created_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "organization_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "provider": {
+          "type": "string"
+        },
+        "resources": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "revision": {
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "revision",
+        "provider",
+        "account",
+        "resources",
+        "access_profile_id",
+        "created_at"
       ],
       "type": "object"
     },
@@ -5784,6 +5931,10 @@
         "params": "#/$defs/UpdateReminderParams",
         "result": "#/$defs/MutationResult"
       },
+      "sources.add": {
+        "params": "#/$defs/AddSourceParams",
+        "result": "#/$defs/MutationResult"
+      },
       "sources.list": {
         "params": "#/$defs/ListSourcesParams",
         "result": "#/$defs/ListSourcesResult"
@@ -5799,6 +5950,10 @@
       "sources.set_schedule": {
         "params": "#/$defs/SetSourceScheduleParams",
         "result": "#/$defs/MutationResult"
+      },
+      "sources.set_token": {
+        "params": "#/$defs/SetSourceTokenParams",
+        "result": "#/$defs/SourceConnection"
       },
       "store.backup": {
         "params": "#/$defs/StoreFileParams",

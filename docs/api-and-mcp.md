@@ -189,10 +189,22 @@ A run reports its trigger, state, and coverage. A selective or model-assisted re
 Acceptance creates the task through the shared command layer and assigns the source organization's identity when present.
 A stale proposal revision returns `current_proposal` so the caller can review the current evidence before retrying.
 
-Use `taskline source list` and `taskline source runs CONNECTION_ID RESOURCE` for schedule and coverage information.
+Use `taskline source list` to find registered sources and their schedules. Use `taskline source runs CONNECTION_ID RESOURCE` to see coverage.
 Set a schedule with `taskline source schedule CONNECTION_ID RESOURCE --every 1h --revision 0` or use `--cron` with `--zone` for a calendar schedule.
 Use `taskline source refresh CONNECTION_ID RESOURCE` to request a run.
 `taskline proposal list` shows pending proposals and their evidence. Pass the reviewed revision to `taskline proposal accept ID --revision N` or `taskline proposal dismiss ID --revision N`.
+
+The owner can use `sources.add` to register a connection and its acquisition profile together. A replay keeps both IDs. Set the connector token separately with `sources.set_token`, which returns connection metadata. These methods require admin scope.
+
+For GitHub.com, register the stable numeric ID of the account that owns the token. Add `--organization ID` for an organization source. This example uses a synthetic account and repository.
+
+```sh
+taskline source add github 314 example/project --json
+taskline source set-token CONNECTION_ID --token-file /path/to/private-token
+taskline source schedule CONNECTION_ID example/project --every 1h --revision 0 --capability search
+```
+
+Use standard input or a private file for the token. The core stores it in the platform secret store. The GitHub adapter checks the token's account before reading the selected repository. It polls the issue and pull request listing with read-only calls and labels scans partial because the paginated listing can change during a scan. Verified 2026-11-30 against GitHub's [repository issues](https://docs.github.com/en/rest/issues/issues#list-repository-issues) and [pagination](https://docs.github.com/en/rest/using-the-rest-api/using-pagination-in-the-rest-api) references.
 
 MCP provides `sources_list`, `sources_runs`, `sources_refresh`, and the admin-only `sources_set_schedule`.
 The `proposals_list`, `proposals_accept`, and `proposals_dismiss` tools use the same evidence and revision checks.

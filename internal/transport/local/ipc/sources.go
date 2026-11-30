@@ -21,7 +21,9 @@ const (
 // SourceMethods returns the methods of the source scheduler in a fixed
 // order.
 func SourceMethods() []string {
-	return []string{MethodSourcesList, MethodSourcesRuns, MethodSourcesSetSchedule, MethodSourcesRefresh}
+	return []string{
+		MethodSourcesList, MethodSourcesRuns, MethodSourcesSetSchedule, MethodSourcesRefresh, MethodSourcesAdd, MethodSourcesSetToken,
+	}
 }
 
 // MaxSourceRuns is the most runs of a collection scope the core keeps and
@@ -205,7 +207,8 @@ type ListSourcesParams struct {
 // ListSourcesResult lists the schedules of the workspace by connection and
 // resource, at most one per selected resource of each source connection.
 type ListSourcesResult struct {
-	Schedules []SourceSchedule `json:"schedules"`
+	Schedules   []SourceSchedule   `json:"schedules"`
+	Connections []SourceConnection `json:"connections,omitzero"`
 }
 
 // SourceRunsParams asks for the latest runs of a collection scope. Limit

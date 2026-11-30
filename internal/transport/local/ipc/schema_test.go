@@ -105,6 +105,8 @@ func methods() []method {
 		{ipc.MethodSourcesRuns, reflect.TypeFor[ipc.SourceRunsParams](), reflect.TypeFor[ipc.SourceRunsResult]()},
 		{ipc.MethodSourcesSetSchedule, reflect.TypeFor[ipc.SetSourceScheduleParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodSourcesRefresh, reflect.TypeFor[ipc.RefreshSourceParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodSourcesAdd, reflect.TypeFor[ipc.AddSourceParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodSourcesSetToken, reflect.TypeFor[ipc.SetSourceTokenParams](), reflect.TypeFor[ipc.SourceConnection]()},
 		{ipc.MethodProposalsList, reflect.TypeFor[ipc.ListProposalsParams](), reflect.TypeFor[ipc.ListProposalsResult]()},
 		{ipc.MethodProposalsAccept, reflect.TypeFor[ipc.AcceptProposalParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodProposalsDismiss, reflect.TypeFor[ipc.DismissProposalParams](), reflect.TypeFor[ipc.MutationResult]()},

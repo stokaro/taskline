@@ -305,9 +305,12 @@ func MethodRules() []MethodRule {
 			Method: "Acquire",
 			AllowIn: []string{
 				m("internal/connectors/collector"), m("internal/connectors/contract/contracttest"), m("internal/connectors/fake"),
+				m("internal/connectors/github/_test"),
 			},
-			Requires:       "RouteAcquisition",
-			RequiresExempt: []string{m("internal/connectors/contract/contracttest"), m("internal/connectors/fake")},
+			Requires: "RouteAcquisition",
+			RequiresExempt: []string{
+				m("internal/connectors/contract/contracttest"), m("internal/connectors/fake"), m("internal/connectors/github/_test"),
+			},
 		},
 		{
 			Name: "channel-updates-from-the-runner",

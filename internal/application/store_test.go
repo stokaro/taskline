@@ -27,7 +27,7 @@ var (
 		domain.EffectID{}, domain.Group{}, domain.GroupID{}, domain.Organization{}, domain.OrganizationID{},
 		domain.ProvenanceEdge{}, domain.FieldOverride{}, domain.SourceOrigin{}, domain.CurrentContext{}, domain.Reminder{},
 		domain.ReminderID{}, domain.OccurrenceID{}, domain.EvidenceID{}, domain.ProposalID{}, domain.SourceConnectionID{},
-		domain.CaptureProposal{}, domain.ChannelID{}, domain.ChannelName{}, domain.PairingCodeHash{})
+		domain.SourceAccessProfileID{}, domain.CaptureProposal{}, domain.ChannelID{}, domain.ChannelName{}, domain.PairingCodeHash{})
 	// A channel holds the organizations of its audience in a slice, so it
 	// is compared by its record.
 	cmpChannel = gocmp.Comparer(func(a, b domain.Channel) bool { return reflect.DeepEqual(a.Record(), b.Record()) })

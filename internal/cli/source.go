@@ -12,15 +12,16 @@ import (
 )
 
 func sourceCmd(env Env) *cobra.Command {
-	cmd := &cobra.Command{Use: "source", Short: "Manage collection schedules and inspect source runs"}
-	cmd.AddCommand(sourceListCmd(env), sourceRunsCmd(env), sourceScheduleCmd(env), sourceRefreshCmd(env))
+	cmd := &cobra.Command{Use: "source", Short: "Manage source connections and collection"}
+	cmd.AddCommand(sourceAddCmd(env), sourceSetTokenCmd(env), sourceListCmd(env),
+		sourceRunsCmd(env), sourceScheduleCmd(env), sourceRefreshCmd(env))
 	return cmd
 }
 
 func sourceListCmd(env Env) *cobra.Command {
 	var asJSON bool
 	cmd := &cobra.Command{
-		Use: "list", Short: "List collection schedules", Args: cobra.NoArgs,
+		Use: "list", Short: "List registered sources and schedules", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			s, err := open(cmd.Context(), env)
 			if err != nil {
@@ -33,7 +34,7 @@ func sourceListCmd(env Env) *cobra.Command {
 			return s.close(printer{env.Stdout, asJSON}.sourceSchedules(out))
 		},
 	}
-	cmd.Flags().BoolVar(&asJSON, "json", false, "print the schedules as JSON")
+	cmd.Flags().BoolVar(&asJSON, "json", false, "print the sources and schedules as JSON")
 	return cmd
 }
 
@@ -42,6 +43,15 @@ func (p printer) sourceSchedules(out ipc.ListSourcesResult) error {
 		return writeJSON(p.w, out)
 	}
 	var rows strings.Builder
+	if len(out.Connections) > 0 {
+		rows.WriteString("SOURCE\tPROVIDER\tACCOUNT\tRESOURCES\n")
+		for i := range out.Connections {
+			c := &out.Connections[i]
+			rows.WriteString(c.ID + "\t" + c.Provider + "\t" + strconv.Quote(c.Account) + "\t" +
+				strconv.Quote(strings.Join(c.Resources, ", ")) + "\n")
+		}
+		rows.WriteByte('\n')
+	}
 	rows.WriteString("CONNECTION\tRESOURCE\tREVISION\tNEXT\tREASON\n")
 	for i := range out.Schedules {
 		s := &out.Schedules[i]

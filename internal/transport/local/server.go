@@ -176,6 +176,9 @@ type Config struct {
 	// channels.remove then fail with secret_unavailable and change
 	// nothing, and the other channels methods work.
 	ChannelSecrets ChannelSecrets
+	// SourceTokens stores a source token independently of database state.
+	// Nil means the core cannot store new source tokens.
+	SourceTokens SourceTokenStore
 }
 
 // StoreOperations writes a copy of the store to a new file for the owner:

@@ -25,6 +25,16 @@ func sourceFixtures() []fixture {
 		CreatedAt: fxTime(1), UpdatedAt: fxTime(3),
 	}
 	return []fixture{
+		{"MutationResult/source-connection", ipc.MutationResult{
+			Outcome: "applied", Command: ipc.MethodSourcesAdd, CommitSeq: 21,
+			SourceConnection: &ipc.SourceConnection{
+				ID: connection, Revision: 1, Provider: "github", Account: "314", OrganizationID: fxOrg,
+				Resources: []string{"example/project"}, AccessProfileID: fxSource, CreatedAt: fxTime(1),
+			},
+			Affected: []ipc.Affected{
+				{Kind: "source_connection", ID: connection, Revision: 1}, {Kind: "source_access_profile", ID: fxSource, Revision: 1},
+			},
+		}},
 		{"MutationResult/source-schedule", ipc.MutationResult{
 			Outcome: "applied", Command: ipc.MethodSourcesSetSchedule, CommitSeq: 22, SourceSchedule: &schedule,
 			Affected: []ipc.Affected{{Kind: "source_schedule", ID: entity, Revision: 1}},

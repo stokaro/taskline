@@ -242,7 +242,7 @@ func TestSourceRunWithoutAnAdapterIsBlocked(t *testing.T) {
 	c := qt.New(t)
 	e := newSourcesEnv(c)
 	e.setHourly()
-	e.scheduler(noAdapters{}).pass(c.Context())
+	e.scheduler((*contract.Registry)(nil)).pass(c.Context())
 	runs := e.runs()
 	c.Assert(runs, qt.HasLen, 1)
 	c.Assert(runs[0].State, qt.Equals, application.RunStateFailed)
@@ -284,7 +284,7 @@ func TestRunSourcesLoopStops(t *testing.T) {
 		var calls atomic.Int32
 		owner, err := domain.ParsePrincipalID("00000000-0000-4000-8000-000000000001")
 		qt.Assert(t, err, qt.IsNil)
-		s, err := newSourceScheduler(fakeWorkspaces{passes: &calls}, noAdapters{}, owner, clock.Real{},
+		s, err := newSourceScheduler(fakeWorkspaces{passes: &calls}, (*contract.Registry)(nil), owner, clock.Real{},
 			slog.New(slog.DiscardHandler))
 		qt.Assert(t, err, qt.IsNil)
 		stop := runSources(t.Context(), s)

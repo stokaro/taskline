@@ -433,6 +433,8 @@ type MutationResult struct {
 	// sources.set_schedule and sources.refresh.
 	Proposal       *Proposal       `json:"proposal,omitzero"`
 	SourceSchedule *SourceSchedule `json:"source_schedule,omitzero"`
+	// SourceConnection is the metadata registered by sources.add.
+	SourceConnection *SourceConnection `json:"source_connection,omitzero"`
 	// Refetch lists what to read again after an already_applied outcome.
 	Refetch []Ref `json:"refetch,omitzero"`
 	// StaleState is, with the outcome stale_action, the state that made

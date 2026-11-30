@@ -23,6 +23,7 @@ import (
 	"github.com/stokaro/taskline/internal/config"
 	"github.com/stokaro/taskline/internal/connectors/collector"
 	"github.com/stokaro/taskline/internal/connectors/contract"
+	"github.com/stokaro/taskline/internal/connectors/github"
 	"github.com/stokaro/taskline/internal/domain"
 	"github.com/stokaro/taskline/internal/platform/buildinfo"
 	"github.com/stokaro/taskline/internal/platform/clock"
@@ -91,9 +92,7 @@ type Options struct {
 	// the purge removes it ([application.Service.PurgeDeleted]). Zero
 	// means [application.DefaultRetention], 30 days.
 	Retention time.Duration
-	// Adapters are the source adapters the scheduler collects with; nil
-	// means none, and every scheduled run then fails as blocked with no
-	// adapter, which its run records show.
+	// Adapters overrides the built-in source adapters.
 	Adapters collector.Adapters
 	// Secrets keeps inference keys and source credentials outside the
 	// store; nil refuses the commands that keep one.
@@ -338,6 +337,7 @@ func serve(ctx context.Context, opts Options, ep *runtime.Endpoint) (target stri
 		// The runner that serves the channels keeps their secrets too,
 		// so the channels methods and the runner use one secret store.
 		ChannelSecrets: channelControl(chans),
+		SourceTokens:   sourceTokenWriter(opts.Secrets),
 	})
 	log.InfoContext(ctx, "serving", slog.String("socket", ep.Socket), slog.String("store_id", info.StoreID))
 	if opts.Ready != nil {
@@ -366,6 +366,13 @@ func serve(ctx context.Context, opts Options, ep *runtime.Endpoint) (target stri
 	svc.Close()
 	log.InfoContext(ctx, "stopped")
 	return srv.Target(), srv.Abandoned(), err
+}
+
+func sourceTokenWriter(store secrets.Store) local.SourceTokenStore {
+	if store == nil {
+		return nil
+	}
+	return connectorSecrets(store)
 }
 
 // reconcileDeadlines derives the overdue times of date deadlines again
@@ -746,18 +753,18 @@ func startSources(
 ) (stop func(), err error) {
 	adapters := opts.Adapters
 	if adapters == nil {
-		adapters = noAdapters{}
+		var builtins []contract.Adapter
+		if opts.Secrets != nil {
+			builtins = append(builtins, github.New(connectorSecrets(opts.Secrets), nil))
+		}
+		adapters, err = contract.NewRegistry(builtins...)
+		if err != nil {
+			return nil, err
+		}
 	}
 	sources, err := newSourceScheduler(svc, adapters, owner, opts.Clock, opts.Logger)
 	if err != nil {
 		return nil, err
 	}
 	return runSources(application.WithRequestID(ctx, boot+"-0-sources"), sources), nil
-}
-
-// noAdapters is the adapter registry of a build that has none.
-type noAdapters struct{}
-
-func (noAdapters) Adapter(domain.AcquisitionEngine, string) (contract.Adapter, bool) {
-	return nil, false
 }

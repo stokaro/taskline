@@ -876,7 +876,8 @@ func TestChannelMethodsByScope(t *testing.T) {
 				c.Assert(slices.Contains(hello.Methods, m), qt.Equals, tc.offered, qt.Commentf("%s", m))
 			}
 			if tc.offered {
-				c.Assert(hello.Methods, qt.DeepEquals, append([]string{ipc.MethodHello, ipc.MethodSourcesSetSchedule}, ipc.ChannelMethods()...),
+				admin := []string{ipc.MethodHello, ipc.MethodSourcesSetSchedule, ipc.MethodSourcesAdd, ipc.MethodSourcesSetToken}
+				c.Assert(hello.Methods, qt.DeepEquals, append(admin, ipc.ChannelMethods()...),
 					qt.Commentf("an admin client reaches channel and schedule administration"))
 			}
 			change := `{` + chanBase + `,"id":"` + chanA + `","expected_revision":1}`

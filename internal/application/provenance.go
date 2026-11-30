@@ -127,6 +127,7 @@ func provenanceRules() map[string]provenanceRule {
 
 		CommandSetSourceSchedule: noTask,
 		CommandRefreshSource:     noTask,
+		CommandAddSource:         noTask,
 
 		CommandReconcileDeadlines: none("the overdue time is derived from the time zone rules; no one edited the deadline"),
 		CommandPurgeDeleted:       none("the purge removes the task's provenance with the task"),

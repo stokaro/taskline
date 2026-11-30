@@ -664,6 +664,7 @@ func TestSourceReadMethodRule(t *testing.T) {
 		p("connectors/contract/contracttest/_test"): {"Acquire"},
 		p("connectors/fake/_test"):                  {"Acquire"},
 		p("connectors/github"):                      {"Acquire"},
+		p("connectors/github/_test"):                {"Acquire"},
 		p("application/_test"):                      {"Acquire", "RouteAcquisition"},
 		p("core"):                                   {"RouteAcquisition"},
 	}

@@ -166,6 +166,7 @@ func receiptResults() map[string]func([]byte) (Entity, error) {
 
 		CommandSetSourceSchedule: decodeSourceScheduleEntity,
 		CommandRefreshSource:     decodeSourceScheduleEntity,
+		CommandAddSource:         decodeSourceConnectionEntity,
 	}
 }
 

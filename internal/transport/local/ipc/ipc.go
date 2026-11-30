@@ -103,7 +103,7 @@ func Methods() []string {
 		MethodChannelsList, MethodChannelsGet, MethodChannelsAdd, MethodChannelsSetToken, MethodChannelsUpdate,
 		MethodChannelsPause, MethodChannelsResume, MethodChannelsPair, MethodChannelsUnpair, MethodChannelsTest,
 		MethodChannelsRemove,
-		MethodSourcesList, MethodSourcesRuns, MethodSourcesSetSchedule, MethodSourcesRefresh,
+		MethodSourcesList, MethodSourcesRuns, MethodSourcesSetSchedule, MethodSourcesRefresh, MethodSourcesAdd, MethodSourcesSetToken,
 		MethodProposalsList, MethodProposalsAccept, MethodProposalsDismiss,
 		MethodStoreBackup, MethodStoreExport,
 	}
