@@ -77,6 +77,8 @@ func exportRules() map[string]exportRule {
 		"deleted_ids":                        {},
 		"effect_outbox":                      {},
 		"field_overrides":                    {},
+		"flow_heads":                         {},
+		"flow_versions":                      {},
 		"groups":                             {},
 		"inference_reservations":             {},
 		"inference_runs":                     {},

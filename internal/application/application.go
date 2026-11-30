@@ -17,6 +17,7 @@ import (
 
 	"github.com/stokaro/taskline/internal/connectors/contract"
 	"github.com/stokaro/taskline/internal/domain"
+	"github.com/stokaro/taskline/internal/flows"
 	"github.com/stokaro/taskline/internal/platform/clock"
 )
 
@@ -236,6 +237,10 @@ type ReadTx interface {
 	// SourceRuns returns up to limit runs of the connection's resource,
 	// the latest started first, then by ID, descending.
 	SourceRuns(ctx context.Context, ws domain.WorkspaceID, c domain.SourceConnectionID, resource string, limit int) ([]SourceRun, error)
+	// FlowHead and FlowVersion read a workspace's version selection and
+	// immutable rule. Missing records are classified [ErrNotFound].
+	FlowHead(ctx context.Context, ws domain.WorkspaceID, id string) (FlowHead, error)
+	FlowVersion(ctx context.Context, ws domain.WorkspaceID, id string, version int64) (FlowVersion, error)
 
 	// Reminders returns the live reminders of the task, active or
 	// disabled, for the recipient, or for every recipient when it is zero,
@@ -312,6 +317,12 @@ type PendingAlert struct {
 // Tx reads and writes within a transaction.
 type Tx interface {
 	ReadTx
+	// InsertFlowVersion writes a new immutable draft after its fixture replay.
+	InsertFlowVersion(ctx context.Context, v FlowVersion) error
+	// SetFlowShadow records the shadow proof for an existing version.
+	SetFlowShadow(ctx context.Context, v FlowVersion, proof flows.Proof) error
+	// WriteFlowHead inserts or replaces a selection at its expected revision.
+	WriteFlowHead(ctx context.Context, head FlowHead, expected domain.Revision) error
 	// InsertTask stores a new task. A task ID that is already taken is
 	// reported with [ErrDuplicate], and one of a purged task with
 	// [ErrPurged].

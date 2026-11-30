@@ -2072,6 +2072,27 @@
       ],
       "type": "object"
     },
+    "DefineFlowParams": {
+      "additionalProperties": false,
+      "properties": {
+        "change": {
+          "$ref": "#/$defs/FlowChangeParams"
+        },
+        "definition": {
+          "maxLength": 1048576,
+          "type": "string"
+        },
+        "fixture": {
+          "$ref": "#/$defs/Event"
+        }
+      },
+      "required": [
+        "change",
+        "definition",
+        "fixture"
+      ],
+      "type": "object"
+    },
     "DeleteContactParams": {
       "additionalProperties": false,
       "properties": {
@@ -2361,6 +2382,49 @@
       ],
       "type": "object"
     },
+    "Event": {
+      "properties": {
+        "connection_id": {
+          "type": "string"
+        },
+        "evidence_id": {
+          "type": "string"
+        },
+        "excerpt": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "provider": {
+          "type": "string"
+        },
+        "resource": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "evidence_id",
+        "connection_id",
+        "resource",
+        "title",
+        "excerpt",
+        "status",
+        "provider",
+        "kind"
+      ],
+      "type": "object"
+    },
     "EvidenceState": {
       "enum": [
         "present",
@@ -2443,6 +2507,81 @@
       ],
       "type": "object"
     },
+    "FlowChangeParams": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_revision": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "flow_id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        },
+        "idempotency_key": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "version": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "idempotency_key",
+        "flow_id",
+        "version",
+        "expected_revision"
+      ],
+      "type": "object"
+    },
+    "FlowSelection": {
+      "properties": {
+        "active_version": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "flow_id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        },
+        "latest_version": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "previous_version": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "proof": {
+          "$ref": "#/$defs/Proof"
+        },
+        "record_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "revision": {
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "flow_id",
+        "record_id",
+        "revision",
+        "latest_version",
+        "active_version",
+        "previous_version"
+      ],
+      "type": "object"
+    },
     "GetContactParams": {
       "additionalProperties": false,
       "properties": {
@@ -2488,6 +2627,29 @@
           "$ref": "#/$defs/ContextCard"
         }
       },
+      "type": "object"
+    },
+    "GetFlowParams": {
+      "additionalProperties": false,
+      "properties": {
+        "flow_id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        },
+        "version": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "flow_id"
+      ],
       "type": "object"
     },
     "GetTaskParams": {
@@ -3301,6 +3463,9 @@
         "contact": {
           "$ref": "#/$defs/Contact"
         },
+        "flow": {
+          "$ref": "#/$defs/FlowSelection"
+        },
         "group": {
           "$ref": "#/$defs/Group"
         },
@@ -3642,6 +3807,44 @@
         "id",
         "expected_revision",
         "until"
+      ],
+      "type": "object"
+    },
+    "Proof": {
+      "properties": {
+        "effect": {
+          "type": "string"
+        },
+        "event_id": {
+          "type": "string"
+        },
+        "evidence_id": {
+          "type": "string"
+        },
+        "input_hash": {
+          "type": "string"
+        },
+        "rule_hash": {
+          "type": "string"
+        },
+        "steps": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "version": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "version",
+        "rule_hash",
+        "input_hash",
+        "event_id",
+        "evidence_id",
+        "effect",
+        "steps"
       ],
       "type": "object"
     },
@@ -4767,6 +4970,23 @@
         "id",
         "expected_revision",
         "status"
+      ],
+      "type": "object"
+    },
+    "ShadowFlowParams": {
+      "additionalProperties": false,
+      "properties": {
+        "change": {
+          "$ref": "#/$defs/FlowChangeParams"
+        },
+        "evidence_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "change",
+        "evidence_id"
       ],
       "type": "object"
     },
@@ -6525,6 +6745,22 @@
       "drain": {
         "params": "#/$defs/DrainParams",
         "result": "#/$defs/DrainResult"
+      },
+      "flows.activate": {
+        "params": "#/$defs/FlowChangeParams",
+        "result": "#/$defs/MutationResult"
+      },
+      "flows.define": {
+        "params": "#/$defs/DefineFlowParams",
+        "result": "#/$defs/MutationResult"
+      },
+      "flows.get": {
+        "params": "#/$defs/GetFlowParams",
+        "result": "#/$defs/FlowSelection"
+      },
+      "flows.shadow": {
+        "params": "#/$defs/ShadowFlowParams",
+        "result": "#/$defs/MutationResult"
       },
       "groups.archive": {
         "params": "#/$defs/ChangeGroupParams",

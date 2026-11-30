@@ -10,11 +10,13 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/stokaro/taskline/internal/flows"
+	"github.com/stokaro/taskline/internal/transport/local/ipc"
 )
 
 func flowCmd(env Env) *cobra.Command {
-	cmd := &cobra.Command{Use: "flow", Short: "Validate and preview deterministic source rules"}
-	cmd.AddCommand(flowValidateCmd(env), flowReplayCmd(env))
+	cmd := &cobra.Command{Use: "flow", Short: "Validate, preview and manage deterministic source rules"}
+	cmd.AddCommand(flowValidateCmd(env), flowReplayCmd(env), flowGetCmd(env), flowDraftCmd(env),
+		flowSelectionCmd(env, ipc.MethodFlowsActivate), flowSelectionCmd(env, ipc.MethodFlowsShadow))
 	return cmd
 }
 
@@ -40,13 +42,9 @@ func flowReplayCmd(env Env) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			raw, err := readFlowInput(args[1])
+			event, err := readFlowEvent(args[1])
 			if err != nil {
 				return err
-			}
-			var event flows.Event
-			if decodeErr := json.Unmarshal(raw, &event, json.RejectUnknownMembers(true)); decodeErr != nil {
-				return errors.New("the flow event is not valid JSON for this schema")
 			}
 			result, err := rule.Replay(event)
 			if err != nil {
@@ -55,6 +53,18 @@ func flowReplayCmd(env Env) *cobra.Command {
 			return writeJSON(env.Stdout, result)
 		},
 	}
+}
+
+func readFlowEvent(path string) (flows.Event, error) {
+	raw, err := readFlowInput(path)
+	if err != nil {
+		return flows.Event{}, err
+	}
+	var event flows.Event
+	if err := json.Unmarshal(raw, &event, json.RejectUnknownMembers(true)); err != nil {
+		return flows.Event{}, errors.New("the flow event is not valid JSON for this schema")
+	}
+	return event, nil
 }
 
 func readRule(path string) (*flows.Rule, error) {

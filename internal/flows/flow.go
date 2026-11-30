@@ -99,11 +99,12 @@ func (e *Event) field(f Field) string {
 // Rule is a validated immutable program. Evaluation uses a fresh event
 // value and produces an inspection result without running any effect.
 type Rule struct {
-	id      string
-	version int64
-	hash    string
-	start   string
-	steps   map[string]Step
+	definition string
+	id         string
+	version    int64
+	hash       string
+	start      string
+	steps      map[string]Step
 }
 
 // Decode reads one strict definition and validates the full graph.
@@ -146,8 +147,13 @@ func compile(d Definition) (*Rule, error) {
 		return nil, err
 	}
 	sum := sha256.Sum256(raw)
-	return &Rule{id: d.ID, version: d.Version, hash: hex.EncodeToString(sum[:]), start: d.Start, steps: steps}, nil
+	return &Rule{
+		definition: string(raw), id: d.ID, version: d.Version, hash: hex.EncodeToString(sum[:]), start: d.Start, steps: steps,
+	}, nil
 }
+
+// DefinitionJSON returns the canonical encoding of the checked definition.
+func (r *Rule) DefinitionJSON() string { return r.definition }
 
 func name(s string) bool {
 	return s != "" && len(s) <= 64 && !strings.ContainsFunc(s, func(r rune) bool {

@@ -94,6 +94,7 @@ type fakeCore struct {
 	local.SourceService
 	// CredentialService serves inference credential administration.
 	local.CredentialService
+	local.FlowService
 	relations *fakeContacts
 }
 

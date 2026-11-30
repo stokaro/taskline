@@ -45,7 +45,7 @@ func (s *Server) handler(method string) handlerFunc {
 		for _, of := range []func(string) handlerFunc{
 			s.clientHandler, s.groupHandler, s.contextHandler, s.storeHandler, s.contactHandler, s.reminderHandler,
 			s.channelHandler,
-			s.sourceHandler, s.credentialHandler,
+			s.sourceHandler, s.credentialHandler, s.flowHandler,
 		} {
 			if h := of(method); h != nil {
 				return h

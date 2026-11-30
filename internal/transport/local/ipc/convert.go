@@ -176,6 +176,9 @@ func MutationOf(res application.MutationResult, now time.Time) MutationResult {
 	case application.SourceConnectionEntity:
 		conn := SourceConnectionOf(e.Connection)
 		out.SourceConnection = &conn
+	case application.FlowEntity:
+		flow := FlowSelectionOf(e)
+		out.Flow = &flow
 	case application.ChannelEntity:
 		channel := ChannelOf(e)
 		out.Channel = &channel
@@ -183,7 +186,7 @@ func MutationOf(res application.MutationResult, now time.Time) MutationResult {
 		// Credential methods have their own results.
 	case *application.TaskEntity, *application.GroupEntity, *application.OrganizationEntity, *application.ContactEntity,
 		*application.ProposalEntity, *application.ChannelEntity, *application.CredentialEntity,
-		*application.SourceScheduleEntity, *application.SourceConnectionEntity:
+		*application.SourceScheduleEntity, *application.SourceConnectionEntity, *application.FlowEntity:
 	}
 	for _, r := range res.Refetch {
 		out.Refetch = append(out.Refetch, Ref(r))

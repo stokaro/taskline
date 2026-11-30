@@ -50,6 +50,7 @@ type Service interface {
 	ChannelService
 	SourceService
 	CredentialService
+	FlowService
 }
 
 // ClientService manages and authenticates registered MCP clients.

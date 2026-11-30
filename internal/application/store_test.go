@@ -85,7 +85,9 @@ type memState struct {
 	routing  memRouting
 	// collection holds the records of source collection
 	// (sources_store_test.go).
-	collection memCollection
+	collection   memCollection
+	flowHeads    map[string]application.FlowHead
+	flowVersions map[string]application.FlowVersion
 	// edges and origins are only ever appended; overrides are keyed by
 	// task and field.
 	edges     []domain.ProvenanceEdge
@@ -117,24 +119,26 @@ type memState struct {
 
 func newMemStore() *memStore {
 	return &memStore{state: memState{
-		members:   map[memberKey]bool{},
-		tasks:     map[domain.TaskID]domain.Task{},
-		seq:       map[domain.WorkspaceID]int64{},
-		receipts:  map[application.ReceiptKey]application.Receipt{},
-		clients:   map[domain.ClientID]application.Client{},
-		floor:     map[domain.WorkspaceID]int64{},
-		orgs:      map[domain.OrganizationID]domain.Organization{},
-		groups:    map[domain.GroupID]domain.Group{},
-		overrides: map[overrideKey]domain.FieldOverride{},
-		origins:   map[domain.SourceOriginID]domain.SourceOrigin{},
-		contacts:  map[domain.ContactID]domain.Contact{},
-		relations: map[domain.TaskContactID]domain.TaskContact{},
-		links:     map[domain.TaskLinkID]domain.TaskLink{},
-		purged:    map[domain.TaskID]domain.Revision{},
-		epoch:     "epoch-1",
-		contexts:  map[memberKey]domain.CurrentContext{},
-		channels:  map[domain.ChannelID]application.StoredChannel{},
-		refusals:  map[refusalKey]application.RefusalCount{},
+		members:      map[memberKey]bool{},
+		tasks:        map[domain.TaskID]domain.Task{},
+		seq:          map[domain.WorkspaceID]int64{},
+		receipts:     map[application.ReceiptKey]application.Receipt{},
+		clients:      map[domain.ClientID]application.Client{},
+		floor:        map[domain.WorkspaceID]int64{},
+		orgs:         map[domain.OrganizationID]domain.Organization{},
+		groups:       map[domain.GroupID]domain.Group{},
+		overrides:    map[overrideKey]domain.FieldOverride{},
+		origins:      map[domain.SourceOriginID]domain.SourceOrigin{},
+		contacts:     map[domain.ContactID]domain.Contact{},
+		relations:    map[domain.TaskContactID]domain.TaskContact{},
+		links:        map[domain.TaskLinkID]domain.TaskLink{},
+		purged:       map[domain.TaskID]domain.Revision{},
+		epoch:        "epoch-1",
+		contexts:     map[memberKey]domain.CurrentContext{},
+		channels:     map[domain.ChannelID]application.StoredChannel{},
+		refusals:     map[refusalKey]application.RefusalCount{},
+		flowHeads:    map[string]application.FlowHead{},
+		flowVersions: map[string]application.FlowVersion{},
 
 		deliveries:  map[application.DeliveryKey]application.ChannelDelivery{},
 		reminders:   map[domain.ReminderID]domain.Reminder{},
@@ -159,18 +163,20 @@ func (s memState) clone() memState {
 		groups:   maps.Clone(s.groups),
 		routing:  s.routing.clone(),
 
-		collection: s.collection.clone(),
-		edges:      slices.Clone(s.edges),
-		overrides:  maps.Clone(s.overrides),
-		origins:    maps.Clone(s.origins),
-		contacts:   maps.Clone(s.contacts),
-		relations:  maps.Clone(s.relations),
-		links:      maps.Clone(s.links),
-		purged:     maps.Clone(s.purged),
-		epoch:      s.epoch,
-		contexts:   maps.Clone(s.contexts),
-		channels:   maps.Clone(s.channels),
-		refusals:   maps.Clone(s.refusals),
+		collection:   s.collection.clone(),
+		flowHeads:    maps.Clone(s.flowHeads),
+		flowVersions: maps.Clone(s.flowVersions),
+		edges:        slices.Clone(s.edges),
+		overrides:    maps.Clone(s.overrides),
+		origins:      maps.Clone(s.origins),
+		contacts:     maps.Clone(s.contacts),
+		relations:    maps.Clone(s.relations),
+		links:        maps.Clone(s.links),
+		purged:       maps.Clone(s.purged),
+		epoch:        s.epoch,
+		contexts:     maps.Clone(s.contexts),
+		channels:     maps.Clone(s.channels),
+		refusals:     maps.Clone(s.refusals),
 
 		deliveries: maps.Clone(s.deliveries),
 

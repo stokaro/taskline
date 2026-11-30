@@ -112,7 +112,9 @@ Each run records input fingerprints, versions, policy context, selected branches
 
 ### Preview a deterministic rule
 
-`taskline flow validate FLOW.json` checks a version before use. `taskline flow replay FLOW.json EVENT.json` previews the matched path and one proposed effect, with the rule hash and the input evidence ID. Replay is local and uses no provider calls. Activation and rollback of stored versions are a separate step of the flow lifecycle.
+`taskline flow validate FLOW.json` checks a version before use. `taskline flow replay FLOW.json EVENT.json` previews the matched path and one proposed effect, with the rule hash and the input evidence ID. Replay is local and uses no provider calls.
+
+The local owner can store a checked version with `taskline flow draft FLOW.json EVENT.json --revision N`. Use revision `0` for a new flow. The version number belongs to the immutable definition. Use `taskline flow shadow FLOW_ID VERSION EVIDENCE_ID --revision N` to replay against collected evidence, then `taskline flow activate FLOW_ID VERSION --revision N` to select that version. Selecting a previously verified version rolls back the selection. `taskline flow get FLOW_ID [VERSION]` shows the revision and replay proof. Preview and shadow record the path and input hash without proposing a task or sending a refresh. The selected version is stored for future event processing.
 
 ```json
 {

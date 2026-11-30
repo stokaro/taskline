@@ -105,6 +105,7 @@ func Methods() []string {
 		MethodChannelsRemove,
 		MethodSourcesList, MethodSourcesRuns, MethodSourcesSetSchedule, MethodSourcesRefresh, MethodSourcesAdd, MethodSourcesSetToken,
 		MethodProposalsList, MethodProposalsAccept, MethodProposalsAttach, MethodProposalsDismiss, MethodAnalyzeNotes,
+		MethodFlowsDefine, MethodFlowsShadow, MethodFlowsActivate, MethodFlowsGet,
 	}
 	out = append(out, CredentialMethods()...)
 	return append(out, MethodStoreBackup, MethodStoreExport)
