@@ -101,21 +101,27 @@ type AnalysisBinding struct {
 // binding from one committed snapshot before returning a result.
 func (s *Service) VerifyAnalysisResult(ctx context.Context, ws domain.WorkspaceID, notes []keyrouting.Note, binding AnalysisBinding) error {
 	return s.store.View(ctx, func(ctx context.Context, tx ReadTx) error {
-		if err := verifyAnalysisNotes(ctx, tx, ws, notes); err != nil {
-			return err
-		}
-		if err := verifyCredentialBinding(ctx, tx, ws, binding.Credential, binding.EligibilityRevision); err != nil {
-			return err
-		}
-		managed, err := tx.ManagedCredential(ctx, ws, binding.Credential)
-		if err != nil {
-			return err
-		}
-		if managed.Control.Generation() != binding.Generation || managed.Control.StateAt(s.now()) != domain.CredentialEnabled {
-			return ErrAnalysisStale
-		}
-		return nil
+		return s.verifyAnalysisResult(ctx, tx, ws, notes, binding)
 	})
+}
+
+func (s *Service) verifyAnalysisResult(
+	ctx context.Context, tx ReadTx, ws domain.WorkspaceID, notes []keyrouting.Note, binding AnalysisBinding,
+) error {
+	if err := verifyAnalysisNotes(ctx, tx, ws, notes); err != nil {
+		return err
+	}
+	if err := verifyCredentialBinding(ctx, tx, ws, binding.Credential, binding.EligibilityRevision); err != nil {
+		return err
+	}
+	managed, err := tx.ManagedCredential(ctx, ws, binding.Credential)
+	if err != nil {
+		return err
+	}
+	if managed.Control.Generation() != binding.Generation || managed.Control.StateAt(s.now()) != domain.CredentialEnabled {
+		return ErrAnalysisStale
+	}
+	return nil
 }
 
 func verifyAnalysisNotes(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, notes []keyrouting.Note) error {

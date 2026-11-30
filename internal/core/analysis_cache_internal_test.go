@@ -9,7 +9,10 @@ import (
 	"github.com/stokaro/taskline/internal/ai/inference"
 	"github.com/stokaro/taskline/internal/application"
 	"github.com/stokaro/taskline/internal/domain"
+	"github.com/stokaro/taskline/internal/platform/clock"
+	"github.com/stokaro/taskline/internal/platform/tz"
 	"github.com/stokaro/taskline/internal/secrets"
+	"github.com/stokaro/taskline/internal/storage/sqlite"
 	"github.com/stokaro/taskline/internal/transport/local/ipc"
 )
 
@@ -20,7 +23,7 @@ func TestAnalysisReusesValidatedNoActionAcrossUnchangedCalls(t *testing.T) {
 	credential := e.add("General", domain.ProviderOpenAI, domain.OrganizationID{}, 0, "sk-general")
 	note := e.task("Reference only", domain.OrganizationID{})
 	other := e.task("Unrelated reference", domain.OrganizationID{})
-	a := noteAnalyzer{svc: e.svc, dispatcher: e.d, cache: &analysisCache{}}
+	a := noteAnalyzer{svc: e.svc, dispatcher: e.d}
 	q := application.RouteTasks{
 		Workspace: e.ws, Principal: e.actor.Principal, Tasks: []domain.TaskID{note}, Model: "model-a", Endpoint: testEndpoint,
 	}
@@ -53,6 +56,55 @@ func TestAnalysisReusesValidatedNoActionAcrossUnchangedCalls(t *testing.T) {
 	c.Assert(err, qt.IsNil)
 	c.Assert(disabled.State, qt.Equals, ipc.AnalysisUnavailable)
 	c.Assert(e.gpt.seen(), qt.HasLen, 2, qt.Commentf("disabled credentials serve neither cached nor fresh results"))
+}
+
+func TestAnalysisRestartsWithOriginalQuoteAndRechecksOrganization(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newDispatchEnv(c)
+	e.add("Acme", domain.ProviderOpenAI, e.acme, 0, "sk-acme")
+	note := e.task("Release: Ask Zoë for the date", e.acme)
+	query := application.RouteTasks{
+		Workspace: e.ws, Principal: e.actor.Principal, Tasks: []domain.TaskID{note}, Model: "model-a", Endpoint: testEndpoint,
+	}
+	e.gpt.answer = func(call inference.Call) (inference.Response, error) {
+		resp, err := analysisNoAction(call)
+		resp.Output = []byte(`{"note_index":1,"quote":"Ask Zoë for the date","confidence":"high"}`)
+		return resp, err
+	}
+	a := noteAnalyzer{svc: e.svc, dispatcher: e.d}
+	first, err := a.AnalyzeNotes(t.Context(), e.actor, query)
+	c.Assert(err, qt.IsNil)
+	c.Assert(first.Excerpt, qt.Equals, "Ask Zoë for the date")
+	c.Assert(first.Attempts, qt.Equals, 1)
+	e.svc.Close()
+	c.Assert(e.db.Close(), qt.IsNil)
+
+	db, err := sqlite.Open(t.Context(), e.dbOpts)
+	c.Assert(err, qt.IsNil)
+	c.Cleanup(func() { c.Check(db.Close(), qt.IsNil) })
+	svc := application.New(application.Config{
+		Store: db, Clock: clock.Real{}, IDs: e.dbOpts.IDs, Lineage: db.Info().AuthorityLineage, Zones: tz.Database{}, Secrets: e.keys,
+	})
+	c.Cleanup(svc.Close)
+	d := newDispatcher(svc, e.keys, e.d.adapters)
+	reopened := noteAnalyzer{svc: svc, dispatcher: d}
+	hit, err := reopened.AnalyzeNotes(t.Context(), e.actor, query)
+	c.Assert(err, qt.IsNil)
+	c.Assert(hit, qt.DeepEquals, ipc.AnalysisResult{
+		State: ipc.AnalysisExcerpt, TaskID: note.String(), Excerpt: first.Excerpt, Confidence: "high",
+	})
+	c.Assert(e.gpt.seen(), qt.HasLen, 1)
+
+	_, err = svc.AssignTaskOrganization(t.Context(), e.actor, application.AssignTaskOrganization{
+		Workspace: e.ws, Key: e.key(), ID: note, ExpectedRevision: 1,
+		Organization: domain.TaskOrganization{Assignment: domain.AssignmentExplicit},
+	})
+	c.Assert(err, qt.IsNil)
+	changed, err := reopened.AnalyzeNotes(t.Context(), e.actor, query)
+	c.Assert(err, qt.IsNil)
+	c.Assert(changed.State, qt.Equals, ipc.AnalysisUnavailable)
+	c.Assert(e.gpt.seen(), qt.HasLen, 1)
 }
 
 func analysisNoAction(call inference.Call) (inference.Response, error) {
@@ -93,7 +145,7 @@ func TestAnalysisRechecksOrganizationAfterReadingTheKey(t *testing.T) {
 		})
 		c.Assert(err, qt.IsNil)
 	}}
-	a := noteAnalyzer{svc: e.svc, dispatcher: e.d, cache: &analysisCache{}}
+	a := noteAnalyzer{svc: e.svc, dispatcher: e.d}
 	out, err := a.AnalyzeNotes(t.Context(), e.actor, application.RouteTasks{
 		Workspace: e.ws, Principal: e.actor.Principal, Tasks: []domain.TaskID{note}, Model: "model-a", Endpoint: testEndpoint,
 	})

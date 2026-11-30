@@ -59,6 +59,8 @@ func (f *fakeModel) seen() []fakeCall {
 type dispatchEnv struct {
 	c      *qt.C
 	svc    *application.Service
+	db     *sqlite.Store
+	dbOpts sqlite.Options
 	store  *secrets.Memory
 	keys   credentialSecrets
 	actor  application.Actor
@@ -75,9 +77,10 @@ func newDispatchEnv(c *qt.C) *dispatchEnv {
 	c.Helper()
 	ctx := c.Context()
 	dir := c.TempDir()
-	st, err := sqlite.Open(ctx, sqlite.Options{
+	dbOpts := sqlite.Options{
 		Path: filepath.Join(dir, "store.db"), BuildID: "test", Clock: clock.Real{}, IDs: ids.Random(),
-	})
+	}
+	st, err := sqlite.Open(ctx, dbOpts)
 	c.Assert(err, qt.IsNil)
 	c.Cleanup(func() { c.Check(st.Close(), qt.IsNil) })
 	mem := &secrets.Memory{}
@@ -88,7 +91,7 @@ func newDispatchEnv(c *qt.C) *dispatchEnv {
 	})
 	c.Cleanup(svc.Close)
 	e := &dispatchEnv{
-		c: c, svc: svc, store: mem, keys: keys, actor: application.Actor{Principal: st.Info().Owner},
+		c: c, svc: svc, db: st, dbOpts: dbOpts, store: mem, keys: keys, actor: application.Actor{Principal: st.Info().Owner},
 		claude: &fakeModel{}, gpt: &fakeModel{},
 	}
 	wss, err := svc.Workspaces(ctx, e.actor)
@@ -311,11 +314,7 @@ func TestAnalysisReturnsOnlyVerifiedEvidence(t *testing.T) {
 	c := qt.New(t)
 	e := newDispatchEnv(c)
 	e.add("General", domain.ProviderOpenAI, domain.OrganizationID{}, 0, "sk-general")
-	note := e.task("Позвонить в архив", domain.OrganizationID{})
 	analysis := noteAnalyzer{svc: e.svc, dispatcher: e.d}
-	query := application.RouteTasks{
-		Workspace: e.ws, Principal: e.actor.Principal, Tasks: []domain.TaskID{note}, Model: "model-a", Endpoint: testEndpoint,
-	}
 	for _, tc := range []struct {
 		reply string
 		state ipc.AnalysisState
@@ -325,6 +324,10 @@ func TestAnalysisReturnsOnlyVerifiedEvidence(t *testing.T) {
 		{`{"note_index":1,"quote":"Позвонить в архив в четверг","confidence":"high"}`, ipc.AnalysisIncomplete},
 		{`{"note_index":0,"quote":"","confidence":"none"}`, ipc.AnalysisNoAction},
 	} {
+		note := e.task("Позвонить в архив", domain.OrganizationID{})
+		query := application.RouteTasks{
+			Workspace: e.ws, Principal: e.actor.Principal, Tasks: []domain.TaskID{note}, Model: "model-a", Endpoint: testEndpoint,
+		}
 		e.gpt.answer = func(call inference.Call) (inference.Response, error) {
 			c.Assert(call.Request.Schema.Name, qt.Equals, "taskline_excerpt_v1")
 			return inference.Response{

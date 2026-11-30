@@ -1,66 +1,16 @@
 package core
 
 import (
-	"context"
 	"crypto/sha256"
 	"encoding/json/v2"
-	"sync"
 
 	"github.com/stokaro/taskline/internal/ai/inference"
 	"github.com/stokaro/taskline/internal/application"
-	"github.com/stokaro/taskline/internal/domain"
 	"github.com/stokaro/taskline/internal/keyrouting"
 	"github.com/stokaro/taskline/internal/transport/local/ipc"
 )
 
-const maxAnalysisCache = 128
-
-type analysisKey [sha256.Size]byte
-
-type analysisCacheEntry struct {
-	result  ipc.AnalysisResult
-	binding application.AnalysisBinding
-}
-
-// analysisCache keeps only validated excerpts and no-action results.
-// The bounded cache belongs to one helper instance, so restoring or
-// reopening the store never makes an old analysis look fresh.
-type analysisCache struct {
-	mu    sync.Mutex
-	items map[analysisKey]analysisCacheEntry
-	order []analysisKey
-}
-
-func (c *analysisCache) get(key analysisKey) (analysisCacheEntry, bool) {
-	if c == nil {
-		return analysisCacheEntry{}, false
-	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	entry, ok := c.items[key]
-	return entry, ok
-}
-
-func (c *analysisCache) remember(key analysisKey, entry analysisCacheEntry) {
-	if c == nil {
-		return
-	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.items == nil {
-		c.items = map[analysisKey]analysisCacheEntry{}
-	}
-	if _, ok := c.items[key]; !ok {
-		if len(c.order) == maxAnalysisCache {
-			delete(c.items, c.order[0])
-			c.order = c.order[1:]
-		}
-		c.order = append(c.order, key)
-	}
-	c.items[key] = entry
-}
-
-func analysisFingerprint(q application.RouteTasks, notes []keyrouting.Note, call inference.Request) (analysisKey, error) {
+func analysisFingerprint(q application.RouteTasks, notes []keyrouting.Note, call inference.Request) (application.AnalysisCacheKey, error) {
 	payload, err := json.Marshal(struct {
 		Version, Workspace, Principal, Model, Endpoint, System, Schema, Shape string
 		MaxTokens                                                             int
@@ -71,27 +21,18 @@ func analysisFingerprint(q application.RouteTasks, notes []keyrouting.Note, call
 		MaxTokens: call.MaxOutputTokens, Notes: keyrouting.NoteDigest(notes),
 	})
 	if err != nil {
-		return analysisKey{}, err
+		return application.AnalysisCacheKey{}, err
 	}
 	return sha256.Sum256(payload), nil
 }
 
-func (a noteAnalyzer) reuse(
-	ctx context.Context, ws domain.WorkspaceID, route application.TaskRoute, key analysisKey,
-) (ipc.AnalysisResult, bool) {
-	entry, ok := a.cache.get(key)
+func analysisResult(selection application.AnalysisSelection, notes []keyrouting.Note) (ipc.AnalysisResult, bool) {
+	id, quote, ok := selection.Resolve(notes)
 	if !ok {
 		return ipc.AnalysisResult{}, false
 	}
-	grants := route.Decision.Grants()
-	for i := range grants {
-		if grants[i].CredentialID() != entry.binding.Credential {
-			continue
-		}
-		if err := a.svc.VerifyAnalysisResult(ctx, ws, route.Notes, entry.binding); err == nil {
-			return entry.result, true
-		}
-		break
+	if selection.NoteIndex == 0 {
+		return ipc.AnalysisResult{State: ipc.AnalysisNoAction}, true
 	}
-	return ipc.AnalysisResult{}, false
+	return ipc.AnalysisResult{State: ipc.AnalysisExcerpt, TaskID: id, Excerpt: quote, Confidence: selection.Confidence}, true
 }

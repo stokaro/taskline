@@ -177,6 +177,8 @@ type ReadTx interface {
 	// OpenReservations returns the open reservations of every workspace,
 	// oldest first.
 	OpenReservations(ctx context.Context) ([]domain.Reservation, error)
+	// CachedAnalysis returns the decision saved for the current store generation.
+	CachedAnalysis(ctx context.Context, ws domain.WorkspaceID, key AnalysisCacheKey) (CachedAnalysis, bool, error)
 	// SourceAccessProfiles returns the source access profiles of ws by
 	// ID, each with its capabilities.
 	SourceAccessProfiles(ctx context.Context, ws domain.WorkspaceID) ([]domain.SourceAccessProfile, error)
@@ -532,6 +534,8 @@ type Tx interface {
 	// SettleReservation stores the settlement of a reservation that is
 	// still open, or reports [ErrRevisionConflict] when it is not.
 	SettleReservation(ctx context.Context, r domain.Reservation) error
+	// SaveCachedAnalysis saves the decision and bounds the workspace cache.
+	SaveCachedAnalysis(ctx context.Context, ws domain.WorkspaceID, key AnalysisCacheKey, result CachedAnalysis, at time.Time) error
 	// UpdateCredentialControl replaces the stored control when its
 	// revision is still expected, and reports [ErrRevisionConflict]
 	// otherwise.
