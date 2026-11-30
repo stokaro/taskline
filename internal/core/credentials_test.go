@@ -100,3 +100,24 @@ func checkCredentialControls(e *clientEnv, id string, keys *secrets.Memory) {
 	c.Assert(err, qt.IsNil)
 	c.Assert(refs, qt.HasLen, 0)
 }
+
+func TestAnalysisIPCRequiresLocalOwnerAndEligibleKey(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newClientEnv(c)
+	e.register("reader")
+	reader := e.as("reader")
+
+	var task ipc.MutationResult
+	c.Assert(e.call(e.owner, ipc.MethodTasksCreate, ipc.CreateTaskParams{
+		WorkspaceID: e.ws, IdempotencyKey: "0cf10954-90a1-440d-aa36-63d46baa10c3", Title: "Review next week's plan",
+	}, &task), qt.IsNil)
+	p := ipc.AnalysisParams{
+		WorkspaceID: e.ws, TaskIDs: []string{task.Task.ID}, Model: "example", Endpoint: "https://example.test",
+	}
+	var result ipc.AnalysisResult
+	c.Assert(code(e.call(reader, ipc.MethodAnalyzeNotes, p, &result)), qt.Equals, ipc.CodeForbidden)
+	c.Assert(e.call(e.owner, ipc.MethodAnalyzeNotes, p, &result), qt.IsNil)
+	c.Assert(result.State, qt.Equals, ipc.AnalysisUnavailable)
+	c.Assert(result.Attempts, qt.Equals, 0)
+}

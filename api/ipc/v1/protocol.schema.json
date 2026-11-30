@@ -482,6 +482,83 @@
       ],
       "type": "object"
     },
+    "AnalysisParams": {
+      "additionalProperties": false,
+      "properties": {
+        "endpoint": {
+          "format": "uri",
+          "type": "string"
+        },
+        "model": {
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "task_ids": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 12,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "task_ids",
+        "model",
+        "endpoint"
+      ],
+      "type": "object"
+    },
+    "AnalysisResult": {
+      "properties": {
+        "attempts": {
+          "type": "integer"
+        },
+        "charged_tokens": {
+          "type": "integer"
+        },
+        "confidence": {
+          "type": "string"
+        },
+        "excerpt": {
+          "maxLength": 320,
+          "type": "string"
+        },
+        "run_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/AnalysisState"
+        },
+        "task_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "state",
+        "attempts",
+        "charged_tokens"
+      ],
+      "type": "object"
+    },
+    "AnalysisState": {
+      "enum": [
+        "excerpt",
+        "no_action",
+        "unavailable",
+        "incomplete",
+        "stale"
+      ],
+      "type": "string"
+    },
     "AssignTaskOrganizationParams": {
       "additionalProperties": false,
       "properties": {
@@ -6148,6 +6225,10 @@
       "alerts.list": {
         "params": "#/$defs/ListAlertsParams",
         "result": "#/$defs/ListAlertsResult"
+      },
+      "analysis.excerpt": {
+        "params": "#/$defs/AnalysisParams",
+        "result": "#/$defs/AnalysisResult"
       },
       "changes.list": {
         "params": "#/$defs/ListChangesParams",

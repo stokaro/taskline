@@ -2,8 +2,11 @@ package application
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/go-extras/errx"
 
 	"github.com/stokaro/taskline/internal/domain"
 	"github.com/stokaro/taskline/internal/keyrouting"
@@ -33,14 +36,17 @@ type TaskRoute struct {
 	Notes    []keyrouting.Note
 }
 
+// ErrAnalysisStale means that a note or key binding changed during analysis.
+var ErrAnalysisStale = errx.NewSentinel("the notes or key binding changed during analysis")
+
 // RouteTasks decides which credentials may process an inference call over
-// the tasks ([keyrouting.Decide]). It reads each task with its links and
-// contacts, the origins of its content and the workspace's credential
+// the tasks ([keyrouting.Decide]). It reads each note's text,
+// content origins and the workspace's credential
 // eligibilities in one read transaction, so a task assigned to another
 // organization while it routes is routed either wholly before or wholly
 // after the change, never with its old organization against the
 // credentials read after it. The note of each task is its ID, its origins
-// and its content as the call sends it ([taskContent]). The actor needs
+// and its content as the call sends it ([readRoutedNote]). The actor needs
 // the read scope, since the call reads the tasks' content. An MCP client
 // routes only calls that run for its own principal; the owner may name
 // another execution principal, such as a flow's, and an MCP client that
@@ -61,11 +67,11 @@ func (s *Service) RouteTasks(ctx context.Context, actor Actor, q RouteTasks) (Ta
 		}
 		notes := make([]keyrouting.Note, 0, len(q.Tasks))
 		for _, id := range q.Tasks {
-			d, err := readTaskDetail(ctx, tx, q.Workspace, id)
+			note, err := readRoutedNote(ctx, tx, q.Workspace, id)
 			if err != nil {
 				return err
 			}
-			notes = append(notes, keyrouting.Note{ID: id.String(), Origins: d.Origins, Content: taskContent(d)})
+			notes = append(notes, note)
 		}
 		creds, err := tx.CredentialEligibilities(ctx, q.Workspace)
 		if err != nil {
@@ -81,6 +87,31 @@ func (s *Service) RouteTasks(ctx context.Context, actor Actor, q RouteTasks) (Ta
 		return TaskRoute{}, err
 	}
 	return out, nil
+}
+
+// VerifyAnalysisNotes checks the text and provenance before returning results.
+func (s *Service) VerifyAnalysisNotes(ctx context.Context, ws domain.WorkspaceID, notes []keyrouting.Note) error {
+	return s.store.View(ctx, func(ctx context.Context, tx ReadTx) error {
+		return verifyAnalysisNotes(ctx, tx, ws, notes)
+	})
+}
+
+func verifyAnalysisNotes(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, notes []keyrouting.Note) error {
+	for _, sent := range notes {
+		id, err := domain.ParseTaskID(sent.ID)
+		if err != nil {
+			return err
+		}
+		now, err := readRoutedNote(ctx, tx, ws, id)
+		if err != nil {
+			return err
+		}
+		if now.Content != sent.Content || now.Origins.Effective != sent.Origins.Effective ||
+			!slices.Equal(now.Origins.Origins.Origins(), sent.Origins.Origins.Origins()) {
+			return errx.ClassifyNew("the note changed since it was selected for analysis", ErrAnalysisStale)
+		}
+	}
+	return nil
 }
 
 // RouteAcquisition is an acquisition to route: a selected resource of a
@@ -171,24 +202,25 @@ func checkTaskList(tasks []domain.TaskID) error {
 	return nil
 }
 
-// taskContent is a task as an inference call sends it: its title, excerpt
-// and details, then each link as its kind, target and label, and each
-// contact as its role and display name, one per line, in their order.
-// Everything the call may send of the task is in it, so a grant bound to
-// it covers the whole of what the call carries.
-func taskContent(d TaskDetail) string {
-	r := d.Task.Task.Record()
-	var b strings.Builder
-	for _, s := range []string{r.Title, r.Excerpt, r.Details} {
-		b.WriteString(s)
-		b.WriteByte('\n')
+// readRoutedNote encloses the selected task's own text and provenance.
+// Linked records and shared contact data need their own origin tracking
+// before they can be added to model context.
+func readRoutedNote(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, id domain.TaskID) (keyrouting.Note, error) {
+	task, err := tx.Task(ctx, ws, id)
+	if err != nil {
+		return keyrouting.Note{}, err
 	}
-	for i := range d.Links {
-		l := d.Links[i].Record()
-		b.WriteString("link " + string(l.Kind) + " " + l.Target + " " + l.Label + "\n")
+	if !task.Record().DeletedAt.IsZero() {
+		return keyrouting.Note{}, errNotFound("note")
 	}
-	for i := range d.Contacts {
-		b.WriteString("contact " + string(d.Contacts[i].Relation.Record().Role) + " " + d.Contacts[i].DisplayName + "\n")
+	entity, err := taskEntity(ctx, tx, task)
+	if err != nil {
+		return keyrouting.Note{}, err
 	}
-	return b.String()
+	origins, err := noteOrigins(ctx, tx, entity, false)
+	if err != nil {
+		return keyrouting.Note{}, err
+	}
+	r := task.Record()
+	return keyrouting.Note{ID: id.String(), Origins: origins, Content: strings.Join([]string{r.Title, r.Excerpt, r.Details, ""}, "\n")}, nil
 }

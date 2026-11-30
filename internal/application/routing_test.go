@@ -91,8 +91,8 @@ func TestRouteTasks(t *testing.T) {
 	n := route.Notes[0]
 	c.Assert(n.ID, qt.Equals, acmeTask.String())
 	c.Assert(n.Origins.Effective, qt.Equals, acme)
-	c.Assert(n.Content, qt.Equals, "Renew the contract\nBefore May\n\n"+
-		"link external_url https://acme.example/contract \ncontact requester Ada Lovelace\n")
+	c.Assert(n.Content, qt.Equals, "Renew the contract\nBefore May\n\n",
+		qt.Commentf("shared contacts and links are outside the selected note's text"))
 	for _, g := range route.Decision.Grants() {
 		c.Assert(g.Notes(), qt.DeepEquals, []string{acmeTask.String()})
 		c.Assert(g.Principal() == e.actor.Principal && g.Workspace() == e.ws, qt.IsTrue)

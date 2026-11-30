@@ -180,6 +180,8 @@ type Config struct {
 	// SourceTokens stores a source token independently of database state.
 	// Nil means the core cannot store new source tokens.
 	SourceTokens SourceTokenStore
+	// Analysis connects the selected-note operation to the core's dispatcher.
+	Analysis NoteAnalyzer
 }
 
 // StoreOperations writes a copy of the store to a new file for the owner:

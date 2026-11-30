@@ -180,7 +180,7 @@ The agent's own AI credentials, its Taskline MCP token and Taskline's internal A
 Use `taskline credential list --json` for detailed status. The following example uses a synthetic provider endpoint and model. The key comes from standard input or a private file named with `--token-file`.
 
 ```sh
-taskline credential add openai 'Planning' --model example --endpoint https://example.com/v1 --token-file /path/to/private-key
+taskline credential add openai 'Planning' --model example --endpoint https://example.com --token-file /path/to/private-key
 ```
 
 Pass `--organization ID` to scope a key to that organization's notes. Leaving the option empty registers a general key. Scope checking applies again when the dispatcher chooses a fallback.
@@ -190,6 +190,16 @@ Use the observed revision from the list with `credential pause`, `resume`, `disa
 ```sh
 taskline credential set-budget CREDENTIAL_ID --revision 1 --window 24h --tokens 20000 --max-in-flight 1
 ```
+
+## Selected-note analysis
+
+`analysis.excerpt` is available to the local owner. Running it sends the text of the selected notes to an eligible key at the registered model and HTTPS endpoint. Use the provider's base URL because the adapter appends the API path.
+
+```sh
+taskline analyze TASK_ID --model example --endpoint https://example.com --json
+```
+
+An `excerpt` result gives the selected note's ID, a verbatim quote, and the model's confidence. It does not change the task. Other states distinguish no clear action, unavailable credentials or budget, an incomplete result, and notes that changed during the run. The JSON reply includes the attempt count and total charged tokens across fallback attempts. See [AI routing and deterministic flows](ai-and-flows.md#2-credential-eligibility-precedes-failover).
 
 These scopes limit what the MCP tool surface offers and attribute every change to a client. They are not a security boundary against software running as the same macOS user: an agent that can run shell commands can also run the `taskline` CLI. Protection against that comes from the agent's own sandbox and approval settings, which Taskline never disables, and from the audit trail.
 

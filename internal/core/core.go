@@ -338,6 +338,7 @@ func serve(ctx context.Context, opts Options, ep *runtime.Endpoint) (target stri
 		// so the channels methods and the runner use one secret store.
 		ChannelSecrets: channelControl(chans),
 		SourceTokens:   sourceTokenWriter(opts.Secrets),
+		Analysis:       newNoteAnalyzer(svc, opts.Secrets, info.StoreID),
 	})
 	log.InfoContext(ctx, "serving", slog.String("socket", ep.Socket), slog.String("store_id", info.StoreID))
 	if opts.Ready != nil {

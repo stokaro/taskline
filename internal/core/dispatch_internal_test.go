@@ -22,6 +22,7 @@ import (
 	"github.com/stokaro/taskline/internal/platform/tz"
 	"github.com/stokaro/taskline/internal/secrets"
 	"github.com/stokaro/taskline/internal/storage/sqlite"
+	"github.com/stokaro/taskline/internal/transport/local/ipc"
 )
 
 // fakeModel is an adapter that answers from a script and records what
@@ -274,6 +275,75 @@ func TestDispatchFallbackPreservesTheScopeOfMixedNotes(t *testing.T) {
 	c.Assert(text, qt.Contains, "Acme planning")
 	c.Assert(e.claude.seen(), qt.HasLen, 1)
 	c.Assert(e.gpt.seen(), qt.HasLen, 0)
+}
+
+func TestAnalysisStopsFallbackWhenOrganizationChanges(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newDispatchEnv(c)
+	e.add("General", domain.ProviderAnthropic, domain.OrganizationID{}, 0, "sk-general")
+	e.add("Acme", domain.ProviderOpenAI, e.acme, 1, "sk-acme")
+	note := e.task("Schedule the handoff", e.acme)
+	e.claude.answer = func(call inference.Call) (inference.Response, error) {
+		_, err := e.svc.AssignTaskOrganization(t.Context(), e.actor, application.AssignTaskOrganization{
+			Workspace: e.ws, Key: e.key(), ID: note, ExpectedRevision: 1,
+			Organization: domain.TaskOrganization{Assignment: domain.AssignmentExplicit},
+		})
+		c.Assert(err, qt.IsNil)
+		return inference.Response{}, &inference.Error{
+			Class: inference.ClassRateLimit, Status: 429,
+			Usage: inference.Usage{Purpose: call.Request.Purpose, Accounting: inference.AccountingMeasured},
+		}
+	}
+	analysis := noteAnalyzer{svc: e.svc, dispatcher: e.d}
+	out, err := analysis.AnalyzeNotes(t.Context(), e.actor, application.RouteTasks{
+		Workspace: e.ws, Principal: e.actor.Principal, Tasks: []domain.TaskID{note}, Model: "model-a", Endpoint: testEndpoint,
+	})
+	c.Assert(err, qt.IsNil)
+	c.Assert(out.State, qt.Equals, ipc.AnalysisStale)
+	c.Assert(out.Attempts, qt.Equals, 1)
+	c.Assert(e.gpt.seen(), qt.HasLen, 0, qt.Commentf("the Acme key never sees the newly personal note"))
+}
+
+func TestAnalysisReturnsOnlyVerifiedEvidence(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newDispatchEnv(c)
+	e.add("General", domain.ProviderOpenAI, domain.OrganizationID{}, 0, "sk-general")
+	note := e.task("Позвонить в архив", domain.OrganizationID{})
+	analysis := noteAnalyzer{svc: e.svc, dispatcher: e.d}
+	query := application.RouteTasks{
+		Workspace: e.ws, Principal: e.actor.Principal, Tasks: []domain.TaskID{note}, Model: "model-a", Endpoint: testEndpoint,
+	}
+	for _, tc := range []struct {
+		reply string
+		state ipc.AnalysisState
+	}{
+		{`{"note_index":1,"quote":"Позвонить в архив","confidence":"high"}`, ipc.AnalysisExcerpt},
+		{`{"note_index":2,"quote":"Позвонить в архив","confidence":"high"}`, ipc.AnalysisIncomplete},
+		{`{"note_index":1,"quote":"Позвонить в архив в четверг","confidence":"high"}`, ipc.AnalysisIncomplete},
+		{`{"note_index":0,"quote":"","confidence":"none"}`, ipc.AnalysisNoAction},
+	} {
+		e.gpt.answer = func(call inference.Call) (inference.Response, error) {
+			c.Assert(call.Request.Schema.Name, qt.Equals, "taskline_excerpt_v1")
+			return inference.Response{
+				StopReason: inference.StopEnd, Output: []byte(tc.reply),
+				Usage: inference.Usage{Purpose: call.Request.Purpose, Accounting: inference.AccountingMeasured, InputTokens: 11},
+			}, nil
+		}
+		out, err := analysis.AnalyzeNotes(t.Context(), e.actor, query)
+		c.Assert(err, qt.IsNil)
+		c.Assert(out.State, qt.Equals, tc.state)
+		c.Assert(out.RunID, qt.Not(qt.Equals), "")
+		c.Assert(out.Attempts, qt.Equals, 1)
+		c.Assert(out.ChargedTokens, qt.Equals, int64(11))
+		if out.State == ipc.AnalysisExcerpt {
+			c.Assert(out.TaskID, qt.Equals, note.String())
+			c.Assert(out.Excerpt, qt.Equals, "Позвонить в архив")
+		} else {
+			c.Assert(out.Excerpt, qt.Equals, "")
+		}
+	}
 }
 
 // TestDispatchUncertainAttemptIsNotFree checks that an attempt that ended

@@ -221,7 +221,8 @@ func (g Grant) Redeem(notes []Note) (Credential, error) {
 		return Credential{}, errx.ClassifyNew("the grant was redeemed before", ErrGrantSpent)
 	}
 	return Credential{
-		id: g.credential.ID(), workspace: g.workspace, principal: g.principal, model: g.model, endpoint: g.endpoint,
+		id: g.credential.ID(), revision: g.credential.Revision(),
+		workspace: g.workspace, principal: g.principal, model: g.model, endpoint: g.endpoint,
 	}, nil
 }
 
@@ -232,6 +233,7 @@ func (g Grant) Redeem(notes []Note) (Credential, error) {
 // candidate. Only Redeem builds one; the zero Credential names no key.
 type Credential struct {
 	id        domain.CredentialID
+	revision  domain.Revision
 	workspace domain.WorkspaceID
 	principal domain.PrincipalID
 	model     string
@@ -240,6 +242,9 @@ type Credential struct {
 
 // ID returns the ID of the credential.
 func (c Credential) ID() domain.CredentialID { return c.id }
+
+// Revision identifies the credential binding the router checked.
+func (c Credential) Revision() domain.Revision { return c.revision }
 
 // IsZero reports whether c is the zero Credential.
 func (c Credential) IsZero() bool { return c.id.IsZero() }

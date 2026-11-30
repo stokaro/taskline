@@ -7,6 +7,7 @@ import (
 	"github.com/go-extras/errx"
 
 	"github.com/stokaro/taskline/internal/domain"
+	"github.com/stokaro/taskline/internal/keyrouting"
 )
 
 // The attempts of the core's model dispatch (P1-14). A dispatch starts a
@@ -76,6 +77,9 @@ type AttemptRequest struct {
 	Run        domain.RunID
 	Credential domain.CredentialID
 	Tokens     int64
+	// Check the route again at the write boundary, including during fallback.
+	EligibilityRevision domain.Revision
+	Notes               []keyrouting.Note
 }
 
 // Attempt is a reserved attempt: the reservation that settles it, the
@@ -131,6 +135,14 @@ func (s *Service) reserveAttempt(
 	if err != nil {
 		return Attempt{}, err
 	}
+	if req.EligibilityRevision != 0 {
+		if bindErr := verifyCredentialBinding(ctx, tx, ws, req.Credential, req.EligibilityRevision); bindErr != nil {
+			return Attempt{}, bindErr
+		}
+	}
+	if notesErr := verifyAnalysisNotes(ctx, tx, ws, req.Notes); notesErr != nil {
+		return Attempt{}, notesErr
+	}
 	run, err := tx.InferenceRun(ctx, ws, req.Run)
 	if err != nil {
 		return Attempt{}, err
@@ -171,6 +183,22 @@ func (s *Service) reserveAttempt(
 		Reservation: rid, Credential: req.Credential, Generation: m.Control.Generation(), Probe: a.Probe,
 		Provider: m.Control.Record().Provider, SecretRef: m.Control.SecretRef(),
 	}, nil
+}
+
+func verifyCredentialBinding(
+	ctx context.Context, tx ReadTx, ws domain.WorkspaceID, id domain.CredentialID, revision domain.Revision,
+) error {
+	elig, err := tx.CredentialEligibilities(ctx, ws)
+	if err != nil {
+		return err
+	}
+	for i := range elig {
+		candidate := &elig[i]
+		if candidate.ID() == id && candidate.Revision() == revision {
+			return nil
+		}
+	}
+	return ErrAnalysisStale
 }
 
 // SettleAttempt settles a reserved attempt with the usage the vendor
