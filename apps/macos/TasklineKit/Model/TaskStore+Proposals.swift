@@ -1,0 +1,39 @@
+import Foundation
+
+extension TaskStore {
+    public enum ProposalDecision: Hashable, Sendable {
+        case accept, dismiss
+
+        var method: IPC.Method {
+            self == .accept ? .proposalsAccept : .proposalsDismiss
+        }
+    }
+
+    /// Lists pending proposals if the active helper advertises review.
+    public func pendingProposals(after id: String? = nil) async throws -> IPC.ListProposalsResult? {
+        let session = try await settingsSession()
+        let methods = session.hello.methods
+        guard methods.contains(IPC.Method.proposalsList.rawValue),
+            methods.contains(IPC.Method.proposalsAccept.rawValue),
+            methods.contains(IPC.Method.proposalsDismiss.rawValue)
+        else { return nil }
+        let params = IPC.ListProposalsParams(workspaceID: try workspace(session), afterID: id, limit: 20)
+        return try await session.call(
+            .proposalsList, params, as: IPC.ListProposalsResult.self, timeout: IPC.defaultTimeout)
+    }
+
+    /// Accepts or dismisses exactly the evidence revision the reviewer saw.
+    public func decideProposal(_ proposal: IPC.ListedProposal, _ decision: ProposalDecision, key: String) async throws {
+        let session = try await settingsSession()
+        let params = IPC.DecideProposalParams(
+            workspaceID: try workspace(session), idempotencyKey: key, id: proposal.id,
+            expectedRevision: proposal.proposal.revision)
+        let result = try await session.call(
+            decision.method, params, as: IPC.MutationResult.self, timeout: IPC.defaultTimeout)
+        if let task = result.task {
+            upsert(task.summary)
+            storeDetails(task)
+        }
+        poke()
+    }
+}

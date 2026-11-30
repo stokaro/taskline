@@ -356,6 +356,16 @@
         }
       }
     },
+    "Add to Inbox" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавить во входящие"
+          }
+        }
+      }
+    },
     "Address" : {
       "comment" : "The field for a link's web address.",
       "localizations" : {
@@ -678,6 +688,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Только приём заметок"
+          }
+        }
+      }
+    },
+    "Capture Proposals" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Предложения по задачам"
           }
         }
       }
@@ -1211,6 +1231,26 @@
         }
       }
     },
+    "Couldn’t Load Proposals" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось загрузить предложения"
+          }
+        }
+      }
+    },
+    "Couldn’t Save the Proposal Decision" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось сохранить решение"
+          }
+        }
+      }
+    },
     "Create" : {
       "localizations" : {
         "ru" : {
@@ -1434,6 +1474,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Закрыть"
+          }
+        }
+      }
+    },
+    "Done" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Готово"
           }
         }
       }
@@ -2001,6 +2051,16 @@
         }
       }
     },
+    "Load More" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показать ещё"
+          }
+        }
+      }
+    },
     "Loading Contact…" : {
       "localizations" : {
         "ru" : {
@@ -2287,6 +2347,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Без организации"
+          }
+        }
+      }
+    },
+    "No Pending Proposals" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет предложений на рассмотрении"
           }
         }
       }
@@ -3181,6 +3251,16 @@
         }
       }
     },
+    "Refresh" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обновить"
+          }
+        }
+      }
+    },
     "Refresh Status" : {
       "localizations" : {
         "ru" : {
@@ -3630,6 +3710,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Return сохраняет заметку, Escape закрывает поле."
+          }
+        }
+      }
+    },
+    "Review Proposals" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Рассмотреть предложения"
           }
         }
       }
@@ -4842,6 +4932,16 @@
         }
       }
     },
+    "This Proposal Changed. Review It Again." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Предложение изменилось. Проверьте его ещё раз."
+          }
+        }
+      }
+    },
     "This contact changed elsewhere. Reload it to continue." : {
       "localizations" : {
         "ru" : {
@@ -5249,6 +5349,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Использовать мою"
+          }
+        }
+      }
+    },
+    "View Source" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открыть источник"
           }
         }
       }

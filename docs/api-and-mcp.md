@@ -201,7 +201,7 @@ An admin-scoped MCP client can use `credentials_list`, `credentials_pause`, `cre
 taskline analyze TASK_ID --model example --endpoint https://example.com --json
 ```
 
-An `excerpt` result gives the selected note's ID, a verbatim quote, and the model's confidence. It does not change the task. Other states distinguish no clear action, unavailable credentials or budget, an incomplete result, and notes that changed during the run. The JSON reply includes the attempt count and total charged tokens across fallback attempts. See [AI routing and deterministic flows](ai-and-flows.md#2-credential-eligibility-precedes-failover).
+An `excerpt` result gives the selected note's ID, a verbatim quote, and the model's confidence. It does not change the task. Other states distinguish no clear action, unavailable credentials or budget, an incomplete result, and notes that changed during the run. The JSON reply includes the attempt count and total charged tokens across fallback attempts. While the helper runs, unchanged inputs can reuse a verified excerpt or no-action result with zero attempts and no new run ID. The helper checks the current note origins and the original credential binding again before using the result. See [AI routing and deterministic flows](ai-and-flows.md#2-credential-eligibility-precedes-failover).
 
 These scopes limit what the MCP tool surface offers and attribute every change to a client. They are not a security boundary against software running as the same macOS user: an agent that can run shell commands can also run the `taskline` CLI. Protection against that comes from the agent's own sandbox and approval settings, which Taskline never disables, and from the audit trail.
 
@@ -216,6 +216,7 @@ A run reports its trigger, state, and coverage. A selective or model-assisted re
 
 `proposals.list` is available with read scope. It returns pending proposals by default, alongside the source and a bounded evidence excerpt.
 `proposals.accept` and `proposals.dismiss` require write scope, an idempotency key, and the proposal revision.
+The native Inbox opens pending proposals with their source, organization, and available excerpt. Both decisions use the revision shown. If the source version changes during review, the app reloads the evidence before offering the decision again.
 Acceptance creates the task through the shared command layer and assigns the source organization's identity when present.
 A stale proposal revision returns `current_proposal` so the caller can review the current evidence before retrying.
 

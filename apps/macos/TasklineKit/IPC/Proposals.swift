@@ -1,0 +1,66 @@
+import Foundation
+
+extension IPC {
+    /// The fields the Inbox needs to display and decide on a proposal.
+    public struct ListedProposal: Decodable, Identifiable, Sendable {
+        public struct Evidence: Decodable, Sendable {
+            public let title: String
+            public let excerpt: String?
+            public let excerptTruncated: Bool?
+            public let url: String?
+
+            enum CodingKeys: String, CodingKey {
+                case title, excerpt, url
+                case excerptTruncated = "excerpt_truncated"
+            }
+        }
+
+        public struct Source: Decodable, Sendable {
+            public let provider: String
+            public let resource: String
+            public let organizationID: String?
+
+            enum CodingKeys: String, CodingKey {
+                case provider, resource
+                case organizationID = "organization_id"
+            }
+        }
+
+        public let proposal: Proposal
+        public let evidence: Evidence
+        public let source: Source
+
+        public var id: String { proposal.id }
+    }
+
+    struct ListProposalsParams: Encodable, Sendable {
+        let workspaceID: String
+        let afterID: String?
+        let limit: Int
+
+        enum CodingKeys: String, CodingKey {
+            case workspaceID = "workspace_id"
+            case afterID = "after_id"
+            case limit
+        }
+    }
+
+    public struct ListProposalsResult: Decodable, Sendable {
+        public let proposals: [ListedProposal]
+        public let more: Bool
+    }
+
+    struct DecideProposalParams: Encodable, Sendable {
+        let workspaceID: String
+        let idempotencyKey: String
+        let id: String
+        let expectedRevision: Int64
+
+        enum CodingKeys: String, CodingKey {
+            case workspaceID = "workspace_id"
+            case idempotencyKey = "idempotency_key"
+            case id
+            case expectedRevision = "expected_revision"
+        }
+    }
+}

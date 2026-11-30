@@ -63,21 +63,26 @@ struct AppUpgradeTests {
         guard rename(staged, installed) == 0 else { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
     }
 
-    /// Registers an MCP client, as the owner does once per agent.
-    private func register(_ name: String) throws {
+    /// Runs the copy bundled at the installed path against the scratch store.
+    private func command(_ arguments: [String]) throws {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: installed)
-        process.arguments = ["mcp", "register", name, "--json"]
+        process.arguments = arguments
         process.environment = environment
         process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
+        let log = URL(fileURLWithPath: scratch.path).appending(path: "helper-command.log")
+        try Data().write(to: log)
+        let errors = try FileHandle(forWritingTo: log)
+        defer { try? errors.close() }
+        process.standardError = errors
         try process.run()
-        let exited = process.waitForExit(.seconds(60), "taskline mcp register \(name) did not exit")
-        try #require(exited && process.terminationStatus == 0, "taskline mcp register \(name) failed")
+        let exited = process.waitForExit(.seconds(60), "taskline \(arguments.joined(separator: " ")) did not exit")
+        let stderr = try String(contentsOf: log, encoding: .utf8)
+        try #require(exited && process.terminationStatus == 0, Comment(rawValue: stderr))
     }
 
     private func bridge(_ client: String) async throws -> MCPBridge {
-        try register(client)
+        try command(["mcp", "register", client, "--json"])
         let bridge = try MCPBridge(
             helper: installed, client: client, environment: environment,
             log: URL(fileURLWithPath: scratch.path).appending(path: "mcp-\(client).log"))
@@ -127,6 +132,39 @@ struct AppUpgradeTests {
         await agent.stop()
         await old.stopOwnedCore()
         #expect(try RuntimeLayout.locate(paths).lockHeld() == false, "the core stopped")
+    }
+
+    @Test func aBackupRestoresOriginalTaskIDsBeforeTheClientReconnects() async throws {
+        let running = launcher()
+        defer { await running.stopOwnedCore() }
+        try await running.session().close()
+
+        let agent = try await bridge("restore-agent")
+        defer { await agent.stop() }
+        let result = try await agent.call("tasks_create", ["title": "Prepare the desk guide"])
+        let task = try #require(result["task"] as? [String: Any])
+        let id = try #require(task["id"] as? String)
+        let revision = try #require(task["revision"] as? Int64)
+        let backup = scratch.path + "/before-completion.sqlite"
+        try command(["store", "backup", backup, "--json"])
+
+        let completed = try await agent.call("tasks_complete", ["id": id, "expected_revision": revision])
+        #expect((completed["task"] as? [String: Any])?["status"] as? String == "completed")
+        try await create("Created after the backup", through: agent)
+        await running.stopOwnedCore()
+        #expect(try RuntimeLayout.locate(paths).lockHeld() == false)
+        try command(["store", "restore", backup, "--json"])
+
+        let restored = launcher()
+        defer { await restored.stopOwnedCore() }
+        try await restored.session().close()
+        let read = try await agent.call("tasks_get", ["id": id])
+        let record = try #require(read["task"] as? [String: Any])
+        #expect(record["id"] as? String == id)
+        #expect(record["title"] as? String == "Prepare the desk guide")
+        #expect(record["status"] as? String == "open")
+        #expect(try await titles(agent) == ["Prepare the desk guide"])
+        #expect(agent.isRunning)
     }
 
     @Test func theSessionReconnectsWhenTheOldAppQuitsFirst() async throws {
