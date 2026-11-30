@@ -82,6 +82,7 @@ Goal: the user writes one or two lines and Taskline does the legwork of collecti
 ## 6. Accessibility and localization
 
 - Every control has an accessibility label, value, traits and a stable identifier. Custom views expose the same accessibility actions as their pointer gestures (complete, snooze, pin, move).
+- The inspector uses AppKit pull-down buttons for reminder and snooze commands so assistive apps can open the same native menus as keyboard and pointer users. The links, contacts and provenance control reports whether its section is expanded. [AppKit pull-down button](https://developer.apple.com/documentation/appkit/nspopupbutton/init(title:image:pulldownmenu:)) (verified 2026-11-30).
 - VoiceOver rotor entries for task lists; announcements for completion, undo, save of a parked note and Gather results.
 - From 1C, announce due review, conflict and incomplete coverage states without relying on color; a context update must not repeatedly seize focus or announce the entire summary.
 - Respect Reduce Motion, Reduce Transparency, Increase Contrast and Differentiate Without Color. Animations are short (under 250 ms), optional and never the only feedback.

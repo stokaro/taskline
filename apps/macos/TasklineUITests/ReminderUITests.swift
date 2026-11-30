@@ -87,6 +87,12 @@ final class ReminderUITests: XCTestCase {
         XCTAssert(taskline.rows("Call the dentist").firstMatch.exists, "a snoozed task stays in its list")
         chooseTaskCommand("End Snooze", in: app)
         XCTAssert(snoozed.waitForNonExistence(timeout: 10), "Task > End Snooze did not end the snooze")
+
+        element("inspector.snooze", in: app).click()
+        let oneHour = app.menuItems["1 Hour"]
+        XCTAssert(oneHour.waitForExistence(timeout: 5), "the inspector Snooze menu has no 1 Hour item")
+        oneHour.click()
+        XCTAssert(snoozed.waitForExistence(timeout: 10), "the inspector Snooze menu did not snooze the task")
     }
 
     /// With notifications denied, the window, the menu popover and Settings

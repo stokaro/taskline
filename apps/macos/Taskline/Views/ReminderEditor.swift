@@ -86,31 +86,38 @@ struct ReminderEditor: View {
     }
 
     private var addMenu: some View {
-        Menu("Add Reminder") {
-            Button("Tomorrow") { add(ReminderTime.tomorrow(after: Date(), in: AppModel.reminderZone)) }
-                .accessibilityIdentifier("inspector.reminder.tomorrow")
-            Button("In One Hour") { add(Date().addingTimeInterval(3600)) }
-            Button("Next Week") { add(Self.nextWeek()) }
-            Divider()
-            Button("Custom…") { picking = .add }
-                .accessibilityIdentifier("inspector.reminder.custom")
-        }
+        CommandMenu(
+            title: String(localized: "Add Reminder"), identifier: "inspector.reminder.add",
+            sections: [
+                [
+                    .init(String(localized: "Tomorrow")) {
+                        add(ReminderTime.tomorrow(after: Date(), in: AppModel.reminderZone))
+                    },
+                    .init(String(localized: "In One Hour")) { add(Date().addingTimeInterval(3600)) },
+                    .init(String(localized: "Next Week")) { add(Self.nextWeek()) }
+                ],
+                [.init(String(localized: "Custom…")) { picking = .add }]
+            ])
         .fixedSize()
-        .accessibilityIdentifier("inspector.reminder.add")
         .help(Text("Add a reminder for this task"))
     }
 
     private var snoozeMenu: some View {
-        Menu("Snooze") {
-            Button("15 Minutes") { model.snooze(task.id, .fifteenMinutes, undoManager: undoManager) }
-            Button("1 Hour") { model.snooze(task.id, .oneHour, undoManager: undoManager) }
-                .accessibilityIdentifier("inspector.snooze.hour")
-            Button("Until Tomorrow") { model.snooze(task.id, .tomorrow, undoManager: undoManager) }
-            Divider()
-            Button("Custom…") { picking = .snooze }
-        }
+        CommandMenu(
+            title: String(localized: "Snooze"), identifier: "inspector.snooze",
+            sections: [
+                [
+                    .init(String(localized: "15 Minutes")) {
+                        model.snooze(task.id, .fifteenMinutes, undoManager: undoManager)
+                    },
+                    .init(String(localized: "1 Hour")) { model.snooze(task.id, .oneHour, undoManager: undoManager) },
+                    .init(String(localized: "Until Tomorrow")) {
+                        model.snooze(task.id, .tomorrow, undoManager: undoManager)
+                    }
+                ],
+                [.init(String(localized: "Custom…")) { picking = .snooze }]
+            ])
         .fixedSize()
-        .accessibilityIdentifier("inspector.snooze")
         .help(Text("No reminder of this task before the time you choose. The deadline stays."))
     }
 

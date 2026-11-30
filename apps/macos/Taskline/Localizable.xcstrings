@@ -1072,6 +1072,16 @@
         }
       }
     },
+    "Collapsed" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Свернуто"
+          }
+        }
+      }
+    },
     "Collaborator" : {
       "localizations" : {
         "ru" : {
@@ -1967,6 +1977,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Существующие задачи"
+          }
+        }
+      }
+    },
+    "Expanded" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Развернуто"
           }
         }
       }
