@@ -38,6 +38,48 @@ type ContextConflict struct {
 	SourceDueAt   time.Time
 }
 
+type deadlineEvidenceArg struct {
+	ID       string `json:"evidence_id"`
+	Revision int64  `json:"revision"`
+}
+
+func checkDeadlineEvidence(
+	ctx context.Context, tx ReadTx, task *domain.Task, next domain.Deadline, ref domain.EvidenceRef,
+) error {
+	ws := task.Record().WorkspaceID
+	stale := func() error {
+		return domain.Invalid("deadline_evidence", domain.ReasonInvalidValue, "read the current linked source conflict again")
+	}
+	e, err := tx.Evidence(ctx, ws, ref.Evidence)
+	if errors.Is(err, ErrNotFound) {
+		return stale()
+	}
+	if err != nil {
+		return err
+	}
+	if e.Revision != ref.Revision || next.IsZero() || !sameDeadline(next, &e) {
+		return stale()
+	}
+	key := domain.NewTaskDedupeKey(e.Connection, e.ExternalID)
+	proposal, found, err := tx.ProposalByKey(ctx, ws, key)
+	if err != nil {
+		return err
+	}
+	if !found || proposal.State() != domain.ProposalAccepted || proposal.Task() != task.ID() || proposal.Evidence() != ref.Evidence {
+		return stale()
+	}
+	rows, err := acceptedSourceConflicts(ctx, tx, task, &proposal)
+	if err != nil {
+		return err
+	}
+	for i := range rows {
+		if rows[i].Field == ContextConflictDeadline {
+			return nil
+		}
+	}
+	return stale()
+}
+
 func appendSnapshotConflicts(ctx context.Context, tx ReadTx, task *domain.Task, out *ContextSnapshot) error {
 	if len(out.Conflicts) == MaxSnapshotConflicts {
 		out.MoreConflicts = true

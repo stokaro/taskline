@@ -36,7 +36,9 @@ struct ContextCardView: View {
                 ContextWaitingSection(rows: snapshot.waiting, more: snapshot.moreTasks)
             }
             if let snapshot = content.snapshot, !(snapshot.conflicts ?? []).isEmpty || snapshot.moreConflicts == true {
-                ContextConflictsSection(rows: snapshot.conflicts ?? [], more: snapshot.moreConflicts == true)
+                ContextConflictsSection(rows: snapshot.conflicts ?? [], more: snapshot.moreConflicts == true) {
+                    await controller.refreshCard(content.ref)
+                }
             }
             if !content.links.isEmpty {
                 section(String(localized: "Links")) {

@@ -458,6 +458,7 @@ extension IPC {
         public var pinned: Patch<Bool> = .absent
         /// Null sets kind none.
         public var deadline: Patch<DeadlineSpec> = .absent
+        public var deadlineEvidence: ContextEvidenceRef?
 
         public init(workspaceID: String, idempotencyKey: String, id: String, expectedRevision: Int64) {
             self.workspaceID = workspaceID
@@ -472,6 +473,7 @@ extension IPC {
             case id
             case expectedRevision = "expected_revision"
             case title, excerpt, details, urgency, pinned, deadline
+            case deadlineEvidence = "deadline_evidence"
         }
 
         public init(from decoder: any Decoder) throws {
@@ -486,6 +488,7 @@ extension IPC {
             urgency = try container.decodePatch(forKey: .urgency)
             pinned = try container.decodePatch(forKey: .pinned)
             deadline = try container.decodePatch(forKey: .deadline)
+            deadlineEvidence = try container.decodeIfPresent(ContextEvidenceRef.self, forKey: .deadlineEvidence)
         }
 
         public func encode(to encoder: any Encoder) throws {
@@ -500,6 +503,7 @@ extension IPC {
             try container.encodePatch(urgency, forKey: .urgency)
             try container.encodePatch(pinned, forKey: .pinned)
             try container.encodePatch(deadline, forKey: .deadline)
+            try container.encodeIfPresent(deadlineEvidence, forKey: .deadlineEvidence)
         }
     }
 

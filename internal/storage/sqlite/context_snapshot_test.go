@@ -100,6 +100,57 @@ func TestContextSourceConflictsPreserveManualDeadlineAndOpenStatus(t *testing.T)
 	c.Assert(detail.Task.Revision(), qt.Equals, task.Revision())
 	c.Assert(detail.Reminders, qt.HasLen, 1)
 	same(c, detail.Reminders, before.Reminders)
+
+	item.Version, item.UpdatedAt, item.Body = "v4", sourceMinute(31), "The revised date was confirmed."
+	e.source.PutRaw(e.account, e.resource, item)
+	e.scan(c)
+	selected := domain.DeadlineInput{Kind: domain.DeadlineDate, Date: item.DueDate, TimeZone: "UTC"}
+	cmd := application.UpdateTask{
+		Workspace: e.ws, Key: e.f.key(), ID: task.ID(), ExpectedRevision: task.Revision(),
+		Patch: domain.TaskPatch{Deadline: domain.Set(selected)}, DeadlineEvidence: &due.Observed,
+	}
+	_, err = e.svc.UpdateTask(bounded(c), e.owner, cmd)
+	c.Assert(err, qt.ErrorIs, domain.ErrValidation, qt.Commentf("an older revision with the same date is stale"))
+	current := snapshotCard(c, e.provenanceEnv, target).Snapshot.Conflicts[1].Observed
+	cmd.DeadlineEvidence = &current
+
+	wrongTask := snapshotTask(c, e.provenanceEnv, "Unrelated task")
+	wrong := cmd
+	wrong.ID, wrong.ExpectedRevision = wrongTask.ID(), wrongTask.Revision()
+	_, err = e.svc.UpdateTask(bounded(c), e.owner, wrong)
+	c.Assert(err, qt.ErrorIs, domain.ErrValidation, qt.Commentf("proof belongs to the accepted task"))
+	wrong = cmd
+	wrong.Patch.Deadline = domain.Set(manual)
+	_, err = e.svc.UpdateTask(bounded(c), e.owner, wrong)
+	c.Assert(err, qt.ErrorIs, domain.ErrValidation, qt.Commentf("proof must support the requested deadline"))
+	wrong = cmd
+	wrong.Patch.Pinned = domain.Set(true)
+	_, err = e.svc.UpdateTask(bounded(c), e.owner, wrong)
+	c.Assert(err, qt.ErrorIs, domain.ErrValidation, qt.Commentf("proof authorizes only the deadline"))
+	wrong = cmd
+	wrong.ExpectedRevision--
+	_, err = e.svc.UpdateTask(bounded(c), e.owner, wrong)
+	c.Assert(err, qt.ErrorIs, application.ErrRevisionConflict)
+
+	resolved, err := e.svc.UpdateTask(bounded(c), e.owner, cmd)
+	c.Assert(err, qt.IsNil)
+	c.Assert(resolved.Task().Record().Deadline.Date().String(), qt.Equals, item.DueDate)
+	c.Assert(resolved.Task().Status(), qt.Equals, domain.StatusOpen)
+	c.Assert(resolved.Affected, qt.HasLen, 2)
+	c.Assert(resolved.Affected[1], qt.Equals, application.Affected{
+		Kind: "evidence", ID: current.Evidence.String(), Revision: current.Revision,
+	})
+	audit := column[string](c, e.f.raw(), `SELECT json_extract(affected,'$[1].id') FROM audit_records WHERE idempotency_key=?`,
+		cmd.Key.String())
+	c.Assert(audit, qt.DeepEquals, []string{current.Evidence.String()})
+	remaining := snapshotCard(c, e.provenanceEnv, target).Snapshot.Conflicts
+	c.Assert(remaining, qt.HasLen, 1)
+	c.Assert(remaining[0].Field, qt.Equals, application.ContextConflictStatus)
+	same(c, readTaskWithReview(c, e.provenanceEnv, task.ID()).Reminders, before.Reminders)
+	replay, err := e.svc.UpdateTask(bounded(c), e.owner, cmd)
+	c.Assert(err, qt.IsNil)
+	c.Assert(replay.CommitSeq, qt.Equals, resolved.CommitSeq)
+	c.Assert(replay.Task().Revision(), qt.Equals, resolved.Task().Revision())
 }
 
 func snapshotTask(c *qt.C, e *provenanceEnv, title string) domain.Task {

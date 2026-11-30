@@ -439,12 +439,13 @@ func runAssign(ctx context.Context, b *bridge, args jsontext.Value) (any, error)
 type updateInput struct {
 	changeInput
 
-	Title    ipc.Patch[string]           `json:"title,omitzero"`
-	Excerpt  ipc.Patch[string]           `json:"excerpt,omitzero"`
-	Details  ipc.Patch[string]           `json:"details,omitzero"`
-	Urgency  ipc.Patch[string]           `json:"urgency,omitzero"`
-	Pinned   ipc.Patch[bool]             `json:"pinned,omitzero"`
-	Deadline ipc.Patch[ipc.DeadlineSpec] `json:"deadline,omitzero"`
+	Title            ipc.Patch[string]           `json:"title,omitzero"`
+	Excerpt          ipc.Patch[string]           `json:"excerpt,omitzero"`
+	Details          ipc.Patch[string]           `json:"details,omitzero"`
+	Urgency          ipc.Patch[string]           `json:"urgency,omitzero"`
+	Pinned           ipc.Patch[bool]             `json:"pinned,omitzero"`
+	Deadline         ipc.Patch[ipc.DeadlineSpec] `json:"deadline,omitzero"`
+	DeadlineEvidence *ipc.ContextEvidenceRef     `json:"deadline_evidence,omitempty"`
 }
 
 func runUpdate(ctx context.Context, b *bridge, args jsontext.Value) (any, error) {
@@ -464,7 +465,7 @@ func runUpdate(ctx context.Context, b *bridge, args jsontext.Value) (any, error)
 	}
 	return b.mutate(ctx, ipc.MethodTasksUpdate, p.IdempotencyKey, ipc.UpdateTaskParams{
 		ChangeTaskParams: p, Title: in.Title, Excerpt: in.Excerpt, Details: in.Details, Urgency: urgency, Pinned: in.Pinned,
-		Deadline: in.Deadline,
+		Deadline: in.Deadline, DeadlineEvidence: in.DeadlineEvidence,
 	})
 }
 

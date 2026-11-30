@@ -458,6 +458,8 @@ func updateTool() *mcpsdk.Tool {
 	args[memberPinned] = described(typed("boolean"), pinRule("true pins the task to Next, false unpins it."))
 	args[memberDeadline] = described(schema{keyOneOf: append(deadlineVariants(), typed("null"))},
 		"The new deadline, sent only when the user gave or removed one; null or kind none removes it.")
+	args["deadline_evidence"] = described(contextEvidenceRefSchema(),
+		"Use only when the user chooses the Source Deadline from context_get. Send its observed evidence revision and set only that deadline.")
 	return &mcpsdk.Tool{
 		Name:  ToolTasksUpdate,
 		Title: "Edit a task",

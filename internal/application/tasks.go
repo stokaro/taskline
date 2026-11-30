@@ -53,6 +53,9 @@ type UpdateTask struct {
 	ID               domain.TaskID
 	ExpectedRevision domain.Revision
 	Patch            domain.TaskPatch
+	// DeadlineEvidence pins a deadline-only edit to a current, verified
+	// conflict from an accepted source on this task.
+	DeadlineEvidence *domain.EvidenceRef
 }
 
 // CompleteTask asks to complete a task.
@@ -414,6 +417,18 @@ func (s *Service) UpdateTask(ctx context.Context, actor Actor, cmd UpdateTask) (
 		return MutationResult{}, domain.JoinInvalid(err, cmd.Patch.Check(s.zones))
 	}
 	p := cmd.Patch
+	fields := patchFields(p)
+	var proof *deadlineEvidenceArg
+	if cmd.DeadlineEvidence != nil {
+		ref := *cmd.DeadlineEvidence
+		if ref.Evidence.IsZero() || ref.Revision <= 0 {
+			return MutationResult{}, domain.Invalid("deadline_evidence", domain.ReasonInvalidValue, "an evidence ID and revision are required")
+		}
+		if len(fields) != 1 || p.Deadline.IsZero() || p.Deadline.Cleared() {
+			return MutationResult{}, domain.Invalid("deadline_evidence", domain.ReasonInvalidValue, "set only the verified deadline")
+		}
+		proof = &deadlineEvidenceArg{ID: ref.Evidence.String(), Revision: int64(ref.Revision)}
+	}
 	hash, err := requestHash(CommandUpdateTask, cmd.Workspace, struct {
 		ID               string                   `json:"id"`
 		ExpectedRevision int64                    `json:"expected_revision"`
@@ -423,6 +438,7 @@ func (s *Service) UpdateTask(ctx context.Context, actor Actor, cmd UpdateTask) (
 		Urgency          patchArg[domain.Urgency] `json:"urgency,omitzero"`
 		Pinned           patchArg[bool]           `json:"pinned,omitzero"`
 		Deadline         patchArg[deadlineArg]    `json:"deadline,omitzero"`
+		DeadlineEvidence *deadlineEvidenceArg     `json:"deadline_evidence,omitempty"`
 	}{
 		cmd.ID.String(), int64(cmd.ExpectedRevision),
 		patchArg[string]{p.Title},
@@ -431,6 +447,7 @@ func (s *Service) UpdateTask(ctx context.Context, actor Actor, cmd UpdateTask) (
 		patchArg[domain.Urgency]{p.Urgency},
 		patchArg[bool]{p.Pinned},
 		deadlinePatchArg(p.Deadline),
+		proof,
 	})
 	if err != nil {
 		return MutationResult{}, err
@@ -442,11 +459,21 @@ func (s *Service) UpdateTask(ctx context.Context, actor Actor, cmd UpdateTask) (
 		hash:      hash,
 		target:    taskTarget(cmd.ID),
 		apply: func(ctx context.Context, tx Tx, now time.Time) (applied, error) {
-			return changeTask(ctx, tx, cmd.Workspace, cmd.ID, cmd.ExpectedRevision, patchFields(p),
+			result, err := changeTask(ctx, tx, cmd.Workspace, cmd.ID, cmd.ExpectedRevision, fields,
 				func(task domain.Task) (domain.Task, bool, error) {
 					next, fields, err := task.Update(p, now, actor.Principal, s.zones)
+					if err == nil && cmd.DeadlineEvidence != nil {
+						err = checkDeadlineEvidence(ctx, tx, &task, next.Record().Deadline, *cmd.DeadlineEvidence)
+					}
 					return next, len(fields) > 0, err
 				})
+			if err == nil && proof != nil {
+				revision := domain.Revision(proof.Revision)
+				result.touched = append(result.touched, AuditEntry{
+					Kind: "evidence", ID: proof.ID, Before: revision, After: revision,
+				})
+			}
+			return result, err
 		},
 	})
 }

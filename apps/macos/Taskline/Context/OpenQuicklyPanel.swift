@@ -279,6 +279,22 @@ final class OpenQuicklyController {
         }
     }
 
+    /// Refreshes the card after an explicit conflict resolution. A request
+    /// finishing after the user switched cards cannot replace the new card.
+    func refreshCard(_ ref: ContextRef) async {
+        guard cardRef == ref else { return }
+        cardRequest += 1
+        let request = cardRequest
+        let result = await store.card(for: ref)
+        guard request == cardRequest, cardRef == ref else { return }
+        switch result {
+        case .success(let found):
+            problem = nil
+            card = ContextCardContent(found)
+        case .failure(let failure): problem = ContextModel.message(failure)
+        }
+    }
+
     /// The card's Start: the task goes In Progress.
     func start(undoManager: UndoManager?) {
         guard let card, card.canStart else { return }

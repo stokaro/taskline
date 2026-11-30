@@ -7497,6 +7497,9 @@
             }
           ]
         },
+        "deadline_evidence": {
+          "$ref": "#/$defs/ContextEvidenceRef"
+        },
         "details": {
           "maxLength": 10000,
           "oneOf": [
@@ -7572,7 +7575,8 @@
         "workspace_id",
         "idempotency_key",
         "id",
-        "expected_revision"
+        "expected_revision",
+        "deadline_evidence"
       ],
       "type": "object"
     },

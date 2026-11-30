@@ -11047,6 +11047,24 @@
             }
           ]
         },
+        "deadline_evidence": {
+          "description": "Use only when the user chooses the Source Deadline from context_get. Send its observed evidence revision and set only that deadline.",
+          "properties": {
+            "evidence_id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "revision": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "evidence_id",
+            "revision"
+          ],
+          "type": "object"
+        },
         "details": {
           "description": "The new full description; null removes it.",
           "maxLength": 10000,

@@ -339,6 +339,11 @@ func fixtures(c *qt.C) []fixture {
 			WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, ID: fxTaskA, ExpectedRevision: 3,
 			Deadline: ipc.Null[ipc.DeadlineSpec](),
 		}},
+		{"UpdateTaskParams/source-deadline", ipc.UpdateTaskParams{
+			WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, ID: fxTaskA, ExpectedRevision: 3,
+			Deadline:         ipc.Set(ipc.DeadlineSpec{Kind: "date", Date: "2026-12-12", TimeZone: "UTC"}),
+			DeadlineEvidence: &ipc.ContextEvidenceRef{EvidenceID: fxSource, Revision: 4},
+		}},
 		{"ListTasksParams/first-page", ipc.ListTasksParams{
 			WorkspaceID: fxWorkspace, Statuses: []ipc.Status{"open", "in_progress", "waiting"}, Limit: 500,
 		}},
