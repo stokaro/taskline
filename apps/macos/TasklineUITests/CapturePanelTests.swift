@@ -49,9 +49,10 @@ final class CapturePanelTests: XCTestCase {
 
         taskline.panelCapture.typeText("Desk guide")
         taskline.panelCapture.typeKey(.return, modifierFlags: [])
-        let saved = taskline.app.staticTexts["capture.savedDestination"]
-        XCTAssert(saved.waitForExistence(timeout: 10), "the panel did not confirm the destination")
-        XCTAssertEqual(saved.label, "Saved to Inbox")
+        let saved = taskline.app.staticTexts.matching(identifier: "capture.savedDestination")
+        let destination = saved.matching(
+            NSPredicate(format: "label == %@ OR value == %@", "Saved to Inbox", "Saved to Inbox")).firstMatch
+        XCTAssert(destination.waitForExistence(timeout: 10), "the panel did not confirm the destination")
         XCTAssert(taskline.app.buttons["capture.undo"].exists, "the save confirmation did not offer Undo")
         taskline.quit()
     }

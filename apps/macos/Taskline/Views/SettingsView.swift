@@ -10,10 +10,13 @@ struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @State private var loginItem = SMAppService.mainApp.status
     @State private var loginProblem: String?
-    @State private var showsInferenceKeys = false
-    @State private var showsNotificationChannels = false
-    @State private var showsOrganizations = false
-    @State private var showsSourceCoverage = false
+    @State private var sheet: Sheet?
+
+    private enum Sheet: Identifiable {
+        case inferenceKeys, notificationChannels, organizations, sourceCoverage
+
+        var id: Self { self }
+    }
 
     var body: some View {
         Form {
@@ -77,15 +80,15 @@ struct SettingsView: View {
                         .foregroundStyle(Color(.secondaryText))
                         .accessibilityIdentifier("settings.notifications.denied")
                 }
-                Button("Notification Channels…") { showsNotificationChannels = true }
+                Button("Notification Channels…") { sheet = .notificationChannels }
                     .accessibilityIdentifier("settings.notificationChannels")
             }
             Section {
-                Button("Organizations…") { showsOrganizations = true }
+                Button("Organizations…") { sheet = .organizations }
                     .accessibilityIdentifier("settings.organizations")
-                Button("AI Keys…") { showsInferenceKeys = true }
+                Button("AI Keys…") { sheet = .inferenceKeys }
                     .accessibilityIdentifier("settings.inferenceKeys")
-                Button("Source Coverage…") { showsSourceCoverage = true }
+                Button("Source Coverage…") { sheet = .sourceCoverage }
                     .accessibilityIdentifier("settings.sourceCoverage")
             }
         }
@@ -93,6 +96,7 @@ struct SettingsView: View {
         .accessibilityIdentifier("settings.form")
         .frame(width: 480, height: WindowViewport.height(ideal: 700))
         .hostingViewLabel(String(localized: "Settings"))
+        .accessibilityHidden(sheet != nil)
         .onAppear {
             model.windowOpened(AppModel.settingsWindow)
             NSApp.activate()
@@ -106,17 +110,13 @@ struct SettingsView: View {
             loginItem = SMAppService.mainApp.status
         }
         .task { await model.notifications.reconcile() }
-        .sheet(isPresented: $showsInferenceKeys) {
-            InferenceKeysView()
-        }
-        .sheet(isPresented: $showsNotificationChannels) {
-            NotificationChannelsView()
-        }
-        .sheet(isPresented: $showsOrganizations) {
-            OrganizationsView()
-        }
-        .sheet(isPresented: $showsSourceCoverage) {
-            SourceCoverageView()
+        .sheet(item: $sheet) { sheet in
+            switch sheet {
+            case .inferenceKeys: InferenceKeysView()
+            case .notificationChannels: NotificationChannelsView()
+            case .organizations: OrganizationsView()
+            case .sourceCoverage: SourceCoverageView()
+            }
         }
     }
 

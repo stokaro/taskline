@@ -69,8 +69,10 @@ private struct TaskFields: View {
                     PopUpChoice(
                         label: String(localized: "Urgency"), options: IPC.Urgency.allCases, title: \.title,
                         selection: urgency, identifier: "inspector.urgency"))
-                Toggle("Pinned to Next", isOn: pinned)
-                    .accessibilityIdentifier("inspector.pinned")
+                Toggle(isOn: pinned) {
+                    Text("Pinned to Next").foregroundStyle(.primary)
+                }
+                .accessibilityIdentifier("inspector.pinned")
             }
             DeadlineEditor(task: task)
             ReminderEditor(task: task)

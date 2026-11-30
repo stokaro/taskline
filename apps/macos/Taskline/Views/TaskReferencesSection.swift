@@ -85,6 +85,7 @@ struct TaskReferencesSection: View {
         if let origins = references.origins {
             LabeledContent {
                 Text(verbatim: describe(origins))
+                    .foregroundStyle(Color(.secondaryText))
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("inspector.origins")
             } label: {
@@ -267,6 +268,7 @@ struct ReferenceForm: View {
         }
         .padding()
         .frame(width: 320)
+        .hostingViewLabel(String(localized: "Links, Contacts and Provenance"), namesWindow: true)
         .onSubmit(save)
         .onAppear {
             if case .label(_, let current) = kind { label = current }

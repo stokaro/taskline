@@ -47,7 +47,7 @@ struct SourceCoverageView: View {
         }
         .padding(16)
         .frame(width: 650, height: 450)
-        .accessibilityIdentifier("sources.coverage")
+        .hostingViewLabel(String(localized: "Source Coverage"))
         .task { await load() }
     }
 

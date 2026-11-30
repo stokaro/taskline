@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import TasklineKit
 
@@ -13,22 +14,12 @@ struct ParkField: View {
     /// Called once the note is saved or the user kept the stored one, and on
     /// Escape.
     let onDone: () -> Void
-    @FocusState private var focused: Bool
-
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            TextField(
-                "Resume Note", text: $editor.draft, prompt: Text("Where you stopped and the next step"),
-                axis: .vertical
-            )
-            .lineLimit(1...5)
-            .textFieldStyle(.roundedBorder)
-            .focused($focused)
-            .disabled(editor.phase == .saving)
-            .onSubmit { save() }
-            .onExitCommand { onDone() }
-            .onChange(of: editor.draft) { editor.edited() }
-            .accessibilityIdentifier("park.field")
+            ParkNoteInput(text: $editor.draft, save: save, cancel: onDone)
+                .frame(height: 58)
+                .disabled(editor.phase == .saving)
+                .onChange(of: editor.draft) { editor.edited() }
             if let problem = editor.problem {
                 FieldProblemText(problem: problem, field: .details)
             }
@@ -52,7 +43,6 @@ struct ParkField: View {
                     .foregroundStyle(Color(.secondaryText))
             }
         }
-        .onAppear { focused = true }
         .onChange(of: editor.phase) {
             if editor.phase == .saved {
                 AccessibilityNotification.Announcement(String(localized: "Note saved")).post()
@@ -63,6 +53,88 @@ struct ParkField: View {
 
     private func save() {
         Task { await editor.save(with: park) }
+    }
+}
+
+/// AppKit owns focus and text commands in both the nonactivating panel and
+/// the inspector. Plain Return saves; Option+Return keeps writing the note.
+private struct ParkNoteInput: NSViewRepresentable {
+    @Binding var text: String
+    let save: () -> Void
+    let cancel: () -> Void
+
+    func makeNSView(context: Context) -> InputScrollView {
+        let view = InputScrollView()
+        let field = NSTextView(frame: .zero)
+        field.string = text
+        field.setSelectedRange(NSRange(location: text.utf16.count, length: 0))
+        field.font = .systemFont(ofSize: NSFont.systemFontSize)
+        field.delegate = context.coordinator
+        field.isRichText = false
+        field.allowsUndo = true
+        field.isVerticallyResizable = true
+        field.isHorizontallyResizable = false
+        field.autoresizingMask = [.width]
+        field.textContainer?.size = NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude)
+        field.textContainer?.widthTracksTextView = true
+        field.textContainerInset = NSSize(width: 4, height: 4)
+        field.setAccessibilityLabel(String(localized: "Resume Note"))
+        field.setAccessibilityIdentifier("park.field")
+        view.borderType = .bezelBorder
+        view.hasVerticalScroller = true
+        view.autohidesScrollers = true
+        view.documentView = field
+        return view
+    }
+
+    func updateNSView(_ view: InputScrollView, context: Context) {
+        context.coordinator.input = self
+        guard let field = view.documentView as? NSTextView else { return }
+        field.isEditable = context.environment.isEnabled
+        if field.string != text, !field.hasMarkedText() { field.string = text }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    final class InputScrollView: NSScrollView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard let window, let documentView else { return }
+            Task { [weak self, weak window] in
+                guard let self, let window, self.window === window else { return }
+                window.makeFirstResponder(documentView)
+            }
+        }
+    }
+
+    final class Coordinator: NSObject, NSTextViewDelegate {
+        var input: ParkNoteInput
+
+        init(_ input: ParkNoteInput) {
+            self.input = input
+        }
+
+        func textDidChange(_ notification: Notification) {
+            guard let field = notification.object as? NSTextView else { return }
+            input.text = field.string
+        }
+
+        func textView(_ textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+            guard !textView.hasMarkedText() else { return false }
+            switch selector {
+            case #selector(NSResponder.insertNewline(_:)):
+                guard NSApp.currentEvent?.modifierFlags.contains(.option) != true else { return false }
+                guard textView.isEditable else { return true }
+                input.text = textView.string
+                input.save()
+                return true
+            case #selector(NSResponder.cancelOperation(_:)):
+                input.cancel()
+                return true
+            default:
+                return false
+            }
+        }
     }
 }
 

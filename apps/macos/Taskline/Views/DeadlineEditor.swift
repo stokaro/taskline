@@ -341,6 +341,7 @@ private struct DueNote: View {
                     .foregroundStyle(Color(.alertText))
             } else if now >= Self.dueToday(overdueAt) {
                 Label("Due today", systemImage: "clock")
+                    .foregroundStyle(Color(.secondaryText))
             }
         }
     }

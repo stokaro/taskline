@@ -43,6 +43,8 @@ struct OrganizationsView: View {
         }
         .padding(18)
         .frame(width: 520, height: 340)
+        .hostingViewLabel(String(localized: "Organizations"))
+        .accessibilityHidden(editor != nil)
         .task { await refresh() }
         .sheet(item: $editor) { editor in
             switch editor {
@@ -146,6 +148,7 @@ private struct OrganizationNameView: View {
         }
         .padding(18)
         .frame(width: 390)
+        .hostingViewLabel(String(localized: "Organization Name"))
         .disabled(saving)
         .interactiveDismissDisabled(saving)
     }

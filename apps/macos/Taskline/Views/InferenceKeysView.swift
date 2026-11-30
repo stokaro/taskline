@@ -57,6 +57,8 @@ struct InferenceKeysView: View {
         }
         .padding(18)
         .frame(width: 520, height: 340)
+        .hostingViewLabel(String(localized: "AI Keys"))
+        .accessibilityHidden(editor != nil)
         .task { await refresh() }
         .sheet(item: $editor) { editor in
             switch editor {

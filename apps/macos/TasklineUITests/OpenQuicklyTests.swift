@@ -107,10 +107,14 @@ final class OpenQuicklyTests: XCTestCase {
         app.typeKey("1", modifierFlags: .command)
         taskline.expectCard("Renew the passport")
         app.typeKey("l", modifierFlags: .command)
-        // A field of more than one line; SwiftUI may report it as a text view.
+        // The panel must give this field the keyboard without a click.
         let field = app.descendants(matching: .any)["park.field"]
         XCTAssert(field.waitForExistence(timeout: 10), "Cmd+L did not open the park field")
-        app.typeText("Next: book the photo\r")
+        app.typeText("Paused at the application")
+        app.typeKey(.return, modifierFlags: .option)
+        app.typeText("Next: book the photo")
+        XCTAssertTrue(taskline.waitForValue(field, "Paused at the application\nNext: book the photo"))
+        app.typeKey(.return, modifierFlags: [])
         XCTAssert(field.waitForNonExistence(timeout: 10), "Return did not save the note")
         let note = app.descendants(matching: .any).matching(identifier: "context.note")
             .matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "book the photo", "book the photo"))

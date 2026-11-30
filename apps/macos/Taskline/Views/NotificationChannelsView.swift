@@ -54,6 +54,8 @@ struct NotificationChannelsView: View {
         }
         .padding(18)
         .frame(width: 530, height: 360)
+        .hostingViewLabel(String(localized: "Notification Channels"))
+        .accessibilityHidden(adding)
         .task { await refresh() }
         .sheet(isPresented: $adding) {
             AddTelegramChannelView { await refresh() }
