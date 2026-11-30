@@ -84,10 +84,11 @@ func ProposalOf(p domain.CaptureProposal) Proposal {
 // ListedProposal is a proposal with what a reviewer needs to decide: the
 // collected object and the source it comes from.
 type ListedProposal struct {
-	Proposal Proposal           `json:"proposal"`
-	Evidence ProposalEvidence   `json:"evidence"`
-	Source   ProposalSource     `json:"source"`
-	Match    *ProposalTaskMatch `json:"matching_task,omitzero"`
+	Proposal    Proposal           `json:"proposal"`
+	Evidence    ProposalEvidence   `json:"evidence"`
+	Source      ProposalSource     `json:"source"`
+	Match       *ProposalTaskMatch `json:"matching_task,omitzero"`
+	ReviewGroup string             `json:"review_group,omitzero" jsonschema:"maxLength=64"`
 }
 
 // ProposalTaskMatch is a task identified by an exact, unambiguous source link.
@@ -143,6 +144,7 @@ func ListedProposalOf(v application.ProposalView) ListedProposal {
 			ConnectionID: e.Connection.String(), Resource: e.Resource, Provider: v.Provider, Account: v.Account,
 			OrganizationID: v.Organization.String(),
 		},
+		ReviewGroup: v.ReviewGroup,
 	}
 	if task := v.MatchingTask.Record(); !task.ID.IsZero() {
 		out.Match = &ProposalTaskMatch{

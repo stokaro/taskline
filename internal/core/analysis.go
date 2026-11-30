@@ -45,7 +45,9 @@ func (a noteAnalyzer) AnalyzeNotes(
 	if a.dispatcher == nil || len(route.Decision.Grants()) == 0 {
 		return ipc.AnalysisResult{State: ipc.AnalysisUnavailable}, nil
 	}
-	req := dispatchRequest{Workspace: query.Workspace, Route: route, Model: query.Model, MaxOutputTokens: analysisOutput}
+	req := dispatchRequest{
+		Workspace: query.Workspace, Route: route, Model: query.Model, MaxOutputTokens: analysisOutput, mode: excerptMode,
+	}
 	call, err := req.modelRequest()
 	if err != nil {
 		return out, err

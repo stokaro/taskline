@@ -116,9 +116,11 @@ Each run records input fingerprints, versions, policy context, selected branches
 
 `taskline flow validate FLOW.json` checks a version before use. `taskline flow replay FLOW.json EVENT.json` previews the matched path and one proposed effect, with the rule hash and the input evidence ID. Replay is local and uses no provider calls.
 
+`taskline flow suggest TASK_ID... --model MODEL --endpoint URL` asks an eligible model for a draft from explicitly selected notes. The returned JSON contains the validated definition or a typed failure, plus the run's usage. The owner can edit the definition before saving it as a draft. Drafting spends the shared inference budget. Source collection runs the activated deterministic definition locally.
+
 The local owner can store a checked version with `taskline flow draft FLOW.json EVENT.json --revision N`. Use revision `0` for a new flow. The version number belongs to the immutable definition. Use `taskline flow shadow FLOW_ID VERSION EVIDENCE_ID --revision N` to replay against collected evidence, then `taskline flow activate FLOW_ID VERSION --revision N` to select that version for the shadow run's source scope. Selecting a previously verified version rolls back the selection. `taskline flow get FLOW_ID [VERSION]` shows the revision and replay proof. Preview and shadow return the path and input hash.
 
-Collection evaluates the selected rule for material changes from that scope. The owner can use `taskline flow runs FLOW_ID` to inspect recent evidence revisions, rule hashes, branches, and outcomes. A capture creates the ordinary reviewable proposal. A group records a grouping hint alongside the proposal. A refresh sets the existing scheduler's request for the same scope. Ignore skips a new proposal. Existing proposals still follow source closures and other evidence changes. Replay of an unchanged source event leaves the prior evaluation in place.
+Collection evaluates the selected rule for material changes from that scope. The owner can use `taskline flow runs FLOW_ID` to inspect recent evidence revisions, rule hashes, branches, and outcomes. A capture creates the ordinary reviewable proposal. A group places proposals with the same label together in Inbox review. The label applies to the evidence revision the rule evaluated. A refresh sets the existing scheduler's request for the same scope. Ignore skips a new proposal. Existing proposals still follow source closures and other evidence changes. Replay of an unchanged source event leaves the prior evaluation in place.
 
 ```json
 {

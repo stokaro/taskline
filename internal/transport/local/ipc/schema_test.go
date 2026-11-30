@@ -117,6 +117,7 @@ func methods() []method {
 		{ipc.MethodFlowsActivate, reflect.TypeFor[ipc.FlowChangeParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodFlowsGet, reflect.TypeFor[ipc.GetFlowParams](), reflect.TypeFor[ipc.FlowSelection]()},
 		{ipc.MethodFlowsRuns, reflect.TypeFor[ipc.FlowRunsParams](), reflect.TypeFor[ipc.FlowRunsResult]()},
+		{ipc.MethodFlowsSuggest, reflect.TypeFor[ipc.AnalysisParams](), reflect.TypeFor[ipc.FlowSuggestion]()},
 		{ipc.MethodCredentialsList, reflect.TypeFor[ipc.ListCredentialsParams](), reflect.TypeFor[ipc.ListCredentialsResult]()},
 		{ipc.MethodCredentialsAdd, reflect.TypeFor[ipc.AddCredentialParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodCredentialsReplaceSecret, reflect.TypeFor[ipc.ReplaceCredentialSecretParams](), reflect.TypeFor[ipc.MutationResult]()},

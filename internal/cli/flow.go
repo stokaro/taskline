@@ -15,8 +15,34 @@ import (
 
 func flowCmd(env Env) *cobra.Command {
 	cmd := &cobra.Command{Use: "flow", Short: "Validate, preview and manage deterministic source rules"}
-	cmd.AddCommand(flowValidateCmd(env), flowReplayCmd(env), flowGetCmd(env), flowRunsCmd(env), flowDraftCmd(env),
+	cmd.AddCommand(flowValidateCmd(env), flowReplayCmd(env), flowGetCmd(env), flowRunsCmd(env), flowDraftCmd(env), flowSuggestCmd(env),
 		flowSelectionCmd(env, ipc.MethodFlowsActivate), flowSelectionCmd(env, ipc.MethodFlowsShadow))
+	return cmd
+}
+
+func flowSuggestCmd(env Env) *cobra.Command {
+	var model, endpoint string
+	cmd := &cobra.Command{
+		Use: "suggest TASK_ID...", Short: "Ask a configured AI provider to draft a deterministic rule from selected notes",
+		Args: cobra.MinimumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if model == "" || endpoint == "" {
+				return errors.New("--model and --endpoint are required")
+			}
+			s, err := open(cmd.Context(), env)
+			if err != nil {
+				return err
+			}
+			query := ipc.AnalysisParams{WorkspaceID: s.ws, TaskIDs: args, Model: model, Endpoint: endpoint}
+			var result ipc.FlowSuggestion
+			if err := s.cl.Call(cmd.Context(), ipc.MethodFlowsSuggest, query, &result); err != nil {
+				return s.close(err)
+			}
+			return s.close(writeJSON(env.Stdout, result))
+		},
+	}
+	cmd.Flags().StringVar(&model, "model", "", "the registered model name")
+	cmd.Flags().StringVar(&endpoint, "endpoint", "", "the registered HTTPS endpoint")
 	return cmd
 }
 

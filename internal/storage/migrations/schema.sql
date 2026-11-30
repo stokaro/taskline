@@ -1222,6 +1222,9 @@ CREATE INDEX credential_eligibilities_by_principal ON credential_eligibilities (
 
 CREATE INDEX flow_evaluations_recent ON flow_evaluations (workspace_id, flow_id, observed_at DESC, evidence_id, revision DESC);
 
+CREATE INDEX flow_review_group_by_evidence ON flow_evaluations (workspace_id, evidence_id, revision, observed_at DESC, flow_id)
+    WHERE outcome = 'grouped';
+
 CREATE INDEX group_children ON groups (workspace_id, parent_id, parent_depth, sort_key);
 
 CREATE UNIQUE INDEX group_sibling_names ON groups (workspace_id, ifnull(parent_id, ''), name_key)

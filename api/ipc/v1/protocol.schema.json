@@ -2678,6 +2678,32 @@
       ],
       "type": "object"
     },
+    "FlowSuggestion": {
+      "properties": {
+        "attempts": {
+          "type": "integer"
+        },
+        "charged_tokens": {
+          "type": "integer"
+        },
+        "definition": {
+          "maxLength": 1048576,
+          "type": "string"
+        },
+        "failure": {
+          "$ref": "#/$defs/AnalysisState"
+        },
+        "run_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "attempts",
+        "charged_tokens"
+      ],
+      "type": "object"
+    },
     "GetContactParams": {
       "additionalProperties": false,
       "properties": {
@@ -3420,6 +3446,10 @@
         },
         "proposal": {
           "$ref": "#/$defs/Proposal"
+        },
+        "review_group": {
+          "maxLength": 64,
+          "type": "string"
         },
         "source": {
           "$ref": "#/$defs/ProposalSource"
@@ -6875,6 +6905,10 @@
       "flows.shadow": {
         "params": "#/$defs/ShadowFlowParams",
         "result": "#/$defs/MutationResult"
+      },
+      "flows.suggest": {
+        "params": "#/$defs/AnalysisParams",
+        "result": "#/$defs/FlowSuggestion"
       },
       "groups.archive": {
         "params": "#/$defs/ChangeGroupParams",

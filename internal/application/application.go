@@ -248,6 +248,8 @@ type ReadTx interface {
 	ActiveFlowForScope(ctx context.Context, scope FlowScope) (FlowVersion, bool, error)
 	// FlowEvaluations returns recent evaluations of the flow, newest first.
 	FlowEvaluations(ctx context.Context, ws domain.WorkspaceID, id string, limit int) ([]FlowEvaluation, error)
+	// FlowReviewGroup returns the rule's review group at the observed evidence revision.
+	FlowReviewGroup(ctx context.Context, ws domain.WorkspaceID, evidence domain.EvidenceID, revision domain.Revision) (string, error)
 
 	// Reminders returns the live reminders of the task, active or
 	// disabled, for the recipient, or for every recipient when it is zero,

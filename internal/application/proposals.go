@@ -347,6 +347,8 @@ type ProposalView struct {
 	// MatchingTask is the visible task identified by an unambiguous source
 	// link, for review. Its displayed revision is required for attachment.
 	MatchingTask domain.Task
+	// ReviewGroup is the grouping chosen by a verified rule for this evidence revision.
+	ReviewGroup string
 }
 
 // ProposalPage is one page of proposals, the latest created first.
@@ -459,8 +461,13 @@ func (v *proposalViews) view(ctx context.Context, p domain.CaptureProposal) (Pro
 	}
 	r := conn.Record()
 	view := ProposalView{Proposal: p, Evidence: e, Provider: r.Provider, Account: r.Account, Organization: r.Organization}
-	if p.State() == domain.ProposalPending && e.State == EvidencePresent {
-		view.MatchingTask, err = matchProposalSource(ctx, v.tx, e)
+	if p.State() != domain.ProposalPending || e.State != EvidencePresent {
+		return view, nil
 	}
+	view.MatchingTask, err = matchProposalSource(ctx, v.tx, e)
+	if err != nil {
+		return ProposalView{}, err
+	}
+	view.ReviewGroup, err = v.tx.FlowReviewGroup(ctx, v.ws, e.ID, e.Revision)
 	return view, err
 }

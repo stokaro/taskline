@@ -74,7 +74,15 @@ type dispatchRequest struct {
 	Route           application.TaskRoute
 	Model           string
 	MaxOutputTokens int
+	mode            analysisMode
 }
+
+type analysisMode uint8
+
+const (
+	excerptMode analysisMode = iota
+	flowDraftMode
+)
 
 func (r dispatchRequest) modelRequest() (inference.Request, error) {
 	notes := make([]string, 0, len(r.Route.Notes))
@@ -85,11 +93,15 @@ func (r dispatchRequest) modelRequest() (inference.Request, error) {
 	if err != nil {
 		return inference.Request{}, err
 	}
+	system, name, schema := excerptSystem, "taskline_excerpt_v1", excerptSchema
+	if r.mode == flowDraftMode {
+		system, name, schema = flowDraftSystem, "taskline_flow_draft_v1", flowDraftSchema
+	}
 	return inference.Request{
 		Purpose: inference.PurposeAnalysis, Model: r.Model, MaxOutputTokens: r.MaxOutputTokens,
-		System:   excerptSystem,
+		System:   system,
 		Messages: []inference.Message{{Role: inference.RoleUser, Text: string(content)}},
-		Schema:   &inference.Schema{Name: "taskline_excerpt_v1", JSON: []byte(excerptSchema)},
+		Schema:   &inference.Schema{Name: name, JSON: []byte(schema)},
 	}, nil
 }
 

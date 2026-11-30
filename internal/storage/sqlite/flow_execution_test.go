@@ -22,8 +22,12 @@ func activateTestFlow(c *qt.C, e *collectionEnv, evidence domain.EvidenceID, ver
 	if effect != "ignore" {
 		permission = fmt.Sprintf("%q", effect)
 	}
+	var group string
+	if effect == "group" {
+		group = `,"value":"release-review"`
+	}
 	definition := fmt.Sprintf(`{"schema":1,"id":"source-filter","version":%d,"start":"act","permissions":[%s],
-		"steps":[{"id":"act","op":%q}]}`, version, permission, effect)
+		"steps":[{"id":"act","op":%q%s}]}`, version, permission, effect, group)
 	fixture := flows.Event{ID: "fixture", Evidence: "issue", Connection: "synthetic", Resource: "synthetic", Title: "Fixture"}
 	cmd := application.FlowCommand{Workspace: e.ws, Key: e.f.key(), ID: "source-filter", Expected: revision, Version: version}
 	_, err := e.svc.DefineFlow(bounded(c), e.owner, cmd, definition, fixture)
@@ -106,4 +110,31 @@ func TestSelectedFlowUsesStoredScopeAndEvidenceRevisions(t *testing.T) {
 	c.Assert(runs[0].Proof.InputHash, qt.HasLen, 64)
 	c.Assert(runs[0].Outcome, qt.Equals, application.FlowCapture)
 	c.Assert(taskTitles(c, e.f.path), qt.HasLen, 0)
+}
+
+func TestFlowGroupsOnlyTheCurrentProposalRevision(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newCollectionEnv(c, fake.Config{})
+	e.put("anchor", "Previous request", 1)
+	e.scan(c)
+	seed := e.proposals(c)[0].Evidence
+	activateTestFlow(c, e, seed.ID, 1, 0, "group")
+	e.put("release", "Review the release", 11)
+	e.scan(c)
+	groups := func() map[string]string {
+		out := map[string]string{}
+		proposals := e.proposals(c)
+		for i := range proposals {
+			proposal := &proposals[i]
+			out[proposal.Evidence.Title] = proposal.ReviewGroup
+		}
+		return out
+	}
+	c.Assert(groups(), qt.DeepEquals, map[string]string{"Previous request": "", "Review the release": "release-review"})
+
+	activateTestFlow(c, e, seed.ID, 2, 3, "propose")
+	e.put("release", "Review the rescheduled release", 21)
+	e.scan(c)
+	c.Assert(groups(), qt.DeepEquals, map[string]string{"Previous request": "", "Review the rescheduled release": ""})
 }

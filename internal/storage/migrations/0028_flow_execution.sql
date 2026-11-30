@@ -29,3 +29,6 @@ CREATE TABLE flow_evaluations (
 ) STRICT;
 
 CREATE INDEX flow_evaluations_recent ON flow_evaluations (workspace_id, flow_id, observed_at DESC, evidence_id, revision DESC);
+
+CREATE INDEX flow_review_group_by_evidence ON flow_evaluations (workspace_id, evidence_id, revision, observed_at DESC, flow_id)
+    WHERE outcome = 'grouped';

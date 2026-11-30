@@ -92,3 +92,7 @@ func (*memTx) RecordFlowEvaluation(context.Context, application.FlowEvaluation) 
 func (*memTx) FlowEvaluations(context.Context, domain.WorkspaceID, string, int) ([]application.FlowEvaluation, error) {
 	return nil, nil
 }
+
+func (*memTx) FlowReviewGroup(context.Context, domain.WorkspaceID, domain.EvidenceID, domain.Revision) (string, error) {
+	return "", nil
+}

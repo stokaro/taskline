@@ -164,6 +164,19 @@ func (t txn) FlowEvaluations(ctx context.Context, ws domain.WorkspaceID, id stri
 		ORDER BY observed_at DESC, evidence_id, revision DESC LIMIT ?`, ws.String(), id, limit)
 }
 
+func (t txn) FlowReviewGroup(
+	ctx context.Context, ws domain.WorkspaceID, evidence domain.EvidenceID, revision domain.Revision,
+) (string, error) {
+	var group string
+	err := t.tx.QueryRowContext(ctx, `SELECT json_extract(proof, '$.group') FROM flow_evaluations
+		WHERE workspace_id = ? AND evidence_id = ? AND revision = ? AND outcome = 'grouped'
+		ORDER BY observed_at DESC, flow_id LIMIT 1`, ws.String(), evidence.String(), revision).Scan(&group)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return group, errx.Wrap("read the proposal review group", err)
+}
+
 func scanFlowEvaluation(row scanner) (application.FlowEvaluation, error) {
 	var run application.FlowEvaluation
 	var connection, evidence, proof, observed string

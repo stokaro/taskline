@@ -10,6 +10,11 @@ struct InboxProposals: View {
         let decision: TaskStore.ProposalDecision
     }
 
+    private struct ReviewGroup: Identifiable {
+        let id: String?
+        let proposals: [IPC.ListedProposal]
+    }
+
     @Environment(TaskStore.self) private var store
     @State private var proposals: [IPC.ListedProposal] = []
     @State private var more = false
@@ -62,9 +67,16 @@ struct InboxProposals: View {
             } else {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 12) {
-                        ForEach(proposals) { proposal in
-                            proposalRow(proposal)
-                            Divider()
+                        ForEach(reviewGroups) { group in
+                            if let name = group.id {
+                                Text(verbatim: name)
+                                    .font(.title3)
+                                    .accessibilityAddTraits(.isHeader)
+                            }
+                            ForEach(group.proposals) { proposal in
+                                proposalRow(proposal)
+                                Divider()
+                            }
                         }
                         if more {
                             Button("Load More") { Task { await load(after: proposals.last?.id) } }
@@ -88,6 +100,16 @@ struct InboxProposals: View {
         .padding(16)
         .frame(width: 520, height: 420)
         .accessibilityIdentifier("inbox.proposals")
+    }
+
+    private var reviewGroups: [ReviewGroup] {
+        let grouped = Dictionary(grouping: proposals, by: \.reviewGroup)
+        var seen: Set<String?> = []
+        return proposals.compactMap { proposal in
+            let group = proposal.reviewGroup
+            guard seen.insert(group).inserted, let members = grouped[group] else { return nil }
+            return ReviewGroup(id: group, proposals: members)
+        }
     }
 
     private func proposalRow(_ item: IPC.ListedProposal) -> some View {

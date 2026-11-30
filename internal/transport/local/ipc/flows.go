@@ -14,7 +14,18 @@ const (
 	MethodFlowsActivate = "flows.activate"
 	MethodFlowsGet      = "flows.get"
 	MethodFlowsRuns     = "flows.runs"
+	MethodFlowsSuggest  = "flows.suggest"
 )
+
+// FlowSuggestion is a checked draft definition or a typed failure. The
+// owner can edit the suggested definition before storing a draft.
+type FlowSuggestion struct {
+	Definition    string        `json:"definition,omitzero" jsonschema:"maxLength=1048576"`
+	Failure       AnalysisState `json:"failure,omitzero"`
+	RunID         string        `json:"run_id,omitzero" jsonschema:"format=uuid"`
+	Attempts      int           `json:"attempts"`
+	ChargedTokens int64         `json:"charged_tokens"`
+}
 
 // FlowChangeParams names an exact version at the displayed flow revision.
 type FlowChangeParams struct {

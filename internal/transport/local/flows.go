@@ -35,6 +35,8 @@ func (s *Server) flowHandler(method string) handlerFunc {
 		return s.getFlow
 	case ipc.MethodFlowsRuns:
 		return s.flowRuns
+	case ipc.MethodFlowsSuggest:
+		return s.suggestFlow
 	default:
 		return nil
 	}

@@ -37,12 +37,14 @@ extension IPC {
         public let evidence: Evidence
         public let source: Source
         public let matchingTask: TaskMatch?
+        public let reviewGroup: String?
 
         public var id: String { proposal.id }
 
         enum CodingKeys: String, CodingKey {
             case proposal, evidence, source
             case matchingTask = "matching_task"
+            case reviewGroup = "review_group"
         }
     }
 
