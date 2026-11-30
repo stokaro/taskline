@@ -214,6 +214,7 @@ Read/write/admin are distinct scopes. A client holds read, read and write, or ad
 `sources.refresh` requires the write scope. It queues a refresh without changing the schedule revision. Requests that the same upcoming run can serve coalesce.
 
 `proposals.list` is available with read scope. It returns pending proposals by default, alongside the source and a bounded evidence excerpt.
+`matching_task` can identify one visible task at its current revision. Taskline checks exact HTTPS links in the source and in the evidence body against stored source references in the same workspace and origin scope. Competing matches remain unresolved. An exact match appears as an attachment choice in Inbox and is available in JSON output from CLI and MCP.
 `proposals.accept` and `proposals.dismiss` require write scope, an idempotency key, and the proposal revision.
 The native Inbox opens pending proposals with their source, organization, and available excerpt. Both decisions use the revision shown. If the source version changes during review, the app reloads the evidence before offering the decision again.
 
@@ -274,7 +275,7 @@ taskline source schedule CONNECTION_ID team/TEAM_UUID --every 15m --revision 0 -
 ```
 
 MCP provides `sources_list`, `sources_runs`, `sources_refresh`, and the admin-only `sources_set_schedule`.
-The `proposals_list`, `proposals_accept`, and `proposals_dismiss` tools use the same evidence and revision checks.
+The `proposals_list`, `proposals_accept`, `proposals_attach`, and `proposals_dismiss` tools use the same evidence and revision checks.
 
 ## Notification channel administration
 

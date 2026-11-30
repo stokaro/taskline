@@ -148,6 +148,9 @@ type ReadTx interface {
 	TaskContacts(ctx context.Context, ws domain.WorkspaceID, task domain.TaskID) ([]domain.TaskContact, error)
 	// TaskLinks returns the links of the task by sort key, then ID.
 	TaskLinks(ctx context.Context, ws domain.WorkspaceID, task domain.TaskID) ([]domain.TaskLink, error)
+	// TasksBySourceLink returns up to two distinct visible task IDs with the
+	// exact source link and origin. A second ID makes the link ambiguous.
+	TasksBySourceLink(ctx context.Context, ws domain.WorkspaceID, target string, origin domain.Origin) ([]domain.TaskID, error)
 
 	// The source access and credential records that key and acquisition
 	// routing read (internal/keyrouting).

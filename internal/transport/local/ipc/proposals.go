@@ -63,7 +63,7 @@ type Proposal struct {
 	Kind       ProposalKind     `json:"kind"`
 	State      ProposalState    `json:"state"`
 	Superseded SupersededReason `json:"superseded_reason,omitzero"`
-	// TaskID is the task an accepted proposal created.
+	// TaskID is the task associated with an accepted proposal.
 	TaskID     string    `json:"task_id,omitzero" jsonschema:"format=uuid"`
 	EvidenceID string    `json:"evidence_id" jsonschema:"format=uuid"`
 	CreatedAt  time.Time `json:"created_at"`
@@ -84,9 +84,18 @@ func ProposalOf(p domain.CaptureProposal) Proposal {
 // ListedProposal is a proposal with what a reviewer needs to decide: the
 // collected object and the source it comes from.
 type ListedProposal struct {
-	Proposal Proposal         `json:"proposal"`
-	Evidence ProposalEvidence `json:"evidence"`
-	Source   ProposalSource   `json:"source"`
+	Proposal Proposal           `json:"proposal"`
+	Evidence ProposalEvidence   `json:"evidence"`
+	Source   ProposalSource     `json:"source"`
+	Match    *ProposalTaskMatch `json:"matching_task,omitzero"`
+}
+
+// ProposalTaskMatch is a task identified by an exact, unambiguous source link.
+type ProposalTaskMatch struct {
+	ID       string `json:"id" jsonschema:"format=uuid"`
+	Revision int64  `json:"revision" jsonschema:"minimum=1"`
+	Title    string `json:"title" jsonschema:"maxLength=200"`
+	Status   Status `json:"status"`
 }
 
 // ProposalEvidence is the collected object of a proposal. Excerpt is the
@@ -123,7 +132,7 @@ func ListedProposalOf(v application.ProposalView) ListedProposal {
 	excerpt := []rune(e.Body)
 	truncated := len(excerpt) > ProposalExcerptLength || e.BodyTruncated
 	excerpt = excerpt[:min(len(excerpt), ProposalExcerptLength)]
-	return ListedProposal{
+	out := ListedProposal{
 		Proposal: ProposalOf(v.Proposal),
 		Evidence: ProposalEvidence{
 			Revision: int64(e.Revision), State: EvidenceState(e.State), Kind: e.Kind, Title: e.Title, Excerpt: string(excerpt),
@@ -135,6 +144,12 @@ func ListedProposalOf(v application.ProposalView) ListedProposal {
 			OrganizationID: v.Organization.String(),
 		},
 	}
+	if task := v.MatchingTask.Record(); !task.ID.IsZero() {
+		out.Match = &ProposalTaskMatch{
+			ID: task.ID.String(), Revision: int64(task.Revision), Title: task.Title, Status: Status(task.Status),
+		}
+	}
+	return out
 }
 
 // ListProposalsParams asks for one page of proposals in the given states,

@@ -3157,6 +3157,9 @@
         "evidence": {
           "$ref": "#/$defs/ProposalEvidence"
         },
+        "matching_task": {
+          "$ref": "#/$defs/ProposalTaskMatch"
+        },
         "proposal": {
           "$ref": "#/$defs/Proposal"
         },
@@ -3790,6 +3793,32 @@
         "superseded"
       ],
       "type": "string"
+    },
+    "ProposalTaskMatch": {
+      "properties": {
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "status": {
+          "$ref": "#/$defs/Status"
+        },
+        "title": {
+          "maxLength": 200,
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "revision",
+        "title",
+        "status"
+      ],
+      "type": "object"
     },
     "QuietHours": {
       "properties": {

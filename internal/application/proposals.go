@@ -344,6 +344,9 @@ type ProposalView struct {
 	Provider     string
 	Account      string
 	Organization domain.OrganizationID
+	// MatchingTask is the visible task identified by an unambiguous source
+	// link, for review. Its displayed revision is required for attachment.
+	MatchingTask domain.Task
 }
 
 // ProposalPage is one page of proposals, the latest created first.
@@ -455,5 +458,9 @@ func (v *proposalViews) view(ctx context.Context, p domain.CaptureProposal) (Pro
 		v.conns[e.Connection] = conn
 	}
 	r := conn.Record()
-	return ProposalView{Proposal: p, Evidence: e, Provider: r.Provider, Account: r.Account, Organization: r.Organization}, nil
+	view := ProposalView{Proposal: p, Evidence: e, Provider: r.Provider, Account: r.Account, Organization: r.Organization}
+	if p.State() == domain.ProposalPending && e.State == EvidencePresent {
+		view.MatchingTask, err = matchProposalSource(ctx, v.tx, e)
+	}
+	return view, err
 }

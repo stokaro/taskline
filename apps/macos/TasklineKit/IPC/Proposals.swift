@@ -26,11 +26,24 @@ extension IPC {
             }
         }
 
+        public struct TaskMatch: Decodable, Sendable {
+            public let id: String
+            public let revision: Int64
+            public let title: String
+            public let status: TaskStatus
+        }
+
         public let proposal: Proposal
         public let evidence: Evidence
         public let source: Source
+        public let matchingTask: TaskMatch?
 
         public var id: String { proposal.id }
+
+        enum CodingKeys: String, CodingKey {
+            case proposal, evidence, source
+            case matchingTask = "matching_task"
+        }
     }
 
     struct ListProposalsParams: Encodable, Sendable {

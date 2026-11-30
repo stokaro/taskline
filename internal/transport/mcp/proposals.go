@@ -64,11 +64,15 @@ func proposalsListTool() *mcpsdk.Tool {
 			memberConnection: uuidString(), memberResource: str(), memberProvider: str(), "account": str(),
 			"organization_id": uuidString(),
 		}, memberConnection, memberResource, "provider"),
+		"matching_task": object(schema{
+			"id": uuidString(), memberRevision: integer(1), memberTitle: text(200), memberStatus: enum(ipc.Status("").Enum()),
+		}, "id", memberRevision, memberTitle, memberStatus),
 	}, "proposal", "evidence", "source")
 	return &mcpsdk.Tool{
 		Name: ToolProposalsList, Title: "List capture proposals",
 		Description: "Lists collected evidence that was proposed as a task. Review the evidence and keep the proposal ID " +
-			"and revision before accepting or dismissing it. Pending proposals are shown by default.",
+			"and revision before deciding it. A unique exact source link can suggest a task to attach. " +
+			"Pending proposals are shown by default.",
 		InputSchema: inputOf("proposal", schema{
 			"states":    array(enum(ipc.ProposalState("").Enum())).with("maxItems", 4).with("uniqueItems", true),
 			"after_id":  described(uuidString(), "The last proposal ID from the previous page."),

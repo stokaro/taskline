@@ -1192,6 +1192,9 @@ CREATE INDEX task_contacts_by_task ON task_contacts (workspace_id, task_id, sort
 
 CREATE INDEX task_links_by_origin ON task_links (workspace_id, source_origin_id) WHERE source_origin_id IS NOT NULL;
 
+CREATE INDEX task_links_by_source_target ON task_links (workspace_id, target, task_id, source_origin_id)
+    WHERE kind = 'source_reference';
+
 CREATE INDEX task_links_by_task ON task_links (workspace_id, task_id, sort_key);
 
 CREATE INDEX tasks_archived ON tasks (workspace_id, created_at, id)

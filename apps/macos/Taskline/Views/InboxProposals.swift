@@ -19,7 +19,7 @@ struct InboxProposals: View {
     @State private var issue: String?
     @State private var attachment: IPC.ListedProposal?
     @State private var taskQuery = ""
-    @State private var target: IPC.TaskSummary?
+    @State private var target: (id: String, revision: Int64)?
     @State private var decisionKeys: [PendingDecision: String] = [:]
 
     var body: some View {
@@ -116,7 +116,7 @@ struct InboxProposals: View {
                 if store.canAttachProposal {
                     Button("Attach to Task…") {
                         taskQuery = ""
-                        target = nil
+                        target = item.matchingTask.map { ($0.id, $0.revision) }
                         attachment = item
                     }
                 }
@@ -129,11 +129,28 @@ struct InboxProposals: View {
     private func chooseTask(for item: IPC.ListedProposal) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(verbatim: item.evidence.title).font(.headline)
+            if let match = item.matchingTask {
+                Button {
+                    target = (match.id, match.revision)
+                } label: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Label("Exact Source Match", systemImage: "link")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        HStack {
+                            Text(verbatim: match.title)
+                            Spacer()
+                            Text(match.status.title).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .accessibilityAddTraits(target?.id == match.id ? [.isSelected] : [])
+            }
             TextField("Search Tasks", text: $taskQuery)
             List {
                 ForEach(store.rows(.all, matching: TaskSearch(taskQuery))) { row in
                     Button {
-                        target = store.known(row.id)
+                        target = store.known(row.id).map { ($0.id, $0.revision) }
                     } label: {
                         Label(
                             row.title,

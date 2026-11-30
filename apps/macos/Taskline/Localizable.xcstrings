@@ -1711,6 +1711,16 @@
         }
       }
     },
+    "Exact Source Match" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Точное совпадение по ссылке"
+          }
+        }
+      }
+    },
     "Existing Tasks" : {
       "localizations" : {
         "ru" : {

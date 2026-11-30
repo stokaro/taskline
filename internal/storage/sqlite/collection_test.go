@@ -285,6 +285,52 @@ func TestProposalDecisionsInTheStore(t *testing.T) {
 	c.Assert(column[int](c, e.f.raw(), `SELECT count(*) FROM source_origins`), qt.DeepEquals, []int{0})
 }
 
+func TestProposalSourceMatchInTheStore(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newCollectionEnv(c, fake.Config{})
+	e.put("issue", "Release maintenance", 1)
+	e.scan(c)
+	original := e.proposals(c)[0]
+	accepted, err := e.svc.AcceptProposal(bounded(c), e.owner, application.AcceptProposal{
+		Workspace: e.ws, Key: e.f.key(), ID: original.Proposal.ID(), ExpectedRevision: original.Proposal.Revision(),
+	})
+	c.Assert(err, qt.IsNil)
+	originalTask := accepted.Task()
+	done, err := e.svc.TransitionTask(bounded(c), e.owner, application.TransitionTask{
+		Workspace: e.ws, Key: e.f.key(), ID: originalTask.ID(), ExpectedRevision: originalTask.Revision(),
+		Transition: domain.Transition{Action: domain.ActionComplete},
+	})
+	c.Assert(err, qt.IsNil)
+	e.source.Put(e.account, e.resource, fake.Object{
+		ID: "repeat", Title: "A follow-up message", At: sourceMinute(11),
+		Body: "Details in [the original issue](" + original.Evidence.URL + ")",
+	})
+	e.put("unrelated", "Release maintenance", 12)
+	e.scan(c)
+	var linked application.ProposalView
+	for _, proposal := range e.proposals(c) {
+		if proposal.Evidence.ExternalID == "repeat" {
+			linked = proposal
+			continue
+		}
+		c.Assert(proposal.MatchingTask.ID().IsZero(), qt.IsTrue)
+	}
+	c.Assert(linked.MatchingTask.ID(), qt.Equals, originalTask.ID())
+	c.Assert(linked.MatchingTask.Revision(), qt.Equals, done.Task().Revision())
+	c.Assert(linked.MatchingTask.Status(), qt.Equals, domain.StatusCompleted)
+	c.Assert(linked.Proposal.State(), qt.Equals, domain.ProposalPending)
+
+	_, err = e.svc.AssignTaskOrganization(bounded(c), e.owner, application.AssignTaskOrganization{
+		Workspace: e.ws, Key: e.f.key(), ID: originalTask.ID(), ExpectedRevision: done.Task().Revision(),
+		Organization: domain.TaskOrganization{Assignment: domain.AssignmentExplicit, ID: e.beta},
+	})
+	c.Assert(err, qt.IsNil)
+	for _, proposal := range e.proposals(c) {
+		c.Assert(proposal.MatchingTask.ID().IsZero(), qt.IsTrue)
+	}
+}
+
 // The store refuses what the port says it refuses.
 func TestCollectionConstraints(t *testing.T) {
 	t.Parallel()
