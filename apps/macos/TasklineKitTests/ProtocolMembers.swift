@@ -119,6 +119,8 @@ enum ProtocolMembers {
         ("GetContextParams", keys(IPC.GetContextParams.CodingKeys.self)),
         ("GetContextResult", keys(IPC.GetContextResult.CodingKeys.self)),
         ("ContextCard", keys(IPC.ContextCard.CodingKeys.self)),
+        ("ContextSnapshot", keys(IPC.ContextSnapshot.CodingKeys.self)),
+        ("ContextObligation", keys(IPC.ContextObligation.CodingKeys.self)),
         ("ContextActivity", keys(IPC.ContextActivity.CodingKeys.self)),
         ("RecentContextsParams", keys(IPC.RecentContextsParams.CodingKeys.self)),
         ("RecentContextsResult", keys(IPC.RecentContextsResult.CodingKeys.self)),

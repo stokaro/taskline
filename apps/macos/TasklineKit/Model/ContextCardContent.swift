@@ -94,6 +94,7 @@ public struct ContextCardContent: Hashable, Sendable {
     public var activity: [Activity]
     public var links: [Link]
     public var people: [Person]
+    public var snapshot: IPC.ContextSnapshot?
 
     public init(_ card: IPC.ContextCard) {
         ref = card.ref
@@ -113,6 +114,7 @@ public struct ContextCardContent: Hashable, Sendable {
         note = card.resumeNote ?? ""
         noteUpdatedAt = card.resumeUpdatedAt?.date
         isCurrent = card.current
+        snapshot = card.snapshot
         nextTasks = card.nextTasks.prefix(5).map {
             NextTask(id: $0.id, title: $0.title, urgency: $0.urgency, pinned: $0.pinned)
         }

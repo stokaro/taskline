@@ -18,9 +18,9 @@ struct ContextCardView: View {
         VStack(alignment: .leading, spacing: 12) {
             header
             note
-            if !content.nextTasks.isEmpty {
+            if !nextActions.isEmpty {
                 section(String(localized: "Next")) {
-                    ForEach(content.nextTasks) { task in
+                    ForEach(nextActions) { task in
                         Button {
                             model.context.show(taskID: task.id)
                         } label: {
@@ -31,6 +31,9 @@ struct ContextCardView: View {
                         .accessibilityIdentifier("context.nextTask")
                     }
                 }
+            }
+            if let snapshot = content.snapshot, !snapshot.waiting.isEmpty {
+                ContextWaitingSection(rows: snapshot.waiting, more: snapshot.moreTasks)
             }
             if !content.links.isEmpty {
                 section(String(localized: "Links")) {
@@ -55,13 +58,20 @@ struct ContextCardView: View {
                     }
                 }
             }
-            if store.canReviewContextItems { ContextItemsSection(target: content.ref).id(content.ref) }
+            if store.canReviewContextItems {
+                ContextItemsSection(target: content.ref, snapshot: content.snapshot).id(content.ref)
+            }
             actions
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("Context"))
         .accessibilityIdentifier("context.card")
         .onAppear { Metrics.contextCardShown() }
+    }
+
+    private var nextActions: [ContextCardContent.NextTask] {
+        let waiting = Set(content.snapshot?.waiting.map(\.taskID) ?? [])
+        return content.nextTasks.filter { !waiting.contains($0.id) }
     }
 
     private var header: some View {

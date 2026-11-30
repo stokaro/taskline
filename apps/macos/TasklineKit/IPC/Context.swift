@@ -102,6 +102,37 @@ extension IPC {
         }
     }
 
+    public struct ContextSnapshot: Codable, Hashable, Sendable {
+        public var version: Int
+        public var knowledge: [ContextItemView]
+        public var uncertain: [ContextItemView]
+        public var actions: [ContextObligation]
+        public var waiting: [ContextObligation]
+        public var moreItems: Bool
+        public var moreTasks: Bool
+
+        public enum CodingKeys: String, CodingKey, CaseIterable {
+            case version, knowledge, uncertain, actions, waiting
+            case moreItems = "more_items"
+            case moreTasks = "more_tasks"
+        }
+    }
+
+    public struct ContextObligation: Codable, Hashable, Sendable, Identifiable {
+        public var taskID: String
+        public var revision: Int64
+        public var title: String
+        public var status: TaskStatus
+        public var reviewAt: Timestamp?
+        public var id: String { taskID }
+
+        public enum CodingKeys: String, CodingKey, CaseIterable {
+            case taskID = "task_id"
+            case revision, title, status
+            case reviewAt = "review_at"
+        }
+    }
+
     /// What the context card of a task or a group shows.
     public struct ContextCard: Codable, Hashable, Sendable, Identifiable {
         public var kind: ContextKind
@@ -134,6 +165,7 @@ extension IPC {
         /// The people of a task, every contact related to it, in their
         /// order; absent when the task has none, and for a group.
         public var contacts: [TaskContact]?
+        public var snapshot: ContextSnapshot?
 
         public enum CodingKeys: String, CodingKey, CaseIterable {
             case kind, id, title, name, status
@@ -147,7 +179,7 @@ extension IPC {
             case current
             case resumedAt = "resumed_at"
             case nextTasks = "next_tasks"
-            case recent, links, contacts
+            case recent, links, contacts, snapshot
         }
     }
 

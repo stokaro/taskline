@@ -1604,6 +1604,9 @@
           "minimum": 1,
           "type": "integer"
         },
+        "snapshot": {
+          "$ref": "#/$defs/ContextSnapshot"
+        },
         "status": {
           "$ref": "#/$defs/Status"
         },
@@ -1725,6 +1728,88 @@
         "group"
       ],
       "type": "string"
+    },
+    "ContextObligation": {
+      "properties": {
+        "review_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "status": {
+          "$ref": "#/$defs/Status"
+        },
+        "task_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 200,
+          "type": "string"
+        }
+      },
+      "required": [
+        "task_id",
+        "revision",
+        "title",
+        "status"
+      ],
+      "type": "object"
+    },
+    "ContextSnapshot": {
+      "properties": {
+        "actions": {
+          "items": {
+            "$ref": "#/$defs/ContextObligation"
+          },
+          "maxItems": 10,
+          "type": "array"
+        },
+        "knowledge": {
+          "items": {
+            "$ref": "#/$defs/ContextItemView"
+          },
+          "maxItems": 6,
+          "type": "array"
+        },
+        "more_items": {
+          "type": "boolean"
+        },
+        "more_tasks": {
+          "type": "boolean"
+        },
+        "uncertain": {
+          "items": {
+            "$ref": "#/$defs/ContextItemView"
+          },
+          "maxItems": 6,
+          "type": "array"
+        },
+        "version": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "waiting": {
+          "items": {
+            "$ref": "#/$defs/ContextObligation"
+          },
+          "maxItems": 10,
+          "type": "array"
+        }
+      },
+      "required": [
+        "version",
+        "knowledge",
+        "uncertain",
+        "actions",
+        "waiting",
+        "more_items",
+        "more_tasks"
+      ],
+      "type": "object"
     },
     "ContextStatement": {
       "properties": {

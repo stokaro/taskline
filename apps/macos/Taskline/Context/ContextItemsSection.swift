@@ -3,6 +3,7 @@ import TasklineKit
 
 struct ContextItemsSection: View {
     let target: ContextRef
+    let snapshot: IPC.ContextSnapshot?
     @Environment(TaskStore.self) private var store
     @State private var expanded = false
     @State private var loaded = false
@@ -36,7 +37,7 @@ struct ContextItemsSection: View {
 
     private var listing: some View {
         VStack(alignment: .leading, spacing: 8) {
-            ForEach(items) { view in
+            ForEach(visibleItems) { view in
                 HStack(alignment: .top, spacing: 8) {
                     statement(view)
                     Spacer(minLength: 8)
@@ -58,6 +59,12 @@ struct ContextItemsSection: View {
             }
             .disabled(loading)
         }
+    }
+
+    private var visibleItems: [IPC.ContextItemView] {
+        if loaded { return items }
+        guard let snapshot else { return [] }
+        return snapshot.knowledge + snapshot.uncertain
     }
 
     private var editor: some View {

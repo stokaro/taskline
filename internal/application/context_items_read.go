@@ -3,6 +3,7 @@ package application
 import (
 	"cmp"
 	"context"
+	"errors"
 	"time"
 
 	"github.com/stokaro/taskline/internal/domain"
@@ -169,6 +170,9 @@ func contextInputState(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, re
 
 func contextInputAvailable(ctx context.Context, tx ReadTx, e Evidence) (bool, error) {
 	conn, err := tx.SourceConnection(ctx, e.Workspace, e.Connection)
+	if errors.Is(err, ErrNotFound) {
+		return false, nil
+	}
 	if err != nil || !conn.Selects(e.Resource) {
 		return false, err
 	}

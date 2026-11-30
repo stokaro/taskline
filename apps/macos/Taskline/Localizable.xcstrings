@@ -396,6 +396,16 @@
         }
       }
     },
+    "Additional tasks in this context." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В этом контексте есть ещё задачи."
+          }
+        }
+      }
+    },
     "Address" : {
       "comment" : "The field for a link's web address.",
       "localizations" : {
@@ -6419,6 +6429,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ожидает"
+          }
+        }
+      }
+    },
+    "Waiting for Follow-up" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ожидают проверки"
           }
         }
       }

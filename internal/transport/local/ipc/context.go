@@ -131,6 +131,8 @@ type ContextCard struct {
 	// has none, and on a group's card.
 	Links    []TaskLink    `json:"links,omitzero" jsonschema:"maxItems=3"`
 	Contacts []TaskContact `json:"contacts,omitzero" jsonschema:"maxItems=50"`
+	// Snapshot derives maintained knowledge and obligations from the same read.
+	Snapshot *ContextSnapshot `json:"snapshot,omitzero"`
 }
 
 // RecentContextsParams asks for the tasks and the groups the principal
@@ -245,5 +247,6 @@ func ContextCardOf(card application.ContextCard) ContextCard {
 	for i := range card.Contacts {
 		out.Contacts = append(out.Contacts, TaskContactOf(card.Contacts[i]))
 	}
+	out.Snapshot = contextSnapshotOf(card.Snapshot)
 	return out
 }

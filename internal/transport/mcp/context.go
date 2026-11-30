@@ -82,7 +82,23 @@ func cardSchema() schema {
 				"Absent when the task has none, and for a group. "+linkRule),
 		"contacts": described(array(taskContactSchema()).with("maxItems", domain.MaxTaskContacts),
 			"The people related to a task, in their order. Absent when the task has none, and for a group. "+contactRule),
+		"snapshot": contextSnapshotSchema(),
 	}, memberKind, "id", memberRevision, "current", "next_tasks", "recent")
+}
+
+func contextSnapshotSchema() schema {
+	obligation := object(schema{
+		memberTask: uuidString(), memberTitle: text(200), memberRevision: integer(1),
+		memberStatus: enum(ipc.Status("").Enum()), memberReviewAt: timestamp(),
+	}, memberTask, memberTitle, memberRevision, memberStatus)
+	return object(schema{
+		"version":    integer(1),
+		"knowledge":  array(contextItemViewSchema()).with("maxItems", application.MaxSnapshotItems),
+		"uncertain":  array(contextItemViewSchema()).with("maxItems", application.MaxSnapshotItems),
+		"actions":    array(obligation).with("maxItems", application.MaxSnapshotObligations),
+		"waiting":    array(obligation).with("maxItems", application.MaxSnapshotObligations),
+		"more_items": typed("boolean"), "more_tasks": typed("boolean"),
+	}, "version", "knowledge", "uncertain", "actions", "waiting", "more_items", "more_tasks")
 }
 
 func contextGetTool() *mcpsdk.Tool {

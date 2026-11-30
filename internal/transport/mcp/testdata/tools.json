@@ -420,6 +420,376 @@
               "minimum": 1,
               "type": "integer"
             },
+            "snapshot": {
+              "properties": {
+                "actions": {
+                  "items": {
+                    "properties": {
+                      "review_at": {
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      "revision": {
+                        "minimum": 1,
+                        "type": "integer"
+                      },
+                      "status": {
+                        "enum": [
+                          "open",
+                          "in_progress",
+                          "waiting",
+                          "completed",
+                          "canceled"
+                        ],
+                        "type": "string"
+                      },
+                      "task_id": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "title": {
+                        "maxLength": 200,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "task_id",
+                      "title",
+                      "revision",
+                      "status"
+                    ],
+                    "type": "object"
+                  },
+                  "maxItems": 10,
+                  "type": "array"
+                },
+                "knowledge": {
+                  "items": {
+                    "properties": {
+                      "item": {
+                        "properties": {
+                          "group_id": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "id": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "observed_at": {
+                            "format": "date-time",
+                            "type": "string"
+                          },
+                          "recorded_at": {
+                            "format": "date-time",
+                            "type": "string"
+                          },
+                          "recorded_by": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "revision": {
+                            "minimum": 1,
+                            "type": "integer"
+                          },
+                          "statement": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "effective_from": {
+                                "format": "date-time",
+                                "type": "string"
+                              },
+                              "effective_until": {
+                                "format": "date-time",
+                                "type": "string"
+                              },
+                              "evidence": {
+                                "items": {
+                                  "properties": {
+                                    "evidence_id": {
+                                      "format": "uuid",
+                                      "type": "string"
+                                    },
+                                    "revision": {
+                                      "minimum": 1,
+                                      "type": "integer"
+                                    }
+                                  },
+                                  "required": [
+                                    "evidence_id",
+                                    "revision"
+                                  ],
+                                  "type": "object"
+                                },
+                                "maxItems": 12,
+                                "type": "array"
+                              },
+                              "kind": {
+                                "enum": [
+                                  "fact",
+                                  "decision"
+                                ],
+                                "type": "string"
+                              },
+                              "reason": {
+                                "maxLength": 500,
+                                "type": "string"
+                              },
+                              "state": {
+                                "enum": [
+                                  "proposed",
+                                  "current",
+                                  "disputed",
+                                  "superseded",
+                                  "retracted"
+                                ],
+                                "type": "string"
+                              },
+                              "text": {
+                                "maxLength": 1000,
+                                "minLength": 1,
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "state",
+                              "text"
+                            ],
+                            "type": "object"
+                          },
+                          "task_id": {
+                            "format": "uuid",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "revision",
+                          "statement",
+                          "observed_at",
+                          "recorded_at",
+                          "recorded_by"
+                        ],
+                        "type": "object"
+                      },
+                      "verification": {
+                        "enum": [
+                          "current",
+                          "due",
+                          "unknown"
+                        ],
+                        "type": "string"
+                      },
+                      "verified_at": {
+                        "format": "date-time",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "item",
+                      "verification"
+                    ],
+                    "type": "object"
+                  },
+                  "maxItems": 6,
+                  "type": "array"
+                },
+                "more_items": {
+                  "type": "boolean"
+                },
+                "more_tasks": {
+                  "type": "boolean"
+                },
+                "uncertain": {
+                  "items": {
+                    "properties": {
+                      "item": {
+                        "properties": {
+                          "group_id": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "id": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "observed_at": {
+                            "format": "date-time",
+                            "type": "string"
+                          },
+                          "recorded_at": {
+                            "format": "date-time",
+                            "type": "string"
+                          },
+                          "recorded_by": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "revision": {
+                            "minimum": 1,
+                            "type": "integer"
+                          },
+                          "statement": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "effective_from": {
+                                "format": "date-time",
+                                "type": "string"
+                              },
+                              "effective_until": {
+                                "format": "date-time",
+                                "type": "string"
+                              },
+                              "evidence": {
+                                "items": {
+                                  "properties": {
+                                    "evidence_id": {
+                                      "format": "uuid",
+                                      "type": "string"
+                                    },
+                                    "revision": {
+                                      "minimum": 1,
+                                      "type": "integer"
+                                    }
+                                  },
+                                  "required": [
+                                    "evidence_id",
+                                    "revision"
+                                  ],
+                                  "type": "object"
+                                },
+                                "maxItems": 12,
+                                "type": "array"
+                              },
+                              "kind": {
+                                "enum": [
+                                  "fact",
+                                  "decision"
+                                ],
+                                "type": "string"
+                              },
+                              "reason": {
+                                "maxLength": 500,
+                                "type": "string"
+                              },
+                              "state": {
+                                "enum": [
+                                  "proposed",
+                                  "current",
+                                  "disputed",
+                                  "superseded",
+                                  "retracted"
+                                ],
+                                "type": "string"
+                              },
+                              "text": {
+                                "maxLength": 1000,
+                                "minLength": 1,
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "state",
+                              "text"
+                            ],
+                            "type": "object"
+                          },
+                          "task_id": {
+                            "format": "uuid",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "revision",
+                          "statement",
+                          "observed_at",
+                          "recorded_at",
+                          "recorded_by"
+                        ],
+                        "type": "object"
+                      },
+                      "verification": {
+                        "enum": [
+                          "current",
+                          "due",
+                          "unknown"
+                        ],
+                        "type": "string"
+                      },
+                      "verified_at": {
+                        "format": "date-time",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "item",
+                      "verification"
+                    ],
+                    "type": "object"
+                  },
+                  "maxItems": 6,
+                  "type": "array"
+                },
+                "version": {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "waiting": {
+                  "items": {
+                    "properties": {
+                      "review_at": {
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      "revision": {
+                        "minimum": 1,
+                        "type": "integer"
+                      },
+                      "status": {
+                        "enum": [
+                          "open",
+                          "in_progress",
+                          "waiting",
+                          "completed",
+                          "canceled"
+                        ],
+                        "type": "string"
+                      },
+                      "task_id": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "title": {
+                        "maxLength": 200,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "task_id",
+                      "title",
+                      "revision",
+                      "status"
+                    ],
+                    "type": "object"
+                  },
+                  "maxItems": 10,
+                  "type": "array"
+                }
+              },
+              "required": [
+                "version",
+                "knowledge",
+                "uncertain",
+                "actions",
+                "waiting",
+                "more_items",
+                "more_tasks"
+              ],
+              "type": "object"
+            },
             "status": {
               "description": "The status of a task; absent for a group.",
               "enum": [

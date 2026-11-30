@@ -497,6 +497,24 @@ func fixtures(c *qt.C) []fixture {
 			Kind: "group", ID: fxGroup, Name: "Paperwork", ParentID: fxRootGroup, Revision: 4, ArchivedAt: fxTime(11),
 			NextTasks: []ipc.TaskSummary{}, Recent: []ipc.ContextActivity{},
 		}}},
+		{"GetContextResult/maintained-snapshot", ipc.GetContextResult{Card: &ipc.ContextCard{
+			Kind: "group", ID: fxGroup, Name: "Paperwork", Revision: 1,
+			NextTasks: []ipc.TaskSummary{}, Recent: []ipc.ContextActivity{},
+			Snapshot: &ipc.ContextSnapshot{
+				Version: 1, Uncertain: []ipc.ContextItemView{}, Actions: []ipc.ContextObligation{},
+				Knowledge: []ipc.ContextItemView{{
+					Item: ipc.ContextItem{
+						ID: "7bed8af9-9780-4124-ba8e-ac522d2cbb5c", GroupID: fxGroup, Revision: 1,
+						Statement:  ipc.ContextStatement{Kind: "decision", State: "current", Text: "Review on Fridays."},
+						ObservedAt: fxTime(5), RecordedAt: fxTime(5), RecordedBy: fxOwner,
+					},
+					Verification: "current", VerifiedAt: fxTime(5),
+				}},
+				Waiting: []ipc.ContextObligation{{
+					TaskID: fxTaskA, Revision: 1, Title: "Wait for the approval", Status: "open", ReviewAt: fxTime(30),
+				}},
+			},
+		}}},
 		{"GetContextResult/none", ipc.GetContextResult{}},
 		{"RecentContextsParams/workspace", ipc.RecentContextsParams{WorkspaceID: fxWorkspace}},
 		// The current task, then an archived subgroup resumed before it.
