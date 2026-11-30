@@ -430,8 +430,7 @@ final class AccessibilityAuditTests: XCTestCase {
             app.typeText(title + "\r")
             XCTAssert(name.waitForNonExistence(timeout: 10))
         }
-        let home = app.descendants(matching: .any).matching(identifier: "sidebar.group")
-            .matching(NSPredicate(format: "label == %@", "Home")).firstMatch
+        let home = taskline.groupRow("Home")
         XCTAssert(home.waitForExistence(timeout: 10), "the sidebar does not show the group")
         home.rightClick()
         app.menuItems["New Subgroup…"].click()

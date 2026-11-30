@@ -9,12 +9,6 @@ final class ListOrderUITests: XCTestCase {
         continueAfterFailure = false
     }
 
-    @MainActor
-    private func group(_ name: String, in app: XCUIApplication) -> XCUIElement {
-        app.descendants(matching: .any).matching(identifier: "sidebar.group")
-            .matching(NSPredicate(format: "label == %@", name)).firstMatch
-    }
-
     /// Whether the first row is above the second.
     @MainActor
     private func isAbove(_ upper: XCUIElement, _ lower: XCUIElement) -> Bool {
@@ -43,7 +37,7 @@ final class ListOrderUITests: XCTestCase {
         let field = app.textFields["group.name"]
         XCTAssert(field.waitForExistence(timeout: 10), "no sheet asks for the group's name")
         app.typeText("Home\r")
-        let home = group("Home", in: app)
+        let home = taskline.groupRow("Home")
         XCTAssert(home.waitForExistence(timeout: 10), "the sidebar does not show the new group")
 
         let inbox = app.descendants(matching: .any)["sidebar.inbox"]

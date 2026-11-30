@@ -100,6 +100,18 @@ final class TestApp {
             .containing(NSPredicate(format: "label == %@ OR value == %@", title, title))
     }
 
+    /// Finds a group by the name exposed to accessibility, including a
+    /// subgroup whose name is followed by its parent's name.
+    func groupRow(_ name: String) -> XCUIElement {
+        let prefix = name + ", in "
+        return app.descendants(matching: .any).matching(identifier: "sidebar.group")
+            .matching(
+                NSPredicate(
+                    format: "label == %@ OR value == %@ OR label BEGINSWITH %@ OR value BEGINSWITH %@",
+                    name, name, prefix, prefix)
+            ).firstMatch
+    }
+
     /// Waits until the element's accessibility value is value.
     func waitForValue(_ element: XCUIElement, _ value: String, timeout: TimeInterval = 10) -> Bool {
         let expectation = XCTNSPredicateExpectation(
