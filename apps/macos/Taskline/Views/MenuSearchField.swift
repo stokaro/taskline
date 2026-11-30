@@ -16,6 +16,7 @@ struct MenuSearchField: View {
             Text("Search Tasks")
         }
         .textFieldStyle(.roundedBorder)
+        .accessibilityLabel(Text("Search Tasks"))
         .accessibilityIdentifier("menu.search")
         .onChange(of: model.menuSearch) { _, query in store.searchCore(query, for: .menu) }
         // A search left from an earlier opening would hide the list.

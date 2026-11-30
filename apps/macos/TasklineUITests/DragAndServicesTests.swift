@@ -66,16 +66,16 @@ final class DragAndServicesTests: XCTestCase {
         addTeardownBlock { @MainActor in taskline.finish() }
         taskline.app.launch()
         XCTAssert(taskline.windowCapture.waitForExistence(timeout: 15))
-        let selection = NSPasteboard(name: NSPasteboard.Name("TasklineUITests.selection"))
+        let selection = NSPasteboard.withUniqueName()
+        defer { selection.releaseGlobally() }
         selection.clearContents()
-        selection.setString("Pick up the dry cleaning\nTicket 42", forType: .string)
+        XCTAssert(selection.setString("Pick up the dry cleaning\nTicket 42", forType: .string))
         let deadline = Date.now.addingTimeInterval(20)
         var performed = NSPerformService("New Task from Selection", selection)
         while !performed, Date.now < deadline {
             RunLoop.current.run(until: Date.now.addingTimeInterval(1))
             performed = NSPerformService("New Task from Selection", selection)
         }
-        selection.releaseGlobally()
         XCTAssert(performed, "the service is not registered")
         XCTAssert(
             taskline.waitForValue(taskline.panelCapture, "Pick up the dry cleaning"),

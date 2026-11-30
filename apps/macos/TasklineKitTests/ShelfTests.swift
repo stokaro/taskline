@@ -173,6 +173,9 @@ struct OrganizationTests {
         await eventually { store.pendingCount == 0 }
         #expect(core.tasks[id]?.organizationAssignment == .explicit)
         #expect(core.tasks[id]?.organizationID == nil)
+        await eventually("the saved explicit personal assignment has its author") {
+            store.organization(of: id)?.source == .task(by: .user)
+        }
         #expect(core.calls(.tasksAssignOrganization).count == 3)
         await store.prepareForQuit()
     }

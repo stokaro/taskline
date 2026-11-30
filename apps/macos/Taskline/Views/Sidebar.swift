@@ -10,7 +10,6 @@ struct Sidebar: View {
     @Environment(TaskStore.self) private var store
 
     var body: some View {
-        @Bindable var model = model
         let groups = store.groupRows
         let counts = store.groupCounts
         List(selection: selection) {
@@ -52,11 +51,6 @@ struct Sidebar: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .help(Text("Make a group for tasks"))
             .accessibilityIdentifier("sidebar.newGroup")
-        }
-        .sheet(item: $model.groupSheet) { sheet in
-            GroupNameSheet(sheet: sheet)
-                .environment(model)
-                .environment(store)
         }
         .onChange(of: groups, initial: true) { model.leaveMissingGroup() }
         .onChange(of: store.hasLoaded) { model.leaveMissingGroup() }
@@ -171,6 +165,7 @@ struct GroupNameSheet: View {
         }
         .padding(20)
         .frame(width: 340)
+        .hostingViewLabel(title, namesWindow: true)
         .onAppear {
             if case .rename(let id) = sheet {
                 name = store.groupRow(id)?.name ?? ""

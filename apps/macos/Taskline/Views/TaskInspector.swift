@@ -20,9 +20,13 @@ struct TaskInspector: View {
                 TaskFields(task: task).id(task.id)
             } else {
                 ContentUnavailableView {
-                    Label("No Task Selected", systemImage: "sidebar.right")
+                    Label {
+                        Text("No Task Selected").foregroundStyle(.primary)
+                    } icon: {
+                        Image(systemName: "sidebar.right").foregroundStyle(Color(.secondaryText))
+                    }
                 } description: {
-                    Text("Select a task to see and change it.")
+                    Text("Select a task to see and change it.").foregroundStyle(Color(.secondaryText))
                 }
                 .accessibilityIdentifier("inspector.empty")
             }

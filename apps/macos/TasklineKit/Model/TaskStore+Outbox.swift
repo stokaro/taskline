@@ -150,8 +150,13 @@ extension TaskStore {
         _ result: IPC.MutationResult, of entry: PendingMutation, session: any CoreCalling, workspace: String
     ) async throws {
         if let task = result.task {
-            upsert(task.summary)
-            storeDetails(task)
+            if case .assign = entry.kind {
+                // The result carries the assignment but the author comes from task details.
+                try await reload(task.summary.id, session: session, workspace: workspace)
+            } else {
+                upsert(task.summary)
+                storeDetails(task)
+            }
             refreshShelf()
         }
         if let group = result.group { upsertGroup(group) }

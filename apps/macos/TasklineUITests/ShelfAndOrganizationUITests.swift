@@ -55,17 +55,22 @@ final class ShelfAndOrganizationUITests: XCTestCase {
         app.typeKey("i", modifierFlags: [.option, .command])
         let field = app.popUpButtons["inspector.organization"]
         XCTAssert(field.waitForExistence(timeout: 10), "the inspector has no organization")
-        let source = app.staticTexts["inspector.organizationSource"]
-        XCTAssertEqual(source.value as? String, "Inherited: tasks in Inbox are personal.")
+        let form = app.descendants(matching: .any)["inspector"].firstMatch
+        let inherited = organizationSource("Inherited: tasks in Inbox are personal.", in: form)
+        XCTAssert(inherited.waitForExistence(timeout: 5))
         field.click()
         app.menuItems["Personal"].click()
-        XCTAssert(
-            taskline.waitForValue(source, "Set by you; moves do not change it."),
-            "the line does not say the user set the organization")
+        let explicit = organizationSource("Set by you; moves do not change it.", in: form)
+        XCTAssert(explicit.waitForExistence(timeout: 10), "the line does not say the user set the organization")
         app.typeKey("z", modifierFlags: .command)
-        XCTAssert(
-            taskline.waitForValue(source, "Inherited: tasks in Inbox are personal."), "Cmd+Z did not undo the choice")
+        XCTAssert(inherited.waitForExistence(timeout: 10), "Cmd+Z did not undo the choice")
+        XCTAssert(explicit.waitForNonExistence(timeout: 5))
         taskline.quit()
+    }
+
+    @MainActor
+    private func organizationSource(_ caption: String, in form: XCUIElement) -> XCUIElement {
+        form.staticTexts.matching(NSPredicate(format: "label == %@ OR value == %@", caption, caption)).firstMatch
     }
 
     /// The capture field keeps the focus when the popover opens; the search

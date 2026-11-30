@@ -58,6 +58,12 @@ struct MainWindow: View {
             .hostingViewLabel(listName)
         }
         .frame(minWidth: 560, minHeight: 360)
+        .accessibilityHidden(model.groupSheet != nil)
+        .sheet(item: $model.groupSheet) { sheet in
+            GroupNameSheet(sheet: sheet)
+                .environment(model)
+                .environment(store)
+        }
         .background {
             // Cmd+F moves the focus to the search field. The window takes
             // the key before Edit > Find, whose Find… left the focus in the
@@ -234,12 +240,12 @@ private struct EmptyListView: View {
         } else {
             ContentUnavailableView {
                 Label {
-                    Text(emptyTitle)
+                    Text(emptyTitle).foregroundStyle(.primary)
                 } icon: {
-                    Image(systemName: symbol)
+                    Image(systemName: symbol).foregroundStyle(Color(.secondaryText))
                 }
             } description: {
-                Text(list.emptyMessage)
+                Text(list.emptyMessage).foregroundStyle(Color(.secondaryText))
             } actions: {
                 if case .shelf = list {
                 } else {

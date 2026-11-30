@@ -26,8 +26,9 @@ struct OrganizationField: View {
                     identifier: "inspector.organization")
                 Text(source)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color(.secondaryText))
                     .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel(Text(verbatim: source))
                     .accessibilityIdentifier("inspector.organizationSource")
             }
         } label: {
