@@ -6,8 +6,9 @@ import TasklineKit
 /// this Mac, a capture field and where the menu bar item is
 /// (docs/ux.md §7). Nothing is required to create the first task.
 struct WelcomeView: View {
-    @Environment(AppModel.self) private var model
     @Environment(TaskStore.self) private var store
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.dismissWindow) private var dismissWindow
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -59,7 +60,10 @@ struct WelcomeView: View {
             HStack {
                 Spacer()
                 Button {
-                    model.finishWelcome()
+                    store.welcomeShown = true
+                    openWindow(id: AppModel.mainWindow)
+                    dismissWindow(id: AppModel.welcomeWindow)
+                    NSApp.activate()
                 } label: {
                     Text("Get Started").padding(.horizontal, 8)
                 }

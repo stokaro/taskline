@@ -54,7 +54,7 @@ struct TasklineApp: App {
 private struct MenuBarLabel: View {
     let model: AppModel
     @Environment(\.openWindow) private var openWindow
-    @Environment(\.dismissWindow) private var dismissWindow
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         HStack(spacing: 4) {
@@ -64,7 +64,7 @@ private struct MenuBarLabel: View {
                 Text(MenuBarText.truncated(current.displayTitle, width: Self.width))
             }
         }
-        .onAppear { model.adopt(openWindow: openWindow, dismissWindow: dismissWindow) }
+        .onAppear { model.adopt(openWindow: openWindow, openSettings: openSettings) }
     }
 
     /// The width of text in the menu bar's font.

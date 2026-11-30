@@ -89,7 +89,7 @@ final class AppModel {
     @ObservationIgnored private(set) lazy var context = ContextModel(model: self)
 
     @ObservationIgnored private var openWindow: OpenWindowAction?
-    @ObservationIgnored private var dismissWindow: DismissWindowAction?
+    @ObservationIgnored private var openSettings: OpenSettingsAction?
     /// The object each completion's undo actions are registered for, by
     /// task, so an inline Undo can take them out of the undo manager.
     @ObservationIgnored private var undoTargets: [String: CompletionUndo] = [:]
@@ -193,9 +193,9 @@ final class AppModel {
 
     /// Records the window actions of the SwiftUI environment, which the app
     /// delegate and the commands use.
-    func adopt(openWindow: OpenWindowAction, dismissWindow: DismissWindowAction) {
+    func adopt(openWindow: OpenWindowAction, openSettings: OpenSettingsAction) {
         self.openWindow = openWindow
-        self.dismissWindow = dismissWindow
+        self.openSettings = openSettings
     }
 
     func showMainWindow() {
@@ -217,10 +217,9 @@ final class AppModel {
         captureFocusRequest += 1
     }
 
-    func finishWelcome() {
-        store.welcomeShown = true
-        dismissWindow?(id: Self.welcomeWindow)
-        showMainWindow()
+    func showSettings() {
+        NSApp.activate()
+        openSettings?()
     }
 
     func showWelcome() {

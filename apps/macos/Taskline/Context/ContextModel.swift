@@ -122,7 +122,7 @@ final class ContextModel {
         case Command.newTask.rawValue: model.newTask()
         case Command.quickCapture.rawValue: model.capturePanel.show()
         case Command.showMainWindow.rawValue: model.showMainWindow()
-        case Command.settings.rawValue: Self.openSettings()
+        case Command.settings.rawValue: model.showSettings()
         case Command.parkCurrent.rawValue:
             if let current = store.currentContext { switcher.showCard(current.ref, parking: true) }
         default: break
@@ -168,12 +168,5 @@ final class ContextModel {
         NSAccessibility.post(
             element: NSApp as Any, notification: .announcementRequested,
             userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.high.rawValue])
-    }
-
-    /// Settings from a panel that does not activate the app: the window
-    /// needs the app in front.
-    private static func openSettings() {
-        NSApp.activate()
-        NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
     }
 }
