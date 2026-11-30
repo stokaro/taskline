@@ -26,15 +26,33 @@ final class CapturePanelTests: XCTestCase {
         taskline.expect("opening the panel activated Taskline", timeout: 2) { !$0.isActive }
         taskline.type("Bank\r", in: front)
         XCTAssert(taskline.panelCapture.waitForNonExistence(timeout: 10), "Return did not close the panel")
-        let saved = taskline.app.staticTexts["capture.savedDestination"]
-        XCTAssert(saved.waitForExistence(timeout: 10), "the panel did not confirm the destination")
-        XCTAssertEqual(saved.label, "Saved to Inbox")
-        XCTAssert(taskline.app.buttons["capture.undo"].exists, "the save confirmation did not offer Undo")
         taskline.expect("saving activated Taskline", timeout: 2) { !$0.isActive }
 
         taskline.showWindowWithAllTasks()
         XCTAssert(taskline.rows("Bank").firstMatch.waitForExistence(timeout: 30), "the task was not saved")
         XCTAssertEqual(taskline.rows("Bank").count, 1)
+        taskline.quit()
+    }
+
+    /// Type Return into the field itself. Sending it through the Finder
+    /// waits long enough for the save notice to expire before the query.
+    @MainActor
+    func testTheSaveNoticeNamesTheDestinationAndOffersUndo() throws {
+        let taskline = try TestApp("panel-confirmation", welcomeShown: true)
+        addTeardownBlock { @MainActor in taskline.finish() }
+        taskline.useQuickCaptureShortcut()
+        taskline.app.launch()
+        XCTAssert(taskline.windowCapture.waitForExistence(timeout: 15))
+        taskline.app.typeKey("w", modifierFlags: .command)
+        let front = taskline.bringFinderToFront()
+        taskline.openPanel(from: front)
+
+        taskline.panelCapture.typeText("Desk guide")
+        taskline.panelCapture.typeKey(.return, modifierFlags: [])
+        let saved = taskline.app.staticTexts["capture.savedDestination"]
+        XCTAssert(saved.waitForExistence(timeout: 10), "the panel did not confirm the destination")
+        XCTAssertEqual(saved.label, "Saved to Inbox")
+        XCTAssert(taskline.app.buttons["capture.undo"].exists, "the save confirmation did not offer Undo")
         taskline.quit()
     }
 
