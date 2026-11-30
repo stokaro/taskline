@@ -256,7 +256,7 @@ extension IPC {
             case audience
         }
 
-        public init(from decoder: Decoder) throws {
+        public init(from decoder: any Decoder) throws {
             change = try ChangeChannelParams(from: decoder)
             let fields = try decoder.container(keyedBy: CodingKeys.self)
             name = try fields.decodePatch(forKey: .name)
@@ -269,7 +269,7 @@ extension IPC {
             audience = try fields.decodePatch(forKey: .audience)
         }
 
-        public func encode(to encoder: Encoder) throws {
+        public func encode(to encoder: any Encoder) throws {
             try change.encode(to: encoder)
             var fields = encoder.container(keyedBy: CodingKeys.self)
             try fields.encodePatch(name, forKey: .name)
