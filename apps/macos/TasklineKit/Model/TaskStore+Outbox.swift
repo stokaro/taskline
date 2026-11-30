@@ -203,6 +203,9 @@ extension TaskStore {
             // main window's field.
             let origin = entry.origin.flatMap(Surface.init(rawValue:)) ?? .window
             var draft = state.drafts[origin.rawValue] ?? Draft()
+            if origin == .panel {
+                draft.restoreCaptureDestination(params)
+            }
             draft.text = draft.text.isEmpty ? params.title : draft.text + " " + params.title
             if let details = params.details { draft.restoreDetails(details) }
             state.drafts[origin.rawValue] = draft

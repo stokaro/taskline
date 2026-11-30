@@ -737,6 +737,16 @@
         }
       }
     },
+    "Change Organization" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сменить организацию"
+          }
+        }
+      }
+    },
     "Change Reminder" : {
       "comment" : "The title of the picker that moves a reminder to another time.",
       "localizations" : {
@@ -1766,6 +1776,16 @@
         }
       }
     },
+    "Inherit from Group" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Наследовать от группы"
+          }
+        }
+      }
+    },
     "Inherited from the group %@." : {
       "comment" : "Where a task's organization comes from; the argument is the group's name.",
       "localizations" : {
@@ -1978,6 +1998,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Низкая"
+          }
+        }
+      }
+    },
+    "Make Personal" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сделать личной"
           }
         }
       }
@@ -3525,6 +3555,16 @@
         }
       }
     },
+    "Save To" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохранить в"
+          }
+        }
+      }
+    },
     "Saved Note" : {
       "comment" : "The note that changed elsewhere, in a park conflict.",
       "localizations" : {
@@ -4903,6 +4943,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Возвращена из архива"
+          }
+        }
+      }
+    },
+    "Unavailable Group" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Группа недоступна"
           }
         }
       }

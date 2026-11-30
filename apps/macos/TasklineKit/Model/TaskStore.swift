@@ -495,7 +495,7 @@ public final class TaskStore {
     }
 
     /// Writes the state shortly after the last change of a draft.
-    private func saveDraftsSoon() {
+    func saveDraftsSoon() {
         draftSave?.cancel()
         draftSave = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(300))
@@ -532,8 +532,17 @@ public final class TaskStore {
             problems[surface] = nil
             let id = Self.newKey()
             let details = draft.details.isEmpty ? nil : draft.details
-            let params = IPC.CreateTaskParams(
-                workspaceID: "", idempotencyKey: draft.key, id: id, title: title, details: details, groupID: group)
+            var params = IPC.CreateTaskParams(
+                workspaceID: "", idempotencyKey: draft.key, id: id, title: title, details: details,
+                groupID: group ?? draft.groupID)
+            switch draft.organization {
+            case .organization(let id):
+                params.organizationAssignment = .explicit
+                params.organizationID = id
+            case .personal:
+                params.organizationAssignment = .explicit
+            case .inherited, nil: break
+            }
             state.outbox.append(
                 PendingMutation(id: draft.key, kind: .create(params), queuedAt: now(), origin: surface.rawValue))
             state.drafts[surface.rawValue] = Draft()

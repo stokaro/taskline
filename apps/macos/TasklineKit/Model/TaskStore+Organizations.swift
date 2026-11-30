@@ -3,7 +3,7 @@ import Foundation
 /// A task's organization as the inspector sets it (docs/data-model.md §4):
 /// the group's, which a move changes; personal for the task itself; or one
 /// organization for the task itself.
-public enum OrganizationChoice: Hashable, Sendable {
+public enum OrganizationChoice: Codable, Hashable, Sendable {
     case inherited
     case personal
     case organization(String)
@@ -61,6 +61,27 @@ extension TaskStore {
 
     public func organizationName(_ id: String) -> String? {
         organizations.first { $0.id == id }?.name
+    }
+
+    public var captureGroup: String? { state.drafts[Surface.panel.rawValue]?.groupID }
+
+    public var captureOrganization: OrganizationChoice {
+        state.drafts[Surface.panel.rawValue]?.organization ?? .inherited
+    }
+
+    public func setCaptureGroup(_ id: String?) {
+        var draft = state.drafts[Surface.panel.rawValue] ?? Draft()
+        guard draft.groupID != id else { return }
+        draft.groupID = id
+        state.drafts[Surface.panel.rawValue] = draft
+        saveDraftsSoon()
+    }
+
+    public func setCaptureOrganization(_ organization: OrganizationChoice) {
+        var draft = state.drafts[Surface.panel.rawValue] ?? Draft()
+        draft.organization = organization == .inherited ? nil : organization
+        state.drafts[Surface.panel.rawValue] = draft
+        saveDraftsSoon()
     }
 
     /// The organization a task belongs to now, nil for personal, and where

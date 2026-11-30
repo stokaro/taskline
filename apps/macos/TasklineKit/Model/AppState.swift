@@ -186,6 +186,9 @@ public struct Draft: Codable, Hashable, Sendable {
     /// What goes into the task's details: text and URLs dropped on the
     /// capture panel or sent through Services, one per line.
     public var details: String
+    /// A destination and organization override chosen in Quick Capture.
+    public var groupID: String?
+    public var organization: OrganizationChoice?
 
     public init(text: String = "", key: String = UUID().uuidString.lowercased(), details: String = "") {
         self.text = text
@@ -194,10 +197,12 @@ public struct Draft: Codable, Hashable, Sendable {
     }
 
     /// Whether nothing was typed or dropped.
-    public var isEmpty: Bool { text.isEmpty && details.isEmpty }
+    public var isEmpty: Bool { !hasContent && groupID == nil && organization == nil }
+
+    var hasContent: Bool { !text.isEmpty || !details.isEmpty }
 
     public enum CodingKeys: String, CodingKey {
-        case text, key, details
+        case text, key, details, groupID, organization
     }
 
     /// A draft written before details existed has none.
@@ -206,6 +211,8 @@ public struct Draft: Codable, Hashable, Sendable {
         text = try container.decode(String.self, forKey: .text)
         key = try container.decode(String.self, forKey: .key)
         details = try container.decodeIfPresent(String.self, forKey: .details) ?? ""
+        groupID = try container.decodeIfPresent(String.self, forKey: .groupID)
+        organization = try container.decodeIfPresent(OrganizationChoice.self, forKey: .organization)
     }
 
     /// Details are written only when there are some, so a state without
@@ -215,6 +222,24 @@ public struct Draft: Codable, Hashable, Sendable {
         try container.encode(text, forKey: .text)
         try container.encode(key, forKey: .key)
         if !details.isEmpty { try container.encode(details, forKey: .details) }
+        try container.encodeIfPresent(groupID, forKey: .groupID)
+        try container.encodeIfPresent(organization, forKey: .organization)
+    }
+
+    mutating func restoreCaptureDestination(_ params: IPC.CreateTaskParams) {
+        let restored: OrganizationChoice? =
+            params.organizationAssignment == .explicit
+            ? params.organizationID.map(OrganizationChoice.organization)
+                ?? .personal : nil
+        if !hasContent {
+            groupID = params.groupID
+            organization = restored
+        } else if groupID != params.groupID || organization != restored {
+            // The field now holds a draft from two destinations. Keep it
+            // personal until the user chooses where to put the merged text.
+            groupID = nil
+            organization = .personal
+        }
     }
 }
 
