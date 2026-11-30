@@ -67,6 +67,31 @@ struct ContactFixtureTests {
         #expect(minimal.revision == 3)
     }
 
+    @Test func aContactDraftKeepsTheObservedRevisionAndUneditedFields() throws {
+        let original = try JSONDecoder().decode(IPC.Contact.self, from: Self.fixture("Contact/full"))
+        var draft = ContactDraft(original)
+        #expect(!draft.isChanged)
+        draft.organizationName = ""
+        draft.note = "Available Fridays."
+        draft.addMethod()
+        draft.methods[1].value = "other@example.com"
+
+        let key = "11111111-2222-4333-8444-555555555555"
+        let update = draft.request(key: key)
+        #expect(update.expectedRevision == original.revision)
+        #expect(update.displayName == .absent)
+        #expect(update.organizationName == .null)
+        #expect(update.note == .set("Available Fridays."))
+        #expect(draft.methods.first?.id == original.methods.first?.id)
+        #expect(draft.methods.last?.id != nil)
+
+        let encoded = try JSONEncoder.ipc.encode(update)
+        let json = try JSONDecoder().decode([String: JSONValue].self, from: encoded)
+        #expect(json["display_name"] == nil)
+        #expect(json["organization_name"] == .null)
+        #expect(json["idempotency_key"] == .string(key))
+    }
+
     /// contacts.list answers with summaries by name; an empty workspace
     /// answers with an empty list.
     @Test func listsCarrySummaries() throws {

@@ -14,7 +14,14 @@ struct TaskReferencesSection: View {
     @Environment(TaskStore.self) private var store
     @Environment(\.undoManager) private var undoManager
     @State private var expanded = false
-    @State private var editing: ReferenceForm.Kind?
+    @State private var editing: Editor?
+
+    private enum Editor: Identifiable, Hashable {
+        case reference(ReferenceForm.Kind)
+        case contact(String)
+
+        var id: Self { self }
+    }
 
     var body: some View {
         if let references = store.references(of: task.id) {
@@ -28,17 +35,22 @@ struct TaskReferencesSection: View {
                 // Outside the fold, so adding is one step; the fold opens
                 // to show what was added.
                 HStack {
-                    Button("Add Link…") { editing = .link }
+                    Button("Add Link…") { editing = .reference(.link) }
                         .accessibilityIdentifier("inspector.addLink")
-                    Button("Add Contact…") { editing = .contact }
+                    Button("Add Contact…") { editing = .reference(.contact) }
                         .accessibilityIdentifier("inspector.addContact")
                 }
                 .controlSize(.small)
             }
-            .popover(item: $editing, arrowEdge: .leading) { kind in
-                ReferenceForm(task: task.id, kind: kind, chooseTask: chooseTask) { saved in
-                    editing = nil
-                    if saved { expanded = true }
+            .popover(item: $editing, arrowEdge: .leading) { editor in
+                switch editor {
+                case .reference(let kind):
+                    ReferenceForm(task: task.id, kind: kind, chooseTask: chooseTask) { saved in
+                        editing = nil
+                        if saved { expanded = true }
+                    }
+                case .contact(let id):
+                    ContactEditor(id: id)
                 }
             }
         }
@@ -57,7 +69,7 @@ struct TaskReferencesSection: View {
     @ViewBuilder private func content(_ references: TaskReferences) -> some View {
         ForEach(references.links) { link in
             LinkRow(link: link) {
-                editing = .label(link: link.id, current: link.label ?? "")
+                editing = .reference(.label(link: link.id, current: link.label ?? ""))
             } remove: {
                 model.removeLink(link.id, of: task.id, undoManager: undoManager)
             }
@@ -65,6 +77,8 @@ struct TaskReferencesSection: View {
         ForEach(references.contacts) { contact in
             ContactRow(contact: contact) { role in
                 model.setRole(role, ofContact: contact.id, of: task.id, undoManager: undoManager)
+            } edit: {
+                editing = .contact(contact.contactID)
             } remove: {
                 model.removeContact(contact.id, of: task.id, undoManager: undoManager)
             }
@@ -164,6 +178,7 @@ private struct LinkRow: View {
 private struct ContactRow: View {
     let contact: IPC.TaskContact
     let setRole: (IPC.ContactRole) -> Void
+    let edit: () -> Void
     let remove: () -> Void
 
     var body: some View {
@@ -171,6 +186,13 @@ private struct ContactRow: View {
             HStack(spacing: 4) {
                 Text(verbatim: contact.displayName).lineLimit(1)
                 Spacer(minLength: 4)
+                Button(action: edit) {
+                    Image(systemName: "pencil")
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel(Text("Edit Contact"))
+                .accessibilityIdentifier("inspector.contact.edit")
+                .help(Text("Edit Contact"))
                 Button(action: remove) {
                     Image(systemName: "minus.circle")
                 }

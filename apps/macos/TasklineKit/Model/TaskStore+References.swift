@@ -215,6 +215,9 @@ extension TaskStore {
     func withPendingReferences(_ read: TaskReferences, of task: String) -> TaskReferences {
         var shown = read
         let names = contactNames
+        for i in shown.contacts.indices {
+            if let name = names[shown.contacts[i].contactID] { shown.contacts[i].displayName = name }
+        }
         for entry in state.outbox where entry.taskID == task {
             guard case .reference(let mutation) = entry.kind else { continue }
             Self.apply(mutation, to: &shown, at: Timestamp(entry.queuedAt), names: names)
@@ -287,12 +290,7 @@ extension TaskStore {
         _ mutation: ReferenceMutation, _ result: IPC.MutationResult, session: any CoreCalling, workspace: String
     ) async throws {
         if case .createContact = mutation {
-            if let contact = result.contact {
-                contacts.removeAll { $0.id == contact.id }
-                contacts.append(
-                    IPC.ContactSummary(id: contact.id, revision: contact.revision, displayName: contact.displayName))
-                contacts.sort { ($0.displayName.lowercased(), $0.id) < ($1.displayName.lowercased(), $1.id) }
-            }
+            if let contact = result.contact { updateContactSummary(contact) }
             return
         }
         let task = mutation.taskID
@@ -301,6 +299,14 @@ extension TaskStore {
             references[task] = read
         }
         try await reload(task, session: session, workspace: workspace)
+    }
+
+    func updateContactSummary(_ contact: IPC.Contact) {
+        guard !contacts.contains(where: { $0.id == contact.id && $0.revision > contact.revision }) else { return }
+        contacts.removeAll { $0.id == contact.id }
+        contacts.append(
+            IPC.ContactSummary(id: contact.id, revision: contact.revision, displayName: contact.displayName))
+        contacts.sort { ($0.displayName.lowercased(), $0.id) < ($1.displayName.lowercased(), $1.id) }
     }
 
     /// A refused creation of a contact drops the relations queued to it,

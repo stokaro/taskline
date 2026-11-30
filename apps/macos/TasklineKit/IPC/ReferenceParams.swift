@@ -162,6 +162,12 @@ extension IPC {
         public var kind: ContactMethodKind
         public var value: String
 
+        public init(id: String? = nil, kind: ContactMethodKind, value: String) {
+            self.id = id
+            self.kind = kind
+            self.value = value
+        }
+
         public enum CodingKeys: String, CodingKey, CaseIterable {
             case id, kind, value
         }
@@ -203,6 +209,49 @@ extension IPC {
 
         public enum CodingKeys: String, CodingKey, CaseIterable {
             case workspaceID = "workspace_id"
+        }
+    }
+
+    struct GetContactParams: Encodable, Sendable {
+        var workspaceID: String
+        var id: String
+
+        enum CodingKeys: String, CodingKey {
+            case workspaceID = "workspace_id"
+            case id
+        }
+    }
+
+    struct UpdateContactParams: Encodable, Hashable, Sendable {
+        var workspaceID: String
+        var idempotencyKey: String
+        var id: String
+        var expectedRevision: Int64
+        var displayName: Patch<String>
+        var organizationName: Patch<String>
+        var note: Patch<String>
+        var methods: Patch<[ContactMethodSpec]>
+
+        enum CodingKeys: String, CodingKey {
+            case workspaceID = "workspace_id"
+            case idempotencyKey = "idempotency_key"
+            case id
+            case expectedRevision = "expected_revision"
+            case displayName = "display_name"
+            case organizationName = "organization_name"
+            case note, methods
+        }
+
+        func encode(to encoder: any Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(workspaceID, forKey: .workspaceID)
+            try container.encode(idempotencyKey, forKey: .idempotencyKey)
+            try container.encode(id, forKey: .id)
+            try container.encode(expectedRevision, forKey: .expectedRevision)
+            try container.encodePatch(displayName, forKey: .displayName)
+            try container.encodePatch(organizationName, forKey: .organizationName)
+            try container.encodePatch(note, forKey: .note)
+            try container.encodePatch(methods, forKey: .methods)
         }
     }
 }

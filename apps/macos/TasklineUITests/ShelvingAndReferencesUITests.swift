@@ -129,8 +129,33 @@ final class ShelvingAndReferencesUITests: XCTestCase {
         name.typeText("Ada Lovelace\r")
         let contact = element("inspector.contact", in: app)
         XCTAssert(contact.waitForExistence(timeout: 10), "the contact did not show")
+        editContact(in: app)
         contact.buttons["inspector.contact.remove"].click()
         XCTAssert(contact.waitForNonExistence(timeout: 10), "the contact was not removed")
         taskline.quit()
+    }
+
+    private func editContact(in app: XCUIApplication) {
+        let edit = app.buttons["inspector.contact.edit"]
+        XCTAssert(edit.waitForExistence(timeout: 5))
+        edit.click()
+        let organization = app.textFields["contact.organization"]
+        XCTAssert(organization.waitForExistence(timeout: 5))
+        organization.click()
+        organization.typeText("Example Studio")
+        app.buttons["contact.addMethod"].click()
+        let value = app.textFields["contact.method.value"].firstMatch
+        XCTAssert(value.waitForExistence(timeout: 5))
+        value.click()
+        value.typeText("ada@example.com")
+        app.buttons["contact.save"].click()
+        XCTAssert(organization.waitForNonExistence(timeout: 10))
+
+        edit.click()
+        XCTAssert(organization.waitForExistence(timeout: 5))
+        XCTAssertEqual(organization.value as? String, "Example Studio")
+        XCTAssertEqual(value.value as? String, "ada@example.com")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssert(organization.waitForNonExistence(timeout: 5))
     }
 }

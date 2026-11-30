@@ -234,6 +234,16 @@
         }
       }
     },
+    "Add Contact Method" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавить способ связи"
+          }
+        }
+      }
+    },
     "Add Contact…" : {
       "localizations" : {
         "ru" : {
@@ -650,6 +660,16 @@
         }
       }
     },
+    "Check the name, notes, and contact methods." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверьте имя, заметки и способы связи."
+          }
+        }
+      }
+    },
     "Checking…" : {
       "comment" : "Settings: the notification permission is being read.",
       "localizations" : {
@@ -820,6 +840,26 @@
         }
       }
     },
+    "Contact Method" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Способ связи"
+          }
+        }
+      }
+    },
+    "Contact Value" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Адрес или номер"
+          }
+        }
+      }
+    },
     "Content from" : {
       "localizations" : {
         "ru" : {
@@ -837,6 +877,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Контекст"
+          }
+        }
+      }
+    },
+    "Could not load this contact." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось загрузить контакт."
+          }
+        }
+      }
+    },
+    "Could not save this contact. Try again." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось сохранить контакт. Попробуйте ещё раз."
           }
         }
       }
@@ -1039,6 +1099,16 @@
         }
       }
     },
+    "Edit Contact" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Редактировать контакт"
+          }
+        }
+      }
+    },
     "Edit Label" : {
       "localizations" : {
         "ru" : {
@@ -1060,6 +1130,16 @@
         }
       }
     },
+    "Email" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Электронная почта"
+          }
+        }
+      }
+    },
     "Empty shows the address" : {
       "localizations" : {
         "ru" : {
@@ -1077,6 +1157,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Отменить откладывание"
+          }
+        }
+      }
+    },
+    "Enter a contact name of up to 200 characters." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Введите имя контакта длиной до 200 символов."
           }
         }
       }
@@ -1417,6 +1507,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Списки"
+          }
+        }
+      }
+    },
+    "Loading Contact…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Загрузка контакта…"
           }
         }
       }
@@ -1815,6 +1915,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Заметка сохранена"
+          }
+        }
+      }
+    },
+    "Notes" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Заметки"
           }
         }
       }
@@ -2248,6 +2358,16 @@
         }
       }
     },
+    "Phone" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Телефон"
+          }
+        }
+      }
+    },
     "Pin to Next" : {
       "localizations" : {
         "ru" : {
@@ -2351,6 +2471,16 @@
         }
       }
     },
+    "Reload Contact" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перезагрузить контакт"
+          }
+        }
+      }
+    },
     "Remind Tomorrow" : {
       "comment" : "An item of the Task menu: a reminder for the selected task tomorrow at 09:00.",
       "localizations" : {
@@ -2445,6 +2575,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Убрать контакт"
+          }
+        }
+      }
+    },
+    "Remove Contact Method" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить способ связи"
           }
         }
       }
@@ -3762,6 +3902,16 @@
         }
       }
     },
+    "This contact changed elsewhere. Reload it to continue." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Контакт изменился в другом месте. Перезагрузите его, чтобы продолжить."
+          }
+        }
+      }
+    },
     "This copy of Taskline is damaged" : {
       "localizations" : {
         "ru" : {
@@ -4089,6 +4239,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ожидает"
+          }
+        }
+      }
+    },
+    "Web Address" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Веб-адрес"
           }
         }
       }
