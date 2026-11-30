@@ -3,8 +3,7 @@ import SwiftUI
 import TasklineKit
 
 /// The content of the quick capture panel: the capture field, the details
-/// that dropped content added, and a drop target for text and links. The
-/// assistance control (docs/ux.md §5) comes later, below the field.
+/// that dropped content added, and a drop target for text and links.
 struct CapturePanelView: View {
     let controller: CapturePanelController
     @Environment(TaskStore.self) private var store
@@ -15,6 +14,17 @@ struct CapturePanelView: View {
             CaptureField(
                 surface: .panel, focusRequest: controller.opens,
                 onCapture: { id in controller.captured(id, show: false) })
+            CaptureDestinationView()
+            Picker("Assistance", selection: Binding(
+                get: { store.captureCollectionGuide }, set: store.setCaptureCollectionGuide)
+            ) {
+                Text("Off").tag(false)
+                Text("Remind").tag(true)
+            }
+            .pickerStyle(.segmented)
+            .fixedSize()
+            .help(Text("Quick Capture remembers this choice for the destination."))
+            .accessibilityIdentifier("capture.panel.assistance")
             let details = store.draftDetails(.panel)
             if !details.isEmpty {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -65,6 +75,107 @@ struct CapturePanelView: View {
         }
         .onAppear { Metrics.capturePanelShown() }
         .onChange(of: controller.opens) { Metrics.capturePanelShown() }
+    }
+}
+
+private struct CaptureDestinationView: View {
+    @Environment(TaskStore.self) private var store
+
+    var body: some View {
+        let groups = store.groupRows
+        if !groups.isEmpty || store.captureGroup != nil || !store.organizationRows.isEmpty
+            || store.captureOrganization != .inherited
+        {
+            HStack(spacing: 8) {
+                if !groups.isEmpty || store.captureGroup != nil {
+                    Picker("Save To", selection: group) {
+                        Text("Inbox").tag(nil as String?)
+                        ForEach(groups) { row in
+                            Text(verbatim: path(row)).tag(Optional(row.id))
+                        }
+                        if let id = store.captureGroup, !groups.contains(where: { $0.id == id }) {
+                            Text("Unavailable Group").tag(Optional(id))
+                        }
+                    }
+                    .frame(maxWidth: 225, alignment: .leading)
+                    .accessibilityIdentifier("capture.panel.destination")
+                }
+                organizationToken
+                if !store.organizationRows.isEmpty || store.captureOrganization != .inherited {
+                    organizationMenu
+                }
+            }
+            .controlSize(.small)
+        }
+    }
+
+    private var group: Binding<String?> {
+        Binding(get: { store.captureGroup }, set: { store.setCaptureGroup($0) })
+    }
+
+    private func path(_ row: GroupRow) -> String {
+        if let parent = row.parentID.flatMap(store.groupName) {
+            return parent + " / " + row.name
+        }
+        return row.name
+    }
+
+    @ViewBuilder private var organizationToken: some View {
+        let inherited = store.captureGroup.flatMap(store.groupOrganization)
+        let selected: String? =
+            switch store.captureOrganization {
+            case .inherited: inherited
+            case .organization(let id): id
+            case .personal: nil
+            }
+        if let selected {
+            HStack(spacing: 4) {
+                Text(verbatim: store.organizationName(selected) ?? String(localized: "Unknown Organization"))
+                    .lineLimit(1)
+                Button {
+                    store.setCaptureOrganization(.personal)
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel(Text("Make Personal"))
+                .accessibilityIdentifier("capture.panel.makePersonal")
+                .onKeyPress(.delete) {
+                    store.setCaptureOrganization(.personal)
+                    return .handled
+                }
+            }
+            .padding(.horizontal, 6)
+            .padding(.vertical, 3)
+            .background(.quaternary, in: Capsule())
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("capture.panel.organizationToken")
+        } else if store.captureOrganization == .personal {
+            Text("Personal")
+                .accessibilityIdentifier("capture.panel.personal")
+        }
+    }
+
+    private var organizationMenu: some View {
+        Menu {
+            Button("Inherit from Group") { store.setCaptureOrganization(.inherited) }
+            Button("Personal") { store.setCaptureOrganization(.personal) }
+            if !store.organizationRows.isEmpty {
+                Divider()
+                ForEach(store.organizationRows) { organization in
+                    Button {
+                        store.setCaptureOrganization(.organization(organization.id))
+                    } label: {
+                        Text(verbatim: organization.name)
+                    }
+                }
+            }
+        } label: {
+            Image(systemName: "building.2")
+        }
+        .fixedSize()
+        .accessibilityLabel(Text("Change Organization"))
+        .accessibilityIdentifier("capture.panel.organization")
     }
 }
 

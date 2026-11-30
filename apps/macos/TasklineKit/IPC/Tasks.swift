@@ -123,6 +123,7 @@ extension IPC {
         public var status: TaskStatus
         public var urgency: Urgency
         public var pinned: Bool
+        public var collectionGuide: Bool?
         /// Always present; kind none when the task has none. Decoding
         /// requires it, as the schema does.
         public var deadline: Deadline = .unset
@@ -130,6 +131,8 @@ extension IPC {
         /// zone, or a datetime's instant. Derived by the core; absent
         /// without a deadline.
         public var overdueAt: Timestamp?
+        public var reviewAt: Timestamp?
+        public var snoozedUntil: Timestamp?
         public var createdAt: Timestamp
         public var createdBy: String
         public var updatedAt: Timestamp
@@ -158,7 +161,10 @@ extension IPC {
             case id
             case workspaceID = "workspace_id"
             case revision, title, excerpt, status, urgency, pinned, deadline
+            case collectionGuide = "collection_guide"
             case overdueAt = "overdue_at"
+            case reviewAt = "review_at"
+            case snoozedUntil = "snoozed_until"
             case createdAt = "created_at"
             case createdBy = "created_by"
             case updatedAt = "updated_at"
@@ -188,7 +194,10 @@ extension IPC {
         /// Where the work stopped and the next step; only context.park sets it.
         public var resumeNote: String?
         public var resumeUpdatedAt: Timestamp?
-        public var snoozedUntil: Timestamp?
+        public var snoozedUntil: Timestamp? {
+            get { summary.snoozedUntil }
+            set { summary.snoozedUntil = newValue }
+        }
         public var reminders: [Reminder]?
 
         public init(
@@ -199,7 +208,7 @@ extension IPC {
             self.details = details
             self.resumeNote = resumeNote
             self.resumeUpdatedAt = resumeUpdatedAt
-            self.snoozedUntil = snoozedUntil
+            self.summary.snoozedUntil = snoozedUntil ?? summary.snoozedUntil
             self.reminders = reminders
         }
 
@@ -207,7 +216,6 @@ extension IPC {
             case details
             case resumeNote = "resume_note"
             case resumeUpdatedAt = "resume_updated_at"
-            case snoozedUntil = "snoozed_until"
             case reminders
         }
 
@@ -222,7 +230,6 @@ extension IPC {
             details = try container.decodeIfPresent(String.self, forKey: .details)
             resumeNote = try container.decodeIfPresent(String.self, forKey: .resumeNote)
             resumeUpdatedAt = try container.decodeIfPresent(Timestamp.self, forKey: .resumeUpdatedAt)
-            snoozedUntil = try container.decodeIfPresent(Timestamp.self, forKey: .snoozedUntil)
             reminders = try container.decodeIfPresent([Reminder].self, forKey: .reminders)
         }
 
@@ -232,7 +239,6 @@ extension IPC {
             try container.encodeIfPresent(details, forKey: .details)
             try container.encodeIfPresent(resumeNote, forKey: .resumeNote)
             try container.encodeIfPresent(resumeUpdatedAt, forKey: .resumeUpdatedAt)
-            try container.encodeIfPresent(snoozedUntil, forKey: .snoozedUntil)
             try container.encodeIfPresent(reminders, forKey: .reminders)
         }
     }
@@ -246,6 +252,7 @@ extension IPC {
         public var title: String
         public var excerpt: String?
         public var details: String?
+        public var collectionGuide: Bool?
         public var urgency: Urgency?
         public var pinned: Bool?
         /// Absent for none.
@@ -264,7 +271,8 @@ extension IPC {
             workspaceID: String, idempotencyKey: String, id: String?, title: String, excerpt: String? = nil,
             details: String? = nil, urgency: Urgency? = nil, pinned: Bool? = nil, deadline: DeadlineSpec? = nil,
             groupID: String? = nil, afterID: Patch<String> = .absent,
-            organizationAssignment: OrganizationAssignment? = nil, organizationID: String? = nil
+            organizationAssignment: OrganizationAssignment? = nil, organizationID: String? = nil,
+            collectionGuide: Bool? = nil
         ) {
             self.workspaceID = workspaceID
             self.idempotencyKey = idempotencyKey
@@ -272,6 +280,7 @@ extension IPC {
             self.title = title
             self.excerpt = excerpt
             self.details = details
+            self.collectionGuide = collectionGuide
             self.urgency = urgency
             self.pinned = pinned
             self.deadline = deadline
@@ -285,6 +294,7 @@ extension IPC {
             case workspaceID = "workspace_id"
             case idempotencyKey = "idempotency_key"
             case id, title, excerpt, details, urgency, pinned, deadline
+            case collectionGuide = "collection_guide"
             case groupID = "group_id"
             case afterID = "after_id"
             case organizationAssignment = "organization_assignment"
@@ -299,6 +309,7 @@ extension IPC {
             title = try container.decode(String.self, forKey: .title)
             excerpt = try container.decodeIfPresent(String.self, forKey: .excerpt)
             details = try container.decodeIfPresent(String.self, forKey: .details)
+            collectionGuide = try container.decodeIfPresent(Bool.self, forKey: .collectionGuide)
             urgency = try container.decodeIfPresent(Urgency.self, forKey: .urgency)
             pinned = try container.decodeIfPresent(Bool.self, forKey: .pinned)
             deadline = try container.decodeIfPresent(DeadlineSpec.self, forKey: .deadline)
@@ -317,6 +328,7 @@ extension IPC {
             try container.encode(title, forKey: .title)
             try container.encodeIfPresent(excerpt, forKey: .excerpt)
             try container.encodeIfPresent(details, forKey: .details)
+            try container.encodeIfPresent(collectionGuide, forKey: .collectionGuide)
             try container.encodeIfPresent(urgency, forKey: .urgency)
             try container.encodeIfPresent(pinned, forKey: .pinned)
             try container.encodeIfPresent(deadline, forKey: .deadline)
@@ -454,6 +466,7 @@ extension IPC {
         public var pinned: Patch<Bool> = .absent
         /// Null sets kind none.
         public var deadline: Patch<DeadlineSpec> = .absent
+        public var deadlineEvidence: ContextEvidenceRef?
 
         public init(workspaceID: String, idempotencyKey: String, id: String, expectedRevision: Int64) {
             self.workspaceID = workspaceID
@@ -468,6 +481,7 @@ extension IPC {
             case id
             case expectedRevision = "expected_revision"
             case title, excerpt, details, urgency, pinned, deadline
+            case deadlineEvidence = "deadline_evidence"
         }
 
         public init(from decoder: any Decoder) throws {
@@ -482,6 +496,7 @@ extension IPC {
             urgency = try container.decodePatch(forKey: .urgency)
             pinned = try container.decodePatch(forKey: .pinned)
             deadline = try container.decodePatch(forKey: .deadline)
+            deadlineEvidence = try container.decodeIfPresent(ContextEvidenceRef.self, forKey: .deadlineEvidence)
         }
 
         public func encode(to encoder: any Encoder) throws {
@@ -496,6 +511,7 @@ extension IPC {
             try container.encodePatch(urgency, forKey: .urgency)
             try container.encodePatch(pinned, forKey: .pinned)
             try container.encodePatch(deadline, forKey: .deadline)
+            try container.encodeIfPresent(deadlineEvidence, forKey: .deadlineEvidence)
         }
     }
 
@@ -532,11 +548,12 @@ extension IPC {
         public var includeSubgroups: Bool?
         /// Absent is creation order.
         public var order: ListOrder?
+        public var snoozedOnly: Bool?
 
         public init(
             workspaceID: String, scope: ListScope? = nil, statuses: [TaskStatus]? = nil, cursor: String? = nil,
             limit: Int? = nil, inbox: Bool? = nil, groupID: String? = nil, includeSubgroups: Bool? = nil,
-            order: ListOrder? = nil
+            order: ListOrder? = nil, snoozedOnly: Bool? = nil
         ) {
             self.workspaceID = workspaceID
             self.scope = scope
@@ -547,6 +564,7 @@ extension IPC {
             self.groupID = groupID
             self.includeSubgroups = includeSubgroups
             self.order = order
+            self.snoozedOnly = snoozedOnly
         }
 
         public enum CodingKeys: String, CodingKey, CaseIterable {
@@ -555,6 +573,7 @@ extension IPC {
             case groupID = "group_id"
             case includeSubgroups = "include_subgroups"
             case order
+            case snoozedOnly = "snoozed_only"
         }
     }
 
@@ -590,40 +609,6 @@ extension IPC {
         }
     }
 
-    /// A command's effect. Task is absent after an already_applied outcome,
-    /// whose refetch list names what to read again.
-    public struct MutationResult: Codable, Hashable, Sendable {
-        public var outcome: Outcome
-        public var replayed: Bool?
-        public var command: String
-        public var commitSeq: Int64
-        /// At most 5000 entities, the command's own first.
-        public var affected: [Affected]
-        /// True when affected names fewer entities than the command changed,
-        /// as after deleting a large group; the change feed has them all.
-        /// Absent when the list is whole, and from an older helper.
-        public var affectedTruncated: Bool?
-        /// The task, group, organization or contact the command left, by
-        /// the kind its method changes; absent when the outcome is
-        /// already_applied. A command on a task's contacts or links leaves
-        /// the task.
-        public var task: Task?
-        public var group: Group?
-        public var organization: Organization?
-        public var contact: Contact?
-        public var refetch: [Ref]?
-        /// What made a notification action stale, with outcome stale_action.
-        public var staleState: StaleState?
-
-        public enum CodingKeys: String, CodingKey, CaseIterable {
-            case outcome, replayed, command
-            case commitSeq = "commit_seq"
-            case affected
-            case affectedTruncated = "affected_truncated"
-            case task, group, organization, contact, refetch
-            case staleState = "stale_state"
-        }
-    }
 }
 
 /// An instant as the core writes it: RFC 3339 in UTC with up to nine

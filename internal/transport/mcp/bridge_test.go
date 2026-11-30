@@ -156,8 +156,39 @@ func TestToolsListSnapshot(t *testing.T) {
 	c.Assert(string(got), qt.Equals, string(want), qt.Commentf("the tools changed; rerun the test with -update and review the diff"))
 	// Each input schema accepts a complete call and resolves.
 	full := map[string]map[string]any{
-		mcp.ToolTasksList: {"workspace_id": wsID, "statuses": []any{"open", "canceled"}, "cursor": "c", "limit": 50},
-		mcp.ToolTasksGet:  {"workspace_id": wsID, "id": wsID},
+		mcp.ToolContextChanges:  {"workspace_id": wsID, "task_id": wsID, "after": 2, "limit": 1},
+		mcp.ToolContextMarkSeen: {"workspace_id": wsID, "task_id": wsID, "change_ids": []any{3}, "idempotency_key": wsID},
+		mcp.ToolReviewsList:     {"workspace_id": wsID, "task_id": wsID, "limit": 5, "after_id": wsID},
+		mcp.ToolReviewsResolve:  {"workspace_id": wsID, "task_id": wsID, "expected_revision": 3, "state": "satisfied"},
+		mcp.ToolReviewsSet: {
+			"workspace_id": wsID, "task_id": wsID, "expected_revision": 1, "review_at": "2026-12-08T09:00:00Z",
+			"time_zone": "Europe/Prague", "alert": true, "idempotency_key": wsID,
+			"predicate": map[string]any{"kind": "reply", "connection_id": wsID, "resource": "label-id:INBOX", "thread": "example"},
+		},
+		mcp.ToolContextItemsGet:  {"workspace_id": wsID, "id": wsID, "revision": 3},
+		mcp.ToolContextItemsList: {"workspace_id": wsID, "task_id": wsID, "after_id": wsID, "limit": 3},
+		mcp.ToolContextItemsRecord: {
+			"workspace_id": wsID, "id": wsID, "expected_revision": 3, "group_id": wsID, "idempotency_key": wsID,
+			"statement": map[string]any{"kind": "fact", "state": "disputed", "text": "Review date changed", "reason": "New evidence"},
+		},
+		mcp.ToolProposalsAssociate: {
+			"workspace_id": wsID, "id": wsID, "expected_revision": 3, "anchor_id": userID, "anchor_revision": 1,
+		},
+		mcp.ToolProposalsSeparate: {"workspace_id": wsID, "id": wsID, "expected_revision": 3},
+		mcp.ToolSourcesList:       {"workspace_id": wsID},
+		mcp.ToolSourcesRuns:       {"workspace_id": wsID, "connection_id": wsID, "resource": "repo:example/project", "limit": 3},
+		mcp.ToolSourcesRefresh: {
+			"workspace_id": wsID, "connection_id": wsID, "resource": "repo:example/project", "idempotency_key": wsID,
+		},
+		mcp.ToolProposalsList:   {"workspace_id": wsID, "states": []any{"pending"}, "after_id": wsID, "limit": 5},
+		mcp.ToolProposalsAccept: {"workspace_id": wsID, "id": wsID, "expected_revision": 3, "group_id": wsID, "idempotency_key": wsID},
+		mcp.ToolProposalsAttach: {
+			"workspace_id": wsID, "id": wsID, "expected_revision": 3, "task_id": wsID,
+			"expected_task_revision": 7, "idempotency_key": wsID,
+		},
+		mcp.ToolProposalsDismiss: {"workspace_id": wsID, "id": wsID, "expected_revision": 3, "idempotency_key": wsID},
+		mcp.ToolTasksList:        {"workspace_id": wsID, "statuses": []any{"open", "canceled"}, "cursor": "c", "limit": 50},
+		mcp.ToolTasksGet:         {"workspace_id": wsID, "id": wsID},
 		mcp.ToolTasksSearch: {
 			"workspace_id": wsID, "query": "passport", "statuses": []any{"open"}, "group_id": wsID, "include_subgroups": true,
 			"organization_id": wsID, "include_archived": true, "limit": 50,

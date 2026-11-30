@@ -19,33 +19,41 @@ type schema map[string]any
 
 // JSON member names that several schemas use.
 const (
-	memberWorkspace = "workspace_id"
-	memberRevision  = "revision"
-	memberTitle     = "title"
-	memberUrgency   = "urgency"
-	memberPinned    = "pinned"
-	memberExcerpt   = "excerpt"
-	memberDetails   = "details"
-	memberKey       = "idempotency_key"
-	memberDeadline  = "deadline"
-	memberKind      = "kind"
-	memberZone      = "time_zone"
-	memberCreatedAt = "created_at"
-	memberCreatedBy = "created_by"
-	memberUpdatedAt = "updated_at"
-	memberUpdatedBy = "updated_by"
-	memberName      = "name"
-	memberGroup     = "group_id"
-	memberAfter     = "after_id"
-	memberLimit     = "limit"
-	memberStatus    = "status"
-	memberTask      = "task_id"
-	memberNote      = "resume_note"
-	memberNoteAt    = "resume_updated_at"
+	memberWorkspace      = "workspace_id"
+	memberRevision       = "revision"
+	memberTitle          = "title"
+	memberUrgency        = "urgency"
+	memberPinned         = "pinned"
+	memberExcerpt        = "excerpt"
+	memberEvidence       = "evidence_id"
+	memberEvidenceObject = "evidence"
+	memberMore           = "more"
+	memberDetails        = "details"
+	memberKey            = "idempotency_key"
+	memberDeadline       = "deadline"
+	memberKind           = "kind"
+	memberZone           = "time_zone"
+	memberCreatedAt      = "created_at"
+	memberCreatedBy      = "created_by"
+	memberUpdatedAt      = "updated_at"
+	memberUpdatedBy      = "updated_by"
+	memberName           = "name"
+	memberGroup          = "group_id"
+	memberAfter          = "after_id"
+	memberLimit          = "limit"
+	memberStatus         = "status"
+	memberTask           = "task_id"
+	memberNote           = "resume_note"
+	memberNoteAt         = "resume_updated_at"
 	// The organization members of a task.
 	memberAssignment   = "organization_assignment"
 	memberOrganization = "organization_id"
+	memberState        = "state"
+	memberUntil        = "until"
+	memberReviewAt     = "review_at"
 )
+
+const memberCollectionGuide = "collection_guide"
 
 // withStamps adds to props the creation and update stamps every entity
 // carries, and returns props.
@@ -135,6 +143,8 @@ func summaryProps() schema {
 		memberPinned: described(typed("boolean"),
 			"A pinned task shows in Next while it is active and neither archived nor deleted. "+
 				"Only an explicit request of the user pins or unpins a task."),
+		memberCollectionGuide: described(typed("boolean"), "The task carries a local checklist of information to collect."),
+
 		"completed_at": timestamp(),
 		"canceled_at":  timestamp(),
 		"archived_at": described(timestamp(),
@@ -147,7 +157,8 @@ func summaryProps() schema {
 		"overdue_at": described(timestamp(),
 			"When the task becomes overdue: the end of the due date in its zone, or the due instant. "+
 				"Present when the task has a deadline. It is derived; you cannot set it."),
-		memberGroup: described(uuidString(), "The group the task is in; absent when it is in Inbox."),
+		memberReviewAt: described(timestamp(), "The caller's pending review time. Set it with reviews_set."),
+		memberGroup:    described(uuidString(), "The group the task is in; absent when it is in Inbox."),
 		memberAssignment: described(enum(ipc.OrganizationAssignment("").Enum()),
 			"inherited: the task takes the organization of its group. explicit: the task has its own organization, or none."),
 		memberOrganization: described(uuidString(),
@@ -241,6 +252,13 @@ func taskDetailSchema() schema {
 		"The people related to the task, in order. "+contactRule)
 	props["links"] = described(array(taskLinkSchema()).with("maxItems", domain.MaxTaskLinks),
 		"The task's links, in order. "+linkRule)
+	props["organization_assigned_by"] = described(object(schema{
+		"actor_kind":  enum(ipc.AssignerKind("").Enum()),
+		"client_name": described(typed("string"), "The MCP client's registered name, present only for a client."),
+		"at":          timestamp(),
+	}, "actor_kind", "at"),
+		"Who set the organization on the task itself and when: the user, or an MCP client by its name. Read only; "+
+			"present only when organization_assignment is explicit.")
 	return object(props, append(summaryRequired(), "origin_summary", "contacts", "links")...)
 }
 
@@ -407,12 +425,14 @@ func createTool() *mcpsdk.Tool {
 			memberDetails: described(text(10000), "The full description."),
 			memberUrgency: described(enum(ipc.Urgency("").Enum()), "Defaults to normal."),
 			memberPinned:  described(typed("boolean"), pinRule("Pins the task to Next.")),
-			memberDeadline: described(schema{"oneOf": deadlineVariants()},
+			memberDeadline: described(schema{keyOneOf: deadlineVariants()},
 				"When the task is due. Send it only when the user gave a date or a time; never invent one."),
 			memberGroup: described(nonEmpty(uuidOrNull()),
 				"The group from groups_list that takes the task, which then takes the group's organization. "+
 					"Leave it out or send null to put the task in Inbox."),
 			memberAfter: described(uuidOrNull(), afterRule),
+
+			memberCollectionGuide: described(typed("boolean"), "Attach a local collection checklist to this task."),
 		}, memberTitle),
 		OutputSchema: mutationSchema(),
 		// Creating only adds a task.
@@ -428,6 +448,8 @@ func pinRule(effect string) string {
 	return effect + " Send it only when the user explicitly asks to pin or unpin the task; never decide it yourself."
 }
 
+const keyOneOf = "oneOf"
+
 // clearableText is text that null clears.
 func clearableText(maxLength int) schema {
 	return text(maxLength).with("type", []string{"string", "null"})
@@ -440,8 +462,10 @@ func updateTool() *mcpsdk.Tool {
 	args[memberDetails] = described(clearableText(10000), "The new full description; null removes it.")
 	args[memberUrgency] = described(enum(ipc.Urgency("").Enum()), "The new urgency.")
 	args[memberPinned] = described(typed("boolean"), pinRule("true pins the task to Next, false unpins it."))
-	args[memberDeadline] = described(schema{"oneOf": append(deadlineVariants(), typed("null"))},
+	args[memberDeadline] = described(schema{keyOneOf: append(deadlineVariants(), typed("null"))},
 		"The new deadline, sent only when the user gave or removed one; null or kind none removes it.")
+	args["deadline_evidence"] = described(contextEvidenceRefSchema(),
+		"Use only when the user chooses the Source Deadline from context_get. Send its observed evidence revision and set only that deadline.")
 	return &mcpsdk.Tool{
 		Name:  ToolTasksUpdate,
 		Title: "Edit a task",
@@ -458,9 +482,9 @@ func updateTool() *mcpsdk.Tool {
 // changeArgs are the input members every lifecycle tool takes.
 func changeArgs() schema {
 	return schema{
-		memberKey:           idempotencyArg(),
-		"id":                described(uuidString(), "The ID of the task."),
-		"expected_revision": described(integerArg(1), "The revision of the task you last read."),
+		memberKey:       idempotencyArg(),
+		"id":            described(uuidString(), "The ID of the task."),
+		memberRevisionX: described(integerArg(1), "The revision of the task you last read."),
 	}
 }
 
@@ -563,7 +587,7 @@ const snoozeUntil = "When the snooze ends: an instant with an explicit offset, s
 
 func snoozeTool() *mcpsdk.Tool {
 	output := mutationProps()
-	output["until"] = described(str(), "The end of the snooze as the bridge sent it: the until you gave, or the instant "+
+	output[memberUntil] = described(str(), "The end of the snooze as the bridge sent it: the until you gave, or the instant "+
 		"that for or the default named. To retry the call, send this until with the same idempotency_key.")
 	return &mcpsdk.Tool{
 		Name:  ToolTasksSnooze,
@@ -576,14 +600,14 @@ func snoozeTool() *mcpsdk.Tool {
 			"for and the default name a later end at each call, so to retry send the until of the answer or the error " +
 			"with the same idempotency_key.",
 		InputSchema: input(schema{
-			memberKey: idempotencyArg(),
-			"id":      described(uuidString(), "The ID of the task."),
-			"until":   described(timestamp().with("minLength", 1), snoozeUntil),
+			memberKey:   idempotencyArg(),
+			"id":        described(uuidString(), "The ID of the task."),
+			memberUntil: described(timestamp().with("minLength", 1), snoozeUntil),
 			"for": described(str().with("pattern", ipc.SnoozeForPattern),
 				"How long the snooze lasts from now: a whole number from 1 to 9999 and m for minutes, h for hours or d for "+
 					"days of 24 hours, such as 30m, 2h or 3d."),
-		}, "id").with("not", schema{"required": []string{"until", "for"}}),
-		OutputSchema: object(output, "outcome", "command", "commit_seq", "affected", memberKey, "until"),
+		}, "id").with("not", schema{"required": []string{memberUntil, "for"}}),
+		OutputSchema: object(output, "outcome", "command", "commit_seq", "affected", memberKey, memberUntil),
 		// A snooze changes only when alerts fire and never loses a planned
 		// one; with for or the default, a repeat names a later end.
 		Annotations: &mcpsdk.ToolAnnotations{DestructiveHint: new(false), OpenWorldHint: new(false)},

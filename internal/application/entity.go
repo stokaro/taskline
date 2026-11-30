@@ -34,14 +34,16 @@ type TaskEntity struct {
 	Organization domain.OrganizationID
 	// Reminders are the caller's reminders of the task, by creation time,
 	// in a task that [Service.GetTask] or a command returns; a page of
-	// [Service.ListTasks] leaves them out.
+	// [Service.ListTasks] only reads them for a snoozed-only list.
 	Reminders []domain.Reminder
+	// ReviewAt is the caller's pending review instant in task reads.
+	ReviewAt time.Time
 }
 
 // SnoozedUntil returns the earliest end of a snooze after now among the
 // caller's open occurrences: the next time a snoozed alert of the task
 // fires. It is the zero time when none is snoozed until after now, and
-// always in a list page, which carries no reminders.
+// in ordinary list pages, which carry no reminders.
 func (e TaskEntity) SnoozedUntil(now time.Time) time.Time {
 	var out time.Time
 	for i := range e.Reminders {
@@ -141,8 +143,28 @@ func receiptResults() map[string]func([]byte) (Entity, error) {
 		CommandAddTaskContact:    decodeTaskEntity,
 		CommandRemoveTaskContact: decodeTaskEntity,
 
-		CommandParkContext:   decodeContextEntity,
-		CommandResumeContext: decodeContextEntity,
+		CommandParkContext:       decodeContextEntity,
+		CommandResumeContext:     decodeContextEntity,
+		CommandRecordContextItem: decodeContextItemEntity,
+		CommandMarkContextSeen:   decodeContextSeenEntity,
+		CommandSetReview:         decodeReviewEntity,
+		CommandResolveReview:     decodeReviewEntity,
+
+		CommandAddCredential:           decodeCredentialEntity,
+		CommandReplaceCredentialSecret: decodeCredentialEntity,
+		CommandPauseCredential:         decodeCredentialEntity,
+		CommandResumeCredential:        decodeCredentialEntity,
+		CommandDisableCredential:       decodeCredentialEntity,
+		CommandEnableCredential:        decodeCredentialEntity,
+		CommandRetryCredential:         decodeCredentialEntity,
+		CommandSetCredentialBudget:     decodeCredentialEntity,
+		CommandDeleteCredential:        decodeCredentialEntity,
+
+		CommandAcceptProposal:     decodeTaskEntity,
+		CommandAttachProposal:     decodeTaskEntity,
+		CommandDismissProposal:    decodeProposalEntity,
+		CommandAssociateProposals: decodeProposalEntity,
+		CommandSeparateProposal:   decodeProposalEntity,
 
 		CommandAddChannel:    decodeChannelEntity,
 		CommandUpdateChannel: decodeChannelEntity,
@@ -150,6 +172,13 @@ func receiptResults() map[string]func([]byte) (Entity, error) {
 		CommandResumeChannel: decodeChannelEntity,
 		CommandRemoveChannel: decodeChannelEntity,
 		CommandUnpairChannel: decodeChannelEntity,
+
+		CommandSetSourceSchedule: decodeSourceScheduleEntity,
+		CommandRefreshSource:     decodeSourceScheduleEntity,
+		CommandAddSource:         decodeSourceConnectionEntity,
+		CommandDefineFlow:        decodeFlowEntity,
+		CommandShadowFlow:        decodeFlowEntity,
+		CommandActivateFlow:      decodeFlowEntity,
 	}
 }
 

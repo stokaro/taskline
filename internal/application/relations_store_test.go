@@ -166,6 +166,29 @@ func (tx *memTx) TaskLinks(_ context.Context, ws domain.WorkspaceID, task domain
 	return out, nil
 }
 
+func (tx *memTx) TasksBySourceLink(
+	_ context.Context, ws domain.WorkspaceID, target string, origin domain.Origin,
+) ([]domain.TaskID, error) {
+	var out []domain.TaskID
+	for id := range tx.s.links {
+		l := tx.s.links[id].Record()
+		if l.WorkspaceID != ws || l.Kind != domain.LinkSourceReference || l.Target != target {
+			continue
+		}
+		task := tx.s.tasks[l.TaskID].Record()
+		if !task.DeletedAt.IsZero() || !task.ArchivedAt.IsZero() || tx.s.origins[l.SourceOrigin].Record().Origin != origin {
+			continue
+		}
+		if !slices.Contains(out, l.TaskID) {
+			out = append(out, l.TaskID)
+		}
+		if len(out) == 2 {
+			break
+		}
+	}
+	return out, nil
+}
+
 func (tx *memTx) InsertTaskLink(_ context.Context, l domain.TaskLink) error {
 	r := l.Record()
 	if t, ok := tx.s.tasks[r.TaskID]; !ok || t.WorkspaceID() != r.WorkspaceID {

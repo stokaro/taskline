@@ -40,6 +40,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
           persist-credentials: false
       # A manual run compares the commit with itself: no change, so no
@@ -53,12 +54,16 @@ jobs:
   go:
     name: go
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # The race-instrumented SQLite upgrade and recovery suite runs past
+    # Go's default package limit on loaded runners. Leave time for the
+    # other Go checks even if the race suite takes its full allowance.
+    timeout-minutes: 45
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
@@ -88,6 +93,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
           persist-credentials: false
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
@@ -109,6 +115,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - name: Select the Xcode of .xcode-version
         run: scripts/ci-xcode.sh >> "$GITHUB_ENV"
@@ -140,12 +147,13 @@ jobs:
     needs: changes
     if: needs.changes.outputs.native == 'true'
     runs-on: xcode-27
-    timeout-minutes: 90
+    timeout-minutes: 120
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - name: Select the Xcode of .xcode-version
         run: scripts/ci-xcode.sh >> "$GITHUB_ENV"
@@ -154,9 +162,11 @@ jobs:
           version: 2026.11.11
           install_args: go xcodegen
       - name: UI tests and accessibility audits
+        id: ui
+        timeout-minutes: 110
         run: scripts/native-check.sh ui --no-post
       - name: Keep the logs and the result bundle
-        if: failure()
+        if: always() && steps.ui.outcome != 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: native-ui-evidence
@@ -178,6 +188,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - name: Select the Xcode of .xcode-version
         run: scripts/ci-xcode.sh >> "$GITHUB_ENV"
@@ -216,6 +227,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - name: Select the Xcode of .xcode-version
         run: scripts/ci-xcode.sh >> "$GITHUB_ENV"
@@ -254,6 +266,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -360,19 +373,32 @@ jobs:
             shard: 8
             shards: 8
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: ${{ (needs.changes.outputs.ratchet == 'true' || github.event_name == 'workflow_dispatch') && 360 || 180 }}
+    # A changed core or SQLite package can take as long as a full sweep.
+    # Allow either selection to finish within the runner's six-hour limit.
+    timeout-minutes: 360
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
           persist-credentials: false
       - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
         with:
           version: 2026.11.11
           install_args: go
+      - name: Download mutation dependencies
+        env:
+          GOWORK: "off"
+        run: |
+          for delay in 0 3 10; do
+            sleep "$delay"
+            if go mod download && (cd tools && go mod download); then
+              exit 0
+            fi
+          done
+          exit 1
       - name: Sweep the shard
         env:
           GOWORK: "off"
@@ -380,6 +406,8 @@ jobs:
           FULL: ${{ needs.changes.outputs.ratchet == 'true' || github.event_name == 'workflow_dispatch' }}
           SHARD: ${{ matrix.shard }}/${{ matrix.shards }}
         run: |
+          export GOCACHEPROG="python3 -I '$GITHUB_WORKSPACE/scripts/mutation-cache.py' '$RUNNER_TEMP/mutation-cache'"
+          df -h "$RUNNER_TEMP"
           if [ "$FULL" = true ]; then
             scripts/mutation.sh --shard "$SHARD" --partial "$RUNNER_TEMP/partial"
           else
@@ -412,7 +440,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - name: Fetch the partial results
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2

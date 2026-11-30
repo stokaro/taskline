@@ -64,6 +64,42 @@ extension TaskStore {
         }
     }
 
+    /// Applies a deadline that the user chose from a verified conflict.
+    /// The core checks both revisions before updating its task and reminders.
+    public func useSourceDeadline(_ conflict: IPC.ContextConflict) async -> ContextFailure? {
+        guard let session = await contextSession() else { return .unavailable }
+        let zone = tasks[conflict.taskID]?.deadline.timeZone ?? TimeZone.current.identifier
+        let spec: IPC.DeadlineSpec
+        if let day = conflict.sourceDueDate {
+            spec = IPC.DeadlineSpec(kind: .date, date: day, timeZone: zone)
+        } else if let at = conflict.sourceDueAt {
+            spec = IPC.DeadlineSpec(kind: .datetime, at: at.text, timeZone: zone)
+        } else {
+            return .refused(String(localized: "The source has no deadline to use."))
+        }
+        do {
+            var params = IPC.UpdateTaskParams(
+                workspaceID: try workspace(session), idempotencyKey: Self.newKey(),
+                id: conflict.taskID, expectedRevision: conflict.taskRevision)
+            params.deadline = .set(spec)
+            params.deadlineEvidence = conflict.observed
+            let request = params
+            _ = try await shielded {
+                try await session.call(.tasksUpdate, request, as: IPC.MutationResult.self, timeout: ContextWire.timeout)
+            }
+            return nil
+        } catch let error as CallError
+            where error.code == .revisionConflict
+                || error.error.data?.fields?.contains(where: { $0.field == "deadline_evidence" }) == true {
+            return .refused(String(
+                localized: "The task or its source changed. Review the current deadline before using it."))
+        } catch let error as CallError {
+            return Self.contextFailure(error)
+        } catch {
+            return .unavailable
+        }
+    }
+
     /// Saves the resume note of a task or a group at the revision the user
     /// started from. Nothing else of the target changes. A note that
     /// changed elsewhere since is not replaced: the outcome carries the

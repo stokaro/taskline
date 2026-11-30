@@ -41,6 +41,7 @@ shell:
 	shellcheck --severity=style scripts/*.sh
 	scripts/mutation-shim-test.sh
 	scripts/mutation-test.sh
+	python3 -I scripts/test_mutation_cache.py
 
 ## lint-selftest: prove the guardrail linters still fire on known violations
 lint-selftest:
@@ -54,7 +55,7 @@ test:
 	TZ=Pacific/Chatham $(GO) test -count=1 -shuffle=on -run '$(ZONE_TESTS)' $(ZONE_TEST_PACKAGES)
 
 race:
-	$(GO) test -count=1 -race ./...
+	$(GO) test -count=1 -race -timeout=25m ./...
 
 ## fuzz-smoke: run every fuzz target briefly (FUZZTIME, default 10s each)
 fuzz-smoke:

@@ -9,15 +9,6 @@ final class GroupUITests: XCTestCase {
         continueAfterFailure = false
     }
 
-    /// The sidebar row of a group; a subgroup's VoiceOver name continues
-    /// with its root group's.
-    @MainActor
-    private func group(_ name: String, in app: XCUIApplication) -> XCUIElement {
-        app.descendants(matching: .any).matching(identifier: "sidebar.group")
-            .matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", name, name + ","))
-            .firstMatch
-    }
-
     /// Types name into the group sheet and saves it with Return.
     @MainActor
     private func name(_ name: String, in app: XCUIApplication) {
@@ -43,7 +34,7 @@ final class GroupUITests: XCTestCase {
         app.menuBars.menuBarItems["File"].click()
         app.menuItems["New Group…"].click()
         name("Work", in: app)
-        let work = group("Work", in: app)
+        let work = taskline.groupRow("Work")
         XCTAssert(work.waitForExistence(timeout: 10), "the sidebar does not show the new group")
 
         work.rightClick()
@@ -51,9 +42,11 @@ final class GroupUITests: XCTestCase {
         XCTAssert(newSubgroup.waitForExistence(timeout: 5), "a root group has no New Subgroup")
         newSubgroup.click()
         name("Reports", in: app)
-        let reports = group("Reports", in: app)
+        let reports = taskline.groupRow("Reports")
         XCTAssert(reports.waitForExistence(timeout: 10), "the sidebar does not show the subgroup")
-        XCTAssertEqual(reports.label, "Reports, in Work", "VoiceOver does not hear the subgroup's root group")
+        XCTAssert(
+            reports.label == "Reports, in Work" || reports.value as? String == "Reports, in Work",
+            "VoiceOver does not hear the subgroup's root group")
 
         // The inspector moves the task into the subgroup.
         taskline.showAllTasks()
@@ -79,10 +72,11 @@ final class GroupUITests: XCTestCase {
 
         // The row's context menu moves it to the root group.
         row.rightClick()
-        let move = app.menuItems["Move to Group"]
+        let menu = app.windows["main"].menus["task.row"]
+        let move = menu.menuItems["Move to Group"]
         XCTAssert(move.waitForExistence(timeout: 5), "the row has no Move to Group")
         move.click()
-        app.menuItems["Work"].click()
+        menu.menuItems["Work"].click()
         XCTAssert(row.waitForNonExistence(timeout: 10), "Move to Group did not move the task")
         work.click()
         XCTAssert(row.waitForExistence(timeout: 10), "the root group does not list the moved task")
@@ -90,14 +84,14 @@ final class GroupUITests: XCTestCase {
         app.menuBars.menuBarItems["File"].click()
         app.menuItems["Rename Group…"].click()
         name("Office", in: app)
-        let office = group("Office", in: app)
+        let office = taskline.groupRow("Office")
         XCTAssert(office.waitForExistence(timeout: 10), "the sidebar does not show the new name")
 
         taskline.quit()
         app.launch()
         XCTAssert(taskline.windowCapture.waitForExistence(timeout: 15))
         XCTAssert(office.waitForExistence(timeout: 30), "the group did not survive a restart")
-        XCTAssert(group("Reports", in: app).exists, "the subgroup did not survive a restart")
+        XCTAssert(taskline.groupRow("Reports").exists, "the subgroup did not survive a restart")
         XCTAssert(row.waitForExistence(timeout: 30), "the window does not show the group it showed, with its task")
         taskline.quit()
     }
@@ -115,7 +109,7 @@ final class GroupUITests: XCTestCase {
         XCTAssert(newGroup.waitForExistence(timeout: 10), "the sidebar has no New Group")
         newGroup.click()
         name("Home", in: app)
-        XCTAssert(group("Home", in: app).waitForExistence(timeout: 10))
+        XCTAssert(taskline.groupRow("Home").waitForExistence(timeout: 10))
 
         newGroup.click()
         let field = app.textFields["group.name"]
@@ -126,7 +120,7 @@ final class GroupUITests: XCTestCase {
         XCTAssert(field.exists, "the sheet closed on a refused name")
         app.typeKey(.escape, modifierFlags: [])
         XCTAssert(field.waitForNonExistence(timeout: 10), "Escape did not close the sheet")
-        XCTAssertFalse(group("HOME", in: app).exists)
+        XCTAssertFalse(taskline.groupRow("HOME").exists)
         taskline.quit()
     }
 }

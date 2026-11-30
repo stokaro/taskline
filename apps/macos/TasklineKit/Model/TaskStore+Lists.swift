@@ -9,6 +9,7 @@ extension TaskStore {
     /// keeps its place briefly; tasks captured and not acknowledged yet
     /// follow at the end of All and of the list that will hold them.
     public func rows(in list: TaskList) -> [Row] {
+        if case .shelf(let shelf) = list { return shelfRows(shelf) }
         var pool = Array(tasks.values)
         pool += recentlyCompleted.values.filter { tasks[$0.id] == nil }.map {
             Self.asWorking($0, status: statusBeforeEnd[$0.id])
@@ -43,6 +44,7 @@ extension TaskStore {
     /// The number of rows of a list that are not completed, as its badge
     /// shows it, counted without sorting them.
     public func count(in list: TaskList) -> Int {
+        if case .shelf = list { return 0 }
         var time = AttentionTime(listTime(for: list))
         let saved = tasks.values.count { list.includes($0, &time) }
         let saving = state.outbox.count { entry in

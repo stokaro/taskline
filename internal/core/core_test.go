@@ -336,12 +336,14 @@ type failingWriter struct{}
 
 func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("stdout is gone") }
 
-// waitForRun waits up to 10 s until cond holds, and fails the test at once
+// waitForRun waits until cond holds within readyWait, and fails the test at once
 // if Run returns first, so a core that cannot start fails the test without
 // waiting out the bound.
 func waitForRun(c *qt.C, done <-chan error, cond func() bool, msg string) {
 	c.Helper()
-	for range 1000 {
+	clk := clock.Real{}
+	deadline := clk.Now().Add(readyWait)
+	for clk.Now().Before(deadline) {
 		if cond() {
 			return
 		}
@@ -350,9 +352,9 @@ func waitForRun(c *qt.C, done <-chan error, cond func() bool, msg string) {
 			c.Fatalf("%s; Run returned: %v", msg, err)
 		default:
 		}
-		c.Assert(clock.Sleep(c.Context(), clock.Real{}, 10*time.Millisecond), qt.IsNil)
+		c.Assert(clock.Sleep(c.Context(), clk, 10*time.Millisecond), qt.IsNil)
 	}
-	c.Fatal(msg)
+	c.Fatalf("%s within %v", msg, readyWait)
 }
 
 // fakeListener answers every connection with handle.

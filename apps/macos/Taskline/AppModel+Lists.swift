@@ -21,6 +21,15 @@ extension AppModel {
         }
     }
 
+    func reorder(_ id: String, onto anchor: String, in target: TaskList, below: Bool) {
+        guard canReorder, list == target, id != anchor else { return }
+        let rows = store.rows(in: target)
+        guard let origin = rows.firstIndex(where: { $0.id == id }),
+            let destination = rows.firstIndex(where: { $0.id == anchor })
+        else { return }
+        reorder(IndexSet(integer: origin), to: destination + (below ? 1 : 0), in: rows)
+    }
+
     /// Move Up (offset -1) and Move Down (offset 1), in the Task menu for
     /// the selected task and in a row's context menu for its own.
     func move(_ id: String, by offset: Int) {
@@ -44,5 +53,12 @@ extension AppModel {
     func leaveMissingMenuGroup() {
         guard let group = menuList.groupID, store.hasLoaded, store.groupRow(group) == nil else { return }
         menuList = .filter(.next)
+    }
+
+    /// The rows the menu popover shows: the list it shows, or while its
+    /// search has a word, the matching tasks of every list.
+    var menuRows: [TaskStore.Row] {
+        let search = TaskSearch(menuSearch)
+        return search.isEmpty ? store.rows(in: menuList) : store.rows(.all, matching: search, from: .menu)
     }
 }

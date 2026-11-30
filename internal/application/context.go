@@ -74,6 +74,7 @@ type ContextCard struct {
 	Links          []domain.TaskLink
 	DeletedTargets []domain.TaskLinkID
 	Contacts       []TaskContactSummary
+	Snapshot       *ContextSnapshot
 }
 
 // Activity is one command in the recent activity of a context card.
@@ -332,7 +333,7 @@ func (s *Service) GetContext(ctx context.Context, actor Actor, q GetContext) (Co
 		if target.IsZero() {
 			return nil
 		}
-		card, err = contextCard(ctx, tx, q.Workspace, target)
+		card, err = contextCard(ctx, tx, q.Workspace, target, actor.Principal)
 		if err != nil {
 			return err
 		}
@@ -436,7 +437,8 @@ func hideOtherClients(actor Actor, recent []Activity) {
 }
 
 // contextCard reads the card of the target, without the current context.
-func contextCard(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, target domain.ContextTarget) (ContextCard, error) {
+func contextCard(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, target domain.ContextTarget, recipient domain.PrincipalID,
+) (ContextCard, error) {
 	var (
 		scope cardScope
 		err   error
@@ -454,6 +456,9 @@ func contextCard(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, target d
 		return ContextCard{}, err
 	}
 	if card.Recent, err = tx.Activity(ctx, ws, target, MaxCardActivity); err != nil {
+		return ContextCard{}, err
+	}
+	if card.Snapshot, err = contextSnapshot(ctx, tx, ws, target, scope, recipient); err != nil {
 		return ContextCard{}, err
 	}
 	if id := target.Task(); !id.IsZero() {

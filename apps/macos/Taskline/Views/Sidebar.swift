@@ -10,7 +10,6 @@ struct Sidebar: View {
     @Environment(TaskStore.self) private var store
 
     var body: some View {
-        @Bindable var model = model
         let groups = store.groupRows
         let counts = store.groupCounts
         List(selection: selection) {
@@ -35,6 +34,7 @@ struct Sidebar: View {
                     }
                 }
             }
+            ShelfSidebarRows()
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             Button {
@@ -51,11 +51,6 @@ struct Sidebar: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .help(Text("Make a group for tasks"))
             .accessibilityIdentifier("sidebar.newGroup")
-        }
-        .sheet(item: $model.groupSheet) { sheet in
-            GroupNameSheet(sheet: sheet)
-                .environment(model)
-                .environment(store)
         }
         .onChange(of: groups, initial: true) { model.leaveMissingGroup() }
         .onChange(of: store.hasLoaded) { model.leaveMissingGroup() }
@@ -85,6 +80,7 @@ private struct GroupSidebarRow: View {
         }
         .padding(.leading, group.isRoot ? 0 : 16)
         .help(Text(verbatim: parent.map { "\($0.name) / \(group.name)" } ?? group.name))
+        .accessibilityElement(children: .combine)
         .accessibilityLabel(accessibilityName)
         .accessibilityIdentifier("sidebar.group")
         .contextMenu {
@@ -118,6 +114,8 @@ struct GroupNameSheet: View {
     @Environment(TaskStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
+    @State private var initialOrganization: String?
+    @State private var organizationID: String?
     @State private var problem: GroupNameProblem?
     @FocusState private var focused: Bool
 
@@ -133,6 +131,22 @@ struct GroupNameSheet: View {
             .focused($focused)
             .onSubmit(save)
             .accessibilityIdentifier("group.name")
+            if !store.organizationRows.isEmpty || organizationID != nil {
+                Picker("Organization", selection: $organizationID) {
+                    if parentID == nil {
+                        Text("No Organization").tag(nil as String?)
+                    } else {
+                        Text("Inherit from Parent").tag(nil as String?)
+                    }
+                    ForEach(store.organizationRows) { organization in
+                        Text(verbatim: organization.name).tag(Optional(organization.id))
+                    }
+                    if let id = organizationID, store.organizationName(id) == nil {
+                        Text("Unknown Organization").tag(Optional(id))
+                    }
+                }
+                .accessibilityIdentifier("group.organization")
+            }
             if let problem {
                 Text(Self.message(problem))
                     .font(.caption)
@@ -152,8 +166,15 @@ struct GroupNameSheet: View {
         }
         .padding(20)
         .frame(width: 340)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text(verbatim: title))
+        .hostingViewLabel(title, namesWindow: true)
         .onAppear {
-            if case .rename(let id) = sheet { name = store.groupRow(id)?.name ?? "" }
+            if case .rename(let id) = sheet {
+                name = store.groupRow(id)?.name ?? ""
+                initialOrganization = store.assignedGroupOrganization(id)
+                organizationID = initialOrganization
+            }
             focused = true
         }
         .onChange(of: name) { problem = nil }
@@ -171,14 +192,30 @@ struct GroupNameSheet: View {
     }
 
     private var saveTitle: LocalizedStringKey {
-        if case .rename = sheet { "Rename" } else { "Create" }
+        if case .rename = sheet {
+            organizationID == initialOrganization ? "Rename" : "Save"
+        } else {
+            "Create"
+        }
+    }
+
+    private var parentID: String? {
+        switch sheet {
+        case .new(let parent): parent
+        case .rename(let id): store.groupRow(id)?.parentID
+        }
+    }
+
+    private var organizationPatch: IPC.Patch<String> {
+        if organizationID == initialOrganization { return .absent }
+        return organizationID.map(IPC.Patch.set) ?? .null
     }
 
     private func save() {
         let result =
             switch sheet {
-            case .new(let parent): store.createGroup(named: name, under: parent)
-            case .rename(let id): store.renameGroup(id, to: name)
+            case .new(let parent): store.createGroup(named: name, under: parent, organizationID: organizationID)
+            case .rename(let id): store.renameGroup(id, to: name, organizationID: organizationPatch)
             }
         switch result {
         case .queued(let id):

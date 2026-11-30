@@ -101,3 +101,26 @@ func TestEditSendsOnlyTheFlagsGiven(t *testing.T) {
 	c.Assert(help, qt.Contains, "scripts and agents should pass --revision")
 	c.Assert(h.ok("task", "--help"), qt.Contains, "  edit ")
 }
+
+func TestEditSourceDeadlinePinsBothRevisions(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	h := newHarness(c)
+	f := newFakeCore(c)
+	h.serve(f)
+	id := seed(c, f, 1)[0]
+	const evidence = "aaaaaaaa-0000-4000-8000-00000000000f"
+	c.Assert(h.fails("task", "edit", id, "--deadline-evidence", evidence+"@4", "--due", "2026-12-12", "--tz", "UTC"),
+		qt.Contains, "requires the reviewed task's --revision")
+	c.Assert(h.fails("task", "edit", id, "--deadline-evidence", evidence+"@0", "--revision", "1", "--no-due"),
+		qt.Contains, "requires an evidence UUID@REVISION")
+	c.Assert(h.fails("task", "edit", id, "--deadline-evidence", evidence+"@4", "--revision", "1", "--no-due"),
+		qt.Contains, "requires the verified deadline")
+	c.Assert(f.updates, qt.HasLen, 0)
+	h.ok("task", "edit", id, "--deadline-evidence", evidence+"@4", "--revision", "1", "--due", "2026-12-12", "--tz", "UTC")
+	c.Assert(f.updates, qt.HasLen, 1)
+	got := f.updates[0]
+	c.Assert(got.ExpectedRevision, qt.Equals, domain.Revision(1))
+	c.Assert(got.DeadlineEvidence.Evidence.String(), qt.Equals, evidence)
+	c.Assert(got.DeadlineEvidence.Revision, qt.Equals, domain.Revision(4))
+}

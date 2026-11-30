@@ -19,7 +19,15 @@ import (
 	"github.com/go-extras/errx"
 
 	"github.com/stokaro/taskline/internal/application"
+	"github.com/stokaro/taskline/internal/channels"
 	"github.com/stokaro/taskline/internal/config"
+	"github.com/stokaro/taskline/internal/connectors/collector"
+	"github.com/stokaro/taskline/internal/connectors/contract"
+	"github.com/stokaro/taskline/internal/connectors/github"
+	"github.com/stokaro/taskline/internal/connectors/gmail"
+	"github.com/stokaro/taskline/internal/connectors/jira"
+	"github.com/stokaro/taskline/internal/connectors/linear"
+	"github.com/stokaro/taskline/internal/connectors/slack"
 	"github.com/stokaro/taskline/internal/domain"
 	"github.com/stokaro/taskline/internal/platform/buildinfo"
 	"github.com/stokaro/taskline/internal/platform/clock"
@@ -28,6 +36,7 @@ import (
 	"github.com/stokaro/taskline/internal/platform/procexec"
 	"github.com/stokaro/taskline/internal/platform/runtime"
 	"github.com/stokaro/taskline/internal/platform/tz"
+	"github.com/stokaro/taskline/internal/secrets"
 	"github.com/stokaro/taskline/internal/storage/sqlite"
 	"github.com/stokaro/taskline/internal/transport/local"
 	"github.com/stokaro/taskline/internal/transport/local/ipc"
@@ -87,6 +96,20 @@ type Options struct {
 	// the purge removes it ([application.Service.PurgeDeleted]). Zero
 	// means [application.DefaultRetention], 30 days.
 	Retention time.Duration
+	// Adapters overrides the built-in source adapters.
+	Adapters collector.Adapters
+	// Secrets keeps inference keys and source credentials outside the
+	// store; nil refuses the commands that keep one.
+	Secrets secrets.Store
+	// ChannelSecrets keeps the secrets of the notification channels; nil
+	// means Secrets, under the channels' own prefix. With either the core
+	// runs the channels: it sends what is due and takes their updates.
+	// Without both it runs none, and the channel commands that need a
+	// secret fail.
+	ChannelSecrets channels.SecretStore
+	// ChannelAdapters are the adapters of the channel kinds; nil means the
+	// built-in ones. Tests hand in fakes, so no test reaches a provider.
+	ChannelAdapters []channels.Adapter
 
 	// wrapStore, when set, wraps the store that the command layer uses.
 	// Only the tests set it (export_internal_test.go), to watch what the
@@ -249,28 +272,30 @@ func serve(ctx context.Context, opts Options, ep *runtime.Endpoint) (target stri
 	// The hub hands each commit to the sessions that subscribed to its
 	// workspace; it lives as long as the store it reads.
 	hub := application.NewHub(application.HubConfig{Store: appStore})
-	svc := application.New(application.Config{
+	cfg := application.Config{
 		Store: appStore, Clock: opts.Clock, IDs: opts.IDs, Lineage: info.AuthorityLineage, Tokens: tokenFiles{paths: opts.Paths},
 		Logger: log, Version: opts.Version, BuildID: opts.BuildID, Zones: zones, Publisher: hub,
-	})
+	}
+	if opts.Secrets != nil {
+		cfg.Secrets = credentialSecrets{store: opts.Secrets, scope: info.StoreID}
+	}
+	svc := application.New(cfg)
 	// The rules of a zone may have changed since the last start; while the
 	// pass runs, connections still get the starting answer. So do they
 	// while the first purge of deleted tasks runs.
 	reconcileDeadlines(ctx, svc, info.Owner, boot, log)
 	reconcileReminders(ctx, svc, info.Owner, boot+"-0", log)
 	purgeDeleted(ctx, svc, info.Owner, boot+"-0", retention(opts), log)
+	// No command runs yet, so a key that no credential names is one a
+	// crashed command left behind, not one a running command has written
+	// but not committed.
+	sweepCredentialSecrets(ctx, svc, boot+"-0", log)
+	settleAbandonedAttempts(ctx, svc, boot+"-0", log)
 	// Each hourly pass has a request ID of its own, boot-0.n, which no
 	// request takes either. One goroutine runs the passes, one at a time.
 	// A core that serves for weeks closes the reminders whose time passed
 	// in each pass, not only at its next start.
-	passes := 0
-	pass := func(ctx context.Context) {
-		passes++
-		request := boot + "-0." + strconv.Itoa(passes)
-		reconcileReminders(ctx, svc, info.Owner, request, log)
-		purgeDeleted(ctx, svc, info.Owner, request, retention(opts), log)
-		backUpDaily(ctx, store, storeOpts, filepath.Join(opts.Paths.DataDir, BackupsDir), request, log)
-	}
+	pass := hourlyPass(svc, store, storeOpts, opts, info.Owner, boot)
 	// Clients wait in the listen backlog from here on, so none sees the
 	// starting answer once the marker is gone.
 	if serr := starting.Stop(); serr != nil {
@@ -291,6 +316,12 @@ func serve(ctx context.Context, opts Options, ep *runtime.Endpoint) (target stri
 		handoff: opts.Handoff, layout: ep.Layout, buildID: opts.BuildID, schema: info.SchemaVersion,
 		maint: opts.Maintenance, clock: opts.Clock, log: log,
 	}
+	// Use the core's namespaced secret store unless the caller supplies a
+	// separate store for the channels.
+	if opts.ChannelSecrets == nil && opts.Secrets != nil {
+		opts.ChannelSecrets = channelSecrets(opts.Secrets)
+	}
+	chans := channelRunner(opts, svc, info.Owner)
 	srv := local.NewServer(local.Config{
 		Service: svc,
 		Actor:   application.Actor{Principal: info.Owner},
@@ -307,22 +338,46 @@ func serve(ctx context.Context, opts Options, ep *runtime.Endpoint) (target stri
 		DrainGrace: opts.DrainGrace,
 		Subscribe:  subscribeOn(hub),
 		StoreOps:   storeOps{store: store, svc: svc, maint: opts.Maintenance},
+		// The runner that serves the channels keeps their secrets too,
+		// so the channels methods and the runner use one secret store.
+		ChannelSecrets: channelControl(chans),
+		SourceTokens:   sourceTokenWriter(opts.Secrets),
+		Analysis:       newNoteAnalyzer(svc, opts.Secrets, info.StoreID),
 	})
 	log.InfoContext(ctx, "serving", slog.String("socket", ep.Socket), slog.String("store_id", info.StoreID))
 	if opts.Ready != nil {
 		opts.Ready(ep.Socket)
 	}
 	stopPurging := every(ctx, opts.Clock, purgeMinutes*time.Minute, pass)
+	stopSources, err := startSources(ctx, opts, svc, info.Owner, boot)
+	if err != nil {
+		stopPurging()
+		svc.Close()
+		return "", nil, err
+	}
+	stopChannels := func() {}
+	if chans != nil {
+		stopChannels = runChannels(ctx, chans, log)
+	}
 	err = srv.Serve(ctx, ep.Listener())
+	stopChannels()
 	// The server has drained, so no command runs any more, except those
 	// it abandoned, whose contexts are canceled; a purge that runs ends
 	// first. The denials that the service still counts in memory are
 	// written before the store closes, and before a handoff replaces the
 	// process.
+	stopSources()
 	stopPurging()
 	svc.Close()
 	log.InfoContext(ctx, "stopped")
 	return srv.Target(), srv.Abandoned(), err
+}
+
+func sourceTokenWriter(store secrets.Store) local.SourceTokenStore {
+	if store == nil {
+		return nil
+	}
+	return connectorSecrets(store)
 }
 
 // reconcileDeadlines derives the overdue times of date deadlines again
@@ -342,6 +397,41 @@ func reconcileDeadlines(ctx context.Context, svc *application.Service, owner dom
 	}
 	if r.Moved > 0 || r.Skipped > 0 {
 		log.LogAttrs(ctx, slog.LevelInfo, "reconciled the overdue times of date deadlines", attrs...)
+	}
+}
+
+// sweepCredentialSecrets deletes the credential keys that no credential
+// names ([application.Service.SweepCredentialSecrets]). A failure is
+// logged; the core serves on, and the next start tries again.
+func sweepCredentialSecrets(ctx context.Context, svc *application.Service, request string, log *slog.Logger) {
+	ctx = application.WithRequestID(ctx, request)
+	r, err := svc.SweepCredentialSecrets(ctx)
+	attrs := application.RequestAttrs(ctx, slog.Int("kept", r.Kept), slog.Int("removed", r.Removed), slog.Int("failed", r.Failed))
+	if err != nil {
+		log.LogAttrs(ctx, slog.LevelError, "stopped sweeping the credential keys",
+			append(attrs, slog.String("error", err.Error()))...)
+		return
+	}
+	if r.Removed > 0 || r.Failed > 0 {
+		log.LogAttrs(ctx, slog.LevelInfo, "swept the credential keys no credential names", attrs...)
+	}
+}
+
+// settleAbandonedAttempts settles the model attempts that a stopped core
+// left open, at their whole reservation
+// ([application.Service.SettleAbandonedAttempts]). A failure is logged;
+// the budgets then keep those reservations until the next start.
+func settleAbandonedAttempts(ctx context.Context, svc *application.Service, request string, log *slog.Logger) {
+	ctx = application.WithRequestID(ctx, request)
+	n, err := svc.SettleAbandonedAttempts(ctx)
+	if err != nil {
+		log.LogAttrs(ctx, slog.LevelError, "stopped settling the abandoned model attempts",
+			application.RequestAttrs(ctx, slog.String("error", err.Error()))...)
+		return
+	}
+	if n > 0 {
+		log.LogAttrs(ctx, slog.LevelInfo, "settled the abandoned model attempts",
+			application.RequestAttrs(ctx, slog.Int("settled", n))...)
 	}
 }
 
@@ -557,7 +647,15 @@ func Run(ctx context.Context, paths config.Paths, stdout, stderr io.Writer) erro
 		return err
 	}
 	log := slog.New(logredact.Handler(slog.NewTextHandler(stderr, nil), domain.RedactClientTokens))
+	store, err := defaultSecrets()
+	switch {
+	case errors.Is(err, errNoSecretStore):
+		store = nil
+	case err != nil:
+		return err
+	}
 	return ServeLocal(ctx, Options{
+		Secrets: store,
 		Paths:   paths,
 		BuildID: build.ID,
 		Version: version,
@@ -635,4 +733,45 @@ func subscribeOn(hub *application.Hub) local.SubscribeFunc {
 		}
 		return sub, nil
 	}
+}
+
+// hourlyPass returns the hourly pass of a serving core. Each pass has a
+// request ID of its own, boot-0.n, which no request takes, and one
+// goroutine runs them, one at a time.
+func hourlyPass(
+	svc *application.Service, store *sqlite.Store, storeOpts sqlite.Options, opts Options, owner domain.PrincipalID, boot string,
+) func(context.Context) {
+	passes := 0
+	return func(ctx context.Context) {
+		passes++
+		request := boot + "-0." + strconv.Itoa(passes)
+		reconcileReminders(ctx, svc, owner, request, opts.Logger)
+		purgeDeleted(ctx, svc, owner, request, retention(opts), opts.Logger)
+		backUpDaily(ctx, store, storeOpts, filepath.Join(opts.Paths.DataDir, BackupsDir), request, opts.Logger)
+	}
+}
+
+// startSources starts the source scheduler under the request ID
+// boot-0-sources, which no request takes, with the adapters of opts.
+func startSources(
+	ctx context.Context, opts Options, svc *application.Service, owner domain.PrincipalID, boot string,
+) (stop func(), err error) {
+	adapters := opts.Adapters
+	if adapters == nil {
+		var builtins []contract.Adapter
+		if opts.Secrets != nil {
+			keys := connectorSecrets(opts.Secrets)
+			builtins = append(builtins, github.New(keys, nil), gmail.New(keys, nil), jira.New(keys, nil),
+				linear.New(keys, nil), slack.New(keys, nil))
+		}
+		adapters, err = contract.NewRegistry(builtins...)
+		if err != nil {
+			return nil, err
+		}
+	}
+	sources, err := newSourceScheduler(svc, adapters, owner, opts.Clock, opts.Logger)
+	if err != nil {
+		return nil, err
+	}
+	return runSources(application.WithRequestID(ctx, boot+"-0-sources"), sources), nil
 }

@@ -1,0 +1,161 @@
+import Foundation
+
+extension IPC {
+    public struct SourceConnection: Codable, Hashable, Sendable {
+        public var id: String
+        public var revision: Int64
+        public var organizationID: String?
+        public var provider: String
+        public var account: String
+        public var resources: [String]
+        public var accessProfileID: String
+        public var createdAt: Timestamp
+
+        enum CodingKeys: String, CodingKey, CaseIterable {
+            case id, revision, provider, account, resources
+            case organizationID = "organization_id"
+            case accessProfileID = "access_profile_id"
+            case createdAt = "created_at"
+        }
+    }
+
+    public struct Proposal: Codable, Hashable, Sendable {
+        public var id: String
+        public var revision: Int64
+        public var kind: String
+        public var state: String
+        public var supersededReason: String?
+        public var taskID: String?
+        public var evidenceID: String
+        public var createdAt: Timestamp
+        public var updatedAt: Timestamp
+        public var decidedAt: Timestamp?
+
+        enum CodingKeys: String, CodingKey, CaseIterable {
+            case id, revision, kind, state
+            case supersededReason = "superseded_reason"
+            case taskID = "task_id"
+            case evidenceID = "evidence_id"
+            case createdAt = "created_at"
+            case updatedAt = "updated_at"
+            case decidedAt = "decided_at"
+        }
+    }
+
+    public struct Schedule: Codable, Hashable, Sendable {
+        public var kind: String
+        public var everySeconds: Int64?
+        public var adaptiveMinSeconds: Int64?
+        public var adaptiveMaxSeconds: Int64?
+        public var cron: String?
+        public var zone: String?
+
+        enum CodingKeys: String, CodingKey, CaseIterable {
+            case kind
+            case everySeconds = "every_seconds"
+            case adaptiveMinSeconds = "adaptive_min_seconds"
+            case adaptiveMaxSeconds = "adaptive_max_seconds"
+            case cron, zone
+        }
+    }
+
+    public struct SourceSchedule: Codable, Hashable, Sendable {
+        public var connectionID: String
+        public var resource: String
+        public var revision: Int64
+        public var schedule: Schedule
+        public var capability: String
+        public var jitterSeconds: Int64?
+        public var enabled: Bool
+        public var nextAt: Timestamp?
+        public var reason: String
+        public var refreshPending: Bool?
+        public var pendingSlot: String?
+        public var attempts: Int?
+        public var failures: Int?
+        public var runID: String?
+        public var leaseUntil: Timestamp?
+        public var lastSlot: String?
+        public var lastAttemptAt: Timestamp?
+        public var lastCompleteAt: Timestamp?
+        public var createdAt: Timestamp
+        public var updatedAt: Timestamp
+        public var progress: SourceProgress?
+        public var adaptiveIntervalSeconds: Int64?
+        public var adaptiveReason: String?
+
+        enum CodingKeys: String, CodingKey, CaseIterable {
+            case connectionID = "connection_id"
+            case resource, revision, schedule, capability
+            case jitterSeconds = "jitter_seconds"
+            case enabled
+            case nextAt = "next_at"
+            case reason
+            case refreshPending = "refresh_pending"
+            case pendingSlot = "pending_slot"
+            case attempts, failures
+            case runID = "run_id"
+            case leaseUntil = "lease_until"
+            case lastSlot = "last_slot"
+            case lastAttemptAt = "last_attempt_at"
+            case lastCompleteAt = "last_complete_at"
+            case createdAt = "created_at"
+            case updatedAt = "updated_at"
+            case progress
+            case adaptiveIntervalSeconds = "adaptive_interval_seconds"
+            case adaptiveReason = "adaptive_reason"
+        }
+    }
+
+    public struct SourceProgress: Codable, Hashable, Sendable {
+        public let readThrough: Timestamp?
+        public let attemptedFrom: Timestamp?
+        public let attemptedUntil: Timestamp
+        public let inFlight: Bool
+        public let pages: Int
+        public let omitted: Int?
+        public let truncated: Bool?
+
+        enum CodingKeys: String, CodingKey {
+            case readThrough = "read_through"
+            case attemptedFrom = "attempted_from"
+            case attemptedUntil = "attempted_until"
+            case inFlight = "in_flight"
+            case pages, omitted, truncated
+        }
+    }
+
+    public struct SourceOverview: Decodable, Sendable {
+        public let connections: [SourceConnection]?
+        public let schedules: [SourceSchedule]
+    }
+
+    public struct SourceRun: Decodable, Sendable {
+        public let state: String
+        public let coverage: String?
+        public let failure: String?
+        public let retryAt: Timestamp?
+
+        enum CodingKeys: String, CodingKey {
+            case state, coverage, failure
+            case retryAt = "retry_at"
+        }
+    }
+
+    struct SourceRunsParams: Encodable {
+        let workspaceID: String
+        let connectionID: String
+        let resource: String
+        let limit: Int
+
+        enum CodingKeys: String, CodingKey {
+            case workspaceID = "workspace_id"
+            case connectionID = "connection_id"
+            case resource, limit
+        }
+    }
+
+    struct SourceRunsResult: Decodable {
+        let runs: [SourceRun]
+    }
+}

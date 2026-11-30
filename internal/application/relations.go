@@ -187,6 +187,11 @@ func applyRelations(
 // authorOf returns the author that the rows a command writes record for
 // the actor: the MCP client it acts through, or the local program.
 func authorOf(ctx context.Context, tx ReadTx, actor Actor) (domain.Author, error) {
+	if ch := actor.channel; !ch.id.IsZero() {
+		return domain.Author{
+			Principal: actor.Principal, Kind: domain.ClientChannel, Client: domain.ChannelClient(ch.id), ClientName: ch.name,
+		}, nil
+	}
 	if actor.Client.IsZero() {
 		return domain.Author{Principal: actor.Principal, Kind: domain.ClientLocal, ClientName: actor.LocalClient}, nil
 	}

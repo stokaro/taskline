@@ -1,0 +1,22 @@
+{
+  "jsonrpc": "2.0",
+  "id": 9,
+  "error": {
+    "code": -32000,
+    "message": "the proposal changed since revision 1",
+    "data": {
+      "code": "revision_conflict",
+      "retryable": false,
+      "request_id": "b7c1-42",
+      "current_proposal": {
+        "id": "7bed8af9-9780-4124-ba8e-ac522d2cbb5c",
+        "revision": 2,
+        "kind": "new_task",
+        "state": "pending",
+        "evidence_id": "84263a24-9652-419d-81d5-180ce4db0973",
+        "created_at": "2026-11-27T09:01:00.123456Z",
+        "updated_at": "2026-11-27T09:03:00.123456Z"
+      }
+    }
+  }
+}

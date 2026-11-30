@@ -101,9 +101,23 @@ func checkStore(c *qt.C, s secrets.Store) {
 	_, err = s.Get(ctx, other)
 	c.Assert(err, qt.ErrorIs, secrets.ErrNotFound, qt.Commentf("references do not share values"))
 
+	c.Assert(s.Put(ctx, other, secrets.NewValue([]byte("two"))), qt.IsNil)
+	c.Assert(s.Put(ctx, "connector/x", secrets.NewValue([]byte("three"))), qt.IsNil)
+	refs, err := s.List(ctx, "credential/")
+	c.Assert(err, qt.IsNil)
+	c.Assert(refs, qt.DeepEquals, []secrets.Ref{ref, other}, qt.Commentf("List keeps to the prefix, sorted"))
+	refs, err = s.List(ctx, "")
+	c.Assert(err, qt.IsNil)
+	c.Assert(refs, qt.DeepEquals, []secrets.Ref{"connector/x", ref, other})
+	c.Assert(s.Delete(ctx, other), qt.IsNil)
+	c.Assert(s.Delete(ctx, "connector/x"), qt.IsNil)
+
 	c.Assert(s.Delete(ctx, ref), qt.IsNil)
 	_, err = s.Get(ctx, ref)
 	c.Assert(err, qt.ErrorIs, secrets.ErrNotFound)
+	refs, err = s.List(ctx, "credential/")
+	c.Assert(err, qt.IsNil)
+	c.Assert(refs, qt.HasLen, 0)
 
 	for _, bad := range []secrets.Ref{"", "a b"} {
 		c.Check(s.Put(ctx, bad, secrets.NewValue([]byte("x"))), qt.ErrorIs, secrets.ErrInvalidRef)
@@ -122,6 +136,8 @@ func checkStore(c *qt.C, s secrets.Store) {
 	_, err = s.Get(canceled, ref)
 	c.Check(err, qt.ErrorIs, context.Canceled)
 	c.Check(s.Delete(canceled, ref), qt.ErrorIs, context.Canceled)
+	_, err = s.List(canceled, "")
+	c.Check(err, qt.ErrorIs, context.Canceled)
 
 	var wg sync.WaitGroup
 	for i := range 8 {
@@ -135,4 +151,26 @@ func checkStore(c *qt.C, s secrets.Store) {
 		})
 	}
 	wg.Wait()
+}
+
+// TestValueInAnUnexportedFieldDoesNotPrint checks a value held in an
+// unexported field of another struct, where fmt and slog print by
+// reflection and never call the value's own methods.
+func TestValueInAnUnexportedFieldDoesNotPrint(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	holder := struct {
+		name  string
+		value secrets.Value
+	}{"key", secrets.NewValue([]byte(plain))}
+	for _, verb := range []string{"%v", "%+v", "%#v", "%s", "%q", "%x"} {
+		c.Check(strings.Contains(fmt.Sprintf(verb, holder), plain), qt.IsFalse, qt.Commentf("verb %s", verb))
+		c.Check(strings.Contains(fmt.Sprintf(verb, &holder), plain), qt.IsFalse, qt.Commentf("verb %s through a pointer", verb))
+	}
+	var buf bytes.Buffer
+	for _, h := range []slog.Handler{slog.NewTextHandler(&buf, nil), slog.NewJSONHandler(&buf, nil)} {
+		slog.New(h).Info("holder", slog.Any("h", holder), slog.Any("p", &holder))
+	}
+	c.Assert(strings.Contains(buf.String(), plain), qt.IsFalse, qt.Commentf("%s", buf.String()))
+	c.Assert(string(holder.value.Reveal()), qt.Equals, plain)
 }

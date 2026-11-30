@@ -34,6 +34,60 @@ final class CapturePanelTests: XCTestCase {
         taskline.quit()
     }
 
+    /// Type Return into the field itself. Sending it through the Finder
+    /// waits long enough for the save notice to expire before the query.
+    @MainActor
+    func testTheSaveNoticeNamesTheDestinationAndOffersUndo() throws {
+        let taskline = try TestApp("panel-confirmation", welcomeShown: true)
+        addTeardownBlock { @MainActor in taskline.finish() }
+        taskline.useQuickCaptureShortcut()
+        taskline.app.launch()
+        XCTAssert(taskline.windowCapture.waitForExistence(timeout: 15))
+        taskline.app.typeKey("w", modifierFlags: .command)
+        let front = taskline.bringFinderToFront()
+        taskline.openPanel(from: front)
+
+        taskline.panelCapture.typeText("Desk guide")
+        taskline.panelCapture.typeKey(.return, modifierFlags: [])
+        let saved = taskline.app.staticTexts.matching(identifier: "capture.savedDestination")
+        let destination = saved.matching(
+            NSPredicate(format: "label == %@ OR value == %@", "Saved to Inbox", "Saved to Inbox")).firstMatch
+        XCTAssert(destination.waitForExistence(timeout: 10), "the panel did not confirm the destination")
+        XCTAssert(taskline.app.buttons["capture.undo"].exists, "the save confirmation did not offer Undo")
+        taskline.quit()
+    }
+
+    @MainActor
+    func testRemindAddsACollectionChecklistWithoutCredentials() throws {
+        let taskline = try TestApp("panel-remind", welcomeShown: true)
+        addTeardownBlock { @MainActor in taskline.finish() }
+        taskline.useQuickCaptureShortcut()
+        let app = taskline.app
+        app.launch()
+        XCTAssert(taskline.windowCapture.waitForExistence(timeout: 15))
+        app.typeKey("w", modifierFlags: .command)
+        taskline.openPanel(from: taskline.bringFinderToFront())
+        let remind = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Remind")).firstMatch
+        XCTAssert(remind.waitForExistence(timeout: 10), "Quick Capture did not expose Remind")
+        remind.click()
+        taskline.panelCapture.click()
+        taskline.panelCapture.typeText("Review the supplier plan\r")
+        XCTAssert(taskline.panelCapture.waitForNonExistence(timeout: 10))
+
+        taskline.showWindowWithAllTasks()
+        let row = taskline.rows("Review the supplier plan").firstMatch
+        XCTAssert(row.waitForExistence(timeout: 30))
+        row.click()
+        app.typeKey("i", modifierFlags: [.option, .command])
+        XCTAssert(app.staticTexts["Information to Collect"].waitForExistence(timeout: 10))
+        XCTAssert(app.staticTexts["Source Link"].exists)
+        XCTAssert(app.staticTexts["Assignee"].exists)
+        taskline.expect("all three items should be ready to collect", timeout: 10) { _ in
+            app.staticTexts.matching(identifier: "To Collect").count >= 3
+        }
+        taskline.quit()
+    }
+
     /// The shortcut Settings proposes, once taken, opens the panel over
     /// another app. The other tests set a shortcut of their own; this one
     /// registers the proposal, the first free one of

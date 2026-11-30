@@ -157,6 +157,8 @@ func TestClientsCoexist(t *testing.T) {
 			ipc.MethodHello, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodTasksSearch, ipc.MethodChangesList,
 			ipc.MethodChangesSubscribe, ipc.MethodOrganizationsList, ipc.MethodGroupsList, ipc.MethodContactsList,
 			ipc.MethodContactsGet, ipc.MethodContextGet, ipc.MethodContextRecent, ipc.MethodAlertsList,
+			ipc.MethodSourcesList, ipc.MethodSourcesRuns, ipc.MethodProposalsList, ipc.MethodContextItemsGet, ipc.MethodContextItemsList,
+			ipc.MethodReviewsList, ipc.MethodContextChanges,
 			ipc.MethodTasksCreate, ipc.MethodTasksUpdate, ipc.MethodTasksComplete, ipc.MethodTasksCancel, ipc.MethodTasksReopen,
 			ipc.MethodTasksSetStatus, ipc.MethodTasksMove, ipc.MethodTasksAssignOrganization, ipc.MethodOrganizationsCreate,
 			ipc.MethodOrganizationsRename,
@@ -166,6 +168,9 @@ func TestClientsCoexist(t *testing.T) {
 			ipc.MethodTasksAddContact, ipc.MethodTasksRemoveContact, ipc.MethodContextPark, ipc.MethodContextResume,
 			ipc.MethodTasksSnooze, ipc.MethodTasksEndSnooze, ipc.MethodRemindersAcknowledge,
 			ipc.MethodRemindersCreate, ipc.MethodRemindersUpdate, ipc.MethodRemindersDelete,
+			ipc.MethodSourcesRefresh, ipc.MethodProposalsAccept, ipc.MethodProposalsAttach, ipc.MethodProposalsDismiss,
+			ipc.MethodProposalsAssociate, ipc.MethodProposalsSeparate, ipc.MethodContextItemsRecord,
+			ipc.MethodReviewsSet, ipc.MethodReviewsResolve, ipc.MethodContextMarkSeen,
 		})
 	}
 	c.Assert(names(e.clients()), qt.DeepEquals, all)
@@ -230,6 +235,8 @@ func TestClientsCoexist(t *testing.T) {
 		ipc.MethodHello, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodTasksSearch, ipc.MethodChangesList,
 		ipc.MethodChangesSubscribe, ipc.MethodOrganizationsList, ipc.MethodGroupsList, ipc.MethodContactsList,
 		ipc.MethodContactsGet, ipc.MethodContextGet, ipc.MethodContextRecent, ipc.MethodAlertsList,
+		ipc.MethodSourcesList, ipc.MethodSourcesRuns, ipc.MethodProposalsList, ipc.MethodContextItemsGet, ipc.MethodContextItemsList,
+		ipc.MethodReviewsList, ipc.MethodContextChanges,
 	})
 	c.Assert(acme.Hello().Actor.Scopes, qt.DeepEquals, []ipc.Scope{"read"})
 	err = e.create(acme, "aaaaaaaa-0000-4000-8000-000000000004", "x")
@@ -296,9 +303,9 @@ func ended(c *qt.C, err error) {
 }
 
 // TestAdminClient registers an admin client through the local protocol:
-// its session binds the workspace, offers hello alone and reaches no
-// task, and a scope change neither takes the admin scope away nor grants
-// it to another client.
+// its session binds the workspace, offers hello and the channels methods
+// and reaches no task, and a scope change neither takes the admin scope
+// away nor grants it to another client.
 func TestAdminClient(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)
@@ -310,7 +317,8 @@ func TestAdminClient(t *testing.T) {
 	cl := e.as("keys")
 	h := cl.Hello()
 	c.Assert(h.Actor.Scopes, qt.DeepEquals, []ipc.Scope{"admin"})
-	c.Assert(h.Methods, qt.DeepEquals, []string{ipc.MethodHello})
+	admin := []string{ipc.MethodHello, ipc.MethodSourcesSetSchedule, ipc.MethodSourcesAdd, ipc.MethodSourcesSetToken}
+	c.Assert(h.Methods, qt.DeepEquals, append(append(admin, ipc.ChannelMethods()...), ipc.CredentialMethods()...))
 	c.Assert(h.Workspaces, qt.HasLen, 1)
 	c.Assert(h.Workspaces[0].ID, qt.Equals, e.ws)
 

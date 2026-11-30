@@ -72,6 +72,7 @@ final class SearchAndRestorationTests: XCTestCase {
         drag(window, by: CGVector(dx: -40, dy: -20))
         let moved = window.frame
         XCTAssertEqual(moved.minX, before.minX - 40, accuracy: 2, "the window did not move")
+        XCTAssertEqual(moved.minY, before.minY - 20, accuracy: 2, "the window did not move vertically")
         taskline.quit()
 
         app.launch()
@@ -92,13 +93,11 @@ final class SearchAndRestorationTests: XCTestCase {
         taskline.quit()
     }
 
-    /// Drags a window by its title bar, at the empty place above the
-    /// sidebar between the window buttons and the sidebar button; the
-    /// middle of the bar holds the title and toolbar items, which take the
-    /// drag themselves.
+    /// Drags the title bar in the space between the title and inspector
+    /// button. The sidebar has its own toolbar area.
     @MainActor
     private func drag(_ window: XCUIElement, by offset: CGVector) {
-        let bar = window.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 120, dy: 14))
+        let bar = window.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 320, dy: 26))
         bar.press(forDuration: 0.3, thenDragTo: bar.withOffset(offset))
     }
 }

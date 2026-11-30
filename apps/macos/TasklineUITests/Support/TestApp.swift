@@ -100,11 +100,39 @@ final class TestApp {
             .containing(NSPredicate(format: "label == %@ OR value == %@", title, title))
     }
 
+    /// Finds a group by the name exposed to accessibility, including a
+    /// subgroup whose name is followed by its parent's name.
+    func groupRow(_ name: String) -> XCUIElement {
+        let prefix = name + ", in "
+        return app.descendants(matching: .any).matching(identifier: "sidebar.group")
+            .matching(
+                NSPredicate(
+                    format: "label == %@ OR value == %@ OR label BEGINSWITH %@ OR value BEGINSWITH %@",
+                    name, name, prefix, prefix)
+            ).firstMatch
+    }
+
     /// Waits until the element's accessibility value is value.
     func waitForValue(_ element: XCUIElement, _ value: String, timeout: TimeInterval = 10) -> Bool {
         let expectation = XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "value == %@", value), object: element)
         return XCTWaiter.wait(for: [expectation], timeout: timeout) == .completed
+    }
+
+    /// Scrolls an existing control into its actual viewport on small screens.
+    func reveal(_ element: XCUIElement, in container: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        guard element.waitForExistence(timeout: 10), container.waitForExistence(timeout: 10) else {
+            XCTFail("the control or its scroll container is missing", file: file, line: line)
+            return
+        }
+        for _ in 0..<8 {
+            let viewport = container.frame
+            let target = element.frame
+            if viewport.contains(CGPoint(x: target.midX, y: target.midY)), element.isHittable { return }
+            let step = max(80, viewport.height * 0.65)
+            container.scroll(byDeltaX: 0, deltaY: target.midY < viewport.midY ? step : -step)
+        }
+        XCTFail("the control did not scroll into view: \(element)", file: file, line: line)
     }
 
     func showAllTasks() {
@@ -132,10 +160,14 @@ final class TestApp {
     /// does not. It returns once the popover's field has the focus, so
     /// keys typed in front go to the field.
     func openMenu(over front: XCUIApplication) {
-        XCTAssert(statusItem.waitForExistence(timeout: 10), "no menu bar item")
-        let item = statusItem.frame
+        XCTAssert(front.wait(for: .runningForeground, timeout: 10), "the menu bar's app did not become active")
         let menuBar = front.menuBars.firstMatch
         XCTAssert(menuBar.waitForExistence(timeout: 10), "\(front) shows no menu bar")
+        XCTAssert(statusItem.waitForExistence(timeout: 10), "no menu bar item")
+        let item = statusItem.frame
+        XCTAssert(
+            menuBar.frame.contains(CGPoint(x: item.midX, y: item.midY)),
+            "the status item is outside the visible menu bar")
         menuBar.coordinate(withNormalizedOffset: .zero)
             .withOffset(CGVector(dx: item.midX - menuBar.frame.minX, dy: item.midY - menuBar.frame.minY))
             .click()

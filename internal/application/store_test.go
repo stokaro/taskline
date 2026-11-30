@@ -26,7 +26,8 @@ var (
 		domain.IdempotencyKey{}, domain.ClientID{}, domain.ClientName{}, domain.ClientTokenHash{}, domain.AuditID{},
 		domain.EffectID{}, domain.Group{}, domain.GroupID{}, domain.Organization{}, domain.OrganizationID{},
 		domain.ProvenanceEdge{}, domain.FieldOverride{}, domain.SourceOrigin{}, domain.CurrentContext{}, domain.Reminder{},
-		domain.ReminderID{}, domain.OccurrenceID{}, domain.ChannelID{}, domain.ChannelName{}, domain.PairingCodeHash{})
+		domain.ReminderID{}, domain.OccurrenceID{}, domain.EvidenceID{}, domain.ProposalID{}, domain.SourceConnectionID{},
+		domain.SourceAccessProfileID{}, domain.CaptureProposal{}, domain.ChannelID{}, domain.ChannelName{}, domain.PairingCodeHash{})
 	// A channel holds the organizations of its audience in a slice, so it
 	// is compared by its record.
 	cmpChannel = gocmp.Comparer(func(a, b domain.Channel) bool { return reflect.DeepEqual(a.Record(), b.Record()) })
@@ -82,6 +83,12 @@ type memState struct {
 	orgs     map[domain.OrganizationID]domain.Organization
 	groups   map[domain.GroupID]domain.Group
 	routing  memRouting
+	// collection holds the records of source collection
+	// (sources_store_test.go).
+	collection   memCollection
+	flowHeads    map[string]application.FlowHead
+	flowVersions map[string]application.FlowVersion
+	flowBindings map[application.FlowScope]flowBinding
 	// edges and origins are only ever appended; overrides are keyed by
 	// task and field.
 	edges     []domain.ProvenanceEdge
@@ -107,29 +114,35 @@ type memState struct {
 	// updates each refused, by reason (channels_store_test.go).
 	channels map[domain.ChannelID]application.StoredChannel
 	refusals map[refusalKey]application.RefusalCount
+	// deliveries are the deliveries of alerts through channels.
+	deliveries map[application.DeliveryKey]application.ChannelDelivery
 }
 
 func newMemStore() *memStore {
 	return &memStore{state: memState{
-		members:   map[memberKey]bool{},
-		tasks:     map[domain.TaskID]domain.Task{},
-		seq:       map[domain.WorkspaceID]int64{},
-		receipts:  map[application.ReceiptKey]application.Receipt{},
-		clients:   map[domain.ClientID]application.Client{},
-		floor:     map[domain.WorkspaceID]int64{},
-		orgs:      map[domain.OrganizationID]domain.Organization{},
-		groups:    map[domain.GroupID]domain.Group{},
-		overrides: map[overrideKey]domain.FieldOverride{},
-		origins:   map[domain.SourceOriginID]domain.SourceOrigin{},
-		contacts:  map[domain.ContactID]domain.Contact{},
-		relations: map[domain.TaskContactID]domain.TaskContact{},
-		links:     map[domain.TaskLinkID]domain.TaskLink{},
-		purged:    map[domain.TaskID]domain.Revision{},
-		epoch:     "epoch-1",
-		contexts:  map[memberKey]domain.CurrentContext{},
-		channels:  map[domain.ChannelID]application.StoredChannel{},
-		refusals:  map[refusalKey]application.RefusalCount{},
+		members:      map[memberKey]bool{},
+		tasks:        map[domain.TaskID]domain.Task{},
+		seq:          map[domain.WorkspaceID]int64{},
+		receipts:     map[application.ReceiptKey]application.Receipt{},
+		clients:      map[domain.ClientID]application.Client{},
+		floor:        map[domain.WorkspaceID]int64{},
+		orgs:         map[domain.OrganizationID]domain.Organization{},
+		groups:       map[domain.GroupID]domain.Group{},
+		overrides:    map[overrideKey]domain.FieldOverride{},
+		origins:      map[domain.SourceOriginID]domain.SourceOrigin{},
+		contacts:     map[domain.ContactID]domain.Contact{},
+		relations:    map[domain.TaskContactID]domain.TaskContact{},
+		links:        map[domain.TaskLinkID]domain.TaskLink{},
+		purged:       map[domain.TaskID]domain.Revision{},
+		epoch:        "epoch-1",
+		contexts:     map[memberKey]domain.CurrentContext{},
+		channels:     map[domain.ChannelID]application.StoredChannel{},
+		refusals:     map[refusalKey]application.RefusalCount{},
+		flowHeads:    map[string]application.FlowHead{},
+		flowVersions: map[string]application.FlowVersion{},
+		flowBindings: map[application.FlowScope]flowBinding{},
 
+		deliveries:  map[application.DeliveryKey]application.ChannelDelivery{},
 		reminders:   map[domain.ReminderID]domain.Reminder{},
 		occurrences: map[domain.OccurrenceID]application.StoredOccurrence{},
 	}}
@@ -139,29 +152,36 @@ func newMemStore() *memStore {
 // place, so a shallow copy of each slice is enough.
 func (s memState) clone() memState {
 	return memState{
-		members:   maps.Clone(s.members),
-		tasks:     maps.Clone(s.tasks),
-		seq:       maps.Clone(s.seq),
-		receipts:  maps.Clone(s.receipts),
-		clients:   maps.Clone(s.clients),
-		floor:     maps.Clone(s.floor),
-		changes:   slices.Clone(s.changes),
-		audits:    slices.Clone(s.audits),
-		effects:   slices.Clone(s.effects),
-		orgs:      maps.Clone(s.orgs),
-		groups:    maps.Clone(s.groups),
-		routing:   s.routing.clone(),
-		edges:     slices.Clone(s.edges),
-		overrides: maps.Clone(s.overrides),
-		origins:   maps.Clone(s.origins),
-		contacts:  maps.Clone(s.contacts),
-		relations: maps.Clone(s.relations),
-		links:     maps.Clone(s.links),
-		purged:    maps.Clone(s.purged),
-		epoch:     s.epoch,
-		contexts:  maps.Clone(s.contexts),
-		channels:  maps.Clone(s.channels),
-		refusals:  maps.Clone(s.refusals),
+		members:  maps.Clone(s.members),
+		tasks:    maps.Clone(s.tasks),
+		seq:      maps.Clone(s.seq),
+		receipts: maps.Clone(s.receipts),
+		clients:  maps.Clone(s.clients),
+		floor:    maps.Clone(s.floor),
+		changes:  slices.Clone(s.changes),
+		audits:   slices.Clone(s.audits),
+		effects:  slices.Clone(s.effects),
+		orgs:     maps.Clone(s.orgs),
+		groups:   maps.Clone(s.groups),
+		routing:  s.routing.clone(),
+
+		collection:   s.collection.clone(),
+		flowHeads:    maps.Clone(s.flowHeads),
+		flowVersions: maps.Clone(s.flowVersions),
+		flowBindings: maps.Clone(s.flowBindings),
+		edges:        slices.Clone(s.edges),
+		overrides:    maps.Clone(s.overrides),
+		origins:      maps.Clone(s.origins),
+		contacts:     maps.Clone(s.contacts),
+		relations:    maps.Clone(s.relations),
+		links:        maps.Clone(s.links),
+		purged:       maps.Clone(s.purged),
+		epoch:        s.epoch,
+		contexts:     maps.Clone(s.contexts),
+		channels:     maps.Clone(s.channels),
+		refusals:     maps.Clone(s.refusals),
+
+		deliveries: maps.Clone(s.deliveries),
 
 		reminders:   maps.Clone(s.reminders),
 		occurrences: maps.Clone(s.occurrences),
@@ -387,7 +407,7 @@ func cursorCompare(at time.Time, id domain.TaskID, c application.Cursor) int {
 }
 
 func (tx *memTx) Tasks(
-	_ context.Context, ws domain.WorkspaceID, filter application.TaskFilter, after application.Cursor, limit int,
+	ctx context.Context, ws domain.WorkspaceID, filter application.TaskFilter, after application.Cursor, limit int,
 ) ([]domain.Task, error) {
 	var out []domain.Task
 	for id := range tx.s.tasks {
@@ -396,6 +416,9 @@ func (tx *memTx) Tasks(
 			continue
 		}
 		if len(filter.Statuses) > 0 && !slices.Contains(filter.Statuses, t.Status()) || !inFilter(filter, t) {
+			continue
+		}
+		if !tx.matchesSnoozeFilter(ctx, t, filter) {
 			continue
 		}
 		manual := filter.Order == application.OrderManual
@@ -413,6 +436,14 @@ func (tx *memTx) Tasks(
 		out = out[:limit]
 	}
 	return out, nil
+}
+
+func (tx *memTx) matchesSnoozeFilter(ctx context.Context, t domain.Task, filter application.TaskFilter) bool {
+	if filter.SnoozedBy.IsZero() {
+		return true
+	}
+	reminders, err := tx.Reminders(ctx, t.WorkspaceID(), t.ID(), filter.SnoozedBy)
+	return err == nil && !(application.TaskEntity{Task: t, Reminders: reminders}).SnoozedUntil(filter.SnoozedAt).IsZero()
 }
 
 // taskCompare returns the comparison of the tasks of a list in order; the

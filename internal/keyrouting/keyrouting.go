@@ -108,11 +108,11 @@ func (r Request) check() error {
 	return nil
 }
 
-// noteDigest is the SHA-256 digest of the IDs, the origins and the
+// NoteDigest is the SHA-256 digest of the IDs, the origins and the
 // contents of notes, in order. Each field is length-prefixed, so no two
 // lists share a digest by moving bytes between fields; an origin set is
 // in a fixed order already ([domain.OriginSet.Origins]).
-func noteDigest(notes []Note) [sha256.Size]byte {
+func NoteDigest(notes []Note) [sha256.Size]byte {
 	h := sha256.New()
 	var buf []byte
 	field := func(s string) {
@@ -215,13 +215,14 @@ func (g Grant) Redeem(notes []Note) (Credential, error) {
 	switch {
 	case g.IsZero():
 		return Credential{}, errx.ClassifyNew("the grant names no credential", ErrNoGrant)
-	case !slices.Equal(noteIDs(notes), g.notes) || noteDigest(notes) != g.digest:
+	case !slices.Equal(noteIDs(notes), g.notes) || NoteDigest(notes) != g.digest:
 		return Credential{}, errx.ClassifyNew("the notes are not the ones the grant was decided for", ErrGrantMismatch)
 	case !g.spent.CompareAndSwap(false, true):
 		return Credential{}, errx.ClassifyNew("the grant was redeemed before", ErrGrantSpent)
 	}
 	return Credential{
-		id: g.credential.ID(), workspace: g.workspace, principal: g.principal, model: g.model, endpoint: g.endpoint,
+		id: g.credential.ID(), revision: g.credential.Revision(),
+		workspace: g.workspace, principal: g.principal, model: g.model, endpoint: g.endpoint,
 	}, nil
 }
 
@@ -232,6 +233,7 @@ func (g Grant) Redeem(notes []Note) (Credential, error) {
 // candidate. Only Redeem builds one; the zero Credential names no key.
 type Credential struct {
 	id        domain.CredentialID
+	revision  domain.Revision
 	workspace domain.WorkspaceID
 	principal domain.PrincipalID
 	model     string
@@ -240,6 +242,9 @@ type Credential struct {
 
 // ID returns the ID of the credential.
 func (c Credential) ID() domain.CredentialID { return c.id }
+
+// Revision identifies the credential binding the router checked.
+func (c Credential) Revision() domain.Revision { return c.revision }
 
 // IsZero reports whether c is the zero Credential.
 func (c Credential) IsZero() bool { return c.id.IsZero() }
@@ -312,7 +317,7 @@ func Decide(candidates []domain.CredentialEligibility, req Request) (Decision, e
 	if err := req.check(); err != nil {
 		return Decision{}, err
 	}
-	ids, digest := noteIDs(req.Notes), noteDigest(req.Notes)
+	ids, digest := noteIDs(req.Notes), NoteDigest(req.Notes)
 	var d Decision
 	for i := range candidates {
 		c := &candidates[i]

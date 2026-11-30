@@ -1,6 +1,6 @@
 # Adaptive collection and periodic reconciliation
 
-Status: implementation specification, updated 2026-11-26. The durable collection queue and interval/cron scheduler ship in increment 1B (P1-07); adaptive refresh and dirty-context reconciliation extend that same scheduler in 1C (P1-28). These are planned capabilities, not implemented runtime behavior.
+Status: implementation specification, updated 2026-11-30. The durable collection queue and interval/cron scheduler ship in increment 1B (P1-07). In 1C (P1-28), that scheduler also supports bounded adaptive elapsed intervals. Additional freshness objectives, dirty-context reconciliation and budgets beyond the page budget remain planned.
 
 ## Goal
 
@@ -58,6 +58,7 @@ The maximum-age values are freshness objectives. Authorization failures, an unav
 - On restart or wake, coalesce missed polling ticks into one catch-up run from the last committed source checkpoint. Do not invoke a model once per missed minute. The scan still retrieves the intervening source history supported by that source.
 - Interval cadence is elapsed time. Persist the next UTC deadline across restarts and use a monotonic clock within a running process. Wall-clock rollback cannot replay a committed occurrence; a forward jump causes bounded catch-up.
 - Cron uses the saved timezone. A repeated local time runs once, at its first occurrence. A nonexistent local slot runs once at the first valid instant after the gap. Coalesce multiple missed/due slots for the same scope. Store the intended local slot and schedule revision in the occurrence identity.
+- Implementation in 1B: one schedule and active run per selected resource of a connection. A claim takes the pending occurrence again after a failed or unfinished run, otherwise the latest due slot (counting the earlier missed ones it stands for), otherwise a requested refresh. Leases default to 15 minutes and are renewed after each committed page, so only a stalled scan loses its scope; the core fences the runs of an ended process when it starts. Backoff grows from one minute to six hours with jitter fixed per scope and attempt. A selective search or model-assisted scan records `partial` coverage even when it ends; a scan with holes or past its bounds is `partial`; access denial, a needed user action, an unavailable source or a missing adapter is `blocked`.
 - Manual refresh requests use the same queue and budgets. They raise priority and show progress; they do not silently disable backoff, source policy or spending limits. An explicit budget change is a separate configuration action.
 - Local-only mode needs a running app/helper for new collection. Server mode owns the schedule centrally and delegates acquisition to available authorized workers. A disconnected required worker produces visible blocked coverage, not a successful empty result.
 
@@ -70,6 +71,10 @@ For interval policies, after consecutive complete unchanged checks, lengthen the
 Keep cheap source checks distinct from expensive interpretation batches. A busy source can be checked frequently while several related updates are coalesced into one semantic pass. Coalescing has a bounded delay, shortened for explicit time-sensitive work. A long-running noisy thread must not postpone processing forever: a batch has a fixed cutoff, and later changes form another batch.
 
 Provider `Retry-After`, credential cooldown and unavailable execution hosts remain eligibility constraints. Increasing source activity does not reset backoff or create replacement retries under every available key.
+
+For elapsed schedules, `taskline source schedule` accepts `--adaptive-min` and `--adaptive-max` around the preferred `--every` interval. Admin MCP passes `adaptive_min_seconds` and `adaptive_max_seconds` under `schedule`. The starting cadence is the preferred interval. A complete unchanged check without a priority lengthens it toward the maximum. A material change, including one committed by an earlier page of the same logical occurrence, or an out-of-schedule refresh shortens it to the minimum. A partial check with no change or priority keeps the previous interval. A failed attempt retains the same occurrence and any changes it already committed. Settings shows the current interval and its bounds beside the persistent next eligible time and the retry or collection status.
+
+After a scan finishes, verified evidence can select the minimum interval. Priority goes to an upcoming linked deadline within the slowest configured interval, then a current disputed statement citing this source, then a pinned or recently resumed linked task. Task priority uses accepted links in the exact collection scope and ends when the task is completed, archived or deleted. Resolving or expiring a dispute removes its priority. CLI, MCP and Source Coverage show the saved interval reason. Retries retain it and report their next eligibility separately.
 
 ## 4. Fingerprints and selective invalidation
 

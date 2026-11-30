@@ -26,6 +26,7 @@ final class LaunchAndRestartTests: XCTestCase {
         app.typeText("Buy stamps\r")
         XCTAssert(app.staticTexts["capture.saved"].waitForExistence(timeout: 30), "the capture was not saved")
 
+        XCTAssert(taskline.getStarted.isHittable, "Get Started is outside the visible welcome window")
         taskline.getStarted.click()
         XCTAssert(taskline.windowCapture.waitForExistence(timeout: 10), "Get Started did not open the main window")
         taskline.showAllTasks()

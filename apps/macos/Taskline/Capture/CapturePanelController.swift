@@ -15,10 +15,15 @@ final class CapturePanelController {
 
     @ObservationIgnored private var panel: CapturePanel?
     @ObservationIgnored private var closeObserver: (any NSObjectProtocol)?
+    @ObservationIgnored private var captureNotice: CaptureSavedPanel?
+    @ObservationIgnored private var awaitingNotice: String?
     @ObservationIgnored private unowned let model: AppModel
 
     init(model: AppModel) {
         self.model = model
+        model.store.onPanelCaptureSaved = { [weak self] receipt in
+            self?.showSaved(receipt)
+        }
     }
 
     /// Opens the panel, or closes it when it is already the key window.
@@ -31,6 +36,8 @@ final class CapturePanelController {
     }
 
     func show() {
+        captureNotice?.orderOut(nil)
+        awaitingNotice = nil
         Metrics.capturePanelRequested()
         let panel = self.panel ?? makePanel()
         model.store.openDraft(.panel)
@@ -49,7 +56,28 @@ final class CapturePanelController {
     /// The panel closes once the capture is queued; a refused title stays.
     func captured(_ taskID: String, show: Bool) {
         close()
-        if show { model.show(taskID: taskID) }
+        if show {
+            model.show(taskID: taskID)
+        } else {
+            awaitingNotice = taskID
+        }
+    }
+
+    private func showSaved(_ receipt: TaskStore.PanelCaptureReceipt) {
+        guard awaitingNotice == receipt.taskID, !isShown, let frame = panel?.frame else { return }
+        awaitingNotice = nil
+        let notice = captureNotice ?? CaptureSavedPanel()
+        captureNotice = notice
+        let destination = captureDestination(receipt.groupID)
+        notice.show(destination: destination, beneath: frame) { [weak self] in
+            self?.model.store.undoPanelCapture(receipt)
+        }
+    }
+
+    private func captureDestination(_ groupID: String?) -> String {
+        guard let groupID else { return String(localized: "Inbox") }
+        guard let group = model.store.groupRow(groupID) else { return String(localized: "Unavailable Group") }
+        return group.parentID.flatMap(model.store.groupName).map { $0 + " / " + group.name } ?? group.name
     }
 
     private func makePanel() -> CapturePanel {

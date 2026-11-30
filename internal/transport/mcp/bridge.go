@@ -157,7 +157,10 @@ func Serve(ctx context.Context, cfg Config, transport mcpsdk.Transport) error {
 	}
 	b.server = mcpsdk.NewServer(&mcpsdk.Implementation{Name: "taskline", Title: "Taskline", Version: cfg.Version},
 		&mcpsdk.ServerOptions{
-			Instructions: instructions,
+			// An admin client stays one: no change of scopes grants or
+			// takes the admin scope, so the instructions of the first
+			// session hold for the bridge's life.
+			Instructions: instructionsFor(s.Hello().Methods),
 			Logger:       b.log,
 			// Only tools: no logging, prompts or resources. The list
 			// changes when the owner changes the client's scopes, and the

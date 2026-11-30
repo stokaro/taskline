@@ -206,6 +206,50 @@ final class AccessibilityAuditTests: XCTestCase {
         let dockIcon = app.descendants(matching: .any)["settings.dockIcon"]
         XCTAssert(dockIcon.waitForExistence(timeout: 10), "Cmd+, did not open Settings")
         try audit(app, "settings window")
+        let form = app.descendants(matching: .any)["settings.form"].firstMatch
+        let keys = app.buttons["settings.inferenceKeys"]
+        taskline.reveal(keys, in: form)
+        keys.click()
+        let empty = app.staticTexts["inference.empty"]
+        XCTAssert(empty.waitForExistence(timeout: 10), "AI key settings did not work without configured providers")
+        try audit(app, "AI key settings")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssert(empty.waitForNonExistence(timeout: 5))
+        let channels = app.buttons["settings.notificationChannels"]
+        taskline.reveal(channels, in: form)
+        channels.click()
+        let channelEmpty = app.staticTexts["channels.empty"]
+        XCTAssert(channelEmpty.waitForExistence(timeout: 10), "channel settings did not work without a Telegram bot")
+        try audit(app, "notification channel settings")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssert(channelEmpty.waitForNonExistence(timeout: 5))
+        let organizations = app.buttons["settings.organizations"]
+        taskline.reveal(organizations, in: form)
+        organizations.click()
+        let organizationsEmpty = app.staticTexts["organizations.empty"]
+        XCTAssert(organizationsEmpty.waitForExistence(timeout: 10), "organization settings are unavailable")
+        app.buttons["organizations.add"].click()
+        let organizationName = app.textFields["organizations.name"]
+        XCTAssert(organizationName.waitForExistence(timeout: 10))
+        organizationName.click()
+        organizationName.typeText("Northwind Studio")
+        app.buttons["organizations.save"].click()
+        let personal = app.checkBoxes["organizations.personalSources"]
+        XCTAssert(personal.waitForExistence(timeout: 10), "organization settings did not load the new organization")
+        XCTAssertEqual(String(describing: personal.value ?? ""), "0", "sharing starts disabled")
+        try audit(app, "organization settings")
+        personal.click()
+        let enabled = NSPredicate(format: "value == %@ OR value == %@", "1", NSNumber(value: 1))
+        let status = XCTNSPredicateExpectation(predicate: enabled, object: personal)
+        XCTAssertEqual(XCTWaiter.wait(for: [status], timeout: 10), .completed, "the policy change was not observed")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssert(personal.waitForNonExistence(timeout: 5))
+        app.buttons["settings.sourceCoverage"].click()
+        let sources = app.staticTexts["sources.empty"]
+        XCTAssert(sources.waitForExistence(timeout: 10), "source coverage was unavailable in a local-only workspace")
+        try audit(app, "source coverage settings")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssert(sources.waitForNonExistence(timeout: 5))
         app.typeKey("w", modifierFlags: .command)
         taskline.quit()
     }
@@ -356,6 +400,8 @@ final class AccessibilityAuditTests: XCTestCase {
         XCTAssert(taskline.windowCapture.waitForExistence(timeout: 15))
         taskline.capture(["Renew the passport", "Call the landlord"])
         taskline.resume("Renew the passport")
+        app.typeKey("w", modifierFlags: .command)
+        XCTAssert(taskline.windowCapture.waitForNonExistence(timeout: 10))
         taskline.openQuickly()
         XCTAssert(app.buttons["openQuickly.row"].waitForExistence(timeout: 10), "Open Quickly lists nothing")
         try audit(app, "Open Quickly")
@@ -393,8 +439,7 @@ final class AccessibilityAuditTests: XCTestCase {
             app.typeText(title + "\r")
             XCTAssert(name.waitForNonExistence(timeout: 10))
         }
-        let home = app.descendants(matching: .any).matching(identifier: "sidebar.group")
-            .matching(NSPredicate(format: "label == %@", "Home")).firstMatch
+        let home = taskline.groupRow("Home")
         XCTAssert(home.waitForExistence(timeout: 10), "the sidebar does not show the group")
         home.rightClick()
         app.menuItems["New Subgroup…"].click()
@@ -441,6 +486,69 @@ final class AccessibilityAuditTests: XCTestCase {
         XCTAssert(search.waitForExistence(timeout: 5), "the time zone list did not open")
         try audit(app, "time zone list")
         app.typeKey(.escape, modifierFlags: [])
+        taskline.quit()
+    }
+
+    /// Completed with a task and its Reopen button, the menu popover with
+    /// its list choice and search field, and the inspector's organization
+    /// with the line that says where it comes from.
+    @MainActor
+    func testTheShelvesAndTheOrganization() throws {
+        let taskline = try TestApp("audit-shelves", welcomeShown: true, seed: .states)
+        addTeardownBlock { @MainActor in taskline.finish() }
+        let app = taskline.app
+        app.launch()
+        XCTAssert(taskline.windowCapture.waitForExistence(timeout: 15))
+        taskline.showAllTasks()
+        let plants = taskline.rows("Water the plants").firstMatch
+        XCTAssert(plants.waitForExistence(timeout: 30), "the store did not load")
+        plants.click()
+        app.typeKey("i", modifierFlags: [.option, .command])
+        XCTAssert(app.popUpButtons["inspector.organization"].waitForExistence(timeout: 10), "no organization")
+        try audit(app, "inspector with the organization")
+        app.typeKey(.return, modifierFlags: .command)
+        XCTAssert(plants.waitForNonExistence(timeout: 15), "the task was not completed")
+        app.descendants(matching: .any)["sidebar.completed"].click()
+        XCTAssert(app.buttons["shelf.bringBack"].firstMatch.waitForExistence(timeout: 10), "Completed is empty")
+        try audit(app, "Completed")
+        app.typeKey("w", modifierFlags: .command)
+        taskline.openMenu()
+        XCTAssert(app.textFields["menu.search"].waitForExistence(timeout: 5))
+        try audit(app, "menu popover with search")
+        taskline.closeMenu()
+        taskline.quit()
+    }
+
+    /// Snoozed, and the inspector's links and contacts with the form that
+    /// adds a link.
+    @MainActor
+    func testSnoozedAndTheReferences() throws {
+        let taskline = try TestApp("audit-references", welcomeShown: true, seed: .states)
+        addTeardownBlock { @MainActor in taskline.finish() }
+        let app = taskline.app
+        app.launch()
+        XCTAssert(taskline.windowCapture.waitForExistence(timeout: 15))
+        taskline.showAllTasks()
+        let plants = taskline.rows("Water the plants").firstMatch
+        XCTAssert(plants.waitForExistence(timeout: 30), "the store did not load")
+        plants.click()
+        app.typeKey("i", modifierFlags: [.option, .command])
+        let addLink = app.buttons["inspector.addLink"]
+        XCTAssert(addLink.waitForExistence(timeout: 10), "the inspector cannot add a link")
+        addLink.click()
+        let address = app.textFields["reference.address"]
+        XCTAssert(address.waitForExistence(timeout: 5), "the form has no address field")
+        try audit(app, "the form that adds a link")
+        address.click()
+        address.typeText("https://example.com\r")
+        XCTAssert(
+            app.descendants(matching: .any)["inspector.link"].waitForExistence(timeout: 10), "the link did not show")
+        try audit(app, "inspector with a link")
+        app.menuBars.menuBarItems["Task"].click()
+        app.menuBars.menuItems["Snooze 1 Hour"].click()
+        app.descendants(matching: .any)["sidebar.snoozed"].click()
+        XCTAssert(app.buttons["shelf.bringBack"].firstMatch.waitForExistence(timeout: 10), "Snoozed is empty")
+        try audit(app, "Snoozed")
         taskline.quit()
     }
 }

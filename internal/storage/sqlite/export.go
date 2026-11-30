@@ -42,38 +42,75 @@ type exportRule struct{ omit []string }
 // are in the secret store alone, so its tables hold nothing to leave out
 // beyond that hash. A credential
 // eligibility names the credential and where it may be used, never the
-// key, so the routing records go out whole.
+// key, so the routing records go out whole. A credential control holds
+// the reference of its key in the secret store, never the key, so it and
+// its health go out whole too; a store restored on another machine
+// finds no key under the reference until the user replaces it. The
+// budgets, runs and reservations of model use go out whole as well: they
+// hold counts and IDs, never a prompt or a key.
+// Collected evidence, the versions seen, the positions and the proposals
+// go out whole too: an export is the owner's copy of the store, and a
+// restore that lost them would read every source again and propose again
+// what was dismissed. The schedules and their runs go out whole as well;
+// a run left running in a restored store is fenced when the core starts.
 func exportRules() map[string]exportRule {
 	return map[string]exportRule{
 		"audit_records":                      {},
+		"capture_proposals":                  {},
 		"change_records":                     {},
+		"channel_deliveries":                 {},
 		"channel_organizations":              {},
 		"channel_refusals":                   {},
 		"channel_states":                     {omit: []string{"pairing_code_hash"}},
 		"channels":                           {},
+		"client_kinds":                       {},
 		"command_receipts":                   {},
 		"contact_methods":                    {},
 		"contacts":                           {},
+		"context_item_evidence":              {},
+		"context_item_versions":              {},
+		"context_items":                      {},
+		"context_changes":                    {},
+		"context_change_reads":               {},
+		"credential_budgets":                 {},
+		"credential_controls":                {},
 		"credential_eligibilities":           {},
 		"credential_endpoints":               {},
+		"credential_health":                  {},
 		"credential_models":                  {},
 		"current_contexts":                   {},
 		"deleted_ids":                        {},
 		"effect_outbox":                      {},
 		"field_overrides":                    {},
+		"flow_heads":                         {},
+		"flow_versions":                      {},
+		"flow_active_scopes":                 {},
+		"flow_evaluations":                   {},
 		"groups":                             {},
+		"inference_reservations":             {},
+		"inference_runs":                     {},
 		"mcp_clients":                        {omit: []string{"token_hash"}},
 		"organizations":                      {},
 		"principals":                         {},
 		"provenance_edges":                   {},
+		"proposal_candidates":                {},
+		"proposal_identity_decisions":        {},
 		"reminder_occurrences":               {},
 		"reminders":                          {},
+		"review_conditions":                  {},
+		"review_source_checks":               {},
 		"schema_migrations":                  {},
 		"source_access_profile_capabilities": {},
 		"source_access_profiles":             {},
 		"source_connection_resources":        {},
 		"source_connections":                 {},
+		"source_evidence":                    {},
+		"source_evidence_revisions":          {},
+		"source_evidence_versions":           {},
 		"source_origins":                     {},
+		"source_progress":                    {},
+		"source_runs":                        {},
+		"source_schedules":                   {},
 		"store_metadata":                     {omit: []string{"restore_generation"}},
 		"task_contacts":                      {},
 		"task_links":                         {},
@@ -85,9 +122,10 @@ func exportRules() map[string]exportRule {
 
 // derivedTables returns the tables an export leaves out because the store
 // derives them from the others: the search index of migration 0016 and
-// the tables FTS5 keeps it in, which a rebuild makes again from tasks.
+// the tables FTS5 keeps it in, which a rebuild makes again from tasks, and
+// model selections that are scoped to the active store generation.
 func derivedTables() []string {
-	return []string{"task_search", "task_search_config", "task_search_data", "task_search_docsize", "task_search_idx"}
+	return []string{"analysis_cache", "task_search", "task_search_config", "task_search_data", "task_search_docsize", "task_search_idx"}
 }
 
 // Manifest sums up an export: the store it came from, the change

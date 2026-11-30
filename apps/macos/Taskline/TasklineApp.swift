@@ -28,6 +28,7 @@ struct TasklineApp: App {
         }
         .windowResizability(.contentSize)
         .windowStyle(.hiddenTitleBar)
+        .defaultPosition(.center)
         .defaultLaunchBehavior(model.store.welcomeShown ? .suppressed : .presented)
         .restorationBehavior(.disabled)
 
@@ -48,13 +49,22 @@ struct TasklineApp: App {
     }
 }
 
+/// Fits fixed-width windows on displays where system chrome leaves less room.
+@MainActor
+enum WindowViewport {
+    static func height(ideal: CGFloat) -> CGFloat {
+        guard let screen = NSScreen.main else { return ideal }
+        return min(ideal, max(1, screen.visibleFrame.height - 48))
+    }
+}
+
 /// The menu bar item, with the current context's title when Settings asks
 /// for it, cut to a fixed width (docs/ux.md §2). It also hands the window
 /// actions to the model: the item exists from launch on, before any window.
 private struct MenuBarLabel: View {
     let model: AppModel
     @Environment(\.openWindow) private var openWindow
-    @Environment(\.dismissWindow) private var dismissWindow
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         HStack(spacing: 4) {
@@ -64,7 +74,7 @@ private struct MenuBarLabel: View {
                 Text(MenuBarText.truncated(current.displayTitle, width: Self.width))
             }
         }
-        .onAppear { model.adopt(openWindow: openWindow, dismissWindow: dismissWindow) }
+        .onAppear { model.adopt(openWindow: openWindow, openSettings: openSettings) }
     }
 
     /// The width of text in the menu bar's font.

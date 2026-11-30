@@ -350,6 +350,9 @@ func restoreAll(ctx context.Context, tx *sql.Tx) error {
 	if err := restoreRouting(ctx, tx); err != nil {
 		return err
 	}
+	if err := restoreCollection(ctx, tx); err != nil {
+		return err
+	}
 	if err := restoreChannels(ctx, tx); err != nil {
 		return err
 	}
@@ -379,7 +382,13 @@ func restoreReminders(ctx context.Context, tx *sql.Tx) error {
 	if err := eachRecord(ctx, tx, "reminder", `SELECT r.id, `+reminderColumns+reminderFrom, restoreReminder); err != nil {
 		return err
 	}
-	return eachRecord(ctx, tx, "occurrence", `SELECT o.id, `+occurrenceColumns+occurrenceFrom, restoreOccurrence)
+	if err := eachRecord(ctx, tx, "occurrence", `SELECT o.id, `+occurrenceColumns+occurrenceFrom, restoreOccurrence); err != nil {
+		return err
+	}
+	if err := restoreReviewConditions(ctx, tx); err != nil {
+		return err
+	}
+	return restoreReviewSourceChecks(ctx, tx)
 }
 
 // restoreChannels reads every channel with its state and the

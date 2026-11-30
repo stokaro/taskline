@@ -120,18 +120,26 @@ type TaskSummary struct {
 	Urgency     Urgency `json:"urgency"`
 	// Pinned is always present; only an explicit request sets it.
 	Pinned bool `json:"pinned"`
+
+	// CollectionGuide requests the local collection checklist in the inspector.
+	CollectionGuide bool `json:"collection_guide,omitzero"`
 	// Deadline is always present, of kind none when the task has none.
 	Deadline Deadline `json:"deadline"`
 	// OverdueAt is the instant the task becomes overdue: the end of a
 	// date's day in its zone, or a datetime's instant. It is derived and
 	// read-only, and absent when the task has no deadline.
-	OverdueAt   time.Time `json:"overdue_at,omitzero"`
-	CreatedAt   time.Time `json:"created_at"`
-	CreatedBy   string    `json:"created_by" jsonschema:"format=uuid"`
-	UpdatedAt   time.Time `json:"updated_at"`
-	UpdatedBy   string    `json:"updated_by" jsonschema:"format=uuid"`
-	CompletedAt time.Time `json:"completed_at,omitzero"`
-	CanceledAt  time.Time `json:"canceled_at,omitzero"`
+	OverdueAt time.Time `json:"overdue_at,omitzero"`
+	// ReviewAt is the time of the caller's pending review, when one exists.
+	ReviewAt time.Time `json:"review_at,omitzero"`
+	// SnoozedUntil reports the end of the caller's earliest future snooze.
+	// It is present in task detail and snoozed-only list results.
+	SnoozedUntil time.Time `json:"snoozed_until,omitzero"`
+	CreatedAt    time.Time `json:"created_at"`
+	CreatedBy    string    `json:"created_by" jsonschema:"format=uuid"`
+	UpdatedAt    time.Time `json:"updated_at"`
+	UpdatedBy    string    `json:"updated_by" jsonschema:"format=uuid"`
+	CompletedAt  time.Time `json:"completed_at,omitzero"`
+	CanceledAt   time.Time `json:"canceled_at,omitzero"`
 	// ArchivedAt is present while the task is archived, and DeletedAt
 	// while it is deleted; a task can be both.
 	ArchivedAt time.Time `json:"archived_at,omitzero"`
@@ -172,11 +180,6 @@ type Task struct {
 	// without a note. Only context.park changes them.
 	ResumeNote      string    `json:"resume_note,omitzero" jsonschema:"maxLength=1000"`
 	ResumeUpdatedAt time.Time `json:"resume_updated_at,omitzero"`
-	// SnoozedUntil is the earliest end of a snooze among the caller's
-	// open occurrences: when the next snoozed alert of the task fires.
-	// It is derived, absent when none is snoozed, and list pages leave it
-	// out with the reminders.
-	SnoozedUntil time.Time `json:"snoozed_until,omitzero"`
 	// Reminders are the caller's active and disabled reminders of the
 	// task, by creation time, each with its latest occurrence; absent
 	// when there are none. A done or canceled reminder alerts no more and
@@ -195,6 +198,34 @@ type TaskDetail struct {
 	// name; the full contact is a contacts.get away.
 	Contacts []TaskContact `json:"contacts" jsonschema:"maxItems=50"`
 	Links    []TaskLink    `json:"links" jsonschema:"maxItems=100"`
+	// OrganizationAssignedBy says who set the organization on the task
+	// itself and when. It is read only and derived from the stored
+	// override, so it is absent unless organization_assignment is
+	// explicit, and absent for a task assigned before overrides were
+	// recorded.
+	OrganizationAssignedBy *OrganizationAssignedBy `json:"organization_assigned_by,omitzero"`
+}
+
+// AssignerKind says who set a task's organization: the user, through the
+// app, the CLI or a notification channel, or a registered MCP client.
+type AssignerKind string
+
+// Assigner kinds.
+const (
+	AssignerUser   AssignerKind = "user"
+	AssignerClient AssignerKind = "client"
+)
+
+// Enum lists every kind.
+func (AssignerKind) Enum() []string { return []string{string(AssignerUser), string(AssignerClient)} }
+
+// OrganizationAssignedBy is the author of a task's explicit organization.
+type OrganizationAssignedBy struct {
+	ActorKind AssignerKind `json:"actor_kind"`
+	// ClientName is the MCP client's registered name, kept after the
+	// client is revoked. It is absent for the user.
+	ClientName string    `json:"client_name,omitzero" jsonschema:"minLength=1,maxLength=64"`
+	At         time.Time `json:"at"`
 }
 
 // OriginSummary is what key routing knows about a task's content
@@ -247,6 +278,8 @@ type CreateTaskParams struct {
 	// the group's.
 	OrganizationAssignment OrganizationAssignment `json:"organization_assignment,omitzero"`
 	OrganizationID         string                 `json:"organization_id,omitzero" jsonschema:"format=uuid"`
+
+	CollectionGuide bool `json:"collection_guide,omitzero"`
 }
 
 // AssignTaskOrganizationParams sets a task's organization at the revision
@@ -285,6 +318,8 @@ type UpdateTaskParams struct {
 	Urgency  Patch[Urgency]      `json:"urgency,omitzero"`
 	Pinned   Patch[bool]         `json:"pinned,omitzero"`
 	Deadline Patch[DeadlineSpec] `json:"deadline,omitzero"`
+	// DeadlineEvidence is the current observed revision from a deadline conflict.
+	DeadlineEvidence *ContextEvidenceRef `json:"deadline_evidence,omitzero"`
 }
 
 // CompleteTaskParams completes a task at the revision the client last
@@ -346,7 +381,8 @@ type ListTasksParams struct {
 	// keeps them all.
 	Statuses []Status `json:"statuses,omitzero" jsonschema:"maxItems=5,uniqueItems=true"`
 	// Inbox keeps the tasks in Inbox only; it excludes GroupID.
-	Inbox bool `json:"inbox,omitzero"`
+	SnoozedOnly bool `json:"snoozed_only,omitzero"`
+	Inbox       bool `json:"inbox,omitzero"`
 	// GroupID keeps the tasks of one group, and IncludeSubgroups those of
 	// its subgroups too.
 	GroupID          string `json:"group_id,omitzero" jsonschema:"format=uuid"`
@@ -391,14 +427,27 @@ type MutationResult struct {
 	// names every one.
 	Affected          []Affected `json:"affected" jsonschema:"maxItems=5000"`
 	AffectedTruncated bool       `json:"affected_truncated,omitzero"`
-	// Task, Group, Organization or Contact is the entity the command
-	// left, by the kind its method changes; it is absent when the outcome
-	// is already_applied. A command on a task's contacts or links leaves
-	// the task.
+	// Task, Group, Organization, Contact or Channel is the entity the
+	// command left, by the kind its method changes; it is absent when the
+	// outcome is already_applied. A command on a task's contacts or links
+	// leaves the task. The channel of channels.remove is the channel as
+	// it was.
 	Task         *Task         `json:"task,omitzero"`
 	Group        *Group        `json:"group,omitzero"`
 	Organization *Organization `json:"organization,omitzero"`
 	Contact      *Contact      `json:"contact,omitzero"`
+	Channel      *Channel      `json:"channel,omitzero"`
+	// Proposal is the proposal of proposals.dismiss; proposals.accept
+	// leaves the task it created. SourceSchedule is the schedule of
+	// sources.set_schedule and sources.refresh.
+	Proposal       *Proposal       `json:"proposal,omitzero"`
+	SourceSchedule *SourceSchedule `json:"source_schedule,omitzero"`
+	// SourceConnection is the metadata registered by sources.add.
+	SourceConnection *SourceConnection `json:"source_connection,omitzero"`
+	Flow             *FlowSelection    `json:"flow,omitzero"`
+	ContextItem      *ContextItem      `json:"context_item,omitzero"`
+	Review           *ReviewCondition  `json:"review,omitzero"`
+	ContextSeen      *ContextSeen      `json:"context_seen,omitzero"`
 	// Refetch lists what to read again after an already_applied outcome.
 	Refetch []Ref `json:"refetch,omitzero"`
 	// StaleState is, with the outcome stale_action, the state that made

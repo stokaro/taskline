@@ -139,6 +139,16 @@ public final class TaskStore {
         case saved(title: String)
     }
 
+    /// The acknowledged placement of a task created by Quick Capture.
+    public struct PanelCaptureReceipt: Equatable, Sendable {
+        public let taskID: String
+        let revision: Int64
+        public let groupID: String?
+    }
+
+    /// Called once when the open panel's submitted draft is acknowledged.
+    @ObservationIgnored public var onPanelCaptureSaved: (@MainActor (PanelCaptureReceipt) -> Void)?
+
     public internal(set) var connection: Connection = .connecting
     /// Whether a list was loaded since the app started.
     public internal(set) var hasLoaded = false
@@ -184,6 +194,9 @@ public final class TaskStore {
     /// Tasks canceled during this run, as last seen, to show again at once
     /// when the cancel is undone.
     var canceledForUndo: [String: IPC.TaskSummary] = [:]
+    /// Tasks archived or moved to Recently Deleted during this run, as last
+    /// seen, to show again at once when that is undone.
+    var shelvedForUndo: [String: IPC.TaskSummary] = [:]
     /// The details of tasks a surface shows, as last read with the user's
     /// unsent edit; the list does not carry them.
     var detailsCache: [String: String] = [:]
@@ -252,10 +265,22 @@ public final class TaskStore {
     var attentionTick = 0
     @ObservationIgnored var attentionWake: (at: Date, task: Task<Void, Never>)?
     /// The core's matches of the search shown (TaskStore+CoreSearch.swift).
-    var coreMatches: CoreMatches?
-    @ObservationIgnored var coreSearchTask: Task<Void, Never>?
+    /// One slot for each surface that searches, the window and the menu.
+    var coreMatches: [Surface: CoreMatches] = [:]
+    @ObservationIgnored var coreSearchTasks: [Surface: Task<Void, Never>] = [:]
+    /// The contacts, links and origins of the tasks read with tasks.get
+    /// (TaskReferences.swift).
+    var references: [String: TaskReferences] = [:]
+    /// The workspace's organizations, by name, as last loaded
+    /// (TaskStore+Organizations.swift).
+    var organizations: [IPC.Organization] = []
+    /// The contacts of the workspace, by name (contacts.list).
+    var contacts: [IPC.ContactSummary] = []
+    /// The tasks of each shelf as last loaded (TaskStore+Shelf.swift).
+    var shelves: [Shelf: [IPC.TaskSummary]] = [:]
+    @ObservationIgnored var shelfLoad: Task<Void, Never>?
     /// The search the core was last asked for; nil without one.
-    @ObservationIgnored var coreSearchQuery: String?
+    @ObservationIgnored var coreSearchQueries: [Surface: String] = [:]
     /// The current context, resume notes, recent contexts and groups
     /// (TaskStore+Context.swift).
     var context = ContextState()
@@ -480,7 +505,7 @@ public final class TaskStore {
     }
 
     /// Writes the state shortly after the last change of a draft.
-    private func saveDraftsSoon() {
+    func saveDraftsSoon() {
         draftSave?.cancel()
         draftSave = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(300))
@@ -517,8 +542,17 @@ public final class TaskStore {
             problems[surface] = nil
             let id = Self.newKey()
             let details = draft.details.isEmpty ? nil : draft.details
-            let params = IPC.CreateTaskParams(
-                workspaceID: "", idempotencyKey: draft.key, id: id, title: title, details: details, groupID: group)
+            var params = IPC.CreateTaskParams(
+                workspaceID: "", idempotencyKey: draft.key, id: id, title: title, details: details,
+                groupID: group ?? draft.groupID, collectionGuide: collectionGuide(surface, draft, group))
+            switch draft.organization {
+            case .organization(let id):
+                params.organizationAssignment = .explicit
+                params.organizationID = id
+            case .personal:
+                params.organizationAssignment = .explicit
+            case .inherited, nil: break
+            }
             state.outbox.append(
                 PendingMutation(id: draft.key, kind: .create(params), queuedAt: now(), origin: surface.rawValue))
             state.drafts[surface.rawValue] = Draft()
@@ -599,15 +633,21 @@ public final class TaskStore {
         notices.removeAll { $0.id == notice.id }
     }
 
-    enum Lifecycle { case completing, canceling, reopening }
+    /// A queued change that takes a task out of the working lists or
+    /// brings it back: shelving is an archive or a delete, unshelving an
+    /// unarchive or a restore.
+    enum Lifecycle { case completing, canceling, reopening, shelving, unshelving }
 
-    /// The latest queued completion, cancel or reopen of a task.
+    /// The latest queued completion, cancel, reopen, archive, delete or
+    /// their reverse of a task.
     func pendingLifecycle(_ id: String) -> Lifecycle? {
-        for entry in state.outbox.reversed() {
+        for entry in state.outbox.reversed() where entry.taskID == id {
             switch entry.kind {
-            case .complete(let params) where params.id == id: return .completing
-            case .change(.cancel, let params) where params.id == id: return .canceling
-            case .reopen(let params) where params.id == id: return .reopening
+            case .complete: return .completing
+            case .change(.cancel, _): return .canceling
+            case .reopen: return .reopening
+            case .change(.archive, _), .change(.delete, _): return .shelving
+            case .change(.unarchive, _), .change(.restore, _): return .unshelving
             default: continue
             }
         }
@@ -625,6 +665,14 @@ public final class TaskStore {
         state.outbox.append(entry)
         persist()
         poke()
+        // The task's alerts end with it: the adapter withdraws its requests
+        // now, not when the core has answered.
+        if entry.endsAlerts { onAlerts?() }
+    }
+
+    func settingsSession() async throws -> any CoreCalling {
+        if let session { return session }
+        return try await provider.session()
     }
 
     static func newKey() -> String { UUID().uuidString.lowercased() }

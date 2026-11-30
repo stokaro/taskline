@@ -164,8 +164,15 @@ func testMCPBridgeOnTheCore(c *qt.C, rev string) {
 	e.register("codex-personal")
 	a := e.agent("codex-personal", rev)
 	c.Assert(a.tools(c), qt.DeepEquals, []string{
-		mcp.ToolContextGet, mcp.ToolContextPark, mcp.ToolContextResume, mcp.ToolGroupsList, mcp.ToolTasksAssignOrganization,
-		mcp.ToolTasksCancel, mcp.ToolTasksComplete, mcp.ToolTasksCreate, mcp.ToolTasksGet, mcp.ToolTasksList, mcp.ToolTasksMove,
+		mcp.ToolContextChanges, mcp.ToolContextGet, mcp.ToolContextItemsGet, mcp.ToolContextItemsList, mcp.ToolContextItemsRecord,
+		mcp.ToolContextMarkSeen,
+		mcp.ToolContextPark, mcp.ToolContextResume, mcp.ToolGroupsList,
+		mcp.ToolProposalsAccept, mcp.ToolProposalsAssociate, mcp.ToolProposalsAttach, mcp.ToolProposalsDismiss,
+		mcp.ToolProposalsList, mcp.ToolProposalsSeparate,
+		mcp.ToolReviewsList, mcp.ToolReviewsResolve, mcp.ToolReviewsSet,
+		mcp.ToolSourcesList, mcp.ToolSourcesRefresh, mcp.ToolSourcesRuns,
+		mcp.ToolTasksAssignOrganization, mcp.ToolTasksCancel, mcp.ToolTasksComplete, mcp.ToolTasksCreate,
+		mcp.ToolTasksGet, mcp.ToolTasksList, mcp.ToolTasksMove,
 		mcp.ToolTasksReopen, mcp.ToolTasksSearch, mcp.ToolTasksSnooze, mcp.ToolTasksUpdate,
 	})
 
@@ -405,4 +412,62 @@ func (l *listening) waitListening(c *qt.C, cs *mcpsdk.ClientSession) {
 	case <-timer.C():
 		c.Fatal("the bridge did not acknowledge the subscriptions/listen stream")
 	}
+}
+
+func TestMCPRecordsContextItemThroughTheLocalCore(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newClientEnv(c)
+	e.register("codex-personal")
+	a := e.agent("codex-personal", mcp.ProtocolVersions()[0])
+	args := map[string]any{
+		"idempotency_key": "bbbbbbbb-0000-4000-8000-000000000004",
+		"statement": map[string]any{
+			"kind": "decision", "state": "current", "text": "Review the synthetic release on Thursday",
+		},
+	}
+	var saved, repeated ipc.MutationResult
+	a.ok(c, mcp.ToolContextItemsRecord, args, &saved)
+	c.Assert(saved.ContextItem, qt.IsNotNil)
+	a.ok(c, mcp.ToolContextItemsRecord, args, &repeated)
+	c.Assert(repeated.Replayed, qt.IsTrue)
+	c.Assert(repeated.ContextItem, qt.DeepEquals, saved.ContextItem)
+	var listed ipc.ListContextItemsResult
+	a.ok(c, mcp.ToolContextItemsList, map[string]any{}, &listed)
+	c.Assert(listed.Items, qt.HasLen, 1)
+	c.Assert(listed.Items[0].Item, qt.DeepEquals, *saved.ContextItem)
+	c.Assert(listed.Items[0].Verification, qt.Equals, ipc.ContextVerification("current"))
+}
+
+func TestMCPAcknowledgesAnExposedContextChange(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newClientEnv(c)
+	e.register("codex-personal")
+	a := e.agent("codex-personal", mcp.ProtocolVersions()[0])
+
+	var task ipc.MutationResult
+	a.ok(c, mcp.ToolTasksCreate, map[string]any{"title": "Plan a synthetic workshop"}, &task)
+	c.Assert(task.Task, qt.IsNotNil)
+	id := task.Task.ID
+	var recorded ipc.MutationResult
+	a.ok(c, mcp.ToolContextItemsRecord, map[string]any{
+		"task_id": id,
+		"statement": map[string]any{
+			"kind": "decision", "state": "current", "text": "The workshop starts on Thursday.",
+		},
+	}, &recorded)
+	c.Assert(recorded.ContextItem, qt.IsNotNil)
+
+	var page ipc.ContextChangesResult
+	a.ok(c, mcp.ToolContextChanges, map[string]any{"task_id": id, "limit": 1}, &page)
+	c.Assert(page.Changes, qt.HasLen, 1)
+	changeID := page.Changes[0].ID
+	var marked ipc.MutationResult
+	a.ok(c, mcp.ToolContextMarkSeen, map[string]any{"task_id": id, "change_ids": []int64{changeID}}, &marked)
+	c.Assert(marked.ContextSeen, qt.IsNotNil)
+	c.Assert(marked.ContextSeen.ChangeIDs, qt.DeepEquals, []int64{changeID})
+	c.Assert(marked.ContextSeen.Marked, qt.Equals, 1)
+	a.ok(c, mcp.ToolContextChanges, map[string]any{"task_id": id, "limit": 1}, &page)
+	c.Assert(page.Changes, qt.HasLen, 0)
 }

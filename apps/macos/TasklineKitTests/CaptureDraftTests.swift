@@ -228,6 +228,45 @@ struct PanelDraftTests {
         await store.prepareForQuit()
     }
 
+    @Test func personalCaptureInAnOrganizationGroupSurvivesRelaunch() async throws {
+        let store = await started()
+        let group = "bff04280-4297-4ab4-9174-854a28aae8d4"
+        store.openDraft(.panel)
+        store.setCaptureGroup(group)
+        store.setCaptureOrganization(.personal)
+        store.setDraft("Check the private appointment", for: .panel)
+        await store.prepareForQuit()
+
+        let relaunched = await started()
+        relaunched.openDraft(.panel)
+        #expect(relaunched.captureGroup == group)
+        #expect(relaunched.captureOrganization == .personal)
+        guard case .queued = relaunched.capture(from: .panel) else {
+            Issue.record("the capture was not queued")
+            return
+        }
+        let pending = try #require(relaunched.state.outbox.first)
+        guard case .create(let params) = pending.kind else {
+            Issue.record("the pending command creates no note")
+            return
+        }
+        #expect(params.groupID == group)
+        #expect(params.organizationAssignment == .explicit)
+        #expect(params.organizationID == nil)
+        await relaunched.prepareForQuit()
+    }
+
+    @Test func mergedRefusedDraftDoesNotInheritAnotherGroupsOrganization() {
+        var draft = Draft(text: "Second draft")
+        draft.groupID = "d4a52727-1d53-4e1e-ac4c-a550a3844002"
+        let refused = IPC.CreateTaskParams(
+            workspaceID: "", idempotencyKey: "", id: nil, title: "First draft",
+            groupID: "bff04280-4297-4ab4-9174-854a28aae8d4")
+        draft.restoreCaptureDestination(refused)
+        #expect(draft.groupID == nil)
+        #expect(draft.organization == .personal)
+    }
+
     /// A refused capture's details go back even when the draft gained so
     /// many since that both pass the core's limit together: nothing is
     /// lost, and the field says the details are too long instead of

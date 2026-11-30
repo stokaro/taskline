@@ -20,8 +20,8 @@ final class AppModel {
     let notifications: TaskNotifications
     /// The delegate of the notification center, which holds it weakly.
     let notificationDelegate: TaskNotificationDelegate
-    /// The observers of the system's time events (AppModel+Reminders.swift).
-    @ObservationIgnored var timeObservers: [any NSObjectProtocol] = []
+    /// The observer of the system's time events (AppModel+Reminders.swift).
+    @ObservationIgnored var timeEvents: SystemEvents?
     /// Whether the app shows a Dock icon now.
     private(set) var dock = DockIconPolicy(defaults: .standard)
 
@@ -29,10 +29,19 @@ final class AppModel {
     var filter: TaskFilter = .next
     /// The group the main window shows in place of the filter.
     var group: String?
+    /// Completed, Archived or Recently Deleted, shown in place of the filter
+    /// or the group.
+    var shelf: Shelf?
     /// The new group or the new name the window asks for.
     var groupSheet: GroupSheet?
-    /// The list the menu popover shows; Next until the user picks another.
-    var menuList: TaskList = .filter(.next)
+    /// The list the menu popover shows: Next until the user picks another,
+    /// kept between runs.
+    var menuList: TaskList {
+        get { store.menuList }
+        set { store.menuList = newValue }
+    }
+    /// The words typed in the menu popover's search field.
+    var menuSearch = ""
     /// The selected row of the main window.
     var selection: String?
     /// Incremented to move the focus to the main window's capture field.
@@ -49,19 +58,23 @@ final class AppModel {
 
     /// What the main window shows, which the next launch restores.
     var windowState: WindowState {
-        WindowState(filter: filter, selection: selection, group: group)
+        WindowState(filter: filter, selection: selection, group: group, shelf: shelf)
     }
 
     /// The list the main window shows: a filter or a group.
     var list: TaskList {
-        get { group.map(TaskList.group) ?? .filter(filter) }
+        get { shelf.map(TaskList.shelf) ?? group.map(TaskList.group) ?? .filter(filter) }
         set {
             switch newValue {
             case .filter(let shown):
                 filter = shown
                 group = nil
+                shelf = nil
             case .group(let id):
                 group = id
+                shelf = nil
+            case .shelf(let shown):
+                shelf = shown
             }
         }
     }
@@ -76,7 +89,7 @@ final class AppModel {
     @ObservationIgnored private(set) lazy var context = ContextModel(model: self)
 
     @ObservationIgnored private var openWindow: OpenWindowAction?
-    @ObservationIgnored private var dismissWindow: DismissWindowAction?
+    @ObservationIgnored private var openSettings: OpenSettingsAction?
     /// The object each completion's undo actions are registered for, by
     /// task, so an inline Undo can take them out of the undo manager.
     @ObservationIgnored private var undoTargets: [String: CompletionUndo] = [:]
@@ -118,6 +131,7 @@ final class AppModel {
         let restored = store.windowState
         filter = restored.filter
         group = restored.group
+        shelf = restored.shelf
         selection = restored.selection
     }
 
@@ -179,9 +193,9 @@ final class AppModel {
 
     /// Records the window actions of the SwiftUI environment, which the app
     /// delegate and the commands use.
-    func adopt(openWindow: OpenWindowAction, dismissWindow: DismissWindowAction) {
+    func adopt(openWindow: OpenWindowAction, openSettings: OpenSettingsAction) {
         self.openWindow = openWindow
-        self.dismissWindow = dismissWindow
+        self.openSettings = openSettings
     }
 
     func showMainWindow() {
@@ -203,10 +217,9 @@ final class AppModel {
         captureFocusRequest += 1
     }
 
-    func finishWelcome() {
-        store.welcomeShown = true
-        dismissWindow?(id: Self.welcomeWindow)
-        showMainWindow()
+    func showSettings() {
+        NSApp.activate()
+        openSettings?()
     }
 
     func showWelcome() {
@@ -302,7 +315,7 @@ final class AppModel {
     }
 
     /// Says text to VoiceOver (docs/ux.md §9).
-    private static func announce(_ text: String) {
+    static func announce(_ text: String) {
         AccessibilityNotification.Announcement(text).post()
     }
 
@@ -405,6 +418,21 @@ final class AppModel {
                 comment: "Undo and Redo name the change.")
         case .group:
             String(localized: "undo.move", defaultValue: "Move Task", comment: "Undo and Redo name the change.")
+        case .organization:
+            String(
+                localized: "undo.organization", defaultValue: "Change Organization",
+                comment: "Undo and Redo name the change.")
+        case .archived(true):
+            String(localized: "undo.archive", defaultValue: "Archive Task", comment: "Undo and Redo name the change.")
+        case .archived(false):
+            String(
+                localized: "undo.unarchive", defaultValue: "Unarchive Task", comment: "Undo and Redo name the change.")
+        case .deleted(true):
+            String(
+                localized: "undo.delete", defaultValue: "Move to Recently Deleted",
+                comment: "Undo and Redo name the change.")
+        case .deleted(false):
+            String(localized: "undo.restore", defaultValue: "Restore Task", comment: "Undo and Redo name the change.")
         }
     }
 
@@ -426,7 +454,7 @@ final class AppModel {
             }
             return
         }
-        if let top = store.rows(in: menuList).first(where: { $0.state == .saved }) {
+        if let top = menuRows.first(where: { $0.state == .saved }) {
             complete(top.id, undoManager: NSApp.keyWindow?.undoManager)
         }
     }

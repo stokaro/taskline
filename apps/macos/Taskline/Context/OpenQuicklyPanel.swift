@@ -9,6 +9,8 @@ import TasklineKit
 /// the app is inactive. Return, the arrows and Escape reach it from its
 /// search field.
 final class OpenQuicklyPanel: NSPanel {
+    static let contentWidth: CGFloat = 560
+
     /// Cmd+R, Cmd+L, and Cmd+1 to Cmd+5 with the index of the recent context.
     var onResume: () -> Void = {}
     var onPark: () -> Void = {}
@@ -23,7 +25,7 @@ final class OpenQuicklyPanel: NSPanel {
 
     init() {
         super.init(
-            contentRect: NSRect(x: 0, y: 0, width: 560, height: 120),
+            contentRect: NSRect(x: 0, y: 0, width: Self.contentWidth, height: 120),
             styleMask: [.nonactivatingPanel, .titled, .closable, .utilityWindow, .fullSizeContentView],
             backing: .buffered, defer: true)
         title = String(localized: "Open Quickly")
@@ -91,6 +93,8 @@ final class OpenQuicklyController {
     /// The park field of the card, while it is open.
     private(set) var parkEditor: ParkEditor?
 
+    private var excludedTaskLinks: Set<String>?
+    @ObservationIgnored private var onChooseTask: ((ContextEntry) -> Void)?
     @ObservationIgnored private var panel: OpenQuicklyPanel?
     @ObservationIgnored private var closeObserver: (any NSObjectProtocol)?
     @ObservationIgnored private var cardRequest = 0
@@ -101,6 +105,19 @@ final class OpenQuicklyController {
     }
 
     private var store: TaskStore { model.store }
+
+    var isChoosingTask: Bool { excludedTaskLinks != nil }
+
+    func chooseTask(excluding ids: Set<String>, onChoose: @escaping (ContextEntry) -> Void) {
+        excludedTaskLinks = ids
+        onChooseTask = onChoose
+        if isShown {
+            list.query = ""
+            parkEditor = nil
+            backToList()
+        }
+        show()
+    }
 
     /// The target of the card mode, if the panel shows a card.
     var cardRef: ContextRef? {
@@ -145,7 +162,14 @@ final class OpenQuicklyController {
     func refresh(queryChanged: Bool) {
         let items = OpenQuickly.items(
             query: list.query, in: store.openQuicklySources(commands: model.context.commands))
-        list.show(items, queryChanged: queryChanged)
+        let displayed =
+            excludedTaskLinks.map { excluded in
+                items.filter { item in
+                    guard let ref = item.ref, ref.kind == .task else { return false }
+                    return !excluded.contains(ref.id)
+                }
+            } ?? items
+        list.show(displayed, queryChanged: queryChanged)
     }
 
     /// The search field changed: the list shows again in place of a card.
@@ -166,6 +190,12 @@ final class OpenQuicklyController {
     /// Return: the selected row's card, or its command.
     func activate() {
         guard cardRef == nil else { return }
+        if let onChooseTask {
+            guard case .context(let entry) = list.selectedItem, entry.ref.kind == .task else { return }
+            close()
+            onChooseTask(entry)
+            return
+        }
         switch list.activate() {
         case .showCard(let ref): showCard(ref)
         case .run(let command): model.context.run(command)
@@ -181,6 +211,7 @@ final class OpenQuicklyController {
 
     /// Cmd+R: the card's context, or the selected row's without a card.
     func resume() {
+        guard !isChoosingTask else { return }
         if let card {
             resume(card.ref, title: card.title)
         } else if cardRef == nil, case .context(let entry) = list.selectedItem {
@@ -191,6 +222,7 @@ final class OpenQuicklyController {
     /// Cmd+L: the park field of the card, or the selected row's card with
     /// its field.
     func park() {
+        guard !isChoosingTask else { return }
         if cardRef != nil {
             startParking()
         } else if let ref = list.selectedItem?.ref {
@@ -201,7 +233,8 @@ final class OpenQuicklyController {
     /// Cmd+1 to Cmd+5: the card of a recent context. Not while the park
     /// field is open, which would lose what was typed.
     func recent(_ index: Int) {
-        guard parkEditor == nil, case .showCard(let ref) = list.recent(index, in: store.recentContexts) else {
+        guard !isChoosingTask, parkEditor == nil, case .showCard(let ref) = list.recent(index, in: store.recentContexts)
+        else {
             return
         }
         showCard(ref)
@@ -223,6 +256,7 @@ final class OpenQuicklyController {
     /// With parking the park field opens once the card arrived; problem is
     /// a failure to show on it.
     func showCard(_ ref: ContextRef, parking: Bool = false, problem: String? = nil) {
+        endChoosingTask()
         Metrics.contextCardRequested()
         let fromList = isShown && list.mode == .list
         if !isShown { show() }
@@ -242,6 +276,22 @@ final class OpenQuicklyController {
             case .failure(let failure):
                 self.problem = ContextModel.message(failure)
             }
+        }
+    }
+
+    /// Refreshes the card after an explicit conflict resolution. A request
+    /// finishing after the user switched cards cannot replace the new card.
+    func refreshCard(_ ref: ContextRef) async {
+        guard cardRef == ref else { return }
+        cardRequest += 1
+        let request = cardRequest
+        let result = await store.card(for: ref)
+        guard request == cardRequest, cardRef == ref else { return }
+        switch result {
+        case .success(let found):
+            problem = nil
+            card = ContextCardContent(found)
+        case .failure(let failure): problem = ContextModel.message(failure)
         }
     }
 
@@ -292,6 +342,11 @@ final class OpenQuicklyController {
         focusRequest += 1
     }
 
+    private func endChoosingTask() {
+        excludedTaskLinks = nil
+        onChooseTask = nil
+    }
+
     private func makePanel() -> OpenQuicklyPanel {
         let panel = OpenQuicklyPanel()
         let content = OpenQuicklyView(controller: self)
@@ -308,6 +363,7 @@ final class OpenQuicklyController {
             forName: NSWindow.willCloseNotification, object: panel, queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated {
+                self?.endChoosingTask()
                 self?.isShown = false
                 self?.store.setVisible(.switcher, false)
             }
@@ -326,7 +382,8 @@ final class OpenQuicklyController {
             return
         }
         let visible = screen.visibleFrame
-        let size = panel.frame.size
-        panel.setFrameTopLeftPoint(NSPoint(x: visible.midX - size.width / 2, y: visible.minY + visible.height * 0.85))
+        // SwiftUI may not have measured the hosting controller on its first show.
+        let width = OpenQuicklyPanel.contentWidth
+        panel.setFrameTopLeftPoint(NSPoint(x: visible.midX - width / 2, y: visible.minY + visible.height * 0.85))
     }
 }

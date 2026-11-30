@@ -58,6 +58,12 @@ struct MainWindow: View {
             .hostingViewLabel(listName)
         }
         .frame(minWidth: 560, minHeight: 360)
+        .accessibilityHidden(model.groupSheet != nil)
+        .sheet(item: $model.groupSheet) { sheet in
+            GroupNameSheet(sheet: sheet)
+                .environment(model)
+                .environment(store)
+        }
         .background {
             // Cmd+F moves the focus to the search field. The window takes
             // the key before Edit > Find, whose Find… left the focus in the
@@ -71,7 +77,9 @@ struct MainWindow: View {
         }
         .hostingViewLabel(String(localized: "Taskline"))
         // On screen: open, not minimized and not covered by other windows.
-        .background(WindowVisibilityReader { store.setVisible(.window, $0) })
+        .background(WindowVisibilityReader(
+            configure: { $0.isMovableByWindowBackground = true },
+            onChange: { store.setVisible(.window, $0) }))
         .onAppear {
             model.windowOpened(AppModel.mainWindow)
             Metrics.coldStart("window")
@@ -97,6 +105,7 @@ extension MainWindow {
         switch model.list {
         case .filter(let filter): String(localized: filter.title)
         case .group(let id): store.groupName(id) ?? ""
+        case .shelf(let shelf): String(localized: shelf.title)
         }
     }
 
@@ -127,6 +136,10 @@ private struct TaskListPane: View {
                     StatusBanner(status: status)
                 }
                 NoticeList()
+                ReminderBanner()
+                if list == .filter(.inbox), search.isEmpty {
+                    InboxProposals()
+                }
             }
             .padding([.horizontal, .top], 16)
             .padding(.bottom, 8)
@@ -140,19 +153,31 @@ private struct TaskListPane: View {
                 } else {
                     List(selection: $model.selection) {
                         ForEach(rows) { row in
-                            TaskRowView(row: row).tag(row.id)
-                                .itemProvider { TaskDrag.provider(for: row) }
+                            if case .shelf(let shelf) = list {
+                                ShelfRowView(row: row, shelf: shelf).tag(row.id)
+                            } else {
+                                TaskRowView(row: row).tag(row.id)
+                                    .itemProvider { TaskDrag.provider(for: row) }
+                                    .modifier(TaskListDropTarget(row: row.id, list: list, textTargeted: $dropTargeted))
+                            }
                         }
                         // Inbox and groups reorder by a drag (AppModel+Lists.swift).
                         .onMove(perform: model.canReorder ? { model.reorder($0, to: $1, in: rows) } : nil)
                     }
                     .animation(.default, value: rows)
+                    .background {
+                        TaskListDeleteKey {
+                            guard model.canDeleteSelection else { return false }
+                            model.deleteSelection()
+                            return true
+                        }
+                    }
                     .accessibilityLabel(search.isEmpty ? Text(verbatim: listName) : Text("Search Results"))
                     .accessibilityIdentifier("task.list")
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .onDrop(of: [.url, .plainText], delegate: ListDrop(model: model, targeted: $dropTargeted))
+            .onDrop(of: [.url, .plainText, .tasklineTask], delegate: ListDrop(model: model, targeted: $dropTargeted))
             .overlay {
                 if dropTargeted {
                     RoundedRectangle(cornerRadius: 8)
@@ -171,6 +196,7 @@ extension TaskListPane {
         switch list {
         case .filter(let filter): String(localized: filter.title)
         case .group(let id): store.groupName(id) ?? ""
+        case .shelf(let shelf): String(localized: shelf.title)
         }
     }
 }
@@ -210,26 +236,25 @@ private struct EmptyListView: View {
         } else {
             ContentUnavailableView {
                 Label {
-                    Text(emptyTitle)
+                    Text(emptyTitle).foregroundStyle(.primary)
                 } icon: {
-                    Image(systemName: symbol)
+                    Image(systemName: symbol).foregroundStyle(Color(.secondaryText))
                 }
             } description: {
-                Text(list.emptyMessage)
+                Text(list.emptyMessage).foregroundStyle(Color(.secondaryText))
             } actions: {
-                Button("Capture a Task") { model.newTask() }
+                if case .shelf = list {
+                } else {
+                    Button("Capture a Task") { model.newTask() }
+                }
             }
             .accessibilityIdentifier("list.empty")
         }
     }
 
-    private var emptyTitle: LocalizedStringResource {
-        if case .filter(let filter) = list { filter.emptyTitle } else { "No Tasks in This Group" }
-    }
+    private var emptyTitle: LocalizedStringResource { list.emptyTitle }
 
-    private var symbol: String {
-        if case .filter(let filter) = list { filter.symbol } else { "folder" }
-    }
+    private var symbol: String { list.symbol }
 
     private var loading: CoreStatus? {
         guard store.connection == .connecting else { return nil }

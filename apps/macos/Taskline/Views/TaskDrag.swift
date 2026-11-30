@@ -23,6 +23,23 @@ enum TaskDrag {
         }
         return provider
     }
+
+    static func take(
+        _ providers: [NSItemProvider], perform: @escaping @MainActor @Sendable (String) -> Void
+    ) -> Bool {
+        let type = UTType.tasklineTask.identifier
+        let tasks = providers.filter { $0.hasItemConformingToTypeIdentifier(type) }
+        for provider in tasks {
+            _ = provider.loadDataRepresentation(forTypeIdentifier: type) { data, _ in
+                guard let data, data.count == 36, let text = String(data: data, encoding: .utf8),
+                    let id = UUID(uuidString: text)
+                else { return }
+                Task { @MainActor in perform(id.uuidString.lowercased()) }
+            }
+        }
+        return !tasks.isEmpty
+    }
+
 }
 
 /// Text or a link dropped on the list becomes part of the window's capture

@@ -18,9 +18,9 @@ struct ContextCardView: View {
         VStack(alignment: .leading, spacing: 12) {
             header
             note
-            if !content.nextTasks.isEmpty {
+            if !nextActions.isEmpty {
                 section(String(localized: "Next")) {
-                    ForEach(content.nextTasks) { task in
+                    ForEach(nextActions) { task in
                         Button {
                             model.context.show(taskID: task.id)
                         } label: {
@@ -30,6 +30,14 @@ struct ContextCardView: View {
                         .buttonStyle(.borderless)
                         .accessibilityIdentifier("context.nextTask")
                     }
+                }
+            }
+            if let snapshot = content.snapshot, !snapshot.waiting.isEmpty {
+                ContextWaitingSection(rows: snapshot.waiting, more: snapshot.moreTasks)
+            }
+            if let snapshot = content.snapshot, !(snapshot.conflicts ?? []).isEmpty || snapshot.moreConflicts == true {
+                ContextConflictsSection(rows: snapshot.conflicts ?? [], more: snapshot.moreConflicts == true) {
+                    await controller.refreshCard(content.ref)
                 }
             }
             if !content.links.isEmpty {
@@ -55,11 +63,21 @@ struct ContextCardView: View {
                     }
                 }
             }
+            if store.canReviewContextItems {
+                ContextItemsSection(target: content.ref, snapshot: content.snapshot).id(content.ref)
+            }
+            if store.canReviewContextChanges { ContextChangesSection(target: content.ref).id(content.ref) }
             actions
         }
         .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text("Context"))
         .accessibilityIdentifier("context.card")
         .onAppear { Metrics.contextCardShown() }
+    }
+
+    private var nextActions: [ContextCardContent.NextTask] {
+        let waiting = Set(content.snapshot?.waiting.map(\.taskID) ?? [])
+        return content.nextTasks.filter { !waiting.contains($0.id) }
     }
 
     private var header: some View {

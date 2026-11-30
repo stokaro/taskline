@@ -2,9 +2,12 @@ package cli
 
 import (
 	"errors"
+	"strconv"
+	"strings"
 
 	"github.com/spf13/cobra"
 
+	"github.com/stokaro/taskline/internal/domain"
 	"github.com/stokaro/taskline/internal/transport/local/ipc"
 )
 
@@ -15,6 +18,7 @@ type editFlags struct {
 	clearExcerpt, clearDetails       bool
 	pin, unpin                       bool
 	due                              dueFlags
+	deadlineEvidence                 string
 	// patch is what check built from the flags given.
 	patch ipc.UpdateTaskParams
 }
@@ -29,6 +33,8 @@ func (e *editFlags) register(cmd *cobra.Command) {
 	f.StringVar(&e.urgency, "urgency", "", "low, normal, high or urgent")
 	f.BoolVar(&e.pin, "pin", false, "pin the task to Next")
 	f.BoolVar(&e.unpin, "unpin", false, "unpin the task")
+	f.StringVar(&e.deadlineEvidence, "deadline-evidence", "",
+		"the observed evidence UUID@REVISION from a reviewed source conflict; requires --revision")
 	cmd.MarkFlagsMutuallyExclusive("excerpt", "clear-excerpt")
 	cmd.MarkFlagsMutuallyExclusive("details", "clear-details")
 	cmd.MarkFlagsMutuallyExclusive("pin", "unpin")
@@ -65,11 +71,31 @@ func (e *editFlags) check(cmd *cobra.Command, env Env) error {
 	if p.Deadline, err = e.due.patch(cmd, env); err != nil {
 		return err
 	}
+	if f.Changed("deadline-evidence") {
+		if p.DeadlineEvidence, err = e.deadlineProof(cmd, p.Deadline); err != nil {
+			return err
+		}
+	}
 	if untouched(p) {
 		return errors.New("nothing to change: pass --title, --excerpt, --clear-excerpt, --details, --clear-details, " +
 			"--urgency, --pin, --unpin, --due, --due-at, --due-local or --no-due")
 	}
 	return nil
+}
+
+func (e *editFlags) deadlineProof(cmd *cobra.Command, deadline ipc.Patch[ipc.DeadlineSpec]) (*ipc.ContextEvidenceRef, error) {
+	id, revision, _ := strings.Cut(e.deadlineEvidence, "@")
+	number, parseErr := strconv.ParseInt(revision, 10, 64)
+	if _, idErr := domain.ParseEvidenceID(id); idErr != nil || parseErr != nil || number <= 0 {
+		return nil, errors.New("--deadline-evidence requires an evidence UUID@REVISION")
+	}
+	if !cmd.Flags().Changed("revision") {
+		return nil, errors.New("--deadline-evidence requires the reviewed task's --revision")
+	}
+	if deadline.IsZero() || deadline.IsNull() {
+		return nil, errors.New("--deadline-evidence requires the verified deadline")
+	}
+	return &ipc.ContextEvidenceRef{EvidenceID: id, Revision: number}, nil
 }
 
 // untouched reports whether an update names no field.

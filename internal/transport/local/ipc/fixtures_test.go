@@ -212,6 +212,7 @@ func fixtures(c *qt.C) []fixture {
 			{ID: fxLinkB, Kind: "source_reference", Target: "mail:42", SourceOriginID: fxSource, CreatedAt: fxTime(6), UpdatedAt: fxTime(6)},
 			{ID: fxLinkC, Kind: "task_reference", Target: fxTaskA, TargetDeleted: true, CreatedAt: fxTime(6), UpdatedAt: fxTime(6)},
 		},
+		OrganizationAssignedBy: &ipc.OrganizationAssignedBy{ActorKind: ipc.AssignerUser, At: fxTime(4)},
 	}
 	stale := failure(ipc.CodeRevisionConflict, false, "the contact changed since revision 1")
 	staleContact := ada
@@ -224,7 +225,12 @@ func fixtures(c *qt.C) []fixture {
 	clientHello := hello()
 	clientHello.Actor, clientHello.Methods, clientHello.State = client, []string{ipc.MethodTasksList, ipc.MethodTasksGet}, ipc.StateDraining
 
-	return []fixture{
+	snoozedSummary := fxTask(fxTaskB, "Call the workshop")
+	snoozedSummary.SnoozedUntil = snoozedUntil
+	other := append(channelFixtures(), sourceFixtures()...)
+	other = append(other, reviewFixtures()...)
+	other = append(other, contextChangeFixtures()...)
+	return append(other, []fixture{
 		{"Request/hello", ipc.Request{
 			JSONRPC: ipc.JSONRPCVersion, ID: jsontext.Value("1"), Method: ipc.MethodHello, TimeoutMS: 10000,
 			Params: raw(c, ipc.HelloParams{Client: ipc.ClientInfo{Name: "Taskline for Mac"}, API: ipc.Supported()}),
@@ -333,6 +339,11 @@ func fixtures(c *qt.C) []fixture {
 			WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, ID: fxTaskA, ExpectedRevision: 3,
 			Deadline: ipc.Null[ipc.DeadlineSpec](),
 		}},
+		{"UpdateTaskParams/source-deadline", ipc.UpdateTaskParams{
+			WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, ID: fxTaskA, ExpectedRevision: 3,
+			Deadline:         ipc.Set(ipc.DeadlineSpec{Kind: "date", Date: "2026-12-12", TimeZone: "UTC"}),
+			DeadlineEvidence: &ipc.ContextEvidenceRef{EvidenceID: fxSource, Revision: 4},
+		}},
 		{"ListTasksParams/first-page", ipc.ListTasksParams{
 			WorkspaceID: fxWorkspace, Statuses: []ipc.Status{"open", "in_progress", "waiting"}, Limit: 500,
 		}},
@@ -340,11 +351,13 @@ func fixtures(c *qt.C) []fixture {
 			WorkspaceID: fxWorkspace, Scope: "working", Cursor: "c1.AAAAAAAAAAo", Limit: 500,
 		}},
 		{"ListTasksParams/group-manual", ipc.ListTasksParams{WorkspaceID: fxWorkspace, GroupID: fxGroup, Order: "manual"}},
+		{"ListTasksParams/snoozed-only", ipc.ListTasksParams{WorkspaceID: fxWorkspace, SnoozedOnly: true}},
 		{"ListTasksParams/inbox", ipc.ListTasksParams{WorkspaceID: fxWorkspace, Inbox: true, Order: "created"}},
 		{"ListTasksParams/subgroups", ipc.ListTasksParams{WorkspaceID: fxWorkspace, GroupID: fxGroup, IncludeSubgroups: true}},
 		{"ListTasksResult/page", ipc.ListTasksResult{
 			Tasks: []ipc.TaskSummary{pinned, fxTask(fxTaskB, "Water the plants")}, NextCursor: "c1.AAAAAAAAAAo",
 		}},
+		{"ListTasksResult/snoozed-only", ipc.ListTasksResult{Tasks: []ipc.TaskSummary{snoozedSummary}}},
 		{"ListTasksResult/last", ipc.ListTasksResult{Tasks: []ipc.TaskSummary{}}},
 		{"GetTaskParams/basic", ipc.GetTaskParams{WorkspaceID: fxWorkspace, ID: fxTaskB}},
 		{"SearchTasksParams/plain", ipc.SearchTasksParams{WorkspaceID: fxWorkspace, Query: "plants"}},
@@ -369,6 +382,8 @@ func fixtures(c *qt.C) []fixture {
 		}}}},
 		{"TaskDetail/organization", ipc.TaskDetail{Task: done, OriginSummary: ipc.OriginSummary{
 			Origins: []ipc.Origin{{Scope: "organization", OrganizationID: fxOrg}}, OrganizationKeyEligible: true,
+		}, OrganizationAssignedBy: &ipc.OrganizationAssignedBy{
+			ActorKind: ipc.AssignerClient, ClientName: "claude-personal", At: fxTime(4),
 		}}},
 		{"TaskDetail/no-content", ipc.TaskDetail{Task: created, OriginSummary: ipc.OriginSummary{Origins: []ipc.Origin{}}}},
 		{"TaskDetail/relations", related},
@@ -490,6 +505,35 @@ func fixtures(c *qt.C) []fixture {
 			Kind: "group", ID: fxGroup, Name: "Paperwork", ParentID: fxRootGroup, Revision: 4, ArchivedAt: fxTime(11),
 			NextTasks: []ipc.TaskSummary{}, Recent: []ipc.ContextActivity{},
 		}}},
+		{"GetContextResult/maintained-snapshot", ipc.GetContextResult{Card: &ipc.ContextCard{
+			Kind: "group", ID: fxGroup, Name: "Paperwork", Revision: 1,
+			NextTasks: []ipc.TaskSummary{}, Recent: []ipc.ContextActivity{},
+			Snapshot: &ipc.ContextSnapshot{
+				Version: 2, Uncertain: []ipc.ContextItemView{}, Actions: []ipc.ContextObligation{},
+				Knowledge: []ipc.ContextItemView{{
+					Item: ipc.ContextItem{
+						ID: "7bed8af9-9780-4124-ba8e-ac522d2cbb5c", GroupID: fxGroup, Revision: 1,
+						Statement:  ipc.ContextStatement{Kind: "decision", State: "current", Text: "Review on Fridays."},
+						ObservedAt: fxTime(5), RecordedAt: fxTime(5), RecordedBy: fxOwner,
+					},
+					Verification: "current", VerifiedAt: fxTime(5),
+				}},
+				Waiting: []ipc.ContextObligation{{
+					TaskID: fxTaskA, Revision: 1, Title: "Wait for the approval", Status: "open", ReviewAt: fxTime(30),
+				}},
+				Conflicts: []ipc.ContextConflict{{
+					TaskID: fxTaskA, TaskRevision: 1, Title: "Wait for the approval", Field: "deadline", VerifiedAt: fxTime(10),
+					Accepted:      ipc.ContextEvidenceRef{EvidenceID: fxSource, Revision: 1},
+					Observed:      ipc.ContextEvidenceRef{EvidenceID: fxSource, Revision: 2},
+					SourceDueDate: "2026-12-10", SourceURL: "https://example.test/issue/42",
+				}, {
+					TaskID: fxTaskA, TaskRevision: 1, Title: "Wait for the approval", Field: "assignee", VerifiedAt: fxTime(10),
+					Accepted:      ipc.ContextEvidenceRef{EvidenceID: fxSource, Revision: 1},
+					Observed:      ipc.ContextEvidenceRef{EvidenceID: fxSource, Revision: 2},
+					TaskAssignees: []string{"Sam Ruiz"}, SourceAssignee: "Alex Carter", SourceURL: "https://example.test/issue/42",
+				}},
+			},
+		}}},
 		{"GetContextResult/none", ipc.GetContextResult{}},
 		{"RecentContextsParams/workspace", ipc.RecentContextsParams{WorkspaceID: fxWorkspace}},
 		// The current task, then an archived subgroup resumed before it.
@@ -534,7 +578,7 @@ func fixtures(c *qt.C) []fixture {
 				{Seq: 13, Kind: "task", ID: fxTaskB, Revision: 2, Op: "derived"},
 			},
 		}},
-	}
+	}...)
 }
 
 func encodeFixture(c *qt.C, v any) []byte {

@@ -15,7 +15,9 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/stokaro/taskline/internal/connectors/contract"
 	"github.com/stokaro/taskline/internal/domain"
+	"github.com/stokaro/taskline/internal/flows"
 	"github.com/stokaro/taskline/internal/platform/clock"
 )
 
@@ -147,6 +149,9 @@ type ReadTx interface {
 	TaskContacts(ctx context.Context, ws domain.WorkspaceID, task domain.TaskID) ([]domain.TaskContact, error)
 	// TaskLinks returns the links of the task by sort key, then ID.
 	TaskLinks(ctx context.Context, ws domain.WorkspaceID, task domain.TaskID) ([]domain.TaskLink, error)
+	// TasksBySourceLink returns up to two distinct visible task IDs with the
+	// exact source link and origin. A second ID makes the link ambiguous.
+	TasksBySourceLink(ctx context.Context, ws domain.WorkspaceID, target string, origin domain.Origin) ([]domain.TaskID, error)
 
 	// The source access and credential records that key and acquisition
 	// routing read (internal/keyrouting).
@@ -154,12 +159,123 @@ type ReadTx interface {
 	// CredentialEligibilities returns the credential eligibilities of ws
 	// by ID, each with its models and endpoints.
 	CredentialEligibilities(ctx context.Context, ws domain.WorkspaceID) ([]domain.CredentialEligibility, error)
+	// ManagedCredential returns the control and the health of a managed
+	// credential, a deleted one included, or an error classified
+	// [ErrNotFound].
+	ManagedCredential(ctx context.Context, ws domain.WorkspaceID, id domain.CredentialID) (ManagedCredential, error)
+	// ManagedCredentials returns the managed credentials of ws, deleted
+	// ones included, by ID.
+	ManagedCredentials(ctx context.Context, ws domain.WorkspaceID) ([]ManagedCredential, error)
+	// CredentialSecretRefs returns the secret references that the
+	// credentials of every workspace name, sorted.
+	CredentialSecretRefs(ctx context.Context) ([]string, error)
+	// InferenceRun returns the run or an error classified [ErrNotFound].
+	InferenceRun(ctx context.Context, ws domain.WorkspaceID, id domain.RunID) (domain.InferenceRun, error)
+	// Reservation returns the reservation or an error classified
+	// [ErrNotFound].
+	Reservation(ctx context.Context, ws domain.WorkspaceID, id domain.ReservationID) (domain.Reservation, error)
+	// OpenReservations returns the open reservations of every workspace,
+	// oldest first.
+	OpenReservations(ctx context.Context) ([]domain.Reservation, error)
+	// CachedAnalysis returns the decision saved for the current store generation.
+	CachedAnalysis(ctx context.Context, ws domain.WorkspaceID, key AnalysisCacheKey) (CachedAnalysis, bool, error)
 	// SourceAccessProfiles returns the source access profiles of ws by
 	// ID, each with its capabilities.
 	SourceAccessProfiles(ctx context.Context, ws domain.WorkspaceID) ([]domain.SourceAccessProfile, error)
 	// SourceConnection returns the source connection, with its selected
 	// resources, or an error classified [ErrNotFound].
 	SourceConnection(ctx context.Context, ws domain.WorkspaceID, id domain.SourceConnectionID) (domain.SourceConnection, error)
+	// The records of source collection (docs/connectors-and-agents.md §2).
+
+	// SourceConnections returns the source connections of ws by ID, each
+	// with its selected resources.
+	SourceConnections(ctx context.Context, ws domain.WorkspaceID) ([]domain.SourceConnection, error)
+	// SourceProgress returns the position of the collection of the
+	// connection's resource, and the zero Progress when it was never
+	// collected.
+	SourceProgress(ctx context.Context, ws domain.WorkspaceID, c domain.SourceConnectionID, resource string) (contract.Progress, error)
+	// Evidence returns the evidence with the ID, or an error classified
+	// [ErrNotFound].
+	Evidence(ctx context.Context, ws domain.WorkspaceID, id domain.EvidenceID) (Evidence, error)
+	// EvidenceRevisions returns up to limit snapshots, newest first. A nonzero
+	// before excludes itself and newer revisions.
+	EvidenceRevisions(ctx context.Context, ws domain.WorkspaceID, id domain.EvidenceID, before domain.Revision,
+		limit int) ([]EvidenceRevision, error)
+	// EvidenceRevision reads the exact snapshot cited by a context item.
+	EvidenceRevision(ctx context.Context, ws domain.WorkspaceID, ref domain.EvidenceRef) (EvidenceRevision, error)
+	// ContextItem reads an immutable revision, or the current head when zero.
+	ContextItem(ctx context.Context, ws domain.WorkspaceID, id domain.ContextItemID, rev domain.Revision) (domain.ContextItem, error)
+	// ContextItemIDs lists heads of an exact target after the given ID.
+	ContextItemIDs(ctx context.Context, ws domain.WorkspaceID, target domain.ContextTarget, after domain.ContextItemID,
+		limit int) ([]domain.ContextItemID, error)
+	// UnseenContextChanges reads one bounded page in its original sequence.
+	UnseenContextChanges(ctx context.Context, q ContextChangeQuery) ([]ContextChange, error)
+	// ContextItemDependents finds only heads that cite the evidence, newest
+	// versions of each item only, with a bounded continuation.
+	ContextItemDependents(ctx context.Context, ws domain.WorkspaceID, evidence domain.EvidenceID, after domain.ContextItemID,
+		limit int) ([]domain.ContextItemID, error)
+	// EvidenceOf returns the evidence the connection holds of the source
+	// object with the external ID, and whether it holds any. The store
+	// finds it through the index of that identity.
+	EvidenceOf(ctx context.Context, ws domain.WorkspaceID, c domain.SourceConnectionID, externalID string) (Evidence, bool, error)
+	// EvidenceVersionSeen reports whether the version of the source
+	// object is on record for the connection, whether or not evidence of
+	// the object is held ([contract.Known]).
+	EvidenceVersionSeen(ctx context.Context, ws domain.WorkspaceID, c domain.SourceConnectionID, externalID, version string) (bool, error)
+	// UnlistedEvidence returns up to limit pieces of evidence of the
+	// connection's resource that are present and that the scan with the
+	// generation did not list, by ID.
+	UnlistedEvidence(
+		ctx context.Context, ws domain.WorkspaceID, c domain.SourceConnectionID, resource string, generation int64, limit int,
+	) ([]Evidence, error)
+	// ExpiredEvidence returns up to limit pieces of evidence of the
+	// workspace whose content is still cached, that last changed before
+	// the time and that no pending proposal rests on, by ID.
+	ExpiredEvidence(ctx context.Context, ws domain.WorkspaceID, before time.Time, limit int) ([]Evidence, error)
+	// Proposal returns the capture proposal, or an error classified
+	// [ErrNotFound].
+	Proposal(ctx context.Context, ws domain.WorkspaceID, id domain.ProposalID) (domain.CaptureProposal, error)
+	// ProposalCandidate returns the latest reviewed association, if any.
+	ProposalCandidate(ctx context.Context, ws domain.WorkspaceID, id domain.ProposalID) (ProposalCandidate, error)
+	// ProposalByKey returns the proposal of ws with the deduplication
+	// key, and whether there is one.
+	ProposalByKey(ctx context.Context, ws domain.WorkspaceID, key string) (domain.CaptureProposal, bool, error)
+	// Proposals returns up to limit proposals of ws that the filter
+	// selects, the latest created first and then by ID, descending.
+	Proposals(ctx context.Context, ws domain.WorkspaceID, filter ProposalFilter, limit int) ([]domain.CaptureProposal, error)
+	// SourceSchedule returns the schedule of the connection's resource,
+	// and whether it has one.
+	SourceSchedule(ctx context.Context, ws domain.WorkspaceID, c domain.SourceConnectionID, resource string) (SourceSchedule, bool, error)
+	// SourceSchedules returns the schedules of ws by connection and
+	// resource.
+	SourceSchedules(ctx context.Context, ws domain.WorkspaceID) ([]SourceSchedule, error)
+	// DueSourceSchedules returns up to limit enabled schedules of ws that
+	// are eligible at or before now, the earliest eligible first, then by
+	// connection and resource. The store reads them through an index.
+	DueSourceSchedules(ctx context.Context, ws domain.WorkspaceID, now time.Time, limit int) ([]SourceSchedule, error)
+	// SourceTaskPriority reports the strongest current reason a linked
+	// active task needs a shorter interval for this exact source scope.
+	SourceTaskPriority(
+		ctx context.Context, ws domain.WorkspaceID, connection domain.SourceConnectionID, resource string,
+		now time.Time, horizon time.Duration,
+	) (CadenceReason, error)
+	// SourceRun returns the run, or an error classified [ErrNotFound].
+	SourceRun(ctx context.Context, ws domain.WorkspaceID, id domain.SourceRunID) (SourceRun, error)
+	// SourceRuns returns up to limit runs of the connection's resource,
+	// the latest started first, then by ID, descending.
+	SourceRuns(ctx context.Context, ws domain.WorkspaceID, c domain.SourceConnectionID, resource string, limit int) ([]SourceRun, error)
+	// FlowHead and FlowVersion read a workspace's version selection and
+	// immutable rule. Missing records are classified [ErrNotFound].
+	FlowHead(ctx context.Context, ws domain.WorkspaceID, id string) (FlowHead, error)
+	FlowVersion(ctx context.Context, ws domain.WorkspaceID, id string, version int64) (FlowVersion, error)
+	// ActiveFlowForScope returns the selected version of a source scope,
+	// or reports that the scope uses ordinary collection.
+	ActiveFlowForScope(ctx context.Context, scope FlowScope) (FlowVersion, bool, error)
+	// FlowEvaluations returns recent evaluations of the flow, newest first.
+	FlowEvaluations(ctx context.Context, ws domain.WorkspaceID, id string, limit int) ([]FlowEvaluation, error)
+	// FlowReviewGroup returns the rule's review group at the observed evidence revision.
+	FlowReviewGroup(ctx context.Context, ws domain.WorkspaceID, evidence domain.EvidenceID, revision domain.Revision) (string, error)
+
 	// Reminders returns the live reminders of the task, active or
 	// disabled, for the recipient, or for every recipient when it is zero,
 	// by creation time and then ID. Done and canceled ones stay in the
@@ -169,6 +285,24 @@ type ReadTx interface {
 	// Reminder returns a reminder in any state, and [ErrNotFound] for an
 	// ID the workspace does not have.
 	Reminder(ctx context.Context, ws domain.WorkspaceID, id domain.ReminderID) (domain.Reminder, error)
+	// ReviewCondition reads the stable review for the task and recipient.
+	ReviewCondition(ctx context.Context, ws domain.WorkspaceID, task domain.TaskID, recipient domain.PrincipalID,
+	) (domain.ReviewCondition, bool, error)
+	// Reviews lists the recipient's conditions in ID order after the cursor.
+	Reviews(ctx context.Context, ws domain.WorkspaceID, recipient domain.PrincipalID, after domain.ReviewConditionID,
+		limit int) ([]domain.ReviewCondition, error)
+	// ReviewsToCheck lists active reviews with a source and no check for their current revision.
+	ReviewsToCheck(ctx context.Context, ws domain.WorkspaceID, recipient domain.PrincipalID, through time.Time,
+		limit int) ([]domain.ReviewCondition, error)
+	// ReviewTimes returns the pending review instants for one page of tasks.
+	ReviewTimes(ctx context.Context, ws domain.WorkspaceID, recipient domain.PrincipalID,
+		tasks []domain.TaskID) (map[domain.TaskID]time.Time, error)
+	// MatchingReviews returns a bounded page of waiting reviews for a verified event.
+	MatchingReviews(ctx context.Context, event ReviewObservation, limit int) ([]domain.ReviewCondition, error)
+	// OpenReviewsOnTask returns waiting reviews of the task for its lifecycle.
+	OpenReviewsOnTask(ctx context.Context, ws domain.WorkspaceID, task domain.TaskID) ([]domain.ReviewCondition, error)
+	// ReviewForReminder finds the condition that owns the reminder plan.
+	ReviewForReminder(ctx context.Context, ws domain.WorkspaceID, reminder domain.ReminderID) (domain.ReviewCondition, bool, error)
 	// Occurrence returns a stored occurrence, of any generation, with the
 	// reminder and the task it belongs to, and [ErrNotFound] for an ID the
 	// workspace does not have.
@@ -187,6 +321,14 @@ type ReadTx interface {
 	// ChannelRefusals returns how many updates the channel refused, by
 	// reason.
 	ChannelRefusals(ctx context.Context, ws domain.WorkspaceID, id domain.ChannelID) ([]RefusalCount, error)
+	// ChannelDelivery returns the delivery with the key, and whether
+	// there is one.
+	ChannelDelivery(ctx context.Context, key DeliveryKey) (ChannelDelivery, bool, error)
+	// OpenChannelDeliveries returns up to limit deliveries of ws in the
+	// state, scheduled or attempted, whose next decision is due at or
+	// before by, the earliest first.
+	OpenChannelDeliveries(ctx context.Context, ws domain.WorkspaceID, state domain.DeliveryState, by time.Time, limit int) (
+		[]ChannelDelivery, error)
 	// PendingAlerts returns up to limit open occurrences, pending or
 	// snoozed, of the recipient's reminders in ws, on one side of the
 	// instant at: [AlertsDue] are the ones that alert at or before it,
@@ -227,6 +369,16 @@ type PendingAlert struct {
 // Tx reads and writes within a transaction.
 type Tx interface {
 	ReadTx
+	// InsertFlowVersion writes a new immutable draft after its fixture replay.
+	InsertFlowVersion(ctx context.Context, v FlowVersion) error
+	// SetFlowShadow records the shadow proof for an existing version.
+	SetFlowShadow(ctx context.Context, v FlowVersion, proof flows.Proof) error
+	// WriteFlowHead inserts or replaces a selection at its expected revision.
+	WriteFlowHead(ctx context.Context, head FlowHead, expected domain.Revision) error
+	// BindActiveFlow changes which scope receives a flow's selected version.
+	BindActiveFlow(ctx context.Context, scope FlowScope, id string, version int64) error
+	// RecordFlowEvaluation stores one outcome per flow and evidence revision.
+	RecordFlowEvaluation(ctx context.Context, run FlowEvaluation) error
 	// InsertTask stores a new task. A task ID that is already taken is
 	// reported with [ErrDuplicate], and one of a purged task with
 	// [ErrPurged].
@@ -322,6 +474,19 @@ type Tx interface {
 	// it reports [ErrRevisionConflict] otherwise. An open occurrence that
 	// is no longer the current one is superseded.
 	UpdateReminder(ctx context.Context, r domain.Reminder, expected domain.Revision) error
+	// AppendContextChange records a material change to one scope's knowledge.
+	AppendContextChange(ctx context.Context, item *domain.ContextItem) error
+	// AppendEvidenceContextChanges signals the active interpretations affected
+	// by a source revision without changing their statements.
+	AppendEvidenceContextChanges(ctx context.Context, ws domain.WorkspaceID, source domain.EvidenceRef, at time.Time) error
+	// ExposeContextChange records one exact result offered to its principal.
+	ExposeContextChange(ctx context.Context, ws domain.WorkspaceID, p domain.PrincipalID, sequence int64, at time.Time) error
+	// MarkContextChangeSeen acknowledges one exposed change in the selected scope.
+	MarkContextChangeSeen(ctx context.Context, q ContextChangeQuery, sequence int64, at time.Time) (bool, error)
+	// SaveReview stores the next revision of a review condition.
+	SaveReview(ctx context.Context, r domain.ReviewCondition) error
+	// RecordReviewSourceCheck marks the one scheduling decision for the review revision.
+	RecordReviewSourceCheck(ctx context.Context, r *domain.ReviewCondition, at time.Time) error
 	// SaveCurrentContext stores the current context: a new one when
 	// expected is 0, and otherwise in place of the stored one when its
 	// revision is still expected, reporting [ErrRevisionConflict] when it
@@ -355,6 +520,53 @@ type Tx interface {
 	// DeleteTaskLink removes a link of the task, or reports [ErrNotFound].
 	DeleteTaskLink(ctx context.Context, ws domain.WorkspaceID, task domain.TaskID, id domain.TaskLinkID) error
 
+	// The records of source collection.
+
+	// SaveSourceProgress stores the position of the collection of the
+	// connection's resource, in place of the one it had.
+	SaveSourceProgress(
+		ctx context.Context, ws domain.WorkspaceID, c domain.SourceConnectionID, resource string, p contract.Progress, at time.Time,
+	) error
+	// SaveEvidence stores the evidence, in place of the one with its ID.
+	// A second piece of evidence of one source object in a connection is
+	// reported with [ErrDuplicate].
+	SaveEvidence(ctx context.Context, e Evidence) error
+	// RecordEvidenceRevision appends the snapshot of a material change.
+	RecordEvidenceRevision(ctx context.Context, ws domain.WorkspaceID, id domain.EvidenceID, r EvidenceRevision) error
+	// AppendContextItem saves one immutable version and advances its head.
+	AppendContextItem(ctx context.Context, item domain.ContextItem) error
+	// RecordEvidenceVersion puts the version of the source object on
+	// record for the connection. A version already on record stays as it
+	// is.
+	RecordEvidenceVersion(
+		ctx context.Context, ws domain.WorkspaceID, c domain.SourceConnectionID, externalID, version string, at time.Time,
+	) error
+	// InsertSourceOrigin stores a new source origin. The store never
+	// changes one, and removes one only with the purged task that alone
+	// names it ([Tx.PurgeTasks]).
+	InsertSourceOrigin(ctx context.Context, o domain.SourceOrigin) error
+	// InsertProposal stores a new capture proposal. An ID or a
+	// deduplication key that is taken is reported with [ErrDuplicate].
+	InsertProposal(ctx context.Context, p domain.CaptureProposal) error
+	// UpdateProposal replaces the stored proposal when its revision is
+	// still expected, and reports [ErrRevisionConflict] otherwise.
+	UpdateProposal(ctx context.Context, p domain.CaptureProposal, expected domain.Revision) error
+	// InsertProposalCandidate starts a reviewed identity for related proposals.
+	InsertProposalCandidate(ctx context.Context, ws domain.WorkspaceID, id domain.ProposalCandidateID) error
+	// RecordProposalIdentity appends an association or separation decision.
+	RecordProposalIdentity(ctx context.Context, decision ProposalIdentityDecision) error
+	// BindProposalCandidate records the existing canonical task for the candidate.
+	BindProposalCandidate(ctx context.Context, ws domain.WorkspaceID, id domain.ProposalCandidateID, task domain.TaskID) error
+	// SaveSourceSchedule stores the schedule of its scope, in place of the
+	// one it had. The scope must be a selected resource of the connection.
+	SaveSourceSchedule(ctx context.Context, s SourceSchedule) error
+	// SaveSourceRun stores the run, in place of the one with its ID. Its
+	// scope must have a schedule.
+	SaveSourceRun(ctx context.Context, r SourceRun) error
+	// TrimSourceRuns removes the finished runs of the connection's
+	// resource beyond the latest keep started; a running one stays.
+	TrimSourceRuns(ctx context.Context, ws domain.WorkspaceID, c domain.SourceConnectionID, resource string, keep int) error
+
 	// The source access and credential records. Credential management
 	// (P1-14) adds their updates.
 
@@ -372,6 +584,33 @@ type Tx interface {
 	// with [ErrDuplicate]; an execution principal that is not a member of
 	// the workspace is refused.
 	InsertCredentialEligibility(ctx context.Context, c domain.CredentialEligibility) error
+	// InsertManagedCredential stores the control and the health of a
+	// credential whose eligibility is stored. A credential that has a
+	// control, or a secret reference in use, is reported with
+	// [ErrDuplicate].
+	InsertManagedCredential(ctx context.Context, m ManagedCredential) error
+	// UpdateCredentialBudget replaces the stored budget if it is still at
+	// the expected revision, or reports [ErrRevisionConflict].
+	UpdateCredentialBudget(ctx context.Context, b domain.CredentialBudget, expected domain.Revision) error
+	// InsertInferenceRun stores a new run; a taken ID is [ErrDuplicate].
+	InsertInferenceRun(ctx context.Context, r domain.InferenceRun) error
+	// UpdateInferenceRun replaces the stored run if it is still at the
+	// expected revision, or reports [ErrRevisionConflict].
+	UpdateInferenceRun(ctx context.Context, r domain.InferenceRun, expected domain.Revision) error
+	// InsertReservation stores a new open reservation.
+	InsertReservation(ctx context.Context, r domain.Reservation) error
+	// SettleReservation stores the settlement of a reservation that is
+	// still open, or reports [ErrRevisionConflict] when it is not.
+	SettleReservation(ctx context.Context, r domain.Reservation) error
+	// SaveCachedAnalysis saves the decision and bounds the workspace cache.
+	SaveCachedAnalysis(ctx context.Context, ws domain.WorkspaceID, key AnalysisCacheKey, result CachedAnalysis, at time.Time) error
+	// UpdateCredentialControl replaces the stored control when its
+	// revision is still expected, and reports [ErrRevisionConflict]
+	// otherwise.
+	UpdateCredentialControl(ctx context.Context, c domain.CredentialControl, expected domain.Revision) error
+	// UpdateCredentialHealth replaces the stored health when its revision
+	// is still expected, and reports [ErrRevisionConflict] otherwise.
+	UpdateCredentialHealth(ctx context.Context, h domain.CredentialHealth, expected domain.Revision) error
 
 	// InsertChannel stores a new channel with the state of one that
 	// never ran ([domain.NewChannelState]). An ID or a name the workspace
@@ -392,6 +631,18 @@ type Tx interface {
 	// CountChannelRefusal counts one more update the channel refused for
 	// the reason at the time.
 	CountChannelRefusal(ctx context.Context, ws domain.WorkspaceID, id domain.ChannelID, reason domain.UpdateRefusal, at time.Time) error
+	// SaveChannelDelivery stores the delivery, in place of the one with
+	// its key if there is one. [Tx.DeleteChannel] and [Tx.PurgeTasks]
+	// remove the deliveries of their channel and tasks.
+	SaveChannelDelivery(ctx context.Context, d ChannelDelivery) error
+}
+
+// ManagedCredential is what the user manages of an inference credential,
+// what the attempts showed of it and its budget.
+type ManagedCredential struct {
+	Control domain.CredentialControl
+	Health  domain.CredentialHealth
+	Budget  domain.CredentialBudget
 }
 
 // Clock reads the current time and makes the timers that end the bursts
@@ -420,6 +671,10 @@ type Actor struct {
 	// audit records of its commands keep it; it grants nothing. An actor
 	// with an MCP client is audited under the client's registered name.
 	LocalClient string
+	// channel is the notification channel the principal acts through,
+	// which only [Service.ReceiveChannelUpdate] sets, after it verified
+	// the channel's peer.
+	channel channelRef
 	// token is the hash of the token the client authenticated with. Its
 	// requests are refused once the client's token changes, so a rotation
 	// takes effect at once.
@@ -455,6 +710,26 @@ type Config struct {
 	// is durable, such as a [Hub] that pushes it to subscribers. Nil
 	// publishes nothing.
 	Publisher Publisher
+	// Secrets keeps the keys of managed credentials. Without it the
+	// commands that store a key fail.
+	Secrets CredentialSecrets
+	// HealthPolicy is how credential failures back off; a policy that
+	// fails [domain.HealthPolicy.Check], the zero one included, means
+	// [domain.DefaultHealthPolicy].
+	HealthPolicy domain.HealthPolicy
+}
+
+// CredentialSecrets keeps the key of each managed credential under the
+// reference its control holds. The core's wiring adapts its secret store
+// to it; the command layer never reads a key back. Put stores the key in
+// place of any value the reference held, and Delete of a reference
+// without a value is no error. List returns every reference that holds a
+// key, so that [Service.SweepCredentialSecrets] finds the keys no
+// credential names.
+type CredentialSecrets interface {
+	Put(ctx context.Context, ref string, key []byte) error
+	Delete(ctx context.Context, ref string) error
+	List(ctx context.Context) ([]string, error)
 }
 
 // Service runs commands and queries.
@@ -471,6 +746,8 @@ type Service struct {
 	buildID string
 	// publisher learns of every commit that changed something.
 	publisher Publisher
+	secrets   CredentialSecrets
+	health    domain.HealthPolicy
 	// clients serializes the commands that change a token file, so the
 	// file always holds the token whose hash committed last.
 	clients sync.Mutex
@@ -492,6 +769,7 @@ func New(cfg Config) *Service {
 	return &Service{
 		store: cfg.Store, clock: cfg.Clock, ids: cfg.IDs, lineage: cfg.Lineage, tokens: cfg.Tokens, random: random, log: log,
 		version: cfg.Version, buildID: cfg.BuildID, zones: cfg.Zones, publisher: cfg.Publisher,
+		secrets: cfg.Secrets, health: cfg.HealthPolicy,
 		denials: denialBursts{bursts: map[denialKey]*burst{}, stop: make(chan struct{})},
 	}
 }
@@ -506,6 +784,9 @@ func authorize(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, actor Acto
 	c, err := checkClient(ctx, tx, actor, need)
 	if err != nil {
 		return Client{}, err
+	}
+	if channelErr := actor.channel.check(ctx, tx, ws); channelErr != nil {
+		return Client{}, channelErr
 	}
 	ok, err := tx.IsMember(ctx, ws, actor.Principal)
 	if err != nil {

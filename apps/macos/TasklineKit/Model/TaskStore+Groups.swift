@@ -98,7 +98,9 @@ extension TaskStore {
     /// Queues a new group under parent, a root group, or a new root group
     /// without one. It shows in the sidebar at once.
     @discardableResult
-    public func createGroup(named name: String, under parent: String? = nil) -> GroupNameResult {
+    public func createGroup(
+        named name: String, under parent: String? = nil, organizationID: String? = nil
+    ) -> GroupNameResult {
         guard canCapture else { return .unavailable }
         if let parent {
             guard let row = groupRow(parent), row.isRoot else { return .unavailable }
@@ -108,22 +110,27 @@ extension TaskStore {
         let key = Self.newKey()
         let id = Self.newKey()
         let params = IPC.CreateGroupParams(
-            workspaceID: "", idempotencyKey: key, id: id, name: trimmed, parentID: parent)
+            workspaceID: "", idempotencyKey: key, id: id, name: trimmed, parentID: parent,
+            organizationID: organizationID)
         enqueue(PendingMutation(id: key, kind: .group(.create(params)), queuedAt: now()))
         return .queued(groupID: id)
     }
 
-    /// Queues a new name for a group at the revision shown. A group that is
-    /// still being created keeps its name until the core has it.
+    /// Queues a group's name and optional organization change at the
+    /// revision shown. The same command can change either or both.
     @discardableResult
-    public func renameGroup(_ id: String, to name: String) -> GroupNameResult {
+    public func renameGroup(
+        _ id: String, to name: String, organizationID: IPC.Patch<String> = .absent
+    ) -> GroupNameResult {
         guard let group = groups.first(where: { $0.id == id }), let row = groupRow(id) else { return .unavailable }
         if let problem = groupNameProblem(name, under: group.parentID, renaming: id) { return .invalid(problem) }
         guard case .valid(let trimmed) = TitleCheck(name) else { return .invalid(.empty) }
-        guard trimmed != row.name else { return .unchanged }
+        let namePatch: IPC.Patch<String> = trimmed == row.name ? .absent : .set(trimmed)
+        guard namePatch != .absent || organizationID != .absent else { return .unchanged }
         let key = Self.newKey()
         let params = IPC.UpdateGroupParams(
-            workspaceID: "", idempotencyKey: key, id: id, expectedRevision: group.revision, name: .set(trimmed))
+            workspaceID: "", idempotencyKey: key, id: id, expectedRevision: group.revision,
+            name: namePatch, organizationID: organizationID)
         enqueue(PendingMutation(id: key, kind: .group(.update(params)), queuedAt: now()))
         return .queued(groupID: id)
     }
