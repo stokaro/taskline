@@ -80,6 +80,7 @@ private struct GroupSidebarRow: View {
         }
         .padding(.leading, group.isRoot ? 0 : 16)
         .help(Text(verbatim: parent.map { "\($0.name) / \(group.name)" } ?? group.name))
+        .accessibilityElement(children: .combine)
         .accessibilityLabel(accessibilityName)
         .accessibilityIdentifier("sidebar.group")
         .contextMenu {
@@ -165,6 +166,8 @@ struct GroupNameSheet: View {
         }
         .padding(20)
         .frame(width: 340)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text(verbatim: title))
         .hostingViewLabel(title, namesWindow: true)
         .onAppear {
             if case .rename(let id) = sheet {

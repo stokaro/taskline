@@ -126,6 +126,7 @@ private struct OpenQuicklyList: View {
                 .scrollBounceBehavior(.basedOnSize)
                 .frame(maxHeight: 360)
                 .fixedSize(horizontal: false, vertical: true)
+                .accessibilityElement(children: .contain)
                 .accessibilityLabel(Text("Search Results"))
                 .accessibilityIdentifier("openQuickly.list")
                 .onChange(of: list.selection) {

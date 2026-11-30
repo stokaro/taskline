@@ -268,10 +268,20 @@ struct ReferenceForm: View {
         }
         .padding()
         .frame(width: 320)
-        .hostingViewLabel(String(localized: "Links, Contacts and Provenance"), namesWindow: true)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text(formTitle))
+        .hostingViewLabel(String(localized: formTitle), namesWindow: true)
         .onSubmit(save)
         .onAppear {
             if case .label(_, let current) = kind { label = current }
+        }
+    }
+
+    private var formTitle: LocalizedStringResource {
+        switch kind {
+        case .link: "Add Link"
+        case .label: "Edit Link Label"
+        case .contact: "Add Contact"
         }
     }
 

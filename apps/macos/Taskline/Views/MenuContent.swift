@@ -46,6 +46,8 @@ struct MenuContent: View {
                 .scrollBounceBehavior(.basedOnSize)
                 .frame(maxHeight: 320)
                 .fixedSize(horizontal: false, vertical: true)
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(TaskSearch(model.menuSearch).isEmpty ? Text("Tasks") : Text("Search Results"))
                 .accessibilityIdentifier("menu.list")
             }
 

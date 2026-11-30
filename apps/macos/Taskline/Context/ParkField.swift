@@ -16,10 +16,9 @@ struct ParkField: View {
     let onDone: () -> Void
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            ParkNoteInput(text: $editor.draft, save: save, cancel: onDone)
+            ParkNoteInput(text: draft, save: save, cancel: onDone)
                 .frame(height: 58)
                 .disabled(editor.phase == .saving)
-                .onChange(of: editor.draft) { editor.edited() }
             if let problem = editor.problem {
                 FieldProblemText(problem: problem, field: .details)
             }
@@ -49,6 +48,14 @@ struct ParkField: View {
                 onDone()
             }
         }
+    }
+
+    private var draft: Binding<String> {
+        Binding(get: { editor.draft }, set: { next in
+            guard next != editor.draft else { return }
+            editor.draft = next
+            editor.edited()
+        })
     }
 
     private func save() {
@@ -120,7 +127,7 @@ private struct ParkNoteInput: NSViewRepresentable {
         }
 
         func textView(_ textView: NSTextView, doCommandBy selector: Selector) -> Bool {
-            guard !textView.hasMarkedText() else { return false }
+            if textView.hasMarkedText() { return selector == #selector(NSResponder.cancelOperation(_:)) }
             switch selector {
             case #selector(NSResponder.insertNewline(_:)):
                 guard NSApp.currentEvent?.modifierFlags.contains(.option) != true else { return false }
