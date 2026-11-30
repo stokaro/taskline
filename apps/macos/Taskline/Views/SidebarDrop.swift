@@ -39,18 +39,10 @@ private struct SidebarDrop: ViewModifier {
     }
 
     private func take(_ providers: [NSItemProvider]) -> Bool {
-        let type = UTType.tasklineTask.identifier
-        let tasks = providers.filter { $0.hasItemConformingToTypeIdentifier(type) }
         let model = model
         let group = list.groupID
-        for provider in tasks {
-            _ = provider.loadDataRepresentation(forTypeIdentifier: type) { data, _ in
-                guard let data, let id = String(data: data, encoding: .utf8) else { return }
-                Task { @MainActor in
-                    model.move(id, to: group, undoManager: NSApp.keyWindow?.undoManager)
-                }
-            }
+        return TaskDrag.take(providers) { id in
+            model.move(id, to: group, undoManager: NSApp.keyWindow?.undoManager)
         }
-        return !tasks.isEmpty
     }
 }

@@ -156,16 +156,19 @@ private struct TaskListPane: View {
                             } else {
                                 TaskRowView(row: row).tag(row.id)
                                     .itemProvider { TaskDrag.provider(for: row) }
+                                    .modifier(TaskReorderTarget(row: row.id, list: list))
                             }
                         }
                         // Inbox and groups reorder by a drag (AppModel+Lists.swift).
                         .onMove(perform: model.canReorder ? { model.reorder($0, to: $1, in: rows) } : nil)
                     }
                     .animation(.default, value: rows)
-                    .onKeyPress(.delete, phases: .down) { press in
-                        guard Self.deletes(press), model.canDeleteSelection else { return .ignored }
-                        model.deleteSelection()
-                        return .handled
+                    .background {
+                        TaskListDeleteKey {
+                            guard model.canDeleteSelection else { return false }
+                            model.deleteSelection()
+                            return true
+                        }
                     }
                     .accessibilityLabel(search.isEmpty ? Text(verbatim: listName) : Text("Search Results"))
                     .accessibilityIdentifier("task.list")
@@ -187,15 +190,6 @@ private struct TaskListPane: View {
 }
 
 extension TaskListPane {
-    /// Whether a press of Delete is one of the list's keys that move the
-    /// selected task to Recently Deleted.
-    fileprivate static func deletes(_ press: KeyPress) -> Bool {
-        let pressed = press.modifiers.intersection([.control, .option, .shift, .command])
-        return [AppShortcut.deleteTask, AppShortcut.commandDeleteTask].contains { shortcut in
-            shortcut.combo.keyboardShortcut?.modifiers == pressed
-        }
-    }
-
     private var listName: String {
         switch list {
         case .filter(let filter): String(localized: filter.title)

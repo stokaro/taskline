@@ -47,6 +47,14 @@ final class ShelvingAndReferencesUITests: XCTestCase {
         XCTAssert(bill.waitForExistence(timeout: 10), "Cmd+Z did not unarchive the task")
 
         bill.click()
+        let capture = taskline.windowCapture
+        capture.click()
+        app.typeText("x")
+        app.typeKey(.delete, modifierFlags: [])
+        XCTAssert(taskline.waitForValue(capture, ""), "Delete did not edit the capture field")
+        XCTAssert(bill.exists, "Delete moved the selected task while a text field was focused")
+
+        bill.click()
         app.typeKey(.delete, modifierFlags: [])
         XCTAssert(bill.waitForNonExistence(timeout: 10), "Delete left the task in the list")
         element("sidebar.deleted", in: app).click()
