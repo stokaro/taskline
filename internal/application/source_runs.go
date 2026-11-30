@@ -99,7 +99,7 @@ func (s *Service) claimSource(
 		Workspace: c.Workspace, Connection: c.Connection, Resource: c.Resource, Generation: c.Generation + 1,
 		State: RunStateRunning, StartedAt: now, LeaseUntil: domain.Instant(now.Add(lease)),
 	}
-	switch catchUp := plan.Due(now, c.Last); {
+	switch catchUp := sourceDue(plan, c, now); {
 	case !c.Pending.IsZero():
 		run.Occurrence, run.Attempt, run.Trigger = c.Pending, c.Attempts+1, RunContinue
 		if c.Failures > 0 {
@@ -292,8 +292,10 @@ func (s *Service) finishSource(ctx context.Context, tx Tx, c SourceSchedule, run
 	c.Run, c.LeaseUntil, c.UpdatedAt = domain.SourceRunID{}, time.Time{}, now
 	if o.Failure != "" {
 		failRun(&c, &run, o, now)
+		updateCadence(&c, &run)
 	} else {
 		run.State, c.Failures = RunStateSucceeded, 0
+		updateCadence(&c, &run)
 		if !o.InFlight {
 			c.Pending, c.Attempts = Occurrence{}, 0
 		}

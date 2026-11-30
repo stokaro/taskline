@@ -17,7 +17,7 @@ func TestSourceScheduleToolRequiresAdminScope(t *testing.T) {
 	c := qt.New(t)
 	args := map[string]any{
 		"connection_id": wsID, "resource": exampleSourceResource, "expected_revision": 0,
-		"schedule":   map[string]any{"kind": "interval", "every_seconds": 3600},
+		"schedule":   map[string]any{"kind": "interval", "every_seconds": 3600, "adaptive_min_seconds": 600, "adaptive_max_seconds": 7200},
 		"capability": "delta", "enabled": true,
 	}
 
@@ -38,7 +38,9 @@ func TestSourceScheduleToolRequiresAdminScope(t *testing.T) {
 		Params: map[string]any{
 			"workspace_id": wsID, "idempotency_key": out.IdempotencyKey,
 			"connection_id": wsID, "resource": exampleSourceResource, "expected_revision": float64(0),
-			"schedule":   map[string]any{"kind": "interval", "every_seconds": float64(3600)},
+			"schedule": map[string]any{
+				"kind": "interval", "every_seconds": float64(3600), "adaptive_min_seconds": float64(600), "adaptive_max_seconds": float64(7200),
+			},
 			"capability": "delta", "enabled": true,
 		},
 	})

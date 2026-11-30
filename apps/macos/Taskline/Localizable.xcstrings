@@ -1573,6 +1573,16 @@
         }
       }
     },
+    "Current Collection Interval" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Текущий интервал сбора"
+          }
+        }
+      }
+    },
     "Current Context" : {
       "comment" : "The context the user resumed last.",
       "localizations" : {
@@ -2027,6 +2037,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Код ошибки"
+          }
+        }
+      }
+    },
+    "Fastest Collection Interval" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Минимальный интервал сбора"
           }
         }
       }
@@ -4984,6 +5004,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Показан"
+          }
+        }
+      }
+    },
+    "Slowest Collection Interval" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Максимальный интервал сбора"
           }
         }
       }

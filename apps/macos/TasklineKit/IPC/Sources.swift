@@ -45,12 +45,16 @@ extension IPC {
     public struct Schedule: Codable, Hashable, Sendable {
         public var kind: String
         public var everySeconds: Int64?
+        public var adaptiveMinSeconds: Int64?
+        public var adaptiveMaxSeconds: Int64?
         public var cron: String?
         public var zone: String?
 
         enum CodingKeys: String, CodingKey, CaseIterable {
             case kind
             case everySeconds = "every_seconds"
+            case adaptiveMinSeconds = "adaptive_min_seconds"
+            case adaptiveMaxSeconds = "adaptive_max_seconds"
             case cron, zone
         }
     }
@@ -77,6 +81,7 @@ extension IPC {
         public var createdAt: Timestamp
         public var updatedAt: Timestamp
         public var progress: SourceProgress?
+        public var adaptiveIntervalSeconds: Int64?
 
         enum CodingKeys: String, CodingKey, CaseIterable {
             case connectionID = "connection_id"
@@ -96,6 +101,7 @@ extension IPC {
             case createdAt = "created_at"
             case updatedAt = "updated_at"
             case progress
+            case adaptiveIntervalSeconds = "adaptive_interval_seconds"
         }
     }
 

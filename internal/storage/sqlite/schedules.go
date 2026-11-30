@@ -17,7 +17,8 @@ import (
 // scheduleColumns selects a source schedule.
 const scheduleColumns = `workspace_id, connection_id, resource, revision, kind, every_seconds, cron, zone, capability,
        jitter_seconds, enabled, last_slot, last_slot_at, pending_revision, pending_slot, attempts, failures, next_at, reason,
-       generation, run_id, lease_until, dirty, last_attempt_at, last_complete_at, created_at, updated_at`
+       generation, run_id, lease_until, dirty, last_attempt_at, last_complete_at, created_at, updated_at,
+       adaptive_min_seconds, adaptive_max_seconds, adaptive_interval_seconds, adaptive_changed`
 
 func (t txn) SourceSchedule(
 	ctx context.Context, ws domain.WorkspaceID, c domain.SourceConnectionID, resource string,
@@ -57,7 +58,7 @@ func (t txn) SaveSourceSchedule(ctx context.Context, s application.SourceSchedul
 		pendingRevision = sql.NullInt64{Int64: int64(s.Pending.Revision), Valid: true}
 	}
 	_, err := t.tx.ExecContext(ctx, `INSERT INTO source_schedules (`+scheduleColumns+`)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (workspace_id, connection_id, resource) DO UPDATE SET revision = excluded.revision, kind = excluded.kind,
 		    every_seconds = excluded.every_seconds, cron = excluded.cron, zone = excluded.zone, capability = excluded.capability,
 		    jitter_seconds = excluded.jitter_seconds, enabled = excluded.enabled, last_slot = excluded.last_slot,
@@ -65,12 +66,15 @@ func (t txn) SaveSourceSchedule(ctx context.Context, s application.SourceSchedul
 		    pending_slot = excluded.pending_slot, attempts = excluded.attempts, failures = excluded.failures,
 		    next_at = excluded.next_at, reason = excluded.reason, generation = excluded.generation, run_id = excluded.run_id,
 		    lease_until = excluded.lease_until, dirty = excluded.dirty, last_attempt_at = excluded.last_attempt_at,
-		    last_complete_at = excluded.last_complete_at, updated_at = excluded.updated_at`,
+		    last_complete_at = excluded.last_complete_at, updated_at = excluded.updated_at,
+		    adaptive_min_seconds = excluded.adaptive_min_seconds, adaptive_max_seconds = excluded.adaptive_max_seconds,
+		    adaptive_interval_seconds = excluded.adaptive_interval_seconds, adaptive_changed = excluded.adaptive_changed`,
 		s.Workspace.String(), s.Connection.String(), s.Resource, int64(s.Revision), string(s.Schedule.Kind), every,
 		nullable(s.Schedule.Cron), nullable(s.Schedule.Zone), string(s.Capability), int64(s.Jitter/time.Second), s.Enabled,
 		nullable(s.Last.Local), formatTime(s.Last.At), pendingRevision, nullable(s.Pending.Slot), s.Attempts, s.Failures,
 		nullableTime(s.NextAt), string(s.Reason), s.Generation, nullable(s.Run.String()), nullableTime(s.LeaseUntil), s.Dirty,
-		nullableTime(s.LastAttemptAt), nullableTime(s.LastCompleteAt), formatTime(s.CreatedAt), formatTime(s.UpdatedAt))
+		nullableTime(s.LastAttemptAt), nullableTime(s.LastCompleteAt), formatTime(s.CreatedAt), formatTime(s.UpdatedAt),
+		int64(s.Cadence.Minimum/time.Second), int64(s.Cadence.Maximum/time.Second), int64(s.Cadence.Interval/time.Second), s.Cadence.Changed)
 	return errx.Wrap("save the source schedule of "+s.Connection.String(), err)
 }
 
@@ -83,10 +87,11 @@ func scanSchedule(row scanner) (application.SourceSchedule, error) {
 		nextAt, lastAttempt, lastComplete                sql.NullString
 		every, pendingRevision                           sql.NullInt64
 		revision, jitter, enabled, dirty, attempts, fail int64
+		minimum, maximum, cadence                        int64
 	)
 	err := row.Scan(&ws, &conn, &s.Resource, &revision, &kind, &every, &cron, &zone, &capability, &jitter, &enabled, &lastSlot,
 		&lastAt, &pendingRevision, &pendingSlot, &attempts, &fail, &nextAt, &reason, &s.Generation, &run, &lease, &dirty,
-		&lastAttempt, &lastComplete, &createdAt, &updatedAt)
+		&lastAttempt, &lastComplete, &createdAt, &updatedAt, &minimum, &maximum, &cadence, &s.Cadence.Changed)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return application.SourceSchedule{}, err
@@ -98,6 +103,10 @@ func scanSchedule(row scanner) (application.SourceSchedule, error) {
 	s.Schedule = schedule.Schedule{
 		Kind: schedule.Kind(kind), Every: time.Duration(every.Int64) * time.Second, Cron: cron.String, Zone: zone.String,
 	}
+	s.Cadence.AdaptiveBounds = application.AdaptiveBounds{
+		Minimum: time.Duration(minimum) * time.Second, Maximum: time.Duration(maximum) * time.Second,
+	}
+	s.Cadence.Interval = time.Duration(cadence) * time.Second
 	s.Jitter, s.Enabled, s.Dirty = time.Duration(jitter)*time.Second, enabled != 0, dirty != 0
 	s.Last.Local = lastSlot.String
 	s.Pending = application.Occurrence{Revision: domain.Revision(pendingRevision.Int64), Slot: pendingSlot.String}

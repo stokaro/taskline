@@ -107,6 +107,12 @@ func New(s Schedule, zones Zones) (Plan, error) {
 // Schedule returns the schedule the plan was made from.
 func (p Plan) Schedule() Schedule { return p.s }
 
+// WithInterval applies a policy-validated cadence to an interval plan.
+func (p Plan) WithInterval(every time.Duration) Plan {
+	p.s.Every = every
+	return p
+}
+
 // Slot is one intended occurrence of a schedule.
 type Slot struct {
 	// Local names the slot: for a cron schedule the intended local time

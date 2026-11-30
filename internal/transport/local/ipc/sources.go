@@ -96,10 +96,12 @@ func (Coverage) Enum() []string {
 // or at the slots of a five-field cron expression in an explicit IANA
 // zone. An interval schedule may name a zone for display.
 type Schedule struct {
-	Kind         ScheduleKind `json:"kind"`
-	EverySeconds int64        `json:"every_seconds,omitzero" jsonschema:"minimum=1"`
-	Cron         string       `json:"cron,omitzero" jsonschema:"maxLength=200"`
-	Zone         string       `json:"zone,omitzero" jsonschema:"maxLength=100"`
+	Kind               ScheduleKind `json:"kind"`
+	EverySeconds       int64        `json:"every_seconds,omitzero" jsonschema:"minimum=1"`
+	Cron               string       `json:"cron,omitzero" jsonschema:"maxLength=200"`
+	Zone               string       `json:"zone,omitzero" jsonschema:"maxLength=100"`
+	AdaptiveMinSeconds int64        `json:"adaptive_min_seconds,omitzero" jsonschema:"minimum=60,maximum=604800"`
+	AdaptiveMaxSeconds int64        `json:"adaptive_max_seconds,omitzero" jsonschema:"minimum=60,maximum=604800"`
 }
 
 // SourceSchedule is the schedule of a collection scope, a selected
@@ -131,12 +133,13 @@ type SourceSchedule struct {
 	RunID      string    `json:"run_id,omitzero" jsonschema:"format=uuid"`
 	LeaseUntil time.Time `json:"lease_until,omitzero"`
 	// LastSlot is the last slot of the schedule a run took.
-	LastSlot       string          `json:"last_slot,omitzero" jsonschema:"maxLength=100"`
-	LastAttemptAt  time.Time       `json:"last_attempt_at,omitzero"`
-	LastCompleteAt time.Time       `json:"last_complete_at,omitzero"`
-	CreatedAt      time.Time       `json:"created_at"`
-	UpdatedAt      time.Time       `json:"updated_at"`
-	Progress       *SourceProgress `json:"progress,omitzero"`
+	LastSlot                string          `json:"last_slot,omitzero" jsonschema:"maxLength=100"`
+	LastAttemptAt           time.Time       `json:"last_attempt_at,omitzero"`
+	LastCompleteAt          time.Time       `json:"last_complete_at,omitzero"`
+	CreatedAt               time.Time       `json:"created_at"`
+	UpdatedAt               time.Time       `json:"updated_at"`
+	Progress                *SourceProgress `json:"progress,omitzero"`
+	AdaptiveIntervalSeconds int64           `json:"adaptive_interval_seconds,omitzero" jsonschema:"minimum=60,maximum=604800"`
 }
 
 // SourceScheduleOf renders a schedule.
@@ -145,12 +148,14 @@ func SourceScheduleOf(s application.SourceSchedule) SourceSchedule {
 		ConnectionID: s.Connection.String(), Resource: s.Resource, Revision: int64(s.Revision),
 		Schedule: Schedule{
 			Kind: ScheduleKind(s.Schedule.Kind), EverySeconds: int64(s.Schedule.Every / time.Second), Cron: s.Schedule.Cron,
-			Zone: s.Schedule.Zone,
+			Zone: s.Schedule.Zone, AdaptiveMinSeconds: int64(s.Cadence.Minimum / time.Second),
+			AdaptiveMaxSeconds: int64(s.Cadence.Maximum / time.Second),
 		},
 		Capability: AcquisitionCapability(s.Capability), JitterSeconds: int64(s.Jitter / time.Second), Enabled: s.Enabled,
 		NextAt: s.NextAt, Reason: RefreshReason(s.Reason), RefreshPending: s.Dirty, PendingSlot: s.Pending.Slot,
 		Attempts: s.Attempts, Failures: s.Failures, RunID: s.Run.String(), LeaseUntil: s.LeaseUntil, LastSlot: s.Last.Local,
 		LastAttemptAt: s.LastAttemptAt, LastCompleteAt: s.LastCompleteAt, CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt,
+		AdaptiveIntervalSeconds: int64(s.Cadence.Interval / time.Second),
 	}
 }
 

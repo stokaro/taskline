@@ -51,33 +51,37 @@ func (e SourceScheduleEntity) ref() Affected {
 
 // sourceScheduleDoc is the stored form of a schedule in a receipt result.
 type sourceScheduleDoc struct {
-	WorkspaceID    string    `json:"workspace_id"`
-	ConnectionID   string    `json:"connection_id"`
-	Resource       string    `json:"resource"`
-	Revision       int64     `json:"revision"`
-	Kind           string    `json:"kind"`
-	EverySeconds   int64     `json:"every_seconds,omitzero"`
-	Cron           string    `json:"cron,omitzero"`
-	Zone           string    `json:"zone,omitzero"`
-	Capability     string    `json:"capability"`
-	JitterSeconds  int64     `json:"jitter_seconds,omitzero"`
-	Enabled        bool      `json:"enabled"`
-	LastSlot       string    `json:"last_slot,omitzero"`
-	LastAt         time.Time `json:"last_at"`
-	PendingRev     int64     `json:"pending_revision,omitzero"`
-	PendingSlot    string    `json:"pending_slot,omitzero"`
-	Attempts       int       `json:"attempts,omitzero"`
-	Failures       int       `json:"failures,omitzero"`
-	NextAt         time.Time `json:"next_at,omitzero"`
-	Reason         string    `json:"reason"`
-	Generation     int64     `json:"generation,omitzero"`
-	Run            string    `json:"run_id,omitzero"`
-	LeaseUntil     time.Time `json:"lease_until,omitzero"`
-	Dirty          bool      `json:"dirty,omitzero"`
-	LastAttemptAt  time.Time `json:"last_attempt_at,omitzero"`
-	LastCompleteAt time.Time `json:"last_complete_at,omitzero"`
-	CreatedAt      time.Time `json:"created_at"`
-	UpdatedAt      time.Time `json:"updated_at"`
+	WorkspaceID     string    `json:"workspace_id"`
+	ConnectionID    string    `json:"connection_id"`
+	Resource        string    `json:"resource"`
+	Revision        int64     `json:"revision"`
+	Kind            string    `json:"kind"`
+	EverySeconds    int64     `json:"every_seconds,omitzero"`
+	Cron            string    `json:"cron,omitzero"`
+	Zone            string    `json:"zone,omitzero"`
+	Capability      string    `json:"capability"`
+	JitterSeconds   int64     `json:"jitter_seconds,omitzero"`
+	Enabled         bool      `json:"enabled"`
+	LastSlot        string    `json:"last_slot,omitzero"`
+	LastAt          time.Time `json:"last_at"`
+	PendingRev      int64     `json:"pending_revision,omitzero"`
+	PendingSlot     string    `json:"pending_slot,omitzero"`
+	Attempts        int       `json:"attempts,omitzero"`
+	Failures        int       `json:"failures,omitzero"`
+	NextAt          time.Time `json:"next_at,omitzero"`
+	Reason          string    `json:"reason"`
+	Generation      int64     `json:"generation,omitzero"`
+	Run             string    `json:"run_id,omitzero"`
+	LeaseUntil      time.Time `json:"lease_until,omitzero"`
+	Dirty           bool      `json:"dirty,omitzero"`
+	LastAttemptAt   time.Time `json:"last_attempt_at,omitzero"`
+	LastCompleteAt  time.Time `json:"last_complete_at,omitzero"`
+	CreatedAt       time.Time `json:"created_at"`
+	UpdatedAt       time.Time `json:"updated_at"`
+	AdaptiveMin     int64     `json:"adaptive_min_seconds,omitzero"`
+	AdaptiveMax     int64     `json:"adaptive_max_seconds,omitzero"`
+	AdaptiveEvery   int64     `json:"adaptive_interval_seconds,omitzero"`
+	AdaptiveChanged bool      `json:"adaptive_changed,omitzero"`
 }
 
 func encodeSourceSchedule(s SourceSchedule) ([]byte, error) {
@@ -89,7 +93,9 @@ func encodeSourceSchedule(s SourceSchedule) ([]byte, error) {
 		PendingRev: int64(s.Pending.Revision), PendingSlot: s.Pending.Slot, Attempts: s.Attempts, Failures: s.Failures,
 		NextAt: s.NextAt, Reason: string(s.Reason), Generation: s.Generation, Run: s.Run.String(), LeaseUntil: s.LeaseUntil,
 		Dirty: s.Dirty, LastAttemptAt: s.LastAttemptAt, LastCompleteAt: s.LastCompleteAt, CreatedAt: s.CreatedAt,
-		UpdatedAt: s.UpdatedAt,
+		UpdatedAt:   s.UpdatedAt,
+		AdaptiveMin: int64(s.Cadence.Minimum / time.Second), AdaptiveMax: int64(s.Cadence.Maximum / time.Second),
+		AdaptiveEvery: int64(s.Cadence.Interval / time.Second), AdaptiveChanged: s.Cadence.Changed,
 	})
 }
 
@@ -111,6 +117,12 @@ func decodeSourceScheduleEntity(b []byte) (Entity, error) {
 		Attempts: doc.Attempts, Failures: doc.Failures, NextAt: doc.NextAt, Reason: RefreshReason(doc.Reason),
 		Generation: doc.Generation, LeaseUntil: doc.LeaseUntil, Dirty: doc.Dirty, LastAttemptAt: doc.LastAttemptAt,
 		LastCompleteAt: doc.LastCompleteAt, CreatedAt: doc.CreatedAt, UpdatedAt: doc.UpdatedAt,
+		Cadence: AdaptiveCadence{
+			AdaptiveBounds: AdaptiveBounds{
+				Minimum: time.Duration(doc.AdaptiveMin) * time.Second, Maximum: time.Duration(doc.AdaptiveMax) * time.Second,
+			},
+			Interval: time.Duration(doc.AdaptiveEvery) * time.Second, Changed: doc.AdaptiveChanged,
+		},
 	}
 	var errs []error
 	var err error
@@ -171,10 +183,13 @@ func (s *Service) ScheduleSource(ctx context.Context, actor Actor, cmd ScheduleS
 		Capability    string `json:"capability"`
 		JitterSeconds int64  `json:"jitter_seconds,omitzero"`
 		Enabled       bool   `json:"enabled"`
+		AdaptiveMin   int64  `json:"adaptive_min_seconds,omitzero"`
+		AdaptiveMax   int64  `json:"adaptive_max_seconds,omitzero"`
 	}{
 		cmd.Connection.String(), cmd.Resource, int64(cmd.ExpectedRevision), string(cmd.Schedule.Kind),
 		int64(cmd.Schedule.Every / time.Second), cmd.Schedule.Cron, cmd.Schedule.Zone, string(cmd.Capability),
 		int64(cmd.Jitter / time.Second), cmd.Enabled,
+		int64(cmd.Adaptive.Minimum / time.Second), int64(cmd.Adaptive.Maximum / time.Second),
 	})
 	if err != nil {
 		return MutationResult{}, err

@@ -15,8 +15,9 @@ func sourceFixtures() []fixture {
 	)
 	schedule := ipc.SourceSchedule{
 		ConnectionID: connection, Resource: "repo:example/project", Revision: 1,
-		Schedule:   ipc.Schedule{Kind: "interval", EverySeconds: 3600},
-		Capability: "delta", Enabled: true, Reason: "scheduled", NextAt: fxTime(10),
+		Schedule:                ipc.Schedule{Kind: "interval", EverySeconds: 3600, AdaptiveMinSeconds: 600, AdaptiveMaxSeconds: 7200},
+		AdaptiveIntervalSeconds: 3600,
+		Capability:              "delta", Enabled: true, Reason: "scheduled", NextAt: fxTime(10),
 		CreatedAt: fxTime(1), UpdatedAt: fxTime(1),
 	}
 	conflict := failure(ipc.CodeRevisionConflict, false, "the proposal changed since revision 1")

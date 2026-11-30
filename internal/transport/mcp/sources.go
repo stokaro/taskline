@@ -45,10 +45,12 @@ func sourceScopeArgs() schema {
 
 func scheduleFields() schema {
 	return schema{
-		memberKind:      enum(ipc.ScheduleKind("").Enum()),
-		"every_seconds": integerArg(1),
-		"cron":          text(200),
-		"zone":          text(100),
+		memberKind:             enum(ipc.ScheduleKind("").Enum()),
+		"every_seconds":        integerArg(1),
+		"cron":                 text(200),
+		"zone":                 text(100),
+		"adaptive_min_seconds": integerArg(60).with("maximum", 604800),
+		"adaptive_max_seconds": integerArg(60).with("maximum", 604800),
 	}
 }
 
@@ -70,6 +72,7 @@ func sourceScheduleSchema() schema {
 	props["last_slot"] = str()
 	props["last_attempt_at"] = timestamp()
 	props["last_complete_at"] = timestamp()
+	props["adaptive_interval_seconds"] = integer(60).with("maximum", 604800)
 	props["progress"] = object(schema{
 		"read_through": timestamp(), "attempted_from": timestamp(), "attempted_until": timestamp(),
 		"in_flight": typed("boolean"), "pages": integer(0), "omitted": integer(0), "truncated": typed("boolean"),
@@ -141,7 +144,7 @@ func sourceScheduleTool() *mcpsdk.Tool {
 	args[memberKey] = idempotencyArg()
 	args[memberRevisionX] = described(integerArg(0), "The last observed schedule revision, or zero to create it.")
 	args[memberSchedule] = described(closed(scheduleFields(), memberKind),
-		"An interval with every_seconds, or a five-field cron expression with an explicit IANA zone.")
+		"An interval with every_seconds and optional adaptive bounds, or a five-field cron expression with an explicit IANA zone.")
 	args[memberCapability] = enum(ipc.AcquisitionCapability("").Enum())
 	args[memberEnabled] = typed("boolean")
 	args[memberJitter] = integerArg(0).with("maximum", 3600)

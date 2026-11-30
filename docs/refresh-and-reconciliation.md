@@ -1,6 +1,6 @@
 # Adaptive collection and periodic reconciliation
 
-Status: implementation specification, updated 2026-11-26. The durable collection queue and interval/cron scheduler ship in increment 1B (P1-07); adaptive refresh and dirty-context reconciliation extend that same scheduler in 1C (P1-28). Fixed interval and cron schedules, leases, fencing, coalescing, catch-up, backoff and run coverage records are implemented for 1B (`internal/connectors/schedule`, the scheduler commands of `internal/application` and the scheduler loop of `internal/core`); adaptive cadence, freshness objectives and budgets beyond the page budget remain planned.
+Status: implementation specification, updated 2026-11-30. The durable collection queue and interval/cron scheduler ship in increment 1B (P1-07). In 1C (P1-28), that scheduler also supports bounded adaptive elapsed intervals. Additional freshness objectives, dirty-context reconciliation and budgets beyond the page budget remain planned.
 
 ## Goal
 
@@ -71,6 +71,8 @@ For interval policies, after consecutive complete unchanged checks, lengthen the
 Keep cheap source checks distinct from expensive interpretation batches. A busy source can be checked frequently while several related updates are coalesced into one semantic pass. Coalescing has a bounded delay, shortened for explicit time-sensitive work. A long-running noisy thread must not postpone processing forever: a batch has a fixed cutoff, and later changes form another batch.
 
 Provider `Retry-After`, credential cooldown and unavailable execution hosts remain eligibility constraints. Increasing source activity does not reset backoff or create replacement retries under every available key.
+
+For elapsed schedules, `taskline source schedule` accepts `--adaptive-min` and `--adaptive-max` around the preferred `--every` interval. Admin MCP passes `adaptive_min_seconds` and `adaptive_max_seconds` under `schedule`. The starting cadence is the preferred interval. A complete unchanged check lengthens it toward the maximum. A material change, including one committed by an earlier page of the same logical occurrence, or an out-of-schedule refresh shortens it to the minimum. Partial checks without a reported change keep the previous interval. A failed attempt retains the same occurrence and any changes it already committed. Settings shows the current interval and its bounds beside the persistent next eligible time and the retry or collection status.
 
 ## 4. Fingerprints and selective invalidation
 

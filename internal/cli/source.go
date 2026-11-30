@@ -99,11 +99,12 @@ func (p printer) sourceRuns(out ipc.SourceRunsResult) error {
 }
 
 type sourceScheduleFlags struct {
-	every, jitter time.Duration
-	cron, zone    string
-	capability    string
-	revision      int64
-	paused        bool
+	every, jitter            time.Duration
+	adaptiveMin, adaptiveMax time.Duration
+	cron, zone               string
+	capability               string
+	revision                 int64
+	paused                   bool
 	mutationFlags
 }
 
@@ -143,6 +144,8 @@ func (f *sourceScheduleFlags) register(cmd *cobra.Command) {
 	f.mutationFlags.register(cmd)
 	flags := cmd.Flags()
 	flags.DurationVar(&f.every, "every", 0, "the collection interval")
+	flags.DurationVar(&f.adaptiveMin, "adaptive-min", 0, "the fastest adaptive collection interval")
+	flags.DurationVar(&f.adaptiveMax, "adaptive-max", 0, "the slowest adaptive collection interval")
 	flags.StringVar(&f.cron, "cron", "", "a five-field cron expression")
 	flags.StringVar(&f.zone, "zone", "", "the IANA time zone, required for cron")
 	flags.StringVar(&f.capability, "capability", "delta", "the acquisition capability")
@@ -151,6 +154,8 @@ func (f *sourceScheduleFlags) register(cmd *cobra.Command) {
 	flags.BoolVar(&f.paused, "paused", false, "store the schedule without enabling it")
 	cmd.MarkFlagsOneRequired("every", "cron")
 	cmd.MarkFlagsMutuallyExclusive("every", "cron")
+	cmd.MarkFlagsRequiredTogether("adaptive-min", "adaptive-max")
+	cmd.MarkFlagsMutuallyExclusive("cron", "adaptive-min")
 }
 
 func (f *sourceScheduleFlags) schedule(cmd *cobra.Command) (ipc.Schedule, error) {
@@ -166,8 +171,14 @@ func (f *sourceScheduleFlags) schedule(cmd *cobra.Command) (ipc.Schedule, error)
 		return ipc.Schedule{Kind: "cron", Cron: f.cron, Zone: f.zone}, nil
 	case f.every < time.Second || f.every%time.Second != 0:
 		return ipc.Schedule{}, errors.New("--every must be a positive whole number of seconds")
+	case cmd.Flags().Changed("adaptive-min") &&
+		(f.adaptiveMin < time.Second || f.adaptiveMax < time.Second || f.adaptiveMin%time.Second != 0 || f.adaptiveMax%time.Second != 0):
+		return ipc.Schedule{}, errors.New("--adaptive-min and --adaptive-max must be positive whole numbers of seconds")
 	default:
-		return ipc.Schedule{Kind: "interval", EverySeconds: int64(f.every / time.Second), Zone: f.zone}, nil
+		return ipc.Schedule{
+			Kind: "interval", EverySeconds: int64(f.every / time.Second), Zone: f.zone,
+			AdaptiveMinSeconds: int64(f.adaptiveMin / time.Second), AdaptiveMaxSeconds: int64(f.adaptiveMax / time.Second),
+		}, nil
 	}
 }
 

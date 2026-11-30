@@ -155,6 +155,14 @@ private struct ScopeCoverage: View {
     private func scheduleDetails(_ schedule: IPC.SourceSchedule) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             LabeledContent("Schedule Status") { Text(scheduleStatus(schedule.reason)) }
+            if let minimum = schedule.schedule.adaptiveMinSeconds,
+                let maximum = schedule.schedule.adaptiveMaxSeconds,
+                let interval = schedule.adaptiveIntervalSeconds
+            {
+                LabeledContent("Current Collection Interval") { Text(verbatim: collectionInterval(interval)) }
+                LabeledContent("Fastest Collection Interval") { Text(verbatim: collectionInterval(minimum)) }
+                LabeledContent("Slowest Collection Interval") { Text(verbatim: collectionInterval(maximum)) }
+            }
             if let next = schedule.nextAt {
                 date("Next Eligible Run", next)
             }
@@ -165,6 +173,10 @@ private struct ScopeCoverage: View {
                 date("Last Collection Finished", finished)
             }
         }
+    }
+
+    private func collectionInterval(_ seconds: Int64) -> String {
+        Duration.seconds(seconds).formatted(.units(allowed: [.days, .hours, .minutes, .seconds], width: .abbreviated))
     }
 
     private func windowDetails(_ progress: IPC.SourceProgress) -> some View {

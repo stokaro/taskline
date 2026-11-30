@@ -5318,8 +5318,18 @@
         },
         "schedule": {
           "additionalProperties": false,
-          "description": "An interval with every_seconds, or a five-field cron expression with an explicit IANA zone.",
+          "description": "An interval with every_seconds and optional adaptive bounds, or a five-field cron expression with an explicit IANA zone.",
           "properties": {
+            "adaptive_max_seconds": {
+              "maximum": 604800,
+              "minimum": 60,
+              "type": "integer"
+            },
+            "adaptive_min_seconds": {
+              "maximum": 604800,
+              "minimum": 60,
+              "type": "integer"
+            },
             "cron": {
               "maxLength": 200,
               "type": "string"
@@ -5438,6 +5448,11 @@
         },
         "source_schedule": {
           "properties": {
+            "adaptive_interval_seconds": {
+              "maximum": 604800,
+              "minimum": 60,
+              "type": "integer"
+            },
             "attempts": {
               "minimum": 0,
               "type": "integer"
@@ -5562,6 +5577,16 @@
             },
             "schedule": {
               "properties": {
+                "adaptive_max_seconds": {
+                  "maximum": 604800,
+                  "minimum": 60,
+                  "type": "integer"
+                },
+                "adaptive_min_seconds": {
+                  "maximum": 604800,
+                  "minimum": 60,
+                  "type": "integer"
+                },
                 "cron": {
                   "maxLength": 200,
                   "type": "string"

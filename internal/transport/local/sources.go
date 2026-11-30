@@ -123,6 +123,8 @@ func (s *Server) setSourceSchedule(ctx context.Context, actor application.Actor,
 	cmd.Key, errs = parse(errs, "idempotency_key", p.IdempotencyKey, domain.ParseIdempotencyKey)
 	cmd.Connection, errs = parse(errs, "connection_id", p.ConnectionID, domain.ParseSourceConnectionID)
 	cmd.Schedule.Every, errs = seconds(errs, "schedule.every_seconds", p.Schedule.EverySeconds)
+	cmd.Adaptive.Minimum, errs = seconds(errs, "schedule.adaptive_min_seconds", p.Schedule.AdaptiveMinSeconds)
+	cmd.Adaptive.Maximum, errs = seconds(errs, "schedule.adaptive_max_seconds", p.Schedule.AdaptiveMaxSeconds)
 	cmd.Jitter, errs = seconds(errs, "jitter_seconds", p.JitterSeconds)
 	if p.ExpectedRevision < 0 {
 		errs = append(errs, domain.Invalid("expected_revision", domain.ReasonInvalidValue, "the expected revision is negative"))

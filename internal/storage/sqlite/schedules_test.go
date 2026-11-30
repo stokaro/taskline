@@ -121,6 +121,63 @@ func TestFinishedRunsAreTrimmed(t *testing.T) {
 	c.Assert(column[int](c, e.f.raw(), `SELECT count(*) FROM source_runs`), qt.DeepEquals, []int{application.KeptSourceRuns})
 }
 
+func TestAdaptiveSourceCadenceRetainsChangesAcrossContinuation(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newCollectionEnv(c, fake.Config{})
+	cmd := application.SetSourceSchedule{
+		Workspace: e.ws, Connection: e.conn.ID(), Resource: e.resource, Capability: e.access.Capability, Enabled: true,
+		Schedule: schedule.Schedule{Kind: schedule.KindInterval, Every: 10 * time.Minute},
+		Adaptive: application.AdaptiveBounds{Minimum: 2 * time.Minute, Maximum: 30 * time.Minute},
+	}
+	saved, err := e.svc.SetSourceSchedule(bounded(c), e.owner.Principal, cmd)
+	c.Assert(err, qt.IsNil)
+	c.Assert(saved.Cadence.Interval, qt.Equals, 10*time.Minute)
+
+	for _, expected := range []time.Duration{20 * time.Minute, 30 * time.Minute} {
+		run := e.claimRun(c)
+		finishCadenceRun(c, e, run, application.RunOutcome{Pages: 1})
+		held := e.schedules(c)[0]
+		c.Assert(held.Cadence.Interval, qt.Equals, expected)
+		c.Assert(held.NextAt.Sub(run.StartedAt.Truncate(time.Second)), qt.Equals, expected)
+		_, due, err := e.svc.ClaimSourceRun(bounded(c), e.owner.Principal, application.ClaimSourceRun{Workspace: e.ws})
+		c.Assert(err, qt.IsNil)
+		c.Assert(due, qt.IsFalse)
+		e.f.clock.advance(expected)
+	}
+
+	first := e.claimRun(c)
+	finishCadenceRun(c, e, first, application.RunOutcome{Pages: 1, Changes: 1, InFlight: true})
+	c.Assert(e.schedules(c)[0].Cadence.Changed, qt.IsTrue)
+	c.Assert(e.s.Close(), qt.IsNil)
+	e.s = e.f.open()
+	e.svc = e.f.service(e.s)
+	continued := e.claimRun(c)
+	c.Assert(continued.Occurrence, qt.Equals, first.Occurrence)
+	finishCadenceRun(c, e, continued, application.RunOutcome{Pages: 1})
+	held := e.schedules(c)[0]
+	c.Assert(held.Cadence.Changed, qt.IsFalse)
+	c.Assert(held.Cadence.Interval, qt.Equals, cmd.Adaptive.Minimum)
+	c.Assert(held.NextAt.Sub(continued.StartedAt.Truncate(time.Second)), qt.Equals, cmd.Adaptive.Minimum)
+
+	e.f.clock.advance(cmd.Adaptive.Minimum)
+	failed := e.claimRun(c)
+	finishCadenceRun(c, e, failed, application.RunOutcome{Failure: "transient", RetryAfter: time.Hour})
+	deferred := e.schedules(c)[0]
+	c.Assert(deferred.Reason, qt.Equals, application.RefreshBackoff)
+	c.Assert(deferred.NextAt.Before(failed.StartedAt.Add(time.Hour)), qt.IsFalse)
+	c.Assert(deferred.LastCompleteAt, qt.Equals, held.LastCompleteAt)
+	c.Assert(deferred.Cadence.Interval, qt.Equals, held.Cadence.Interval)
+}
+
+func finishCadenceRun(c *qt.C, e *collectionEnv, r application.SourceRun, result application.RunOutcome) {
+	c.Helper()
+	_, err := e.svc.FinishSourceRun(bounded(c), e.owner.Principal, application.FinishSourceRun{
+		Workspace: e.ws, Run: r.ID, Generation: r.Generation, Outcome: result,
+	})
+	c.Assert(err, qt.IsNil)
+}
+
 // The table checks hold the invariants a stored schedule keeps, beside
 // the checks of the command layer.
 func TestScheduleConstraints(t *testing.T) {

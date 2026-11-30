@@ -143,6 +143,7 @@ type SourceSchedule struct {
 	Revision   domain.Revision
 	Schedule   schedule.Schedule
 	Capability domain.AcquisitionCapability
+	Cadence    AdaptiveCadence
 	// Jitter bounds the stable delay added to each slot
 	// ([schedule.Jitter]).
 	Jitter  time.Duration
@@ -193,7 +194,7 @@ func (s SourceSchedule) Check() error {
 	if !knownCapability(s.Capability) {
 		errs = append(errs, errors.New("unknown acquisition capability "+strconv.Quote(string(s.Capability))))
 	}
-	errs = append(errs, s.checkState())
+	errs = append(errs, s.checkState(), s.Cadence.check(s.Schedule, s.Pending))
 	if !slices.Contains([]RefreshReason{
 		RefreshScheduled, RefreshRequested, RefreshContinuing, RefreshBackoff, RefreshRunning, RefreshPaused, RefreshNoSlot,
 	}, s.Reason) {
@@ -327,6 +328,7 @@ type SetSourceSchedule struct {
 	// that has no schedule yet.
 	ExpectedRevision domain.Revision
 	Schedule         schedule.Schedule
+	Adaptive         AdaptiveBounds
 	Capability       domain.AcquisitionCapability
 	Jitter           time.Duration
 	Enabled          bool
@@ -414,6 +416,15 @@ func replaceSchedule(
 	next.Revision++
 	next.Schedule, next.Capability, next.Jitter, next.Enabled, next.UpdatedAt = cmd.Schedule, cmd.Capability, cmd.Jitter,
 		cmd.Enabled, now
+	if cmd.Schedule != held.Schedule || cmd.Adaptive != held.Cadence.AdaptiveBounds || cmd.Capability != held.Capability {
+		next.Cadence = AdaptiveCadence{AdaptiveBounds: cmd.Adaptive}
+		if cmd.Adaptive != (AdaptiveBounds{}) {
+			next.Cadence.Interval = cmd.Schedule.Every
+		}
+	} else {
+		// Old runs can finish under a later policy revision.
+		next.Cadence.Changed = false
+	}
 	if !held.Run.IsZero() && (!cmd.Enabled || cmd.Capability != held.Capability) {
 		if err := fenceRun(ctx, tx, &next, now); err != nil {
 			return SourceSchedule{}, err
@@ -451,6 +462,12 @@ func (s *Service) checkSchedule(cmd SetSourceSchedule) (schedule.Plan, error) {
 	if err != nil {
 		return schedule.Plan{}, domain.Invalid("schedule", domain.ReasonInvalidValue, err.Error())
 	}
+	if err := cmd.Adaptive.check(cmd.Schedule); err != nil {
+		return schedule.Plan{}, domain.Invalid("schedule", domain.ReasonInvalidValue, err.Error())
+	}
+	if cmd.Adaptive.Minimum > 0 && cmd.Jitter > cmd.Adaptive.Minimum/2 {
+		return schedule.Plan{}, domain.Invalid("jitter", domain.ReasonInvalidValue, "the jitter cannot exceed half the shortest interval")
+	}
 	return plan, nil
 }
 
@@ -467,14 +484,18 @@ func eligibility(plan schedule.Plan, s SourceSchedule, now time.Time) (time.Time
 	case s.Dirty:
 		return now, RefreshRequested
 	}
-	due := plan.Due(now, s.Last)
+	due := sourceDue(plan, s, now)
 	if !due.Slot.IsZero() {
 		return now, RefreshScheduled
 	}
 	if due.Next.IsZero() {
 		return time.Time{}, RefreshNoSlot
 	}
-	return domain.Instant(due.Next.At.Add(schedule.Jitter(s.key(), s.Jitter))), RefreshScheduled
+	jitter := s.Jitter
+	if s.Cadence.Interval != 0 {
+		jitter = min(jitter, s.Cadence.Maximum-s.Cadence.Interval)
+	}
+	return domain.Instant(due.Next.At.Add(schedule.Jitter(s.key(), jitter))), RefreshScheduled
 }
 
 // fenceRun marks the active run of the schedule fenced and clears it.
