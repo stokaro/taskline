@@ -311,7 +311,8 @@ func layout(buttons []button) *keyboard {
 	}
 	rows := (len(buttons) + maxRow - 1) / maxRow
 	out := make([][]button, 0, rows)
-	for left := rows; left > 0; left-- {
+	for row := range rows {
+		left := rows - row
 		n := (len(buttons) + left - 1) / left
 		out = append(out, buttons[:n])
 		buttons = buttons[n:]
