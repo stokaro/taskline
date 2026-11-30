@@ -94,9 +94,11 @@ struct SourceCoverageView: View {
                 selected = nil
                 return
             }
-            if let selected, connections.contains(where: {
-                $0.id == selected.connection && $0.resources.contains(selected.resource)
-            }) {
+            if let selected,
+                connections.contains(where: {
+                    $0.id == selected.connection && $0.resources.contains(selected.resource)
+                })
+            {
                 issue = nil
                 return
             }

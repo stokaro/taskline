@@ -79,7 +79,7 @@ struct InboxProposals: View {
                     attachment = nil
                     Task { await load() }
                 }
-                    .disabled(loading || deciding != nil)
+                .disabled(loading || deciding != nil)
                 Spacer()
                 Button("Done") { reviewing = false }
                     .keyboardShortcut(.cancelAction)

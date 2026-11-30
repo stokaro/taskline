@@ -158,8 +158,7 @@ struct AppUpgradeTests {
         let restored = launcher()
         defer { await restored.stopOwnedCore() }
         try await restored.session().close()
-        let read = try await agent.call("tasks_get", ["id": id])
-        let record = try #require(read["task"] as? [String: Any])
+        let record = try await agent.call("tasks_get", ["id": id])
         #expect(record["id"] as? String == id)
         #expect(record["title"] as? String == "Prepare the desk guide")
         #expect(record["status"] as? String == "open")

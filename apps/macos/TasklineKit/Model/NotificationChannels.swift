@@ -66,7 +66,9 @@ extension TaskStore {
             .channelsPair, params, as: IPC.PairChannelResult.self, timeout: IPC.defaultTimeout)
     }
 
-    public func testNotificationChannel(_ channel: IPC.Channel, deliver: Bool = false) async throws
+    public func testNotificationChannel(
+        _ channel: IPC.Channel, deliver: Bool = false
+    ) async throws
         -> IPC.TestChannelResult
     {
         let session = try await settingsSession()

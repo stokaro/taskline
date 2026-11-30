@@ -25,10 +25,11 @@ final class CaptureSavedPanel: NSPanel {
     func show(destination: String, beneath anchor: NSRect, onUndo: @escaping () -> Void) {
         dismissal?.cancel()
         let message = String(localized: "Saved to \(destination)")
-        let host = NSHostingController(rootView: SavedCaptureNotice(message: message) { [weak self] in
-            self?.orderOut(nil)
-            onUndo()
-        })
+        let host = NSHostingController(
+            rootView: SavedCaptureNotice(message: message) { [weak self] in
+                self?.orderOut(nil)
+                onUndo()
+            })
         contentViewController = host
         let size = host.view.fittingSize
         let point = NSPoint(x: anchor.midX - size.width / 2, y: anchor.maxY - size.height)

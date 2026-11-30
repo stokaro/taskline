@@ -87,10 +87,12 @@ struct TaskStoreTests {
         await eventually { received?.taskID == second }
         let changed = try #require(received)
         core.external(second) { $0.title = "Review the new guide" }
-        await eventually { store.known(second)?.title == "Review the new guide" }
+        #expect(store.known(second)?.revision == changed.revision)
         store.undoPanelCapture(changed)
-        #expect(store.notices.last?.kind == .cannotUndo(title: "Review the new guide"))
-        #expect(core.calls(.tasksDelete).count == 1)
+        await eventually {
+            store.pendingCount == 0 && store.notices.last?.kind == .cannotUndo(title: "Review the new guide")
+        }
+        #expect(core.calls(.tasksDelete).count == 2)
         #expect(core.tasks[second]?.deletedAt == nil)
     }
 
