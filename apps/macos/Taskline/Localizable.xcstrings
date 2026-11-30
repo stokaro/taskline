@@ -325,6 +325,16 @@
         }
       }
     },
+    "Add Telegram Bot…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавить бота Telegram…"
+          }
+        }
+      }
+    },
     "Add a reminder for this task" : {
       "comment" : "The tooltip of the Add Reminder menu.",
       "localizations" : {
@@ -451,6 +461,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Здесь уже есть группа с таким названием."
+          }
+        }
+      }
+    },
+    "Another process is using this bot." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Бота использует другой процесс."
           }
         }
       }
@@ -590,6 +610,16 @@
         }
       }
     },
+    "Bot Token" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Токен бота"
+          }
+        }
+      }
+    },
     "Budget Window in Seconds" : {
       "localizations" : {
         "ru" : {
@@ -632,6 +662,16 @@
         }
       }
     },
+    "Capture Only" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Только приём заметок"
+          }
+        }
+      }
+    },
     "Capture Task" : {
       "comment" : "An App Intent and App Shortcut.",
       "extractionState" : "manual",
@@ -660,6 +700,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Запишите мысль, посмотрите, что на очереди, и доведите дело до конца."
+          }
+        }
+      }
+    },
+    "Capture and Notify" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Приём заметок и уведомления"
           }
         }
       }
@@ -726,6 +776,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ваши изменения сохранятся, когда ядро снова станет доступно."
+          }
+        }
+      }
+    },
+    "Channel Actions" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Действия с каналом"
           }
         }
       }
@@ -950,6 +1010,16 @@
         }
       }
     },
+    "Connected as @%@." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подключён бот @%@."
+          }
+        }
+      }
+    },
     "Contact" : {
       "localizations" : {
         "ru" : {
@@ -1001,6 +1071,16 @@
         }
       }
     },
+    "Could not add this Telegram bot." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось добавить бота Telegram."
+          }
+        }
+      }
+    },
     "Could not change this AI key." : {
       "localizations" : {
         "ru" : {
@@ -1011,12 +1091,32 @@
         }
       }
     },
+    "Could not change this notification channel." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось изменить канал уведомлений."
+          }
+        }
+      }
+    },
     "Could not load AI key status." : {
       "localizations" : {
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Не удалось загрузить состояние ключей ИИ."
+          }
+        }
+      }
+    },
+    "Could not load notification channels." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось загрузить каналы уведомлений."
           }
         }
       }
@@ -1238,6 +1338,16 @@
         }
       }
     },
+    "Direction" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Направление"
+          }
+        }
+      }
+    },
     "Disable Key" : {
       "localizations" : {
         "ru" : {
@@ -1421,6 +1531,16 @@
         }
       }
     },
+    "Expires at %@" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Действует до %@"
+          }
+        }
+      }
+    },
     "Files are not added to tasks. Drop text or a web link instead." : {
       "localizations" : {
         "ru" : {
@@ -1442,6 +1562,16 @@
         }
       }
     },
+    "Full Text" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Полный текст"
+          }
+        }
+      }
+    },
     "General Key" : {
       "localizations" : {
         "ru" : {
@@ -1458,6 +1588,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Универсальные ключи могут обрабатывать личные заметки и заметки любой организации."
+          }
+        }
+      }
+    },
+    "Generic Notice" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Без текста задачи"
           }
         }
       }
@@ -2133,6 +2273,16 @@
         }
       }
     },
+    "No notification channels configured." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Каналы уведомлений пока не настроены."
+          }
+        }
+      }
+    },
     "No reminder of this task before the time you choose. The deadline stays." : {
       "comment" : "The tooltip of the Snooze menu.",
       "localizations" : {
@@ -2322,6 +2472,36 @@
         }
       }
     },
+    "Notification Channels" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Каналы уведомлений"
+          }
+        }
+      }
+    },
+    "Notification Channels…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Каналы уведомлений…"
+          }
+        }
+      }
+    },
+    "Notification Content" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Текст уведомления"
+          }
+        }
+      }
+    },
     "Notifications are off, so reminders show only here." : {
       "comment" : "A banner shown when the person did not allow notifications and a reminder exists.",
       "localizations" : {
@@ -2340,6 +2520,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Уведомления:"
+          }
+        }
+      }
+    },
+    "Notify Only" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Только уведомления"
           }
         }
       }
@@ -2545,6 +2735,26 @@
         }
       }
     },
+    "Pair Bot…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Связать с ботом…"
+          }
+        }
+      }
+    },
+    "Paired" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Связь установлена"
+          }
+        }
+      }
+    },
     "Park ${context} with ${note}" : {
       "comment" : "The summary of Park Context in Shortcuts.",
       "extractionState" : "manual",
@@ -2632,6 +2842,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Оставить заметку…"
+          }
+        }
+      }
+    },
+    "Pause Channel" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Приостановить канал"
           }
         }
       }
@@ -2939,6 +3159,26 @@
         }
       }
     },
+    "Remove Channel" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить канал"
+          }
+        }
+      }
+    },
+    "Remove Channel…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить канал…"
+          }
+        }
+      }
+    },
     "Remove Contact" : {
       "localizations" : {
         "ru" : {
@@ -2976,6 +3216,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Удалить ссылку"
+          }
+        }
+      }
+    },
+    "Remove Notification Channel?" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить канал уведомлений?"
           }
         }
       }
@@ -3154,6 +3404,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Продолжить ${context}"
+          }
+        }
+      }
+    },
+    "Resume Channel" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Возобновить работу канала"
           }
         }
       }
@@ -3416,6 +3676,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Выбран"
+          }
+        }
+      }
+    },
+    "Send this command to the bot in a private Telegram chat." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отправьте эту команду боту в личном чате Telegram."
           }
         }
       }
@@ -3790,6 +4060,16 @@
         }
       }
     },
+    "Task Title" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Название задачи"
+          }
+        }
+      }
+    },
     "Taskline" : {
       "localizations" : {
         "ru" : {
@@ -3926,6 +4206,16 @@
         }
       }
     },
+    "Taskline will stop using “%@” and remove its stored token." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Taskline отключит канал «%@» и удалит сохранённый токен."
+          }
+        }
+      }
+    },
     "Tasks" : {
       "localizations" : {
         "ru" : {
@@ -4002,6 +4292,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Отложенные задачи видны здесь, пока не кончится откладывание."
+          }
+        }
+      }
+    },
+    "Telegram is limiting requests." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telegram ограничил частоту запросов."
+          }
+        }
+      }
+    },
+    "Test Bot" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверить бота"
           }
         }
       }
@@ -4088,6 +4398,56 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ядро Taskline постоянно останавливается"
+          }
+        }
+      }
+    },
+    "The bot is unavailable." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Бот недоступен."
+          }
+        }
+      }
+    },
+    "The bot token could not be read." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось прочитать токен бота."
+          }
+        }
+      }
+    },
+    "The bot token is valid." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Токен бота действителен."
+          }
+        }
+      }
+    },
+    "The bot token was refused." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telegram отклонил токен бота."
+          }
+        }
+      }
+    },
+    "The chat is unavailable or the bot is blocked." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Чат недоступен или бот заблокирован."
           }
         }
       }
@@ -4579,6 +4939,16 @@
         }
       }
     },
+    "Unknown Direction" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Неизвестное направление"
+          }
+        }
+      }
+    },
     "Unknown Organization" : {
       "localizations" : {
         "ru" : {
@@ -4595,6 +4965,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Неизвестный источник"
+          }
+        }
+      }
+    },
+    "Unpair Bot" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отвязать бота"
+          }
+        }
+      }
+    },
+    "Unpaired" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Связь не настроена"
           }
         }
       }
@@ -4689,6 +5079,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ожидает"
+          }
+        }
+      }
+    },
+    "Waiting for Pairing" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ожидает подтверждения в чате"
           }
         }
       }

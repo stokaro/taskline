@@ -11,6 +11,7 @@ struct SettingsView: View {
     @State private var loginItem = SMAppService.mainApp.status
     @State private var loginProblem: String?
     @State private var showsInferenceKeys = false
+    @State private var showsNotificationChannels = false
 
     var body: some View {
         Form {
@@ -74,6 +75,8 @@ struct SettingsView: View {
                         .foregroundStyle(Color(.secondaryText))
                         .accessibilityIdentifier("settings.notifications.denied")
                 }
+                Button("Notification Channels…") { showsNotificationChannels = true }
+                    .accessibilityIdentifier("settings.notificationChannels")
             }
             Section {
                 Button("AI Keys…") { showsInferenceKeys = true }
@@ -99,6 +102,9 @@ struct SettingsView: View {
         .task { await model.notifications.reconcile() }
         .sheet(isPresented: $showsInferenceKeys) {
             InferenceKeysView()
+        }
+        .sheet(isPresented: $showsNotificationChannels) {
+            NotificationChannelsView()
         }
     }
 

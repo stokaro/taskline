@@ -212,6 +212,12 @@ final class AccessibilityAuditTests: XCTestCase {
         try audit(app, "AI key settings")
         app.typeKey(.escape, modifierFlags: [])
         XCTAssert(empty.waitForNonExistence(timeout: 5))
+        app.buttons["settings.notificationChannels"].click()
+        let channelEmpty = app.staticTexts["channels.empty"]
+        XCTAssert(channelEmpty.waitForExistence(timeout: 10), "channel settings did not work without a Telegram bot")
+        try audit(app, "notification channel settings")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssert(channelEmpty.waitForNonExistence(timeout: 5))
         app.typeKey("w", modifierFlags: .command)
         taskline.quit()
     }

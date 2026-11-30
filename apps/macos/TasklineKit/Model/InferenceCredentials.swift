@@ -90,7 +90,7 @@ public struct InferenceCredentialConfiguration: Equatable, Sendable {
 extension TaskStore {
     /// Reads key health and budget metadata for Settings.
     public func inferenceCredentials() async throws -> [InferenceCredential] {
-        let session = try await inferenceSession()
+        let session = try await settingsSession()
         let result = try await session.call(
             .credentialsList, CredentialRead(workspaceID: try workspace(session)),
             as: CredentialList.self, timeout: IPC.defaultTimeout)
@@ -101,7 +101,7 @@ extension TaskStore {
     public func addInferenceCredential(
         _ configuration: InferenceCredentialConfiguration, secret: String, key: String
     ) async throws {
-        let session = try await inferenceSession()
+        let session = try await settingsSession()
         let params = CredentialAdd(
             workspaceID: try workspace(session), idempotencyKey: key, name: configuration.name,
             provider: configuration.provider, organizationID: configuration.organizationID,
@@ -112,7 +112,7 @@ extension TaskStore {
     public func changeInferenceCredential(
         _ credential: InferenceCredential, action: InferenceCredentialAction, key: String? = nil
     ) async throws {
-        let session = try await inferenceSession()
+        let session = try await settingsSession()
         var params = CredentialChange(
             workspaceID: try workspace(session), idempotencyKey: key ?? Self.newKey(), id: credential.id,
             expectedRevision: credential.revision)
@@ -128,7 +128,7 @@ extension TaskStore {
     public func setInferenceBudget(
         for credential: InferenceCredential, windowSeconds: Int64, windowTokens: Int64, maxInFlight: Int
     ) async throws {
-        let session = try await inferenceSession()
+        let session = try await settingsSession()
         let params = CredentialBudgetSet(
             workspaceID: try workspace(session), idempotencyKey: Self.newKey(), id: credential.id,
             expectedRevision: credential.revision, windowSeconds: windowSeconds, windowTokens: windowTokens,
@@ -137,10 +137,6 @@ extension TaskStore {
             .credentialsSetBudget, params, as: IPC.MutationResult.self, timeout: IPC.defaultTimeout)
     }
 
-    private func inferenceSession() async throws -> any CoreCalling {
-        if let session { return session }
-        return try await provider.session()
-    }
 }
 
 private struct CredentialRead: Encodable, Sendable {

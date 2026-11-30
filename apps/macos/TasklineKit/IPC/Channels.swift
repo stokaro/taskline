@@ -25,6 +25,12 @@ extension IPC {
         public var personal: Bool?
         public var organizations: [String]?
 
+        public init(kind: String, personal: Bool? = nil, organizations: [String]? = nil) {
+            self.kind = kind
+            self.personal = personal
+            self.organizations = organizations
+        }
+
         enum CodingKeys: String, CodingKey, CaseIterable {
             case kind, personal, organizations
         }

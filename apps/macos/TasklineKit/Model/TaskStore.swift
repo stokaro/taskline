@@ -651,6 +651,11 @@ public final class TaskStore {
         if entry.endsAlerts { onAlerts?() }
     }
 
+    func settingsSession() async throws -> any CoreCalling {
+        if let session { return session }
+        return try await provider.session()
+    }
+
     static func newKey() -> String { UUID().uuidString.lowercased() }
 
     /// Writes the app state. A failure is reported once, until a later
