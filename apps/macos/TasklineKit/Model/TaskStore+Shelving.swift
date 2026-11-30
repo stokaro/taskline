@@ -6,6 +6,18 @@ import Foundation
 // the change waits, and comes back at once when it is undone; the core's
 // answer then puts it where it belongs.
 extension TaskStore {
+    /// Moves the fresh task to Recently Deleted if its acknowledged
+    /// revision still matches and there are no pending changes to it.
+    public func undoPanelCapture(_ receipt: PanelCaptureReceipt) {
+        let id = receipt.taskID
+        guard let current = known(id) else { return }
+        guard current.revision == receipt.revision, !state.outbox.contains(where: { $0.taskID == id }) else {
+            notices.append(Notice(id: UUID(), kind: .cannotUndo(title: current.title)))
+            return
+        }
+        _ = queueShelving(.delete, of: id, at: receipt.revision, origin: Self.undoOrigin)
+    }
+
     /// Whether the task can be archived: a task of the working lists or of
     /// Completed, not being completed, canceled or shelved already.
     public func canArchive(_ id: String) -> Bool {

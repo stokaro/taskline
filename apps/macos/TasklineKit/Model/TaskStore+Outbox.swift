@@ -166,6 +166,10 @@ extension TaskStore {
             let shown = feedback[origin], shown.taskID == params.id
         {
             confirmCapture(params, on: origin)
+            if origin == .panel, let task = result.task?.summary, task.id == params.id {
+                onPanelCaptureSaved?(
+                    PanelCaptureReceipt(taskID: task.id, revision: task.revision, groupID: task.groupID))
+            }
         }
     }
 

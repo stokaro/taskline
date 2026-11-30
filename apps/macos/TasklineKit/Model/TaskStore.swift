@@ -139,6 +139,16 @@ public final class TaskStore {
         case saved(title: String)
     }
 
+    /// The acknowledged placement of a task created by Quick Capture.
+    public struct PanelCaptureReceipt: Equatable, Sendable {
+        public let taskID: String
+        let revision: Int64
+        public let groupID: String?
+    }
+
+    /// Called once when the open panel's submitted draft is acknowledged.
+    @ObservationIgnored public var onPanelCaptureSaved: (@MainActor (PanelCaptureReceipt) -> Void)?
+
     public internal(set) var connection: Connection = .connecting
     /// Whether a list was loaded since the app started.
     public internal(set) var hasLoaded = false

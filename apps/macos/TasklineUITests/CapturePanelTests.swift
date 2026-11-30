@@ -26,6 +26,10 @@ final class CapturePanelTests: XCTestCase {
         taskline.expect("opening the panel activated Taskline", timeout: 2) { !$0.isActive }
         taskline.type("Bank\r", in: front)
         XCTAssert(taskline.panelCapture.waitForNonExistence(timeout: 10), "Return did not close the panel")
+        let saved = taskline.app.staticTexts["capture.savedDestination"]
+        XCTAssert(saved.waitForExistence(timeout: 10), "the panel did not confirm the destination")
+        XCTAssertEqual(saved.label, "Saved to Inbox")
+        XCTAssert(taskline.app.buttons["capture.undo"].exists, "the save confirmation did not offer Undo")
         taskline.expect("saving activated Taskline", timeout: 2) { !$0.isActive }
 
         taskline.showWindowWithAllTasks()

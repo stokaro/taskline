@@ -62,6 +62,38 @@ struct TaskStoreTests {
         #expect(stateStore.load().outbox.isEmpty)
     }
 
+    @Test func panelUndoOnlyAppliesToTheAcknowledgedRevision() async throws {
+        let (store, _) = await started()
+        var received: TaskStore.PanelCaptureReceipt?
+        store.onPanelCaptureSaved = { received = $0 }
+
+        store.setDraft("Buy stamps", for: .panel)
+        guard case .queued(let first) = store.capture(from: .panel) else {
+            Issue.record("Quick Capture did not queue")
+            return
+        }
+        #expect(received == nil)
+        await eventually { received?.taskID == first }
+        let original = try #require(received)
+        #expect(original.groupID == nil)
+        store.undoPanelCapture(original)
+        await eventually { core.tasks[first]?.deletedAt != nil && store.pendingCount == 0 }
+
+        store.setDraft("Review the guide", for: .panel)
+        guard case .queued(let second) = store.capture(from: .panel) else {
+            Issue.record("Quick Capture did not queue")
+            return
+        }
+        await eventually { received?.taskID == second }
+        let changed = try #require(received)
+        core.external(second) { $0.title = "Review the new guide" }
+        await eventually { store.known(second)?.title == "Review the new guide" }
+        store.undoPanelCapture(changed)
+        #expect(store.notices.last?.kind == .cannotUndo(title: "Review the new guide"))
+        #expect(core.calls(.tasksDelete).count == 1)
+        #expect(core.tasks[second]?.deletedAt == nil)
+    }
+
     @Test func refusesAnEmptyOrLongTitleBeforeQueuing() async {
         let (store, _) = await started()
         store.setDraft("   ", for: .window)

@@ -3686,6 +3686,16 @@
         }
       }
     },
+    "Saved to %@" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохранено в %@"
+          }
+        }
+      }
+    },
     "Saved “%@”." : {
       "localizations" : {
         "ru" : {
