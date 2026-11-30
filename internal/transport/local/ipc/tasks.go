@@ -125,13 +125,16 @@ type TaskSummary struct {
 	// OverdueAt is the instant the task becomes overdue: the end of a
 	// date's day in its zone, or a datetime's instant. It is derived and
 	// read-only, and absent when the task has no deadline.
-	OverdueAt   time.Time `json:"overdue_at,omitzero"`
-	CreatedAt   time.Time `json:"created_at"`
-	CreatedBy   string    `json:"created_by" jsonschema:"format=uuid"`
-	UpdatedAt   time.Time `json:"updated_at"`
-	UpdatedBy   string    `json:"updated_by" jsonschema:"format=uuid"`
-	CompletedAt time.Time `json:"completed_at,omitzero"`
-	CanceledAt  time.Time `json:"canceled_at,omitzero"`
+	OverdueAt time.Time `json:"overdue_at,omitzero"`
+	// SnoozedUntil reports the end of the caller's earliest future snooze.
+	// It is present in task detail and snoozed-only list results.
+	SnoozedUntil time.Time `json:"snoozed_until,omitzero"`
+	CreatedAt    time.Time `json:"created_at"`
+	CreatedBy    string    `json:"created_by" jsonschema:"format=uuid"`
+	UpdatedAt    time.Time `json:"updated_at"`
+	UpdatedBy    string    `json:"updated_by" jsonschema:"format=uuid"`
+	CompletedAt  time.Time `json:"completed_at,omitzero"`
+	CanceledAt   time.Time `json:"canceled_at,omitzero"`
 	// ArchivedAt is present while the task is archived, and DeletedAt
 	// while it is deleted; a task can be both.
 	ArchivedAt time.Time `json:"archived_at,omitzero"`
@@ -172,11 +175,6 @@ type Task struct {
 	// without a note. Only context.park changes them.
 	ResumeNote      string    `json:"resume_note,omitzero" jsonschema:"maxLength=1000"`
 	ResumeUpdatedAt time.Time `json:"resume_updated_at,omitzero"`
-	// SnoozedUntil is the earliest end of a snooze among the caller's
-	// open occurrences: when the next snoozed alert of the task fires.
-	// It is derived, absent when none is snoozed, and list pages leave it
-	// out with the reminders.
-	SnoozedUntil time.Time `json:"snoozed_until,omitzero"`
 	// Reminders are the caller's active and disabled reminders of the
 	// task, by creation time, each with its latest occurrence; absent
 	// when there are none. A done or canceled reminder alerts no more and
@@ -374,7 +372,8 @@ type ListTasksParams struct {
 	// keeps them all.
 	Statuses []Status `json:"statuses,omitzero" jsonschema:"maxItems=5,uniqueItems=true"`
 	// Inbox keeps the tasks in Inbox only; it excludes GroupID.
-	Inbox bool `json:"inbox,omitzero"`
+	SnoozedOnly bool `json:"snoozed_only,omitzero"`
+	Inbox       bool `json:"inbox,omitzero"`
 	// GroupID keeps the tasks of one group, and IncludeSubgroups those of
 	// its subgroups too.
 	GroupID          string `json:"group_id,omitzero" jsonschema:"format=uuid"`

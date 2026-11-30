@@ -130,6 +130,7 @@ extension IPC {
         /// zone, or a datetime's instant. Derived by the core; absent
         /// without a deadline.
         public var overdueAt: Timestamp?
+        public var snoozedUntil: Timestamp?
         public var createdAt: Timestamp
         public var createdBy: String
         public var updatedAt: Timestamp
@@ -159,6 +160,7 @@ extension IPC {
             case workspaceID = "workspace_id"
             case revision, title, excerpt, status, urgency, pinned, deadline
             case overdueAt = "overdue_at"
+            case snoozedUntil = "snoozed_until"
             case createdAt = "created_at"
             case createdBy = "created_by"
             case updatedAt = "updated_at"
@@ -188,7 +190,10 @@ extension IPC {
         /// Where the work stopped and the next step; only context.park sets it.
         public var resumeNote: String?
         public var resumeUpdatedAt: Timestamp?
-        public var snoozedUntil: Timestamp?
+        public var snoozedUntil: Timestamp? {
+            get { summary.snoozedUntil }
+            set { summary.snoozedUntil = newValue }
+        }
         public var reminders: [Reminder]?
 
         public init(
@@ -199,7 +204,7 @@ extension IPC {
             self.details = details
             self.resumeNote = resumeNote
             self.resumeUpdatedAt = resumeUpdatedAt
-            self.snoozedUntil = snoozedUntil
+            self.summary.snoozedUntil = snoozedUntil ?? summary.snoozedUntil
             self.reminders = reminders
         }
 
@@ -207,7 +212,6 @@ extension IPC {
             case details
             case resumeNote = "resume_note"
             case resumeUpdatedAt = "resume_updated_at"
-            case snoozedUntil = "snoozed_until"
             case reminders
         }
 
@@ -222,7 +226,6 @@ extension IPC {
             details = try container.decodeIfPresent(String.self, forKey: .details)
             resumeNote = try container.decodeIfPresent(String.self, forKey: .resumeNote)
             resumeUpdatedAt = try container.decodeIfPresent(Timestamp.self, forKey: .resumeUpdatedAt)
-            snoozedUntil = try container.decodeIfPresent(Timestamp.self, forKey: .snoozedUntil)
             reminders = try container.decodeIfPresent([Reminder].self, forKey: .reminders)
         }
 
@@ -232,7 +235,6 @@ extension IPC {
             try container.encodeIfPresent(details, forKey: .details)
             try container.encodeIfPresent(resumeNote, forKey: .resumeNote)
             try container.encodeIfPresent(resumeUpdatedAt, forKey: .resumeUpdatedAt)
-            try container.encodeIfPresent(snoozedUntil, forKey: .snoozedUntil)
             try container.encodeIfPresent(reminders, forKey: .reminders)
         }
     }
@@ -532,11 +534,12 @@ extension IPC {
         public var includeSubgroups: Bool?
         /// Absent is creation order.
         public var order: ListOrder?
+        public var snoozedOnly: Bool?
 
         public init(
             workspaceID: String, scope: ListScope? = nil, statuses: [TaskStatus]? = nil, cursor: String? = nil,
             limit: Int? = nil, inbox: Bool? = nil, groupID: String? = nil, includeSubgroups: Bool? = nil,
-            order: ListOrder? = nil
+            order: ListOrder? = nil, snoozedOnly: Bool? = nil
         ) {
             self.workspaceID = workspaceID
             self.scope = scope
@@ -547,6 +550,7 @@ extension IPC {
             self.groupID = groupID
             self.includeSubgroups = includeSubgroups
             self.order = order
+            self.snoozedOnly = snoozedOnly
         }
 
         public enum CodingKeys: String, CodingKey, CaseIterable {
@@ -555,6 +559,7 @@ extension IPC {
             case groupID = "group_id"
             case includeSubgroups = "include_subgroups"
             case order
+            case snoozedOnly = "snoozed_only"
         }
     }
 

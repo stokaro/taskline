@@ -83,6 +83,8 @@ type ListTasks struct {
 	Visibility domain.Visibility
 	// Statuses keeps the tasks in these statuses; empty keeps them all.
 	Statuses []domain.Status
+	// SnoozedOnly keeps tasks with a future snooze for the caller.
+	SnoozedOnly bool
 	// Inbox keeps the tasks in Inbox only.
 	Inbox bool
 	// Group keeps the tasks of one group only, and with Subgroups those
@@ -108,11 +110,16 @@ type TaskFilter struct {
 	Inbox      bool
 	Groups     []domain.GroupID
 	Order      ListOrder
+	SnoozedBy  domain.PrincipalID
+	SnoozedAt  time.Time
 }
 
 // TaskPage is one page of tasks in cursor order.
 type TaskPage struct {
 	Tasks []TaskEntity
+	// SnoozedAt is the time of a snoozed-only list. Its tasks carry their
+	// reminders so the response can give the earliest future snooze.
+	SnoozedAt time.Time
 	// More reports that tasks exist after the last one returned.
 	More bool
 }
@@ -658,25 +665,42 @@ func (s *Service) ListTasks(ctx context.Context, actor Actor, q ListTasks) (Task
 		if cursorErr := checkManualCursor(ctx, tx, q); cursorErr != nil {
 			return cursorErr
 		}
-		// One extra row tells whether another page exists.
-		tasks, err := tx.Tasks(ctx, q.Workspace, filter, q.After, limit+1)
-		if err != nil {
-			return err
+		if q.SnoozedOnly {
+			filter.SnoozedBy, filter.SnoozedAt = actor.Principal, s.now()
 		}
-		if len(tasks) > limit {
-			tasks, page.More = tasks[:limit], true
-		}
-		cache := newGroupCache(tx)
-		page.Tasks = make([]TaskEntity, len(tasks))
-		for i := range tasks {
-			if page.Tasks[i], err = cache.entity(ctx, tasks[i]); err != nil {
-				return err
-			}
-		}
-		return nil
+		page, err = listTaskPage(ctx, tx, q, filter, limit)
+		return err
 	})
 	if err != nil {
 		return TaskPage{}, err
+	}
+	return page, nil
+}
+
+func listTaskPage(ctx context.Context, tx ReadTx, q ListTasks, filter TaskFilter, limit int) (TaskPage, error) {
+	// One extra row tells whether another page exists.
+	tasks, err := tx.Tasks(ctx, q.Workspace, filter, q.After, limit+1)
+	if err != nil {
+		return TaskPage{}, err
+	}
+	page := TaskPage{SnoozedAt: filter.SnoozedAt}
+	if len(tasks) > limit {
+		tasks, page.More = tasks[:limit], true
+	}
+	cache := newGroupCache(tx)
+	page.Tasks = make([]TaskEntity, len(tasks))
+	for i := range tasks {
+		entity, readErr := cache.entity(ctx, tasks[i])
+		if readErr != nil {
+			return TaskPage{}, readErr
+		}
+		if q.SnoozedOnly {
+			entity.Reminders, readErr = tx.Reminders(ctx, q.Workspace, tasks[i].ID(), filter.SnoozedBy)
+			if readErr != nil {
+				return TaskPage{}, readErr
+			}
+		}
+		page.Tasks[i] = entity
 	}
 	return page, nil
 }
@@ -763,6 +787,9 @@ func filterOf(q ListTasks) (TaskFilter, error) {
 	}
 	if !f.Visibility.Valid() {
 		return TaskFilter{}, domain.Invalid("scope", domain.ReasonInvalidValue, "the scope must be working, archived or deleted")
+	}
+	if q.SnoozedOnly && f.Visibility != domain.VisibilityWorking {
+		return TaskFilter{}, domain.Invalid("snoozed_only", domain.ReasonInvalidValue, "the snoozed list requires the working scope")
 	}
 	if err := checkStatuses(f.Statuses); err != nil {
 		return TaskFilter{}, err

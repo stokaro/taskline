@@ -244,6 +244,15 @@ func tasksQuery(ws domain.WorkspaceID, filter application.TaskFilter, after appl
 			args = append(args, g.String())
 		}
 	}
+	if !filter.SnoozedBy.IsZero() {
+		query += ` AND EXISTS (
+		    SELECT 1 FROM reminders r
+		    JOIN reminder_occurrences o ON o.workspace_id = r.workspace_id AND o.reminder_id = r.id
+		    WHERE r.workspace_id = tasks.workspace_id AND r.task_id = tasks.id AND r.recipient_id = ?
+		      AND o.state = 'snoozed' AND o.snoozed_until > ?
+		)`
+		args = append(args, filter.SnoozedBy.String(), formatTime(filter.SnoozedAt))
+	}
 	if filter.Order == application.OrderNext {
 		// The order of Next in the app (application.OrderNext); one page
 		// from the start.

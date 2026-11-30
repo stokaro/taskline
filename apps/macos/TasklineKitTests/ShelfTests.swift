@@ -66,6 +66,25 @@ struct ShelfTests {
         #expect(stateStore.load().window.list == .shelf(.deleted))
     }
 
+    @Test func snoozedShelfLoadsFarFutureSnoozes() async throws {
+        core.offerReminders()
+        let later = core.external(title: "Later")
+        let soon = core.external(title: "Soon")
+        let now = Date()
+        let far = now.addingTimeInterval(30 * 24 * 60 * 60)
+        core.externalReminder(later, at: far, bySnooze: true)
+        core.externalReminder(soon, at: now.addingTimeInterval(60 * 60), bySnooze: true)
+        let store = await started()
+
+        store.windowState = WindowState(shelf: .snoozed)
+        await eventually { store.shelves[.snoozed]?.count == 2 }
+        #expect(titles(store, .snoozed) == ["Soon", "Later"])
+        let end = try #require(store.snoozedUntil(later))
+        #expect(abs(end.timeIntervalSince(far)) < 0.001)
+        #expect(store.bringBack(later, from: .snoozed))
+        await eventually { core.reminders(of: later).isEmpty && titles(store, .snoozed) == ["Soon"] }
+    }
+
     @Test func aTaskComesBackFromEachShelf() async throws {
         let done = core.external(title: "Done")
         let archived = core.external(title: "Archived")

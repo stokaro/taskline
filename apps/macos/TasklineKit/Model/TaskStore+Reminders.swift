@@ -85,6 +85,10 @@ extension TaskStore: AlertSource {
     /// When the snooze of the task ends, by the alert listing: the earliest
     /// snoozed alert of it; nil when none is snoozed.
     public func snoozedUntil(_ id: String) -> Date? {
+        if shownShelf == .snoozed, let loaded = shelves[.snoozed] {
+            guard let end = loaded.first(where: { $0.id == id })?.snoozedUntil?.date, end > now() else { return nil }
+            return end
+        }
         guard let alerts else { return nil }
         return (alerts.due + alerts.upcoming).filter { $0.taskID == id && $0.state == .snoozed }
             .map(\.alertAt.date).min()

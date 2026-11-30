@@ -398,7 +398,7 @@ func cursorCompare(at time.Time, id domain.TaskID, c application.Cursor) int {
 }
 
 func (tx *memTx) Tasks(
-	_ context.Context, ws domain.WorkspaceID, filter application.TaskFilter, after application.Cursor, limit int,
+	ctx context.Context, ws domain.WorkspaceID, filter application.TaskFilter, after application.Cursor, limit int,
 ) ([]domain.Task, error) {
 	var out []domain.Task
 	for id := range tx.s.tasks {
@@ -407,6 +407,9 @@ func (tx *memTx) Tasks(
 			continue
 		}
 		if len(filter.Statuses) > 0 && !slices.Contains(filter.Statuses, t.Status()) || !inFilter(filter, t) {
+			continue
+		}
+		if !filter.SnoozedBy.IsZero() && !tx.hasFutureSnooze(ctx, t, filter) {
 			continue
 		}
 		manual := filter.Order == application.OrderManual
@@ -424,6 +427,11 @@ func (tx *memTx) Tasks(
 		out = out[:limit]
 	}
 	return out, nil
+}
+
+func (tx *memTx) hasFutureSnooze(ctx context.Context, t domain.Task, filter application.TaskFilter) bool {
+	reminders, err := tx.Reminders(ctx, t.WorkspaceID(), t.ID(), filter.SnoozedBy)
+	return err == nil && !(application.TaskEntity{Task: t, Reminders: reminders}).SnoozedUntil(filter.SnoozedAt).IsZero()
 }
 
 // taskCompare returns the comparison of the tasks of a list in order; the

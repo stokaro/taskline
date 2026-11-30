@@ -50,6 +50,52 @@ func pendingAlerts(
 	})
 }
 
+func TestSnoozedListIncludesTasksOutsideTheAlertWindow(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	f := newFixture(c)
+	store := f.open()
+	svc := f.service(store)
+	ws, actor := store.Info().Workspace, device(store)
+	now := f.clock.Now()
+	soon, later, ordinary := f.newTask(store, "Soon"), f.newTask(store, "Later"), f.newTask(store, "Ordinary")
+	f.insert(store, soon)
+	f.insert(store, later)
+	f.insert(store, ordinary)
+	distant := now.Add(30 * 24 * time.Hour)
+	for _, tc := range []struct {
+		id    domain.TaskID
+		until time.Time
+	}{{soon.ID(), now.Add(time.Hour)}, {later.ID(), distant}} {
+		_, err := svc.SnoozeTask(bounded(c), actor, application.SnoozeTask{
+			Workspace: ws, ID: tc.id, Key: f.key(), Until: tc.until,
+		})
+		c.Assert(err, qt.IsNil)
+	}
+	q := application.ListTasks{Workspace: ws, SnoozedOnly: true, Limit: 1}
+	first, err := svc.ListTasks(bounded(c), actor, q)
+	c.Assert(err, qt.IsNil)
+	c.Assert(first.More, qt.IsTrue)
+	c.Assert(first.Tasks, qt.HasLen, 1)
+	q.After = q.CursorAfter(first.Tasks[0].Task)
+	last, err := svc.ListTasks(bounded(c), actor, q)
+	c.Assert(err, qt.IsNil)
+	c.Assert(last.More, qt.IsFalse)
+	c.Assert(last.Tasks, qt.HasLen, 1)
+	c.Assert(last.Tasks[0].Task.ID(), qt.Not(qt.Equals), first.Tasks[0].Task.ID())
+
+	q.SnoozedOnly = false
+	_, err = svc.ListTasks(bounded(c), actor, q)
+	c.Assert(err, qt.ErrorIs, domain.ErrValidation)
+
+	f.clock.advance(2 * time.Hour)
+	remaining, err := svc.ListTasks(bounded(c), actor, application.ListTasks{Workspace: ws, SnoozedOnly: true})
+	c.Assert(err, qt.IsNil)
+	c.Assert(remaining.Tasks, qt.HasLen, 1)
+	c.Assert(remaining.Tasks[0].Task.ID(), qt.Equals, later.ID())
+	c.Assert(remaining.Tasks[0].SnoozedUntil(remaining.SnoozedAt), qt.Equals, distant)
+}
+
 // TestPendingAlerts reads the open occurrences on each side of an
 // instant, in the order of the time they alert at and then by ID, with
 // the task's title; closed occurrences and another recipient's are left
