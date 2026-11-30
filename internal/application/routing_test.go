@@ -204,9 +204,15 @@ func (e *env) addSource(org domain.OrganizationID, engine domain.AcquisitionEngi
 	at := time.Date(2026, 11, 26, 8, 0, 0, 0, time.UTC)
 	pid, err := domain.SourceAccessProfileIDFrom(e.uuid())
 	e.c.Assert(err, qt.IsNil)
+	// Search is what the routing tests ask for; the collection tests read
+	// the fake source with the capabilities of its manifest.
+	caps := []domain.AcquisitionCapability{domain.CapabilitySearch, domain.CapabilityDelta, domain.CapabilityFullScan}
+	if engine == domain.EngineAgentCLI {
+		caps = []domain.AcquisitionCapability{domain.CapabilitySearch, domain.CapabilityModelAssisted}
+	}
 	p, err := domain.CreateSourceAccessProfile(domain.NewSourceAccessProfile{
 		ID: pid, WorkspaceID: e.ws, Engine: engine, Host: "work-laptop", SourceIdentity: "dev@acme.example",
-		Organization: org, Capabilities: []domain.AcquisitionCapability{domain.CapabilitySearch}, At: at, By: e.actor.Principal,
+		Organization: org, Capabilities: caps, At: at, By: e.actor.Principal,
 	})
 	e.c.Assert(err, qt.IsNil)
 	cid, err := domain.SourceConnectionIDFrom(e.uuid())

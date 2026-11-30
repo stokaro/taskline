@@ -134,6 +134,10 @@ struct TaskActions: View {
             model.move(row.id, to: group, undoManager: undoManager)
         }
         .disabled(row.state != .saved)
+        Button("Archive") { model.archive(row.id, undoManager: undoManager) }
+            .disabled(!store.canArchive(row.id))
+        Button("Move to Recently Deleted") { model.moveToRecentlyDeleted(row.id, undoManager: undoManager) }
+            .disabled(!store.canDelete(row.id))
         Divider()
         Button("Park…") { model.context.parkInInspector(row.id) }
             .disabled(row.state == .saving)

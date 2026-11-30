@@ -22,7 +22,7 @@ extension AppModel {
         switch list {
         case .group, .filter(.inbox), .filter(.all):
             break
-        case .filter:
+        case .filter, .shelf:
             list = .filter(.all)
         }
         selection = id

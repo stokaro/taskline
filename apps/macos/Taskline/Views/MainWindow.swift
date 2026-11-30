@@ -97,6 +97,7 @@ extension MainWindow {
         switch model.list {
         case .filter(let filter): String(localized: filter.title)
         case .group(let id): store.groupName(id) ?? ""
+        case .shelf(let shelf): String(localized: shelf.title)
         }
     }
 
@@ -127,6 +128,7 @@ private struct TaskListPane: View {
                     StatusBanner(status: status)
                 }
                 NoticeList()
+                ReminderBanner()
             }
             .padding([.horizontal, .top], 16)
             .padding(.bottom, 8)
@@ -140,13 +142,22 @@ private struct TaskListPane: View {
                 } else {
                     List(selection: $model.selection) {
                         ForEach(rows) { row in
-                            TaskRowView(row: row).tag(row.id)
-                                .itemProvider { TaskDrag.provider(for: row) }
+                            if case .shelf(let shelf) = list {
+                                ShelfRowView(row: row, shelf: shelf).tag(row.id)
+                            } else {
+                                TaskRowView(row: row).tag(row.id)
+                                    .itemProvider { TaskDrag.provider(for: row) }
+                            }
                         }
                         // Inbox and groups reorder by a drag (AppModel+Lists.swift).
                         .onMove(perform: model.canReorder ? { model.reorder($0, to: $1, in: rows) } : nil)
                     }
                     .animation(.default, value: rows)
+                    .onKeyPress(.delete, phases: .down) { press in
+                        guard Self.deletes(press), model.canDeleteSelection else { return .ignored }
+                        model.deleteSelection()
+                        return .handled
+                    }
                     .accessibilityLabel(search.isEmpty ? Text(verbatim: listName) : Text("Search Results"))
                     .accessibilityIdentifier("task.list")
                 }
@@ -167,10 +178,20 @@ private struct TaskListPane: View {
 }
 
 extension TaskListPane {
+    /// Whether a press of Delete is one of the list's keys that move the
+    /// selected task to Recently Deleted.
+    fileprivate static func deletes(_ press: KeyPress) -> Bool {
+        let pressed = press.modifiers.intersection([.control, .option, .shift, .command])
+        return [AppShortcut.deleteTask, AppShortcut.commandDeleteTask].contains { shortcut in
+            shortcut.combo.keyboardShortcut?.modifiers == pressed
+        }
+    }
+
     private var listName: String {
         switch list {
         case .filter(let filter): String(localized: filter.title)
         case .group(let id): store.groupName(id) ?? ""
+        case .shelf(let shelf): String(localized: shelf.title)
         }
     }
 }
@@ -217,19 +238,18 @@ private struct EmptyListView: View {
             } description: {
                 Text(list.emptyMessage)
             } actions: {
-                Button("Capture a Task") { model.newTask() }
+                if case .shelf = list {
+                } else {
+                    Button("Capture a Task") { model.newTask() }
+                }
             }
             .accessibilityIdentifier("list.empty")
         }
     }
 
-    private var emptyTitle: LocalizedStringResource {
-        if case .filter(let filter) = list { filter.emptyTitle } else { "No Tasks in This Group" }
-    }
+    private var emptyTitle: LocalizedStringResource { list.emptyTitle }
 
-    private var symbol: String {
-        if case .filter(let filter) = list { filter.symbol } else { "folder" }
-    }
+    private var symbol: String { list.symbol }
 
     private var loading: CoreStatus? {
         guard store.connection == .connecting else { return nil }

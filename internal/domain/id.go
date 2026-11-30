@@ -35,6 +35,9 @@ type (
 	methodTag    struct{}
 	relationTag  struct{}
 	linkTag      struct{}
+	evidenceTag  struct{}
+	proposalTag  struct{}
+	sourceRunTag struct{}
 )
 
 // Identifier kinds. A distinct type per kind keeps a task ID from being
@@ -75,6 +78,12 @@ type (
 	TaskContactID = ID[relationTag]
 	// TaskLinkID identifies a link of a task.
 	TaskLinkID = ID[linkTag]
+	// EvidenceID identifies the evidence collected of one source object.
+	EvidenceID = ID[evidenceTag]
+	// ProposalID identifies a capture proposal.
+	ProposalID = ID[proposalTag]
+	// SourceRunID identifies one attempt of a scheduled source scan.
+	SourceRunID = ID[sourceRunTag]
 )
 
 // String returns the lowercase canonical form, or "" for the zero ID.
@@ -262,3 +271,24 @@ func ParseOccurrenceID(s string) (OccurrenceID, error) { return parseID[occurTag
 // OccurrenceIDFrom checks that u is a UUIDv4 and returns it as an
 // occurrence ID.
 func OccurrenceIDFrom(u uuid.UUID) (OccurrenceID, error) { return idFrom[occurTag](u) }
+
+// ParseEvidenceID parses a lowercase canonical UUIDv4 string.
+func ParseEvidenceID(s string) (EvidenceID, error) { return parseID[evidenceTag](s) }
+
+// EvidenceIDFrom checks that u is a UUIDv4 and returns it as an evidence
+// ID.
+func EvidenceIDFrom(u uuid.UUID) (EvidenceID, error) { return idFrom[evidenceTag](u) }
+
+// ParseProposalID parses a lowercase canonical UUIDv4 string.
+func ParseProposalID(s string) (ProposalID, error) { return parseID[proposalTag](s) }
+
+// ProposalIDFrom checks that u is a UUIDv4 and returns it as a proposal
+// ID.
+func ProposalIDFrom(u uuid.UUID) (ProposalID, error) { return idFrom[proposalTag](u) }
+
+// ParseSourceRunID parses a lowercase canonical UUIDv4 string.
+func ParseSourceRunID(s string) (SourceRunID, error) { return parseID[sourceRunTag](s) }
+
+// SourceRunIDFrom checks that u is a UUIDv4 and returns it as a source run
+// ID.
+func SourceRunIDFrom(u uuid.UUID) (SourceRunID, error) { return idFrom[sourceRunTag](u) }

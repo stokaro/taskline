@@ -212,6 +212,7 @@ func fixtures(c *qt.C) []fixture {
 			{ID: fxLinkB, Kind: "source_reference", Target: "mail:42", SourceOriginID: fxSource, CreatedAt: fxTime(6), UpdatedAt: fxTime(6)},
 			{ID: fxLinkC, Kind: "task_reference", Target: fxTaskA, TargetDeleted: true, CreatedAt: fxTime(6), UpdatedAt: fxTime(6)},
 		},
+		OrganizationAssignedBy: &ipc.OrganizationAssignedBy{ActorKind: ipc.AssignerUser, At: fxTime(4)},
 	}
 	stale := failure(ipc.CodeRevisionConflict, false, "the contact changed since revision 1")
 	staleContact := ada
@@ -369,6 +370,8 @@ func fixtures(c *qt.C) []fixture {
 		}}}},
 		{"TaskDetail/organization", ipc.TaskDetail{Task: done, OriginSummary: ipc.OriginSummary{
 			Origins: []ipc.Origin{{Scope: "organization", OrganizationID: fxOrg}}, OrganizationKeyEligible: true,
+		}, OrganizationAssignedBy: &ipc.OrganizationAssignedBy{
+			ActorKind: ipc.AssignerClient, ClientName: "claude-personal", At: fxTime(4),
 		}}},
 		{"TaskDetail/no-content", ipc.TaskDetail{Task: created, OriginSummary: ipc.OriginSummary{Origins: []ipc.Origin{}}}},
 		{"TaskDetail/relations", related},

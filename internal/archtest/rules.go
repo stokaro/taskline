@@ -195,6 +195,14 @@ func connectorRules() []Rule {
 		AllowOnly: []string{m("internal/connectors/contract"), m("internal/domain"), m("internal/invariant"), pkgErrx},
 		AllowStd:  true,
 		Deny:      []string{pkgSQL, "net/http", "os", pkgExec, "syscall", pkgUnsafe},
+	}, {
+		Name: "source-schedule-is-pure",
+		Reason: "when a scan is due, how missed slots coalesce and how retries back off are decided from values " +
+			"alone, so the scheduler, the store and the property tests share the rules without a clock",
+		Scope:     []string{m("internal/connectors/schedule")},
+		AllowOnly: []string{m("internal/connectors/schedule")},
+		AllowStd:  true,
+		Deny:      impure(),
 	}}
 }
 
@@ -274,9 +282,12 @@ func keyRoutingRules() []Rule {
 // interface of its own either. The router's package and its tests are
 // allowed as well.
 //
-// A source is read only inside the connector packages: the collector,
-// the adapters, which may wrap one another, and the contract suite that
-// tests them.
+// A source is read only by the collector, which calls an adapter with the
+// profile that acquisition routing granted, by the contract suite that
+// tests adapters and by the fake adapter's own tests. The collector must
+// also ask for the routing decision; the two test packages read fixtures
+// without a store and are exempt. A new adapter that wraps another, or a
+// new reader of a source, is a reviewed change to this rule.
 func MethodRules() []MethodRule {
 	return []MethodRule{
 		{
@@ -290,9 +301,28 @@ func MethodRules() []MethodRule {
 			Name: "sources-read-by-the-collector",
 			Reason: "an adapter reads a source, and an installed CLI runs a model to do it; only the collector calls " +
 				"one, after acquisition routing selected the access profile (application.Service.RouteAcquisition), " +
-				"so no command, transport or inference adapter reaches a source around that decision",
-			Method:  "Acquire",
-			AllowIn: []string{m("internal/connectors")},
+				"so no command, transport, inference adapter or other adapter reaches a source around that decision",
+			Method: "Acquire",
+			AllowIn: []string{
+				m("internal/connectors/collector"), m("internal/connectors/contract/contracttest"), m("internal/connectors/fake"),
+			},
+			Requires:       "RouteAcquisition",
+			RequiresExempt: []string{m("internal/connectors/contract/contracttest"), m("internal/connectors/fake")},
+		},
+		{
+			Name: "channel-updates-from-the-runner",
+			Reason: "ReceiveChannelUpdate runs commands as the owner of a channel and trusts that the update came from " +
+				"the channel's adapter and that its reference was opened with the channel's key; only the channel runner " +
+				"hands it one",
+			Method:  "ReceiveChannelUpdate",
+			AllowIn: []string{m("internal/application"), m("internal/channels/runner"), m("internal/storage/sqlite/_test")},
+		},
+		{
+			Name: "channel-deliveries-sent-by-the-runner",
+			Reason: "a claimed delivery is marked attempted and must be sent and finished; only the channel runner, " +
+				"which holds the adapters and the secrets, claims and finishes one",
+			Method:  "ClaimChannelDelivery",
+			AllowIn: []string{m("internal/application"), m("internal/channels/runner")},
 		},
 		{
 			Name: "grants-redeemed-by-the-core",
@@ -316,6 +346,14 @@ func MethodRules() []MethodRule {
 // way, and they alone make the messages a channel adapter sends, so only
 // the command layer calls them, after it read the channel, the task and
 // its origins in one transaction.
+//
+// An inference key is built only by the core's wiring, from the secret of
+// the credential a grant redeemed to, and by the inference packages
+// themselves, whose live probe takes a key from its configuration. The
+// adapters refuse a call without a key before they send a byte, so a
+// package that cannot build one cannot send note content to a model. A
+// rule on the adapters' method would name Complete, which the command
+// layer calls on tasks, so the key is the gate.
 //
 // The command layer in turn trusts its store, so only the core's wiring
 // and the command that starts it build a service: a package that built
@@ -374,6 +412,15 @@ func FuncRules() []FuncRule {
 				"only the domain, the command layer and the store build them",
 			Funcs:   []string{dom("CreateCredentialEligibility"), dom("RestoreCredentialEligibility")},
 			AllowIn: []string{m("internal/domain"), m("internal/application"), m("internal/storage"), m("internal/keyrouting/_test")},
+		},
+		{
+			Name: "inference-keys-built-by-the-core",
+			Reason: "an inference key is the secret of a redeemed grant's credential; only the core's wiring reads it " +
+				"from the secret store, so an adapter, which refuses a call without a key before it sends anything, " +
+				"reaches a model only through key routing",
+			Funcs:      []string{m("internal/ai/inference") + ".NewKey"},
+			AllowIn:    []string{m("internal/core"), m("internal/ai/inference")},
+			AllowTests: true,
 		},
 	}
 }

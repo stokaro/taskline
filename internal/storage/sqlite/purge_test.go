@@ -142,7 +142,8 @@ func TestPurgeRemovesADeletedTaskAndWhatRefersToIt(t *testing.T) {
 	c.Assert(column[string](c, db, `SELECT id FROM tasks`), qt.DeepEquals, []string{kept.String()})
 	refs := column[string](c, db, `SELECT DISTINCT m.name FROM sqlite_schema AS m, pragma_foreign_key_list(m.name) AS fk
 		WHERE m.type = 'table' AND fk."table" = 'tasks' ORDER BY m.name`)
-	c.Assert(refs, qt.DeepEquals, []string{"field_overrides", "provenance_edges", "reminders", "task_contacts", "task_links"},
+	c.Assert(refs, qt.DeepEquals,
+		[]string{"capture_proposals", "field_overrides", "provenance_edges", "reminders", "task_contacts", "task_links"},
 		qt.Commentf("a new reference needs a purge step"))
 	c.Assert(column[int](c, db, `SELECT count(*) FROM reminder_occurrences WHERE reminder_id = ?`, reminders[0]), qt.DeepEquals,
 		[]int{0}, qt.Commentf("the occurrences go with their reminder"))

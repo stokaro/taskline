@@ -282,6 +282,13 @@
       ],
       "type": "object"
     },
+    "AssignerKind": {
+      "enum": [
+        "user",
+        "client"
+      ],
+      "type": "string"
+    },
     "BackupResult": {
       "properties": {
         "path": {
@@ -525,7 +532,8 @@
     "ClientKind": {
       "enum": [
         "local",
-        "mcp_client"
+        "mcp_client",
+        "channel"
       ],
       "type": "string"
     },
@@ -2325,6 +2333,27 @@
       ],
       "type": "object"
     },
+    "OrganizationAssignedBy": {
+      "properties": {
+        "actor_kind": {
+          "$ref": "#/$defs/AssignerKind"
+        },
+        "at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "client_name": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "actor_kind",
+        "at"
+      ],
+      "type": "object"
+    },
     "OrganizationAssignment": {
       "enum": [
         "inherited",
@@ -3429,6 +3458,9 @@
           },
           "maxItems": 100,
           "type": "array"
+        },
+        "organization_assigned_by": {
+          "$ref": "#/$defs/OrganizationAssignedBy"
         },
         "organization_assignment": {
           "$ref": "#/$defs/OrganizationAssignment"

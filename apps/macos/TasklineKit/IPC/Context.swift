@@ -11,6 +11,8 @@ extension IPC {
     public enum ClientKind: String, Codable, CaseIterable, Sendable {
         case local
         case mcpClient = "mcp_client"
+        /// A command that arrived through a notification channel.
+        case channel
     }
 
     /// Saves the resume note of a task or a group at the revision the client

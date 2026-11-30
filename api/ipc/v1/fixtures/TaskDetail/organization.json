@@ -34,5 +34,10 @@
     "organization_key_eligible": true
   },
   "contacts": [],
-  "links": []
+  "links": [],
+  "organization_assigned_by": {
+    "actor_kind": "client",
+    "client_name": "claude-personal",
+    "at": "2026-11-27T09:04:00.123456Z"
+  }
 }

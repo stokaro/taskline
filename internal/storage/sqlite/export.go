@@ -42,20 +42,33 @@ type exportRule struct{ omit []string }
 // are in the secret store alone, so its tables hold nothing to leave out
 // beyond that hash. A credential
 // eligibility names the credential and where it may be used, never the
-// key, so the routing records go out whole.
+// key, so the routing records go out whole. A credential control holds
+// the reference of its key in the secret store, never the key, so it and
+// its health go out whole too; a store restored on another machine
+// finds no key under the reference until the user replaces it.
+// Collected evidence, the versions seen, the positions and the proposals
+// go out whole too: an export is the owner's copy of the store, and a
+// restore that lost them would read every source again and propose again
+// what was dismissed. The schedules and their runs go out whole as well;
+// a run left running in a restored store is fenced when the core starts.
 func exportRules() map[string]exportRule {
 	return map[string]exportRule{
 		"audit_records":                      {},
+		"capture_proposals":                  {},
 		"change_records":                     {},
+		"channel_deliveries":                 {},
 		"channel_organizations":              {},
 		"channel_refusals":                   {},
 		"channel_states":                     {omit: []string{"pairing_code_hash"}},
 		"channels":                           {},
+		"client_kinds":                       {},
 		"command_receipts":                   {},
 		"contact_methods":                    {},
 		"contacts":                           {},
+		"credential_controls":                {},
 		"credential_eligibilities":           {},
 		"credential_endpoints":               {},
+		"credential_health":                  {},
 		"credential_models":                  {},
 		"current_contexts":                   {},
 		"deleted_ids":                        {},
@@ -73,7 +86,12 @@ func exportRules() map[string]exportRule {
 		"source_access_profiles":             {},
 		"source_connection_resources":        {},
 		"source_connections":                 {},
+		"source_evidence":                    {},
+		"source_evidence_versions":           {},
 		"source_origins":                     {},
+		"source_progress":                    {},
+		"source_runs":                        {},
+		"source_schedules":                   {},
 		"store_metadata":                     {omit: []string{"restore_generation"}},
 		"task_contacts":                      {},
 		"task_links":                         {},

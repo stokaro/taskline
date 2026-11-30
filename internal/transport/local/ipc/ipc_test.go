@@ -141,7 +141,7 @@ func TestLimitsAndMethods(t *testing.T) {
 	c.Assert(ipc.ListOrder("").Enum(), qt.DeepEquals, []string{"created", "manual"})
 	c.Assert(ipc.SearchField("").Enum(), qt.DeepEquals, []string{"title", "excerpt", "details"})
 	c.Assert(ipc.ContextKind("").Enum(), qt.DeepEquals, []string{"task", "group"})
-	c.Assert(ipc.ClientKind("").Enum(), qt.DeepEquals, []string{"local", "mcp_client"})
+	c.Assert(ipc.ClientKind("").Enum(), qt.DeepEquals, []string{"local", "mcp_client", "channel"})
 }
 
 func id[T any](c *qt.C, parse func(uuid.UUID) (T, error)) T {
@@ -323,6 +323,52 @@ func TestTaskDetailOf(t *testing.T) {
 		c.Assert(err, qt.IsNil)
 		c.Assert(string(b), qt.Equals, tc.json, qt.Commentf("%s", tc.name))
 	}
+}
+
+// TestOrganizationAssignedBy renders the author of a task's explicit
+// organization: an MCP client by its name, a local program as the user
+// with no name, and the core itself not at all.
+func TestOrganizationAssignedBy(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	at := time.Date(2026, 11, 26, 10, 0, 0, 0, time.UTC)
+	task, err := domain.CreateTask(domain.NewTask{
+		ID: id(c, domain.TaskIDFrom), WorkspaceID: id(c, domain.WorkspaceIDFrom), Title: "Synthetic", At: at,
+		By: id(c, domain.PrincipalIDFrom),
+	})
+	c.Assert(err, qt.IsNil)
+	r := task.Record()
+	principal := id(c, domain.PrincipalIDFrom)
+	tests := []struct {
+		name   string
+		author domain.Author
+		json   string
+	}{
+		{
+			name:   "client",
+			author: domain.Author{Principal: principal, Kind: domain.ClientMCP, Client: id(c, domain.ClientIDFrom), ClientName: "claude-acme"},
+			json:   `{"actor_kind":"client","client_name":"claude-acme","at":"2026-11-26T10:05:00Z"}`,
+		},
+		{
+			name:   "user",
+			author: domain.Author{Principal: principal, Kind: domain.ClientLocal, ClientName: "taskline"},
+			json:   `{"actor_kind":"user","at":"2026-11-26T10:05:00Z"}`,
+		},
+		{name: "system", author: domain.Author{Principal: principal, Kind: domain.ClientSystem}, json: `null`},
+	}
+	for _, tc := range tests {
+		o, err := domain.NewFieldOverride(domain.FieldOverrideRecord{
+			WorkspaceID: r.WorkspaceID, TaskID: r.ID, Field: domain.FieldOrganization, Author: tc.author, Revision: 2,
+			At: at.Add(5 * time.Minute),
+		})
+		c.Assert(err, qt.IsNil)
+		got := ipc.TaskDetailOf(application.TaskDetail{Task: application.TaskEntity{Task: task}, OrganizationOverride: &o}, time.Time{})
+		b, err := json.Marshal(got.OrganizationAssignedBy)
+		c.Assert(err, qt.IsNil)
+		c.Assert(string(b), qt.Equals, tc.json, qt.Commentf("%s", tc.name))
+	}
+	got := ipc.TaskDetailOf(application.TaskDetail{Task: application.TaskEntity{Task: task}}, time.Time{})
+	c.Assert(got.OrganizationAssignedBy, qt.IsNil, qt.Commentf("no override, no member"))
 }
 
 // TestAMaximalNotificationFitsInAFrame encodes a changes.committed with

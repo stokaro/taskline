@@ -233,6 +233,7 @@ extension IPC {
         case tasksMove = "tasks.move"
         case tasksAssignOrganization = "tasks.assign_organization"
         case organizationsUpdate = "organizations.update"
+        case organizationsList = "organizations.list"
         case groupsList = "groups.list"
         case groupsCreate = "groups.create"
         case groupsUpdate = "groups.update"
@@ -252,5 +253,12 @@ extension IPC {
         case remindersUpdate = "reminders.update"
         case remindersDelete = "reminders.delete"
         case alertsList = "alerts.list"
+        case contactsCreate = "contacts.create"
+        case contactsList = "contacts.list"
+        case tasksAddLink = "tasks.add_link"
+        case tasksUpdateLink = "tasks.update_link"
+        case tasksRemoveLink = "tasks.remove_link"
+        case tasksAddContact = "tasks.add_contact"
+        case tasksRemoveContact = "tasks.remove_contact"
     }
 }

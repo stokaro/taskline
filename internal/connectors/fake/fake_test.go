@@ -393,3 +393,19 @@ func TestAcquireRefusesWithoutReading(t *testing.T) {
 	// Neither counts as a request to the source.
 	qt.Assert(t, s.Requests(), qt.Equals, 0)
 }
+
+// An object made again after its deletion goes on from the version of its
+// tombstone: a version names one state of the object, so a version the
+// store saw before the deletion never comes back with other content.
+func TestRecreatedObjectNeverRepeatsAVersion(t *testing.T) {
+	t.Parallel()
+	s := fake.New(fake.Config{})
+	s.Put(account, resource, fake.Object{ID: "a", Title: "Task a", At: at(1)})
+	s.Delete(account, resource, "a", at(2))
+	s.Put(account, resource, fake.Object{ID: "a", Title: "Task a made again", At: at(3)})
+	p, err := s.Acquire(t.Context(), req(t, "", 5))
+	qt.Assert(t, err, qt.IsNil)
+	qt.Assert(t, ids(p), qt.DeepEquals, []string{"a"})
+	qt.Assert(t, p.Items[0].Version, qt.Equals, "r3")
+	qt.Assert(t, p.Items[0].Title, qt.Equals, "Task a made again")
+}
