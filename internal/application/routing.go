@@ -89,10 +89,32 @@ func (s *Service) RouteTasks(ctx context.Context, actor Actor, q RouteTasks) (Ta
 	return out, nil
 }
 
-// VerifyAnalysisNotes checks the text and provenance before returning results.
-func (s *Service) VerifyAnalysisNotes(ctx context.Context, ws domain.WorkspaceID, notes []keyrouting.Note) error {
+// AnalysisBinding identifies the credential and generation that produced an
+// analysis result. Manual credential controls invalidate earlier bindings.
+type AnalysisBinding struct {
+	Credential          domain.CredentialID
+	EligibilityRevision domain.Revision
+	Generation          int64
+}
+
+// VerifyAnalysisResult checks the exact notes and still-authorized key
+// binding from one committed snapshot before returning a result.
+func (s *Service) VerifyAnalysisResult(ctx context.Context, ws domain.WorkspaceID, notes []keyrouting.Note, binding AnalysisBinding) error {
 	return s.store.View(ctx, func(ctx context.Context, tx ReadTx) error {
-		return verifyAnalysisNotes(ctx, tx, ws, notes)
+		if err := verifyAnalysisNotes(ctx, tx, ws, notes); err != nil {
+			return err
+		}
+		if err := verifyCredentialBinding(ctx, tx, ws, binding.Credential, binding.EligibilityRevision); err != nil {
+			return err
+		}
+		managed, err := tx.ManagedCredential(ctx, ws, binding.Credential)
+		if err != nil {
+			return err
+		}
+		if managed.Control.Generation() != binding.Generation || managed.Control.StateAt(s.now()) != domain.CredentialEnabled {
+			return ErrAnalysisStale
+		}
+		return nil
 	})
 }
 

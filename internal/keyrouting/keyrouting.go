@@ -108,11 +108,11 @@ func (r Request) check() error {
 	return nil
 }
 
-// noteDigest is the SHA-256 digest of the IDs, the origins and the
+// NoteDigest is the SHA-256 digest of the IDs, the origins and the
 // contents of notes, in order. Each field is length-prefixed, so no two
 // lists share a digest by moving bytes between fields; an origin set is
 // in a fixed order already ([domain.OriginSet.Origins]).
-func noteDigest(notes []Note) [sha256.Size]byte {
+func NoteDigest(notes []Note) [sha256.Size]byte {
 	h := sha256.New()
 	var buf []byte
 	field := func(s string) {
@@ -215,7 +215,7 @@ func (g Grant) Redeem(notes []Note) (Credential, error) {
 	switch {
 	case g.IsZero():
 		return Credential{}, errx.ClassifyNew("the grant names no credential", ErrNoGrant)
-	case !slices.Equal(noteIDs(notes), g.notes) || noteDigest(notes) != g.digest:
+	case !slices.Equal(noteIDs(notes), g.notes) || NoteDigest(notes) != g.digest:
 		return Credential{}, errx.ClassifyNew("the notes are not the ones the grant was decided for", ErrGrantMismatch)
 	case !g.spent.CompareAndSwap(false, true):
 		return Credential{}, errx.ClassifyNew("the grant was redeemed before", ErrGrantSpent)
@@ -317,7 +317,7 @@ func Decide(candidates []domain.CredentialEligibility, req Request) (Decision, e
 	if err := req.check(); err != nil {
 		return Decision{}, err
 	}
-	ids, digest := noteIDs(req.Notes), noteDigest(req.Notes)
+	ids, digest := noteIDs(req.Notes), NoteDigest(req.Notes)
 	var d Decision
 	for i := range candidates {
 		c := &candidates[i]

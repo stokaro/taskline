@@ -27,10 +27,11 @@ const (
 type noteAnalyzer struct {
 	svc        *application.Service
 	dispatcher *dispatcher
+	cache      *analysisCache
 }
 
 func newNoteAnalyzer(svc *application.Service, store secrets.Store, storeID string) noteAnalyzer {
-	a := noteAnalyzer{svc: svc}
+	a := noteAnalyzer{svc: svc, cache: &analysisCache{}}
 	if store != nil {
 		a.dispatcher = newDispatcher(svc, credentialSecrets{store: store, scope: storeID}, nil)
 	}
@@ -55,6 +56,13 @@ func (a noteAnalyzer) AnalyzeNotes(
 	if reservation(call) > analysisCallLimit {
 		return out, domain.Invalid("task_ids", domain.ReasonTooMany, "the selected notes exceed the analysis budget")
 	}
+	fingerprint, err := analysisFingerprint(query, route.Notes, call)
+	if err != nil {
+		return out, err
+	}
+	if cached, ok := a.reuse(ctx, query.Workspace, route, fingerprint); ok {
+		return cached, nil
+	}
 	run, err := a.svc.StartInferenceRun(ctx, query.Workspace, application.NewRun{
 		Purpose: domain.PurposeAnalysis, Duration: analysisDuration, MaxAttempts: analysisAttempts,
 		MaxTokens: analysisAttempts * reservation(call),
@@ -77,10 +85,14 @@ func (a noteAnalyzer) AnalyzeNotes(
 	if err != nil {
 		return ipc.AnalysisResult{State: analysisFailure(err)}, nil
 	}
-	if err := a.svc.VerifyAnalysisNotes(ctx, query.Workspace, route.Notes); err != nil {
+	if err := a.svc.VerifyAnalysisResult(ctx, query.Workspace, route.Notes, resp.Binding); err != nil {
 		return ipc.AnalysisResult{State: analysisFailure(err)}, nil
 	}
-	return checkedExcerpt(resp, route.Notes), nil
+	out = checkedExcerpt(resp.Response, route.Notes)
+	if out.State == ipc.AnalysisExcerpt || out.State == ipc.AnalysisNoAction {
+		a.cache.remember(fingerprint, analysisCacheEntry{result: out, binding: resp.Binding})
+	}
+	return out, nil
 }
 
 func analysisFailure(err error) ipc.AnalysisState {

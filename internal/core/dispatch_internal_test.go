@@ -152,9 +152,10 @@ func (e *dispatchEnv) send(run domain.RunID, tasks ...domain.TaskID) (inference.
 		Workspace: e.ws, Tasks: tasks, Principal: e.actor.Principal, Model: "model-a", Endpoint: testEndpoint,
 	})
 	e.c.Assert(err, qt.IsNil)
-	return e.d.dispatch(e.c.Context(), dispatchRequest{
+	result, err := e.d.dispatch(e.c.Context(), dispatchRequest{
 		Workspace: e.ws, Run: run, Route: route, Model: "model-a", MaxOutputTokens: 100,
 	})
+	return result.Response, err
 }
 
 // task creates a task of the organization; zero makes it explicitly

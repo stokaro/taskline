@@ -30,6 +30,7 @@ import (
 
 // attemptService is what the dispatch needs of the command layer.
 type attemptService interface {
+	VerifyAnalysisResult(ctx context.Context, ws domain.WorkspaceID, notes []keyrouting.Note, binding application.AnalysisBinding) error
 	CredentialStandings(ctx context.Context, ws domain.WorkspaceID) ([]application.CredentialStatus, error)
 	ReserveAttempt(ctx context.Context, ws domain.WorkspaceID, req application.AttemptRequest) (application.Attempt, error)
 	SettleAttempt(
@@ -129,23 +130,28 @@ func reservation(r inference.Request) int64 {
 	return r.InputBound() + int64(r.MaxOutputTokens)
 }
 
+type dispatchResult struct {
+	inference.Response
+	Binding application.AnalysisBinding
+}
+
 // dispatch makes the attempts of one logical request in the order of the
 // ranking, until one succeeds or a failure ends the request. A failure
 // that says the key or its account cannot serve now (an invalid key,
 // quota, a rate limit or a transient failure) falls back to the next
 // grant; any other failure is the request's own and returns. The run's
 // budget bounds every attempt, so the fallback never exceeds it.
-func (d *dispatcher) dispatch(ctx context.Context, req dispatchRequest) (inference.Response, error) {
+func (d *dispatcher) dispatch(ctx context.Context, req dispatchRequest) (dispatchResult, error) {
 	call, err := req.modelRequest()
 	if err != nil {
-		return inference.Response{}, err
+		return dispatchResult{}, err
 	}
 	if validationErr := call.Validate(); validationErr != nil {
-		return inference.Response{}, validationErr
+		return dispatchResult{}, validationErr
 	}
 	standings, err := d.svc.CredentialStandings(ctx, req.Workspace)
 	if err != nil {
-		return inference.Response{}, err
+		return dispatchResult{}, err
 	}
 	standing := make(map[domain.CredentialID]keyrouting.Standing, len(standings))
 	for i := range standings {
@@ -165,7 +171,7 @@ func (d *dispatcher) dispatch(ctx context.Context, req dispatchRequest) (inferen
 		case err == nil:
 			return resp, nil
 		case !next:
-			return inference.Response{}, err
+			return dispatchResult{}, err
 		}
 		if dd, ok := errors.AsType[*domain.BudgetDeferredError](err); ok {
 			failure.Deferred = dd
@@ -179,20 +185,20 @@ func (d *dispatcher) dispatch(ctx context.Context, req dispatchRequest) (inferen
 		}
 		failure.Last = err
 	}
-	return inference.Response{}, errx.Classify(failure, errNoCredential)
+	return dispatchResult{}, errx.Classify(failure, errNoCredential)
 }
 
 // attempt makes one attempt with the grant g. It reports whether the
 // dispatch should try the next grant after a failure.
 func (d *dispatcher) attempt(
 	ctx context.Context, req dispatchRequest, g *keyrouting.Grant, call inference.Request, tokens int64,
-) (resp inference.Response, next bool, err error) {
+) (dispatchResult, bool, error) {
 	cred, err := g.Redeem(req.Route.Notes)
 	if err != nil {
-		return inference.Response{}, false, err
+		return dispatchResult{}, false, err
 	}
 	if cred.Workspace() != req.Workspace {
-		return inference.Response{}, false, keyrouting.ErrGrantMismatch
+		return dispatchResult{}, false, keyrouting.ErrGrantMismatch
 	}
 	a, err := d.svc.ReserveAttempt(ctx, req.Workspace, application.AttemptRequest{
 		Run: req.Run, Credential: cred.ID(), Tokens: tokens, EligibilityRevision: cred.Revision(), Notes: req.Route.Notes,
@@ -201,9 +207,9 @@ func (d *dispatcher) attempt(
 		if dd, ok := errors.AsType[*domain.BudgetDeferredError](err); ok {
 			// A run's limits end the request; a credential's budget
 			// leaves the next credential to try.
-			return inference.Response{}, !dd.Reason.Final(), err
+			return dispatchResult{}, !dd.Reason.Final(), err
 		}
-		return inference.Response{}, errors.Is(err, application.ErrCredentialUnavailable), err
+		return dispatchResult{}, errors.Is(err, application.ErrCredentialUnavailable), err
 	}
 	// The attempt is settled whatever happens to ctx from here.
 	settleCtx := context.WithoutCancel(ctx)
@@ -219,15 +225,28 @@ func (d *dispatcher) attempt(
 		}
 		_, serr := d.svc.SettleAttempt(settleCtx, req.Workspace, a.Reservation,
 			domain.AttemptUsage{Accounting: domain.UsageMeasured}, o)
-		return inference.Response{}, o.Failure != "", errors.Join(err, serr)
+		return dispatchResult{}, o.Failure != "", errors.Join(err, serr)
+	}
+	binding := application.AnalysisBinding{
+		Credential: cred.ID(), EligibilityRevision: cred.Revision(), Generation: a.Generation,
+	}
+	// Reading the secret may block on the platform store. Recheck after it
+	// returns, so an organization move while it waited cannot reach a model.
+	if verifyErr := d.svc.VerifyAnalysisResult(ctx, req.Workspace, req.Route.Notes, binding); verifyErr != nil {
+		_, settleErr := d.svc.SettleAttempt(settleCtx, req.Workspace, a.Reservation,
+			domain.AttemptUsage{Accounting: domain.UsageMeasured}, domain.CredentialOutcome{})
+		return dispatchResult{}, false, errors.Join(verifyErr, settleErr)
 	}
 	call.Model = cred.Model()
-	resp, err = adapter.Complete(ctx, inference.Call{Endpoint: cred.Endpoint(), Key: key, Request: call})
+	resp, err := adapter.Complete(ctx, inference.Call{Endpoint: cred.Endpoint(), Key: key, Request: call})
 	usage, o, next := judge(resp, err)
 	if _, serr := d.svc.SettleAttempt(settleCtx, req.Workspace, a.Reservation, usage, o); serr != nil {
-		return inference.Response{}, false, errors.Join(err, serr)
+		return dispatchResult{}, false, errors.Join(err, serr)
 	}
-	return resp, next, err
+	if err != nil {
+		return dispatchResult{}, next, err
+	}
+	return dispatchResult{Response: resp, Binding: binding}, false, nil
 }
 
 // judge maps the end of an attempt to its usage, the outcome for the
