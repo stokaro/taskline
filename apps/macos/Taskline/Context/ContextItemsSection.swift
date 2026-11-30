@@ -15,7 +15,7 @@ struct ContextItemsSection: View {
     @State private var history: IPC.ContextItemView?
 
     var body: some View {
-        DisclosureGroup("Facts and Decisions", isExpanded: $expanded) {
+        SectionDisclosure(title: "Facts and Decisions", identifier: "context.facts", expanded: $expanded) {
             VStack(alignment: .leading, spacing: 8) {
                 if let problem {
                     Text(problem).font(.caption).foregroundStyle(Color(.secondaryText))
@@ -53,6 +53,7 @@ struct ContextItemsSection: View {
                     problem = nil
                     draft = Draft(item: nil)
                 }
+                .accessibilityIdentifier("context.fact.add")
                 if more { Button("Load More") { Task { await load(after: items.last?.id) } } }
                 Button("Refresh") { Task { await load() } }
                 if loading { ProgressView().controlSize(.small).accessibilityLabel(Text("Loading")) }
@@ -78,10 +79,12 @@ struct ContextItemsSection: View {
             }
             TextField("Fact or Decision", text: draftBinding(\.statement.text, default: ""), axis: .vertical)
                 .lineLimit(2...5)
+                .accessibilityIdentifier("context.fact.text")
             TextField("Reason", text: reasonBinding, axis: .vertical).lineLimit(1...3)
             HStack {
                 Button("Save") { Task { await save() } }
                     .disabled(draft?.canSave != true)
+                    .accessibilityIdentifier("context.fact.save")
                 Button("Cancel") {
                     draft = nil
                     problem = nil

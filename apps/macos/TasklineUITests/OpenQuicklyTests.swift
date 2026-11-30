@@ -154,6 +154,56 @@ final class OpenQuicklyTests: XCTestCase {
         taskline.expect("closing Open Quickly activated Taskline", timeout: 2) { !$0.isActive }
         taskline.quit()
     }
+
+    /// Adding a fact and acknowledging it in Changes leaves the task open.
+    /// The local helper retains both the fact and the acknowledgement on relaunch.
+    @MainActor
+    func testContextFactStaysAfterItsExactChangeIsSeen() throws {
+        let taskline = try TestApp("oq-changes", welcomeShown: true)
+        addTeardownBlock { @MainActor in taskline.finish() }
+        let app = taskline.app
+        let title = "Renew the passport"
+        let fact = "Appointments open on Thursdays."
+        app.launch()
+        XCTAssert(taskline.windowCapture.waitForExistence(timeout: 15))
+        taskline.capture([title])
+        taskline.openQuicklyCard(title)
+
+        let facts = app.buttons["context.facts"]
+        XCTAssert(facts.waitForExistence(timeout: 10))
+        facts.click()
+        let add = app.buttons["context.fact.add"]
+        XCTAssert(add.waitForExistence(timeout: 10))
+        add.click()
+        let input = app.descendants(matching: .any)["context.fact.text"]
+        XCTAssert(input.waitForExistence(timeout: 10))
+        input.click()
+        input.typeText(fact)
+        app.buttons["context.fact.save"].click()
+        XCTAssert(input.waitForNonExistence(timeout: 10), "the fact was not saved")
+        facts.click()
+
+        let changes = app.buttons["context.changes"]
+        changes.click()
+        let seen = app.buttons["context.change.seen"]
+        XCTAssert(seen.waitForExistence(timeout: 10), "the fact did not create an unread change")
+        XCTAssert(app.staticTexts[fact].exists, "the unread change is a different fact")
+        seen.click()
+        let empty = app.staticTexts["No new facts or decisions."]
+        XCTAssert(empty.waitForExistence(timeout: 10), "the change stayed unread")
+        XCTAssert(app.buttons["context.start"].exists, "acknowledging the fact changed the task status")
+
+        taskline.quit()
+        app.launch()
+        XCTAssert(taskline.windowCapture.waitForExistence(timeout: 15))
+        taskline.openQuicklyCard(title)
+        changes.click()
+        XCTAssert(empty.waitForExistence(timeout: 10), "relaunch replayed the acknowledged change")
+        changes.click()
+        facts.click()
+        XCTAssert(app.staticTexts[fact].waitForExistence(timeout: 10), "relaunch lost the fact")
+        taskline.quit()
+    }
 }
 
 extension TestApp {
@@ -184,6 +234,16 @@ extension TestApp {
         let focused = XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "hasKeyboardFocus == true"), object: openQuicklyField)
         XCTAssertEqual(XCTWaiter().wait(for: [focused], timeout: 5), .completed, "the search field has no focus")
+    }
+
+    func openQuicklyCard(_ title: String) {
+        openQuickly()
+        app.typeText(title)
+        let row = app.buttons.matching(identifier: "openQuickly.row")
+            .matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
+        XCTAssert(row.waitForExistence(timeout: 10), "Open Quickly did not find “\(title)”")
+        row.click()
+        expectCard(title)
     }
 
     /// Resumes the task titled title through Open Quickly: the title, then

@@ -13,7 +13,7 @@ struct ContextChangesSection: View {
     @State private var problem: LocalizedStringResource?
 
     var body: some View {
-        DisclosureGroup("Changes Since Last Seen", isExpanded: $expanded) {
+        SectionDisclosure(title: "Changes Since Last Seen", identifier: "context.changes", expanded: $expanded) {
             if let problem {
                 Text(problem).font(.caption).foregroundStyle(Color(.alertText))
             }
@@ -40,7 +40,6 @@ struct ContextChangesSection: View {
                 if busy { ProgressView().controlSize(.small).accessibilityLabel(Text("Loading")) }
             }
         }
-        .accessibilityIdentifier("context.changes")
         .task(id: expanded) {
             if expanded && !loaded { await load() }
         }

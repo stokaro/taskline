@@ -26,20 +26,9 @@ struct TaskReferencesSection: View {
     var body: some View {
         if let references = store.references(of: task.id) {
             Section {
-                Button {
-                    expanded.toggle()
-                } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: expanded ? "chevron.down" : "chevron.right")
-                            .imageScale(.small)
-                            .accessibilityHidden(true)
-                        Text("Links, Contacts and Provenance")
-                    }
-                }
-                .buttonStyle(.plain)
-                .accessibilityValue(Text(expanded ? "Expanded" : "Collapsed"))
-                .accessibilityIdentifier("inspector.references")
-                if expanded {
+                SectionDisclosure(
+                    title: "Links, Contacts and Provenance", identifier: "inspector.references", expanded: $expanded
+                ) {
                     content(references)
                 }
                 // Outside the fold, so adding is one step; the fold opens

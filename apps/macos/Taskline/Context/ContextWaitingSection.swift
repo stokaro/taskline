@@ -8,7 +8,7 @@ struct ContextWaitingSection: View {
     @State private var expanded = false
 
     var body: some View {
-        DisclosureGroup("Waiting for Follow-up", isExpanded: $expanded) {
+        SectionDisclosure(title: "Waiting for Follow-up", identifier: "context.waiting", expanded: $expanded) {
             ForEach(rows) { row in
                 Button {
                     model.context.show(taskID: row.taskID)
@@ -28,6 +28,5 @@ struct ContextWaitingSection: View {
                     .foregroundStyle(Color(.secondaryText))
             }
         }
-        .accessibilityIdentifier("context.waiting")
     }
 }
