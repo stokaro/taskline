@@ -237,6 +237,12 @@ final class AccessibilityAuditTests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [status], timeout: 10), .completed, "the policy change was not observed")
         app.typeKey(.escape, modifierFlags: [])
         XCTAssert(personal.waitForNonExistence(timeout: 5))
+        app.buttons["settings.sourceCoverage"].click()
+        let sources = app.staticTexts["sources.empty"]
+        XCTAssert(sources.waitForExistence(timeout: 10), "source coverage was unavailable in a local-only workspace")
+        try audit(app, "source coverage settings")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssert(sources.waitForNonExistence(timeout: 5))
         app.typeKey("w", modifierFlags: .command)
         taskline.quit()
     }

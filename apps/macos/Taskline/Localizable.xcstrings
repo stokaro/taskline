@@ -630,6 +630,16 @@
         }
       }
     },
+    "Blocked" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Заблокировано"
+          }
+        }
+      }
+    },
     "Bot Token" : {
       "localizations" : {
         "ru" : {
@@ -861,6 +871,16 @@
         }
       }
     },
+    "Choose a Source Scope" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выберите область источника"
+          }
+        }
+      }
+    },
     "Choose a future pause end time." : {
       "localizations" : {
         "ru" : {
@@ -932,6 +952,26 @@
         }
       }
     },
+    "Collection Results Were Truncated" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Результаты сбора были сокращены"
+          }
+        }
+      }
+    },
+    "Collection Will Continue" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сбор продолжится"
+          }
+        }
+      }
+    },
     "Command" : {
       "comment" : "An Open Quickly row that runs a command.",
       "localizations" : {
@@ -982,6 +1022,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Выполнить первую задачу"
+          }
+        }
+      }
+    },
+    "Complete for the Selected Scope" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Полный сбор в выбранной области"
           }
         }
       }
@@ -1237,6 +1287,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Не удалось загрузить предложения"
+          }
+        }
+      }
+    },
+    "Couldn’t Load Source Coverage" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось загрузить сведения о сборе"
           }
         }
       }
@@ -1641,12 +1701,42 @@
         }
       }
     },
+    "Failed" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ошибка"
+          }
+        }
+      }
+    },
+    "Failure Code" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Код ошибки"
+          }
+        }
+      }
+    },
     "Files are not added to tasks. Drop text or a web link instead." : {
       "localizations" : {
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Файлы не добавляются в задачи. Перетащите текст или веб-ссылку."
+          }
+        }
+      }
+    },
+    "Finished" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Завершено"
           }
         }
       }
@@ -1917,6 +2007,16 @@
         }
       }
     },
+    "Interrupted" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Прервано"
+          }
+        }
+      }
+    },
     "It may be upgrading your database. Your tasks are safe, and Taskline keeps checking." : {
       "localizations" : {
         "ru" : {
@@ -1975,6 +2075,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Подпись"
+          }
+        }
+      }
+    },
+    "Last Collection Finished" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Последний завершённый сбор"
+          }
+        }
+      }
+    },
+    "Last Run Started" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запуск последнего сбора"
+          }
+        }
+      }
+    },
+    "Latest Coverage" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Охват последнего запуска"
+          }
+        }
+      }
+    },
+    "Latest Run" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Последний запуск"
           }
         }
       }
@@ -2320,6 +2460,16 @@
         }
       }
     },
+    "Next Eligible Run" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Следующий возможный запуск"
+          }
+        }
+      }
+    },
     "Next Week" : {
       "comment" : "An entry of the Add Reminder menu: a reminder in seven days at 09:00.",
       "localizations" : {
@@ -2337,6 +2487,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ключи ИИ не настроены."
+          }
+        }
+      }
+    },
+    "No Collection Window Recorded" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Интервал сбора ещё не записан"
           }
         }
       }
@@ -2371,6 +2531,36 @@
         }
       }
     },
+    "No Scan Has Finished" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ни один сбор ещё не завершён"
+          }
+        }
+      }
+    },
+    "No Schedule Configured" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Расписание не задано"
+          }
+        }
+      }
+    },
+    "No Sources Configured" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Источники не настроены"
+          }
+        }
+      }
+    },
     "No Task Selected" : {
       "localizations" : {
         "ru" : {
@@ -2397,6 +2587,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "В группе нет задач"
+          }
+        }
+      }
+    },
+    "No Upcoming Run" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Следующих запусков нет"
           }
         }
       }
@@ -2700,6 +2900,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Только уведомления"
+          }
+        }
+      }
+    },
+    "Omitted Records" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пропущенные записи"
           }
         }
       }
@@ -3036,6 +3246,16 @@
         }
       }
     },
+    "Partial" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Частичный"
+          }
+        }
+      }
+    },
     "Pause Channel" : {
       "localizations" : {
         "ru" : {
@@ -3220,6 +3440,16 @@
         }
       }
     },
+    "Read Through" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Собрано по"
+          }
+        }
+      }
+    },
     "Recent Activity" : {
       "comment" : "The activity section of a context card.",
       "localizations" : {
@@ -3257,6 +3487,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Обновить"
+          }
+        }
+      }
+    },
+    "Refresh Requested" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запрошено обновление"
           }
         }
       }
@@ -3703,6 +3943,16 @@
         }
       }
     },
+    "Retry At" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Повторная попытка"
+          }
+        }
+      }
+    },
     "Return saves the note. Escape closes the field." : {
       "comment" : "The hint under the park field.",
       "localizations" : {
@@ -3730,6 +3980,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Роль"
+          }
+        }
+      }
+    },
+    "Run History Is Unavailable" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "История запусков недоступна"
+          }
+        }
+      }
+    },
+    "Running" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выполняется"
           }
         }
       }
@@ -3835,6 +4105,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Сохранение…"
+          }
+        }
+      }
+    },
+    "Schedule Status" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Состояние расписания"
+          }
+        }
+      }
+    },
+    "Scheduled" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "По расписанию"
           }
         }
       }
@@ -4227,6 +4517,46 @@
         }
       }
     },
+    "Source Coverage" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Охват сбора"
+          }
+        }
+      }
+    },
+    "Source Coverage Is Unavailable" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сведения об охвате сбора недоступны"
+          }
+        }
+      }
+    },
+    "Source Coverage…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Охват сбора…"
+          }
+        }
+      }
+    },
+    "Source Scopes" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Области источников"
+          }
+        }
+      }
+    },
     "Start" : {
       "comment" : "Sets an open task to In Progress.",
       "localizations" : {
@@ -4234,6 +4564,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Начать"
+          }
+        }
+      }
+    },
+    "Start of Source" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Начало истории источника"
           }
         }
       }
@@ -4608,6 +4948,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Такой задачи или группы в Taskline нет."
+          }
+        }
+      }
+    },
+    "The Collection Window Is Still Open" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сбор за этот интервал ещё идёт"
           }
         }
       }
@@ -5219,6 +5569,16 @@
         }
       }
     },
+    "Unknown" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Неизвестно"
+          }
+        }
+      }
+    },
     "Unknown Direction" : {
       "localizations" : {
         "ru" : {
@@ -5444,6 +5804,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Где вы остановились и следующий шаг"
+          }
+        }
+      }
+    },
+    "Window End" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Конец интервала"
+          }
+        }
+      }
+    },
+    "Window Start" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Начало интервала"
           }
         }
       }

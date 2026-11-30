@@ -20,8 +20,7 @@ type SourceService interface {
 	GetSourceConnection(
 		ctx context.Context, actor application.Actor, ws domain.WorkspaceID, id domain.SourceConnectionID,
 	) (domain.SourceConnection, error)
-	ListSourceConnections(ctx context.Context, actor application.Actor, ws domain.WorkspaceID) ([]domain.SourceConnection, error)
-	ListSourceSchedules(ctx context.Context, actor application.Actor, ws domain.WorkspaceID) ([]application.SourceSchedule, error)
+	ListSourceOverview(ctx context.Context, actor application.Actor, ws domain.WorkspaceID) (application.SourceOverview, error)
 	ListSourceRuns(ctx context.Context, actor application.Actor, q application.ListSourceRuns) ([]application.SourceRun, error)
 	ScheduleSource(ctx context.Context, actor application.Actor, cmd application.ScheduleSource) (application.MutationResult, error)
 	RefreshSource(ctx context.Context, actor application.Actor, cmd application.RefreshSource) (application.MutationResult, error)
@@ -63,16 +62,12 @@ func (s *Server) listSources(ctx context.Context, actor application.Actor, param
 	if err != nil {
 		return nil, err
 	}
-	schedules, err := s.cfg.Service.ListSourceSchedules(ctx, actor, ws)
-	if err != nil {
-		return nil, err
-	}
-	connections, err := s.cfg.Service.ListSourceConnections(ctx, actor, ws)
+	overview, err := s.cfg.Service.ListSourceOverview(ctx, actor, ws)
 	if err != nil {
 		return nil, err
 	}
 	return ipc.ListSourcesResult{
-		Schedules: convertAll(schedules, ipc.SourceScheduleOf), Connections: convertAll(connections, ipc.SourceConnectionOf),
+		Schedules: convertAll(overview.Scopes, ipc.SourceScopeOf), Connections: convertAll(overview.Connections, ipc.SourceConnectionOf),
 	}, nil
 }
 

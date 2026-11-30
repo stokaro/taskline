@@ -13,6 +13,7 @@ struct SettingsView: View {
     @State private var showsInferenceKeys = false
     @State private var showsNotificationChannels = false
     @State private var showsOrganizations = false
+    @State private var showsSourceCoverage = false
 
     var body: some View {
         Form {
@@ -84,6 +85,8 @@ struct SettingsView: View {
                     .accessibilityIdentifier("settings.organizations")
                 Button("AI Keys…") { showsInferenceKeys = true }
                     .accessibilityIdentifier("settings.inferenceKeys")
+                Button("Source Coverage…") { showsSourceCoverage = true }
+                    .accessibilityIdentifier("settings.sourceCoverage")
             }
         }
         .formStyle(.grouped)
@@ -111,6 +114,9 @@ struct SettingsView: View {
         }
         .sheet(isPresented: $showsOrganizations) {
             OrganizationsView()
+        }
+        .sheet(isPresented: $showsSourceCoverage) {
+            SourceCoverageView()
         }
     }
 

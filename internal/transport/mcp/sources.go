@@ -18,6 +18,7 @@ const (
 )
 
 const (
+	memberProvider   = "provider"
 	memberConnection = "connection_id"
 	memberResource   = "resource"
 	memberSchedule   = "schedule"
@@ -69,19 +70,33 @@ func sourceScheduleSchema() schema {
 	props["last_slot"] = str()
 	props["last_attempt_at"] = timestamp()
 	props["last_complete_at"] = timestamp()
+	props["progress"] = object(schema{
+		"read_through": timestamp(), "attempted_from": timestamp(), "attempted_until": timestamp(),
+		"in_flight": typed("boolean"), "pages": integer(0), "omitted": integer(0), "truncated": typed("boolean"),
+	}, "attempted_until", "in_flight", "pages")
 	props[memberCreatedAt] = timestamp()
 	props[memberUpdatedAt] = timestamp()
 	return object(props, memberConnection, memberResource, memberRevision, memberSchedule,
 		memberCapability, memberEnabled, "reason", memberCreatedAt, memberUpdatedAt)
 }
 
+func sourceConnectionSchema() schema {
+	return object(schema{
+		"id": uuidString(), memberRevision: integer(1), "organization_id": uuidString(),
+		memberProvider: str(), "account": str(), "resources": array(str()), "access_profile_id": uuidString(),
+		memberCreatedAt: timestamp(),
+	}, "id", memberRevision, memberProvider, "account", "resources", "access_profile_id", memberCreatedAt)
+}
+
 func sourcesListTool() *mcpsdk.Tool {
 	return &mcpsdk.Tool{
 		Name: ToolSourcesList, Title: "List source schedules",
-		Description:  "Lists the configured source resources, their schedules and the next eligible refresh.",
-		InputSchema:  inputOf("source", schema{}),
-		OutputSchema: object(schema{"schedules": array(sourceScheduleSchema())}, "schedules"),
-		Annotations:  &mcpsdk.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: new(false)},
+		Description: "Lists source scope, schedules, the next eligible refresh and stored collection watermarks.",
+		InputSchema: inputOf("source", schema{}),
+		OutputSchema: object(schema{
+			"schedules": array(sourceScheduleSchema()), "connections": array(sourceConnectionSchema()),
+		}, "schedules"),
+		Annotations: &mcpsdk.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: new(false)},
 	}
 }
 

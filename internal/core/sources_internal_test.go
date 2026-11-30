@@ -28,6 +28,7 @@ import (
 	"github.com/stokaro/taskline/internal/platform/ids"
 	"github.com/stokaro/taskline/internal/platform/tz"
 	"github.com/stokaro/taskline/internal/storage/sqlite"
+	"github.com/stokaro/taskline/internal/transport/local/ipc"
 )
 
 // manualClock is a clock the test moves; its timers fire when it passes
@@ -209,6 +210,39 @@ func TestSourcePassRunsDueSchedules(t *testing.T) {
 	c.Assert(runs, qt.HasLen, 2)
 	c.Assert(runs[0].Trigger, qt.Equals, application.RunScheduled)
 	c.Assert(runs[0].Changes, qt.Equals, 1)
+}
+
+func TestSourceOverviewSeparatesAttemptedWindowAndReadWatermark(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newSourcesEnv(c)
+	e.put("request")
+	e.setHourly()
+	e.scheduler(e.withFake()).pass(c.Context())
+	actor := application.Actor{Principal: e.info.Owner}
+	overview, err := e.svc.ListSourceOverview(t.Context(), actor, e.info.Workspace)
+	c.Assert(err, qt.IsNil)
+	c.Assert(overview.Connections, qt.HasLen, 1)
+	c.Assert(overview.Scopes, qt.HasLen, 1)
+	completed := overview.Scopes[0].Progress
+	c.Assert(completed.Through, qt.Equals, e.clock.Now())
+
+	e.clock.advance(time.Hour)
+	incomplete := completed.Begin(e.clock.Now(), contract.DefaultWindow())
+	err = e.svc.MoveSourceProgress(t.Context(), e.info.Owner, application.MoveSourceProgress{
+		Workspace: e.info.Workspace, Connection: e.conn.ID(), Resource: sourcesResource, From: completed, To: incomplete,
+	})
+	c.Assert(err, qt.IsNil)
+	overview, err = e.svc.ListSourceOverview(t.Context(), actor, e.info.Workspace)
+	c.Assert(err, qt.IsNil)
+	c.Assert(overview.Scopes, qt.HasLen, 1)
+	shown := ipc.SourceScopeOf(overview.Scopes[0])
+	c.Assert(shown.Progress, qt.IsNotNil)
+	c.Assert(shown.Progress.InFlight, qt.IsTrue)
+	c.Assert(shown.Progress.ReadThrough, qt.Equals, completed.Through)
+	c.Assert(shown.Progress.AttemptedFrom, qt.Equals, completed.Through.Add(-10*time.Minute))
+	c.Assert(shown.Progress.AttemptedUntil, qt.Equals, e.clock.Now())
+	c.Assert(shown.Progress.Pages, qt.Equals, 0)
 }
 
 // After a restart the run that the ended process left is fenced and its

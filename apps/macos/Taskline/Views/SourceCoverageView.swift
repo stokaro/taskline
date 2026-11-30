@@ -1,0 +1,259 @@
+import SwiftUI
+import TasklineKit
+
+/// Collection coverage for each configured connection and selected resource.
+struct SourceCoverageView: View {
+    private struct Scope: Hashable {
+        let connection: String
+        let resource: String
+    }
+
+    @Environment(TaskStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var overview: IPC.SourceOverview?
+    @State private var selected: Scope?
+    @State private var loading = false
+    @State private var refresh = 0
+    @State private var issue: LocalizedStringKey?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Source Coverage").font(.headline)
+            if let issue {
+                Text(issue)
+                    .foregroundStyle(Color(.alertText))
+            }
+            if let overview {
+                if let connections = overview.connections, !connections.isEmpty {
+                    scopes(connections, schedules: overview.schedules)
+                } else {
+                    Text("No Sources Configured")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .accessibilityIdentifier("sources.empty")
+                }
+            } else if loading {
+                ProgressView()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                Spacer()
+            }
+            HStack {
+                Button("Refresh") { Task { await load() } }
+                    .disabled(loading)
+                Spacer()
+                Button("Done") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+            }
+        }
+        .padding(16)
+        .frame(width: 650, height: 450)
+        .accessibilityIdentifier("sources.coverage")
+        .task { await load() }
+    }
+
+    private func scopes(_ connections: [IPC.SourceConnection], schedules: [IPC.SourceSchedule]) -> some View {
+        HStack(spacing: 0) {
+            List(selection: $selected) {
+                ForEach(connections, id: \.id) { connection in
+                    Section {
+                        ForEach(connection.resources, id: \.self) { resource in
+                            Text(verbatim: resource)
+                                .lineLimit(2)
+                                .tag(Scope(connection: connection.id, resource: resource))
+                        }
+                    } header: {
+                        Text(verbatim: connection.provider + " · " + connection.account)
+                    }
+                }
+            }
+            .frame(width: 245)
+            .accessibilityLabel(Text("Source Scopes"))
+            Divider()
+            if let selected {
+                let schedule = schedules.first {
+                    $0.connectionID == selected.connection && $0.resource == selected.resource
+                }
+                ScopeCoverage(
+                    connection: selected.connection, resource: selected.resource, schedule: schedule, refresh: refresh)
+            } else {
+                Text("Choose a Source Scope")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+    }
+
+    private func load() async {
+        guard !loading else { return }
+        loading = true
+        defer { loading = false }
+        do {
+            overview = try await store.sourceOverview()
+            refresh &+= 1
+            guard let connections = overview?.connections else {
+                issue = overview == nil ? "Source Coverage Is Unavailable" : nil
+                selected = nil
+                return
+            }
+            if let selected, connections.contains(where: {
+                $0.id == selected.connection && $0.resources.contains(selected.resource)
+            }) {
+                issue = nil
+                return
+            }
+            selected = connections.first.flatMap { connection in
+                connection.resources.first.map { Scope(connection: connection.id, resource: $0) }
+            }
+            issue = nil
+        } catch {
+            issue = "Couldn’t Load Source Coverage"
+        }
+    }
+}
+
+private struct ScopeCoverage: View {
+    struct Query: Equatable {
+        let connection: String
+        let resource: String
+        let refresh: Int
+    }
+
+    let connection: String
+    let resource: String
+    let schedule: IPC.SourceSchedule?
+    let refresh: Int
+    @Environment(TaskStore.self) private var store
+    @State private var run: IPC.SourceRun?
+    @State private var historyUnavailable = false
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 9) {
+                Text(verbatim: resource)
+                    .font(.headline)
+                    .textSelection(.enabled)
+                if let schedule {
+                    scheduleDetails(schedule)
+                    if let progress = schedule.progress {
+                        windowDetails(progress)
+                    } else {
+                        Text("No Collection Window Recorded")
+                    }
+                    history
+                } else {
+                    Text("No Schedule Configured")
+                }
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .task(id: Query(connection: connection, resource: resource, refresh: refresh)) { await loadHistory() }
+        .accessibilityIdentifier("sources.scopeCoverage")
+    }
+
+    private func scheduleDetails(_ schedule: IPC.SourceSchedule) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            LabeledContent("Schedule Status") { Text(scheduleStatus(schedule.reason)) }
+            if let next = schedule.nextAt {
+                date("Next Eligible Run", next)
+            }
+            if let last = schedule.lastAttemptAt {
+                date("Last Run Started", last)
+            }
+            if let finished = schedule.lastCompleteAt {
+                date("Last Collection Finished", finished)
+            }
+        }
+    }
+
+    private func windowDetails(_ progress: IPC.SourceProgress) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Divider()
+            if let through = progress.readThrough {
+                date("Read Through", through)
+            } else {
+                Text("No Scan Has Finished")
+            }
+            if let from = progress.attemptedFrom {
+                date("Window Start", from)
+            } else {
+                LabeledContent("Window Start") { Text("Start of Source") }
+            }
+            date("Window End", progress.attemptedUntil)
+            if progress.inFlight {
+                Text("The Collection Window Is Still Open")
+            }
+            if let dropped = progress.omitted, dropped > 0 {
+                LabeledContent("Omitted Records") { Text(dropped, format: .number) }
+            }
+            if progress.truncated == true {
+                Text("Collection Results Were Truncated")
+            }
+        }
+    }
+
+    @ViewBuilder private var history: some View {
+        if let run {
+            Divider()
+            LabeledContent("Latest Run") { Text(runState(run.state)) }
+            LabeledContent("Latest Coverage") { Text(coverage(run.coverage)) }
+            if let failure = run.failure {
+                LabeledContent("Failure Code") { Text(verbatim: failure) }
+            }
+            if let retry = run.retryAt {
+                date("Retry At", retry)
+            }
+        } else if historyUnavailable {
+            Text("Run History Is Unavailable")
+        }
+    }
+
+    private func date(_ label: LocalizedStringKey, _ stamp: Timestamp) -> some View {
+        LabeledContent(label) {
+            Text(stamp.date, format: .dateTime.month(.abbreviated).day().year().hour().minute())
+        }
+    }
+
+    private func scheduleStatus(_ value: String) -> LocalizedStringKey {
+        switch value {
+        case "scheduled": "Scheduled"
+        case "requested": "Refresh Requested"
+        case "continuing": "Collection Will Continue"
+        case "backoff": "Waiting to Retry"
+        case "running": "Running"
+        case "paused": "Paused"
+        case "no_slot": "No Upcoming Run"
+        default: "Unknown"
+        }
+    }
+
+    private func runState(_ value: String) -> LocalizedStringKey {
+        switch value {
+        case "running": "Running"
+        case "succeeded": "Finished"
+        case "failed": "Failed"
+        case "fenced": "Interrupted"
+        default: "Unknown"
+        }
+    }
+
+    private func coverage(_ value: String?) -> LocalizedStringKey {
+        switch value {
+        case "complete_for_scope": "Complete for the Selected Scope"
+        case "partial": "Partial"
+        case "blocked": "Blocked"
+        default: "Unknown"
+        }
+    }
+
+    private func loadHistory() async {
+        run = nil
+        historyUnavailable = false
+        guard schedule != nil else { return }
+        do {
+            let latest = try await store.latestSourceRun(connectionID: connection, resource: resource)
+            if !Task.isCancelled { run = latest }
+        } catch {
+            if !Task.isCancelled { historyUnavailable = true }
+        }
+    }
+}

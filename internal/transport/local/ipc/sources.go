@@ -131,11 +131,12 @@ type SourceSchedule struct {
 	RunID      string    `json:"run_id,omitzero" jsonschema:"format=uuid"`
 	LeaseUntil time.Time `json:"lease_until,omitzero"`
 	// LastSlot is the last slot of the schedule a run took.
-	LastSlot       string    `json:"last_slot,omitzero" jsonschema:"maxLength=100"`
-	LastAttemptAt  time.Time `json:"last_attempt_at,omitzero"`
-	LastCompleteAt time.Time `json:"last_complete_at,omitzero"`
-	CreatedAt      time.Time `json:"created_at"`
-	UpdatedAt      time.Time `json:"updated_at"`
+	LastSlot       string          `json:"last_slot,omitzero" jsonschema:"maxLength=100"`
+	LastAttemptAt  time.Time       `json:"last_attempt_at,omitzero"`
+	LastCompleteAt time.Time       `json:"last_complete_at,omitzero"`
+	CreatedAt      time.Time       `json:"created_at"`
+	UpdatedAt      time.Time       `json:"updated_at"`
+	Progress       *SourceProgress `json:"progress,omitzero"`
 }
 
 // SourceScheduleOf renders a schedule.
@@ -151,6 +152,32 @@ func SourceScheduleOf(s application.SourceSchedule) SourceSchedule {
 		Attempts: s.Attempts, Failures: s.Failures, RunID: s.Run.String(), LeaseUntil: s.LeaseUntil, LastSlot: s.Last.Local,
 		LastAttemptAt: s.LastAttemptAt, LastCompleteAt: s.LastCompleteAt, CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt,
 	}
+}
+
+// SourceProgress exposes collection progress without provider cursors.
+// ReadThrough is where a completed scan stopped. That watermark never
+// asserts exhaustive coverage. AttemptedFrom/Until may show newer work.
+type SourceProgress struct {
+	ReadThrough    time.Time `json:"read_through,omitzero"`
+	AttemptedFrom  time.Time `json:"attempted_from,omitzero"`
+	AttemptedUntil time.Time `json:"attempted_until"`
+	InFlight       bool      `json:"in_flight"`
+	Pages          int       `json:"pages" jsonschema:"minimum=0"`
+	Omitted        int       `json:"omitted,omitzero" jsonschema:"minimum=0"`
+	Truncated      bool      `json:"truncated,omitzero"`
+}
+
+// SourceScopeOf renders a schedule together with its stored checkpoint.
+func SourceScopeOf(s application.SourceScope) SourceSchedule {
+	view := SourceScheduleOf(s.Schedule)
+	p := &s.Progress
+	if p.Generation > 0 {
+		view.Progress = &SourceProgress{
+			ReadThrough: p.Through, AttemptedFrom: p.Since, AttemptedUntil: p.Until,
+			InFlight: p.Scanning, Pages: p.Pages, Omitted: p.Summary.Holes, Truncated: p.Summary.Truncated,
+		}
+	}
+	return view
 }
 
 // SourceRun is one attempt of a scan of a collection scope.

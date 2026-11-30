@@ -65,7 +65,7 @@ func credentialListTool() *mcpsdk.Tool {
 func credentialStatusSchema() schema {
 	return object(schema{
 		"id": uuidString(), memberRevision: integer(1), memberName: str(),
-		"provider": enum(ipc.CredentialProvider("").Enum()), "scope": enum(ipc.CredentialScope("").Enum()),
+		memberProvider: enum(ipc.CredentialProvider("").Enum()), "scope": enum(ipc.CredentialScope("").Enum()),
 		memberOrganization: uuidString(), "model_count": integer(0), "endpoint_count": integer(0),
 		"priority": integer(0), memberState: str(), "paused_until": timestamp(),
 		"health": object(schema{
@@ -77,7 +77,7 @@ func credentialStatusSchema() schema {
 			"window_seconds": integer(60), "window_tokens": integer(0), "max_in_flight": integer(0),
 			"started_at": timestamp(), "spent": integer(0), "reserved": integer(0), "in_flight": integer(0),
 		}, "window_seconds", "window_tokens", "max_in_flight", "started_at", "spent", "reserved", "in_flight"),
-	}, "id", memberRevision, memberName, "provider", "scope", "model_count", "endpoint_count", "priority", memberState, "health", "budget")
+	}, "id", memberRevision, memberName, memberProvider, "scope", "model_count", "endpoint_count", "priority", memberState, "health", "budget")
 }
 
 func credentialChange(name, title, method, description string, members schema, required ...string) tool {

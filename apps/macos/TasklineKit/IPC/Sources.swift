@@ -76,6 +76,7 @@ extension IPC {
         public var lastCompleteAt: Timestamp?
         public var createdAt: Timestamp
         public var updatedAt: Timestamp
+        public var progress: SourceProgress?
 
         enum CodingKeys: String, CodingKey, CaseIterable {
             case connectionID = "connection_id"
@@ -94,6 +95,59 @@ extension IPC {
             case lastCompleteAt = "last_complete_at"
             case createdAt = "created_at"
             case updatedAt = "updated_at"
+            case progress
         }
+    }
+
+    public struct SourceProgress: Codable, Hashable, Sendable {
+        public let readThrough: Timestamp?
+        public let attemptedFrom: Timestamp?
+        public let attemptedUntil: Timestamp
+        public let inFlight: Bool
+        public let pages: Int
+        public let omitted: Int?
+        public let truncated: Bool?
+
+        enum CodingKeys: String, CodingKey {
+            case readThrough = "read_through"
+            case attemptedFrom = "attempted_from"
+            case attemptedUntil = "attempted_until"
+            case inFlight = "in_flight"
+            case pages, omitted, truncated
+        }
+    }
+
+    public struct SourceOverview: Decodable, Sendable {
+        public let connections: [SourceConnection]?
+        public let schedules: [SourceSchedule]
+    }
+
+    public struct SourceRun: Decodable, Sendable {
+        public let state: String
+        public let coverage: String?
+        public let failure: String?
+        public let retryAt: Timestamp?
+
+        enum CodingKeys: String, CodingKey {
+            case state, coverage, failure
+            case retryAt = "retry_at"
+        }
+    }
+
+    struct SourceRunsParams: Encodable {
+        let workspaceID: String
+        let connectionID: String
+        let resource: String
+        let limit: Int
+
+        enum CodingKeys: String, CodingKey {
+            case workspaceID = "workspace_id"
+            case connectionID = "connection_id"
+            case resource, limit
+        }
+    }
+
+    struct SourceRunsResult: Decodable {
+        let runs: [SourceRun]
     }
 }

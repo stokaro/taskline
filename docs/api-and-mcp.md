@@ -209,8 +209,7 @@ Read/write/admin are distinct scopes. A client holds read, read and write, or ad
 
 ## Scheduled collection and capture proposals
 
-`sources.list` reads the workspace's collection schedules. `sources.runs` reads the recent runs of one connection and resource.
-A run reports its trigger, state, and coverage. A selective or model-assisted read never reports complete coverage.
+`sources.list` reads the workspace's configured scopes and schedules with their collection positions. The last completed read watermark and the most recent attempted window are independent. The watermark says when the last finished scan stopped. A partial scan can advance it without covering the full resource. `sources.runs` reads the recent runs of one connection and resource, including state, coverage and retry time. A selective or model-assisted read never reports complete coverage. Source Coverage in the native Settings shows the same schedule, window and latest outcome.
 `sources.set_schedule` requires the admin scope. It takes the expected schedule revision, zero for a new schedule, and an interval or a five-field cron expression in an explicit IANA time zone.
 `sources.refresh` requires the write scope. It queues a refresh without changing the schedule revision. Requests that the same upcoming run can serve coalesce.
 

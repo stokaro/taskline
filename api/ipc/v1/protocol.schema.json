@@ -4785,6 +4785,42 @@
       ],
       "type": "object"
     },
+    "SourceProgress": {
+      "properties": {
+        "attempted_from": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "attempted_until": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "in_flight": {
+          "type": "boolean"
+        },
+        "omitted": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "pages": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "read_through": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "attempted_until",
+        "in_flight",
+        "pages"
+      ],
+      "type": "object"
+    },
     "SourceRun": {
       "properties": {
         "attempt": {
@@ -4977,6 +5013,9 @@
         "pending_slot": {
           "maxLength": 100,
           "type": "string"
+        },
+        "progress": {
+          "$ref": "#/$defs/SourceProgress"
         },
         "reason": {
           "$ref": "#/$defs/RefreshReason"

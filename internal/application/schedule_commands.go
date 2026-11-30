@@ -11,6 +11,7 @@ import (
 
 	"github.com/go-extras/errx"
 
+	"github.com/stokaro/taskline/internal/connectors/contract"
 	"github.com/stokaro/taskline/internal/connectors/schedule"
 	"github.com/stokaro/taskline/internal/domain"
 )
@@ -246,23 +247,51 @@ func (s *Service) RefreshSource(ctx context.Context, actor Actor, cmd RefreshSou
 	})
 }
 
-// ListSourceSchedules returns the schedules of the workspace by
-// connection and resource, for a client with the read scope.
-func (s *Service) ListSourceSchedules(ctx context.Context, actor Actor, ws domain.WorkspaceID) ([]SourceSchedule, error) {
+// SourceOverview is the selected scope and collection position the owner
+// can review. The scheduler and checkpoints come from one read snapshot.
+type SourceOverview struct {
+	Connections []domain.SourceConnection
+	Scopes      []SourceScope
+}
+
+// SourceScope describes one schedule and its committed collection position.
+type SourceScope struct {
+	Schedule SourceSchedule
+	Progress contract.Progress
+}
+
+// ListSourceOverview returns the connections and their scheduled resources,
+// with the attempted window and committed watermark of each scope.
+func (s *Service) ListSourceOverview(ctx context.Context, actor Actor, ws domain.WorkspaceID) (SourceOverview, error) {
 	if ws.IsZero() {
-		return nil, domain.Invalid("workspace_id", domain.ReasonRequired, "the workspace ID is missing")
+		return SourceOverview{}, domain.Invalid("workspace_id", domain.ReasonRequired, "the workspace ID is missing")
 	}
-	var out []SourceSchedule
+	var out SourceOverview
 	err := s.store.View(ctx, func(ctx context.Context, tx ReadTx) error {
 		if _, denied := authorize(ctx, tx, ws, actor, domain.ScopeRead); denied != nil {
 			return denied
 		}
-		var err error
-		out, err = tx.SourceSchedules(ctx, ws)
-		return err
+		scopes, err := tx.SourceSchedules(ctx, ws)
+		if err != nil {
+			return err
+		}
+		connections, err := tx.SourceConnections(ctx, ws)
+		if err != nil {
+			return err
+		}
+		out = SourceOverview{Connections: connections, Scopes: make([]SourceScope, 0, len(scopes))}
+		for i := range scopes {
+			scope := &scopes[i]
+			progress, progressErr := tx.SourceProgress(ctx, ws, scope.Connection, scope.Resource)
+			if progressErr != nil {
+				return progressErr
+			}
+			out.Scopes = append(out.Scopes, SourceScope{Schedule: *scope, Progress: progress})
+		}
+		return nil
 	})
 	if err != nil {
-		return nil, err
+		return SourceOverview{}, err
 	}
 	return out, nil
 }

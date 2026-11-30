@@ -5495,6 +5495,42 @@
             "pending_slot": {
               "type": "string"
             },
+            "progress": {
+              "properties": {
+                "attempted_from": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "attempted_until": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "in_flight": {
+                  "type": "boolean"
+                },
+                "omitted": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "pages": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "read_through": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "truncated": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "attempted_until",
+                "in_flight",
+                "pages"
+              ],
+              "type": "object"
+            },
             "reason": {
               "enum": [
                 "scheduled",

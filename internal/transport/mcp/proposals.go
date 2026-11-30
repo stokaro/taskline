@@ -59,7 +59,7 @@ func proposalsListTool() *mcpsdk.Tool {
 		"proposal": proposalSchema(),
 		"evidence": proposalEvidenceSchema(),
 		"source": object(schema{
-			memberConnection: uuidString(), memberResource: str(), "provider": str(), "account": str(),
+			memberConnection: uuidString(), memberResource: str(), memberProvider: str(), "account": str(),
 			"organization_id": uuidString(),
 		}, memberConnection, memberResource, "provider"),
 	}, "proposal", "evidence", "source")

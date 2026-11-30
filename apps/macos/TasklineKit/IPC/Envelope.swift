@@ -263,6 +263,8 @@ extension IPC {
         case remindersUpdate = "reminders.update"
         case remindersDelete = "reminders.delete"
         case alertsList = "alerts.list"
+        case sourcesList = "sources.list"
+        case sourcesRuns = "sources.runs"
         case proposalsList = "proposals.list"
         case proposalsAccept = "proposals.accept"
         case proposalsDismiss = "proposals.dismiss"
