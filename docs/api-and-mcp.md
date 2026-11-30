@@ -191,6 +191,8 @@ Use the observed revision from the list with `credential pause`, `resume`, `disa
 taskline credential set-budget CREDENTIAL_ID --revision 1 --window 24h --tokens 20000 --max-in-flight 1
 ```
 
+An admin-scoped MCP client can use `credentials_list`, `credentials_pause`, `credentials_resume`, `credentials_disable`, `credentials_enable`, `credentials_retry`, `credentials_set_budget`, and `credentials_delete`. Supply the observed revision and reuse the same idempotency key when retrying one change. Enter new and replacement API keys in Settings or through the local CLI.
+
 ## Selected-note analysis
 
 `analysis.excerpt` is available to the local owner. Running it sends the text of the selected notes to an eligible key at the registered model and HTTPS endpoint. Use the provider's base URL because the adapter appends the API path.

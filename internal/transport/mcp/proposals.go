@@ -28,20 +28,20 @@ func proposalTools() []tool {
 func proposalSchema() schema {
 	return object(schema{
 		"id": uuidString(), memberRevision: integer(1), memberKind: enum(ipc.ProposalKind("").Enum()),
-		"state":             enum(ipc.ProposalState("").Enum()),
+		memberState:         enum(ipc.ProposalState("").Enum()),
 		"superseded_reason": enum(ipc.SupersededReason("").Enum()),
 		memberTask:          uuidString(),
 		"evidence_id":       uuidString(),
 		memberCreatedAt:     timestamp(),
 		memberUpdatedAt:     timestamp(),
 		"decided_at":        timestamp(),
-	}, "id", memberRevision, memberKind, "state", "evidence_id", memberCreatedAt, memberUpdatedAt)
+	}, "id", memberRevision, memberKind, memberState, "evidence_id", memberCreatedAt, memberUpdatedAt)
 }
 
 func proposalEvidenceSchema() schema {
 	return object(schema{
 		memberRevision:      integer(1),
-		"state":             enum(ipc.EvidenceState("").Enum()),
+		memberState:         enum(ipc.EvidenceState("").Enum()),
 		memberKind:          str(),
 		memberTitle:         text(200),
 		memberExcerpt:       text(ipc.ProposalExcerptLength),
@@ -51,7 +51,7 @@ func proposalEvidenceSchema() schema {
 		"due_at":            timestamp(),
 		memberUpdatedAt:     timestamp(),
 		"changed_at":        timestamp(),
-	}, memberRevision, "state", memberTitle, "changed_at")
+	}, memberRevision, memberState, memberTitle, "changed_at")
 }
 
 func proposalsListTool() *mcpsdk.Tool {

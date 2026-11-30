@@ -5,6 +5,7 @@ import (
 	"encoding/json/jsontext"
 	"maps"
 	"slices"
+	"strings"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -48,17 +49,20 @@ func instructionsFor(methods []string) string {
 	}
 	const scheduleInstructions = "Use sources_set_schedule to change a configured source schedule. " +
 		"Pass the last observed schedule revision, or zero when creating a schedule."
-	hasSchedule := slices.Contains(methods, ipc.MethodSourcesSetSchedule)
+	var admin []string
 	if slices.Contains(methods, ipc.MethodChannelsList) {
-		if hasSchedule {
-			return adminInstructions + " " + scheduleInstructions
-		}
-		return adminInstructions
+		admin = append(admin, adminInstructions)
 	}
-	if hasSchedule {
-		return scheduleInstructions
+	if slices.Contains(methods, ipc.MethodSourcesSetSchedule) {
+		admin = append(admin, scheduleInstructions)
 	}
-	return instructions
+	if slices.Contains(methods, ipc.MethodCredentialsList) {
+		admin = append(admin, credentialInstructions)
+	}
+	if len(admin) == 0 {
+		return instructions
+	}
+	return strings.Join(admin, " ")
 }
 
 // channelTools returns the administrative tools with the core methods
@@ -401,12 +405,12 @@ func channelsTestTool() *mcpsdk.Tool {
 	}
 }
 
-type channelsListInput struct {
+type workspaceInput struct {
 	WorkspaceID string `json:"workspace_id,omitzero"`
 }
 
 func runChannelsList(ctx context.Context, b *bridge, args jsontext.Value) (any, error) {
-	var in channelsListInput
+	var in workspaceInput
 	if err := decode(args, &in); err != nil {
 		return nil, err
 	}

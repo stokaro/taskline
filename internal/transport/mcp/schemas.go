@@ -45,6 +45,8 @@ const (
 	// The organization members of a task.
 	memberAssignment   = "organization_assignment"
 	memberOrganization = "organization_id"
+	memberState        = "state"
+	memberUntil        = "until"
 )
 
 // withStamps adds to props the creation and update stamps every entity
@@ -572,7 +574,7 @@ const snoozeUntil = "When the snooze ends: an instant with an explicit offset, s
 
 func snoozeTool() *mcpsdk.Tool {
 	output := mutationProps()
-	output["until"] = described(str(), "The end of the snooze as the bridge sent it: the until you gave, or the instant "+
+	output[memberUntil] = described(str(), "The end of the snooze as the bridge sent it: the until you gave, or the instant "+
 		"that for or the default named. To retry the call, send this until with the same idempotency_key.")
 	return &mcpsdk.Tool{
 		Name:  ToolTasksSnooze,
@@ -585,14 +587,14 @@ func snoozeTool() *mcpsdk.Tool {
 			"for and the default name a later end at each call, so to retry send the until of the answer or the error " +
 			"with the same idempotency_key.",
 		InputSchema: input(schema{
-			memberKey: idempotencyArg(),
-			"id":      described(uuidString(), "The ID of the task."),
-			"until":   described(timestamp().with("minLength", 1), snoozeUntil),
+			memberKey:   idempotencyArg(),
+			"id":        described(uuidString(), "The ID of the task."),
+			memberUntil: described(timestamp().with("minLength", 1), snoozeUntil),
 			"for": described(str().with("pattern", ipc.SnoozeForPattern),
 				"How long the snooze lasts from now: a whole number from 1 to 9999 and m for minutes, h for hours or d for "+
 					"days of 24 hours, such as 30m, 2h or 3d."),
-		}, "id").with("not", schema{"required": []string{"until", "for"}}),
-		OutputSchema: object(output, "outcome", "command", "commit_seq", "affected", memberKey, "until"),
+		}, "id").with("not", schema{"required": []string{memberUntil, "for"}}),
+		OutputSchema: object(output, "outcome", "command", "commit_seq", "affected", memberKey, memberUntil),
 		// A snooze changes only when alerts fire and never loses a planned
 		// one; with for or the default, a repeat names a later end.
 		Annotations: &mcpsdk.ToolAnnotations{DestructiveHint: new(false), OpenWorldHint: new(false)},

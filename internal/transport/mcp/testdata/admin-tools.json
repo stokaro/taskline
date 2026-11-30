@@ -4198,6 +4198,1076 @@
     "annotations": {
       "destructiveHint": true,
       "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "Retires the credential and removes its secret. Delete only when the user asks for it. Pass the revision from credentials_list. Retry with the same idempotency key.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_revision": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "id": {
+          "format": "uuid",
+          "minLength": 1,
+          "type": "string"
+        },
+        "idempotency_key": {
+          "description": "A UUID that names this change. When you retry the same change, send the same key again: the change then happens once and the answer says replayed. Without a key the bridge makes one and returns it as idempotency_key, in the answer and in an error; send that key when you retry. A retry without any key makes the change again.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "workspace_id": {
+          "description": "The workspace of the credential. Leave it out for the local workspace.",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "expected_revision"
+      ],
+      "type": "object"
+    },
+    "name": "credentials_delete",
+    "outputSchema": {
+      "properties": {
+        "affected": {
+          "items": {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "revision": {
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "kind",
+              "id",
+              "revision"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "affected_truncated": {
+          "type": "boolean"
+        },
+        "command": {
+          "type": "string"
+        },
+        "commit_seq": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "idempotency_key": {
+          "description": "The key of this change, the one you sent or the one the bridge made. Send it again to retry the change.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "outcome": {
+          "description": "The result of the credential change.",
+          "enum": [
+            "applied",
+            "unchanged",
+            "already_applied",
+            "stale_action"
+          ],
+          "type": "string"
+        },
+        "refetch": {
+          "items": {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "replayed": {
+          "description": "The answer is the stored one of an earlier call with this key.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "outcome",
+        "command",
+        "commit_seq",
+        "affected",
+        "idempotency_key"
+      ],
+      "type": "object"
+    },
+    "title": "Delete an inference key"
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "Stops future attempts until the key is enabled again. Pass the revision from credentials_list. Retry with the same idempotency key.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_revision": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "id": {
+          "format": "uuid",
+          "minLength": 1,
+          "type": "string"
+        },
+        "idempotency_key": {
+          "description": "A UUID that names this change. When you retry the same change, send the same key again: the change then happens once and the answer says replayed. Without a key the bridge makes one and returns it as idempotency_key, in the answer and in an error; send that key when you retry. A retry without any key makes the change again.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "workspace_id": {
+          "description": "The workspace of the credential. Leave it out for the local workspace.",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "expected_revision"
+      ],
+      "type": "object"
+    },
+    "name": "credentials_disable",
+    "outputSchema": {
+      "properties": {
+        "affected": {
+          "items": {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "revision": {
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "kind",
+              "id",
+              "revision"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "affected_truncated": {
+          "type": "boolean"
+        },
+        "command": {
+          "type": "string"
+        },
+        "commit_seq": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "idempotency_key": {
+          "description": "The key of this change, the one you sent or the one the bridge made. Send it again to retry the change.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "outcome": {
+          "description": "The result of the credential change.",
+          "enum": [
+            "applied",
+            "unchanged",
+            "already_applied",
+            "stale_action"
+          ],
+          "type": "string"
+        },
+        "refetch": {
+          "items": {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "replayed": {
+          "description": "The answer is the stored one of an earlier call with this key.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "outcome",
+        "command",
+        "commit_seq",
+        "affected",
+        "idempotency_key"
+      ],
+      "type": "object"
+    },
+    "title": "Disable an inference key"
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "Enables the key. Set retry to allow one early recovery probe. Pass the revision from credentials_list. Retry with the same idempotency key.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_revision": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "id": {
+          "format": "uuid",
+          "minLength": 1,
+          "type": "string"
+        },
+        "idempotency_key": {
+          "description": "A UUID that names this change. When you retry the same change, send the same key again: the change then happens once and the answer says replayed. Without a key the bridge makes one and returns it as idempotency_key, in the answer and in an error; send that key when you retry. A retry without any key makes the change again.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "retry": {
+          "type": "boolean"
+        },
+        "workspace_id": {
+          "description": "The workspace of the credential. Leave it out for the local workspace.",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "expected_revision"
+      ],
+      "type": "object"
+    },
+    "name": "credentials_enable",
+    "outputSchema": {
+      "properties": {
+        "affected": {
+          "items": {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "revision": {
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "kind",
+              "id",
+              "revision"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "affected_truncated": {
+          "type": "boolean"
+        },
+        "command": {
+          "type": "string"
+        },
+        "commit_seq": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "idempotency_key": {
+          "description": "The key of this change, the one you sent or the one the bridge made. Send it again to retry the change.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "outcome": {
+          "description": "The result of the credential change.",
+          "enum": [
+            "applied",
+            "unchanged",
+            "already_applied",
+            "stale_action"
+          ],
+          "type": "string"
+        },
+        "refetch": {
+          "items": {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "replayed": {
+          "description": "The answer is the stored one of an earlier call with this key.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "outcome",
+        "command",
+        "commit_seq",
+        "affected",
+        "idempotency_key"
+      ],
+      "type": "object"
+    },
+    "title": "Enable an inference key"
+  },
+  {
+    "annotations": {
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "Lists the state, health, scope and token budget of existing inference keys with their current revisions.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "workspace_id": {
+          "description": "The workspace of the credential. Leave it out for the local workspace.",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "name": "credentials_list",
+    "outputSchema": {
+      "properties": {
+        "credentials": {
+          "items": {
+            "properties": {
+              "budget": {
+                "properties": {
+                  "in_flight": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "max_in_flight": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "reserved": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "spent": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "started_at": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "window_seconds": {
+                    "minimum": 60,
+                    "type": "integer"
+                  },
+                  "window_tokens": {
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "window_seconds",
+                  "window_tokens",
+                  "max_in_flight",
+                  "started_at",
+                  "spent",
+                  "reserved",
+                  "in_flight"
+                ],
+                "type": "object"
+              },
+              "endpoint_count": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "health": {
+                "properties": {
+                  "excluded": {
+                    "type": "string"
+                  },
+                  "failure_count": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "last_failure": {
+                    "type": "string"
+                  },
+                  "last_success_at": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "next_retry_at": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "probe": {
+                    "type": "boolean"
+                  },
+                  "state": {
+                    "type": "string"
+                  },
+                  "until": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "usable": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "state",
+                  "usable"
+                ],
+                "type": "object"
+              },
+              "id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "model_count": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "name": {
+                "type": "string"
+              },
+              "organization_id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "paused_until": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "priority": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "provider": {
+                "enum": [
+                  "anthropic",
+                  "openai"
+                ],
+                "type": "string"
+              },
+              "revision": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "scope": {
+                "enum": [
+                  "general",
+                  "organization"
+                ],
+                "type": "string"
+              },
+              "state": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "revision",
+              "name",
+              "provider",
+              "scope",
+              "model_count",
+              "endpoint_count",
+              "priority",
+              "state",
+              "health",
+              "budget"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "credentials"
+      ],
+      "type": "object"
+    },
+    "title": "List inference key status"
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "Pauses future attempts until the specified UTC or offset timestamp. Pass the revision from credentials_list. Retry with the same idempotency key.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_revision": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "id": {
+          "format": "uuid",
+          "minLength": 1,
+          "type": "string"
+        },
+        "idempotency_key": {
+          "description": "A UUID that names this change. When you retry the same change, send the same key again: the change then happens once and the answer says replayed. Without a key the bridge makes one and returns it as idempotency_key, in the answer and in an error; send that key when you retry. A retry without any key makes the change again.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "until": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "workspace_id": {
+          "description": "The workspace of the credential. Leave it out for the local workspace.",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "expected_revision",
+        "until"
+      ],
+      "type": "object"
+    },
+    "name": "credentials_pause",
+    "outputSchema": {
+      "properties": {
+        "affected": {
+          "items": {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "revision": {
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "kind",
+              "id",
+              "revision"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "affected_truncated": {
+          "type": "boolean"
+        },
+        "command": {
+          "type": "string"
+        },
+        "commit_seq": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "idempotency_key": {
+          "description": "The key of this change, the one you sent or the one the bridge made. Send it again to retry the change.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "outcome": {
+          "description": "The result of the credential change.",
+          "enum": [
+            "applied",
+            "unchanged",
+            "already_applied",
+            "stale_action"
+          ],
+          "type": "string"
+        },
+        "refetch": {
+          "items": {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "replayed": {
+          "description": "The answer is the stored one of an earlier call with this key.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "outcome",
+        "command",
+        "commit_seq",
+        "affected",
+        "idempotency_key"
+      ],
+      "type": "object"
+    },
+    "title": "Pause an inference key"
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "Ends the manual pause. Set retry to allow one early recovery probe. Pass the revision from credentials_list. Retry with the same idempotency key.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_revision": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "id": {
+          "format": "uuid",
+          "minLength": 1,
+          "type": "string"
+        },
+        "idempotency_key": {
+          "description": "A UUID that names this change. When you retry the same change, send the same key again: the change then happens once and the answer says replayed. Without a key the bridge makes one and returns it as idempotency_key, in the answer and in an error; send that key when you retry. A retry without any key makes the change again.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "retry": {
+          "type": "boolean"
+        },
+        "workspace_id": {
+          "description": "The workspace of the credential. Leave it out for the local workspace.",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "expected_revision"
+      ],
+      "type": "object"
+    },
+    "name": "credentials_resume",
+    "outputSchema": {
+      "properties": {
+        "affected": {
+          "items": {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "revision": {
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "kind",
+              "id",
+              "revision"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "affected_truncated": {
+          "type": "boolean"
+        },
+        "command": {
+          "type": "string"
+        },
+        "commit_seq": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "idempotency_key": {
+          "description": "The key of this change, the one you sent or the one the bridge made. Send it again to retry the change.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "outcome": {
+          "description": "The result of the credential change.",
+          "enum": [
+            "applied",
+            "unchanged",
+            "already_applied",
+            "stale_action"
+          ],
+          "type": "string"
+        },
+        "refetch": {
+          "items": {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "replayed": {
+          "description": "The answer is the stored one of an earlier call with this key.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "outcome",
+        "command",
+        "commit_seq",
+        "affected",
+        "idempotency_key"
+      ],
+      "type": "object"
+    },
+    "title": "Resume an inference key"
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "Allows one early recovery probe on a key that is enabled. Pass the revision from credentials_list. Retry with the same idempotency key.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_revision": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "id": {
+          "format": "uuid",
+          "minLength": 1,
+          "type": "string"
+        },
+        "idempotency_key": {
+          "description": "A UUID that names this change. When you retry the same change, send the same key again: the change then happens once and the answer says replayed. Without a key the bridge makes one and returns it as idempotency_key, in the answer and in an error; send that key when you retry. A retry without any key makes the change again.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "workspace_id": {
+          "description": "The workspace of the credential. Leave it out for the local workspace.",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "expected_revision"
+      ],
+      "type": "object"
+    },
+    "name": "credentials_retry",
+    "outputSchema": {
+      "properties": {
+        "affected": {
+          "items": {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "revision": {
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "kind",
+              "id",
+              "revision"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "affected_truncated": {
+          "type": "boolean"
+        },
+        "command": {
+          "type": "string"
+        },
+        "commit_seq": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "idempotency_key": {
+          "description": "The key of this change, the one you sent or the one the bridge made. Send it again to retry the change.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "outcome": {
+          "description": "The result of the credential change.",
+          "enum": [
+            "applied",
+            "unchanged",
+            "already_applied",
+            "stale_action"
+          ],
+          "type": "string"
+        },
+        "refetch": {
+          "items": {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "replayed": {
+          "description": "The answer is the stored one of an earlier call with this key.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "outcome",
+        "command",
+        "commit_seq",
+        "affected",
+        "idempotency_key"
+      ],
+      "type": "object"
+    },
+    "title": "Retry an inference key"
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "Sets the duration, token limit and concurrency limit of a key's budget window. Pass the revision from credentials_list. Retry with the same idempotency key.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_revision": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "id": {
+          "format": "uuid",
+          "minLength": 1,
+          "type": "string"
+        },
+        "idempotency_key": {
+          "description": "A UUID that names this change. When you retry the same change, send the same key again: the change then happens once and the answer says replayed. Without a key the bridge makes one and returns it as idempotency_key, in the answer and in an error; send that key when you retry. A retry without any key makes the change again.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "max_in_flight": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "window_seconds": {
+          "maximum": 2678400,
+          "minimum": 60,
+          "type": "integer"
+        },
+        "window_tokens": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "workspace_id": {
+          "description": "The workspace of the credential. Leave it out for the local workspace.",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "expected_revision",
+        "window_seconds",
+        "window_tokens",
+        "max_in_flight"
+      ],
+      "type": "object"
+    },
+    "name": "credentials_set_budget",
+    "outputSchema": {
+      "properties": {
+        "affected": {
+          "items": {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "revision": {
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "kind",
+              "id",
+              "revision"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "affected_truncated": {
+          "type": "boolean"
+        },
+        "command": {
+          "type": "string"
+        },
+        "commit_seq": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "idempotency_key": {
+          "description": "The key of this change, the one you sent or the one the bridge made. Send it again to retry the change.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "outcome": {
+          "description": "The result of the credential change.",
+          "enum": [
+            "applied",
+            "unchanged",
+            "already_applied",
+            "stale_action"
+          ],
+          "type": "string"
+        },
+        "refetch": {
+          "items": {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "replayed": {
+          "description": "The answer is the stored one of an earlier call with this key.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "outcome",
+        "command",
+        "commit_seq",
+        "affected",
+        "idempotency_key"
+      ],
+      "type": "object"
+    },
+    "title": "Set an inference key budget"
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
       "openWorldHint": true,
       "readOnlyHint": false
     },

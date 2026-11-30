@@ -11,6 +11,7 @@ import (
 	"github.com/stokaro/taskline/internal/platform/clock"
 	"github.com/stokaro/taskline/internal/secrets"
 	"github.com/stokaro/taskline/internal/transport/local/ipc"
+	"github.com/stokaro/taskline/internal/transport/mcp"
 )
 
 func TestCredentialRegistrationKeepsSecretsOutOfTheProtocol(t *testing.T) {
@@ -120,4 +121,40 @@ func TestAnalysisIPCRequiresLocalOwnerAndEligibleKey(t *testing.T) {
 	c.Assert(e.call(e.owner, ipc.MethodAnalyzeNotes, p, &result), qt.IsNil)
 	c.Assert(result.State, qt.Equals, ipc.AnalysisUnavailable)
 	c.Assert(result.Attempts, qt.Equals, 0)
+}
+
+func TestAdminCredentialsThroughTheMCPBridge(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	p := paths(c)
+	socket := serveOpts(c, p, core.Options{Clock: clock.Real{}, Secrets: new(secrets.Memory)})
+	owner := dial(c, socket)
+	e := clientEnv{c: c, p: p, r: &running{socket: socket}, owner: owner, ws: owner.Hello().Workspaces[0].ID}
+	var registration ipc.IssuedClient
+	c.Assert(e.call(owner, ipc.MethodClientsRegister, ipc.RegisterClientParams{Name: "keys", Scopes: []ipc.Scope{"admin"}},
+		&registration), qt.IsNil)
+	var saved ipc.MutationResult
+	const sample = "synthetic-inference-key-for-canary"
+	c.Assert(e.call(owner, ipc.MethodCredentialsAdd, ipc.AddCredentialParams{
+		WorkspaceID: e.ws, IdempotencyKey: "65af8a07-4cee-4857-8f5e-ba5d72664d35", Name: "Example",
+		Provider: "openai", Models: []string{"example"}, Endpoints: []string{"https://example.test"}, Secret: sample,
+	}, &saved), qt.IsNil)
+
+	admin := e.agent("keys", revisions[0])
+	available := admin.tools(c)
+	c.Assert(available, qt.Contains, mcp.ToolCredentialsDisable)
+	c.Assert(available, qt.Not(qt.Contains), "credentials_replace_secret")
+	c.Assert(available, qt.Not(qt.Contains), mcp.ToolTasksList)
+	var before ipc.ListCredentialsResult
+	admin.ok(c, mcp.ToolCredentialsList, nil, &before)
+	c.Assert(before.Credentials, qt.HasLen, 1)
+	id := before.Credentials[0].ID
+	args := map[string]any{"id": id, "expected_revision": before.Credentials[0].Revision}
+	admin.ok(c, mcp.ToolCredentialsDisable, args, &saved)
+	c.Assert(saved.Affected[0].ID, qt.Equals, id)
+	var after ipc.ListCredentialsResult
+	admin.ok(c, mcp.ToolCredentialsList, nil, &after)
+	c.Assert(after.Credentials[0].State, qt.Equals, "disabled")
+	e.register("reader")
+	c.Assert(e.agent("reader", revisions[0]).tools(c), qt.Not(qt.Contains), mcp.ToolCredentialsList)
 }

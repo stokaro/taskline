@@ -94,7 +94,7 @@ func sourceRunSchema() schema {
 	props["attempt"] = integer(1)
 	props["missed"] = integer(0)
 	props["missed_truncated"] = typed("boolean")
-	props["state"] = enum(ipc.RunState("").Enum())
+	props[memberState] = enum(ipc.RunState("").Enum())
 	props["started_at"] = timestamp()
 	props["lease_until"] = timestamp()
 	props["finished_at"] = timestamp()
@@ -106,7 +106,7 @@ func sourceRunSchema() schema {
 	props["failure"] = str()
 	props["retry_at"] = timestamp()
 	return object(props, "id", memberConnection, memberResource, "occurrence_revision", "occurrence_slot",
-		"trigger", "attempt", "state", "started_at", "lease_until", "pages", "changes", "expirations")
+		"trigger", "attempt", memberState, "started_at", "lease_until", "pages", "changes", "expirations")
 }
 
 func sourceRunsTool() *mcpsdk.Tool {

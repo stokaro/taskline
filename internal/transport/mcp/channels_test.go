@@ -99,7 +99,9 @@ func TestAdminToolsListSnapshot(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)
 	core := channelCore(c)
-	core.change(func(f *fakeCore) { f.methods = append(slices.Clone(f.methods), ipc.MethodSourcesSetSchedule) })
+	core.change(func(f *fakeCore) {
+		f.methods = append(append(slices.Clone(f.methods), ipc.MethodSourcesSetSchedule), ipc.CredentialMethods()...)
+	})
 	b := start(c, core)
 
 	res, err := b.cs.ListTools(bounded(c), nil)
@@ -145,6 +147,18 @@ func TestAdminToolsListSnapshot(t *testing.T) {
 		mcp.ToolChannelsRemove:   change,
 		mcp.ToolChannelsPair:     {"workspace_id": wsID, "id": chanID},
 		mcp.ToolChannelsTest:     {"workspace_id": wsID, "id": chanID},
+		mcp.ToolCredentialsList:  {"workspace_id": wsID},
+		mcp.ToolCredentialsPause: with(change, map[string]any{
+			"until": "2026-12-12T15:00:00Z",
+		}),
+		mcp.ToolCredentialsResume:  with(change, map[string]any{"retry": true}),
+		mcp.ToolCredentialsDisable: change,
+		mcp.ToolCredentialsEnable:  with(change, map[string]any{"retry": true}),
+		mcp.ToolCredentialsRetry:   change,
+		mcp.ToolCredentialsDelete:  change,
+		mcp.ToolCredentialsSetBudget: with(change, map[string]any{
+			"window_seconds": 3600, "window_tokens": 3000, "max_in_flight": 2,
+		}),
 	}
 	c.Assert(res.Tools, qt.HasLen, len(full))
 	for _, tool := range res.Tools {
@@ -156,6 +170,7 @@ func TestAdminToolsListSnapshot(t *testing.T) {
 		c.Assert(strings.Contains(out, `"code"`), qt.Equals, tool.Name == mcp.ToolChannelsPair, qt.Commentf("%s", tool.Name))
 	}
 	c.Assert(b.cs.InitializeResult().Instructions, qt.Contains, "channels_list")
+	c.Assert(b.cs.InitializeResult().Instructions, qt.Contains, "credentials_list")
 	c.Assert(b.cs.InitializeResult().Instructions, qt.Not(qt.Contains), "tasks_list")
 }
 
