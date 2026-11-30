@@ -358,6 +358,7 @@ func (t Task) ChangedFields(next Task) []string {
 		{"organization_id", a.Organization.ID != b.Organization.ID},
 		{FieldResumeNote, a.Resume.Text != b.Resume.Text},
 		{FieldResumeUpdatedAt, !a.Resume.UpdatedAt.Equal(b.Resume.UpdatedAt)},
+		{"collection_guide", a.CollectionGuide != b.CollectionGuide},
 	}
 	var out []string
 	for _, f := range fields {
