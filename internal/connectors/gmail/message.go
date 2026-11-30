@@ -6,6 +6,7 @@ import (
 	"mime"
 	"net/mail"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -21,9 +22,10 @@ type messageRef struct {
 type message struct {
 	messageRef
 
-	HistoryID string `json:"historyId"`
-	Date      string `json:"internalDate"`
-	Snippet   string `json:"snippet"`
+	HistoryID string   `json:"historyId"`
+	Labels    []string `json:"labelIds"`
+	Date      string   `json:"internalDate"`
+	Snippet   string   `json:"snippet"`
 	Payload   struct {
 		Headers []header `json:"headers"`
 	} `json:"payload"`
@@ -41,15 +43,18 @@ func validID(value string) bool {
 	})
 }
 
-func (a *Adapter) detail(ctx context.Context, token contract.Secret, account string, ref *messageRef) (contract.Item, error) {
+func (a *Adapter) detail(ctx context.Context, token contract.Secret, account string, ref *messageRef, label string) (contract.Item, error) {
 	var msg message
-	fields := url.Values{"format": {"full"}, "fields": {"id,threadId,historyId,internalDate,snippet,payload(headers)"}}
+	fields := url.Values{"format": {"full"}, "fields": {"id,threadId,historyId,internalDate,snippet,payload(headers),labelIds"}}
 	if err := a.get(ctx, token, myMailbox+"/messages/"+ref.ID, fields, &msg); err != nil {
 		return contract.Item{}, err
 	}
 	date, err := strconv.ParseInt(msg.Date, 10, 64)
 	if msg.ID != ref.ID || msg.Thread != ref.Thread || err != nil || date <= 0 {
 		return contract.Item{}, contract.Fail(contract.ClassMalformed, errors.New("the Gmail message was different or malformed"))
+	}
+	if label != "" && !slices.Contains(msg.Labels, label) {
+		return contract.Item{}, errMissing
 	}
 	at := time.UnixMilli(date).UTC()
 	title, author := messageHeaders(msg.Payload.Headers)
