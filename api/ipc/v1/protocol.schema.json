@@ -1622,10 +1622,155 @@
       ],
       "type": "object"
     },
+    "ContextEvidenceRef": {
+      "properties": {
+        "evidence_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "revision": {
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "evidence_id",
+        "revision"
+      ],
+      "type": "object"
+    },
+    "ContextItem": {
+      "properties": {
+        "group_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "observed_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "recorded_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "recorded_by": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "statement": {
+          "$ref": "#/$defs/ContextStatement"
+        },
+        "task_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "revision",
+        "statement",
+        "observed_at",
+        "recorded_at",
+        "recorded_by"
+      ],
+      "type": "object"
+    },
+    "ContextItemKind": {
+      "enum": [
+        "fact",
+        "decision"
+      ],
+      "type": "string"
+    },
+    "ContextItemState": {
+      "enum": [
+        "proposed",
+        "current",
+        "disputed",
+        "superseded",
+        "retracted"
+      ],
+      "type": "string"
+    },
+    "ContextItemView": {
+      "properties": {
+        "item": {
+          "$ref": "#/$defs/ContextItem"
+        },
+        "verification": {
+          "$ref": "#/$defs/ContextVerification"
+        },
+        "verified_at": {
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "required": [
+        "item",
+        "verification"
+      ],
+      "type": "object"
+    },
     "ContextKind": {
       "enum": [
         "task",
         "group"
+      ],
+      "type": "string"
+    },
+    "ContextStatement": {
+      "properties": {
+        "effective_from": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "effective_until": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/ContextEvidenceRef"
+          },
+          "maxItems": 12,
+          "type": "array"
+        },
+        "kind": {
+          "$ref": "#/$defs/ContextItemKind"
+        },
+        "reason": {
+          "maxLength": 500,
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/ContextItemState"
+        },
+        "text": {
+          "maxLength": 1000,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "state",
+        "text"
+      ],
+      "type": "object"
+    },
+    "ContextVerification": {
+      "enum": [
+        "current",
+        "due",
+        "unknown"
       ],
       "type": "string"
     },
@@ -2388,6 +2533,9 @@
         "current_contact": {
           "$ref": "#/$defs/Contact"
         },
+        "current_context_item": {
+          "$ref": "#/$defs/ContextItem"
+        },
         "current_group": {
           "$ref": "#/$defs/Group"
         },
@@ -2748,6 +2896,28 @@
         "id": {
           "format": "uuid",
           "type": "string"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "id"
+      ],
+      "type": "object"
+    },
+    "GetContextItemParams": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "revision": {
+          "minimum": 1,
+          "type": "integer"
         },
         "workspace_id": {
           "format": "uuid",
@@ -3225,6 +3395,59 @@
       ],
       "type": "object"
     },
+    "ListContextItemsParams": {
+      "additionalProperties": false,
+      "properties": {
+        "after_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "evidence_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "group_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "limit": {
+          "maximum": 20,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "task_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id"
+      ],
+      "type": "object"
+    },
+    "ListContextItemsResult": {
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/ContextItemView"
+          },
+          "maxItems": 20,
+          "type": "array"
+        },
+        "more": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "items",
+        "more"
+      ],
+      "type": "object"
+    },
     "ListCredentialsParams": {
       "additionalProperties": false,
       "properties": {
@@ -3629,6 +3852,9 @@
         },
         "contact": {
           "$ref": "#/$defs/Contact"
+        },
+        "context_item": {
+          "$ref": "#/$defs/ContextItem"
         },
         "flow": {
           "$ref": "#/$defs/FlowSelection"
@@ -4327,6 +4553,48 @@
       },
       "required": [
         "contexts"
+      ],
+      "type": "object"
+    },
+    "RecordContextItemParams": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "group_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "observed_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "statement": {
+          "$ref": "#/$defs/ContextStatement"
+        },
+        "task_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "idempotency_key",
+        "statement"
       ],
       "type": "object"
     },
@@ -6900,6 +7168,18 @@
       },
       "context.resume": {
         "params": "#/$defs/ResumeContextParams",
+        "result": "#/$defs/MutationResult"
+      },
+      "context_items.get": {
+        "params": "#/$defs/GetContextItemParams",
+        "result": "#/$defs/ContextItemView"
+      },
+      "context_items.list": {
+        "params": "#/$defs/ListContextItemsParams",
+        "result": "#/$defs/ListContextItemsResult"
+      },
+      "context_items.record": {
+        "params": "#/$defs/RecordContextItemParams",
         "result": "#/$defs/MutationResult"
       },
       "credentials.add": {

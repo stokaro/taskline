@@ -201,6 +201,17 @@ type ReadTx interface {
 	// before excludes itself and newer revisions.
 	EvidenceRevisions(ctx context.Context, ws domain.WorkspaceID, id domain.EvidenceID, before domain.Revision,
 		limit int) ([]EvidenceRevision, error)
+	// EvidenceRevision reads the exact snapshot cited by a context item.
+	EvidenceRevision(ctx context.Context, ws domain.WorkspaceID, ref domain.EvidenceRef) (EvidenceRevision, error)
+	// ContextItem reads an immutable revision, or the current head when zero.
+	ContextItem(ctx context.Context, ws domain.WorkspaceID, id domain.ContextItemID, rev domain.Revision) (domain.ContextItem, error)
+	// ContextItemIDs lists heads of an exact target after the given ID.
+	ContextItemIDs(ctx context.Context, ws domain.WorkspaceID, target domain.ContextTarget, after domain.ContextItemID,
+		limit int) ([]domain.ContextItemID, error)
+	// ContextItemDependents finds only heads that cite the evidence, newest
+	// versions of each item only, with a bounded continuation.
+	ContextItemDependents(ctx context.Context, ws domain.WorkspaceID, evidence domain.EvidenceID, after domain.ContextItemID,
+		limit int) ([]domain.ContextItemID, error)
 	// EvidenceOf returns the evidence the connection holds of the source
 	// object with the external ID, and whether it holds any. The store
 	// finds it through the index of that identity.
@@ -483,6 +494,8 @@ type Tx interface {
 	SaveEvidence(ctx context.Context, e Evidence) error
 	// RecordEvidenceRevision appends the snapshot of a material change.
 	RecordEvidenceRevision(ctx context.Context, ws domain.WorkspaceID, id domain.EvidenceID, r EvidenceRevision) error
+	// AppendContextItem saves one immutable version and advances its head.
+	AppendContextItem(ctx context.Context, item domain.ContextItem) error
 	// RecordEvidenceVersion puts the version of the source object on
 	// record for the connection. A version already on record stays as it
 	// is.

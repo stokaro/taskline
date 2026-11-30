@@ -98,6 +98,7 @@ func Methods() []string {
 		MethodContactsCreate, MethodContactsUpdate, MethodContactsDelete, MethodContactsList, MethodContactsGet,
 		MethodTasksAddLink, MethodTasksUpdateLink, MethodTasksRemoveLink, MethodTasksAddContact, MethodTasksRemoveContact,
 		MethodContextPark, MethodContextResume, MethodContextGet, MethodContextRecent,
+		MethodContextItemsGet, MethodContextItemsList, MethodContextItemsRecord,
 		MethodTasksSnooze, MethodTasksEndSnooze, MethodRemindersAcknowledge,
 		MethodRemindersCreate, MethodRemindersUpdate, MethodRemindersDelete, MethodAlertsList,
 		MethodChannelsList, MethodChannelsGet, MethodChannelsAdd, MethodChannelsSetToken, MethodChannelsUpdate,
@@ -228,7 +229,8 @@ type ErrorData struct {
 	CurrentChannel      *Channel      `json:"current_channel,omitzero"`
 	// CurrentProposal is the stored proposal of a revision_conflict over
 	// a proposal: its evidence changed since the caller saw it.
-	CurrentProposal *Proposal `json:"current_proposal,omitzero"`
+	CurrentProposal    *Proposal    `json:"current_proposal,omitzero"`
+	CurrentContextItem *ContextItem `json:"current_context_item,omitzero"`
 	// ConflictingFields lists, for a revision_conflict over a task, the
 	// fields the request sets that an explicit edit changed after its
 	// expected_revision; absent when none is known to have changed.

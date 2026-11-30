@@ -88,6 +88,16 @@
         }
       }
     },
+    "%@ · %@" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · %@"
+          }
+        }
+      }
+    },
     "%@, and %lld more" : {
       "comment" : "The body of the missed reminders notification: some task titles and how many more tasks have one.",
       "localizations" : {
@@ -290,6 +300,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Добавить контакт…"
+          }
+        }
+      }
+    },
+    "Add Fact or Decision…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавить факт или решение…"
           }
         }
       }
@@ -666,6 +686,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ещё не использовался"
+          }
+        }
+      }
+    },
+    "Back to Review" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вернуться к рассмотрению"
           }
         }
       }
@@ -1251,6 +1281,16 @@
         }
       }
     },
+    "Could not load facts and decisions." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось загрузить факты и решения."
+          }
+        }
+      }
+    },
     "Could not load notification channels." : {
       "localizations" : {
         "ru" : {
@@ -1281,6 +1321,16 @@
         }
       }
     },
+    "Could not load this version." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось загрузить эту версию."
+          }
+        }
+      }
+    },
     "Could not save this AI key. Try again." : {
       "localizations" : {
         "ru" : {
@@ -1307,6 +1357,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Не удалось сохранить контакт. Попробуйте ещё раз."
+          }
+        }
+      }
+    },
+    "Could not save this fact or decision." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось сохранить этот факт или решение."
           }
         }
       }
@@ -1446,6 +1506,16 @@
         }
       }
     },
+    "Decision" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Решение"
+          }
+        }
+      }
+    },
     "Delete AI Key?" : {
       "localizations" : {
         "ru" : {
@@ -1574,6 +1644,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Закрыть"
+          }
+        }
+      }
+    },
+    "Disputed" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оспаривается"
           }
         }
       }
@@ -1757,6 +1837,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Действует до %@"
+          }
+        }
+      }
+    },
+    "Fact" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Факт"
+          }
+        }
+      }
+    },
+    "Fact or Decision" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Факт или решение"
+          }
+        }
+      }
+    },
+    "Facts and Decisions" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Факты и решения"
           }
         }
       }
@@ -2067,6 +2177,16 @@
         }
       }
     },
+    "Interpretation" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Интерпретация"
+          }
+        }
+      }
+    },
     "Interrupted" : {
       "localizations" : {
         "ru" : {
@@ -2271,6 +2391,16 @@
         }
       }
     },
+    "Loading" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Загрузка"
+          }
+        }
+      }
+    },
     "Loading Contact…" : {
       "localizations" : {
         "ru" : {
@@ -2465,6 +2595,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Требует внимания"
+          }
+        }
+      }
+    },
+    "Needs Verification" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Требует проверки"
           }
         }
       }
@@ -3458,6 +3598,26 @@
         }
       }
     },
+    "Previous Version" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Предыдущая версия"
+          }
+        }
+      }
+    },
+    "Proposed" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Предложено"
+          }
+        }
+      }
+    },
     "Provider" : {
       "localizations" : {
         "ru" : {
@@ -3516,6 +3676,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Собрано по"
+          }
+        }
+      }
+    },
+    "Reason" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Причина"
           }
         }
       }
@@ -4023,6 +4193,16 @@
         }
       }
     },
+    "Retracted" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отозвано"
+          }
+        }
+      }
+    },
     "Retry At" : {
       "localizations" : {
         "ru" : {
@@ -4044,6 +4224,16 @@
         }
       }
     },
+    "Review %@" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Рассмотреть %@"
+          }
+        }
+      }
+    },
     "Review Proposals" : {
       "localizations" : {
         "ru" : {
@@ -4060,6 +4250,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Рассмотреть отдельно"
+          }
+        }
+      }
+    },
+    "Review…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Рассмотреть…"
           }
         }
       }
@@ -4729,6 +4929,16 @@
         }
       }
     },
+    "Superseded" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Заменено"
+          }
+        }
+      }
+    },
     "Switch to a group or a task from any app." : {
       "comment" : "A heading of the welcome window.",
       "localizations" : {
@@ -5215,6 +5425,16 @@
         }
       }
     },
+    "The fact or its evidence changed. Review the current version before saving." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Факт или его источники изменились. Проверьте текущую версию перед сохранением."
+          }
+        }
+      }
+    },
     "The login item could not be changed: %@" : {
       "comment" : "Settings: the system refused to add or remove the login item; the argument is its message.",
       "localizations" : {
@@ -5586,6 +5806,16 @@
         }
       }
     },
+    "Type" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Тип"
+          }
+        }
+      }
+    },
     "Type a name." : {
       "localizations" : {
         "ru" : {
@@ -5849,6 +6079,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Использовать мою"
+          }
+        }
+      }
+    },
+    "Verification Unknown" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Статус проверки неизвестен"
+          }
+        }
+      }
+    },
+    "Verified" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверено"
+          }
+        }
+      }
+    },
+    "Version %lld" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Версия %lld"
           }
         }
       }

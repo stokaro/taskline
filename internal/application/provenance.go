@@ -116,7 +116,8 @@ func provenanceRules() map[string]provenanceRule {
 
 		CommandParkContext: none("a resume note is the user's own note, never extracted from a source, and is not among " +
 			"the fields a source assigns"),
-		CommandResumeContext: none("resuming changes the actor's current context, not the task or the group"),
+		CommandResumeContext:     none("resuming changes the actor's current context, not the task or the group"),
+		CommandRecordContextItem: none("recording a fact or decision does not write a task field"),
 
 		CommandAddChannel:    noTask,
 		CommandUpdateChannel: noTask,

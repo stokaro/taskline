@@ -40,6 +40,16 @@ func (t txn) EvidenceRevisions(ctx context.Context, ws domain.WorkspaceID, id do
 		query+` ORDER BY revision DESC LIMIT ?`, append(args, limit)...)
 }
 
+func (t txn) EvidenceRevision(ctx context.Context, ws domain.WorkspaceID, ref domain.EvidenceRef) (application.EvidenceRevision, error) {
+	r, err := scanEvidenceRevision(t.tx.QueryRowContext(ctx,
+		`SELECT `+evidenceRevisionColumns+` FROM source_evidence_revisions WHERE workspace_id = ? AND evidence_id = ? AND revision = ?`,
+		ws.String(), ref.Evidence.String(), int64(ref.Revision)))
+	if errors.Is(err, sql.ErrNoRows) {
+		return r, errx.Classify(errors.New("the cited evidence revision does not exist"), application.ErrNotFound)
+	}
+	return r, err
+}
+
 func scanEvidenceRevision(row scanner) (application.EvidenceRevision, error) {
 	var r application.EvidenceRevision
 	var status, dueDate, dueAt, verified, change sql.NullString

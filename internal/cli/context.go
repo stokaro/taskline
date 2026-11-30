@@ -21,7 +21,7 @@ func contextCmd(env Env) *cobra.Command {
 		Use:   "context",
 		Short: "Show context cards, save resume notes and resume a task or a group through the running core",
 	}
-	cmd.AddCommand(contextGetCmd(env), contextParkCmd(env), contextResumeCmd(env), contextRecentCmd(env))
+	cmd.AddCommand(contextGetCmd(env), contextParkCmd(env), contextResumeCmd(env), contextRecentCmd(env), contextItemCmd(env))
 	return cmd
 }
 

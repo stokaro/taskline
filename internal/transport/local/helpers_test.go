@@ -80,6 +80,7 @@ type fakeService struct {
 	// test that reaches one.
 	local.GroupService
 	local.ContextService
+	local.ContextItemService
 	local.ContactService
 	// ChannelService serves the channels methods.
 	local.ChannelService

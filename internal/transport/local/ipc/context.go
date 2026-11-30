@@ -180,7 +180,8 @@ func RecentContextOf(r application.RecentContext) RecentContext {
 		application.CredentialEntity, application.SourceScheduleEntity, application.SourceConnectionEntity, application.FlowEntity,
 		*application.TaskEntity, *application.GroupEntity, *application.OrganizationEntity, *application.ContactEntity,
 		*application.ProposalEntity, *application.ChannelEntity, *application.CredentialEntity,
-		*application.SourceScheduleEntity, *application.SourceConnectionEntity, *application.FlowEntity:
+		*application.SourceScheduleEntity, *application.SourceConnectionEntity, *application.FlowEntity,
+		application.ContextItemEntity, *application.ContextItemEntity:
 	}
 	return out
 }
@@ -222,7 +223,8 @@ func ContextCardOf(card application.ContextCard) ContextCard {
 		application.CredentialEntity, application.SourceScheduleEntity, application.SourceConnectionEntity, application.FlowEntity,
 		*application.TaskEntity, *application.GroupEntity, *application.OrganizationEntity, *application.ContactEntity,
 		*application.ProposalEntity, *application.ChannelEntity, *application.CredentialEntity,
-		*application.SourceScheduleEntity, *application.SourceConnectionEntity, *application.FlowEntity:
+		*application.SourceScheduleEntity, *application.SourceConnectionEntity, *application.FlowEntity,
+		application.ContextItemEntity, *application.ContextItemEntity:
 	}
 	out.ResumeNote, out.ResumeUpdatedAt = note.Text, note.UpdatedAt
 	for i := range card.NextTasks {

@@ -75,6 +75,7 @@ func toolsFor(methods []string) []tool {
 	all = append(all, channelTools()...)
 	all = append(all, sourceTools()...)
 	all = append(all, proposalTools()...)
+	all = append(all, contextItemTools()...)
 	all = append(all, credentialTools()...)
 	return slices.DeleteFunc(all, func(t tool) bool {
 		return slices.ContainsFunc(t.methods, func(m string) bool { return !slices.Contains(methods, m) })

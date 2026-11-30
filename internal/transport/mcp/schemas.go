@@ -25,6 +25,7 @@ const (
 	memberUrgency   = "urgency"
 	memberPinned    = "pinned"
 	memberExcerpt   = "excerpt"
+	memberEvidence  = "evidence_id"
 	memberDetails   = "details"
 	memberKey       = "idempotency_key"
 	memberDeadline  = "deadline"

@@ -45,6 +45,7 @@ type Service interface {
 	ClientService
 	GroupService
 	ContextService
+	ContextItemService
 	ContactService
 	ReminderService
 	ChannelService

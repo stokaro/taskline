@@ -403,8 +403,8 @@ func scanProposal(row scanner) (domain.CaptureProposal, error) {
 }
 
 // restoreCollection reads every piece of evidence, capture
-// proposal, schedule and source run back through the checks of the command
-// layer and the domain.
+// proposal, schedule, source run and dependent context item through the
+// checks of the command layer and the domain.
 func restoreCollection(ctx context.Context, tx *sql.Tx) error {
 	err := eachRecord(ctx, tx, "evidence", `SELECT id, `+evidenceColumns+` FROM source_evidence`,
 		func(row scanner) error {
@@ -425,5 +425,8 @@ func restoreCollection(ctx context.Context, tx *sql.Tx) error {
 	if err != nil {
 		return err
 	}
-	return restoreSchedules(ctx, tx)
+	if scheduleErr := restoreSchedules(ctx, tx); scheduleErr != nil {
+		return scheduleErr
+	}
+	return restoreContextItems(ctx, tx)
 }

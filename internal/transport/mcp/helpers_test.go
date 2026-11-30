@@ -41,16 +41,20 @@ var (
 	readOnly = []string{
 		ipc.MethodHello, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodTasksSearch, ipc.MethodOrganizationsList,
 		ipc.MethodGroupsList, ipc.MethodContextGet, ipc.MethodProposalsList, ipc.MethodSourcesList, ipc.MethodSourcesRuns,
+		ipc.MethodContextItemsGet, ipc.MethodContextItemsList,
 	}
 	// The tools of a client with the read scope alone.
 	readOnlyTools = []string{
-		mcp.ToolContextGet, mcp.ToolGroupsList, mcp.ToolProposalsList, mcp.ToolSourcesList, mcp.ToolSourcesRuns,
+		mcp.ToolContextGet, mcp.ToolContextItemsGet, mcp.ToolContextItemsList, mcp.ToolGroupsList,
+		mcp.ToolProposalsList, mcp.ToolSourcesList, mcp.ToolSourcesRuns,
 		mcp.ToolTasksGet, mcp.ToolTasksList, mcp.ToolTasksSearch,
 	}
 	// The tools of a client with the read and write scopes, sorted.
 	readWriteTools = []string{
-		mcp.ToolContextGet, mcp.ToolContextPark, mcp.ToolContextResume, mcp.ToolGroupsList,
-		mcp.ToolProposalsAccept, mcp.ToolProposalsAttach, mcp.ToolProposalsDismiss, mcp.ToolProposalsList,
+		mcp.ToolContextGet, mcp.ToolContextItemsGet, mcp.ToolContextItemsList, mcp.ToolContextItemsRecord,
+		mcp.ToolContextPark, mcp.ToolContextResume, mcp.ToolGroupsList,
+		mcp.ToolProposalsAccept, mcp.ToolProposalsAssociate, mcp.ToolProposalsAttach, mcp.ToolProposalsDismiss, mcp.ToolProposalsList,
+		mcp.ToolProposalsSeparate,
 		mcp.ToolSourcesList, mcp.ToolSourcesRefresh, mcp.ToolSourcesRuns, mcp.ToolTasksAssignOrganization,
 		mcp.ToolTasksCancel, mcp.ToolTasksComplete, mcp.ToolTasksCreate, mcp.ToolTasksGet, mcp.ToolTasksList,
 		mcp.ToolTasksMove, mcp.ToolTasksReopen, mcp.ToolTasksSearch, mcp.ToolTasksSnooze, mcp.ToolTasksUpdate,
@@ -62,6 +66,8 @@ var (
 		ipc.MethodTasksSetStatus, ipc.MethodTasksMove, ipc.MethodTasksAssignOrganization, ipc.MethodContextPark,
 		ipc.MethodContextResume, ipc.MethodTasksSnooze, ipc.MethodTasksEndSnooze, ipc.MethodRemindersAcknowledge,
 		ipc.MethodProposalsAccept, ipc.MethodProposalsAttach, ipc.MethodProposalsDismiss, ipc.MethodSourcesRefresh,
+		ipc.MethodProposalsAssociate, ipc.MethodProposalsSeparate,
+		ipc.MethodContextItemsGet, ipc.MethodContextItemsList, ipc.MethodContextItemsRecord,
 	}
 )
 

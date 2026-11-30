@@ -608,10 +608,8 @@ extension IPC {
         /// as after deleting a large group; the change feed has them all.
         /// Absent when the list is whole, and from an older helper.
         public var affectedTruncated: Bool?
-        /// The task, group, organization or contact the command left, by
-        /// the kind its method changes; absent when the outcome is
-        /// already_applied. A command on a task's contacts or links leaves
-        /// the task.
+        /// The command's entity by kind, absent on an already_applied outcome.
+        /// A command on a task's contacts or links returns the task.
         public var task: Task?
         public var group: Group?
         public var organization: Organization?
@@ -619,6 +617,7 @@ extension IPC {
         public var channel: Channel?
         public var proposal: Proposal?
         public var flow: FlowSelection?
+        public var contextItem: ContextItem?
         public var sourceSchedule: SourceSchedule?
         public var sourceConnection: SourceConnection?
         public var refetch: [Ref]?
@@ -631,6 +630,7 @@ extension IPC {
             case affected
             case affectedTruncated = "affected_truncated"
             case task, group, organization, contact, channel, proposal, flow, refetch
+            case contextItem = "context_item"
             case sourceSchedule = "source_schedule"
             case sourceConnection = "source_connection"
             case staleState = "stale_state"

@@ -52,6 +52,7 @@ func must[T any](c *qt.C, s string, parse func(string) (T, error)) T {
 // fakeCore is an in-memory command layer: enough task behavior to drive
 // the commands, with every request recorded.
 type fakeCore struct {
+	local.ContextItemService
 	c          *qt.C
 	mu         sync.Mutex
 	workspaces []domain.WorkspaceID

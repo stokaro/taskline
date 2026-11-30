@@ -31,6 +31,12 @@ func (s *Server) contextHandler(method string) handlerFunc {
 		return s.getContext
 	case ipc.MethodContextRecent:
 		return s.recentContexts
+	case ipc.MethodContextItemsGet:
+		return s.getContextItem
+	case ipc.MethodContextItemsList:
+		return s.listContextItems
+	case ipc.MethodContextItemsRecord:
+		return s.recordContextItem
 	default:
 		return nil
 	}

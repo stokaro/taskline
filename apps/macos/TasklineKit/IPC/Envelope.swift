@@ -139,6 +139,7 @@ extension IPC {
         public var currentContact: Contact?
         public var currentChannel: Channel?
         public var currentProposal: Proposal?
+        public var currentContextItem: ContextItem?
         /// The fields of a revision_conflict error on a task that an edit
         /// changed after the expected revision and that the request sets;
         /// absent when none is known to have changed.
@@ -149,7 +150,8 @@ extension IPC {
         public init(
             code: ErrorCode, retryable: Bool, requestID: String, fields: [FieldError]? = nil, current: Task? = nil,
             currentGroup: Group? = nil, currentOrganization: Organization? = nil, currentContact: Contact? = nil,
-            currentChannel: Channel? = nil, currentProposal: Proposal? = nil, conflictingFields: [String]? = nil,
+            currentChannel: Channel? = nil, currentProposal: Proposal? = nil, currentContextItem: ContextItem? = nil,
+            conflictingFields: [String]? = nil,
             supported: VersionRange? = nil
         ) {
             self.code = code
@@ -162,6 +164,7 @@ extension IPC {
             self.currentContact = currentContact
             self.currentChannel = currentChannel
             self.currentProposal = currentProposal
+            self.currentContextItem = currentContextItem
             self.conflictingFields = conflictingFields
             self.supported = supported
         }
@@ -175,6 +178,7 @@ extension IPC {
             case currentContact = "current_contact"
             case currentChannel = "current_channel"
             case currentProposal = "current_proposal"
+            case currentContextItem = "current_context_item"
             case conflictingFields = "conflicting_fields"
             case supported
         }
@@ -256,6 +260,9 @@ extension IPC {
         case contextResume = "context.resume"
         case contextGet = "context.get"
         case contextRecent = "context.recent"
+        case contextItemsGet = "context_items.get"
+        case contextItemsList = "context_items.list"
+        case contextItemsRecord = "context_items.record"
         case tasksSnooze = "tasks.snooze"
         case tasksEndSnooze = "tasks.end_snooze"
         case remindersAcknowledge = "reminders.acknowledge"

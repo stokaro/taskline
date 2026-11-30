@@ -9,7 +9,18 @@ import Foundation
 enum ProtocolMembers {
     typealias Entry = (String, Set<String>)
 
-    static var all: [Entry] { envelope + tasks + changes + places + reminders + channels + sources }
+    static var all: [Entry] { envelope + tasks + changes + places + reminders + channels + sources + contextItems }
+
+    static let contextItems: [Entry] = [
+        ("ContextEvidenceRef", keys(IPC.ContextEvidenceRef.CodingKeys.self)),
+        ("ContextStatement", keys(IPC.ContextStatement.CodingKeys.self)),
+        ("ContextItem", keys(IPC.ContextItem.CodingKeys.self)),
+        ("ContextItemView", keys(IPC.ContextItemView.CodingKeys.self)),
+        ("GetContextItemParams", keys(IPC.GetContextItemParams.CodingKeys.self)),
+        ("ListContextItemsParams", keys(IPC.ListContextItemsParams.CodingKeys.self)),
+        ("ListContextItemsResult", keys(IPC.ListContextItemsResult.CodingKeys.self)),
+        ("RecordContextItemParams", keys(IPC.RecordContextItemParams.CodingKeys.self)),
+    ]
 
     private static func keys<K: CodingKey & CaseIterable>(_: K.Type) -> Set<String> {
         Set(K.allCases.map(\.stringValue))

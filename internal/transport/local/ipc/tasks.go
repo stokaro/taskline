@@ -436,6 +436,7 @@ type MutationResult struct {
 	// SourceConnection is the metadata registered by sources.add.
 	SourceConnection *SourceConnection `json:"source_connection,omitzero"`
 	Flow             *FlowSelection    `json:"flow,omitzero"`
+	ContextItem      *ContextItem      `json:"context_item,omitzero"`
 	// Refetch lists what to read again after an already_applied outcome.
 	Refetch []Ref `json:"refetch,omitzero"`
 	// StaleState is, with the outcome stale_action, the state that made

@@ -55,6 +55,7 @@ struct ContextCardView: View {
                     }
                 }
             }
+            if store.canReviewContextItems { ContextItemsSection(target: content.ref).id(content.ref) }
             actions
         }
         .accessibilityElement(children: .contain)

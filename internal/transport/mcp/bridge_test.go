@@ -156,8 +156,18 @@ func TestToolsListSnapshot(t *testing.T) {
 	c.Assert(string(got), qt.Equals, string(want), qt.Commentf("the tools changed; rerun the test with -update and review the diff"))
 	// Each input schema accepts a complete call and resolves.
 	full := map[string]map[string]any{
-		mcp.ToolSourcesList: {"workspace_id": wsID},
-		mcp.ToolSourcesRuns: {"workspace_id": wsID, "connection_id": wsID, "resource": "repo:example/project", "limit": 3},
+		mcp.ToolContextItemsGet:  {"workspace_id": wsID, "id": wsID, "revision": 3},
+		mcp.ToolContextItemsList: {"workspace_id": wsID, "task_id": wsID, "after_id": wsID, "limit": 3},
+		mcp.ToolContextItemsRecord: {
+			"workspace_id": wsID, "id": wsID, "expected_revision": 3, "group_id": wsID, "idempotency_key": wsID,
+			"statement": map[string]any{"kind": "fact", "state": "disputed", "text": "Review date changed", "reason": "New evidence"},
+		},
+		mcp.ToolProposalsAssociate: {
+			"workspace_id": wsID, "id": wsID, "expected_revision": 3, "anchor_id": userID, "anchor_revision": 1,
+		},
+		mcp.ToolProposalsSeparate: {"workspace_id": wsID, "id": wsID, "expected_revision": 3},
+		mcp.ToolSourcesList:       {"workspace_id": wsID},
+		mcp.ToolSourcesRuns:       {"workspace_id": wsID, "connection_id": wsID, "resource": "repo:example/project", "limit": 3},
 		mcp.ToolSourcesRefresh: {
 			"workspace_id": wsID, "connection_id": wsID, "resource": "repo:example/project", "idempotency_key": wsID,
 		},

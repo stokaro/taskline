@@ -37,11 +37,11 @@ func proposalSchema() schema {
 		memberState:         enum(ipc.ProposalState("").Enum()),
 		"superseded_reason": enum(ipc.SupersededReason("").Enum()),
 		memberTask:          uuidString(),
-		"evidence_id":       uuidString(),
+		memberEvidence:      uuidString(),
 		memberCreatedAt:     timestamp(),
 		memberUpdatedAt:     timestamp(),
 		"decided_at":        timestamp(),
-	}, "id", memberRevision, memberKind, memberState, "evidence_id", memberCreatedAt, memberUpdatedAt)
+	}, "id", memberRevision, memberKind, memberState, memberEvidence, memberCreatedAt, memberUpdatedAt)
 }
 
 func proposalEvidenceSchema() schema {

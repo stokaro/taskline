@@ -25,6 +25,7 @@ type memCollection struct {
 	progress  map[progressKey]contract.Progress
 	evidence  map[domain.EvidenceID]application.Evidence
 	revisions map[evidenceRevisionKey]application.EvidenceRevision
+	items     map[contextItemKey]domain.ContextItem
 	versions  map[versionKey]bool
 	proposals map[domain.ProposalID]domain.CaptureProposal
 	schedules map[progressKey]application.SourceSchedule
@@ -51,7 +52,7 @@ func (c memCollection) clone() memCollection {
 	return memCollection{
 		progress: maps.Clone(c.progress), evidence: maps.Clone(c.evidence), versions: maps.Clone(c.versions),
 		revisions: maps.Clone(c.revisions), proposals: maps.Clone(c.proposals), schedules: maps.Clone(c.schedules),
-		runs: maps.Clone(c.runs),
+		runs: maps.Clone(c.runs), items: maps.Clone(c.items),
 	}
 }
 
@@ -72,6 +73,9 @@ func (c memCollection) printed() []string {
 	}
 	for k := range c.revisions {
 		out = append(out, fmt.Sprintf("revision %v %+v", k, c.revisions[k]))
+	}
+	for k := range c.items {
+		out = append(out, fmt.Sprintf("context item %v %+v", k, c.items[k]))
 	}
 	for id := range c.proposals {
 		out = append(out, fmt.Sprintf("proposal %+v", c.proposals[id].Record()))
@@ -168,6 +172,14 @@ func (tx *memTx) EvidenceRevisions(_ context.Context, ws domain.WorkspaceID, id 
 	}
 	slices.SortFunc(out, func(a, b application.EvidenceRevision) int { return cmp.Compare(b.Revision, a.Revision) })
 	return out[:min(limit, len(out))], nil
+}
+
+func (tx *memTx) EvidenceRevision(_ context.Context, ws domain.WorkspaceID, ref domain.EvidenceRef) (application.EvidenceRevision, error) {
+	r, found := tx.s.collection.revisions[evidenceRevisionKey{ws, ref.Evidence, ref.Revision}]
+	if !found {
+		return r, application.ErrNotFound
+	}
+	return r, nil
 }
 
 func (tx *memTx) EvidenceVersionSeen(
