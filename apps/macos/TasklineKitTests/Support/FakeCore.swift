@@ -176,7 +176,7 @@ final class FakeCore: Sendable {
             case IPC.Method.tasksList.rawValue:
                 state.calls.append(Call(method: method))
                 let params = try decoder.decode(IPC.ListTasksParams.self, from: params)
-                let listed = state.order.compactMap { state.tasks[$0] }.filter { Self.lists($0, params) }
+                let listed = Self.listedTasks(state, params)
                 return try JSONEncoder.ipc.encode(IPC.ListTasksResult(tasks: listed, nextCursor: nil))
             case IPC.Method.tasksGet.rawValue:
                 state.calls.append(Call(method: method))

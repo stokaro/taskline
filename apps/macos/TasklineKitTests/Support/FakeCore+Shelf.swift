@@ -18,6 +18,20 @@ extension FakeCore {
         return inScope && (params.statuses.map { $0.contains(task.status) } ?? true)
     }
 
+    static func listedTasks(_ state: State, _ params: IPC.ListTasksParams) -> [IPC.TaskSummary] {
+        let listed = state.order.compactMap { state.tasks[$0] }.filter { Self.lists($0, params) }
+        guard params.snoozedOnly == true else { return listed }
+        let now = state.reminders.clock
+        return listed.compactMap { original in
+            var task = original
+            task.snoozedUntil = state.reminders.byTask[task.id, default: []]
+                .compactMap { $0.occurrence }
+                .filter { $0.state == .snoozed && $0.alertAt.date > now }
+                .map(\.alertAt).min()
+            return task.snoozedUntil == nil ? nil : task
+        }
+    }
+
     /// Lists methods among those a new session's hello names.
     func offers(_ methods: IPC.Method...) {
         state.withLock { state in

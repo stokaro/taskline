@@ -2630,6 +2630,9 @@
         "scope": {
           "$ref": "#/$defs/ListScope"
         },
+        "snoozed_only": {
+          "type": "boolean"
+        },
         "statuses": {
           "items": {
             "$ref": "#/$defs/Status"
@@ -3849,6 +3852,10 @@
           "minimum": 1,
           "type": "integer"
         },
+        "snoozed_until": {
+          "format": "date-time",
+          "type": "string"
+        },
         "sort_key": {
           "maxLength": 128,
           "minLength": 1,
@@ -4938,6 +4945,10 @@
         "revision": {
           "minimum": 1,
           "type": "integer"
+        },
+        "snoozed_until": {
+          "format": "date-time",
+          "type": "string"
         },
         "sort_key": {
           "maxLength": 128,

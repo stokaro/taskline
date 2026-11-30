@@ -74,6 +74,9 @@ func listKey(q ListTasks) string {
 		order = OrderCreated
 	}
 	parts := []string{string(v), string(order), strconv.FormatBool(q.Inbox), q.Group.String(), strconv.FormatBool(q.Subgroups)}
+	if q.SnoozedOnly {
+		parts = append(parts, "snoozed-only")
+	}
 	for _, s := range slices.Sorted(slices.Values(q.Statuses)) {
 		parts = append(parts, string(s))
 	}

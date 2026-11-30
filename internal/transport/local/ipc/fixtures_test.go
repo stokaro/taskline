@@ -225,6 +225,8 @@ func fixtures(c *qt.C) []fixture {
 	clientHello := hello()
 	clientHello.Actor, clientHello.Methods, clientHello.State = client, []string{ipc.MethodTasksList, ipc.MethodTasksGet}, ipc.StateDraining
 
+	snoozedSummary := fxTask(fxTaskB, "Call the workshop")
+	snoozedSummary.SnoozedUntil = snoozedUntil
 	return append(append(channelFixtures(), sourceFixtures()...), []fixture{
 		{"Request/hello", ipc.Request{
 			JSONRPC: ipc.JSONRPCVersion, ID: jsontext.Value("1"), Method: ipc.MethodHello, TimeoutMS: 10000,
@@ -341,11 +343,13 @@ func fixtures(c *qt.C) []fixture {
 			WorkspaceID: fxWorkspace, Scope: "working", Cursor: "c1.AAAAAAAAAAo", Limit: 500,
 		}},
 		{"ListTasksParams/group-manual", ipc.ListTasksParams{WorkspaceID: fxWorkspace, GroupID: fxGroup, Order: "manual"}},
+		{"ListTasksParams/snoozed-only", ipc.ListTasksParams{WorkspaceID: fxWorkspace, SnoozedOnly: true}},
 		{"ListTasksParams/inbox", ipc.ListTasksParams{WorkspaceID: fxWorkspace, Inbox: true, Order: "created"}},
 		{"ListTasksParams/subgroups", ipc.ListTasksParams{WorkspaceID: fxWorkspace, GroupID: fxGroup, IncludeSubgroups: true}},
 		{"ListTasksResult/page", ipc.ListTasksResult{
 			Tasks: []ipc.TaskSummary{pinned, fxTask(fxTaskB, "Water the plants")}, NextCursor: "c1.AAAAAAAAAAo",
 		}},
+		{"ListTasksResult/snoozed-only", ipc.ListTasksResult{Tasks: []ipc.TaskSummary{snoozedSummary}}},
 		{"ListTasksResult/last", ipc.ListTasksResult{Tasks: []ipc.TaskSummary{}}},
 		{"GetTaskParams/basic", ipc.GetTaskParams{WorkspaceID: fxWorkspace, ID: fxTaskB}},
 		{"SearchTasksParams/plain", ipc.SearchTasksParams{WorkspaceID: fxWorkspace, Query: "plants"}},

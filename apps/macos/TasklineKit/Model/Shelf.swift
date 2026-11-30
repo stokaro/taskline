@@ -3,18 +3,17 @@ import Foundation
 /// The lists beside the working lists (docs/product.md, "Main window"):
 /// Snoozed, the working tasks the user snoozed, and Completed, Archived
 /// and Recently Deleted, the tasks that left the working lists. The store
-/// loads one of the last three from the core while the window shows it,
-/// and Snoozed from the alert listing (TaskStore+Shelf.swift).
+/// loads a shelf from the core while the window shows it.
 public enum Shelf: String, CaseIterable, Codable, Hashable, Sendable {
     case snoozed, completed, archived, deleted
 
     /// What tasks.list asks for: completed tasks that are neither archived
     /// nor deleted, every archived task that is not deleted, and every
-    /// deleted task. Snoozed is not a list of the core.
-    func listParams(workspace: String, cursor: String?) -> IPC.ListTasksParams? {
+    /// deleted task, or working tasks with an active snooze.
+    func listParams(workspace: String, cursor: String?) -> IPC.ListTasksParams {
         switch self {
         case .snoozed:
-            nil
+            IPC.ListTasksParams(workspaceID: workspace, cursor: cursor, limit: 500, snoozedOnly: true)
         case .completed:
             IPC.ListTasksParams(
                 workspaceID: workspace, scope: .working, statuses: [.completed], cursor: cursor, limit: 500)

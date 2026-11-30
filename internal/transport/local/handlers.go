@@ -394,7 +394,7 @@ func (s *Server) listTasks(ctx context.Context, actor application.Actor, params 
 	}
 	q := application.ListTasks{
 		Limit: p.Limit, Visibility: domain.Visibility(p.Scope), Statuses: statusesOf(p.Statuses),
-		Inbox: p.Inbox, Subgroups: p.IncludeSubgroups, Order: application.ListOrder(p.Order),
+		Inbox: p.Inbox, Subgroups: p.IncludeSubgroups, Order: application.ListOrder(p.Order), SnoozedOnly: p.SnoozedOnly,
 	}
 	var errs []error
 	q.Workspace, errs = parse(errs, "workspace_id", p.WorkspaceID, domain.ParseWorkspaceID)
@@ -449,6 +449,9 @@ func pageOf(page application.TaskPage, q application.ListTasks, budget int) (ipc
 	more := page.More
 	for i := range page.Tasks {
 		summary := ipc.SummaryOf(page.Tasks[i])
+		if q.SnoozedOnly {
+			summary.SnoozedUntil = page.Tasks[i].SnoozedUntil(page.SnoozedAt)
+		}
 		b, err := json.Marshal(summary)
 		if err != nil {
 			return ipc.ListTasksResult{}, errx.Wrap("encode a task", err)

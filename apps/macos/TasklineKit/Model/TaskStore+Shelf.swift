@@ -11,11 +11,7 @@ extension TaskStore {
     func shelfRows(_ shelf: Shelf) -> [Row] {
         if shelf == .snoozed { return snoozedRows() }
         let leaving = Set(state.outbox.map(\.taskID))
-        return (shelves[shelf] ?? []).filter { !leaving.contains($0.id) }.sorted(by: shelf.precedes).map { task in
-            Row(
-                id: task.id, title: task.title, pinned: task.pinned, urgency: task.urgency, state: .saved,
-                deadline: task.deadline, overdueAt: nil)
-        }
+        return (shelves[shelf] ?? []).filter { !leaving.contains($0.id) }.sorted(by: shelf.precedes).map(shelfRow)
     }
 
     /// The list of tasks that left the working lists the window shows.
@@ -26,15 +22,15 @@ extension TaskStore {
     /// Loads the shelf the window shows again, if it shows one.
     func refreshShelf() {
         if shownShelf == .snoozed { refreshAlerts() }
-        guard let shelf = shownShelf, shelf != .snoozed, let session else { return }
+        guard let shelf = shownShelf, let session else { return }
         shelfLoad?.cancel()
         shelfLoad = Task { [weak self] in
             guard let self, let workspace = try? self.workspace(session) else { return }
             var loaded: [IPC.TaskSummary] = []
             var cursor: String?
             repeat {
+                let params = shelf.listParams(workspace: workspace, cursor: cursor)
                 guard
-                    let params = shelf.listParams(workspace: workspace, cursor: cursor),
                     let page = try? await session.call(
                         .tasksList, params,
                         as: IPC.ListTasksResult.self, timeout: IPC.defaultTimeout),
@@ -80,27 +76,43 @@ extension TaskStore {
         }
     }
 
-    /// The rows of Snoozed: the working tasks with a snoozed alert in the
-    /// last listing, the snooze that ends first on top, without those the
-    /// user is ending the snooze of. The listing holds the alerts of the
-    /// next days only (alerts.list), so a snooze that ends later than that
-    /// shows in the inspector and not here.
+    /// The working tasks with an active snooze, ordered by its end time.
+    /// The alert list supplies the rows while an older helper is running.
     private func snoozedRows() -> [Row] {
-        guard let alerts else { return [] }
         let ending = Set(
             state.outbox.compactMap { entry -> String? in
                 if case .reminder(.endSnooze(let params)) = entry.kind { return params.id }
                 return nil
             })
+        if let loaded = shelves[.snoozed] {
+            let currentTime = now()
+            return loaded.filter { task in
+                !ending.contains(task.id) && (task.snoozedUntil?.date ?? .distantPast) > currentTime
+            }.sorted { lhs, rhs in
+                if lhs.snoozedUntil != rhs.snoozedUntil {
+                    return (lhs.snoozedUntil ?? Timestamp(.distantFuture))
+                        < (rhs.snoozedUntil ?? Timestamp(.distantFuture))
+                }
+                return lhs.id < rhs.id
+            }.map { task in
+                Row(
+                    id: task.id, title: task.title, pinned: task.pinned, urgency: task.urgency, state: .saved,
+                    deadline: task.deadline, overdueAt: nil)
+            }
+        }
+        guard let alerts else { return [] }
         var ends: [String: Date] = [:]
         for alert in alerts.due + alerts.upcoming where alert.state == .snoozed && !ending.contains(alert.taskID) {
             ends[alert.taskID] = min(ends[alert.taskID] ?? .distantFuture, alert.alertAt.date)
         }
         return ends.sorted { $0.value != $1.value ? $0.value < $1.value : $0.key < $1.key }.compactMap { id, _ in
-            guard let task = tasks[id] else { return nil }
-            return Row(
-                id: task.id, title: task.title, pinned: task.pinned, urgency: task.urgency, state: .saved,
-                deadline: task.deadline, overdueAt: nil)
+            tasks[id].map(shelfRow)
         }
+    }
+
+    private func shelfRow(_ task: IPC.TaskSummary) -> Row {
+        Row(
+            id: task.id, title: task.title, pinned: task.pinned, urgency: task.urgency, state: .saved,
+            deadline: task.deadline, overdueAt: nil)
     }
 }
