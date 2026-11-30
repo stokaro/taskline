@@ -54,7 +54,7 @@ Every task the core returns carries its place and its organization ([data model]
 
 `tasks.get` returns the task with `origin_summary`, what key routing knows about its content ([data model](data-model.md#8-provenance-sources-and-agent-related-records)). `origins` lists each origin of the content once, by `scope` and then by `organization_id`: `personal`, `organization` with its `organization_id`, or `unknown`. The text typed into the task has the task's effective organization as its origin, or `personal`, so an assignment or a move changes it; each piece of evidence collected from a source keeps the origin it was captured with. A task with no content of either kind has no origins. `organization_key_eligible` is true only when every origin is the task's effective organization, so it is false for a personal task, for mixed content and for evidence of another organization. A general-purpose key may process every task ([Security and policy](security-and-policy.md) section 1). The summary is derived and not part of the revision, and no organization's `personal_sources_allowed` changes it. List pages and mutation results do not carry it.
 
-A task made from an accepted capture proposal ([data model](data-model.md#8-provenance-sources-and-agent-related-records)) reads like any other. Its origin summary has the source connection's organization, or `personal`, and when the object had a URL its links include a `source_reference` labeled `Source` whose `source_origin_id` names the origin of the collected version. The proposal methods themselves arrive with the IPC of source collection.
+A task made from an accepted capture proposal ([data model](data-model.md#8-provenance-sources-and-agent-related-records)) reads like any other. Its origin summary has the source connection's organization, or `personal`, and when the object had a URL its links include a `source_reference` labeled `Source` whose `source_origin_id` names the origin of the collected version.
 
 `tasks.get` also returns the task's `contacts` and `links`, each list in its order. A contact carries the relation's `id`, which `tasks.remove_contact` takes, `contact_id`, the contact's current `display_name` and `role`; the rest of the contact is a `contacts.get` away. A link carries `id`, `kind`, `target`, `label` when it has one, `source_origin_id` for a source reference, `target_deleted: true` for a task reference whose target is deleted or purged, `created_at` and `updated_at`; `taskline task show` prints such a target as its ID followed by `(deleted task)`. A task without contacts or links has empty lists. List pages and mutation results do not carry them. With 100 links and 50 contacts at their limits, the largest task read still fits in a frame with a quarter of it free.
 
@@ -174,6 +174,18 @@ The agent's own AI credentials, its Taskline MCP token and Taskline's internal A
 These scopes limit what the MCP tool surface offers and attribute every change to a client. They are not a security boundary against software running as the same macOS user: an agent that can run shell commands can also run the `taskline` CLI. Protection against that comes from the agent's own sandbox and approval settings, which Taskline never disables, and from the audit trail.
 
 Read/write/admin are distinct scopes. A client holds read, read and write, or admin alone, so an administrative client never reads or changes a task and an ordinary one never reaches an administrative control. Through MCP, ordinary read and write sessions cannot change credential configuration (create, enable, re-scope or delete keys, or change routing policy), create users, reset tokens or widen their own scopes. Assigning a task's organization is ordinary categorization and part of the write scope. Administrative CLI and a separately authenticated administrative MCP surface support those operations before phase-4 UI. Administrative operations are available to an explicitly authorized administrator, not prohibited in principle.
+
+## Scheduled collection and capture proposals
+
+`sources.list` reads the workspace's collection schedules. `sources.runs` reads the recent runs of one connection and resource.
+A run reports its trigger, state, and coverage. A selective or model-assisted read never reports complete coverage.
+`sources.set_schedule` requires the admin scope. It takes the expected schedule revision, zero for a new schedule, and an interval or a five-field cron expression in an explicit IANA time zone.
+`sources.refresh` requires the write scope. It queues a refresh without changing the schedule revision. Requests that the same upcoming run can serve coalesce.
+
+`proposals.list` is available with read scope. It returns pending proposals by default, alongside the source and a bounded evidence excerpt.
+`proposals.accept` and `proposals.dismiss` require write scope, an idempotency key, and the proposal revision.
+Acceptance creates the task through the shared command layer and assigns the source organization's identity when present.
+A stale proposal revision returns `current_proposal` so the caller can review the current evidence before retrying.
 
 ## Notification channel administration
 

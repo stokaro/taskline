@@ -43,6 +43,7 @@ func (s *Server) handler(method string) handlerFunc {
 		for _, of := range []func(string) handlerFunc{
 			s.clientHandler, s.groupHandler, s.contextHandler, s.storeHandler, s.contactHandler, s.reminderHandler,
 			s.channelHandler,
+			s.sourceHandler,
 		} {
 			if h := of(method); h != nil {
 				return h
@@ -61,7 +62,8 @@ func clientMethods(scopes domain.Scopes) []string {
 	if scopes.Has(domain.ScopeRead) {
 		out = append(out, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodTasksSearch, ipc.MethodChangesList,
 			ipc.MethodChangesSubscribe, ipc.MethodOrganizationsList, ipc.MethodGroupsList, ipc.MethodContactsList,
-			ipc.MethodContactsGet, ipc.MethodContextGet, ipc.MethodContextRecent, ipc.MethodAlertsList)
+			ipc.MethodContactsGet, ipc.MethodContextGet, ipc.MethodContextRecent, ipc.MethodAlertsList,
+			ipc.MethodSourcesList, ipc.MethodSourcesRuns, ipc.MethodProposalsList)
 	}
 	// Creating and renaming organizations, creating, editing and moving
 	// groups, and moving tasks and assigning their organizations are
@@ -85,12 +87,18 @@ func clientMethods(scopes domain.Scopes) []string {
 			ipc.MethodTasksAddContact, ipc.MethodTasksRemoveContact,
 			ipc.MethodContextPark, ipc.MethodContextResume,
 			ipc.MethodTasksSnooze, ipc.MethodTasksEndSnooze, ipc.MethodRemindersAcknowledge,
-			ipc.MethodRemindersCreate, ipc.MethodRemindersUpdate, ipc.MethodRemindersDelete)
+			ipc.MethodRemindersCreate, ipc.MethodRemindersUpdate, ipc.MethodRemindersDelete,
+			ipc.MethodSourcesRefresh, ipc.MethodProposalsAccept, ipc.MethodProposalsDismiss)
 	}
-	// Managing the notification channels is an administrative control
-	// (docs/notifications.md): an admin client holds the admin scope
-	// alone, so it gets these methods and no other.
+	// A refresh reads what the schedule would read, only sooner, and
+	// accepting or dismissing a proposal is ordinary capture, both part
+	// of the write scope; accepting gives the task the source's
+	// organization with no approval step (docs/security-and-policy.md
+	// rule 6). A schedule decides how often the core reads a source and
+	// how, an administrative control.
+	// The admin scope also manages notification channels.
 	if scopes.Has(domain.ScopeAdmin) {
+		out = append(out, ipc.MethodSourcesSetSchedule)
 		out = append(out, ipc.ChannelMethods()...)
 	}
 	return out
@@ -511,6 +519,7 @@ func (s *Server) failed(ctx context.Context, req ipc.Request, rid string, err er
 		current := ipc.MutationOf(application.MutationResult{Entity: rc.Current}, s.cfg.Clock.Now())
 		data.Current, data.CurrentGroup, data.CurrentOrganization = current.Task, current.Group, current.Organization
 		data.CurrentContact, data.CurrentChannel = current.Contact, current.Channel
+		data.CurrentProposal = current.Proposal
 		data.ConflictingFields = rc.ConflictingFields
 	case errors.Is(err, application.ErrIdempotencyConflict):
 		data.Code = ipc.CodeIdempotencyConflict

@@ -347,8 +347,7 @@ type SetSourceSchedule struct {
 // against a lost update and is refused with [ErrRevisionConflict] when
 // stale.
 //
-// The core and the owner's own clients run it for the owner. Unit 4 of
-// P1-07 adds the receipt-backed client command over it.
+// The core runs it for the owner; a client runs [Service.ScheduleSource].
 func (s *Service) SetSourceSchedule(ctx context.Context, owner domain.PrincipalID, cmd SetSourceSchedule) (SourceSchedule, error) {
 	plan, err := s.checkSchedule(cmd)
 	if err != nil {
@@ -356,39 +355,53 @@ func (s *Service) SetSourceSchedule(ctx context.Context, owner domain.PrincipalI
 	}
 	var out SourceSchedule
 	err = s.store.Update(ctx, func(ctx context.Context, tx Tx) error {
-		if _, serr := sourceOf(ctx, tx, owner, cmd.Workspace, cmd.Connection, cmd.Resource); serr != nil {
+		_, next, serr := setSchedule(ctx, tx, owner, plan, cmd, s.now())
+		if serr != nil {
 			return serr
 		}
-		held, found, rerr := tx.SourceSchedule(ctx, cmd.Workspace, cmd.Connection, cmd.Resource)
-		if rerr != nil {
-			return rerr
-		}
-		var current domain.Revision
-		if found {
-			current = held.Revision
-		}
-		if cmd.ExpectedRevision != current {
-			return errx.Classify(errors.New("expected revision "+cmd.ExpectedRevision.String()+
-				", but the source schedule is at revision "+current.String()), ErrRevisionConflict)
-		}
-		now := s.now()
-		if !found {
-			held = SourceSchedule{
-				Workspace: cmd.Workspace, Connection: cmd.Connection, Resource: cmd.Resource,
-				Last: schedule.Slot{At: now}, CreatedAt: now,
-			}
-		}
-		next, aerr := replaceSchedule(ctx, tx, plan, held, cmd, now)
-		if aerr != nil {
-			return aerr
-		}
 		out = next
-		return tx.SaveSourceSchedule(ctx, next)
+		return nil
 	})
 	if err != nil {
 		return SourceSchedule{}, err
 	}
 	return out, nil
+}
+
+// setSchedule creates or replaces the schedule of a collection scope in
+// the transaction, and returns it before, zero when it is new, and after.
+func setSchedule(
+	ctx context.Context, tx Tx, owner domain.PrincipalID, plan schedule.Plan, cmd SetSourceSchedule, now time.Time,
+) (SourceSchedule, SourceSchedule, error) {
+	if _, err := sourceOf(ctx, tx, owner, cmd.Workspace, cmd.Connection, cmd.Resource); err != nil {
+		return SourceSchedule{}, SourceSchedule{}, err
+	}
+	held, found, err := tx.SourceSchedule(ctx, cmd.Workspace, cmd.Connection, cmd.Resource)
+	if err != nil {
+		return SourceSchedule{}, SourceSchedule{}, err
+	}
+	var before SourceSchedule
+	if found {
+		before = held
+	}
+	if cmd.ExpectedRevision != before.Revision {
+		return SourceSchedule{}, SourceSchedule{}, errx.Classify(errors.New("expected revision "+cmd.ExpectedRevision.String()+
+			", but the source schedule is at revision "+before.Revision.String()), ErrRevisionConflict)
+	}
+	if !found {
+		held = SourceSchedule{
+			Workspace: cmd.Workspace, Connection: cmd.Connection, Resource: cmd.Resource,
+			Last: schedule.Slot{At: now}, CreatedAt: now,
+		}
+	}
+	next, err := replaceSchedule(ctx, tx, plan, held, cmd, now)
+	if err != nil {
+		return SourceSchedule{}, SourceSchedule{}, err
+	}
+	if err := tx.SaveSourceSchedule(ctx, next); err != nil {
+		return SourceSchedule{}, SourceSchedule{}, err
+	}
+	return before, next, nil
 }
 
 // replaceSchedule returns the schedule held with the settings of the
@@ -495,14 +508,9 @@ func (s *Service) RequestSourceRefresh(
 		if err != nil {
 			return err
 		}
-		if !held.Enabled {
-			return domain.Invalid("resource", domain.ReasonInvalidValue, "the schedule of "+strconv.Quote(resource)+" is paused")
-		}
-		now := s.now()
-		held.Dirty, held.UpdatedAt = true, now
-		idle := held.Run.IsZero() && (held.Failures == 0 || !held.NextAt.After(now))
-		if idle && (held.NextAt.IsZero() || held.NextAt.After(now)) {
-			held.NextAt, held.Reason = now, RefreshRequested
+		held, err = refreshed(held, s.now())
+		if err != nil {
+			return err
 		}
 		if serr := tx.SaveSourceSchedule(ctx, held); serr != nil {
 			return serr
@@ -514,6 +522,22 @@ func (s *Service) RequestSourceRefresh(
 		return SourceSchedule{}, err
 	}
 	return out, nil
+}
+
+// refreshed returns the schedule with a refresh asked for at now: the
+// trailing dirty flag set, and due now when it is idle and not backing
+// off. A paused schedule is refused.
+func refreshed(held SourceSchedule, now time.Time) (SourceSchedule, error) {
+	if !held.Enabled {
+		return SourceSchedule{}, domain.Invalid("resource", domain.ReasonInvalidValue,
+			"the schedule of "+strconv.Quote(held.Resource)+" is paused")
+	}
+	held.Dirty, held.UpdatedAt = true, now
+	idle := held.Run.IsZero() && (held.Failures == 0 || !held.NextAt.After(now))
+	if idle && (held.NextAt.IsZero() || held.NextAt.After(now)) {
+		held.NextAt, held.Reason = now, RefreshRequested
+	}
+	return held, nil
 }
 
 // scheduleOf returns the schedule of the scope when owner is a member of
@@ -557,7 +581,7 @@ func (s *Service) SourceRuns(
 	ctx context.Context, owner domain.PrincipalID, ws domain.WorkspaceID, id domain.SourceConnectionID, resource string, limit int,
 ) ([]SourceRun, error) {
 	if limit < 1 || limit > KeptSourceRuns {
-		return nil, domain.Invalid("limit", domain.ReasonInvalidValue, "the limit must be from 1 to "+strconv.Itoa(KeptSourceRuns))
+		return nil, errLimit()
 	}
 	var out []SourceRun
 	err := s.store.View(ctx, func(ctx context.Context, tx ReadTx) error {

@@ -48,6 +48,7 @@ type Service interface {
 	ContactService
 	ReminderService
 	ChannelService
+	SourceService
 }
 
 // ClientService manages and authenticates registered MCP clients.

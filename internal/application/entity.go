@@ -163,6 +163,9 @@ func receiptResults() map[string]func([]byte) (Entity, error) {
 		CommandResumeChannel: decodeChannelEntity,
 		CommandRemoveChannel: decodeChannelEntity,
 		CommandUnpairChannel: decodeChannelEntity,
+
+		CommandSetSourceSchedule: decodeSourceScheduleEntity,
+		CommandRefreshSource:     decodeSourceScheduleEntity,
 	}
 }
 

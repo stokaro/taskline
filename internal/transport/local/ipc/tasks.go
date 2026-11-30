@@ -429,6 +429,11 @@ type MutationResult struct {
 	Organization *Organization `json:"organization,omitzero"`
 	Contact      *Contact      `json:"contact,omitzero"`
 	Channel      *Channel      `json:"channel,omitzero"`
+	// Proposal is the proposal of proposals.dismiss; proposals.accept
+	// leaves the task it created. SourceSchedule is the schedule of
+	// sources.set_schedule and sources.refresh.
+	Proposal       *Proposal       `json:"proposal,omitzero"`
+	SourceSchedule *SourceSchedule `json:"source_schedule,omitzero"`
 	// Refetch lists what to read again after an already_applied outcome.
 	Refetch []Ref `json:"refetch,omitzero"`
 	// StaleState is, with the outcome stale_action, the state that made

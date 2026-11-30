@@ -101,6 +101,13 @@ func methods() []method {
 		{ipc.MethodChannelsUnpair, reflect.TypeFor[ipc.ChangeChannelParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodChannelsTest, reflect.TypeFor[ipc.ChannelParams](), reflect.TypeFor[ipc.TestChannelResult]()},
 		{ipc.MethodChannelsRemove, reflect.TypeFor[ipc.ChangeChannelParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodSourcesList, reflect.TypeFor[ipc.ListSourcesParams](), reflect.TypeFor[ipc.ListSourcesResult]()},
+		{ipc.MethodSourcesRuns, reflect.TypeFor[ipc.SourceRunsParams](), reflect.TypeFor[ipc.SourceRunsResult]()},
+		{ipc.MethodSourcesSetSchedule, reflect.TypeFor[ipc.SetSourceScheduleParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodSourcesRefresh, reflect.TypeFor[ipc.RefreshSourceParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodProposalsList, reflect.TypeFor[ipc.ListProposalsParams](), reflect.TypeFor[ipc.ListProposalsResult]()},
+		{ipc.MethodProposalsAccept, reflect.TypeFor[ipc.AcceptProposalParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodProposalsDismiss, reflect.TypeFor[ipc.DismissProposalParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodStoreBackup, reflect.TypeFor[ipc.StoreFileParams](), reflect.TypeFor[ipc.BackupResult]()},
 		{ipc.MethodStoreExport, reflect.TypeFor[ipc.StoreFileParams](), reflect.TypeFor[ipc.ExportResult]()},
 	}

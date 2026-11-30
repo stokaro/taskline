@@ -1,0 +1,203 @@
+package local
+
+import (
+	"context"
+	"encoding/json/jsontext"
+	"errors"
+	"strconv"
+	"time"
+
+	"github.com/stokaro/taskline/internal/application"
+	"github.com/stokaro/taskline/internal/connectors/schedule"
+	"github.com/stokaro/taskline/internal/domain"
+	"github.com/stokaro/taskline/internal/transport/local/ipc"
+)
+
+// SourceService runs the client commands and queries of the source
+// scheduler and of capture proposals.
+type SourceService interface {
+	ListSourceSchedules(ctx context.Context, actor application.Actor, ws domain.WorkspaceID) ([]application.SourceSchedule, error)
+	ListSourceRuns(ctx context.Context, actor application.Actor, q application.ListSourceRuns) ([]application.SourceRun, error)
+	ScheduleSource(ctx context.Context, actor application.Actor, cmd application.ScheduleSource) (application.MutationResult, error)
+	RefreshSource(ctx context.Context, actor application.Actor, cmd application.RefreshSource) (application.MutationResult, error)
+	ListProposals(ctx context.Context, actor application.Actor, q application.ListProposals) (application.ProposalPage, error)
+	AcceptProposal(ctx context.Context, actor application.Actor, cmd application.AcceptProposal) (application.MutationResult, error)
+	DismissProposal(ctx context.Context, actor application.Actor, cmd application.DismissProposal) (application.MutationResult, error)
+}
+
+// sourceHandler returns the handler of a sources or proposals method, or
+// nil for another method.
+func (s *Server) sourceHandler(method string) handlerFunc {
+	switch method {
+	case ipc.MethodSourcesList:
+		return s.listSources
+	case ipc.MethodSourcesRuns:
+		return s.sourceRuns
+	case ipc.MethodSourcesSetSchedule:
+		return s.setSourceSchedule
+	case ipc.MethodSourcesRefresh:
+		return s.refreshSource
+	case ipc.MethodProposalsList:
+		return s.listProposals
+	case ipc.MethodProposalsAccept:
+		return s.acceptProposal
+	case ipc.MethodProposalsDismiss:
+		return s.dismissProposal
+	default:
+		return nil
+	}
+}
+
+func (s *Server) listSources(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error) {
+	var p ipc.ListSourcesParams
+	ws, err := workspaceParams(params, &p, func() string { return p.WorkspaceID })
+	if err != nil {
+		return nil, err
+	}
+	schedules, err := s.cfg.Service.ListSourceSchedules(ctx, actor, ws)
+	if err != nil {
+		return nil, err
+	}
+	return ipc.ListSourcesResult{Schedules: convertAll(schedules, ipc.SourceScheduleOf)}, nil
+}
+
+func (s *Server) sourceRuns(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error) {
+	var p ipc.SourceRunsParams
+	if err := decodeParams(params, &p); err != nil {
+		return nil, invalidParams(err)
+	}
+	q := application.ListSourceRuns{Resource: p.Resource, Limit: p.Limit}
+	if q.Limit == 0 {
+		q.Limit = ipc.MaxSourceRuns
+	}
+	var errs []error
+	q.Workspace, errs = parse(errs, "workspace_id", p.WorkspaceID, domain.ParseWorkspaceID)
+	q.Connection, errs = parse(errs, "connection_id", p.ConnectionID, domain.ParseSourceConnectionID)
+	if err := errors.Join(errs...); err != nil {
+		return nil, err
+	}
+	runs, err := s.cfg.Service.ListSourceRuns(ctx, actor, q)
+	if err != nil {
+		return nil, err
+	}
+	return ipc.SourceRunsResult{Runs: convertAll(runs, ipc.SourceRunOf)}, nil
+}
+
+// maxScheduleSeconds bounds the seconds of an interval and of a jitter
+// before they become a duration, so a huge value cannot overflow; the
+// command layer applies the real bounds.
+const maxScheduleSeconds = int64(10 * 365 * 24 * time.Hour / time.Second)
+
+func (s *Server) setSourceSchedule(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error) {
+	var p ipc.SetSourceScheduleParams
+	if err := decodeParams(params, &p); err != nil {
+		return nil, invalidParams(err)
+	}
+	cmd := application.ScheduleSource{SetSourceSchedule: application.SetSourceSchedule{
+		Resource: p.Resource, ExpectedRevision: domain.Revision(p.ExpectedRevision),
+		Schedule:   schedule.Schedule{Kind: schedule.Kind(p.Schedule.Kind), Cron: p.Schedule.Cron, Zone: p.Schedule.Zone},
+		Capability: domain.AcquisitionCapability(p.Capability), Enabled: p.Enabled,
+	}}
+	var errs []error
+	cmd.Workspace, errs = parse(errs, "workspace_id", p.WorkspaceID, domain.ParseWorkspaceID)
+	cmd.Key, errs = parse(errs, "idempotency_key", p.IdempotencyKey, domain.ParseIdempotencyKey)
+	cmd.Connection, errs = parse(errs, "connection_id", p.ConnectionID, domain.ParseSourceConnectionID)
+	cmd.Schedule.Every, errs = seconds(errs, "schedule.every_seconds", p.Schedule.EverySeconds)
+	cmd.Jitter, errs = seconds(errs, "jitter_seconds", p.JitterSeconds)
+	if p.ExpectedRevision < 0 {
+		errs = append(errs, domain.Invalid("expected_revision", domain.ReasonInvalidValue, "the expected revision is negative"))
+	}
+	if len(errs) > 0 {
+		return nil, domain.JoinInvalid(errs...)
+	}
+	return s.mutated(s.cfg.Service.ScheduleSource(ctx, actor, cmd))
+}
+
+// seconds converts a count of seconds into a duration, refusing one that
+// is negative or out of bounds.
+func seconds(errs []error, field string, n int64) (time.Duration, []error) {
+	if n < 0 || n > maxScheduleSeconds {
+		return 0, append(errs, domain.Invalid(field, domain.ReasonInvalidValue,
+			"the seconds must be from 0 to "+strconv.FormatInt(maxScheduleSeconds, 10)))
+	}
+	return time.Duration(n) * time.Second, errs
+}
+
+func (s *Server) refreshSource(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error) {
+	var p ipc.RefreshSourceParams
+	if err := decodeParams(params, &p); err != nil {
+		return nil, invalidParams(err)
+	}
+	cmd := application.RefreshSource{Resource: p.Resource}
+	var errs []error
+	cmd.Workspace, errs = parse(errs, "workspace_id", p.WorkspaceID, domain.ParseWorkspaceID)
+	cmd.Key, errs = parse(errs, "idempotency_key", p.IdempotencyKey, domain.ParseIdempotencyKey)
+	cmd.Connection, errs = parse(errs, "connection_id", p.ConnectionID, domain.ParseSourceConnectionID)
+	if len(errs) > 0 {
+		return nil, domain.JoinInvalid(errs...)
+	}
+	return s.mutated(s.cfg.Service.RefreshSource(ctx, actor, cmd))
+}
+
+func (s *Server) listProposals(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error) {
+	var p ipc.ListProposalsParams
+	if err := decodeParams(params, &p); err != nil {
+		return nil, invalidParams(err)
+	}
+	q := application.ListProposals{Limit: p.Limit}
+	switch {
+	case q.Limit == 0:
+		q.Limit = ipc.MaxProposalPage
+	case q.Limit < 1 || q.Limit > ipc.MaxProposalPage:
+		return nil, domain.Invalid("limit", domain.ReasonInvalidValue,
+			"the limit must be from 1 to "+strconv.Itoa(ipc.MaxProposalPage))
+	}
+	for _, st := range p.States {
+		q.States = append(q.States, domain.ProposalState(st))
+	}
+	var errs []error
+	q.Workspace, errs = parse(errs, "workspace_id", p.WorkspaceID, domain.ParseWorkspaceID)
+	q.After, errs = parseOptional(errs, "after_id", p.AfterID, domain.ParseProposalID)
+	if len(errs) > 0 {
+		return nil, domain.JoinInvalid(errs...)
+	}
+	page, err := s.cfg.Service.ListProposals(ctx, actor, q)
+	if err != nil {
+		return nil, err
+	}
+	return ipc.ListProposalsResult{Proposals: convertAll(page.Proposals, ipc.ListedProposalOf), More: page.More}, nil
+}
+
+func (s *Server) acceptProposal(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error) {
+	var p ipc.AcceptProposalParams
+	if err := decodeParams(params, &p); err != nil {
+		return nil, invalidParams(err)
+	}
+	cmd := application.AcceptProposal{ExpectedRevision: domain.Revision(p.ExpectedRevision)}
+	var errs []error
+	cmd.Workspace, errs = parse(errs, "workspace_id", p.WorkspaceID, domain.ParseWorkspaceID)
+	cmd.Key, errs = parse(errs, "idempotency_key", p.IdempotencyKey, domain.ParseIdempotencyKey)
+	cmd.ID, errs = parse(errs, "id", p.ID, domain.ParseProposalID)
+	cmd.Task, errs = parseOptional(errs, "task_id", p.TaskID, domain.ParseTaskID)
+	cmd.Group, errs = parseOptional(errs, "group_id", p.GroupID, domain.ParseGroupID)
+	if len(errs) > 0 {
+		return nil, domain.JoinInvalid(errs...)
+	}
+	return s.mutated(s.cfg.Service.AcceptProposal(ctx, actor, cmd))
+}
+
+func (s *Server) dismissProposal(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error) {
+	var p ipc.DismissProposalParams
+	if err := decodeParams(params, &p); err != nil {
+		return nil, invalidParams(err)
+	}
+	cmd := application.DismissProposal{ExpectedRevision: domain.Revision(p.ExpectedRevision)}
+	var errs []error
+	cmd.Workspace, errs = parse(errs, "workspace_id", p.WorkspaceID, domain.ParseWorkspaceID)
+	cmd.Key, errs = parse(errs, "idempotency_key", p.IdempotencyKey, domain.ParseIdempotencyKey)
+	cmd.ID, errs = parse(errs, "id", p.ID, domain.ParseProposalID)
+	if len(errs) > 0 {
+		return nil, domain.JoinInvalid(errs...)
+	}
+	return s.mutated(s.cfg.Service.DismissProposal(ctx, actor, cmd))
+}

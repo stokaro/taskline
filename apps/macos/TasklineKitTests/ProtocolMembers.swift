@@ -9,7 +9,7 @@ import Foundation
 enum ProtocolMembers {
     typealias Entry = (String, Set<String>)
 
-    static var all: [Entry] { envelope + tasks + changes + places + reminders }
+    static var all: [Entry] { envelope + tasks + changes + places + reminders + channels + sources }
 
     private static func keys<K: CodingKey & CaseIterable>(_: K.Type) -> Set<String> {
         Set(K.allCases.map(\.stringValue))
@@ -123,5 +123,37 @@ enum ProtocolMembers {
         ("ListAlertsParams", keys(IPC.ListAlertsParams.CodingKeys.self)),
         ("Alert", keys(IPC.Alert.CodingKeys.self)),
         ("ListAlertsResult", keys(IPC.ListAlertsResult.CodingKeys.self)),
+    ]
+
+    static let channels: [Entry] = [
+        ("Channel", keys(IPC.Channel.CodingKeys.self)),
+        ("ChannelAudience", keys(IPC.ChannelAudience.CodingKeys.self)),
+        ("ChannelHealth", keys(IPC.ChannelHealth.CodingKeys.self)),
+        ("ChannelPairing", keys(IPC.ChannelPairing.CodingKeys.self)),
+        ("ChannelRefusal", keys(IPC.ChannelRefusal.CodingKeys.self)),
+        ("QuietHours", keys(IPC.QuietHours.CodingKeys.self)),
+        ("AudienceSpec", keys(IPC.AudienceSpec.CodingKeys.self)),
+        ("ListChannelsParams", keys(IPC.ListChannelsParams.CodingKeys.self)),
+        ("ListChannelsResult", keys(IPC.ListChannelsResult.CodingKeys.self)),
+        ("ChannelParams", keys(IPC.ChannelParams.CodingKeys.self)),
+        ("AddChannelParams", keys(IPC.AddChannelParams.CodingKeys.self)),
+        ("ChangeChannelParams", keys(IPC.ChangeChannelParams.CodingKeys.self)),
+        ("SetChannelTokenParams", keys(IPC.SetChannelTokenParams.CodingKeys.self)),
+        ("SetChannelTokenResult", keys(IPC.SetChannelTokenResult.CodingKeys.self)),
+        ("PairChannelResult", keys(IPC.PairChannelResult.CodingKeys.self)),
+        ("ChannelIdentity", keys(IPC.ChannelIdentity.CodingKeys.self)),
+        ("TestChannelResult", keys(IPC.TestChannelResult.CodingKeys.self)),
+        ("QuietHoursSpec", keys(IPC.QuietHours.CodingKeys.self)),
+        (
+            "UpdateChannelParams",
+            keys(IPC.ChangeChannelParams.CodingKeys.self)
+                .union(keys(IPC.UpdateChannelParams.CodingKeys.self))
+        ),
+    ]
+
+    static let sources: [Entry] = [
+        ("Proposal", keys(IPC.Proposal.CodingKeys.self)),
+        ("Schedule", keys(IPC.Schedule.CodingKeys.self)),
+        ("SourceSchedule", keys(IPC.SourceSchedule.CodingKeys.self)),
     ]
 }

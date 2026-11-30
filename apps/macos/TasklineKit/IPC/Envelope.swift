@@ -137,6 +137,8 @@ extension IPC {
         public var currentOrganization: Organization?
         /// The stored contact of a revision_conflict error on a contact.
         public var currentContact: Contact?
+        public var currentChannel: Channel?
+        public var currentProposal: Proposal?
         /// The fields of a revision_conflict error on a task that an edit
         /// changed after the expected revision and that the request sets;
         /// absent when none is known to have changed.
@@ -147,7 +149,8 @@ extension IPC {
         public init(
             code: ErrorCode, retryable: Bool, requestID: String, fields: [FieldError]? = nil, current: Task? = nil,
             currentGroup: Group? = nil, currentOrganization: Organization? = nil, currentContact: Contact? = nil,
-            conflictingFields: [String]? = nil, supported: VersionRange? = nil
+            currentChannel: Channel? = nil, currentProposal: Proposal? = nil, conflictingFields: [String]? = nil,
+            supported: VersionRange? = nil
         ) {
             self.code = code
             self.retryable = retryable
@@ -157,6 +160,8 @@ extension IPC {
             self.currentGroup = currentGroup
             self.currentOrganization = currentOrganization
             self.currentContact = currentContact
+            self.currentChannel = currentChannel
+            self.currentProposal = currentProposal
             self.conflictingFields = conflictingFields
             self.supported = supported
         }
@@ -168,6 +173,8 @@ extension IPC {
             case currentGroup = "current_group"
             case currentOrganization = "current_organization"
             case currentContact = "current_contact"
+            case currentChannel = "current_channel"
+            case currentProposal = "current_proposal"
             case conflictingFields = "conflicting_fields"
             case supported
         }
@@ -205,11 +212,12 @@ extension IPC {
         public static let canceled = Self(rawValue: "canceled")
         public static let temporarilyUnavailable = Self(rawValue: "temporarily_unavailable")
         public static let `internal` = Self(rawValue: "internal")
+        public static let secretUnavailable = Self(rawValue: "secret_unavailable")
 
         /// Every code of this version, in the schema's order.
         public static let known: [Self] = [
             .validationFailed, .unauthenticated, .forbidden, .notFound, .revisionConflict, .idempotencyConflict,
-            .incompatibleVersion, .canceled, .temporarilyUnavailable, .internal,
+            .incompatibleVersion, .canceled, .temporarilyUnavailable, .internal, .secretUnavailable,
         ]
     }
 
@@ -253,6 +261,17 @@ extension IPC {
         case remindersUpdate = "reminders.update"
         case remindersDelete = "reminders.delete"
         case alertsList = "alerts.list"
+        case channelsList = "channels.list"
+        case channelsGet = "channels.get"
+        case channelsAdd = "channels.add"
+        case channelsSetToken = "channels.set_token"
+        case channelsUpdate = "channels.update"
+        case channelsPause = "channels.pause"
+        case channelsResume = "channels.resume"
+        case channelsPair = "channels.pair"
+        case channelsUnpair = "channels.unpair"
+        case channelsTest = "channels.test"
+        case channelsRemove = "channels.remove"
         case contactsCreate = "contacts.create"
         case contactsList = "contacts.list"
         case tasksAddLink = "tasks.add_link"

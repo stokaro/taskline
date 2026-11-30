@@ -90,6 +90,8 @@ type fakeCore struct {
 	local.ContactService
 	// ChannelService serves the channels methods.
 	local.ChannelService
+	// SourceService serves the sources and proposals methods.
+	local.SourceService
 	relations *fakeContacts
 }
 

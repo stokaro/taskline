@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"testing"
 	"time"
+	"uuid"
 
 	qt "github.com/frankban/quicktest"
 
@@ -92,6 +93,33 @@ func (e schedEnv) schedule() application.SourceSchedule {
 
 func hourly() schedule.Schedule {
 	return schedule.Schedule{Kind: schedule.KindInterval, Every: time.Hour}
+}
+
+func TestSourceScheduleCommandReplaysWithTheSameEntityID(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newSchedEnv(c)
+	cmd := application.ScheduleSource{
+		SetSourceSchedule: application.SetSourceSchedule{
+			Workspace: e.ws, Connection: e.conn.ID(), Resource: sourceResource,
+			Schedule: hourly(), Capability: domain.CapabilityDelta, Enabled: true,
+		},
+		Key: e.key(),
+	}
+	first, err := e.svc.ScheduleSource(c.Context(), e.actor, cmd)
+	c.Assert(err, qt.IsNil)
+	c.Assert(first.Outcome, qt.Equals, application.OutcomeApplied)
+	c.Assert(first.Affected, qt.HasLen, 1)
+	c.Assert(first.Affected[0].Kind, qt.Equals, application.KindSourceSchedule)
+	_, err = uuid.Parse(first.Affected[0].ID)
+	c.Assert(err, qt.IsNil)
+	c.Assert(first.Affected[0].ID, qt.Not(qt.Equals), application.SourceScheduleID(e.conn.ID(), sourceResource+"/other"))
+
+	replay, err := e.svc.ScheduleSource(c.Context(), e.actor, cmd)
+	c.Assert(err, qt.IsNil)
+	c.Assert(replay.Replayed, qt.IsTrue)
+	c.Assert(replay.Affected, qt.DeepEquals, first.Affected)
+	c.Assert(replay.Entity, qt.Equals, first.Entity)
 }
 
 // A new interval schedule is due at once; its run holds the scope, so no

@@ -225,7 +225,7 @@ func fixtures(c *qt.C) []fixture {
 	clientHello := hello()
 	clientHello.Actor, clientHello.Methods, clientHello.State = client, []string{ipc.MethodTasksList, ipc.MethodTasksGet}, ipc.StateDraining
 
-	return append(channelFixtures(), []fixture{
+	return append(append(channelFixtures(), sourceFixtures()...), []fixture{
 		{"Request/hello", ipc.Request{
 			JSONRPC: ipc.JSONRPCVersion, ID: jsontext.Value("1"), Method: ipc.MethodHello, TimeoutMS: 10000,
 			Params: raw(c, ipc.HelloParams{Client: ipc.ClientInfo{Name: "Taskline for Mac"}, API: ipc.Supported()}),

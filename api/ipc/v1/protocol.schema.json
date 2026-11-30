@@ -1,5 +1,41 @@
 {
   "$defs": {
+    "AcceptProposalParams": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "group_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "task_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "idempotency_key",
+        "id",
+        "expected_revision"
+      ],
+      "type": "object"
+    },
     "AcknowledgeReminderParams": {
       "additionalProperties": false,
       "properties": {
@@ -32,6 +68,16 @@
         "generation"
       ],
       "type": "object"
+    },
+    "AcquisitionCapability": {
+      "enum": [
+        "delta",
+        "conditional_read",
+        "search",
+        "full_scan",
+        "model_assisted"
+      ],
+      "type": "string"
     },
     "ActiveStatus": {
       "enum": [
@@ -1303,6 +1349,15 @@
       ],
       "type": "string"
     },
+    "Coverage": {
+      "enum": [
+        "complete_for_scope",
+        "partial",
+        "blocked",
+        "unknown"
+      ],
+      "type": "string"
+    },
     "CreateContactParams": {
       "additionalProperties": false,
       "properties": {
@@ -1693,6 +1748,34 @@
       ],
       "type": "object"
     },
+    "DismissProposalParams": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "idempotency_key",
+        "id",
+        "expected_revision"
+      ],
+      "type": "object"
+    },
     "DrainParams": {
       "properties": {
         "api": {
@@ -1801,6 +1884,9 @@
         "current_organization": {
           "$ref": "#/$defs/Organization"
         },
+        "current_proposal": {
+          "$ref": "#/$defs/Proposal"
+        },
         "fields": {
           "items": {
             "$ref": "#/$defs/FieldError"
@@ -1823,6 +1909,14 @@
         "request_id"
       ],
       "type": "object"
+    },
+    "EvidenceState": {
+      "enum": [
+        "present",
+        "deleted",
+        "missing"
+      ],
+      "type": "string"
     },
     "ExportResult": {
       "properties": {
@@ -2424,6 +2518,55 @@
       ],
       "type": "object"
     },
+    "ListProposalsParams": {
+      "additionalProperties": false,
+      "properties": {
+        "after_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "limit": {
+          "maximum": 50,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "states": {
+          "items": {
+            "$ref": "#/$defs/ProposalState"
+          },
+          "maxItems": 4,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id"
+      ],
+      "type": "object"
+    },
+    "ListProposalsResult": {
+      "properties": {
+        "more": {
+          "type": "boolean"
+        },
+        "proposals": {
+          "items": {
+            "$ref": "#/$defs/ListedProposal"
+          },
+          "maxItems": 50,
+          "type": "array"
+        }
+      },
+      "required": [
+        "proposals",
+        "more"
+      ],
+      "type": "object"
+    },
     "ListScope": {
       "enum": [
         "working",
@@ -2431,6 +2574,33 @@
         "deleted"
       ],
       "type": "string"
+    },
+    "ListSourcesParams": {
+      "additionalProperties": false,
+      "properties": {
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id"
+      ],
+      "type": "object"
+    },
+    "ListSourcesResult": {
+      "properties": {
+        "schedules": {
+          "items": {
+            "$ref": "#/$defs/SourceSchedule"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "schedules"
+      ],
+      "type": "object"
     },
     "ListTasksParams": {
       "additionalProperties": false,
@@ -2492,6 +2662,25 @@
       },
       "required": [
         "tasks"
+      ],
+      "type": "object"
+    },
+    "ListedProposal": {
+      "properties": {
+        "evidence": {
+          "$ref": "#/$defs/ProposalEvidence"
+        },
+        "proposal": {
+          "$ref": "#/$defs/Proposal"
+        },
+        "source": {
+          "$ref": "#/$defs/ProposalSource"
+        }
+      },
+      "required": [
+        "proposal",
+        "evidence",
+        "source"
       ],
       "type": "object"
     },
@@ -2631,6 +2820,9 @@
         "outcome": {
           "$ref": "#/$defs/Outcome"
         },
+        "proposal": {
+          "$ref": "#/$defs/Proposal"
+        },
         "refetch": {
           "items": {
             "$ref": "#/$defs/Ref"
@@ -2639,6 +2831,9 @@
         },
         "replayed": {
           "type": "boolean"
+        },
+        "source_schedule": {
+          "$ref": "#/$defs/SourceSchedule"
         },
         "stale_state": {
           "$ref": "#/$defs/StaleState"
@@ -2924,6 +3119,155 @@
       ],
       "type": "object"
     },
+    "Proposal": {
+      "properties": {
+        "created_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "decided_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "evidence_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/ProposalKind"
+        },
+        "revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "state": {
+          "$ref": "#/$defs/ProposalState"
+        },
+        "superseded_reason": {
+          "$ref": "#/$defs/SupersededReason"
+        },
+        "task_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "revision",
+        "kind",
+        "state",
+        "evidence_id",
+        "created_at",
+        "updated_at"
+      ],
+      "type": "object"
+    },
+    "ProposalEvidence": {
+      "properties": {
+        "changed_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "due_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "due_date": {
+          "format": "date",
+          "type": "string"
+        },
+        "excerpt": {
+          "maxLength": 500,
+          "type": "string"
+        },
+        "excerpt_truncated": {
+          "type": "boolean"
+        },
+        "kind": {
+          "maxLength": 100,
+          "type": "string"
+        },
+        "revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "state": {
+          "$ref": "#/$defs/EvidenceState"
+        },
+        "title": {
+          "maxLength": 200,
+          "type": "string"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "url": {
+          "maxLength": 2048,
+          "type": "string"
+        }
+      },
+      "required": [
+        "revision",
+        "state",
+        "title",
+        "changed_at"
+      ],
+      "type": "object"
+    },
+    "ProposalKind": {
+      "enum": [
+        "new_task"
+      ],
+      "type": "string"
+    },
+    "ProposalSource": {
+      "properties": {
+        "account": {
+          "maxLength": 320,
+          "type": "string"
+        },
+        "connection_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "organization_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "provider": {
+          "maxLength": 100,
+          "type": "string"
+        },
+        "resource": {
+          "maxLength": 500,
+          "type": "string"
+        }
+      },
+      "required": [
+        "connection_id",
+        "resource",
+        "provider"
+      ],
+      "type": "object"
+    },
+    "ProposalState": {
+      "enum": [
+        "pending",
+        "accepted",
+        "dismissed",
+        "superseded"
+      ],
+      "type": "string"
+    },
     "QuietHours": {
       "properties": {
         "end": {
@@ -3043,6 +3387,47 @@
       "required": [
         "kind",
         "id"
+      ],
+      "type": "object"
+    },
+    "RefreshReason": {
+      "enum": [
+        "scheduled",
+        "requested",
+        "continuing",
+        "backoff",
+        "running",
+        "paused",
+        "no_slot"
+      ],
+      "type": "string"
+    },
+    "RefreshSourceParams": {
+      "additionalProperties": false,
+      "properties": {
+        "connection_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "resource": {
+          "maxLength": 500,
+          "minLength": 1,
+          "type": "string"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "idempotency_key",
+        "connection_id",
+        "resource"
       ],
       "type": "object"
     },
@@ -3311,6 +3696,55 @@
         "client"
       ],
       "type": "object"
+    },
+    "RunState": {
+      "enum": [
+        "running",
+        "succeeded",
+        "failed",
+        "fenced"
+      ],
+      "type": "string"
+    },
+    "RunTrigger": {
+      "enum": [
+        "scheduled",
+        "catch_up",
+        "requested",
+        "retry",
+        "continue"
+      ],
+      "type": "string"
+    },
+    "Schedule": {
+      "properties": {
+        "cron": {
+          "maxLength": 200,
+          "type": "string"
+        },
+        "every_seconds": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "kind": {
+          "$ref": "#/$defs/ScheduleKind"
+        },
+        "zone": {
+          "maxLength": 100,
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "type": "object"
+    },
+    "ScheduleKind": {
+      "enum": [
+        "interval",
+        "cron"
+      ],
+      "type": "string"
     },
     "SchemaRange": {
       "properties": {
@@ -3595,6 +4029,57 @@
       ],
       "type": "object"
     },
+    "SetSourceScheduleParams": {
+      "additionalProperties": false,
+      "properties": {
+        "capability": {
+          "$ref": "#/$defs/AcquisitionCapability"
+        },
+        "connection_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "expected_revision": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "idempotency_key": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "jitter_seconds": {
+          "maximum": 3600,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "resource": {
+          "maxLength": 500,
+          "minLength": 1,
+          "type": "string"
+        },
+        "schedule": {
+          "$ref": "#/$defs/Schedule"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "idempotency_key",
+        "connection_id",
+        "resource",
+        "expected_revision",
+        "schedule",
+        "capability",
+        "enabled"
+      ],
+      "type": "object"
+    },
     "SetTaskStatusParams": {
       "additionalProperties": false,
       "properties": {
@@ -3660,6 +4145,239 @@
         "idempotency_key",
         "id",
         "until"
+      ],
+      "type": "object"
+    },
+    "SourceRun": {
+      "properties": {
+        "attempt": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "changes": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "connection_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "coverage": {
+          "$ref": "#/$defs/Coverage"
+        },
+        "expirations": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "failure": {
+          "maxLength": 64,
+          "type": "string"
+        },
+        "finished_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "in_flight": {
+          "type": "boolean"
+        },
+        "lease_until": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "missed": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "missed_truncated": {
+          "type": "boolean"
+        },
+        "occurrence_revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "occurrence_slot": {
+          "maxLength": 100,
+          "minLength": 1,
+          "type": "string"
+        },
+        "pages": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "resource": {
+          "maxLength": 500,
+          "minLength": 1,
+          "type": "string"
+        },
+        "retry_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "started_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/RunState"
+        },
+        "trigger": {
+          "$ref": "#/$defs/RunTrigger"
+        }
+      },
+      "required": [
+        "id",
+        "connection_id",
+        "resource",
+        "occurrence_revision",
+        "occurrence_slot",
+        "trigger",
+        "attempt",
+        "state",
+        "started_at",
+        "lease_until",
+        "pages",
+        "changes"
+      ],
+      "type": "object"
+    },
+    "SourceRunsParams": {
+      "additionalProperties": false,
+      "properties": {
+        "connection_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "limit": {
+          "maximum": 50,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "resource": {
+          "maxLength": 500,
+          "minLength": 1,
+          "type": "string"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "connection_id",
+        "resource"
+      ],
+      "type": "object"
+    },
+    "SourceRunsResult": {
+      "properties": {
+        "runs": {
+          "items": {
+            "$ref": "#/$defs/SourceRun"
+          },
+          "maxItems": 50,
+          "type": "array"
+        }
+      },
+      "required": [
+        "runs"
+      ],
+      "type": "object"
+    },
+    "SourceSchedule": {
+      "properties": {
+        "attempts": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "capability": {
+          "$ref": "#/$defs/AcquisitionCapability"
+        },
+        "connection_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "created_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "failures": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "jitter_seconds": {
+          "maximum": 3600,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "last_attempt_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "last_complete_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "last_slot": {
+          "maxLength": 100,
+          "type": "string"
+        },
+        "lease_until": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "next_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "pending_slot": {
+          "maxLength": 100,
+          "type": "string"
+        },
+        "reason": {
+          "$ref": "#/$defs/RefreshReason"
+        },
+        "refresh_pending": {
+          "type": "boolean"
+        },
+        "resource": {
+          "maxLength": 500,
+          "minLength": 1,
+          "type": "string"
+        },
+        "revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "run_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "schedule": {
+          "$ref": "#/$defs/Schedule"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "required": [
+        "connection_id",
+        "resource",
+        "revision",
+        "schedule",
+        "capability",
+        "enabled",
+        "reason",
+        "created_at",
+        "updated_at"
       ],
       "type": "object"
     },
@@ -3778,6 +4496,14 @@
         "seq"
       ],
       "type": "object"
+    },
+    "SupersededReason": {
+      "enum": [
+        "source_closed",
+        "source_deleted",
+        "source_missing"
+      ],
+      "type": "string"
     },
     "Task": {
       "properties": {
@@ -5019,6 +5745,18 @@
         "params": "#/$defs/UpdateOrganizationParams",
         "result": "#/$defs/MutationResult"
       },
+      "proposals.accept": {
+        "params": "#/$defs/AcceptProposalParams",
+        "result": "#/$defs/MutationResult"
+      },
+      "proposals.dismiss": {
+        "params": "#/$defs/DismissProposalParams",
+        "result": "#/$defs/MutationResult"
+      },
+      "proposals.list": {
+        "params": "#/$defs/ListProposalsParams",
+        "result": "#/$defs/ListProposalsResult"
+      },
       "reminders.acknowledge": {
         "params": "#/$defs/AcknowledgeReminderParams",
         "result": "#/$defs/MutationResult"
@@ -5033,6 +5771,22 @@
       },
       "reminders.update": {
         "params": "#/$defs/UpdateReminderParams",
+        "result": "#/$defs/MutationResult"
+      },
+      "sources.list": {
+        "params": "#/$defs/ListSourcesParams",
+        "result": "#/$defs/ListSourcesResult"
+      },
+      "sources.refresh": {
+        "params": "#/$defs/RefreshSourceParams",
+        "result": "#/$defs/MutationResult"
+      },
+      "sources.runs": {
+        "params": "#/$defs/SourceRunsParams",
+        "result": "#/$defs/SourceRunsResult"
+      },
+      "sources.set_schedule": {
+        "params": "#/$defs/SetSourceScheduleParams",
         "result": "#/$defs/MutationResult"
       },
       "store.backup": {

@@ -113,6 +113,17 @@ private let codecs: [String: @Sendable (Data) throws -> Data] = [
     "DeleteReminderParams": roundTrip(IPC.DeleteReminderParams.self),
     "ListAlertsParams": roundTrip(IPC.ListAlertsParams.self),
     "ListAlertsResult": roundTrip(IPC.ListAlertsResult.self),
+    "AddChannelParams": roundTrip(IPC.AddChannelParams.self),
+    "ChangeChannelParams": roundTrip(IPC.ChangeChannelParams.self),
+    "Channel": roundTrip(IPC.Channel.self),
+    "ChannelParams": roundTrip(IPC.ChannelParams.self),
+    "ListChannelsParams": roundTrip(IPC.ListChannelsParams.self),
+    "ListChannelsResult": roundTrip(IPC.ListChannelsResult.self),
+    "PairChannelResult": roundTrip(IPC.PairChannelResult.self),
+    "SetChannelTokenParams": roundTrip(IPC.SetChannelTokenParams.self),
+    "SetChannelTokenResult": roundTrip(IPC.SetChannelTokenResult.self),
+    "TestChannelResult": roundTrip(IPC.TestChannelResult.self),
+    "UpdateChannelParams": roundTrip(IPC.UpdateChannelParams.self),
 ]
 
 @Suite("Golden messages")

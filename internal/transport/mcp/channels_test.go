@@ -201,7 +201,18 @@ func TestChannelToolsWhenTheCoreRefuses(t *testing.T) {
 		}
 	})
 	for _, name := range adminTools {
-		e := failed(c, b, name, map[string]any{"id": chanID, "expected_revision": 3, "name": "x", "kind": "telegram", "token": chanToken})
+		args := map[string]any{"id": chanID, "expected_revision": 3}
+		switch name {
+		case mcp.ToolChannelsList:
+			args = map[string]any{}
+		case mcp.ToolChannelsAdd:
+			args = map[string]any{"name": "x", "kind": "telegram", "token": chanToken}
+		case mcp.ToolChannelsSetToken:
+			args = map[string]any{"id": chanID, "token": chanToken}
+		case mcp.ToolChannelsPair, mcp.ToolChannelsTest:
+			args = map[string]any{"id": chanID}
+		}
+		e := failed(c, b, name, args)
 		c.Assert(e.Code, qt.Equals, ipc.CodeForbidden, qt.Commentf("%s", name))
 		c.Assert(e.Message, qt.Not(qt.Contains), chanToken)
 	}

@@ -83,6 +83,8 @@ type fakeService struct {
 	local.ContactService
 	// ChannelService serves the channels methods.
 	local.ChannelService
+	// SourceService serves the sources and proposals methods.
+	local.SourceService
 }
 
 func (f *fakeService) GetTaskDetail(ctx context.Context, a application.Actor, q application.GetTask) (application.TaskDetail, error) {
