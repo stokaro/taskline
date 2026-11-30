@@ -194,6 +194,9 @@ Set a schedule with `taskline source schedule CONNECTION_ID RESOURCE --every 1h 
 Use `taskline source refresh CONNECTION_ID RESOURCE` to request a run.
 `taskline proposal list` shows pending proposals and their evidence. Pass the reviewed revision to `taskline proposal accept ID --revision N` or `taskline proposal dismiss ID --revision N`.
 
+MCP provides `sources_list`, `sources_runs`, `sources_refresh`, and the admin-only `sources_set_schedule`.
+The `proposals_list`, `proposals_accept`, and `proposals_dismiss` tools use the same evidence and revision checks.
+
 ## Notification channel administration
 
 The local `channels.*` methods manage [notification channels](notifications.md#notification-channels-increment-1c).

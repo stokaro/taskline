@@ -43,8 +43,20 @@ const adminInstructions = "Taskline notifies the user of due tasks through notif
 // methods: those of the channels for an admin client, which has no task
 // method, and those of the tasks otherwise.
 func instructionsFor(methods []string) string {
-	if slices.Contains(methods, ipc.MethodChannelsList) && !slices.Contains(methods, ipc.MethodTasksList) {
+	if slices.Contains(methods, ipc.MethodTasksList) {
+		return instructions
+	}
+	const scheduleInstructions = "Use sources_set_schedule to change a configured source schedule. " +
+		"Pass the last observed schedule revision, or zero when creating a schedule."
+	hasSchedule := slices.Contains(methods, ipc.MethodSourcesSetSchedule)
+	if slices.Contains(methods, ipc.MethodChannelsList) {
+		if hasSchedule {
+			return adminInstructions + " " + scheduleInstructions
+		}
 		return adminInstructions
+	}
+	if hasSchedule {
+		return scheduleInstructions
 	}
 	return instructions
 }

@@ -24,8 +24,9 @@ type toolError struct {
 	Fields    []ipc.FieldError `json:"fields,omitzero"`
 	// Current is the stored task of a revision_conflict over a task, and
 	// CurrentChannel the stored channel of one over a channel.
-	Current        *ipc.Task    `json:"current,omitzero"`
-	CurrentChannel *ipc.Channel `json:"current_channel,omitzero"`
+	Current         *ipc.Task     `json:"current,omitzero"`
+	CurrentChannel  *ipc.Channel  `json:"current_channel,omitzero"`
+	CurrentProposal *ipc.Proposal `json:"current_proposal,omitzero"`
 	// RequestID matches the core's log entry.
 	RequestID string `json:"request_id,omitzero"`
 	// IdempotencyKey is the key of a failed change, the agent's or the
@@ -125,6 +126,7 @@ func describe(err error, client string) toolError {
 			e.Current = &current
 		}
 		e.CurrentChannel = d.CurrentChannel
+		e.CurrentProposal = d.CurrentProposal
 	}
 	if e.Code == "" {
 		e.Code = ipc.CodeInternal

@@ -103,9 +103,10 @@ func TestToolAnnotations(t *testing.T) {
 		a := tool.Annotations
 		c.Assert(a, qt.IsNotNil, qt.Commentf("%s", name))
 		c.Assert(a.OpenWorldHint, qt.IsNotNil)
-		c.Assert(*a.OpenWorldHint, qt.IsFalse, qt.Commentf("%s works on the local store only", name))
+		c.Assert(*a.OpenWorldHint, qt.Equals, name == mcp.ToolSourcesRefresh, qt.Commentf("%s", name))
 		switch name {
-		case mcp.ToolTasksList, mcp.ToolTasksGet, mcp.ToolTasksSearch, mcp.ToolGroupsList, mcp.ToolContextGet:
+		case mcp.ToolTasksList, mcp.ToolTasksGet, mcp.ToolTasksSearch, mcp.ToolGroupsList, mcp.ToolContextGet,
+			mcp.ToolSourcesList, mcp.ToolSourcesRuns, mcp.ToolProposalsList:
 			c.Assert(a.ReadOnlyHint, qt.IsTrue, qt.Commentf("%s", name))
 		case mcp.ToolTasksCreate:
 			c.Assert([]any{a.ReadOnlyHint, *a.DestructiveHint, a.IdempotentHint}, qt.DeepEquals, []any{false, false, false})

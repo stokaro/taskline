@@ -73,6 +73,8 @@ func toolsFor(methods []string) []tool {
 		{contextResumeTool(), []string{ipc.MethodContextResume}, runContextResume},
 	}
 	all = append(all, channelTools()...)
+	all = append(all, sourceTools()...)
+	all = append(all, proposalTools()...)
 	return slices.DeleteFunc(all, func(t tool) bool {
 		return slices.ContainsFunc(t.methods, func(m string) bool { return !slices.Contains(methods, m) })
 	})

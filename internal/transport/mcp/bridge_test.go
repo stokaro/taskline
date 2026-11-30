@@ -156,8 +156,16 @@ func TestToolsListSnapshot(t *testing.T) {
 	c.Assert(string(got), qt.Equals, string(want), qt.Commentf("the tools changed; rerun the test with -update and review the diff"))
 	// Each input schema accepts a complete call and resolves.
 	full := map[string]map[string]any{
-		mcp.ToolTasksList: {"workspace_id": wsID, "statuses": []any{"open", "canceled"}, "cursor": "c", "limit": 50},
-		mcp.ToolTasksGet:  {"workspace_id": wsID, "id": wsID},
+		mcp.ToolSourcesList: {"workspace_id": wsID},
+		mcp.ToolSourcesRuns: {"workspace_id": wsID, "connection_id": wsID, "resource": "repo:example/project", "limit": 3},
+		mcp.ToolSourcesRefresh: {
+			"workspace_id": wsID, "connection_id": wsID, "resource": "repo:example/project", "idempotency_key": wsID,
+		},
+		mcp.ToolProposalsList:    {"workspace_id": wsID, "states": []any{"pending"}, "after_id": wsID, "limit": 5},
+		mcp.ToolProposalsAccept:  {"workspace_id": wsID, "id": wsID, "expected_revision": 3, "group_id": wsID, "idempotency_key": wsID},
+		mcp.ToolProposalsDismiss: {"workspace_id": wsID, "id": wsID, "expected_revision": 3, "idempotency_key": wsID},
+		mcp.ToolTasksList:        {"workspace_id": wsID, "statuses": []any{"open", "canceled"}, "cursor": "c", "limit": 50},
+		mcp.ToolTasksGet:         {"workspace_id": wsID, "id": wsID},
 		mcp.ToolTasksSearch: {
 			"workspace_id": wsID, "query": "passport", "statuses": []any{"open"}, "group_id": wsID, "include_subgroups": true,
 			"organization_id": wsID, "include_archived": true, "limit": 50,

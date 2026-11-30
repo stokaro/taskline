@@ -1,0 +1,241 @@
+package mcp
+
+import (
+	"context"
+	"encoding/json/jsontext"
+
+	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/stokaro/taskline/internal/transport/local/ipc"
+)
+
+// Tools for collection schedules and coverage.
+const (
+	ToolSourcesList        = "sources_list"
+	ToolSourcesRuns        = "sources_runs"
+	ToolSourcesSetSchedule = "sources_set_schedule"
+	ToolSourcesRefresh     = "sources_refresh"
+)
+
+const (
+	memberConnection = "connection_id"
+	memberResource   = "resource"
+	memberSchedule   = "schedule"
+	memberCapability = "capability"
+	memberEnabled    = "enabled"
+	memberJitter     = "jitter_seconds"
+)
+
+func sourceTools() []tool {
+	return []tool{
+		{sourcesListTool(), []string{ipc.MethodSourcesList}, runSourcesList},
+		{sourceRunsTool(), []string{ipc.MethodSourcesRuns}, runSourceRuns},
+		{sourceScheduleTool(), []string{ipc.MethodSourcesSetSchedule}, runSourceSchedule},
+		{sourceRefreshTool(), []string{ipc.MethodSourcesRefresh}, runSourceRefresh},
+	}
+}
+
+func sourceScopeArgs() schema {
+	return schema{
+		memberConnection: described(nonEmpty(uuidString()), "The source connection UUID."),
+		memberResource:   described(text(500).with("minLength", 1), "The configured resource of the connection."),
+	}
+}
+
+func scheduleFields() schema {
+	return schema{
+		memberKind:      enum(ipc.ScheduleKind("").Enum()),
+		"every_seconds": integerArg(1),
+		"cron":          text(200),
+		"zone":          text(100),
+	}
+}
+
+func sourceScheduleSchema() schema {
+	props := sourceScopeArgs()
+	props[memberRevision] = integer(1)
+	props[memberSchedule] = object(scheduleFields(), memberKind)
+	props[memberCapability] = enum(ipc.AcquisitionCapability("").Enum())
+	props[memberEnabled] = typed("boolean")
+	props[memberJitter] = integer(0)
+	props["reason"] = enum(ipc.RefreshReason("").Enum())
+	props["next_at"] = timestamp()
+	props["refresh_pending"] = typed("boolean")
+	props["pending_slot"] = str()
+	props["attempts"] = integer(0)
+	props["failures"] = integer(0)
+	props["run_id"] = uuidString()
+	props["lease_until"] = timestamp()
+	props["last_slot"] = str()
+	props["last_attempt_at"] = timestamp()
+	props["last_complete_at"] = timestamp()
+	props[memberCreatedAt] = timestamp()
+	props[memberUpdatedAt] = timestamp()
+	return object(props, memberConnection, memberResource, memberRevision, memberSchedule,
+		memberCapability, memberEnabled, "reason", memberCreatedAt, memberUpdatedAt)
+}
+
+func sourcesListTool() *mcpsdk.Tool {
+	return &mcpsdk.Tool{
+		Name: ToolSourcesList, Title: "List source schedules",
+		Description:  "Lists the configured source resources, their schedules and the next eligible refresh.",
+		InputSchema:  inputOf("source", schema{}),
+		OutputSchema: object(schema{"schedules": array(sourceScheduleSchema())}, "schedules"),
+		Annotations:  &mcpsdk.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: new(false)},
+	}
+}
+
+func sourceRunSchema() schema {
+	props := sourceScopeArgs()
+	props["id"] = uuidString()
+	props["occurrence_revision"] = integer(1)
+	props["occurrence_slot"] = str()
+	props["trigger"] = enum(ipc.RunTrigger("").Enum())
+	props["attempt"] = integer(1)
+	props["missed"] = integer(0)
+	props["missed_truncated"] = typed("boolean")
+	props["state"] = enum(ipc.RunState("").Enum())
+	props["started_at"] = timestamp()
+	props["lease_until"] = timestamp()
+	props["finished_at"] = timestamp()
+	props["coverage"] = enum(ipc.Coverage("").Enum())
+	props["pages"] = integer(0)
+	props["changes"] = integer(0)
+	props["expirations"] = integer(0)
+	props["in_flight"] = typed("boolean")
+	props["failure"] = str()
+	props["retry_at"] = timestamp()
+	return object(props, "id", memberConnection, memberResource, "occurrence_revision", "occurrence_slot",
+		"trigger", "attempt", "state", "started_at", "lease_until", "pages", "changes", "expirations")
+}
+
+func sourceRunsTool() *mcpsdk.Tool {
+	args := sourceScopeArgs()
+	args[memberLimit] = integerArg(1).with("maximum", ipc.MaxSourceRuns).with("default", defaultLimit)
+	return &mcpsdk.Tool{
+		Name: ToolSourcesRuns, Title: "List recent source runs",
+		Description:  "Lists the recent runs of a source resource, with their collection coverage and failure reasons.",
+		InputSchema:  inputOf("source", args, memberConnection, memberResource),
+		OutputSchema: object(schema{"runs": array(sourceRunSchema()).with("maxItems", ipc.MaxSourceRuns)}, "runs"),
+		Annotations:  &mcpsdk.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: new(false)},
+	}
+}
+
+func sourceScheduleTool() *mcpsdk.Tool {
+	args := sourceScopeArgs()
+	args[memberKey] = idempotencyArg()
+	args[memberRevisionX] = described(integerArg(0), "The last observed schedule revision, or zero to create it.")
+	args[memberSchedule] = described(closed(scheduleFields(), memberKind),
+		"An interval with every_seconds, or a five-field cron expression with an explicit IANA zone.")
+	args[memberCapability] = enum(ipc.AcquisitionCapability("").Enum())
+	args[memberEnabled] = typed("boolean")
+	args[memberJitter] = integerArg(0).with("maximum", 3600)
+	return &mcpsdk.Tool{
+		Name: ToolSourcesSetSchedule, Title: "Set a source schedule",
+		Description: "Sets the collection schedule of a configured source resource. Use the last observed revision. " +
+			"This tool requires an admin session.",
+		InputSchema: inputOf("source", args, memberConnection, memberResource, memberRevisionX,
+			memberSchedule, memberCapability, memberEnabled),
+		OutputSchema: mutationOf(schema{"source_schedule": sourceScheduleSchema()}),
+		Annotations:  collectionAnnotations(),
+	}
+}
+
+func sourceRefreshTool() *mcpsdk.Tool {
+	args := sourceScopeArgs()
+	args[memberKey] = idempotencyArg()
+	return &mcpsdk.Tool{
+		Name: ToolSourcesRefresh, Title: "Request a source refresh",
+		Description: "Requests a refresh of one configured source resource. Overlapping requests coalesce. " +
+			"The returned schedule reports the state of the request.",
+		InputSchema:  inputOf("source", args, memberConnection, memberResource),
+		OutputSchema: mutationOf(schema{"source_schedule": sourceScheduleSchema()}),
+		Annotations:  collectionAnnotations(),
+	}
+}
+
+func collectionAnnotations() *mcpsdk.ToolAnnotations {
+	hints := changeAnnotations()
+	hints.OpenWorldHint = new(true)
+	return hints
+}
+
+type sourceScopeInput struct {
+	WorkspaceID  string `json:"workspace_id,omitzero"`
+	ConnectionID string `json:"connection_id"`
+	Resource     string `json:"resource"`
+}
+
+func runSourcesList(ctx context.Context, b *bridge, args jsontext.Value) (any, error) {
+	var in ipc.ListSourcesParams
+	if err := decode(args, &in); err != nil {
+		return nil, err
+	}
+	in.WorkspaceID = b.workspaceOr(in.WorkspaceID)
+	var out ipc.ListSourcesResult
+	err := b.call(ctx, ipc.MethodSourcesList, in, &out)
+	return out, err
+}
+
+func runSourceRuns(ctx context.Context, b *bridge, args jsontext.Value) (any, error) {
+	var in struct {
+		sourceScopeInput
+		Limit *wholeNumber `json:"limit,omitzero"`
+	}
+	if err := decode(args, &in); err != nil {
+		return nil, err
+	}
+	limit, err := pageLimit(in.Limit, defaultLimit)
+	if err != nil {
+		return nil, err
+	}
+	var out ipc.SourceRunsResult
+	err = b.call(ctx, ipc.MethodSourcesRuns, ipc.SourceRunsParams{
+		WorkspaceID: b.workspaceOr(in.WorkspaceID), ConnectionID: uuidArg(in.ConnectionID), Resource: in.Resource, Limit: limit,
+	}, &out)
+	return out, err
+}
+
+func runSourceSchedule(ctx context.Context, b *bridge, args jsontext.Value) (any, error) {
+	var in struct {
+		sourceScopeInput
+		Key              string                    `json:"idempotency_key,omitzero"`
+		ExpectedRevision *wholeNumber              `json:"expected_revision"`
+		Schedule         ipc.Schedule              `json:"schedule"`
+		Capability       ipc.AcquisitionCapability `json:"capability"`
+		Jitter           wholeNumber               `json:"jitter_seconds,omitzero"`
+		Enabled          bool                      `json:"enabled"`
+	}
+	if err := decode(args, &in); err != nil {
+		return nil, err
+	}
+	if in.ExpectedRevision == nil || *in.ExpectedRevision < 0 {
+		return nil, invalid(memberRevisionX, "pass the last observed revision, or zero to create the schedule")
+	}
+	key, err := b.keyOr(in.Key)
+	if err != nil {
+		return nil, err
+	}
+	return b.mutate(ctx, ipc.MethodSourcesSetSchedule, key, ipc.SetSourceScheduleParams{
+		WorkspaceID: b.workspaceOr(in.WorkspaceID), IdempotencyKey: key, ConnectionID: uuidArg(in.ConnectionID),
+		Resource: in.Resource, ExpectedRevision: int64(*in.ExpectedRevision), Schedule: in.Schedule,
+		Capability: in.Capability, JitterSeconds: int64(in.Jitter), Enabled: in.Enabled,
+	})
+}
+
+func runSourceRefresh(ctx context.Context, b *bridge, args jsontext.Value) (any, error) {
+	var in struct {
+		sourceScopeInput
+		Key string `json:"idempotency_key,omitzero"`
+	}
+	if err := decode(args, &in); err != nil {
+		return nil, err
+	}
+	key, err := b.keyOr(in.Key)
+	if err != nil {
+		return nil, err
+	}
+	return b.mutate(ctx, ipc.MethodSourcesRefresh, key, ipc.RefreshSourceParams{
+		WorkspaceID: b.workspaceOr(in.WorkspaceID), IdempotencyKey: key, ConnectionID: uuidArg(in.ConnectionID), Resource: in.Resource,
+	})
+}

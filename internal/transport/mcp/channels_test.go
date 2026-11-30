@@ -98,7 +98,9 @@ func lastCall(c *qt.C, core *fakeCore) call {
 func TestAdminToolsListSnapshot(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)
-	b := start(c, channelCore(c))
+	core := channelCore(c)
+	core.change(func(f *fakeCore) { f.methods = append(slices.Clone(f.methods), ipc.MethodSourcesSetSchedule) })
+	b := start(c, core)
 
 	res, err := b.cs.ListTools(bounded(c), nil)
 	c.Assert(err, qt.IsNil)
@@ -127,6 +129,11 @@ func TestAdminToolsListSnapshot(t *testing.T) {
 	}
 	full := map[string]map[string]any{
 		mcp.ToolChannelsList: {"workspace_id": wsID},
+		mcp.ToolSourcesSetSchedule: {
+			"workspace_id": wsID, "connection_id": wsID, "resource": "repo:example/project", "idempotency_key": wsID,
+			"expected_revision": 0, "schedule": map[string]any{"kind": "interval", "every_seconds": 3600},
+			"capability": "delta", "enabled": true, "jitter_seconds": 5,
+		},
 		mcp.ToolChannelsAdd: with(settings, map[string]any{
 			"workspace_id": wsID, "idempotency_key": wsID, "name": "work-bot", "kind": "telegram", "token": chanToken,
 		}),

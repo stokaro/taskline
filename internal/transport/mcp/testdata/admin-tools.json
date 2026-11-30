@@ -4193,5 +4193,520 @@
       "type": "object"
     },
     "title": "Change a channel's settings"
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "description": "Sets the collection schedule of a configured source resource. Use the last observed revision. This tool requires an admin session.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "capability": {
+          "enum": [
+            "delta",
+            "conditional_read",
+            "search",
+            "full_scan",
+            "model_assisted"
+          ],
+          "type": "string"
+        },
+        "connection_id": {
+          "description": "The source connection UUID.",
+          "format": "uuid",
+          "minLength": 1,
+          "type": "string"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "expected_revision": {
+          "description": "The last observed schedule revision, or zero to create it.",
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "idempotency_key": {
+          "description": "A UUID that names this change. When you retry the same change, send the same key again: the change then happens once and the answer says replayed. Without a key the bridge makes one and returns it as idempotency_key, in the answer and in an error; send that key when you retry. A retry without any key makes the change again.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "jitter_seconds": {
+          "maximum": 3600,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "resource": {
+          "description": "The configured resource of the connection.",
+          "maxLength": 500,
+          "minLength": 1,
+          "type": "string"
+        },
+        "schedule": {
+          "additionalProperties": false,
+          "description": "An interval with every_seconds, or a five-field cron expression with an explicit IANA zone.",
+          "properties": {
+            "cron": {
+              "maxLength": 200,
+              "type": "string"
+            },
+            "every_seconds": {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "kind": {
+              "enum": [
+                "interval",
+                "cron"
+              ],
+              "type": "string"
+            },
+            "zone": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        "workspace_id": {
+          "description": "The workspace of the source. Leave it out for the local workspace.",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "connection_id",
+        "resource",
+        "expected_revision",
+        "schedule",
+        "capability",
+        "enabled"
+      ],
+      "type": "object"
+    },
+    "name": "sources_set_schedule",
+    "outputSchema": {
+      "properties": {
+        "affected": {
+          "items": {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "revision": {
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "kind",
+              "id",
+              "revision"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "affected_truncated": {
+          "description": "Present and true when the change touched more entities than affected lists, which names the first 5000. Read the tasks you need again.",
+          "type": "boolean"
+        },
+        "command": {
+          "type": "string"
+        },
+        "commit_seq": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "idempotency_key": {
+          "description": "The key of this change, the one you sent or the one the bridge made. Send it again to retry the change.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "outcome": {
+          "description": "applied: the change was made. unchanged: the task already was so. already_applied: an earlier call with this key made the change; read the task again. stale_action: a notification's action came too late and changed nothing; only the user's devices send those.",
+          "enum": [
+            "applied",
+            "unchanged",
+            "already_applied",
+            "stale_action"
+          ],
+          "type": "string"
+        },
+        "refetch": {
+          "items": {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "replayed": {
+          "description": "The answer is the stored one of an earlier call with this key.",
+          "type": "boolean"
+        },
+        "source_schedule": {
+          "properties": {
+            "attempts": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "capability": {
+              "enum": [
+                "delta",
+                "conditional_read",
+                "search",
+                "full_scan",
+                "model_assisted"
+              ],
+              "type": "string"
+            },
+            "connection_id": {
+              "description": "The source connection UUID.",
+              "format": "uuid",
+              "minLength": 1,
+              "type": "string"
+            },
+            "created_at": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "enabled": {
+              "type": "boolean"
+            },
+            "failures": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "jitter_seconds": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "last_attempt_at": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "last_complete_at": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "last_slot": {
+              "type": "string"
+            },
+            "lease_until": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "next_at": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "pending_slot": {
+              "type": "string"
+            },
+            "reason": {
+              "enum": [
+                "scheduled",
+                "requested",
+                "continuing",
+                "backoff",
+                "running",
+                "paused",
+                "no_slot"
+              ],
+              "type": "string"
+            },
+            "refresh_pending": {
+              "type": "boolean"
+            },
+            "resource": {
+              "description": "The configured resource of the connection.",
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            "revision": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "run_id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "schedule": {
+              "properties": {
+                "cron": {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                "every_seconds": {
+                  "maximum": 9007199254740991,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "kind": {
+                  "enum": [
+                    "interval",
+                    "cron"
+                  ],
+                  "type": "string"
+                },
+                "zone": {
+                  "maxLength": 100,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "type": "object"
+            },
+            "updated_at": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          "required": [
+            "connection_id",
+            "resource",
+            "revision",
+            "schedule",
+            "capability",
+            "enabled",
+            "reason",
+            "created_at",
+            "updated_at"
+          ],
+          "type": "object"
+        },
+        "stale_state": {
+          "description": "With stale_action, the state that made the action stale.",
+          "enum": [
+            "pending",
+            "snoozed",
+            "acknowledged",
+            "superseded",
+            "canceled",
+            "open",
+            "in_progress",
+            "waiting",
+            "completed",
+            "deleted"
+          ],
+          "type": "string"
+        },
+        "task": {
+          "properties": {
+            "activation_seq": {
+              "description": "Goes up each time the task again becomes active, not archived and not deleted.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "archived_at": {
+              "description": "Present while the task is archived: hidden from the working list, its status unchanged. Only the owner archives.",
+              "format": "date-time",
+              "type": "string"
+            },
+            "canceled_at": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "completed_at": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "created_at": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "created_by": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "deadline": {
+              "description": "none, a due date, or a due instant.",
+              "properties": {
+                "at": {
+                  "description": "The due instant of kind datetime, in UTC.",
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "date": {
+                  "description": "The due date of kind date: due on that day in time_zone.",
+                  "format": "date",
+                  "type": "string"
+                },
+                "kind": {
+                  "enum": [
+                    "none",
+                    "date",
+                    "datetime"
+                  ],
+                  "type": "string"
+                },
+                "time_zone": {
+                  "description": "The IANA time zone that the date is a day of, or that the instant is shown in.",
+                  "maxLength": 64,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "type": "object"
+            },
+            "deleted_at": {
+              "description": "Present while the task is deleted: only the owner can restore it, and no tool changes it until then.",
+              "format": "date-time",
+              "type": "string"
+            },
+            "details": {
+              "maxLength": 10000,
+              "type": "string"
+            },
+            "effective_organization_id": {
+              "description": "The organization the task belongs to: its own when explicit, else its group's effective organization. Absent means personal: the task belongs to no organization.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "excerpt": {
+              "maxLength": 500,
+              "type": "string"
+            },
+            "group_id": {
+              "description": "The group the task is in; absent when it is in Inbox.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "organization_assignment": {
+              "description": "inherited: the task takes the organization of its group. explicit: the task has its own organization, or none.",
+              "enum": [
+                "inherited",
+                "explicit"
+              ],
+              "type": "string"
+            },
+            "organization_id": {
+              "description": "The task's own organization, present only when the assignment is explicit; explicit without it is personal.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "overdue_at": {
+              "description": "When the task becomes overdue: the end of the due date in its zone, or the due instant. Present when the task has a deadline. It is derived; you cannot set it.",
+              "format": "date-time",
+              "type": "string"
+            },
+            "pinned": {
+              "description": "A pinned task shows in Next while it is active and neither archived nor deleted. Only an explicit request of the user pins or unpins a task.",
+              "type": "boolean"
+            },
+            "resume_note": {
+              "description": "Where the work on the task stopped and the next step, saved with context_park; absent when there is no note.",
+              "maxLength": 1000,
+              "type": "string"
+            },
+            "resume_updated_at": {
+              "description": "When the resume note was saved.",
+              "format": "date-time",
+              "type": "string"
+            },
+            "revision": {
+              "description": "Goes up with every change; tasks_update, tasks_move, tasks_assign_organization, tasks_complete, tasks_cancel, tasks_reopen and context_park need the current one.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "snoozed_until": {
+              "description": "When the next snoozed reminder of the task alerts the user; absent when none is snoozed. tasks_snooze sets it; it is derived, not part of the revision.",
+              "format": "date-time",
+              "type": "string"
+            },
+            "status": {
+              "enum": [
+                "open",
+                "in_progress",
+                "waiting",
+                "completed",
+                "canceled"
+              ],
+              "type": "string"
+            },
+            "title": {
+              "maxLength": 200,
+              "type": "string"
+            },
+            "updated_at": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "updated_by": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "urgency": {
+              "enum": [
+                "low",
+                "normal",
+                "high",
+                "urgent"
+              ],
+              "type": "string"
+            },
+            "workspace_id": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "workspace_id",
+            "revision",
+            "title",
+            "status",
+            "urgency",
+            "pinned",
+            "deadline",
+            "created_at",
+            "created_by",
+            "updated_at",
+            "updated_by"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "outcome",
+        "command",
+        "commit_seq",
+        "affected",
+        "idempotency_key"
+      ],
+      "type": "object"
+    },
+    "title": "Set a source schedule"
   }
 ]
