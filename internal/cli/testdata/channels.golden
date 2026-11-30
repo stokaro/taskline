@@ -242,4 +242,3 @@ $ taskline channel list --json
   ]
 }
 exit 0
-

@@ -691,6 +691,7 @@ type toolError struct {
 	Retryable      bool             `json:"retryable"`
 	Fields         []ipc.FieldError `json:"fields"`
 	Current        *ipc.Task        `json:"current"`
+	CurrentChannel *ipc.Channel     `json:"current_channel"`
 	RequestID      string           `json:"request_id"`
 	IdempotencyKey string           `json:"idempotency_key"`
 	Until          string           `json:"until"`

@@ -72,6 +72,7 @@ func toolsFor(methods []string) []tool {
 		{contextParkTool(), []string{ipc.MethodContextPark}, runContextPark},
 		{contextResumeTool(), []string{ipc.MethodContextResume}, runContextResume},
 	}
+	all = append(all, channelTools()...)
 	return slices.DeleteFunc(all, func(t tool) bool {
 		return slices.ContainsFunc(t.methods, func(m string) bool { return !slices.Contains(methods, m) })
 	})

@@ -175,6 +175,22 @@ These scopes limit what the MCP tool surface offers and attribute every change t
 
 Read/write/admin are distinct scopes. A client holds read, read and write, or admin alone, so an administrative client never reads or changes a task and an ordinary one never reaches an administrative control. Through MCP, ordinary read and write sessions cannot change credential configuration (create, enable, re-scope or delete keys, or change routing policy), create users, reset tokens or widen their own scopes. Assigning a task's organization is ordinary categorization and part of the write scope. Administrative CLI and a separately authenticated administrative MCP surface support those operations before phase-4 UI. Administrative operations are available to an explicitly authorized administrator, not prohibited in principle.
 
+## Notification channel administration
+
+The local `channels.*` methods manage [notification channels](notifications.md#notification-channels-increment-1c).
+`channels.list` returns channel settings, revision, pairing state, and independent receive and send health.
+Use `channels.add`, `channels.update`, `channels.pause`, `channels.resume`, `channels.unpair`, and `channels.remove` for changes.
+Updates and removals use the channel ID and expected revision. `channels.pair` returns a short-lived code for the owner to give to the intended chat, and `channels.test` checks whether the provider recognizes the token.
+`channels.set_token` replaces the stored token. The core redacts the token from replies, logs, and exports.
+
+On the command line, `taskline channel list` and `taskline channel show NAME` show the same health and settings.
+`taskline channel add NAME --kind telegram` and `taskline channel set-token NAME` read the token from standard input or from a private `--token-file`.
+The CLI resolves names and current revisions for `update`, `pause`, `resume`, `pair`, `unpair`, `test`, and `remove`.
+
+A separately authenticated admin MCP session exposes the corresponding `channels_*` tools.
+These tools take channel IDs from `channels_list`. Neither the read scope nor the write scope grants channel administration.
+A token provided through MCP passes through the MCP client, so use the CLI to enter it when it should stay outside that client.
+
 ## Credential and agent administration
 
 Credentials support list/status, create, replace-secret, retry-now, resume, pause-until, disable, enable and delete. Retry-now requires an enabled desired state and clears only automatic cooldown. Explicit enable-and-retry or resume-and-retry commands atomically change the manual state and request a bounded probe; automatic recovery cannot perform those actions. Replacing a secret preserves the desired state unless an explicit combined enable action is requested. Every change checks the expected revision and advances the credential generation. The status returns provider, name, organization/general scope, last success, sanitized last failure, failure reason, consecutive failures, next retry, manual override and whether the key is presently eligible. Never return the credential value after initial creation or secret entry.

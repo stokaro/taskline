@@ -88,7 +88,7 @@ func TestChannelsTranscript(t *testing.T) {
 	})
 	got += h.transcript(script[12:])
 	c.Assert(got, qt.Not(qt.Contains), cliToken)
-	matchGolden(c, "channels.golden", got)
+	matchGolden(c, "channels.golden", strings.TrimRight(got, "\n")+"\n")
 	c.Assert(tokens.all(), qt.DeepEquals, map[string]string{channelID(c, 1): cliToken},
 		qt.Commentf("the removed channel's token went with it"))
 }

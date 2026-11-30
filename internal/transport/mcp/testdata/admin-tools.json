@@ -1,0 +1,4197 @@
+[
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "Adds a notification channel and stores its provider token. A setting you leave out takes its default: both directions, the title of a task, urgent tasks only, a grace of 300 seconds, no quiet hours and personal tasks only. The new channel talks to nobody until it is paired with channels_pair. When the token cannot be stored, the call fails with secret_unavailable and says that the channel exists without its token: call channels_add again with the same idempotency_key and the token, or channels_set_token. The answer, and an error, carry the idempotency_key of the change.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "audience": {
+          "additionalProperties": false,
+          "description": "Whose tasks leave through the channel.",
+          "properties": {
+            "kind": {
+              "description": "personal: personal tasks only. organizations: the tasks of the organizations named, and with personal true the personal ones too. bound: one organization; the channel carries its tasks only, and a task captured through it belongs to it.",
+              "enum": [
+                "personal",
+                "organizations",
+                "bound"
+              ],
+              "type": "string"
+            },
+            "organizations": {
+              "description": "The IDs of the organizations: one or more for kind organizations, exactly one for bound, none for personal.",
+              "items": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "maxItems": 50,
+              "type": "array",
+              "uniqueItems": true
+            },
+            "personal": {
+              "description": "With kind organizations, personal tasks leave through the channel too.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        "content_level": {
+          "description": "How much of a task a message shows: full, its title, or a generic notice without task text.",
+          "enum": [
+            "full",
+            "title",
+            "generic"
+          ],
+          "type": "string"
+        },
+        "direction": {
+          "description": "inbound: the channel takes messages. outbound: it sends notifications. both: it does both.",
+          "enum": [
+            "inbound",
+            "outbound",
+            "both"
+          ],
+          "type": "string"
+        },
+        "grace_seconds": {
+          "description": "How many seconds the channel waits after an alert before it sends, so the alert on the user's device comes first and a task handled meanwhile is not sent. 0 sends at once.",
+          "maximum": 86400,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "idempotency_key": {
+          "description": "A UUID that names this change. When you retry the same change, send the same key again: the change then happens once and the answer says replayed. Without a key the bridge makes one and returns it as idempotency_key, in the answer and in an error; send that key when you retry. A retry without any key makes the change again.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "kind": {
+          "description": "The kind of channel, which a channel keeps.",
+          "enum": [
+            "telegram"
+          ],
+          "type": "string"
+        },
+        "min_urgency": {
+          "description": "The least urgency of a task whose reminders the channel carries.",
+          "enum": [
+            "low",
+            "normal",
+            "high",
+            "urgent"
+          ],
+          "type": "string"
+        },
+        "name": {
+          "description": "The name of the channel: lowercase letters a-z, digits and hyphens, such as work-bot. No other channel has it.",
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        },
+        "quiet_hours": {
+          "additionalProperties": false,
+          "description": "The daily window in which the channel holds its notifications. It needs time_zone.",
+          "properties": {
+            "end": {
+              "description": "The end of the window, not part of it; a start after the end runs over midnight, HH:MM on a 24-hour clock.",
+              "maxLength": 5,
+              "minLength": 5,
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "type": "string"
+            },
+            "start": {
+              "description": "The start of the window, HH:MM on a 24-hour clock.",
+              "maxLength": 5,
+              "minLength": 5,
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "type": "string"
+            }
+          },
+          "required": [
+            "start",
+            "end"
+          ],
+          "type": "object"
+        },
+        "time_zone": {
+          "description": "The IANA time zone of the quiet hours, such as Europe/Prague. Use the zone the user gave or the one of their system; ask the user when you do not know it, and never assume UTC.",
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        },
+        "token": {
+          "description": "The provider token of the channel, such as the token of a Telegram bot. It is a secret: Taskline stores it in its secret store and returns it in no answer. Pass only a token the user gave you for this channel.",
+          "maxLength": 16384,
+          "minLength": 1,
+          "type": "string",
+          "writeOnly": true
+        },
+        "workspace_id": {
+          "description": "The workspace of the channel. Leave it out for the local workspace.",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "kind",
+        "token"
+      ],
+      "type": "object"
+    },
+    "name": "channels_add",
+    "outputSchema": {
+      "properties": {
+        "affected": {
+          "items": {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "revision": {
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "kind",
+              "id",
+              "revision"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "affected_truncated": {
+          "description": "Present and true when the change touched more entities than affected lists, which names the first 5000. Read the tasks you need again.",
+          "type": "boolean"
+        },
+        "channel": {
+          "description": "The channel as the change left it; for channels_remove, the channel as it was. Absent after already_applied.",
+          "properties": {
+            "audience": {
+              "properties": {
+                "kind": {
+                  "description": "personal: personal tasks only. organizations: the tasks of the organizations named, and with personal true the personal ones too. bound: one organization; the channel carries its tasks only, and a task captured through it belongs to it.",
+                  "enum": [
+                    "personal",
+                    "organizations",
+                    "bound"
+                  ],
+                  "type": "string"
+                },
+                "organizations": {
+                  "description": "The IDs of the organizations: one or more for kind organizations, exactly one for bound, none for personal.",
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "maxItems": 50,
+                  "type": "array",
+                  "uniqueItems": true
+                },
+                "personal": {
+                  "description": "With kind organizations, personal tasks leave through the channel too.",
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "kind",
+                "organizations"
+              ],
+              "type": "object"
+            },
+            "content_level": {
+              "description": "How much of a task a message shows: full, its title, or a generic notice without task text.",
+              "enum": [
+                "full",
+                "title",
+                "generic"
+              ],
+              "type": "string"
+            },
+            "created_at": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "direction": {
+              "enum": [
+                "inbound",
+                "outbound",
+                "both"
+              ],
+              "type": "string"
+            },
+            "grace_seconds": {
+              "description": "How long the channel waits after an alert before it sends.",
+              "maximum": 86400,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "kind": {
+              "enum": [
+                "telegram"
+              ],
+              "type": "string"
+            },
+            "min_urgency": {
+              "description": "The least urgency of a task whose reminders the channel carries.",
+              "enum": [
+                "low",
+                "normal",
+                "high",
+                "urgent"
+              ],
+              "type": "string"
+            },
+            "name": {
+              "maxLength": 64,
+              "type": "string"
+            },
+            "owner_id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "pairing": {
+              "description": "The pairing. The code itself is only in the answer of channels_pair.",
+              "properties": {
+                "conversation": {
+                  "description": "The conversation of the peer, as the provider names it.",
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                "expires_at": {
+                  "description": "When the open pairing code of a pending pairing ends.",
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "generation": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "paired_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "sender": {
+                  "description": "The sender in that conversation, as the provider names it.",
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                "status": {
+                  "description": "unpaired: the channel talks to nobody. pending: a pairing code is open. paired: the channel has its peer.",
+                  "enum": [
+                    "unpaired",
+                    "pending",
+                    "paired"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "status",
+                "generation"
+              ],
+              "type": "object"
+            },
+            "paused": {
+              "description": "A paused channel neither sends nor takes messages, whatever its health.",
+              "type": "boolean"
+            },
+            "quiet_hours": {
+              "description": "The daily window in which the channel holds its notifications; absent for none.",
+              "properties": {
+                "end": {
+                  "description": "The end of the window, not part of it; a start after the end runs over midnight, HH:MM on a 24-hour clock.",
+                  "maxLength": 5,
+                  "minLength": 5,
+                  "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                  "type": "string"
+                },
+                "start": {
+                  "description": "The start of the window, HH:MM on a 24-hour clock.",
+                  "maxLength": 5,
+                  "minLength": 5,
+                  "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "start",
+                "end"
+              ],
+              "type": "object"
+            },
+            "receive": {
+              "description": "The health of taking messages.",
+              "properties": {
+                "failures": {
+                  "description": "The failed calls since the last success.",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "fault": {
+                  "description": "The fault of the last failed call since the last success; absent when the last call succeeded or none was made. unauthorized: the provider refuses the token. secret_missing: no token is stored; use channels_set_token.",
+                  "enum": [
+                    "unauthorized",
+                    "blocked",
+                    "rate_limited",
+                    "conflict",
+                    "rejected",
+                    "unavailable",
+                    "secret_missing",
+                    "secret_unavailable"
+                  ],
+                  "type": "string"
+                },
+                "last_fault_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "last_ok_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "retry_at": {
+                  "description": "The earliest time of the next call after a fault.",
+                  "format": "date-time",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "failures"
+              ],
+              "type": "object"
+            },
+            "refusals": {
+              "description": "The updates the channel refused, by reason, such as a message from somebody who is not its peer. Present in channels_list; an answer of a change leaves it out.",
+              "items": {
+                "properties": {
+                  "count": {
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "first_at": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "last_at": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "reason": {
+                    "enum": [
+                      "unpaired",
+                      "spoofed",
+                      "stale",
+                      "duplicate",
+                      "direction",
+                      "forged",
+                      "malformed",
+                      "paused"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "reason",
+                  "count",
+                  "first_at",
+                  "last_at"
+                ],
+                "type": "object"
+              },
+              "maxItems": 16,
+              "type": "array"
+            },
+            "revision": {
+              "description": "Goes up with every change of the settings; channels_update, channels_pause, channels_resume, channels_unpair and channels_remove need the current one. Pairing and health change without it.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "send": {
+              "description": "The health of sending.",
+              "properties": {
+                "failures": {
+                  "description": "The failed calls since the last success.",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "fault": {
+                  "description": "The fault of the last failed call since the last success; absent when the last call succeeded or none was made. unauthorized: the provider refuses the token. secret_missing: no token is stored; use channels_set_token.",
+                  "enum": [
+                    "unauthorized",
+                    "blocked",
+                    "rate_limited",
+                    "conflict",
+                    "rejected",
+                    "unavailable",
+                    "secret_missing",
+                    "secret_unavailable"
+                  ],
+                  "type": "string"
+                },
+                "last_fault_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "last_ok_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "retry_at": {
+                  "description": "The earliest time of the next call after a fault.",
+                  "format": "date-time",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "failures"
+              ],
+              "type": "object"
+            },
+            "time_zone": {
+              "description": "The IANA time zone of the quiet hours; absent when the channel has none.",
+              "maxLength": 64,
+              "type": "string"
+            },
+            "update_offset": {
+              "description": "The provider's ID of the last update the channel took.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "updated_at": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "updated_by": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "workspace_id": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "workspace_id",
+            "revision",
+            "name",
+            "kind",
+            "direction",
+            "paused",
+            "content_level",
+            "min_urgency",
+            "grace_seconds",
+            "audience",
+            "owner_id",
+            "created_at",
+            "updated_at",
+            "updated_by",
+            "pairing",
+            "update_offset",
+            "receive",
+            "send"
+          ],
+          "type": "object"
+        },
+        "command": {
+          "type": "string"
+        },
+        "commit_seq": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "idempotency_key": {
+          "description": "The key of this change, the one you sent or the one the bridge made. Send it again to retry the change.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "outcome": {
+          "description": "applied: the change was made. unchanged: the channel already was so. already_applied: an earlier call with this key made the change; read the channel again with channels_list.",
+          "enum": [
+            "applied",
+            "unchanged",
+            "already_applied",
+            "stale_action"
+          ],
+          "type": "string"
+        },
+        "refetch": {
+          "items": {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "replayed": {
+          "description": "The answer is the stored one of an earlier call with this key.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "outcome",
+        "command",
+        "commit_seq",
+        "affected",
+        "idempotency_key"
+      ],
+      "type": "object"
+    },
+    "title": "Add a notification channel"
+  },
+  {
+    "annotations": {
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "Lists the notification channels of the workspace by name, at most 20, each with its settings, whether it is paused, its pairing, the health of taking and of sending messages, and the updates it refused. No answer contains a token or a pairing code.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "workspace_id": {
+          "description": "The workspace of the channel. Leave it out for the local workspace.",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "name": "channels_list",
+    "outputSchema": {
+      "properties": {
+        "channels": {
+          "items": {
+            "properties": {
+              "audience": {
+                "properties": {
+                  "kind": {
+                    "description": "personal: personal tasks only. organizations: the tasks of the organizations named, and with personal true the personal ones too. bound: one organization; the channel carries its tasks only, and a task captured through it belongs to it.",
+                    "enum": [
+                      "personal",
+                      "organizations",
+                      "bound"
+                    ],
+                    "type": "string"
+                  },
+                  "organizations": {
+                    "description": "The IDs of the organizations: one or more for kind organizations, exactly one for bound, none for personal.",
+                    "items": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "maxItems": 50,
+                    "type": "array",
+                    "uniqueItems": true
+                  },
+                  "personal": {
+                    "description": "With kind organizations, personal tasks leave through the channel too.",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "organizations"
+                ],
+                "type": "object"
+              },
+              "content_level": {
+                "description": "How much of a task a message shows: full, its title, or a generic notice without task text.",
+                "enum": [
+                  "full",
+                  "title",
+                  "generic"
+                ],
+                "type": "string"
+              },
+              "created_at": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "direction": {
+                "enum": [
+                  "inbound",
+                  "outbound",
+                  "both"
+                ],
+                "type": "string"
+              },
+              "grace_seconds": {
+                "description": "How long the channel waits after an alert before it sends.",
+                "maximum": 86400,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "telegram"
+                ],
+                "type": "string"
+              },
+              "min_urgency": {
+                "description": "The least urgency of a task whose reminders the channel carries.",
+                "enum": [
+                  "low",
+                  "normal",
+                  "high",
+                  "urgent"
+                ],
+                "type": "string"
+              },
+              "name": {
+                "maxLength": 64,
+                "type": "string"
+              },
+              "owner_id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "pairing": {
+                "description": "The pairing. The code itself is only in the answer of channels_pair.",
+                "properties": {
+                  "conversation": {
+                    "description": "The conversation of the peer, as the provider names it.",
+                    "maxLength": 128,
+                    "type": "string"
+                  },
+                  "expires_at": {
+                    "description": "When the open pairing code of a pending pairing ends.",
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "generation": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "paired_at": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "sender": {
+                    "description": "The sender in that conversation, as the provider names it.",
+                    "maxLength": 128,
+                    "type": "string"
+                  },
+                  "status": {
+                    "description": "unpaired: the channel talks to nobody. pending: a pairing code is open. paired: the channel has its peer.",
+                    "enum": [
+                      "unpaired",
+                      "pending",
+                      "paired"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "status",
+                  "generation"
+                ],
+                "type": "object"
+              },
+              "paused": {
+                "description": "A paused channel neither sends nor takes messages, whatever its health.",
+                "type": "boolean"
+              },
+              "quiet_hours": {
+                "description": "The daily window in which the channel holds its notifications; absent for none.",
+                "properties": {
+                  "end": {
+                    "description": "The end of the window, not part of it; a start after the end runs over midnight, HH:MM on a 24-hour clock.",
+                    "maxLength": 5,
+                    "minLength": 5,
+                    "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                    "type": "string"
+                  },
+                  "start": {
+                    "description": "The start of the window, HH:MM on a 24-hour clock.",
+                    "maxLength": 5,
+                    "minLength": 5,
+                    "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "start",
+                  "end"
+                ],
+                "type": "object"
+              },
+              "receive": {
+                "description": "The health of taking messages.",
+                "properties": {
+                  "failures": {
+                    "description": "The failed calls since the last success.",
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "fault": {
+                    "description": "The fault of the last failed call since the last success; absent when the last call succeeded or none was made. unauthorized: the provider refuses the token. secret_missing: no token is stored; use channels_set_token.",
+                    "enum": [
+                      "unauthorized",
+                      "blocked",
+                      "rate_limited",
+                      "conflict",
+                      "rejected",
+                      "unavailable",
+                      "secret_missing",
+                      "secret_unavailable"
+                    ],
+                    "type": "string"
+                  },
+                  "last_fault_at": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "last_ok_at": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "retry_at": {
+                    "description": "The earliest time of the next call after a fault.",
+                    "format": "date-time",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "failures"
+                ],
+                "type": "object"
+              },
+              "refusals": {
+                "description": "The updates the channel refused, by reason, such as a message from somebody who is not its peer. Present in channels_list; an answer of a change leaves it out.",
+                "items": {
+                  "properties": {
+                    "count": {
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "first_at": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "last_at": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "reason": {
+                      "enum": [
+                        "unpaired",
+                        "spoofed",
+                        "stale",
+                        "duplicate",
+                        "direction",
+                        "forged",
+                        "malformed",
+                        "paused"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "reason",
+                    "count",
+                    "first_at",
+                    "last_at"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 16,
+                "type": "array"
+              },
+              "revision": {
+                "description": "Goes up with every change of the settings; channels_update, channels_pause, channels_resume, channels_unpair and channels_remove need the current one. Pairing and health change without it.",
+                "minimum": 1,
+                "type": "integer"
+              },
+              "send": {
+                "description": "The health of sending.",
+                "properties": {
+                  "failures": {
+                    "description": "The failed calls since the last success.",
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "fault": {
+                    "description": "The fault of the last failed call since the last success; absent when the last call succeeded or none was made. unauthorized: the provider refuses the token. secret_missing: no token is stored; use channels_set_token.",
+                    "enum": [
+                      "unauthorized",
+                      "blocked",
+                      "rate_limited",
+                      "conflict",
+                      "rejected",
+                      "unavailable",
+                      "secret_missing",
+                      "secret_unavailable"
+                    ],
+                    "type": "string"
+                  },
+                  "last_fault_at": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "last_ok_at": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "retry_at": {
+                    "description": "The earliest time of the next call after a fault.",
+                    "format": "date-time",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "failures"
+                ],
+                "type": "object"
+              },
+              "time_zone": {
+                "description": "The IANA time zone of the quiet hours; absent when the channel has none.",
+                "maxLength": 64,
+                "type": "string"
+              },
+              "update_offset": {
+                "description": "The provider's ID of the last update the channel took.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "updated_at": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "updated_by": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "workspace_id": {
+                "format": "uuid",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "workspace_id",
+              "revision",
+              "name",
+              "kind",
+              "direction",
+              "paused",
+              "content_level",
+              "min_urgency",
+              "grace_seconds",
+              "audience",
+              "owner_id",
+              "created_at",
+              "updated_at",
+              "updated_by",
+              "pairing",
+              "update_offset",
+              "receive",
+              "send"
+            ],
+            "type": "object"
+          },
+          "maxItems": 20,
+          "type": "array"
+        }
+      },
+      "required": [
+        "channels"
+      ],
+      "type": "object"
+    },
+    "title": "List notification channels"
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "Opens a pairing code for a channel and returns it with its expiry. The channel's peer answers it to bind the channel; for a Telegram channel, the peer sends /start and the code to the bot in a private chat. The code is in this answer alone: Taskline keeps its hash, and calling again opens a new code and ends the one before. Pairing replaces the peer the channel had, so the channel talks to nobody until the code is answered. A paused channel is refused. Give the code to the user and to nobody else.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "description": "The ID of the channel, from channels_list.",
+          "format": "uuid",
+          "minLength": 1,
+          "type": "string"
+        },
+        "workspace_id": {
+          "description": "The workspace of the channel. Leave it out for the local workspace.",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "name": "channels_pair",
+    "outputSchema": {
+      "properties": {
+        "channel": {
+          "properties": {
+            "audience": {
+              "properties": {
+                "kind": {
+                  "description": "personal: personal tasks only. organizations: the tasks of the organizations named, and with personal true the personal ones too. bound: one organization; the channel carries its tasks only, and a task captured through it belongs to it.",
+                  "enum": [
+                    "personal",
+                    "organizations",
+                    "bound"
+                  ],
+                  "type": "string"
+                },
+                "organizations": {
+                  "description": "The IDs of the organizations: one or more for kind organizations, exactly one for bound, none for personal.",
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "maxItems": 50,
+                  "type": "array",
+                  "uniqueItems": true
+                },
+                "personal": {
+                  "description": "With kind organizations, personal tasks leave through the channel too.",
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "kind",
+                "organizations"
+              ],
+              "type": "object"
+            },
+            "content_level": {
+              "description": "How much of a task a message shows: full, its title, or a generic notice without task text.",
+              "enum": [
+                "full",
+                "title",
+                "generic"
+              ],
+              "type": "string"
+            },
+            "created_at": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "direction": {
+              "enum": [
+                "inbound",
+                "outbound",
+                "both"
+              ],
+              "type": "string"
+            },
+            "grace_seconds": {
+              "description": "How long the channel waits after an alert before it sends.",
+              "maximum": 86400,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "kind": {
+              "enum": [
+                "telegram"
+              ],
+              "type": "string"
+            },
+            "min_urgency": {
+              "description": "The least urgency of a task whose reminders the channel carries.",
+              "enum": [
+                "low",
+                "normal",
+                "high",
+                "urgent"
+              ],
+              "type": "string"
+            },
+            "name": {
+              "maxLength": 64,
+              "type": "string"
+            },
+            "owner_id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "pairing": {
+              "description": "The pairing. The code itself is only in the answer of channels_pair.",
+              "properties": {
+                "conversation": {
+                  "description": "The conversation of the peer, as the provider names it.",
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                "expires_at": {
+                  "description": "When the open pairing code of a pending pairing ends.",
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "generation": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "paired_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "sender": {
+                  "description": "The sender in that conversation, as the provider names it.",
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                "status": {
+                  "description": "unpaired: the channel talks to nobody. pending: a pairing code is open. paired: the channel has its peer.",
+                  "enum": [
+                    "unpaired",
+                    "pending",
+                    "paired"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "status",
+                "generation"
+              ],
+              "type": "object"
+            },
+            "paused": {
+              "description": "A paused channel neither sends nor takes messages, whatever its health.",
+              "type": "boolean"
+            },
+            "quiet_hours": {
+              "description": "The daily window in which the channel holds its notifications; absent for none.",
+              "properties": {
+                "end": {
+                  "description": "The end of the window, not part of it; a start after the end runs over midnight, HH:MM on a 24-hour clock.",
+                  "maxLength": 5,
+                  "minLength": 5,
+                  "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                  "type": "string"
+                },
+                "start": {
+                  "description": "The start of the window, HH:MM on a 24-hour clock.",
+                  "maxLength": 5,
+                  "minLength": 5,
+                  "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "start",
+                "end"
+              ],
+              "type": "object"
+            },
+            "receive": {
+              "description": "The health of taking messages.",
+              "properties": {
+                "failures": {
+                  "description": "The failed calls since the last success.",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "fault": {
+                  "description": "The fault of the last failed call since the last success; absent when the last call succeeded or none was made. unauthorized: the provider refuses the token. secret_missing: no token is stored; use channels_set_token.",
+                  "enum": [
+                    "unauthorized",
+                    "blocked",
+                    "rate_limited",
+                    "conflict",
+                    "rejected",
+                    "unavailable",
+                    "secret_missing",
+                    "secret_unavailable"
+                  ],
+                  "type": "string"
+                },
+                "last_fault_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "last_ok_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "retry_at": {
+                  "description": "The earliest time of the next call after a fault.",
+                  "format": "date-time",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "failures"
+              ],
+              "type": "object"
+            },
+            "refusals": {
+              "description": "The updates the channel refused, by reason, such as a message from somebody who is not its peer. Present in channels_list; an answer of a change leaves it out.",
+              "items": {
+                "properties": {
+                  "count": {
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "first_at": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "last_at": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "reason": {
+                    "enum": [
+                      "unpaired",
+                      "spoofed",
+                      "stale",
+                      "duplicate",
+                      "direction",
+                      "forged",
+                      "malformed",
+                      "paused"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "reason",
+                  "count",
+                  "first_at",
+                  "last_at"
+                ],
+                "type": "object"
+              },
+              "maxItems": 16,
+              "type": "array"
+            },
+            "revision": {
+              "description": "Goes up with every change of the settings; channels_update, channels_pause, channels_resume, channels_unpair and channels_remove need the current one. Pairing and health change without it.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "send": {
+              "description": "The health of sending.",
+              "properties": {
+                "failures": {
+                  "description": "The failed calls since the last success.",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "fault": {
+                  "description": "The fault of the last failed call since the last success; absent when the last call succeeded or none was made. unauthorized: the provider refuses the token. secret_missing: no token is stored; use channels_set_token.",
+                  "enum": [
+                    "unauthorized",
+                    "blocked",
+                    "rate_limited",
+                    "conflict",
+                    "rejected",
+                    "unavailable",
+                    "secret_missing",
+                    "secret_unavailable"
+                  ],
+                  "type": "string"
+                },
+                "last_fault_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "last_ok_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "retry_at": {
+                  "description": "The earliest time of the next call after a fault.",
+                  "format": "date-time",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "failures"
+              ],
+              "type": "object"
+            },
+            "time_zone": {
+              "description": "The IANA time zone of the quiet hours; absent when the channel has none.",
+              "maxLength": 64,
+              "type": "string"
+            },
+            "update_offset": {
+              "description": "The provider's ID of the last update the channel took.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "updated_at": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "updated_by": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "workspace_id": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "workspace_id",
+            "revision",
+            "name",
+            "kind",
+            "direction",
+            "paused",
+            "content_level",
+            "min_urgency",
+            "grace_seconds",
+            "audience",
+            "owner_id",
+            "created_at",
+            "updated_at",
+            "updated_by",
+            "pairing",
+            "update_offset",
+            "receive",
+            "send"
+          ],
+          "type": "object"
+        },
+        "code": {
+          "description": "The pairing code, shown this once.",
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        },
+        "commit_seq": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "expires_at": {
+          "description": "When the code ends.",
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "required": [
+        "channel",
+        "code",
+        "expires_at",
+        "commit_seq"
+      ],
+      "type": "object"
+    },
+    "title": "Open a pairing code"
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "Pauses a channel: it neither sends nor takes messages until channels_resume. Pausing a paused channel changes nothing. Pass the revision you last read with channels_list; when the settings changed since, the call fails with revision_conflict and returns the channel as current_channel. The answer, and an error, carry the idempotency_key of the change; send it again when you retry.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_revision": {
+          "description": "The revision of the channel you last read with channels_list.",
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "id": {
+          "description": "The ID of the channel, from channels_list.",
+          "format": "uuid",
+          "minLength": 1,
+          "type": "string"
+        },
+        "idempotency_key": {
+          "description": "A UUID that names this change. When you retry the same change, send the same key again: the change then happens once and the answer says replayed. Without a key the bridge makes one and returns it as idempotency_key, in the answer and in an error; send that key when you retry. A retry without any key makes the change again.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "workspace_id": {
+          "description": "The workspace of the channel. Leave it out for the local workspace.",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "expected_revision"
+      ],
+      "type": "object"
+    },
+    "name": "channels_pause",
+    "outputSchema": {
+      "properties": {
+        "affected": {
+          "items": {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "revision": {
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "kind",
+              "id",
+              "revision"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "affected_truncated": {
+          "description": "Present and true when the change touched more entities than affected lists, which names the first 5000. Read the tasks you need again.",
+          "type": "boolean"
+        },
+        "channel": {
+          "description": "The channel as the change left it; for channels_remove, the channel as it was. Absent after already_applied.",
+          "properties": {
+            "audience": {
+              "properties": {
+                "kind": {
+                  "description": "personal: personal tasks only. organizations: the tasks of the organizations named, and with personal true the personal ones too. bound: one organization; the channel carries its tasks only, and a task captured through it belongs to it.",
+                  "enum": [
+                    "personal",
+                    "organizations",
+                    "bound"
+                  ],
+                  "type": "string"
+                },
+                "organizations": {
+                  "description": "The IDs of the organizations: one or more for kind organizations, exactly one for bound, none for personal.",
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "maxItems": 50,
+                  "type": "array",
+                  "uniqueItems": true
+                },
+                "personal": {
+                  "description": "With kind organizations, personal tasks leave through the channel too.",
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "kind",
+                "organizations"
+              ],
+              "type": "object"
+            },
+            "content_level": {
+              "description": "How much of a task a message shows: full, its title, or a generic notice without task text.",
+              "enum": [
+                "full",
+                "title",
+                "generic"
+              ],
+              "type": "string"
+            },
+            "created_at": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "direction": {
+              "enum": [
+                "inbound",
+                "outbound",
+                "both"
+              ],
+              "type": "string"
+            },
+            "grace_seconds": {
+              "description": "How long the channel waits after an alert before it sends.",
+              "maximum": 86400,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "kind": {
+              "enum": [
+                "telegram"
+              ],
+              "type": "string"
+            },
+            "min_urgency": {
+              "description": "The least urgency of a task whose reminders the channel carries.",
+              "enum": [
+                "low",
+                "normal",
+                "high",
+                "urgent"
+              ],
+              "type": "string"
+            },
+            "name": {
+              "maxLength": 64,
+              "type": "string"
+            },
+            "owner_id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "pairing": {
+              "description": "The pairing. The code itself is only in the answer of channels_pair.",
+              "properties": {
+                "conversation": {
+                  "description": "The conversation of the peer, as the provider names it.",
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                "expires_at": {
+                  "description": "When the open pairing code of a pending pairing ends.",
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "generation": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "paired_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "sender": {
+                  "description": "The sender in that conversation, as the provider names it.",
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                "status": {
+                  "description": "unpaired: the channel talks to nobody. pending: a pairing code is open. paired: the channel has its peer.",
+                  "enum": [
+                    "unpaired",
+                    "pending",
+                    "paired"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "status",
+                "generation"
+              ],
+              "type": "object"
+            },
+            "paused": {
+              "description": "A paused channel neither sends nor takes messages, whatever its health.",
+              "type": "boolean"
+            },
+            "quiet_hours": {
+              "description": "The daily window in which the channel holds its notifications; absent for none.",
+              "properties": {
+                "end": {
+                  "description": "The end of the window, not part of it; a start after the end runs over midnight, HH:MM on a 24-hour clock.",
+                  "maxLength": 5,
+                  "minLength": 5,
+                  "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                  "type": "string"
+                },
+                "start": {
+                  "description": "The start of the window, HH:MM on a 24-hour clock.",
+                  "maxLength": 5,
+                  "minLength": 5,
+                  "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "start",
+                "end"
+              ],
+              "type": "object"
+            },
+            "receive": {
+              "description": "The health of taking messages.",
+              "properties": {
+                "failures": {
+                  "description": "The failed calls since the last success.",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "fault": {
+                  "description": "The fault of the last failed call since the last success; absent when the last call succeeded or none was made. unauthorized: the provider refuses the token. secret_missing: no token is stored; use channels_set_token.",
+                  "enum": [
+                    "unauthorized",
+                    "blocked",
+                    "rate_limited",
+                    "conflict",
+                    "rejected",
+                    "unavailable",
+                    "secret_missing",
+                    "secret_unavailable"
+                  ],
+                  "type": "string"
+                },
+                "last_fault_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "last_ok_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "retry_at": {
+                  "description": "The earliest time of the next call after a fault.",
+                  "format": "date-time",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "failures"
+              ],
+              "type": "object"
+            },
+            "refusals": {
+              "description": "The updates the channel refused, by reason, such as a message from somebody who is not its peer. Present in channels_list; an answer of a change leaves it out.",
+              "items": {
+                "properties": {
+                  "count": {
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "first_at": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "last_at": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "reason": {
+                    "enum": [
+                      "unpaired",
+                      "spoofed",
+                      "stale",
+                      "duplicate",
+                      "direction",
+                      "forged",
+                      "malformed",
+                      "paused"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "reason",
+                  "count",
+                  "first_at",
+                  "last_at"
+                ],
+                "type": "object"
+              },
+              "maxItems": 16,
+              "type": "array"
+            },
+            "revision": {
+              "description": "Goes up with every change of the settings; channels_update, channels_pause, channels_resume, channels_unpair and channels_remove need the current one. Pairing and health change without it.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "send": {
+              "description": "The health of sending.",
+              "properties": {
+                "failures": {
+                  "description": "The failed calls since the last success.",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "fault": {
+                  "description": "The fault of the last failed call since the last success; absent when the last call succeeded or none was made. unauthorized: the provider refuses the token. secret_missing: no token is stored; use channels_set_token.",
+                  "enum": [
+                    "unauthorized",
+                    "blocked",
+                    "rate_limited",
+                    "conflict",
+                    "rejected",
+                    "unavailable",
+                    "secret_missing",
+                    "secret_unavailable"
+                  ],
+                  "type": "string"
+                },
+                "last_fault_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "last_ok_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "retry_at": {
+                  "description": "The earliest time of the next call after a fault.",
+                  "format": "date-time",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "failures"
+              ],
+              "type": "object"
+            },
+            "time_zone": {
+              "description": "The IANA time zone of the quiet hours; absent when the channel has none.",
+              "maxLength": 64,
+              "type": "string"
+            },
+            "update_offset": {
+              "description": "The provider's ID of the last update the channel took.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "updated_at": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "updated_by": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "workspace_id": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "workspace_id",
+            "revision",
+            "name",
+            "kind",
+            "direction",
+            "paused",
+            "content_level",
+            "min_urgency",
+            "grace_seconds",
+            "audience",
+            "owner_id",
+            "created_at",
+            "updated_at",
+            "updated_by",
+            "pairing",
+            "update_offset",
+            "receive",
+            "send"
+          ],
+          "type": "object"
+        },
+        "command": {
+          "type": "string"
+        },
+        "commit_seq": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "idempotency_key": {
+          "description": "The key of this change, the one you sent or the one the bridge made. Send it again to retry the change.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "outcome": {
+          "description": "applied: the change was made. unchanged: the channel already was so. already_applied: an earlier call with this key made the change; read the channel again with channels_list.",
+          "enum": [
+            "applied",
+            "unchanged",
+            "already_applied",
+            "stale_action"
+          ],
+          "type": "string"
+        },
+        "refetch": {
+          "items": {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "replayed": {
+          "description": "The answer is the stored one of an earlier call with this key.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "outcome",
+        "command",
+        "commit_seq",
+        "affected",
+        "idempotency_key"
+      ],
+      "type": "object"
+    },
+    "title": "Pause a channel"
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "Removes a channel with its token and its other secrets. It cannot be undone: a channel added again needs its token and a new pairing. When the secrets cannot be removed, the call fails with secret_unavailable and nothing is removed. Remove a channel only when the user asked for it. Pass the revision you last read with channels_list; when the settings changed since, the call fails with revision_conflict and returns the channel as current_channel. The answer, and an error, carry the idempotency_key of the change; send it again when you retry.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_revision": {
+          "description": "The revision of the channel you last read with channels_list.",
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "id": {
+          "description": "The ID of the channel, from channels_list.",
+          "format": "uuid",
+          "minLength": 1,
+          "type": "string"
+        },
+        "idempotency_key": {
+          "description": "A UUID that names this change. When you retry the same change, send the same key again: the change then happens once and the answer says replayed. Without a key the bridge makes one and returns it as idempotency_key, in the answer and in an error; send that key when you retry. A retry without any key makes the change again.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "workspace_id": {
+          "description": "The workspace of the channel. Leave it out for the local workspace.",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "expected_revision"
+      ],
+      "type": "object"
+    },
+    "name": "channels_remove",
+    "outputSchema": {
+      "properties": {
+        "affected": {
+          "items": {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "revision": {
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "kind",
+              "id",
+              "revision"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "affected_truncated": {
+          "description": "Present and true when the change touched more entities than affected lists, which names the first 5000. Read the tasks you need again.",
+          "type": "boolean"
+        },
+        "channel": {
+          "description": "The channel as the change left it; for channels_remove, the channel as it was. Absent after already_applied.",
+          "properties": {
+            "audience": {
+              "properties": {
+                "kind": {
+                  "description": "personal: personal tasks only. organizations: the tasks of the organizations named, and with personal true the personal ones too. bound: one organization; the channel carries its tasks only, and a task captured through it belongs to it.",
+                  "enum": [
+                    "personal",
+                    "organizations",
+                    "bound"
+                  ],
+                  "type": "string"
+                },
+                "organizations": {
+                  "description": "The IDs of the organizations: one or more for kind organizations, exactly one for bound, none for personal.",
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "maxItems": 50,
+                  "type": "array",
+                  "uniqueItems": true
+                },
+                "personal": {
+                  "description": "With kind organizations, personal tasks leave through the channel too.",
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "kind",
+                "organizations"
+              ],
+              "type": "object"
+            },
+            "content_level": {
+              "description": "How much of a task a message shows: full, its title, or a generic notice without task text.",
+              "enum": [
+                "full",
+                "title",
+                "generic"
+              ],
+              "type": "string"
+            },
+            "created_at": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "direction": {
+              "enum": [
+                "inbound",
+                "outbound",
+                "both"
+              ],
+              "type": "string"
+            },
+            "grace_seconds": {
+              "description": "How long the channel waits after an alert before it sends.",
+              "maximum": 86400,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "kind": {
+              "enum": [
+                "telegram"
+              ],
+              "type": "string"
+            },
+            "min_urgency": {
+              "description": "The least urgency of a task whose reminders the channel carries.",
+              "enum": [
+                "low",
+                "normal",
+                "high",
+                "urgent"
+              ],
+              "type": "string"
+            },
+            "name": {
+              "maxLength": 64,
+              "type": "string"
+            },
+            "owner_id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "pairing": {
+              "description": "The pairing. The code itself is only in the answer of channels_pair.",
+              "properties": {
+                "conversation": {
+                  "description": "The conversation of the peer, as the provider names it.",
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                "expires_at": {
+                  "description": "When the open pairing code of a pending pairing ends.",
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "generation": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "paired_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "sender": {
+                  "description": "The sender in that conversation, as the provider names it.",
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                "status": {
+                  "description": "unpaired: the channel talks to nobody. pending: a pairing code is open. paired: the channel has its peer.",
+                  "enum": [
+                    "unpaired",
+                    "pending",
+                    "paired"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "status",
+                "generation"
+              ],
+              "type": "object"
+            },
+            "paused": {
+              "description": "A paused channel neither sends nor takes messages, whatever its health.",
+              "type": "boolean"
+            },
+            "quiet_hours": {
+              "description": "The daily window in which the channel holds its notifications; absent for none.",
+              "properties": {
+                "end": {
+                  "description": "The end of the window, not part of it; a start after the end runs over midnight, HH:MM on a 24-hour clock.",
+                  "maxLength": 5,
+                  "minLength": 5,
+                  "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                  "type": "string"
+                },
+                "start": {
+                  "description": "The start of the window, HH:MM on a 24-hour clock.",
+                  "maxLength": 5,
+                  "minLength": 5,
+                  "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "start",
+                "end"
+              ],
+              "type": "object"
+            },
+            "receive": {
+              "description": "The health of taking messages.",
+              "properties": {
+                "failures": {
+                  "description": "The failed calls since the last success.",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "fault": {
+                  "description": "The fault of the last failed call since the last success; absent when the last call succeeded or none was made. unauthorized: the provider refuses the token. secret_missing: no token is stored; use channels_set_token.",
+                  "enum": [
+                    "unauthorized",
+                    "blocked",
+                    "rate_limited",
+                    "conflict",
+                    "rejected",
+                    "unavailable",
+                    "secret_missing",
+                    "secret_unavailable"
+                  ],
+                  "type": "string"
+                },
+                "last_fault_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "last_ok_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "retry_at": {
+                  "description": "The earliest time of the next call after a fault.",
+                  "format": "date-time",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "failures"
+              ],
+              "type": "object"
+            },
+            "refusals": {
+              "description": "The updates the channel refused, by reason, such as a message from somebody who is not its peer. Present in channels_list; an answer of a change leaves it out.",
+              "items": {
+                "properties": {
+                  "count": {
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "first_at": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "last_at": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "reason": {
+                    "enum": [
+                      "unpaired",
+                      "spoofed",
+                      "stale",
+                      "duplicate",
+                      "direction",
+                      "forged",
+                      "malformed",
+                      "paused"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "reason",
+                  "count",
+                  "first_at",
+                  "last_at"
+                ],
+                "type": "object"
+              },
+              "maxItems": 16,
+              "type": "array"
+            },
+            "revision": {
+              "description": "Goes up with every change of the settings; channels_update, channels_pause, channels_resume, channels_unpair and channels_remove need the current one. Pairing and health change without it.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "send": {
+              "description": "The health of sending.",
+              "properties": {
+                "failures": {
+                  "description": "The failed calls since the last success.",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "fault": {
+                  "description": "The fault of the last failed call since the last success; absent when the last call succeeded or none was made. unauthorized: the provider refuses the token. secret_missing: no token is stored; use channels_set_token.",
+                  "enum": [
+                    "unauthorized",
+                    "blocked",
+                    "rate_limited",
+                    "conflict",
+                    "rejected",
+                    "unavailable",
+                    "secret_missing",
+                    "secret_unavailable"
+                  ],
+                  "type": "string"
+                },
+                "last_fault_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "last_ok_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "retry_at": {
+                  "description": "The earliest time of the next call after a fault.",
+                  "format": "date-time",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "failures"
+              ],
+              "type": "object"
+            },
+            "time_zone": {
+              "description": "The IANA time zone of the quiet hours; absent when the channel has none.",
+              "maxLength": 64,
+              "type": "string"
+            },
+            "update_offset": {
+              "description": "The provider's ID of the last update the channel took.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "updated_at": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "updated_by": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "workspace_id": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "workspace_id",
+            "revision",
+            "name",
+            "kind",
+            "direction",
+            "paused",
+            "content_level",
+            "min_urgency",
+            "grace_seconds",
+            "audience",
+            "owner_id",
+            "created_at",
+            "updated_at",
+            "updated_by",
+            "pairing",
+            "update_offset",
+            "receive",
+            "send"
+          ],
+          "type": "object"
+        },
+        "command": {
+          "type": "string"
+        },
+        "commit_seq": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "idempotency_key": {
+          "description": "The key of this change, the one you sent or the one the bridge made. Send it again to retry the change.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "outcome": {
+          "description": "applied: the change was made. unchanged: the channel already was so. already_applied: an earlier call with this key made the change; read the channel again with channels_list.",
+          "enum": [
+            "applied",
+            "unchanged",
+            "already_applied",
+            "stale_action"
+          ],
+          "type": "string"
+        },
+        "refetch": {
+          "items": {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "replayed": {
+          "description": "The answer is the stored one of an earlier call with this key.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "outcome",
+        "command",
+        "commit_seq",
+        "affected",
+        "idempotency_key"
+      ],
+      "type": "object"
+    },
+    "title": "Remove a channel"
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "Ends the pause of a channel. Pass the revision you last read with channels_list; when the settings changed since, the call fails with revision_conflict and returns the channel as current_channel. The answer, and an error, carry the idempotency_key of the change; send it again when you retry.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_revision": {
+          "description": "The revision of the channel you last read with channels_list.",
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "id": {
+          "description": "The ID of the channel, from channels_list.",
+          "format": "uuid",
+          "minLength": 1,
+          "type": "string"
+        },
+        "idempotency_key": {
+          "description": "A UUID that names this change. When you retry the same change, send the same key again: the change then happens once and the answer says replayed. Without a key the bridge makes one and returns it as idempotency_key, in the answer and in an error; send that key when you retry. A retry without any key makes the change again.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "workspace_id": {
+          "description": "The workspace of the channel. Leave it out for the local workspace.",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "expected_revision"
+      ],
+      "type": "object"
+    },
+    "name": "channels_resume",
+    "outputSchema": {
+      "properties": {
+        "affected": {
+          "items": {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "revision": {
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "kind",
+              "id",
+              "revision"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "affected_truncated": {
+          "description": "Present and true when the change touched more entities than affected lists, which names the first 5000. Read the tasks you need again.",
+          "type": "boolean"
+        },
+        "channel": {
+          "description": "The channel as the change left it; for channels_remove, the channel as it was. Absent after already_applied.",
+          "properties": {
+            "audience": {
+              "properties": {
+                "kind": {
+                  "description": "personal: personal tasks only. organizations: the tasks of the organizations named, and with personal true the personal ones too. bound: one organization; the channel carries its tasks only, and a task captured through it belongs to it.",
+                  "enum": [
+                    "personal",
+                    "organizations",
+                    "bound"
+                  ],
+                  "type": "string"
+                },
+                "organizations": {
+                  "description": "The IDs of the organizations: one or more for kind organizations, exactly one for bound, none for personal.",
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "maxItems": 50,
+                  "type": "array",
+                  "uniqueItems": true
+                },
+                "personal": {
+                  "description": "With kind organizations, personal tasks leave through the channel too.",
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "kind",
+                "organizations"
+              ],
+              "type": "object"
+            },
+            "content_level": {
+              "description": "How much of a task a message shows: full, its title, or a generic notice without task text.",
+              "enum": [
+                "full",
+                "title",
+                "generic"
+              ],
+              "type": "string"
+            },
+            "created_at": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "direction": {
+              "enum": [
+                "inbound",
+                "outbound",
+                "both"
+              ],
+              "type": "string"
+            },
+            "grace_seconds": {
+              "description": "How long the channel waits after an alert before it sends.",
+              "maximum": 86400,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "kind": {
+              "enum": [
+                "telegram"
+              ],
+              "type": "string"
+            },
+            "min_urgency": {
+              "description": "The least urgency of a task whose reminders the channel carries.",
+              "enum": [
+                "low",
+                "normal",
+                "high",
+                "urgent"
+              ],
+              "type": "string"
+            },
+            "name": {
+              "maxLength": 64,
+              "type": "string"
+            },
+            "owner_id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "pairing": {
+              "description": "The pairing. The code itself is only in the answer of channels_pair.",
+              "properties": {
+                "conversation": {
+                  "description": "The conversation of the peer, as the provider names it.",
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                "expires_at": {
+                  "description": "When the open pairing code of a pending pairing ends.",
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "generation": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "paired_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "sender": {
+                  "description": "The sender in that conversation, as the provider names it.",
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                "status": {
+                  "description": "unpaired: the channel talks to nobody. pending: a pairing code is open. paired: the channel has its peer.",
+                  "enum": [
+                    "unpaired",
+                    "pending",
+                    "paired"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "status",
+                "generation"
+              ],
+              "type": "object"
+            },
+            "paused": {
+              "description": "A paused channel neither sends nor takes messages, whatever its health.",
+              "type": "boolean"
+            },
+            "quiet_hours": {
+              "description": "The daily window in which the channel holds its notifications; absent for none.",
+              "properties": {
+                "end": {
+                  "description": "The end of the window, not part of it; a start after the end runs over midnight, HH:MM on a 24-hour clock.",
+                  "maxLength": 5,
+                  "minLength": 5,
+                  "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                  "type": "string"
+                },
+                "start": {
+                  "description": "The start of the window, HH:MM on a 24-hour clock.",
+                  "maxLength": 5,
+                  "minLength": 5,
+                  "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "start",
+                "end"
+              ],
+              "type": "object"
+            },
+            "receive": {
+              "description": "The health of taking messages.",
+              "properties": {
+                "failures": {
+                  "description": "The failed calls since the last success.",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "fault": {
+                  "description": "The fault of the last failed call since the last success; absent when the last call succeeded or none was made. unauthorized: the provider refuses the token. secret_missing: no token is stored; use channels_set_token.",
+                  "enum": [
+                    "unauthorized",
+                    "blocked",
+                    "rate_limited",
+                    "conflict",
+                    "rejected",
+                    "unavailable",
+                    "secret_missing",
+                    "secret_unavailable"
+                  ],
+                  "type": "string"
+                },
+                "last_fault_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "last_ok_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "retry_at": {
+                  "description": "The earliest time of the next call after a fault.",
+                  "format": "date-time",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "failures"
+              ],
+              "type": "object"
+            },
+            "refusals": {
+              "description": "The updates the channel refused, by reason, such as a message from somebody who is not its peer. Present in channels_list; an answer of a change leaves it out.",
+              "items": {
+                "properties": {
+                  "count": {
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "first_at": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "last_at": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "reason": {
+                    "enum": [
+                      "unpaired",
+                      "spoofed",
+                      "stale",
+                      "duplicate",
+                      "direction",
+                      "forged",
+                      "malformed",
+                      "paused"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "reason",
+                  "count",
+                  "first_at",
+                  "last_at"
+                ],
+                "type": "object"
+              },
+              "maxItems": 16,
+              "type": "array"
+            },
+            "revision": {
+              "description": "Goes up with every change of the settings; channels_update, channels_pause, channels_resume, channels_unpair and channels_remove need the current one. Pairing and health change without it.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "send": {
+              "description": "The health of sending.",
+              "properties": {
+                "failures": {
+                  "description": "The failed calls since the last success.",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "fault": {
+                  "description": "The fault of the last failed call since the last success; absent when the last call succeeded or none was made. unauthorized: the provider refuses the token. secret_missing: no token is stored; use channels_set_token.",
+                  "enum": [
+                    "unauthorized",
+                    "blocked",
+                    "rate_limited",
+                    "conflict",
+                    "rejected",
+                    "unavailable",
+                    "secret_missing",
+                    "secret_unavailable"
+                  ],
+                  "type": "string"
+                },
+                "last_fault_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "last_ok_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "retry_at": {
+                  "description": "The earliest time of the next call after a fault.",
+                  "format": "date-time",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "failures"
+              ],
+              "type": "object"
+            },
+            "time_zone": {
+              "description": "The IANA time zone of the quiet hours; absent when the channel has none.",
+              "maxLength": 64,
+              "type": "string"
+            },
+            "update_offset": {
+              "description": "The provider's ID of the last update the channel took.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "updated_at": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "updated_by": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "workspace_id": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "workspace_id",
+            "revision",
+            "name",
+            "kind",
+            "direction",
+            "paused",
+            "content_level",
+            "min_urgency",
+            "grace_seconds",
+            "audience",
+            "owner_id",
+            "created_at",
+            "updated_at",
+            "updated_by",
+            "pairing",
+            "update_offset",
+            "receive",
+            "send"
+          ],
+          "type": "object"
+        },
+        "command": {
+          "type": "string"
+        },
+        "commit_seq": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "idempotency_key": {
+          "description": "The key of this change, the one you sent or the one the bridge made. Send it again to retry the change.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "outcome": {
+          "description": "applied: the change was made. unchanged: the channel already was so. already_applied: an earlier call with this key made the change; read the channel again with channels_list.",
+          "enum": [
+            "applied",
+            "unchanged",
+            "already_applied",
+            "stale_action"
+          ],
+          "type": "string"
+        },
+        "refetch": {
+          "items": {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "replayed": {
+          "description": "The answer is the stored one of an earlier call with this key.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "outcome",
+        "command",
+        "commit_seq",
+        "affected",
+        "idempotency_key"
+      ],
+      "type": "object"
+    },
+    "title": "Resume a channel"
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "Replaces the provider token of a channel. The channel keeps its pairing, and the actions of messages already sent keep working. Use channels_test afterwards to check the token.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "description": "The ID of the channel, from channels_list.",
+          "format": "uuid",
+          "minLength": 1,
+          "type": "string"
+        },
+        "token": {
+          "description": "The provider token of the channel, such as the token of a Telegram bot. It is a secret: Taskline stores it in its secret store and returns it in no answer. Pass only a token the user gave you for this channel.",
+          "maxLength": 16384,
+          "minLength": 1,
+          "type": "string",
+          "writeOnly": true
+        },
+        "workspace_id": {
+          "description": "The workspace of the channel. Leave it out for the local workspace.",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "token"
+      ],
+      "type": "object"
+    },
+    "name": "channels_set_token",
+    "outputSchema": {
+      "properties": {
+        "channel": {
+          "properties": {
+            "audience": {
+              "properties": {
+                "kind": {
+                  "description": "personal: personal tasks only. organizations: the tasks of the organizations named, and with personal true the personal ones too. bound: one organization; the channel carries its tasks only, and a task captured through it belongs to it.",
+                  "enum": [
+                    "personal",
+                    "organizations",
+                    "bound"
+                  ],
+                  "type": "string"
+                },
+                "organizations": {
+                  "description": "The IDs of the organizations: one or more for kind organizations, exactly one for bound, none for personal.",
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "maxItems": 50,
+                  "type": "array",
+                  "uniqueItems": true
+                },
+                "personal": {
+                  "description": "With kind organizations, personal tasks leave through the channel too.",
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "kind",
+                "organizations"
+              ],
+              "type": "object"
+            },
+            "content_level": {
+              "description": "How much of a task a message shows: full, its title, or a generic notice without task text.",
+              "enum": [
+                "full",
+                "title",
+                "generic"
+              ],
+              "type": "string"
+            },
+            "created_at": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "direction": {
+              "enum": [
+                "inbound",
+                "outbound",
+                "both"
+              ],
+              "type": "string"
+            },
+            "grace_seconds": {
+              "description": "How long the channel waits after an alert before it sends.",
+              "maximum": 86400,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "kind": {
+              "enum": [
+                "telegram"
+              ],
+              "type": "string"
+            },
+            "min_urgency": {
+              "description": "The least urgency of a task whose reminders the channel carries.",
+              "enum": [
+                "low",
+                "normal",
+                "high",
+                "urgent"
+              ],
+              "type": "string"
+            },
+            "name": {
+              "maxLength": 64,
+              "type": "string"
+            },
+            "owner_id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "pairing": {
+              "description": "The pairing. The code itself is only in the answer of channels_pair.",
+              "properties": {
+                "conversation": {
+                  "description": "The conversation of the peer, as the provider names it.",
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                "expires_at": {
+                  "description": "When the open pairing code of a pending pairing ends.",
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "generation": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "paired_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "sender": {
+                  "description": "The sender in that conversation, as the provider names it.",
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                "status": {
+                  "description": "unpaired: the channel talks to nobody. pending: a pairing code is open. paired: the channel has its peer.",
+                  "enum": [
+                    "unpaired",
+                    "pending",
+                    "paired"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "status",
+                "generation"
+              ],
+              "type": "object"
+            },
+            "paused": {
+              "description": "A paused channel neither sends nor takes messages, whatever its health.",
+              "type": "boolean"
+            },
+            "quiet_hours": {
+              "description": "The daily window in which the channel holds its notifications; absent for none.",
+              "properties": {
+                "end": {
+                  "description": "The end of the window, not part of it; a start after the end runs over midnight, HH:MM on a 24-hour clock.",
+                  "maxLength": 5,
+                  "minLength": 5,
+                  "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                  "type": "string"
+                },
+                "start": {
+                  "description": "The start of the window, HH:MM on a 24-hour clock.",
+                  "maxLength": 5,
+                  "minLength": 5,
+                  "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "start",
+                "end"
+              ],
+              "type": "object"
+            },
+            "receive": {
+              "description": "The health of taking messages.",
+              "properties": {
+                "failures": {
+                  "description": "The failed calls since the last success.",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "fault": {
+                  "description": "The fault of the last failed call since the last success; absent when the last call succeeded or none was made. unauthorized: the provider refuses the token. secret_missing: no token is stored; use channels_set_token.",
+                  "enum": [
+                    "unauthorized",
+                    "blocked",
+                    "rate_limited",
+                    "conflict",
+                    "rejected",
+                    "unavailable",
+                    "secret_missing",
+                    "secret_unavailable"
+                  ],
+                  "type": "string"
+                },
+                "last_fault_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "last_ok_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "retry_at": {
+                  "description": "The earliest time of the next call after a fault.",
+                  "format": "date-time",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "failures"
+              ],
+              "type": "object"
+            },
+            "refusals": {
+              "description": "The updates the channel refused, by reason, such as a message from somebody who is not its peer. Present in channels_list; an answer of a change leaves it out.",
+              "items": {
+                "properties": {
+                  "count": {
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "first_at": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "last_at": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "reason": {
+                    "enum": [
+                      "unpaired",
+                      "spoofed",
+                      "stale",
+                      "duplicate",
+                      "direction",
+                      "forged",
+                      "malformed",
+                      "paused"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "reason",
+                  "count",
+                  "first_at",
+                  "last_at"
+                ],
+                "type": "object"
+              },
+              "maxItems": 16,
+              "type": "array"
+            },
+            "revision": {
+              "description": "Goes up with every change of the settings; channels_update, channels_pause, channels_resume, channels_unpair and channels_remove need the current one. Pairing and health change without it.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "send": {
+              "description": "The health of sending.",
+              "properties": {
+                "failures": {
+                  "description": "The failed calls since the last success.",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "fault": {
+                  "description": "The fault of the last failed call since the last success; absent when the last call succeeded or none was made. unauthorized: the provider refuses the token. secret_missing: no token is stored; use channels_set_token.",
+                  "enum": [
+                    "unauthorized",
+                    "blocked",
+                    "rate_limited",
+                    "conflict",
+                    "rejected",
+                    "unavailable",
+                    "secret_missing",
+                    "secret_unavailable"
+                  ],
+                  "type": "string"
+                },
+                "last_fault_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "last_ok_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "retry_at": {
+                  "description": "The earliest time of the next call after a fault.",
+                  "format": "date-time",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "failures"
+              ],
+              "type": "object"
+            },
+            "time_zone": {
+              "description": "The IANA time zone of the quiet hours; absent when the channel has none.",
+              "maxLength": 64,
+              "type": "string"
+            },
+            "update_offset": {
+              "description": "The provider's ID of the last update the channel took.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "updated_at": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "updated_by": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "workspace_id": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "workspace_id",
+            "revision",
+            "name",
+            "kind",
+            "direction",
+            "paused",
+            "content_level",
+            "min_urgency",
+            "grace_seconds",
+            "audience",
+            "owner_id",
+            "created_at",
+            "updated_at",
+            "updated_by",
+            "pairing",
+            "update_offset",
+            "receive",
+            "send"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "channel"
+      ],
+      "type": "object"
+    },
+    "title": "Replace a channel's token"
+  },
+  {
+    "annotations": {
+      "idempotentHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": true
+    },
+    "description": "Asks the provider whom the stored token of a channel belongs to. It sends no message, needs no pairing and changes nothing. ok true comes with the identity; otherwise fault says why, such as unauthorized for a token the provider refuses or secret_missing for a channel without a stored token.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "description": "The ID of the channel, from channels_list.",
+          "format": "uuid",
+          "minLength": 1,
+          "type": "string"
+        },
+        "workspace_id": {
+          "description": "The workspace of the channel. Leave it out for the local workspace.",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "name": "channels_test",
+    "outputSchema": {
+      "properties": {
+        "fault": {
+          "description": "Why the test failed, with ok false.",
+          "enum": [
+            "unauthorized",
+            "blocked",
+            "rate_limited",
+            "conflict",
+            "rejected",
+            "unavailable",
+            "secret_missing",
+            "secret_unavailable"
+          ],
+          "type": "string"
+        },
+        "identity": {
+          "description": "Whom the token belongs to, with ok true.",
+          "properties": {
+            "handle": {
+              "description": "The public handle, such as a bot's username.",
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "type": "object"
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "status": {
+          "description": "The provider's status code, when it gave one.",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "ok"
+      ],
+      "type": "object"
+    },
+    "title": "Test a channel's token"
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "Forgets the peer of a channel, or its open pairing code. The channel then talks to nobody, and the actions of the messages it sent stop working. The settings keep their revision. Pass the revision you last read with channels_list; when the settings changed since, the call fails with revision_conflict and returns the channel as current_channel. The answer, and an error, carry the idempotency_key of the change; send it again when you retry.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_revision": {
+          "description": "The revision of the channel you last read with channels_list.",
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "id": {
+          "description": "The ID of the channel, from channels_list.",
+          "format": "uuid",
+          "minLength": 1,
+          "type": "string"
+        },
+        "idempotency_key": {
+          "description": "A UUID that names this change. When you retry the same change, send the same key again: the change then happens once and the answer says replayed. Without a key the bridge makes one and returns it as idempotency_key, in the answer and in an error; send that key when you retry. A retry without any key makes the change again.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "workspace_id": {
+          "description": "The workspace of the channel. Leave it out for the local workspace.",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "expected_revision"
+      ],
+      "type": "object"
+    },
+    "name": "channels_unpair",
+    "outputSchema": {
+      "properties": {
+        "affected": {
+          "items": {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "revision": {
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "kind",
+              "id",
+              "revision"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "affected_truncated": {
+          "description": "Present and true when the change touched more entities than affected lists, which names the first 5000. Read the tasks you need again.",
+          "type": "boolean"
+        },
+        "channel": {
+          "description": "The channel as the change left it; for channels_remove, the channel as it was. Absent after already_applied.",
+          "properties": {
+            "audience": {
+              "properties": {
+                "kind": {
+                  "description": "personal: personal tasks only. organizations: the tasks of the organizations named, and with personal true the personal ones too. bound: one organization; the channel carries its tasks only, and a task captured through it belongs to it.",
+                  "enum": [
+                    "personal",
+                    "organizations",
+                    "bound"
+                  ],
+                  "type": "string"
+                },
+                "organizations": {
+                  "description": "The IDs of the organizations: one or more for kind organizations, exactly one for bound, none for personal.",
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "maxItems": 50,
+                  "type": "array",
+                  "uniqueItems": true
+                },
+                "personal": {
+                  "description": "With kind organizations, personal tasks leave through the channel too.",
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "kind",
+                "organizations"
+              ],
+              "type": "object"
+            },
+            "content_level": {
+              "description": "How much of a task a message shows: full, its title, or a generic notice without task text.",
+              "enum": [
+                "full",
+                "title",
+                "generic"
+              ],
+              "type": "string"
+            },
+            "created_at": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "direction": {
+              "enum": [
+                "inbound",
+                "outbound",
+                "both"
+              ],
+              "type": "string"
+            },
+            "grace_seconds": {
+              "description": "How long the channel waits after an alert before it sends.",
+              "maximum": 86400,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "kind": {
+              "enum": [
+                "telegram"
+              ],
+              "type": "string"
+            },
+            "min_urgency": {
+              "description": "The least urgency of a task whose reminders the channel carries.",
+              "enum": [
+                "low",
+                "normal",
+                "high",
+                "urgent"
+              ],
+              "type": "string"
+            },
+            "name": {
+              "maxLength": 64,
+              "type": "string"
+            },
+            "owner_id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "pairing": {
+              "description": "The pairing. The code itself is only in the answer of channels_pair.",
+              "properties": {
+                "conversation": {
+                  "description": "The conversation of the peer, as the provider names it.",
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                "expires_at": {
+                  "description": "When the open pairing code of a pending pairing ends.",
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "generation": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "paired_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "sender": {
+                  "description": "The sender in that conversation, as the provider names it.",
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                "status": {
+                  "description": "unpaired: the channel talks to nobody. pending: a pairing code is open. paired: the channel has its peer.",
+                  "enum": [
+                    "unpaired",
+                    "pending",
+                    "paired"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "status",
+                "generation"
+              ],
+              "type": "object"
+            },
+            "paused": {
+              "description": "A paused channel neither sends nor takes messages, whatever its health.",
+              "type": "boolean"
+            },
+            "quiet_hours": {
+              "description": "The daily window in which the channel holds its notifications; absent for none.",
+              "properties": {
+                "end": {
+                  "description": "The end of the window, not part of it; a start after the end runs over midnight, HH:MM on a 24-hour clock.",
+                  "maxLength": 5,
+                  "minLength": 5,
+                  "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                  "type": "string"
+                },
+                "start": {
+                  "description": "The start of the window, HH:MM on a 24-hour clock.",
+                  "maxLength": 5,
+                  "minLength": 5,
+                  "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "start",
+                "end"
+              ],
+              "type": "object"
+            },
+            "receive": {
+              "description": "The health of taking messages.",
+              "properties": {
+                "failures": {
+                  "description": "The failed calls since the last success.",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "fault": {
+                  "description": "The fault of the last failed call since the last success; absent when the last call succeeded or none was made. unauthorized: the provider refuses the token. secret_missing: no token is stored; use channels_set_token.",
+                  "enum": [
+                    "unauthorized",
+                    "blocked",
+                    "rate_limited",
+                    "conflict",
+                    "rejected",
+                    "unavailable",
+                    "secret_missing",
+                    "secret_unavailable"
+                  ],
+                  "type": "string"
+                },
+                "last_fault_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "last_ok_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "retry_at": {
+                  "description": "The earliest time of the next call after a fault.",
+                  "format": "date-time",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "failures"
+              ],
+              "type": "object"
+            },
+            "refusals": {
+              "description": "The updates the channel refused, by reason, such as a message from somebody who is not its peer. Present in channels_list; an answer of a change leaves it out.",
+              "items": {
+                "properties": {
+                  "count": {
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "first_at": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "last_at": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "reason": {
+                    "enum": [
+                      "unpaired",
+                      "spoofed",
+                      "stale",
+                      "duplicate",
+                      "direction",
+                      "forged",
+                      "malformed",
+                      "paused"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "reason",
+                  "count",
+                  "first_at",
+                  "last_at"
+                ],
+                "type": "object"
+              },
+              "maxItems": 16,
+              "type": "array"
+            },
+            "revision": {
+              "description": "Goes up with every change of the settings; channels_update, channels_pause, channels_resume, channels_unpair and channels_remove need the current one. Pairing and health change without it.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "send": {
+              "description": "The health of sending.",
+              "properties": {
+                "failures": {
+                  "description": "The failed calls since the last success.",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "fault": {
+                  "description": "The fault of the last failed call since the last success; absent when the last call succeeded or none was made. unauthorized: the provider refuses the token. secret_missing: no token is stored; use channels_set_token.",
+                  "enum": [
+                    "unauthorized",
+                    "blocked",
+                    "rate_limited",
+                    "conflict",
+                    "rejected",
+                    "unavailable",
+                    "secret_missing",
+                    "secret_unavailable"
+                  ],
+                  "type": "string"
+                },
+                "last_fault_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "last_ok_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "retry_at": {
+                  "description": "The earliest time of the next call after a fault.",
+                  "format": "date-time",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "failures"
+              ],
+              "type": "object"
+            },
+            "time_zone": {
+              "description": "The IANA time zone of the quiet hours; absent when the channel has none.",
+              "maxLength": 64,
+              "type": "string"
+            },
+            "update_offset": {
+              "description": "The provider's ID of the last update the channel took.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "updated_at": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "updated_by": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "workspace_id": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "workspace_id",
+            "revision",
+            "name",
+            "kind",
+            "direction",
+            "paused",
+            "content_level",
+            "min_urgency",
+            "grace_seconds",
+            "audience",
+            "owner_id",
+            "created_at",
+            "updated_at",
+            "updated_by",
+            "pairing",
+            "update_offset",
+            "receive",
+            "send"
+          ],
+          "type": "object"
+        },
+        "command": {
+          "type": "string"
+        },
+        "commit_seq": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "idempotency_key": {
+          "description": "The key of this change, the one you sent or the one the bridge made. Send it again to retry the change.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "outcome": {
+          "description": "applied: the change was made. unchanged: the channel already was so. already_applied: an earlier call with this key made the change; read the channel again with channels_list.",
+          "enum": [
+            "applied",
+            "unchanged",
+            "already_applied",
+            "stale_action"
+          ],
+          "type": "string"
+        },
+        "refetch": {
+          "items": {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "replayed": {
+          "description": "The answer is the stored one of an earlier call with this key.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "outcome",
+        "command",
+        "commit_seq",
+        "affected",
+        "idempotency_key"
+      ],
+      "type": "object"
+    },
+    "title": "Unpair a channel"
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "Changes the settings of a channel. An argument you leave out keeps its setting. The kind of a channel never changes, and its token changes with channels_set_token. Pass the revision you last read with channels_list; when the settings changed since, the call fails with revision_conflict and returns the channel as current_channel. The answer, and an error, carry the idempotency_key of the change; send it again when you retry.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "audience": {
+          "additionalProperties": false,
+          "description": "Whose tasks leave through the channel.",
+          "properties": {
+            "kind": {
+              "description": "personal: personal tasks only. organizations: the tasks of the organizations named, and with personal true the personal ones too. bound: one organization; the channel carries its tasks only, and a task captured through it belongs to it.",
+              "enum": [
+                "personal",
+                "organizations",
+                "bound"
+              ],
+              "type": "string"
+            },
+            "organizations": {
+              "description": "The IDs of the organizations: one or more for kind organizations, exactly one for bound, none for personal.",
+              "items": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "maxItems": 50,
+              "type": "array",
+              "uniqueItems": true
+            },
+            "personal": {
+              "description": "With kind organizations, personal tasks leave through the channel too.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        "content_level": {
+          "description": "How much of a task a message shows: full, its title, or a generic notice without task text.",
+          "enum": [
+            "full",
+            "title",
+            "generic"
+          ],
+          "type": "string"
+        },
+        "direction": {
+          "description": "inbound: the channel takes messages. outbound: it sends notifications. both: it does both.",
+          "enum": [
+            "inbound",
+            "outbound",
+            "both"
+          ],
+          "type": "string"
+        },
+        "expected_revision": {
+          "description": "The revision of the channel you last read with channels_list.",
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "grace_seconds": {
+          "description": "How many seconds the channel waits after an alert before it sends, so the alert on the user's device comes first and a task handled meanwhile is not sent. 0 sends at once.",
+          "maximum": 86400,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "description": "The ID of the channel, from channels_list.",
+          "format": "uuid",
+          "minLength": 1,
+          "type": "string"
+        },
+        "idempotency_key": {
+          "description": "A UUID that names this change. When you retry the same change, send the same key again: the change then happens once and the answer says replayed. Without a key the bridge makes one and returns it as idempotency_key, in the answer and in an error; send that key when you retry. A retry without any key makes the change again.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "min_urgency": {
+          "description": "The least urgency of a task whose reminders the channel carries.",
+          "enum": [
+            "low",
+            "normal",
+            "high",
+            "urgent"
+          ],
+          "type": "string"
+        },
+        "name": {
+          "description": "The new name: lowercase letters a-z, digits and hyphens.",
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        },
+        "quiet_hours": {
+          "description": "The daily window in which the channel holds its notifications; null removes it.",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "end": {
+                  "description": "The end of the window, not part of it; a start after the end runs over midnight, HH:MM on a 24-hour clock.",
+                  "maxLength": 5,
+                  "minLength": 5,
+                  "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                  "type": "string"
+                },
+                "start": {
+                  "description": "The start of the window, HH:MM on a 24-hour clock.",
+                  "maxLength": 5,
+                  "minLength": 5,
+                  "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "start",
+                "end"
+              ],
+              "type": "object"
+            }
+          ]
+        },
+        "time_zone": {
+          "description": "The IANA time zone of the quiet hours; null removes it, which a channel with quiet hours refuses.",
+          "maxLength": 64,
+          "minLength": 1,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "workspace_id": {
+          "description": "The workspace of the channel. Leave it out for the local workspace.",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "expected_revision"
+      ],
+      "type": "object"
+    },
+    "name": "channels_update",
+    "outputSchema": {
+      "properties": {
+        "affected": {
+          "items": {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "revision": {
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "kind",
+              "id",
+              "revision"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "affected_truncated": {
+          "description": "Present and true when the change touched more entities than affected lists, which names the first 5000. Read the tasks you need again.",
+          "type": "boolean"
+        },
+        "channel": {
+          "description": "The channel as the change left it; for channels_remove, the channel as it was. Absent after already_applied.",
+          "properties": {
+            "audience": {
+              "properties": {
+                "kind": {
+                  "description": "personal: personal tasks only. organizations: the tasks of the organizations named, and with personal true the personal ones too. bound: one organization; the channel carries its tasks only, and a task captured through it belongs to it.",
+                  "enum": [
+                    "personal",
+                    "organizations",
+                    "bound"
+                  ],
+                  "type": "string"
+                },
+                "organizations": {
+                  "description": "The IDs of the organizations: one or more for kind organizations, exactly one for bound, none for personal.",
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "maxItems": 50,
+                  "type": "array",
+                  "uniqueItems": true
+                },
+                "personal": {
+                  "description": "With kind organizations, personal tasks leave through the channel too.",
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "kind",
+                "organizations"
+              ],
+              "type": "object"
+            },
+            "content_level": {
+              "description": "How much of a task a message shows: full, its title, or a generic notice without task text.",
+              "enum": [
+                "full",
+                "title",
+                "generic"
+              ],
+              "type": "string"
+            },
+            "created_at": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "direction": {
+              "enum": [
+                "inbound",
+                "outbound",
+                "both"
+              ],
+              "type": "string"
+            },
+            "grace_seconds": {
+              "description": "How long the channel waits after an alert before it sends.",
+              "maximum": 86400,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "kind": {
+              "enum": [
+                "telegram"
+              ],
+              "type": "string"
+            },
+            "min_urgency": {
+              "description": "The least urgency of a task whose reminders the channel carries.",
+              "enum": [
+                "low",
+                "normal",
+                "high",
+                "urgent"
+              ],
+              "type": "string"
+            },
+            "name": {
+              "maxLength": 64,
+              "type": "string"
+            },
+            "owner_id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "pairing": {
+              "description": "The pairing. The code itself is only in the answer of channels_pair.",
+              "properties": {
+                "conversation": {
+                  "description": "The conversation of the peer, as the provider names it.",
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                "expires_at": {
+                  "description": "When the open pairing code of a pending pairing ends.",
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "generation": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "paired_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "sender": {
+                  "description": "The sender in that conversation, as the provider names it.",
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                "status": {
+                  "description": "unpaired: the channel talks to nobody. pending: a pairing code is open. paired: the channel has its peer.",
+                  "enum": [
+                    "unpaired",
+                    "pending",
+                    "paired"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "status",
+                "generation"
+              ],
+              "type": "object"
+            },
+            "paused": {
+              "description": "A paused channel neither sends nor takes messages, whatever its health.",
+              "type": "boolean"
+            },
+            "quiet_hours": {
+              "description": "The daily window in which the channel holds its notifications; absent for none.",
+              "properties": {
+                "end": {
+                  "description": "The end of the window, not part of it; a start after the end runs over midnight, HH:MM on a 24-hour clock.",
+                  "maxLength": 5,
+                  "minLength": 5,
+                  "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                  "type": "string"
+                },
+                "start": {
+                  "description": "The start of the window, HH:MM on a 24-hour clock.",
+                  "maxLength": 5,
+                  "minLength": 5,
+                  "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "start",
+                "end"
+              ],
+              "type": "object"
+            },
+            "receive": {
+              "description": "The health of taking messages.",
+              "properties": {
+                "failures": {
+                  "description": "The failed calls since the last success.",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "fault": {
+                  "description": "The fault of the last failed call since the last success; absent when the last call succeeded or none was made. unauthorized: the provider refuses the token. secret_missing: no token is stored; use channels_set_token.",
+                  "enum": [
+                    "unauthorized",
+                    "blocked",
+                    "rate_limited",
+                    "conflict",
+                    "rejected",
+                    "unavailable",
+                    "secret_missing",
+                    "secret_unavailable"
+                  ],
+                  "type": "string"
+                },
+                "last_fault_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "last_ok_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "retry_at": {
+                  "description": "The earliest time of the next call after a fault.",
+                  "format": "date-time",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "failures"
+              ],
+              "type": "object"
+            },
+            "refusals": {
+              "description": "The updates the channel refused, by reason, such as a message from somebody who is not its peer. Present in channels_list; an answer of a change leaves it out.",
+              "items": {
+                "properties": {
+                  "count": {
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "first_at": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "last_at": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "reason": {
+                    "enum": [
+                      "unpaired",
+                      "spoofed",
+                      "stale",
+                      "duplicate",
+                      "direction",
+                      "forged",
+                      "malformed",
+                      "paused"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "reason",
+                  "count",
+                  "first_at",
+                  "last_at"
+                ],
+                "type": "object"
+              },
+              "maxItems": 16,
+              "type": "array"
+            },
+            "revision": {
+              "description": "Goes up with every change of the settings; channels_update, channels_pause, channels_resume, channels_unpair and channels_remove need the current one. Pairing and health change without it.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "send": {
+              "description": "The health of sending.",
+              "properties": {
+                "failures": {
+                  "description": "The failed calls since the last success.",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "fault": {
+                  "description": "The fault of the last failed call since the last success; absent when the last call succeeded or none was made. unauthorized: the provider refuses the token. secret_missing: no token is stored; use channels_set_token.",
+                  "enum": [
+                    "unauthorized",
+                    "blocked",
+                    "rate_limited",
+                    "conflict",
+                    "rejected",
+                    "unavailable",
+                    "secret_missing",
+                    "secret_unavailable"
+                  ],
+                  "type": "string"
+                },
+                "last_fault_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "last_ok_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "retry_at": {
+                  "description": "The earliest time of the next call after a fault.",
+                  "format": "date-time",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "failures"
+              ],
+              "type": "object"
+            },
+            "time_zone": {
+              "description": "The IANA time zone of the quiet hours; absent when the channel has none.",
+              "maxLength": 64,
+              "type": "string"
+            },
+            "update_offset": {
+              "description": "The provider's ID of the last update the channel took.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "updated_at": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "updated_by": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "workspace_id": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "workspace_id",
+            "revision",
+            "name",
+            "kind",
+            "direction",
+            "paused",
+            "content_level",
+            "min_urgency",
+            "grace_seconds",
+            "audience",
+            "owner_id",
+            "created_at",
+            "updated_at",
+            "updated_by",
+            "pairing",
+            "update_offset",
+            "receive",
+            "send"
+          ],
+          "type": "object"
+        },
+        "command": {
+          "type": "string"
+        },
+        "commit_seq": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "idempotency_key": {
+          "description": "The key of this change, the one you sent or the one the bridge made. Send it again to retry the change.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "outcome": {
+          "description": "applied: the change was made. unchanged: the channel already was so. already_applied: an earlier call with this key made the change; read the channel again with channels_list.",
+          "enum": [
+            "applied",
+            "unchanged",
+            "already_applied",
+            "stale_action"
+          ],
+          "type": "string"
+        },
+        "refetch": {
+          "items": {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "replayed": {
+          "description": "The answer is the stored one of an earlier call with this key.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "outcome",
+        "command",
+        "commit_seq",
+        "affected",
+        "idempotency_key"
+      ],
+      "type": "object"
+    },
+    "title": "Change a channel's settings"
+  }
+]
