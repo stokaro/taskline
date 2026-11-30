@@ -141,6 +141,7 @@ func provenanceRules() map[string]provenanceRule {
 		CommandDeleteReminder:      none("removing a reminder changes who is alerted when, never a field of the task"),
 
 		CommandAcceptProposal:  {kind: provenanceAcceptance},
+		CommandAttachProposal:  none("the attachment records its source origin and a derived edge in the same transaction"),
 		CommandDismissProposal: none("a dismissal decides a proposal; no task exists or changes"),
 		CommandCommitSourcePage: none("collection stores evidence and proposals; a task and its provenance exist only once " +
 			"a proposal is accepted"),

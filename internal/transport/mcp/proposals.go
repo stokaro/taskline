@@ -14,6 +14,7 @@ import (
 const (
 	ToolProposalsList    = "proposals_list"
 	ToolProposalsAccept  = "proposals_accept"
+	ToolProposalsAttach  = "proposals_attach"
 	ToolProposalsDismiss = "proposals_dismiss"
 )
 
@@ -21,6 +22,7 @@ func proposalTools() []tool {
 	return []tool{
 		{proposalsListTool(), []string{ipc.MethodProposalsList}, runProposalsList},
 		{proposalAcceptTool(), []string{ipc.MethodProposalsAccept}, runProposalAccept},
+		{proposalAttachTool(), []string{ipc.MethodProposalsAttach}, runProposalAttach},
 		{proposalDismissTool(), []string{ipc.MethodProposalsDismiss}, runProposalDismiss},
 	}
 }
@@ -85,12 +87,23 @@ func proposalAcceptTool() *mcpsdk.Tool {
 		schema{memberGroup: described(nonEmpty(uuidString()), "The destination group UUID. Leave it out for Inbox.")})
 }
 
+const memberTaskRevisionX = "expected_task_revision"
+
+func proposalAttachTool() *mcpsdk.Tool {
+	return proposalDecisionTool(ToolProposalsAttach, "Attach reviewed evidence to a task",
+		"Associates the proposal with an existing task. The task retains its fields and records the attached evidence's origin.",
+		schema{
+			memberTask:          described(nonEmpty(uuidString()), "The UUID of the existing task."),
+			memberTaskRevisionX: described(integerArg(1), "The displayed revision of the existing task."),
+		}, memberTask, memberTaskRevisionX)
+}
+
 func proposalDismissTool() *mcpsdk.Tool {
 	return proposalDecisionTool(ToolProposalsDismiss, "Dismiss a capture proposal",
 		"Dismisses a reviewed proposal without creating a task. The decision survives future source refreshes.", nil)
 }
 
-func proposalDecisionTool(name, title, description string, extra schema) *mcpsdk.Tool {
+func proposalDecisionTool(name, title, description string, extra schema, required ...string) *mcpsdk.Tool {
 	args := schema{
 		"id":            described(nonEmpty(uuidString()), "The proposal ID from proposals_list."),
 		memberKey:       idempotencyArg(),
@@ -99,7 +112,7 @@ func proposalDecisionTool(name, title, description string, extra schema) *mcpsdk
 	maps.Copy(args, extra)
 	return &mcpsdk.Tool{
 		Name: name, Title: title, Description: description,
-		InputSchema:  inputOf("proposal", args, "id", memberRevisionX),
+		InputSchema:  inputOf("proposal", args, append([]string{"id", memberRevisionX}, required...)...),
 		OutputSchema: mutationOf(schema{"proposal": proposalSchema()}),
 		Annotations:  changeAnnotations(),
 	}
@@ -141,6 +154,28 @@ func runProposalAccept(ctx context.Context, b *bridge, args jsontext.Value) (any
 	return b.mutate(ctx, ipc.MethodProposalsAccept, p.IdempotencyKey, ipc.AcceptProposalParams{
 		WorkspaceID: p.WorkspaceID, IdempotencyKey: p.IdempotencyKey, ID: p.ID,
 		ExpectedRevision: p.ExpectedRevision, GroupID: uuidArg(in.GroupID),
+	})
+}
+
+func runProposalAttach(ctx context.Context, b *bridge, args jsontext.Value) (any, error) {
+	var in struct {
+		changeInput
+		TaskID  string      `json:"task_id"`
+		TaskRev wholeNumber `json:"expected_task_revision"`
+	}
+	if err := decode(args, &in); err != nil {
+		return nil, err
+	}
+	if in.TaskRev < 1 {
+		return nil, invalid(memberTaskRevisionX, errRevisionRequired)
+	}
+	p, err := b.proposalDecision(in.changeInput)
+	if err != nil {
+		return nil, err
+	}
+	return b.mutate(ctx, ipc.MethodProposalsAttach, p.IdempotencyKey, ipc.AttachProposalParams{
+		WorkspaceID: p.WorkspaceID, IdempotencyKey: p.IdempotencyKey, ID: p.ID, ExpectedRevision: p.ExpectedRevision,
+		TaskID: uuidArg(in.TaskID), ExpectedTaskRevision: int64(in.TaskRev),
 	})
 }
 

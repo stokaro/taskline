@@ -216,6 +216,9 @@ Read/write/admin are distinct scopes. A client holds read, read and write, or ad
 `proposals.list` is available with read scope. It returns pending proposals by default, alongside the source and a bounded evidence excerpt.
 `proposals.accept` and `proposals.dismiss` require write scope, an idempotency key, and the proposal revision.
 The native Inbox opens pending proposals with their source, organization, and available excerpt. Both decisions use the revision shown. If the source version changes during review, the app reloads the evidence before offering the decision again.
+
+`proposals.attach` links reviewed source evidence to an existing task. It checks the proposal and task revisions together, preserves the task's fields and reminders, and records the evidence's original scope. An attachment can make the note mixed. Native Inbox offers **Attach to Task…**. From the CLI, use `taskline proposal attach PROPOSAL_ID TASK_ID --revision N --task-revision N`. A write-scoped MCP client uses `proposals_attach`.
+
 Acceptance creates the task through the shared command layer and assigns the source organization's identity when present.
 A stale proposal revision returns `current_proposal` so the caller can review the current evidence before retrying.
 

@@ -92,7 +92,7 @@ func TestHelloAsClient(t *testing.T) {
 			ipc.MethodContextPark, ipc.MethodContextResume,
 			ipc.MethodTasksSnooze, ipc.MethodTasksEndSnooze, ipc.MethodRemindersAcknowledge,
 			ipc.MethodRemindersCreate, ipc.MethodRemindersUpdate, ipc.MethodRemindersDelete,
-			ipc.MethodSourcesRefresh, ipc.MethodProposalsAccept, ipc.MethodProposalsDismiss,
+			ipc.MethodSourcesRefresh, ipc.MethodProposalsAccept, ipc.MethodProposalsAttach, ipc.MethodProposalsDismiss,
 		}},
 	}
 	for _, tc := range tests {

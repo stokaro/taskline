@@ -13,12 +13,13 @@ import (
 const (
 	MethodProposalsList    = "proposals.list"
 	MethodProposalsAccept  = "proposals.accept"
+	MethodProposalsAttach  = "proposals.attach"
 	MethodProposalsDismiss = "proposals.dismiss"
 )
 
 // ProposalMethods returns the capture proposal methods in a fixed order.
 func ProposalMethods() []string {
-	return []string{MethodProposalsList, MethodProposalsAccept, MethodProposalsDismiss}
+	return []string{MethodProposalsList, MethodProposalsAccept, MethodProposalsAttach, MethodProposalsDismiss}
 }
 
 // Bounds of proposals.list: a page holds at most MaxProposalPage
@@ -165,6 +166,17 @@ type AcceptProposalParams struct {
 	ExpectedRevision int64  `json:"expected_revision" jsonschema:"minimum=1"`
 	TaskID           string `json:"task_id,omitzero" jsonschema:"format=uuid"`
 	GroupID          string `json:"group_id,omitzero" jsonschema:"format=uuid"`
+}
+
+// AttachProposalParams associates the displayed evidence with an existing
+// task at the displayed task revision.
+type AttachProposalParams struct {
+	WorkspaceID          string `json:"workspace_id" jsonschema:"format=uuid"`
+	IdempotencyKey       string `json:"idempotency_key" jsonschema:"format=uuid"`
+	ID                   string `json:"id" jsonschema:"format=uuid"`
+	ExpectedRevision     int64  `json:"expected_revision" jsonschema:"minimum=1"`
+	TaskID               string `json:"task_id" jsonschema:"format=uuid"`
+	ExpectedTaskRevision int64  `json:"expected_task_revision" jsonschema:"minimum=1"`
 }
 
 // DismissProposalParams dismisses a pending proposal at the revision the

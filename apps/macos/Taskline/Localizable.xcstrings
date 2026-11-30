@@ -610,6 +610,26 @@
         }
       }
     },
+    "Attach Evidence" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Прикрепить сведения"
+          }
+        }
+      }
+    },
+    "Attach to Task…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Прикрепить к задаче…"
+          }
+        }
+      }
+    },
     "Available" : {
       "localizations" : {
         "ru" : {
@@ -1687,6 +1707,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Введите окно от 60 секунд до 31 дня и неотрицательные лимиты."
+          }
+        }
+      }
+    },
+    "Existing Tasks" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Существующие задачи"
           }
         }
       }
@@ -4988,6 +5018,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Сбор за этот интервал ещё идёт"
+          }
+        }
+      }
+    },
+    "The Task or Proposal Changed. Review It Again." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Задача или предложение изменились. Проверьте данные ещё раз."
           }
         }
       }

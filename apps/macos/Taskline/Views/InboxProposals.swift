@@ -17,6 +17,9 @@ struct InboxProposals: View {
     @State private var loading = false
     @State private var deciding: String?
     @State private var issue: String?
+    @State private var attachment: IPC.ListedProposal?
+    @State private var taskQuery = ""
+    @State private var target: IPC.TaskSummary?
     @State private var decisionKeys: [PendingDecision: String] = [:]
 
     var body: some View {
@@ -24,6 +27,7 @@ struct InboxProposals: View {
             if !proposals.isEmpty {
                 Button {
                     issue = nil
+                    attachment = nil
                     reviewing = true
                 } label: {
                     Label("Review Proposals", systemImage: "tray")
@@ -50,7 +54,9 @@ struct InboxProposals: View {
                     .foregroundStyle(Color(.alertText))
                     .accessibilityIdentifier("inbox.proposalProblem")
             }
-            if proposals.isEmpty {
+            if let attachment {
+                chooseTask(for: attachment)
+            } else if proposals.isEmpty {
                 Text("No Pending Proposals")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -69,7 +75,10 @@ struct InboxProposals: View {
                 }
             }
             HStack {
-                Button("Refresh") { Task { await load() } }
+                Button("Refresh") {
+                    attachment = nil
+                    Task { await load() }
+                }
                     .disabled(loading || deciding != nil)
                 Spacer()
                 Button("Done") { reviewing = false }
@@ -104,9 +113,47 @@ struct InboxProposals: View {
             }
             HStack {
                 Button("Add to Inbox") { Task { await decide(item, .accept) } }
+                if store.canAttachProposal {
+                    Button("Attach to Task…") {
+                        taskQuery = ""
+                        target = nil
+                        attachment = item
+                    }
+                }
                 Button("Dismiss") { Task { await decide(item, .dismiss) } }
             }
             .disabled(loading || deciding != nil)
+        }
+    }
+
+    private func chooseTask(for item: IPC.ListedProposal) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(verbatim: item.evidence.title).font(.headline)
+            TextField("Search Tasks", text: $taskQuery)
+            List {
+                ForEach(store.rows(.all, matching: TaskSearch(taskQuery))) { row in
+                    Button {
+                        target = store.known(row.id)
+                    } label: {
+                        Label(
+                            row.title,
+                            systemImage: target?.id == row.id ? "checkmark.circle.fill" : "circle")
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(target?.id == row.id ? [.isSelected] : [])
+                }
+            }
+            .accessibilityLabel(Text("Existing Tasks"))
+            HStack {
+                Button("Cancel") { attachment = nil }
+                    .disabled(deciding != nil)
+                Spacer()
+                Button("Attach Evidence") {
+                    guard let target else { return }
+                    Task { await decide(item, .attach(task: target.id, revision: target.revision)) }
+                }
+                .disabled(target == nil || deciding != nil)
+            }
         }
     }
 
@@ -142,12 +189,18 @@ struct InboxProposals: View {
         do {
             try await store.decideProposal(item, decision, key: key)
             proposals.removeAll { $0.id == item.id }
+            attachment = nil
             decisionKeys = decisionKeys.filter { $0.key.proposal != item.id }
             issue = nil
             if proposals.isEmpty && more { await load() }
         } catch let error as CallError where error.code == .revisionConflict || error.code == .notFound {
             await load()
-            issue = String(localized: "This Proposal Changed. Review It Again.")
+            attachment = nil
+            if case .attach = decision {
+                issue = String(localized: "The Task or Proposal Changed. Review It Again.")
+            } else {
+                issue = String(localized: "This Proposal Changed. Review It Again.")
+            }
         } catch {
             issue = String(localized: "Couldn’t Save the Proposal Decision")
         }

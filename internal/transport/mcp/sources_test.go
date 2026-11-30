@@ -57,6 +57,24 @@ func TestProposalToolKeepsTheReviewedRevision(t *testing.T) {
 	})
 }
 
+func TestAttachProposalToolChecksBothReviewedRevisions(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	core := newCore(c, readWrite)
+	core.set(func(f *fakeCore) { f.answer = appliedSourceMutation })
+	b := start(c, core)
+	out := ok[mutation](c, b, mcp.ToolProposalsAttach, map[string]any{
+		"id": wsID, "expected_revision": 3, "task_id": wsID, "expected_task_revision": 7,
+	})
+	c.Assert(lastCall(c, core), qt.DeepEquals, call{
+		Method: ipc.MethodProposalsAttach,
+		Params: map[string]any{
+			"workspace_id": wsID, "idempotency_key": out.IdempotencyKey, "id": wsID, "expected_revision": float64(3),
+			"task_id": wsID, "expected_task_revision": float64(7),
+		},
+	})
+}
+
 func appliedSourceMutation(_ context.Context, method string, _ map[string]any) (any, error) {
 	return ipc.MutationResult{Outcome: "applied", Command: method, CommitSeq: 1, Affected: []ipc.Affected{}}, nil
 }

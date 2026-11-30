@@ -55,12 +55,16 @@ extension IPC {
         let idempotencyKey: String
         let id: String
         let expectedRevision: Int64
+        var taskID: String?
+        var expectedTaskRevision: Int64?
 
         enum CodingKeys: String, CodingKey {
             case workspaceID = "workspace_id"
             case idempotencyKey = "idempotency_key"
             case id
             case expectedRevision = "expected_revision"
+            case taskID = "task_id"
+            case expectedTaskRevision = "expected_task_revision"
         }
     }
 }

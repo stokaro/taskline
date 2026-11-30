@@ -161,8 +161,12 @@ func TestToolsListSnapshot(t *testing.T) {
 		mcp.ToolSourcesRefresh: {
 			"workspace_id": wsID, "connection_id": wsID, "resource": "repo:example/project", "idempotency_key": wsID,
 		},
-		mcp.ToolProposalsList:    {"workspace_id": wsID, "states": []any{"pending"}, "after_id": wsID, "limit": 5},
-		mcp.ToolProposalsAccept:  {"workspace_id": wsID, "id": wsID, "expected_revision": 3, "group_id": wsID, "idempotency_key": wsID},
+		mcp.ToolProposalsList:   {"workspace_id": wsID, "states": []any{"pending"}, "after_id": wsID, "limit": 5},
+		mcp.ToolProposalsAccept: {"workspace_id": wsID, "id": wsID, "expected_revision": 3, "group_id": wsID, "idempotency_key": wsID},
+		mcp.ToolProposalsAttach: {
+			"workspace_id": wsID, "id": wsID, "expected_revision": 3, "task_id": wsID,
+			"expected_task_revision": 7, "idempotency_key": wsID,
+		},
 		mcp.ToolProposalsDismiss: {"workspace_id": wsID, "id": wsID, "expected_revision": 3, "idempotency_key": wsID},
 		mcp.ToolTasksList:        {"workspace_id": wsID, "statuses": []any{"open", "canceled"}, "cursor": "c", "limit": 50},
 		mcp.ToolTasksGet:         {"workspace_id": wsID, "id": wsID},

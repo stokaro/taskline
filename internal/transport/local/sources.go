@@ -26,6 +26,7 @@ type SourceService interface {
 	RefreshSource(ctx context.Context, actor application.Actor, cmd application.RefreshSource) (application.MutationResult, error)
 	ListProposals(ctx context.Context, actor application.Actor, q application.ListProposals) (application.ProposalPage, error)
 	AcceptProposal(ctx context.Context, actor application.Actor, cmd application.AcceptProposal) (application.MutationResult, error)
+	AttachProposal(ctx context.Context, actor application.Actor, cmd application.AttachProposal) (application.MutationResult, error)
 	DismissProposal(ctx context.Context, actor application.Actor, cmd application.DismissProposal) (application.MutationResult, error)
 }
 
@@ -49,6 +50,8 @@ func (s *Server) sourceHandler(method string) handlerFunc {
 		return s.listProposals
 	case ipc.MethodProposalsAccept:
 		return s.acceptProposal
+	case ipc.MethodProposalsAttach:
+		return s.attachProposal
 	case ipc.MethodProposalsDismiss:
 		return s.dismissProposal
 	default:
@@ -195,6 +198,25 @@ func (s *Server) acceptProposal(ctx context.Context, actor application.Actor, pa
 		return nil, domain.JoinInvalid(errs...)
 	}
 	return s.mutated(s.cfg.Service.AcceptProposal(ctx, actor, cmd))
+}
+
+func (s *Server) attachProposal(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error) {
+	var p ipc.AttachProposalParams
+	if err := decodeParams(params, &p); err != nil {
+		return nil, invalidParams(err)
+	}
+	cmd := application.AttachProposal{
+		ExpectedRevision: domain.Revision(p.ExpectedRevision), ExpectedTaskRevision: domain.Revision(p.ExpectedTaskRevision),
+	}
+	var errs []error
+	cmd.Workspace, errs = parse(errs, "workspace_id", p.WorkspaceID, domain.ParseWorkspaceID)
+	cmd.Key, errs = parse(errs, "idempotency_key", p.IdempotencyKey, domain.ParseIdempotencyKey)
+	cmd.ID, errs = parse(errs, "id", p.ID, domain.ParseProposalID)
+	cmd.Task, errs = parse(errs, "task_id", p.TaskID, domain.ParseTaskID)
+	if len(errs) > 0 {
+		return nil, domain.JoinInvalid(errs...)
+	}
+	return s.mutated(s.cfg.Service.AttachProposal(ctx, actor, cmd))
 }
 
 func (s *Server) dismissProposal(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error) {

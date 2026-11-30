@@ -602,6 +602,44 @@
       ],
       "type": "string"
     },
+    "AttachProposalParams": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "expected_task_revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "task_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "idempotency_key",
+        "id",
+        "expected_revision",
+        "task_id",
+        "expected_task_revision"
+      ],
+      "type": "object"
+    },
     "AudienceKind": {
       "enum": [
         "personal",
@@ -6509,6 +6547,10 @@
       },
       "proposals.accept": {
         "params": "#/$defs/AcceptProposalParams",
+        "result": "#/$defs/MutationResult"
+      },
+      "proposals.attach": {
+        "params": "#/$defs/AttachProposalParams",
         "result": "#/$defs/MutationResult"
       },
       "proposals.dismiss": {

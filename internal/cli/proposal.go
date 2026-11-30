@@ -15,6 +15,7 @@ func proposalCmd(env Env) *cobra.Command {
 	cmd := &cobra.Command{Use: "proposal", Short: "Review capture proposals from connected sources"}
 	cmd.AddCommand(
 		proposalListCmd(env),
+		proposalAttachCmd(env),
 		proposalDecisionCmd(env, "accept", "Create a task from reviewed source evidence", ipc.MethodProposalsAccept),
 		proposalDecisionCmd(env, "dismiss", "Dismiss a reviewed proposal", ipc.MethodProposalsDismiss),
 	)
@@ -115,5 +116,38 @@ func proposalDecisionCmd(env Env, action, description, method string) *cobra.Com
 	if method == ipc.MethodProposalsAccept {
 		cmd.Flags().StringVar(&group, "group", "", "the destination group ID, Inbox by default")
 	}
+	return cmd
+}
+
+func proposalAttachCmd(env Env) *cobra.Command {
+	var flags mutationFlags
+	var proposalRevision, taskRevision int64
+	cmd := &cobra.Command{
+		Use:   "attach ID TASK_ID --revision N --task-revision N",
+		Short: "Attach reviewed evidence to an existing task",
+		Args:  cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if proposalRevision < 1 || taskRevision < 1 {
+				return errors.New("--revision and --task-revision must be the reviewed revisions")
+			}
+			k, err := key(env, flags.key)
+			if err != nil {
+				return err
+			}
+			s, err := open(cmd.Context(), env)
+			if err != nil {
+				return err
+			}
+			p := ipc.AttachProposalParams{
+				WorkspaceID: s.ws, IdempotencyKey: k, ID: args[0], ExpectedRevision: proposalRevision,
+				TaskID: args[1], ExpectedTaskRevision: taskRevision,
+			}
+			return s.close(s.mutate(cmd.Context(), printer{env.Stdout, flags.asJSON}, expectation{revision: taskRevision},
+				ipc.MethodProposalsAttach, retryFlags(k), p))
+		},
+	}
+	flags.register(cmd)
+	cmd.Flags().Int64Var(&proposalRevision, "revision", 0, "the reviewed proposal revision")
+	cmd.Flags().Int64Var(&taskRevision, "task-revision", 0, "the reviewed existing task revision")
 	return cmd
 }

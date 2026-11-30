@@ -3,10 +3,19 @@ import Foundation
 extension TaskStore {
     public enum ProposalDecision: Hashable, Sendable {
         case accept, dismiss
+        case attach(task: String, revision: Int64)
 
         var method: IPC.Method {
-            self == .accept ? .proposalsAccept : .proposalsDismiss
+            switch self {
+            case .accept: .proposalsAccept
+            case .dismiss: .proposalsDismiss
+            case .attach: .proposalsAttach
+            }
         }
+    }
+
+    public var canAttachProposal: Bool {
+        session?.hello.methods.contains(IPC.Method.proposalsAttach.rawValue) ?? false
     }
 
     /// Lists pending proposals if the active helper advertises review.
@@ -25,9 +34,13 @@ extension TaskStore {
     /// Accepts or dismisses exactly the evidence revision the reviewer saw.
     public func decideProposal(_ proposal: IPC.ListedProposal, _ decision: ProposalDecision, key: String) async throws {
         let session = try await settingsSession()
-        let params = IPC.DecideProposalParams(
+        var params = IPC.DecideProposalParams(
             workspaceID: try workspace(session), idempotencyKey: key, id: proposal.id,
             expectedRevision: proposal.proposal.revision)
+        if case .attach(let id, let revision) = decision {
+            params.taskID = id
+            params.expectedTaskRevision = revision
+        }
         let result = try await session.call(
             decision.method, params, as: IPC.MutationResult.self, timeout: IPC.defaultTimeout)
         if let task = result.task {
