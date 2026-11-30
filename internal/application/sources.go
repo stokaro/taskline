@@ -362,8 +362,12 @@ func (c *pageCommit) evidenceAfter(held Evidence, obs contract.Observation, chan
 	}
 	next.ObservedAt, next.Generation = c.now, c.next.Generation
 	if change == contract.ChangeNone || change == contract.ChangeStale {
+		if change == contract.ChangeNone && confirmsEvidence(held, obs) {
+			next.VerifiedAt = c.now
+		}
 		return next, nil
 	}
+	next.VerifiedAt = c.now
 	if change.Material() {
 		next.Revision++
 		next.ChangedAt = c.now
@@ -384,6 +388,12 @@ func (c *pageCommit) evidenceAfter(held Evidence, obs contract.Observation, chan
 	return next, nil
 }
 
+func confirmsEvidence(held Evidence, obs contract.Observation) bool {
+	return obs.Version == held.Version && obs.UpdatedAt.Equal(held.UpdatedAt) &&
+		((held.State == EvidenceDeleted && obs.Deleted) ||
+			(held.State == EvidencePresent && !obs.Deleted && obs.Fingerprint == held.Fingerprint))
+}
+
 // store saves the evidence and, for a material change, queues its work
 // entry and lets the proposal of its object follow.
 func (c *pageCommit) store(ctx context.Context, e Evidence, change contract.Change) error {
@@ -392,6 +402,9 @@ func (c *pageCommit) store(ctx context.Context, e Evidence, change contract.Chan
 	}
 	if !change.Material() {
 		return nil
+	}
+	if err := c.tx.RecordEvidenceRevision(ctx, e.Workspace, e.ID, e.MaterialRevision(change)); err != nil {
+		return err
 	}
 	if err := c.queue(ctx, e, change); err != nil {
 		return err

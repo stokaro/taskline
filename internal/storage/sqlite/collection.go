@@ -76,7 +76,7 @@ func (t txn) SaveSourceProgress(
 const evidenceColumns = `id, workspace_id, connection_id, external_id, resource, revision, version, fingerprint, kind, thread,
        url, title, body, body_truncated, status, due_date, due_at, author_name, author_handle, participants, attributes,
        source_created_at, source_updated_at, state, engine, scope, organization_id, first_seen_at, observed_at, changed_at,
-       generation, content_removed_at`
+	   generation, content_removed_at, verified_at`
 
 // storedParty and storedAttribute are a party and an attribute of a piece
 // of evidence in its JSON columns.
@@ -109,7 +109,7 @@ func (t txn) SaveEvidence(ctx context.Context, e application.Evidence) error {
 		return errx.Wrap(what, err)
 	}
 	_, err = t.tx.ExecContext(ctx, `INSERT INTO source_evidence (`+evidenceColumns+`)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (workspace_id, id) DO UPDATE SET resource = excluded.resource, revision = excluded.revision,
 		    version = excluded.version, fingerprint = excluded.fingerprint, kind = excluded.kind, thread = excluded.thread,
 		    url = excluded.url, title = excluded.title, body = excluded.body, body_truncated = excluded.body_truncated,
@@ -117,14 +117,14 @@ func (t txn) SaveEvidence(ctx context.Context, e application.Evidence) error {
 		    author_handle = excluded.author_handle, participants = excluded.participants, attributes = excluded.attributes,
 		    source_created_at = excluded.source_created_at, source_updated_at = excluded.source_updated_at, state = excluded.state,
 		    observed_at = excluded.observed_at, changed_at = excluded.changed_at, generation = excluded.generation,
-		    content_removed_at = excluded.content_removed_at`,
+		    content_removed_at = excluded.content_removed_at, verified_at = excluded.verified_at`,
 		e.ID.String(), e.Workspace.String(), e.Connection.String(), e.ExternalID, e.Resource, int64(e.Revision), e.Version,
 		e.Fingerprint, e.Kind, nullable(e.Thread), nullable(e.URL), e.Title, e.Body, e.BodyTruncated,
 		nullable(string(e.Status)), nullable(e.DueDate), nullableTime(e.DueAt), nullable(e.Author.Name),
 		nullable(e.Author.Handle), string(participantsJSON), string(attributesJSON), nullableTime(e.CreatedAt),
 		formatTime(e.UpdatedAt), string(e.State), string(e.Engine), string(e.Origin.Scope),
 		nullable(e.Origin.Organization.String()), formatTime(e.FirstSeenAt), formatTime(e.ObservedAt), formatTime(e.ChangedAt),
-		e.Generation, nullableTime(e.ContentRemovedAt))
+		e.Generation, nullableTime(e.ContentRemovedAt), nullableTime(e.VerifiedAt))
 	return insertError(what, err)
 }
 
@@ -176,12 +176,12 @@ func scanEvidence(row scanner) (application.Evidence, error) {
 		id, ws, conn, state, engine, scope, participants, attributes, updatedAt  string
 		firstSeen, observed, changed                                             string
 		thread, url, status, dueDate, dueAt, authorName, authorHandle, createdAt sql.NullString
-		org, removed                                                             sql.NullString
+		org, removed, verified                                                   sql.NullString
 		revision, truncated                                                      int64
 	)
 	err := row.Scan(&id, &ws, &conn, &e.ExternalID, &e.Resource, &revision, &e.Version, &e.Fingerprint, &e.Kind, &thread, &url,
 		&e.Title, &e.Body, &truncated, &status, &dueDate, &dueAt, &authorName, &authorHandle, &participants, &attributes,
-		&createdAt, &updatedAt, &state, &engine, &scope, &org, &firstSeen, &observed, &changed, &e.Generation, &removed)
+		&createdAt, &updatedAt, &state, &engine, &scope, &org, &firstSeen, &observed, &changed, &e.Generation, &removed, &verified)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return application.Evidence{}, err
@@ -204,7 +204,7 @@ func scanEvidence(row scanner) (application.Evidence, error) {
 	errs = append(errs, err,
 		scanEvidenceTimes(&e, evidenceTimes{
 			dueAt: dueAt, createdAt: createdAt, removed: removed, updatedAt: updatedAt, firstSeen: firstSeen, observed: observed,
-			changed: changed,
+			changed: changed, verified: verified,
 		}),
 		scanEvidenceLists(&e, participants, attributes))
 	if joined := errors.Join(errs...); joined != nil {
@@ -218,7 +218,7 @@ func scanEvidence(row scanner) (application.Evidence, error) {
 
 // evidenceTimes are the stored instants of a piece of evidence.
 type evidenceTimes struct {
-	dueAt, createdAt, removed               sql.NullString
+	dueAt, createdAt, removed, verified     sql.NullString
 	updatedAt, firstSeen, observed, changed string
 }
 
@@ -240,6 +240,8 @@ func scanEvidenceTimes(e *application.Evidence, t evidenceTimes) error {
 	e.ObservedAt, err = parseTime(t.observed)
 	errs = append(errs, err)
 	e.ChangedAt, err = parseTime(t.changed)
+	errs = append(errs, err)
+	e.VerifiedAt, err = parseOptional(t.verified, parseTime)
 	errs = append(errs, err)
 	return errors.Join(errs...)
 }
@@ -411,6 +413,9 @@ func restoreCollection(ctx context.Context, tx *sql.Tx) error {
 		})
 	if err != nil {
 		return err
+	}
+	if historyErr := restoreEvidenceRevisions(ctx, tx); historyErr != nil {
+		return historyErr
 	}
 	err = eachRecord(ctx, tx, "capture proposal", `SELECT id, `+proposalColumns+` FROM capture_proposals`,
 		func(row scanner) error {

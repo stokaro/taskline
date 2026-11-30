@@ -24,6 +24,7 @@ import (
 type memCollection struct {
 	progress  map[progressKey]contract.Progress
 	evidence  map[domain.EvidenceID]application.Evidence
+	revisions map[evidenceRevisionKey]application.EvidenceRevision
 	versions  map[versionKey]bool
 	proposals map[domain.ProposalID]domain.CaptureProposal
 	schedules map[progressKey]application.SourceSchedule
@@ -40,10 +41,17 @@ type versionKey struct {
 	externalID, version string
 }
 
+type evidenceRevisionKey struct {
+	workspace domain.WorkspaceID
+	id        domain.EvidenceID
+	revision  domain.Revision
+}
+
 func (c memCollection) clone() memCollection {
 	return memCollection{
 		progress: maps.Clone(c.progress), evidence: maps.Clone(c.evidence), versions: maps.Clone(c.versions),
-		proposals: maps.Clone(c.proposals), schedules: maps.Clone(c.schedules), runs: maps.Clone(c.runs),
+		revisions: maps.Clone(c.revisions), proposals: maps.Clone(c.proposals), schedules: maps.Clone(c.schedules),
+		runs: maps.Clone(c.runs),
 	}
 }
 
@@ -61,6 +69,9 @@ func (c memCollection) printed() []string {
 	}
 	for k := range c.versions {
 		out = append(out, fmt.Sprintf("version %v", k))
+	}
+	for k := range c.revisions {
+		out = append(out, fmt.Sprintf("revision %v %+v", k, c.revisions[k]))
 	}
 	for id := range c.proposals {
 		out = append(out, fmt.Sprintf("proposal %+v", c.proposals[id].Record()))
@@ -130,6 +141,33 @@ func (tx *memTx) SaveEvidence(ctx context.Context, e application.Evidence) error
 	}
 	tx.s.collection.evidence[e.ID] = e
 	return nil
+}
+
+func (tx *memTx) RecordEvidenceRevision(_ context.Context, ws domain.WorkspaceID, id domain.EvidenceID,
+	r application.EvidenceRevision,
+) error {
+	key := evidenceRevisionKey{ws, id, r.Revision}
+	if _, found := tx.s.collection.revisions[key]; found {
+		return application.ErrDuplicate
+	}
+	if tx.s.collection.revisions == nil {
+		tx.s.collection.revisions = map[evidenceRevisionKey]application.EvidenceRevision{}
+	}
+	tx.s.collection.revisions[key] = r
+	return nil
+}
+
+func (tx *memTx) EvidenceRevisions(_ context.Context, ws domain.WorkspaceID, id domain.EvidenceID, before domain.Revision,
+	limit int,
+) ([]application.EvidenceRevision, error) {
+	var out []application.EvidenceRevision
+	for k := range tx.s.collection.revisions {
+		if k.workspace == ws && k.id == id && (before == 0 || k.revision < before) {
+			out = append(out, tx.s.collection.revisions[k])
+		}
+	}
+	slices.SortFunc(out, func(a, b application.EvidenceRevision) int { return cmp.Compare(b.Revision, a.Revision) })
+	return out[:min(limit, len(out))], nil
 }
 
 func (tx *memTx) EvidenceVersionSeen(

@@ -197,6 +197,10 @@ type ReadTx interface {
 	// Evidence returns the evidence with the ID, or an error classified
 	// [ErrNotFound].
 	Evidence(ctx context.Context, ws domain.WorkspaceID, id domain.EvidenceID) (Evidence, error)
+	// EvidenceRevisions returns up to limit snapshots, newest first. A nonzero
+	// before excludes itself and newer revisions.
+	EvidenceRevisions(ctx context.Context, ws domain.WorkspaceID, id domain.EvidenceID, before domain.Revision,
+		limit int) ([]EvidenceRevision, error)
 	// EvidenceOf returns the evidence the connection holds of the source
 	// object with the external ID, and whether it holds any. The store
 	// finds it through the index of that identity.
@@ -477,6 +481,8 @@ type Tx interface {
 	// A second piece of evidence of one source object in a connection is
 	// reported with [ErrDuplicate].
 	SaveEvidence(ctx context.Context, e Evidence) error
+	// RecordEvidenceRevision appends the snapshot of a material change.
+	RecordEvidenceRevision(ctx context.Context, ws domain.WorkspaceID, id domain.EvidenceID, r EvidenceRevision) error
 	// RecordEvidenceVersion puts the version of the source object on
 	// record for the connection. A version already on record stays as it
 	// is.

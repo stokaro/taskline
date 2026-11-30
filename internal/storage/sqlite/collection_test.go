@@ -18,7 +18,9 @@ import (
 )
 
 // The tables of source collection.
-var collectionTables = []string{"capture_proposals", "source_evidence", "source_evidence_versions", "source_progress"}
+var collectionTables = []string{
+	"capture_proposals", "source_evidence", "source_evidence_revisions", "source_evidence_versions", "source_progress",
+}
 
 // collectionEnv is a store with Acme's source connection and a fake
 // source behind it.
@@ -414,6 +416,7 @@ func TestExportAndRestoreKeepTheCollection(t *testing.T) {
 
 	_, want := export(c, e.s)
 	c.Assert(want.Tables["source_evidence"].Rows, qt.Equals, 3)
+	c.Assert(want.Tables["source_evidence_revisions"].Rows, qt.Equals, 3)
 	c.Assert(want.Tables["source_evidence_versions"].Rows, qt.Equals, 3)
 	c.Assert(want.Tables["capture_proposals"].Rows, qt.Equals, 3)
 	c.Assert(want.Tables["source_progress"].Rows, qt.Equals, 1)

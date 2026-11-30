@@ -67,6 +67,9 @@ type Evidence struct {
 	FirstSeenAt time.Time
 	ObservedAt  time.Time
 	ChangedAt   time.Time
+	// VerifiedAt is the latest observation that confirmed this source state.
+	// Older events can move ObservedAt forward without confirming it.
+	VerifiedAt time.Time
 	// Generation is the scan of its resource that last listed the object
 	// ([contract.Progress]).
 	Generation int64
@@ -74,6 +77,33 @@ type Evidence struct {
 	// zero. The identity, the version and the fingerprint stay, so the
 	// object is still deduplicated.
 	ContentRemovedAt time.Time
+}
+
+// EvidenceRevision captures a material source state at the time it was recorded.
+// It holds no cached source text, author, or participant records.
+type EvidenceRevision struct {
+	Revision        domain.Revision
+	Version         string
+	Fingerprint     string
+	State           EvidenceState
+	Status          contract.Status
+	DueDate         string
+	DueAt           time.Time
+	SourceUpdatedAt time.Time
+	ObservedAt      time.Time
+	VerifiedAt      time.Time
+	RecordedAt      time.Time
+	// Change is empty for the first snapshot recovered on upgrade.
+	Change contract.Change
+}
+
+// MaterialRevision returns the snapshot of a newly recorded material change.
+func (e Evidence) MaterialRevision(change contract.Change) EvidenceRevision {
+	return EvidenceRevision{
+		Revision: e.Revision, Version: e.Version, Fingerprint: e.Fingerprint, State: e.State, Status: e.Status,
+		DueDate: e.DueDate, DueAt: e.DueAt, SourceUpdatedAt: e.UpdatedAt, ObservedAt: e.ObservedAt,
+		VerifiedAt: e.VerifiedAt, RecordedAt: e.ChangedAt, Change: change,
+	}
 }
 
 // Known returns what deduplication needs of the evidence

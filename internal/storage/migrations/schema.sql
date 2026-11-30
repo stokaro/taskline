@@ -878,13 +878,33 @@ CREATE TABLE source_evidence (
     generation         INTEGER NOT NULL CHECK (generation >= 1),
     -- When retention removed the cached title and body; NULL while they
     -- are held.
-    content_removed_at TEXT,
+    content_removed_at TEXT, verified_at TEXT,
     CHECK ((scope = 'organization') = (organization_id IS NOT NULL)),
     CHECK (due_date IS NULL OR due_at IS NULL),
     PRIMARY KEY (workspace_id, id),
     UNIQUE (workspace_id, connection_id, external_id),
     FOREIGN KEY (workspace_id, connection_id) REFERENCES source_connections (workspace_id, id),
     FOREIGN KEY (workspace_id, organization_id) REFERENCES organizations (workspace_id, id)
+) STRICT;
+
+CREATE TABLE source_evidence_revisions (
+    workspace_id      TEXT NOT NULL,
+    evidence_id       TEXT NOT NULL,
+    revision          INTEGER NOT NULL CHECK (revision >= 1),
+    version           TEXT NOT NULL,
+    fingerprint       TEXT NOT NULL CHECK (length(fingerprint) = 64),
+    state             TEXT NOT NULL CHECK (state IN ('present', 'deleted', 'missing')),
+    status            TEXT CHECK (status IN ('open', 'done')),
+    due_date          TEXT,
+    due_at            TEXT,
+    source_updated_at TEXT NOT NULL,
+    observed_at       TEXT NOT NULL,
+    verified_at       TEXT,
+    recorded_at       TEXT NOT NULL,
+    change            TEXT CHECK (change IN ('new', 'changed', 'deleted', 'restored', 'missing')),
+    PRIMARY KEY (workspace_id, evidence_id, revision),
+    FOREIGN KEY (workspace_id, evidence_id) REFERENCES source_evidence (workspace_id, id),
+    CHECK (due_date IS NULL OR due_at IS NULL)
 ) STRICT;
 
 CREATE TABLE source_evidence_versions (
