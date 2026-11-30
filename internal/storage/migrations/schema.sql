@@ -1162,7 +1162,7 @@ CREATE TABLE source_schedules (
     CHECK (adaptive_interval_seconds BETWEEN adaptive_min_seconds AND adaptive_max_seconds), adaptive_changed INTEGER NOT NULL DEFAULT 0
     CHECK (adaptive_changed = 0 OR (adaptive_changed = 1 AND adaptive_interval_seconds > 0 AND pending_slot IS NOT NULL)), adaptive_reason TEXT
     CHECK (adaptive_reason IS NULL OR (adaptive_interval_seconds > 0 AND
-        adaptive_reason IN ('requested', 'source_changed', 'linked_deadline', 'linked_pin', 'current_task', 'unchanged', 'partial'))),
+        adaptive_reason IN ('requested', 'source_changed', 'linked_deadline', 'disputed_context', 'linked_pin', 'current_task', 'unchanged', 'partial'))),
     CHECK ((kind = 'interval') = (every_seconds IS NOT NULL)),
     CHECK ((kind = 'cron') = (cron IS NOT NULL)),
     CHECK (kind = 'interval' OR zone IS NOT NULL),

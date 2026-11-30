@@ -47,6 +47,7 @@ const (
 	CadenceRequested CadenceReason = "requested"
 	CadenceChanged   CadenceReason = "source_changed"
 	CadenceDeadline  CadenceReason = "linked_deadline"
+	CadenceDisputed  CadenceReason = "disputed_context"
 	CadencePinned    CadenceReason = "linked_pin"
 	CadenceCurrent   CadenceReason = "current_task"
 	CadenceIdle      CadenceReason = "unchanged"
@@ -55,7 +56,9 @@ const (
 
 // CadenceReasons lists the reasons that can be stored or sent to clients.
 func CadenceReasons() []CadenceReason {
-	return []CadenceReason{CadenceRequested, CadenceChanged, CadenceDeadline, CadencePinned, CadenceCurrent, CadenceIdle, CadencePartial}
+	return []CadenceReason{
+		CadenceRequested, CadenceChanged, CadenceDeadline, CadenceDisputed, CadencePinned, CadenceCurrent, CadenceIdle, CadencePartial,
+	}
 }
 
 func (c AdaptiveCadence) check(preferred schedule.Schedule, pending Occurrence) error {

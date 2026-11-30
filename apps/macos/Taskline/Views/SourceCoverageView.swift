@@ -187,6 +187,7 @@ private struct ScopeCoverage: View {
         case "requested": "Requested Refresh"
         case "source_changed": "Source Changed"
         case "linked_deadline": "Upcoming Linked Deadline"
+        case "disputed_context": "Disputed Context Evidence"
         case "linked_pin": "Pinned Linked Task"
         case "current_task": "Recently Resumed Linked Task"
         case "unchanged": "No Changes in the Last Complete Check"

@@ -245,6 +245,43 @@ func finishCadenceRun(c *qt.C, e *collectionEnv, r application.SourceRun, result
 	c.Assert(err, qt.IsNil)
 }
 
+func TestAdaptiveSourceCadenceRechecksDisputedContextEvidence(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newCollectionEnv(c, fake.Config{})
+	e.put("decision", "The review is scheduled for Friday", 1)
+	e.scan(c)
+	item := recordSourceContextItem(c, e, "decision", "The review is Friday.", domain.ContextTarget{})
+	set := func(state domain.ContextItemState, reason string) {
+		c.Helper()
+		statement := item.Statement
+		statement.State, statement.Reason = state, reason
+		res, err := e.svc.RecordContextItem(bounded(c), e.owner, application.RecordContextItem{
+			Workspace: e.ws, Key: e.f.key(), ID: item.ID, Expected: item.Revision, Statement: statement,
+		})
+		c.Assert(err, qt.IsNil)
+		updated, ok := res.Entity.(application.ContextItemEntity)
+		c.Assert(ok, qt.IsTrue)
+		item = updated.Item
+	}
+	const fast, preferred, slow = 2 * time.Minute, 10 * time.Minute, 30 * time.Minute
+	_, err := e.svc.SetSourceSchedule(bounded(c), e.owner.Principal, application.SetSourceSchedule{
+		Workspace: e.ws, Connection: e.conn.ID(), Resource: e.resource, Capability: e.access.Capability, Enabled: true,
+		Schedule: schedule.Schedule{Kind: schedule.KindInterval, Every: preferred},
+		Adaptive: application.AdaptiveBounds{Minimum: fast, Maximum: slow},
+	})
+	c.Assert(err, qt.IsNil)
+	set(domain.ContextDisputed, "A second participant mentioned Monday.")
+	finishCadenceRun(c, e, e.claimRun(c), application.RunOutcome{Pages: 1})
+	c.Assert(e.schedules(c)[0].Cadence.Reason, qt.Equals, application.CadenceDisputed)
+	c.Assert(e.schedules(c)[0].Cadence.Interval, qt.Equals, fast)
+	e.f.clock.advance(fast)
+	set(domain.ContextCurrent, "The organizer confirmed Friday.")
+	finishCadenceRun(c, e, e.claimRun(c), application.RunOutcome{Pages: 1})
+	c.Assert(e.schedules(c)[0].Cadence.Reason, qt.Equals, application.CadenceIdle)
+	c.Assert(e.schedules(c)[0].Cadence.Interval, qt.Equals, preferred)
+}
+
 // The table checks hold the invariants a stored schedule keeps, beside
 // the checks of the command layer.
 func TestScheduleConstraints(t *testing.T) {

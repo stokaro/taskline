@@ -733,6 +733,7 @@
         "requested",
         "source_changed",
         "linked_deadline",
+        "disputed_context",
         "linked_pin",
         "current_task",
         "unchanged",

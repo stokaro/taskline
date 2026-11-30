@@ -50,27 +50,35 @@ func (t txn) SourceTaskPriority(
 	now time.Time, horizon time.Duration,
 ) (application.CadenceReason, error) {
 	var priority string
-	err := t.tx.QueryRowContext(ctx, `WITH linked AS (
+	err := t.tx.QueryRowContext(ctx, `WITH available AS (
+	    SELECT workspace_id, id FROM source_evidence
+	     WHERE workspace_id = ?1 AND connection_id = ?2 AND resource = ?3
+	       AND state = 'present' AND verified_at IS NOT NULL
+	), linked AS (
 	    SELECT task.id, task.pinned, task.deadline_overdue_at
-	      FROM source_evidence AS e
+	      FROM available AS e
 	      JOIN capture_proposals AS p ON p.workspace_id = e.workspace_id AND p.evidence_id = e.id AND p.state = 'accepted'
 	      JOIN tasks AS task ON task.workspace_id = p.workspace_id AND task.id = p.task_id
-	     WHERE e.workspace_id = ?1 AND e.connection_id = ?2 AND e.resource = ?3
-	       AND e.state = 'present' AND e.verified_at IS NOT NULL
-	       AND task.status IN ('open', 'in_progress', 'waiting')
+	     WHERE task.status IN ('open', 'in_progress', 'waiting')
 	       AND task.archived_at IS NULL AND task.deleted_at IS NULL
 	)
 	SELECT CASE
 	    WHEN EXISTS (SELECT 1 FROM linked WHERE deadline_overdue_at > ?4 AND deadline_overdue_at <= ?5) THEN ?7
-	    WHEN EXISTS (SELECT 1 FROM linked WHERE pinned = 1) THEN ?8
+	    WHEN EXISTS (
+	        SELECT 1 FROM available AS e
+	          JOIN context_item_evidence AS d ON d.workspace_id = e.workspace_id AND d.evidence_id = e.id AND d.is_head = 1
+	          JOIN context_item_versions AS v ON v.workspace_id = d.workspace_id AND v.item_id = d.item_id AND v.revision = d.item_revision
+	         WHERE v.state = 'disputed' AND (v.effective_until IS NULL OR v.effective_until > ?4)
+	    ) THEN ?8
+	    WHEN EXISTS (SELECT 1 FROM linked WHERE pinned = 1) THEN ?9
 	    WHEN EXISTS (
 	        SELECT 1 FROM current_contexts AS current JOIN linked ON linked.id = current.target_id
 	         WHERE current.workspace_id = ?1 AND current.target_kind = 'task' AND current.resumed_at >= ?6
-	    ) THEN ?9
+	    ) THEN ?10
 	    ELSE ''
 	END`, ws.String(), connection.String(), resource, formatTime(now), formatTime(now.Add(horizon)),
-		formatTime(now.Add(-horizon)), string(application.CadenceDeadline), string(application.CadencePinned),
-		string(application.CadenceCurrent)).Scan(&priority)
+		formatTime(now.Add(-horizon)), string(application.CadenceDeadline), string(application.CadenceDisputed),
+		string(application.CadencePinned), string(application.CadenceCurrent)).Scan(&priority)
 	return application.CadenceReason(priority), errx.Wrap("read the linked collection priority", err)
 }
 
