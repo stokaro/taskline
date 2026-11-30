@@ -29,6 +29,29 @@ func (e *outbound) sender(name string, opts ...func(*application.AddChannel)) do
 	}}, opts...)...)
 }
 
+func TestChannelTestDeliveryUsesTheDisplayedPairing(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newOutbound(c)
+	out := e.sender("out", func(cmd *application.AddChannel) { cmd.Direction = domain.DirectionOutbound })
+	in := e.sender("inbound", func(cmd *application.AddChannel) { cmd.Direction = domain.DirectionInbound })
+	current, err := e.svc.GetChannel(t.Context(), e.actor, e.ws, out.ID())
+	c.Assert(err, qt.IsNil)
+	generation := current.State.Pairing.Generation
+	plan, err := e.svc.PlanChannelTest(t.Context(), e.actor, e.ws, out.ID(), current.Channel.Revision(), generation)
+	c.Assert(err, qt.IsNil)
+	c.Assert(plan.Decision.Verdict, qt.Equals, channelrouting.VerdictSend)
+	c.Assert(plan.Decision.Message.Kind(), qt.Equals, channelrouting.KindTest)
+	c.Assert(plan.Decision.Message.Actions(), qt.HasLen, 0)
+	c.Assert(plan.Peer, qt.Equals, current.State.Pairing.Peer)
+
+	_, err = e.svc.PlanChannelTest(t.Context(), e.actor, e.ws, out.ID(), current.Channel.Revision(), generation-1)
+	c.Assert(err, qt.ErrorIs, application.ErrRevisionConflict)
+	refused, err := e.svc.PlanChannelTest(t.Context(), e.actor, e.ws, in.ID(), in.Revision(), 0)
+	c.Assert(err, qt.IsNil)
+	c.Assert(refused.Decision.Refusal, qt.Equals, channelrouting.RefusedDirection)
+}
+
 // remind creates a task with a reminder after d and returns both.
 func (e *outbound) remind(title string, d time.Duration) (domain.Task, domain.Reminder) {
 	e.c.Helper()

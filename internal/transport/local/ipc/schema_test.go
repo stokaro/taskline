@@ -99,7 +99,7 @@ func methods() []method {
 		{ipc.MethodChannelsResume, reflect.TypeFor[ipc.ChangeChannelParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodChannelsPair, reflect.TypeFor[ipc.ChannelParams](), reflect.TypeFor[ipc.PairChannelResult]()},
 		{ipc.MethodChannelsUnpair, reflect.TypeFor[ipc.ChangeChannelParams](), reflect.TypeFor[ipc.MutationResult]()},
-		{ipc.MethodChannelsTest, reflect.TypeFor[ipc.ChannelParams](), reflect.TypeFor[ipc.TestChannelResult]()},
+		{ipc.MethodChannelsTest, reflect.TypeFor[ipc.TestChannelParams](), reflect.TypeFor[ipc.TestChannelResult]()},
 		{ipc.MethodChannelsRemove, reflect.TypeFor[ipc.ChangeChannelParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodSourcesList, reflect.TypeFor[ipc.ListSourcesParams](), reflect.TypeFor[ipc.ListSourcesResult]()},
 		{ipc.MethodSourcesRuns, reflect.TypeFor[ipc.SourceRunsParams](), reflect.TypeFor[ipc.SourceRunsResult]()},

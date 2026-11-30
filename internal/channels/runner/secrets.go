@@ -4,9 +4,12 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log/slog"
+	"time"
 
 	"github.com/go-extras/errx"
 
+	"github.com/stokaro/taskline/internal/application"
 	"github.com/stokaro/taskline/internal/channelrouting"
 	"github.com/stokaro/taskline/internal/channels"
 	"github.com/stokaro/taskline/internal/domain"
@@ -74,4 +77,31 @@ func (r *Runner) Test(ctx context.Context, kind domain.ChannelKind, id domain.Ch
 		return channels.Identity{}, err
 	}
 	return adapter.Identify(ctx, channels.Credentials{Token: token})
+}
+
+// DeliverTest sends a single synthetic ping. It never retries a send whose
+// outcome might be unknown and does not record task or reminder effects.
+func (r *Runner) DeliverTest(ctx context.Context, delivery application.ChannelTestDelivery) error {
+	message := delivery.Decision.Message
+	if delivery.Decision.Verdict != channelrouting.VerdictSend ||
+		message.Kind() != channelrouting.KindTest || message.Channel() != delivery.ChannelID || delivery.Peer.IsZero() {
+		return &channels.FaultError{Code: domain.FaultRejected, Op: "test"}
+	}
+	_, err := r.send(ctx, delivery.Kind, delivery.Workspace, delivery.ChannelID, delivery.Peer, delivery.Pairing, message)
+	var code domain.ChannelFault
+	var retryAt time.Time
+	if err != nil {
+		fault := faultOf(err)
+		code = fault.Code
+		if fault.RetryAfter > 0 {
+			retryAt = r.cfg.Clock.Now().Add(fault.RetryAfter)
+		}
+		r.failed(ctx, delivery.ChannelID, fault)
+	}
+	if recordErr := r.cfg.Commands.RecordChannelSend(
+		context.WithoutCancel(ctx), delivery.Workspace, delivery.ChannelID, code, retryAt); recordErr != nil {
+		r.log.LogAttrs(ctx, slog.LevelWarn, "could not record channel test health",
+			slog.String("channel_id", delivery.ChannelID.String()))
+	}
+	return err
 }

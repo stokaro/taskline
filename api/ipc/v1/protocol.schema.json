@@ -5666,6 +5666,35 @@
       ],
       "type": "object"
     },
+    "TestChannelParams": {
+      "additionalProperties": false,
+      "properties": {
+        "deliver": {
+          "type": "boolean"
+        },
+        "expected_revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "pairing_generation": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "id"
+      ],
+      "type": "object"
+    },
     "TestChannelResult": {
       "properties": {
         "fault": {
@@ -5677,8 +5706,17 @@
         "ok": {
           "type": "boolean"
         },
+        "refusal": {
+          "type": "string"
+        },
+        "sent": {
+          "type": "boolean"
+        },
         "status": {
           "type": "integer"
+        },
+        "uncertain": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -6310,7 +6348,7 @@
         "result": "#/$defs/SetChannelTokenResult"
       },
       "channels.test": {
-        "params": "#/$defs/ChannelParams",
+        "params": "#/$defs/TestChannelParams",
         "result": "#/$defs/TestChannelResult"
       },
       "channels.unpair": {

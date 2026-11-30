@@ -112,6 +112,9 @@ struct NotificationChannelsView: View {
                     .disabled(channel.paused)
             }
             Button("Test Bot") { test(channel) }
+            if channel.pairing.status == "paired", !channel.paused, ["outbound", "both"].contains(channel.direction) {
+                Button("Send Test Message") { test(channel, deliver: true) }
+            }
             if channel.pairing.status == "paired" || channel.pairing.status == "pending" {
                 Button("Unpair Bot") { change(channel, .unpair) }
             }
@@ -173,10 +176,17 @@ struct NotificationChannelsView: View {
         }
     }
 
-    private func test(_ channel: IPC.Channel) {
+    private func test(_ channel: IPC.Channel, deliver: Bool = false) {
         perform {
-            let reply = try await store.testNotificationChannel(channel)
-            if reply.ok {
+            let reply = try await store.testNotificationChannel(channel, deliver: deliver)
+            if deliver { await refresh() }
+            if reply.sent == true {
+                result = "Test Message Sent"
+            } else if reply.uncertain == true {
+                problem = "Telegram Couldn’t Confirm Delivery"
+            } else if reply.refusal != nil {
+                problem = "This Channel Can’t Send a Test Message"
+            } else if reply.ok {
                 if let handle = reply.identity?.handle {
                     result = "Connected as @\(handle)."
                 } else {

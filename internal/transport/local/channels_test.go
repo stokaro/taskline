@@ -15,6 +15,7 @@ import (
 	"github.com/google/go-cmp/cmp/cmpopts"
 
 	"github.com/stokaro/taskline/internal/application"
+	"github.com/stokaro/taskline/internal/channelrouting"
 	"github.com/stokaro/taskline/internal/channels"
 	"github.com/stokaro/taskline/internal/domain"
 	"github.com/stokaro/taskline/internal/platform/tz"
@@ -66,6 +67,7 @@ type fakeChannels struct {
 	getErr  error
 	list    []application.ChannelEntity
 	started application.PairingStarted
+	plan    application.ChannelTestDelivery
 }
 
 func (f *fakeChannels) record(event string, a application.Actor, cmd any) {
@@ -201,6 +203,23 @@ func (s *fakeSecrets) Test(_ context.Context, kind domain.ChannelKind, id domain
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.who, s.fault
+}
+
+func (f *fakeChannels) PlanChannelTest(
+	_ context.Context, actor application.Actor, _ domain.WorkspaceID, _ domain.ChannelID,
+	expected domain.Revision, generation int64,
+) (application.ChannelTestDelivery, error) {
+	f.record("plan-test", actor, [2]int64{int64(expected), generation})
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.plan, f.getErr
+}
+
+func (s *fakeSecrets) DeliverTest(_ context.Context, delivery application.ChannelTestDelivery) error {
+	s.trace.add("deliver " + delivery.ChannelID.String())
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.fault
 }
 
 // errStore is the failure of a secret store as the channel runner
@@ -793,6 +812,38 @@ func TestChannelTest(t *testing.T) {
 	s.trace.take()
 	c.Assert(code(c, p.call(5, ipc.MethodChannelsTest, jsontext.Value(chanRef))), qt.Equals, ipc.CodeForbidden)
 	c.Assert(s.trace.take(), qt.DeepEquals, []string{"get"}, qt.Commentf("a refused caller reaches no provider"))
+}
+
+func TestChannelTestDeliveryChecksThePlanAndReportsUncertainSends(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	s := newChannels(c)
+	p := s.peer(c)
+	params := jsontext.Value(`{"workspace_id":"` + wsID + `","id":"` + chanA + `",` +
+		`"deliver":true,"expected_revision":3,"pairing_generation":7}`)
+	s.svc.set(func(f *fakeChannels) {
+		f.plan = application.ChannelTestDelivery{Decision: channelrouting.Decision{
+			Verdict: channelrouting.VerdictRefuse, Refusal: channelrouting.RefusedUnpaired,
+		}}
+	})
+	got := result[ipc.TestChannelResult](c, p.call(1, ipc.MethodChannelsTest, params))
+	c.Assert(got, qt.DeepEquals, ipc.TestChannelResult{Refusal: "unpaired"})
+	c.Assert(s.trace.take(), qt.DeepEquals, []string{"plan-test"})
+	c.Assert(s.svc.last(), qt.Equals, [2]int64{3, 7})
+
+	s.svc.set(func(f *fakeChannels) {
+		f.plan = application.ChannelTestDelivery{
+			ChannelID: f.entity.Channel.ID(), Decision: channelrouting.Decision{Verdict: channelrouting.VerdictSend},
+		}
+	})
+	got = result[ipc.TestChannelResult](c, p.call(2, ipc.MethodChannelsTest, params))
+	c.Assert(got, qt.DeepEquals, ipc.TestChannelResult{OK: true, Sent: true})
+	c.Assert(s.trace.take(), qt.DeepEquals, []string{"plan-test", "deliver " + chanA})
+
+	s.secrets.faulty(&channels.FaultError{Code: domain.FaultUnavailable, Op: "send", Ambiguous: true})
+	got = result[ipc.TestChannelResult](c, p.call(3, ipc.MethodChannelsTest, params))
+	c.Assert(got, qt.DeepEquals, ipc.TestChannelResult{Fault: "unavailable", Uncertain: true})
+	c.Assert(s.trace.take(), qt.DeepEquals, []string{"plan-test", "deliver " + chanA})
 }
 
 // TestChannelsWithoutASecretStore: a core that keeps no channel secrets

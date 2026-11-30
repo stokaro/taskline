@@ -591,13 +591,19 @@ func pairingText(out ipc.PairChannelResult) string {
 }
 
 func channelTestCmd(env Env) *cobra.Command {
-	return channelRead(env, "test NAME", "Ask the provider whom the stored token of a channel belongs to",
-		"Ask the provider whom the stored token of a channel belongs to. The test sends no message and needs no "+
-			"pairing. The command fails when the provider refuses the token, cannot be reached, or the channel has no "+
-			"token stored.",
+	var deliver bool
+	cmd := channelRead(env, "test NAME", "Ask the provider whom the stored token of a channel belongs to",
+		"Ask the provider whom the stored token belongs to. The check works before pairing and requires a usable "+
+			"provider token. With --deliver, send one synthetic message to the paired outbound chat.",
 		func(ctx context.Context, s *session, ch ipc.Channel) (ipc.TestChannelResult, error) {
 			var out ipc.TestChannelResult
-			err := s.cl.Call(ctx, ipc.MethodChannelsTest, ipc.ChannelParams{WorkspaceID: s.ws, ID: ch.ID}, &out)
+			p := ipc.TestChannelParams{Deliver: deliver}
+			p.WorkspaceID, p.ID = s.ws, ch.ID
+			if deliver {
+				p.ExpectedRevision = ch.Revision
+				p.PairingGeneration = ch.Pairing.Generation
+			}
+			err := s.cl.Call(ctx, ipc.MethodChannelsTest, p, &out)
 			return out, err
 		},
 		func(p printer, ch ipc.Channel, out ipc.TestChannelResult) error {
@@ -610,14 +616,29 @@ func channelTestCmd(env Env) *cobra.Command {
 			if err == nil && !out.OK {
 				// The result is printed, and the command fails, so a
 				// script sees the fault in its exit status.
-				return errors.New("the channel " + ch.Name + " failed its test: " + string(out.Fault))
+				reason := string(out.Fault)
+				if out.Refusal != "" {
+					reason = out.Refusal
+				}
+				return errors.New("the channel " + ch.Name + " failed its test: " + reason)
 			}
 			return err
 		})
+	cmd.Flags().BoolVar(&deliver, "deliver", false, "send one test message to the paired outbound chat")
+	return cmd
 }
 
 // testText describes the answer of a channel test.
 func testText(name string, out ipc.TestChannelResult) string {
+	if out.Sent {
+		return name + ": test message sent"
+	}
+	if out.Refusal != "" {
+		return name + ": test message refused (" + out.Refusal + ")"
+	}
+	if out.Uncertain {
+		return name + ": test message delivery could not be confirmed"
+	}
 	if !out.OK {
 		text := name + ": " + string(out.Fault)
 		if out.Status != 0 {

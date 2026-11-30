@@ -4220,6 +4220,16 @@
         }
       }
     },
+    "Send Test Message" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отправить тестовое сообщение"
+          }
+        }
+      }
+    },
     "Send this command to the bot in a private Telegram chat." : {
       "localizations" : {
         "ru" : {
@@ -4886,6 +4896,16 @@
         }
       }
     },
+    "Telegram Couldn’t Confirm Delivery" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telegram не подтвердил доставку"
+          }
+        }
+      }
+    },
     "Telegram is limiting requests." : {
       "localizations" : {
         "ru" : {
@@ -4902,6 +4922,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Проверить бота"
+          }
+        }
+      }
+    },
+    "Test Message Sent" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Тестовое сообщение отправлено"
           }
         }
       }
@@ -5258,6 +5288,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Название того, что вы продолжили последним, сокращённое по ширине."
+          }
+        }
+      }
+    },
+    "This Channel Can’t Send a Test Message" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Этот канал не может отправить тестовое сообщение"
           }
         }
       }

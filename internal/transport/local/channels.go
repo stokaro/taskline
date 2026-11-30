@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/stokaro/taskline/internal/application"
+	"github.com/stokaro/taskline/internal/channelrouting"
 	"github.com/stokaro/taskline/internal/channels"
 	"github.com/stokaro/taskline/internal/domain"
 	"github.com/stokaro/taskline/internal/transport/local/ipc"
@@ -28,6 +29,10 @@ type ChannelService interface {
 	GetChannel(
 		ctx context.Context, actor application.Actor, ws domain.WorkspaceID, id domain.ChannelID,
 	) (application.ChannelEntity, error)
+	PlanChannelTest(
+		ctx context.Context, actor application.Actor, ws domain.WorkspaceID, id domain.ChannelID,
+		expected domain.Revision, pairingGeneration int64,
+	) (application.ChannelTestDelivery, error)
 }
 
 // ChannelSecrets keeps the secrets of channels and tests a stored token,
@@ -43,6 +48,7 @@ type ChannelSecrets interface {
 	// Test asks the provider whom the stored token belongs to. A failure
 	// of the provider or of the secret is a [*channels.FaultError].
 	Test(ctx context.Context, kind domain.ChannelKind, id domain.ChannelID) (channels.Identity, error)
+	DeliverTest(ctx context.Context, delivery application.ChannelTestDelivery) error
 }
 
 // secretStoreError is the failure of a channel method at the secret
@@ -415,6 +421,11 @@ func (s *Server) pairChannel(ctx context.Context, actor application.Actor, param
 	if err != nil {
 		return nil, err
 	}
+	unlock, err := s.lockChannels(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
 	started, err := s.cfg.Service.PairChannel(ctx, actor, application.PairChannel{Workspace: ws, ID: id})
 	if err != nil {
 		return nil, err
@@ -424,13 +435,19 @@ func (s *Server) pairChannel(ctx context.Context, actor application.Actor, param
 	}, nil
 }
 
-// testChannel asks the provider whom the stored token of a channel
-// belongs to. A fault of the provider or of the secret is the answer,
-// not an error: the method worked and found the channel unusable.
+// testChannel checks a bot token or sends one explicit, synthetic ping.
 func (s *Server) testChannel(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error) {
-	ws, id, err := channelRef(params)
-	if err != nil {
+	var p ipc.TestChannelParams
+	if err := decodeParams(params, &p); err != nil {
+		return nil, invalidParams(err)
+	}
+	ws, errs := parse(nil, "workspace_id", p.WorkspaceID, domain.ParseWorkspaceID)
+	id, errs := parse(errs, "id", p.ID, domain.ParseChannelID)
+	if err := errors.Join(errs...); err != nil {
 		return nil, err
+	}
+	if p.Deliver {
+		return s.sendChannelTest(ctx, actor, ws, id, domain.Revision(p.ExpectedRevision), p.PairingGeneration)
 	}
 	e, err := s.cfg.Service.GetChannel(ctx, actor, ws, id)
 	if err != nil {
@@ -440,13 +457,45 @@ func (s *Server) testChannel(ctx context.Context, actor application.Actor, param
 		return nil, errNoChannelSecrets
 	}
 	who, err := s.cfg.ChannelSecrets.Test(ctx, e.Channel.Record().Kind, id)
-	if f, ok := errors.AsType[*channels.FaultError](err); ok {
-		return ipc.TestChannelResult{Fault: ipc.ChannelFault(f.Code), Status: f.Status}, nil
+	if err != nil {
+		return channelTestFault(err, false)
 	}
+	return ipc.TestChannelResult{OK: true, Identity: &ipc.ChannelIdentity{ID: who.ID, Name: who.Name, Handle: who.Handle}}, nil
+}
+
+func (s *Server) sendChannelTest(
+	ctx context.Context, actor application.Actor, ws domain.WorkspaceID, id domain.ChannelID,
+	revision domain.Revision, pairingGeneration int64,
+) (any, error) {
+	// Keep the pairing and token stable while an explicit send is running.
+	unlock, err := s.lockChannels(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return ipc.TestChannelResult{OK: true, Identity: &ipc.ChannelIdentity{ID: who.ID, Name: who.Name, Handle: who.Handle}}, nil
+	defer unlock()
+	delivery, err := s.cfg.Service.PlanChannelTest(ctx, actor, ws, id, revision, pairingGeneration)
+	if err != nil {
+		return nil, err
+	}
+	if delivery.Decision.Verdict != channelrouting.VerdictSend {
+		return ipc.TestChannelResult{Refusal: string(delivery.Decision.Refusal)}, nil
+	}
+	if s.cfg.ChannelSecrets == nil {
+		return nil, errNoChannelSecrets
+	}
+	if err := s.cfg.ChannelSecrets.DeliverTest(ctx, delivery); err != nil {
+		return channelTestFault(err, true)
+	}
+	return ipc.TestChannelResult{OK: true, Sent: true}, nil
+}
+
+func channelTestFault(err error, delivery bool) (any, error) {
+	if fault, ok := errors.AsType[*channels.FaultError](err); ok {
+		return ipc.TestChannelResult{
+			Fault: ipc.ChannelFault(fault.Code), Status: fault.Status, Uncertain: delivery && fault.Ambiguous,
+		}, nil
+	}
+	return nil, err
 }
 
 // removeChannel removes the secrets of a channel and then the channel,

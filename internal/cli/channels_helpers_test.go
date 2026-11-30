@@ -14,6 +14,7 @@ import (
 	"github.com/go-extras/errx"
 
 	"github.com/stokaro/taskline/internal/application"
+	"github.com/stokaro/taskline/internal/channelrouting"
 	"github.com/stokaro/taskline/internal/channels"
 	"github.com/stokaro/taskline/internal/domain"
 	"github.com/stokaro/taskline/internal/platform/ids"
@@ -264,6 +265,23 @@ func (f *fakeChannels) GetChannel(
 	return f.list[i], nil
 }
 
+func (f *fakeChannels) PlanChannelTest(
+	ctx context.Context, actor application.Actor, ws domain.WorkspaceID, id domain.ChannelID,
+	revision domain.Revision, generation int64,
+) (application.ChannelTestDelivery, error) {
+	e, err := f.GetChannel(ctx, actor, ws, id)
+	if err != nil {
+		return application.ChannelTestDelivery{}, err
+	}
+	if e.Channel.Revision() != revision || e.State.Pairing.Generation != generation {
+		return application.ChannelTestDelivery{}, errx.ClassifyNew("the channel changed", application.ErrRevisionConflict)
+	}
+	return application.ChannelTestDelivery{
+		ChannelID: id, Kind: e.Channel.Record().Kind, Peer: e.State.Pairing.Peer,
+		Decision: channelrouting.Test(channelrouting.Target{Channel: e.Channel, State: e.State}),
+	}, nil
+}
+
 // learn changes the state of the channel with the name, as the runner
 // does while the channel runs.
 func (f *fakeChannels) learn(name string, change func(e *application.ChannelEntity)) {
@@ -317,6 +335,11 @@ func (s *fakeTokens) Test(_ context.Context, _ domain.ChannelKind, id domain.Cha
 		return channels.Identity{}, s.fault
 	}
 	return channels.Identity{ID: "4242", Name: "Taskline work", Handle: "taskline_work_bot"}, nil
+}
+
+func (s *fakeTokens) DeliverTest(ctx context.Context, delivery application.ChannelTestDelivery) error {
+	_, err := s.Test(ctx, delivery.Kind, delivery.ChannelID)
+	return err
 }
 
 func (s *fakeTokens) set(fn func(s *fakeTokens)) {

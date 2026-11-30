@@ -10,6 +10,7 @@ import (
 	qt "github.com/frankban/quicktest"
 
 	"github.com/stokaro/taskline/internal/application"
+	"github.com/stokaro/taskline/internal/channelrouting"
 	"github.com/stokaro/taskline/internal/channels"
 	"github.com/stokaro/taskline/internal/channels/runner"
 	"github.com/stokaro/taskline/internal/domain"
@@ -83,7 +84,9 @@ type adapter struct {
 	updates  []domain.ChannelUpdate
 	receives int
 	answered []string
+	sent     []channels.Outgoing
 	fail     error
+	sendErr  error
 }
 
 func (*adapter) Kind() domain.ChannelKind { return domain.ChannelTelegram }
@@ -92,8 +95,11 @@ func (*adapter) Identify(context.Context, channels.Credentials) (channels.Identi
 	return channels.Identity{ID: "7"}, nil
 }
 
-func (*adapter) Send(context.Context, channels.Credentials, domain.ChannelPeer, channels.Outgoing) (channels.Receipt, error) {
-	return channels.Receipt{}, nil
+func (a *adapter) Send(
+	_ context.Context, _ channels.Credentials, _ domain.ChannelPeer, message channels.Outgoing,
+) (channels.Receipt, error) {
+	a.sent = append(a.sent, message)
+	return channels.Receipt{}, a.sendErr
 }
 
 func (a *adapter) Receive(context.Context, channels.Credentials, int64, time.Duration) ([]domain.ChannelUpdate, error) {
@@ -146,6 +152,29 @@ func newFixture(c *qt.C) *fixture {
 		Random: bytes.NewReader(bytes.Repeat([]byte{7}, 64)),
 	})
 	return f
+}
+
+func TestAChannelTestMessageHasNoActionsOrRetry(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	f := newFixture(c)
+	id := f.channel.Channel.ID()
+	ctx := t.Context()
+	c.Assert(f.run.StoreSecrets(ctx, domain.ChannelTelegram, id, []byte("synthetic")), qt.IsNil)
+	peer := domain.ChannelPeer{Conversation: "44", Sender: "44"}
+	state := f.channel.State
+	state.Pairing = domain.ChannelPairing{Status: domain.PairingDone, Peer: peer, Generation: 1}
+	to := channelrouting.Target{Channel: f.channel.Channel, State: state}
+	ping := application.ChannelTestDelivery{
+		ChannelID: id, Workspace: f.channel.Channel.Record().WorkspaceID, Kind: domain.ChannelTelegram,
+		Peer: peer, Pairing: state.Pairing.Generation, Decision: channelrouting.Test(to),
+	}
+	f.bot.sendErr = &channels.FaultError{Code: domain.FaultUnavailable, Op: "send", Ambiguous: true}
+	c.Assert(f.run.DeliverTest(ctx, ping), qt.ErrorIs, f.bot.sendErr)
+	c.Assert(f.bot.sent, qt.HasLen, 1)
+	c.Assert(f.bot.sent[0].Message.Kind(), qt.Equals, channelrouting.KindTest)
+	c.Assert(f.bot.sent[0].References, qt.HasLen, 0)
+	c.Assert(f.cmd.sendHealth, qt.DeepEquals, []domain.ChannelFault{domain.FaultUnavailable})
 }
 
 func TestStoreAndRemoveSecrets(t *testing.T) {

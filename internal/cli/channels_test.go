@@ -292,7 +292,7 @@ func TestChannelTokenSources(t *testing.T) {
 func TestChannelPairAndTestOutput(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)
-	h, _, tokens := channelsHarness(c)
+	h, ch, tokens := channelsHarness(c)
 	h.ok("channel", "add", "home", "--kind", "telegram")
 	code, err := domain.NewPairingCode(strings.NewReader(pairingRandom))
 	c.Assert(err, qt.IsNil)
@@ -317,10 +317,24 @@ func TestChannelPairAndTestOutput(t *testing.T) {
 		OK: true, Identity: &ipc.ChannelIdentity{ID: "4242", Name: "Taskline work", Handle: "taskline_work_bot"},
 	})
 
+	out, errOut, status := h.run("channel", "test", "home", "--deliver")
+	c.Assert(status, qt.Equals, 1)
+	c.Assert(out, qt.Equals, "home: test message refused (unpaired)\n")
+	c.Assert(errOut, qt.Equals, "taskline: the channel home failed its test: unpaired\n")
+	ch.learn("home", func(entity *application.ChannelEntity) {
+		entity.State.Pairing = domain.ChannelPairing{
+			Status: domain.PairingDone, Generation: 7,
+			Peer: domain.ChannelPeer{Conversation: "99", Sender: "99"},
+		}
+	})
+	c.Assert(h.ok("channel", "test", "home", "--deliver"), qt.Equals, "home: test message sent\n")
+	c.Assert(decode[ipc.TestChannelResult](c, h.ok("channel", "test", "home", "--deliver", "--json")),
+		qt.DeepEquals, ipc.TestChannelResult{OK: true, Sent: true})
+
 	tokens.set(func(s *fakeTokens) {
 		s.fault = &channels.FaultError{Code: domain.FaultUnauthorized, Op: "identify", Status: 401}
 	})
-	out, errOut, status := h.run("channel", "test", "home")
+	out, errOut, status = h.run("channel", "test", "home")
 	c.Assert(status, qt.Equals, 1)
 	c.Assert(out, qt.Equals, "home: unauthorized (provider status 401)\n")
 	c.Assert(errOut, qt.Equals, "taskline: the channel home failed its test: unauthorized\n")

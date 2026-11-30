@@ -7,6 +7,9 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/go-extras/errx"
+
+	"github.com/stokaro/taskline/internal/channelrouting"
 	"github.com/stokaro/taskline/internal/domain"
 )
 
@@ -584,6 +587,43 @@ func (s *Service) GetChannel(ctx context.Context, actor Actor, ws domain.Workspa
 		return ChannelEntity{}, err
 	}
 	return out, nil
+}
+
+// ChannelTestDelivery describes one synthetic ping to a configured peer.
+type ChannelTestDelivery struct {
+	ChannelID domain.ChannelID
+	Workspace domain.WorkspaceID
+	Kind      domain.ChannelKind
+	Peer      domain.ChannelPeer
+	Pairing   int64
+	Decision  channelrouting.Decision
+}
+
+// PlanChannelTest authorizes an explicit test of the selected channel
+// revision. It names no task or reminder.
+func (s *Service) PlanChannelTest(
+	ctx context.Context, actor Actor, ws domain.WorkspaceID, id domain.ChannelID, expected domain.Revision, pairingGeneration int64,
+) (ChannelTestDelivery, error) {
+	if expected < 1 {
+		return ChannelTestDelivery{}, domain.Invalid("expected_revision", domain.ReasonRequired, "the channel revision is required")
+	}
+	entity, err := s.GetChannel(ctx, actor, ws, id)
+	if err != nil {
+		return ChannelTestDelivery{}, err
+	}
+	if entity.Channel.Revision() != expected {
+		return ChannelTestDelivery{}, revisionConflict(expected, entity)
+	}
+	pairing := entity.State.Pairing
+	target := s.target(StoredChannel{Channel: entity.Channel, State: entity.State})
+	decision := channelrouting.Test(target)
+	if decision.Verdict == channelrouting.VerdictSend && pairing.Generation != pairingGeneration {
+		return ChannelTestDelivery{}, errx.ClassifyNew("the channel pairing changed", ErrRevisionConflict)
+	}
+	return ChannelTestDelivery{
+		ChannelID: id, Workspace: ws, Kind: entity.Channel.Record().Kind,
+		Peer: pairing.Peer, Pairing: pairing.Generation, Decision: decision,
+	}, nil
 }
 
 // channelEntity returns a stored channel as a query returns it, with the

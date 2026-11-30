@@ -157,6 +157,21 @@ extension IPC {
         }
     }
 
+    struct TestChannelParams: Encodable, Sendable {
+        let workspaceID: String
+        let id: String
+        let deliver: Bool?
+        let expectedRevision: Int64?
+        let pairingGeneration: Int64?
+
+        enum CodingKeys: String, CodingKey {
+            case workspaceID = "workspace_id"
+            case id, deliver
+            case expectedRevision = "expected_revision"
+            case pairingGeneration = "pairing_generation"
+        }
+    }
+
     public struct AddChannelParams: Codable, Hashable, Sendable {
         public var workspaceID: String
         public var idempotencyKey: String
@@ -314,12 +329,15 @@ extension IPC {
 
     public struct TestChannelResult: Codable, Hashable, Sendable {
         public var ok: Bool
+        public var sent: Bool?
+        public var refusal: String?
+        public var uncertain: Bool?
         public var identity: ChannelIdentity?
         public var fault: String?
         public var status: Int?
 
         enum CodingKeys: String, CodingKey, CaseIterable {
-            case ok, identity, fault, status
+            case ok, sent, refusal, uncertain, identity, fault, status
         }
     }
 }

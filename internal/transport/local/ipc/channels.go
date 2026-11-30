@@ -237,11 +237,19 @@ type ListChannelsResult struct {
 	Channels []Channel `json:"channels" jsonschema:"maxItems=20"`
 }
 
-// ChannelParams names a channel. The methods channels.get, channels.pair
-// and channels.test take it.
+// ChannelParams names a channel for channels.get and channels.pair.
 type ChannelParams struct {
 	WorkspaceID string `json:"workspace_id" jsonschema:"format=uuid"`
 	ID          string `json:"id" jsonschema:"format=uuid"`
+}
+
+// TestChannelParams checks the token, or sends one synthetic ping when
+// Deliver is true. A ping uses the displayed revision and pairing generation.
+type TestChannelParams struct {
+	ChannelParams
+	Deliver           bool  `json:"deliver,omitzero"`
+	ExpectedRevision  int64 `json:"expected_revision,omitzero" jsonschema:"minimum=1"`
+	PairingGeneration int64 `json:"pairing_generation,omitzero" jsonschema:"minimum=0"`
 }
 
 // AddChannelParams creates a channel and stores its token. A setting left
@@ -332,12 +340,17 @@ type ChannelIdentity struct {
 // TestChannelResult answers channels.test. OK says that the provider
 // accepted the stored token, and Identity is then whom it belongs to;
 // otherwise Fault classifies the failure, a missing token included, and
-// Status is the provider's status code when it gave one.
+// Status is the provider's status code when it gave one. For a ping, Sent
+// denotes confirmed delivery. Refusal reports a local routing decision,
+// and Uncertain reports an ambiguous provider response.
 type TestChannelResult struct {
-	OK       bool             `json:"ok"`
-	Identity *ChannelIdentity `json:"identity,omitzero"`
-	Fault    ChannelFault     `json:"fault,omitzero"`
-	Status   int              `json:"status,omitzero"`
+	OK        bool             `json:"ok"`
+	Sent      bool             `json:"sent,omitzero"`
+	Refusal   string           `json:"refusal,omitzero"`
+	Uncertain bool             `json:"uncertain,omitzero"`
+	Identity  *ChannelIdentity `json:"identity,omitzero"`
+	Fault     ChannelFault     `json:"fault,omitzero"`
+	Status    int              `json:"status,omitzero"`
 }
 
 // ChannelOf renders a channel as a command left it. The refused updates
