@@ -58,6 +58,8 @@ Field authority is explicit: a user-confirmed value remains protected by `FieldO
 
 A configured narrow rule can update its source-owned structured status, owner or deadline through ordinary commands without asking on every scan. Uncertain prose, conflicting authorities and manual overrides produce a `ReconciliationConflict` or proposal instead. A conflict records competing revisions/evidence, affected fields, impact and resolution; repeated observations update one conflict rather than generating another Inbox row. No silent last-write-wins rule is introduced.
 
+The compact context card shows verifiable closure and deadline changes from an accepted source under **Source Changes to Review**. It compares the exact accepted revision, the latest verified source revision and the retained task value. Replayed scans keep the same evidence IDs. It provides the source link and both date values if a deadline differs. A source change leaves the user's deadline, task status and reminders in place. If an upgrade has no historical snapshot for the accepted version, the card omits the comparison.
+
 Automatic completion/cancellation needs configured authority, a verified mapping from that source event to this obligation, and deterministic lifecycle preconditions. A reply or merged pull request does not by itself establish that every linked commitment is fulfilled. Reopening is likewise an explicit command or authorized rule with evidence, never an accidental result of replaying an old request. The existing reminder-generation and stale-action rules apply to every permitted transition.
 
 ## 5. Review conditions and waiting

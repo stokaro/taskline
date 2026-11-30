@@ -120,6 +120,7 @@ enum ProtocolMembers {
         ("GetContextResult", keys(IPC.GetContextResult.CodingKeys.self)),
         ("ContextCard", keys(IPC.ContextCard.CodingKeys.self)),
         ("ContextSnapshot", keys(IPC.ContextSnapshot.CodingKeys.self)),
+        ("ContextConflict", keys(IPC.ContextConflict.CodingKeys.self)),
         ("ContextChangesParams", keys(IPC.ContextChangesParams.CodingKeys.self)),
         ("ContextChangesResult", keys(IPC.ContextChangesResult.CodingKeys.self)),
         ("ContextChange", keys(IPC.ContextChange.CodingKeys.self)),

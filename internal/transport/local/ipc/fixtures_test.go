@@ -504,7 +504,7 @@ func fixtures(c *qt.C) []fixture {
 			Kind: "group", ID: fxGroup, Name: "Paperwork", Revision: 1,
 			NextTasks: []ipc.TaskSummary{}, Recent: []ipc.ContextActivity{},
 			Snapshot: &ipc.ContextSnapshot{
-				Version: 1, Uncertain: []ipc.ContextItemView{}, Actions: []ipc.ContextObligation{},
+				Version: 2, Uncertain: []ipc.ContextItemView{}, Actions: []ipc.ContextObligation{},
 				Knowledge: []ipc.ContextItemView{{
 					Item: ipc.ContextItem{
 						ID: "7bed8af9-9780-4124-ba8e-ac522d2cbb5c", GroupID: fxGroup, Revision: 1,
@@ -515,6 +515,12 @@ func fixtures(c *qt.C) []fixture {
 				}},
 				Waiting: []ipc.ContextObligation{{
 					TaskID: fxTaskA, Revision: 1, Title: "Wait for the approval", Status: "open", ReviewAt: fxTime(30),
+				}},
+				Conflicts: []ipc.ContextConflict{{
+					TaskID: fxTaskA, TaskRevision: 1, Title: "Wait for the approval", Field: "deadline", VerifiedAt: fxTime(10),
+					Accepted:      ipc.ContextEvidenceRef{EvidenceID: fxSource, Revision: 1},
+					Observed:      ipc.ContextEvidenceRef{EvidenceID: fxSource, Revision: 2},
+					SourceDueDate: "2026-12-10", SourceURL: "https://example.test/issue/42",
 				}},
 			},
 		}}},

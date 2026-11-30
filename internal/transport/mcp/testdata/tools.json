@@ -54,6 +54,27 @@
                 "format": "date-time",
                 "type": "string"
               },
+              "source": {
+                "properties": {
+                  "evidence_id": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "revision": {
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "evidence_id",
+                  "revision"
+                ],
+                "type": "object"
+              },
+              "source_url": {
+                "format": "uri",
+                "type": "string"
+              },
               "statement": {
                 "properties": {
                   "item": {
@@ -193,13 +214,17 @@
           "maxItems": 20,
           "type": "array"
         },
+        "coverage_incomplete": {
+          "type": "boolean"
+        },
         "more": {
           "type": "boolean"
         }
       },
       "required": [
         "changes",
-        "more"
+        "more",
+        "coverage_incomplete"
       ],
       "type": "object"
     },
@@ -669,6 +694,101 @@
                   "maxItems": 10,
                   "type": "array"
                 },
+                "conflicts": {
+                  "items": {
+                    "properties": {
+                      "accepted": {
+                        "properties": {
+                          "evidence_id": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "revision": {
+                            "minimum": 1,
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "evidence_id",
+                          "revision"
+                        ],
+                        "type": "object"
+                      },
+                      "field": {
+                        "enum": [
+                          "status",
+                          "deadline"
+                        ],
+                        "type": "string"
+                      },
+                      "observed": {
+                        "properties": {
+                          "evidence_id": {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          "revision": {
+                            "minimum": 1,
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "evidence_id",
+                          "revision"
+                        ],
+                        "type": "object"
+                      },
+                      "source_due_at": {
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      "source_due_date": {
+                        "format": "date",
+                        "type": "string"
+                      },
+                      "source_url": {
+                        "format": "uri",
+                        "type": "string"
+                      },
+                      "task_due_at": {
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      "task_due_date": {
+                        "format": "date",
+                        "type": "string"
+                      },
+                      "task_id": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "task_revision": {
+                        "minimum": 1,
+                        "type": "integer"
+                      },
+                      "title": {
+                        "maxLength": 200,
+                        "type": "string"
+                      },
+                      "verified_at": {
+                        "format": "date-time",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "task_id",
+                      "title",
+                      "task_revision",
+                      "field",
+                      "accepted",
+                      "observed",
+                      "verified_at"
+                    ],
+                    "type": "object"
+                  },
+                  "maxItems": 6,
+                  "type": "array"
+                },
                 "knowledge": {
                   "items": {
                     "properties": {
@@ -800,6 +920,9 @@
                   },
                   "maxItems": 6,
                   "type": "array"
+                },
+                "more_conflicts": {
+                  "type": "boolean"
                 },
                 "more_items": {
                   "type": "boolean"

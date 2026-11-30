@@ -322,6 +322,7 @@ func (s *Service) DismissProposal(ctx context.Context, actor Actor, cmd DismissP
 
 // ProposalFilter selects the proposals of a list.
 type ProposalFilter struct {
+	Task domain.TaskID
 	// States are the states to list; none lists every state.
 	States []domain.ProposalState
 	// Before continues a list after the proposal created at the time with

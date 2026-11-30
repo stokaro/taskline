@@ -108,13 +108,44 @@ extension IPC {
         public var uncertain: [ContextItemView]
         public var actions: [ContextObligation]
         public var waiting: [ContextObligation]
+        public var conflicts: [ContextConflict]?
         public var moreItems: Bool
         public var moreTasks: Bool
+        public var moreConflicts: Bool?
 
         public enum CodingKeys: String, CodingKey, CaseIterable {
-            case version, knowledge, uncertain, actions, waiting
+            case version, knowledge, uncertain, actions, waiting, conflicts
             case moreItems = "more_items"
             case moreTasks = "more_tasks"
+            case moreConflicts = "more_conflicts"
+        }
+    }
+
+    public struct ContextConflict: Codable, Hashable, Sendable, Identifiable {
+        public var taskID: String
+        public var taskRevision: Int64
+        public var title: String
+        public var field: String
+        public var accepted: ContextEvidenceRef
+        public var observed: ContextEvidenceRef
+        public var verifiedAt: Timestamp
+        public var sourceURL: String?
+        public var taskDueDate: String?
+        public var taskDueAt: Timestamp?
+        public var sourceDueDate: String?
+        public var sourceDueAt: Timestamp?
+        public var id: String { taskID + "/" + observed.evidenceID + "/" + field }
+
+        public enum CodingKeys: String, CodingKey, CaseIterable {
+            case taskID = "task_id"
+            case taskRevision = "task_revision"
+            case title, field, accepted, observed
+            case verifiedAt = "verified_at"
+            case sourceURL = "source_url"
+            case taskDueDate = "task_due_date"
+            case taskDueAt = "task_due_at"
+            case sourceDueDate = "source_due_date"
+            case sourceDueAt = "source_due_at"
         }
     }
 

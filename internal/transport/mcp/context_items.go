@@ -29,13 +29,16 @@ func contextItemTools() []tool {
 	}
 }
 
+func contextEvidenceRefSchema() schema {
+	return object(schema{memberEvidence: uuidString(), memberRevision: integer(1)}, memberEvidence, memberRevision)
+}
+
 func contextStatementSchema() schema {
-	ref := object(schema{memberEvidence: uuidString(), memberRevision: integer(1)}, memberEvidence, memberRevision)
 	return closed(schema{
 		memberKind: enum(ipc.ContextItemKind("").Enum()), memberState: enum(ipc.ContextItemState("").Enum()),
 		"text": text(1000).with("minLength", 1), "reason": text(500),
 		"effective_from": timestamp(), "effective_until": timestamp(),
-		memberEvidenceObject: array(ref).with("maxItems", domain.MaxContextEvidence),
+		memberEvidenceObject: array(contextEvidenceRefSchema()).with("maxItems", domain.MaxContextEvidence),
 	}, memberKind, memberState, "text")
 }
 

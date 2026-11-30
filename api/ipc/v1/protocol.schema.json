@@ -1345,6 +1345,13 @@
       ],
       "type": "object"
     },
+    "ConflictField": {
+      "enum": [
+        "status",
+        "deadline"
+      ],
+      "type": "string"
+    },
     "Contact": {
       "properties": {
         "created_at": {
@@ -1707,6 +1714,65 @@
       ],
       "type": "object"
     },
+    "ContextConflict": {
+      "properties": {
+        "accepted": {
+          "$ref": "#/$defs/ContextEvidenceRef"
+        },
+        "field": {
+          "$ref": "#/$defs/ConflictField"
+        },
+        "observed": {
+          "$ref": "#/$defs/ContextEvidenceRef"
+        },
+        "source_due_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "source_due_date": {
+          "format": "date",
+          "type": "string"
+        },
+        "source_url": {
+          "format": "uri",
+          "type": "string"
+        },
+        "task_due_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "task_due_date": {
+          "format": "date",
+          "type": "string"
+        },
+        "task_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "task_revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "title": {
+          "maxLength": 200,
+          "type": "string"
+        },
+        "verified_at": {
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "required": [
+        "task_id",
+        "task_revision",
+        "title",
+        "field",
+        "accepted",
+        "observed",
+        "verified_at"
+      ],
+      "type": "object"
+    },
     "ContextEvidenceRef": {
       "properties": {
         "evidence_id": {
@@ -1882,12 +1948,22 @@
           "maxItems": 10,
           "type": "array"
         },
+        "conflicts": {
+          "items": {
+            "$ref": "#/$defs/ContextConflict"
+          },
+          "maxItems": 6,
+          "type": "array"
+        },
         "knowledge": {
           "items": {
             "$ref": "#/$defs/ContextItemView"
           },
           "maxItems": 6,
           "type": "array"
+        },
+        "more_conflicts": {
+          "type": "boolean"
         },
         "more_items": {
           "type": "boolean"
@@ -1920,6 +1996,7 @@
         "uncertain",
         "actions",
         "waiting",
+        "conflicts",
         "more_items",
         "more_tasks"
       ],

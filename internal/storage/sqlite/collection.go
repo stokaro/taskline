@@ -343,6 +343,10 @@ func (t txn) Proposals(
 ) ([]domain.CaptureProposal, error) {
 	query := `SELECT ` + proposalColumns + ` FROM capture_proposals WHERE workspace_id = ?`
 	args := []any{ws.String()}
+	if !filter.Task.IsZero() {
+		query += ` AND task_id = ?`
+		args = append(args, filter.Task.String())
+	}
 	if len(filter.States) > 0 {
 		query += ` AND state IN (?` + strings.Repeat(", ?", len(filter.States)-1) + `)`
 		for _, st := range filter.States {

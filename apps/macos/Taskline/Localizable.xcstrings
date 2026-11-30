@@ -396,6 +396,16 @@
         }
       }
     },
+    "Additional linked sources may need review." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Могут потребовать проверки другие связанные источники."
+          }
+        }
+      }
+    },
     "Additional tasks in this context." : {
       "localizations" : {
         "ru" : {
@@ -3145,6 +3155,16 @@
         }
       }
     },
+    "No Deadline" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет срока"
+          }
+        }
+      }
+    },
     "Not allowed" : {
       "comment" : "Settings: notifications are not allowed for Taskline.",
       "localizations" : {
@@ -3466,6 +3486,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Открыть настройки"
+          }
+        }
+      }
+    },
+    "Open Source Evidence" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открыть источник"
           }
         }
       }
@@ -5137,6 +5167,16 @@
         }
       }
     },
+    "Source Changes to Review" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изменения источников для проверки"
+          }
+        }
+      }
+    },
     "Source Condition" : {
       "localizations" : {
         "ru" : {
@@ -5173,6 +5213,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Охват сбора…"
+          }
+        }
+      }
+    },
+    "Source Deadline" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Срок в источнике"
           }
         }
       }
@@ -5346,6 +5396,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Задача"
+          }
+        }
+      }
+    },
+    "Task Deadline" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Срок задачи"
           }
         }
       }
@@ -5668,6 +5728,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Такой задачи или группы в Taskline нет."
+          }
+        }
+      }
+    },
+    "The linked source closed this work." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Работа закрыта в связанном источнике."
           }
         }
       }

@@ -8,7 +8,7 @@ import (
 )
 
 // ContextSnapshotVersion identifies how the context card derives its rows.
-const ContextSnapshotVersion = 1
+const ContextSnapshotVersion = 2
 
 // Limits of one compact context view.
 const (
@@ -18,13 +18,15 @@ const (
 
 // ContextSnapshot is a bounded projection of task and evidence state.
 type ContextSnapshot struct {
-	Version   int
-	Knowledge []ContextItemView
-	Uncertain []ContextItemView
-	Actions   []ContextObligation
-	Waiting   []ContextObligation
-	MoreItems bool
-	MoreTasks bool
+	Version       int
+	Knowledge     []ContextItemView
+	Uncertain     []ContextItemView
+	Actions       []ContextObligation
+	Waiting       []ContextObligation
+	Conflicts     []ContextConflict
+	MoreItems     bool
+	MoreTasks     bool
+	MoreConflicts bool
 }
 
 // ContextObligation summarizes a canonical task and the caller's review
@@ -88,6 +90,9 @@ func snapshotObligations(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, 
 			out.Waiting = append(out.Waiting, row)
 		} else {
 			out.Actions = append(out.Actions, row)
+		}
+		if err := appendSnapshotConflicts(ctx, tx, task, out); err != nil {
+			return err
 		}
 	}
 	return nil

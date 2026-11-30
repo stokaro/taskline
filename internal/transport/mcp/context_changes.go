@@ -24,13 +24,16 @@ func contextChangesTool() *mcpsdk.Tool {
 	input[memberLimit] = integerArg(1).with("maximum", application.MaxContextChanges)
 	row := object(schema{
 		"change_id": integer(1), "changed_at": timestamp(), memberContextStatement: contextItemViewSchema(),
+		"source": contextEvidenceRefSchema(), "source_url": str().with("format", "uri"),
 	}, "change_id", "changed_at", memberContextStatement)
 	return &mcpsdk.Tool{
 		Name: ToolContextChanges, Title: "Read unseen context changes",
 		Description: "Lists unseen factual and decision changes. Use context_mark_seen only for changes reviewed. " + targetRule,
 		InputSchema: inputOf("context", input),
-		OutputSchema: object(schema{"changes": array(row).with("maxItems", application.MaxContextChanges), memberMore: typed("boolean")},
-			"changes", memberMore),
+		OutputSchema: object(schema{
+			"changes": array(row).with("maxItems", application.MaxContextChanges), memberMore: typed("boolean"),
+			"coverage_incomplete": typed("boolean"),
+		}, "changes", memberMore, "coverage_incomplete"),
 		Annotations: &mcpsdk.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: new(false)},
 	}
 }

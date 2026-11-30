@@ -283,7 +283,8 @@ func (tx *memTx) Proposals(
 	for id := range tx.s.collection.proposals {
 		p := tx.s.collection.proposals[id]
 		r := p.Record()
-		if r.WorkspaceID != ws || (len(filter.States) > 0 && !slices.Contains(filter.States, r.State)) {
+		if r.WorkspaceID != ws || (!filter.Task.IsZero() && p.Task() != filter.Task) ||
+			(len(filter.States) > 0 && !slices.Contains(filter.States, r.State)) {
 			continue
 		}
 		if !filter.BeforeAt.IsZero() && newer(r, filter.BeforeAt, filter.BeforeID) >= 0 {
