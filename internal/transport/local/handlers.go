@@ -38,9 +38,6 @@ func (s *Server) handler(method string) handlerFunc {
 	case ipc.MethodTasksAssignOrganization:
 		return s.assignTaskOrganization
 	case ipc.MethodAnalyzeNotes:
-		if s.cfg.Analysis == nil {
-			return nil
-		}
 		return s.analyzeNotes
 	case ipc.MethodChangesList:
 		return s.listChanges
@@ -208,14 +205,10 @@ type identity struct {
 // the session is the owner's.
 func (s *Server) authenticate(ctx context.Context, cred *ipc.Credential) (identity, error) {
 	if cred == nil {
-		methods := ipc.Methods()
-		if s.cfg.Analysis == nil {
-			methods = slices.DeleteFunc(methods, func(m string) bool { return m == ipc.MethodAnalyzeNotes })
-		}
 		return identity{
 			actor:   s.cfg.Actor,
 			wire:    ipc.Actor{Kind: ipc.ActorOwner, Scopes: ipc.ScopesOf(domain.DefaultScopes)},
-			methods: methods,
+			methods: ipc.Methods(),
 		}, nil
 	}
 	actor, c, err := s.cfg.Service.AuthenticateClient(ctx, cred.Client, cred.Token)

@@ -47,5 +47,8 @@ func (s *Server) analyzeNotes(ctx context.Context, actor application.Actor, para
 		}
 		query.Tasks = append(query.Tasks, id)
 	}
+	if s.cfg.Analysis == nil {
+		return ipc.AnalysisResult{State: ipc.AnalysisUnavailable}, nil
+	}
 	return s.cfg.Analysis.AnalyzeNotes(ctx, actor, query)
 }

@@ -3,6 +3,7 @@ package ipc_test
 import (
 	"encoding/json/v2"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -116,14 +117,15 @@ func TestLimitsAndMethods(t *testing.T) {
 		"channels.list", "channels.get", "channels.add", "channels.set_token", "channels.update", "channels.pause",
 		"channels.resume", "channels.pair", "channels.unpair", "channels.test", "channels.remove",
 		"sources.list", "sources.runs", "sources.set_schedule", "sources.refresh", "sources.add", "sources.set_token",
-		"proposals.list", "proposals.accept", "proposals.dismiss",
+		"proposals.list", "proposals.accept", "proposals.dismiss", "analysis.excerpt",
 		"credentials.list", "credentials.add",
 		"credentials.replace_secret", "credentials.pause", "credentials.resume", "credentials.disable", "credentials.enable",
 		"credentials.retry", "credentials.delete", "credentials.set_budget",
 		"store.backup", "store.export",
 	})
-	end := len(ipc.Methods()) - 2 - len(ipc.SourceMethods()) - len(ipc.ProposalMethods()) - len(ipc.CredentialMethods())
-	c.Assert(ipc.Methods()[end-len(ipc.ChannelMethods()):end], qt.DeepEquals, ipc.ChannelMethods())
+	methods := ipc.Methods()
+	end := slices.Index(methods, ipc.MethodSourcesList)
+	c.Assert(methods[end-len(ipc.ChannelMethods()):end], qt.DeepEquals, ipc.ChannelMethods())
 	c.Assert(ipc.Notifications(), qt.DeepEquals, []string{"changes.committed", "changes.resync"})
 	c.Assert(ipc.Code("").Enum(), qt.DeepEquals, []string{
 		"validation_failed", "unauthenticated", "forbidden", "not_found", "revision_conflict", "idempotency_conflict", "incompatible_version",
