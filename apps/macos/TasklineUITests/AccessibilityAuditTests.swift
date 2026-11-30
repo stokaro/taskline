@@ -218,6 +218,25 @@ final class AccessibilityAuditTests: XCTestCase {
         try audit(app, "notification channel settings")
         app.typeKey(.escape, modifierFlags: [])
         XCTAssert(channelEmpty.waitForNonExistence(timeout: 5))
+        app.buttons["settings.organizations"].click()
+        let organizationsEmpty = app.staticTexts["organizations.empty"]
+        XCTAssert(organizationsEmpty.waitForExistence(timeout: 10), "organization settings are unavailable")
+        app.buttons["organizations.add"].click()
+        let organizationName = app.textFields["organizations.name"]
+        XCTAssert(organizationName.waitForExistence(timeout: 10))
+        organizationName.click()
+        organizationName.typeText("Northwind Studio")
+        app.buttons["organizations.save"].click()
+        let personal = app.checkBoxes["organizations.personalSources"]
+        XCTAssert(personal.waitForExistence(timeout: 10), "organization settings did not load the new organization")
+        XCTAssertEqual(String(describing: personal.value ?? ""), "0", "sharing starts disabled")
+        try audit(app, "organization settings")
+        personal.click()
+        let enabled = NSPredicate(format: "value == %@ OR value == %@", "1", NSNumber(value: 1))
+        let status = XCTNSPredicateExpectation(predicate: enabled, object: personal)
+        XCTAssertEqual(XCTWaiter.wait(for: [status], timeout: 10), .completed, "the policy change was not observed")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssert(personal.waitForNonExistence(timeout: 5))
         app.typeKey("w", modifierFlags: .command)
         taskline.quit()
     }

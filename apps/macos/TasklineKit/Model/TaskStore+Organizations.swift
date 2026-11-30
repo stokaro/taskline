@@ -59,6 +59,11 @@ extension TaskStore {
         groups.first { $0.id == id }?.effectiveOrganizationID
     }
 
+    /// The group's own setting before inheritance from its parent.
+    public func assignedGroupOrganization(_ id: String) -> String? {
+        groups.first { $0.id == id }?.organizationID
+    }
+
     public func organizationName(_ id: String) -> String? {
         organizations.first { $0.id == id }?.name
     }
@@ -123,6 +128,33 @@ extension TaskStore {
         organizations = result.organizations
     }
 
+    public func refreshOrganizationSettings() async throws {
+        let session = try await settingsSession()
+        try await loadOrganizations(session)
+    }
+
+    public func saveOrganizationName(
+        _ name: String, replacing organization: IPC.Organization?, key: String
+    ) async throws {
+        let session = try await settingsSession()
+        let method: IPC.Method = organization == nil ? .organizationsCreate : .organizationsRename
+        let params = OrganizationNameChange(
+            workspaceID: try workspace(session), idempotencyKey: key,
+            id: organization?.id, expectedRevision: organization?.revision, name: name)
+        _ = try await session.call(method, params, as: IPC.MutationResult.self, timeout: IPC.defaultTimeout)
+        try await loadOrganizations(session)
+    }
+
+    public func setPersonalSourcesAllowed(_ allow: Bool, for organization: IPC.Organization) async throws {
+        let session = try await settingsSession()
+        let params = IPC.UpdateOrganizationParams(
+            workspaceID: try workspace(session), idempotencyKey: Self.newKey(), id: organization.id,
+            expectedRevision: organization.revision, personalSourcesAllowed: .set(allow))
+        _ = try await session.call(
+            .organizationsUpdate, params, as: IPC.MutationResult.self, timeout: IPC.defaultTimeout)
+        try await loadOrganizations(session)
+    }
+
     func queueAssignment(
         of id: String, to choice: OrganizationChoice, at revision: Int64, origin: String?
     ) -> EditResult {
@@ -165,5 +197,20 @@ extension TaskStore {
                 groups.first { $0.id == id }?.effectiveOrganizationID
             }
         }
+    }
+}
+
+private struct OrganizationNameChange: Encodable, Sendable {
+    let workspaceID: String
+    let idempotencyKey: String
+    let id: String?
+    let expectedRevision: Int64?
+    let name: String
+
+    enum CodingKeys: String, CodingKey {
+        case workspaceID = "workspace_id"
+        case idempotencyKey = "idempotency_key"
+        case id, name
+        case expectedRevision = "expected_revision"
     }
 }

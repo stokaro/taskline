@@ -12,6 +12,7 @@ struct SettingsView: View {
     @State private var loginProblem: String?
     @State private var showsInferenceKeys = false
     @State private var showsNotificationChannels = false
+    @State private var showsOrganizations = false
 
     var body: some View {
         Form {
@@ -79,6 +80,8 @@ struct SettingsView: View {
                     .accessibilityIdentifier("settings.notificationChannels")
             }
             Section {
+                Button("Organizations…") { showsOrganizations = true }
+                    .accessibilityIdentifier("settings.organizations")
                 Button("AI Keys…") { showsInferenceKeys = true }
                     .accessibilityIdentifier("settings.inferenceKeys")
             }
@@ -105,6 +108,9 @@ struct SettingsView: View {
         }
         .sheet(isPresented: $showsNotificationChannels) {
             NotificationChannelsView()
+        }
+        .sheet(isPresented: $showsOrganizations) {
+            OrganizationsView()
         }
     }
 

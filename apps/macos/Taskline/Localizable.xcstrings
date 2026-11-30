@@ -314,6 +314,16 @@
         }
       }
     },
+    "Add Organization…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавить организацию…"
+          }
+        }
+      }
+    },
     "Add Reminder" : {
       "comment" : "The menu that adds a reminder to a task, and the title of its picker.",
       "localizations" : {
@@ -1111,6 +1121,16 @@
         }
       }
     },
+    "Could not change this organization's personal source setting." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось изменить доступ личных источников для этой организации."
+          }
+        }
+      }
+    },
     "Could not load AI key status." : {
       "localizations" : {
         "ru" : {
@@ -1127,6 +1147,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Не удалось загрузить каналы уведомлений."
+          }
+        }
+      }
+    },
+    "Could not load organizations." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось загрузить организации."
           }
         }
       }
@@ -1167,6 +1197,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Не удалось сохранить контакт. Попробуйте ещё раз."
+          }
+        }
+      }
+    },
+    "Could not save this organization." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось сохранить организацию."
           }
         }
       }
@@ -1786,6 +1826,16 @@
         }
       }
     },
+    "Inherit from Parent" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Наследовать от родительской группы"
+          }
+        }
+      }
+    },
     "Inherited from the group %@." : {
       "comment" : "Where a task's organization comes from; the argument is the group's name.",
       "localizations" : {
@@ -2231,6 +2281,16 @@
         }
       }
     },
+    "No Organization" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Без организации"
+          }
+        }
+      }
+    },
     "No Results" : {
       "localizations" : {
         "ru" : {
@@ -2309,6 +2369,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Каналы уведомлений пока не настроены."
+          }
+        }
+      }
+    },
+    "No organizations configured." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Организации пока не настроены."
           }
         }
       }
@@ -2744,6 +2814,26 @@
         }
       }
     },
+    "Organizations" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Организации"
+          }
+        }
+      }
+    },
+    "Organizations…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Организации…"
+          }
+        }
+      }
+    },
     "Overdue" : {
       "localizations" : {
         "ru" : {
@@ -2944,6 +3034,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Личное"
+          }
+        }
+      }
+    },
+    "Personal sources may receive this organization's notes" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разрешить личным источникам получать заметки этой организации"
           }
         }
       }
@@ -3318,6 +3418,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Переименовать группу…"
+          }
+        }
+      }
+    },
+    "Rename…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Переименовать…"
           }
         }
       }
@@ -4760,6 +4870,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Этот элемент удалён."
+          }
+        }
+      }
+    },
+    "This organization changed. Reopen it before renaming." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Организация изменилась. Откройте её снова, чтобы переименовать."
           }
         }
       }
