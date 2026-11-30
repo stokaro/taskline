@@ -77,7 +77,9 @@ struct MainWindow: View {
         }
         .hostingViewLabel(String(localized: "Taskline"))
         // On screen: open, not minimized and not covered by other windows.
-        .background(WindowVisibilityReader { store.setVisible(.window, $0) })
+        .background(WindowVisibilityReader(
+            configure: { $0.isMovableByWindowBackground = true },
+            onChange: { store.setVisible(.window, $0) }))
         .onAppear {
             model.windowOpened(AppModel.mainWindow)
             Metrics.coldStart("window")
@@ -156,7 +158,7 @@ private struct TaskListPane: View {
                             } else {
                                 TaskRowView(row: row).tag(row.id)
                                     .itemProvider { TaskDrag.provider(for: row) }
-                                    .modifier(TaskReorderTarget(row: row.id, list: list))
+                                    .modifier(TaskListDropTarget(row: row.id, list: list, textTargeted: $dropTargeted))
                             }
                         }
                         // Inbox and groups reorder by a drag (AppModel+Lists.swift).
@@ -175,7 +177,7 @@ private struct TaskListPane: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .onDrop(of: [.url, .plainText], delegate: ListDrop(model: model, targeted: $dropTargeted))
+            .onDrop(of: [.url, .plainText, .tasklineTask], delegate: ListDrop(model: model, targeted: $dropTargeted))
             .overlay {
                 if dropTargeted {
                     RoundedRectangle(cornerRadius: 8)

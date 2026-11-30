@@ -72,6 +72,7 @@ final class SearchAndRestorationTests: XCTestCase {
         drag(window, by: CGVector(dx: -40, dy: -20))
         let moved = window.frame
         XCTAssertEqual(moved.minX, before.minX - 40, accuracy: 2, "the window did not move")
+        XCTAssertEqual(moved.minY, before.minY - 20, accuracy: 2, "the window did not move vertically")
         taskline.quit()
 
         app.launch()

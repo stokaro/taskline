@@ -143,6 +143,8 @@ Taskline uses the system's own entry points so that capture and switching work f
 | Focus filter that sets the current context | Later | Not scheduled in Phase 1 |
 | Spotlight indexing | Later | Opt-in per group; not scheduled in Phase 1 |
 
+The main window supports dragging from empty background areas as well as native window chrome. [AppKit window dragging](https://developer.apple.com/documentation/appkit/nswindow/ismovablebywindowbackground), checked 2026-11-30.
+
 ## 11. Current context and attention (increment 1C)
 
 These interactions implement [current context](current-context.md), with [incremental refresh](refresh-and-reconciliation.md) in the background. They use the existing list, detail and context surfaces; no additional mandatory planning dashboard is introduced.

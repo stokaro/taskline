@@ -6,17 +6,20 @@ import SwiftUI
 /// onDisappear do not run when a window is minimized or covered, and the
 /// store follows the change feed only while a list is on screen.
 struct WindowVisibilityReader: NSViewRepresentable {
+    let configure: (NSWindow) -> Void
     let onChange: (Bool) -> Void
 
-    func makeNSView(context: Context) -> ObservingView { ObservingView(onChange: onChange) }
+    func makeNSView(context: Context) -> ObservingView { ObservingView(configure: configure, onChange: onChange) }
 
     func updateNSView(_ view: ObservingView, context: Context) { view.onChange = onChange }
 
     final class ObservingView: NSView {
+        private let configure: (NSWindow) -> Void
         var onChange: (Bool) -> Void
         private var reported: Bool?
 
-        init(onChange: @escaping (Bool) -> Void) {
+        init(configure: @escaping (NSWindow) -> Void, onChange: @escaping (Bool) -> Void) {
+            self.configure = configure
             self.onChange = onChange
             super.init(frame: .zero)
         }
@@ -41,6 +44,7 @@ struct WindowVisibilityReader: NSViewRepresentable {
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             if let window {
+                configure(window)
                 for name in Self.changes {
                     NotificationCenter.default.addObserver(
                         self, selector: #selector(windowChanged), name: name, object: window)
