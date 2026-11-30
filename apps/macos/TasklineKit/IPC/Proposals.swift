@@ -33,16 +33,28 @@ extension IPC {
             public let status: TaskStatus
         }
 
+        public struct Candidate: Decodable, Sendable {
+            public let id: String
+            public let taskID: String?
+            public let task: TaskMatch?
+
+            enum CodingKeys: String, CodingKey {
+                case id, task
+                case taskID = "task_id"
+            }
+        }
+
         public let proposal: Proposal
         public let evidence: Evidence
         public let source: Source
         public let matchingTask: TaskMatch?
         public let reviewGroup: String?
+        public let candidate: Candidate?
 
         public var id: String { proposal.id }
 
         enum CodingKeys: String, CodingKey {
-            case proposal, evidence, source
+            case proposal, evidence, source, candidate
             case matchingTask = "matching_task"
             case reviewGroup = "review_group"
         }
@@ -72,6 +84,8 @@ extension IPC {
         let expectedRevision: Int64
         var taskID: String?
         var expectedTaskRevision: Int64?
+        var anchorID: String?
+        var anchorRevision: Int64?
 
         enum CodingKeys: String, CodingKey {
             case workspaceID = "workspace_id"
@@ -80,6 +94,8 @@ extension IPC {
             case expectedRevision = "expected_revision"
             case taskID = "task_id"
             case expectedTaskRevision = "expected_task_revision"
+            case anchorID = "anchor_id"
+            case anchorRevision = "anchor_revision"
         }
     }
 }

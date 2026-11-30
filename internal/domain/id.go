@@ -37,6 +37,7 @@ type (
 	linkTag      struct{}
 	evidenceTag  struct{}
 	proposalTag  struct{}
+	candidateTag struct{}
 	flowTag      struct{}
 	sourceRunTag struct{}
 )
@@ -83,6 +84,8 @@ type (
 	EvidenceID = ID[evidenceTag]
 	// ProposalID identifies a capture proposal.
 	ProposalID = ID[proposalTag]
+	// ProposalCandidateID identifies a reviewed set of proposals for one possible obligation.
+	ProposalCandidateID = ID[candidateTag]
 	// FlowRecordID identifies a versioned flow in the change feed.
 	FlowRecordID = ID[flowTag]
 	// SourceRunID identifies one attempt of a scheduled source scan.
@@ -288,6 +291,14 @@ func ParseProposalID(s string) (ProposalID, error) { return parseID[proposalTag]
 // ProposalIDFrom checks that u is a UUIDv4 and returns it as a proposal
 // ID.
 func ProposalIDFrom(u uuid.UUID) (ProposalID, error) { return idFrom[proposalTag](u) }
+
+// ParseProposalCandidateID parses a lowercase canonical UUIDv4 string.
+func ParseProposalCandidateID(s string) (ProposalCandidateID, error) { return parseID[candidateTag](s) }
+
+// ProposalCandidateIDFrom checks and converts a UUIDv4.
+func ProposalCandidateIDFrom(u uuid.UUID) (ProposalCandidateID, error) {
+	return idFrom[candidateTag](u)
+}
 
 // ParseFlowRecordID parses a lowercase canonical UUIDv4 string.
 func ParseFlowRecordID(s string) (FlowRecordID, error) { return parseID[flowTag](s) }

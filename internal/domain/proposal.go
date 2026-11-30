@@ -233,6 +233,9 @@ func (p CaptureProposal) step(at time.Time) CaptureProposal {
 	return p
 }
 
+// IdentityChanged advances the proposal revision for a reviewed association.
+func (p CaptureProposal) IdentityChanged(at time.Time) CaptureProposal { return p.step(at) }
+
 // notPending refuses a decision on a proposal that is not pending.
 func (p CaptureProposal) notPending(verb string) error {
 	return Invalid("state", ReasonInvalidTransition, "a proposal that is "+string(p.r.State)+" cannot be "+verb)

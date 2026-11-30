@@ -218,6 +218,8 @@ type ReadTx interface {
 	// Proposal returns the capture proposal, or an error classified
 	// [ErrNotFound].
 	Proposal(ctx context.Context, ws domain.WorkspaceID, id domain.ProposalID) (domain.CaptureProposal, error)
+	// ProposalCandidate returns the latest reviewed association, if any.
+	ProposalCandidate(ctx context.Context, ws domain.WorkspaceID, id domain.ProposalID) (ProposalCandidate, error)
 	// ProposalByKey returns the proposal of ws with the deduplication
 	// key, and whether there is one.
 	ProposalByKey(ctx context.Context, ws domain.WorkspaceID, key string) (domain.CaptureProposal, bool, error)
@@ -491,6 +493,12 @@ type Tx interface {
 	// UpdateProposal replaces the stored proposal when its revision is
 	// still expected, and reports [ErrRevisionConflict] otherwise.
 	UpdateProposal(ctx context.Context, p domain.CaptureProposal, expected domain.Revision) error
+	// InsertProposalCandidate starts a reviewed identity for related proposals.
+	InsertProposalCandidate(ctx context.Context, ws domain.WorkspaceID, id domain.ProposalCandidateID) error
+	// RecordProposalIdentity appends an association or separation decision.
+	RecordProposalIdentity(ctx context.Context, decision ProposalIdentityDecision) error
+	// BindProposalCandidate records the existing canonical task for the candidate.
+	BindProposalCandidate(ctx context.Context, ws domain.WorkspaceID, id domain.ProposalCandidateID, task domain.TaskID) error
 	// SaveSourceSchedule stores the schedule of its scope, in place of the
 	// one it had. The scope must be a selected resource of the connection.
 	SaveSourceSchedule(ctx context.Context, s SourceSchedule) error

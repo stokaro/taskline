@@ -269,6 +269,8 @@ extension IPC {
         case proposalsAccept = "proposals.accept"
         case proposalsAttach = "proposals.attach"
         case proposalsDismiss = "proposals.dismiss"
+        case proposalsAssociate = "proposals.associate"
+        case proposalsSeparate = "proposals.separate"
         case channelsList = "channels.list"
         case channelsGet = "channels.get"
         case channelsAdd = "channels.add"

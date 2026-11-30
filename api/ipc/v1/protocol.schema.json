@@ -602,6 +602,44 @@
       ],
       "type": "string"
     },
+    "AssociateProposalParams": {
+      "additionalProperties": false,
+      "properties": {
+        "anchor_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "anchor_revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "expected_revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "idempotency_key",
+        "id",
+        "expected_revision",
+        "anchor_id",
+        "anchor_revision"
+      ],
+      "type": "object"
+    },
     "AttachProposalParams": {
       "additionalProperties": false,
       "properties": {
@@ -3438,6 +3476,9 @@
     },
     "ListedProposal": {
       "properties": {
+        "candidate": {
+          "$ref": "#/$defs/ProposalCandidate"
+        },
         "evidence": {
           "$ref": "#/$defs/ProposalEvidence"
         },
@@ -4036,6 +4077,25 @@
         "evidence_id",
         "created_at",
         "updated_at"
+      ],
+      "type": "object"
+    },
+    "ProposalCandidate": {
+      "properties": {
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "task": {
+          "$ref": "#/$defs/ProposalTaskMatch"
+        },
+        "task_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
       ],
       "type": "object"
     },
@@ -6962,6 +7022,10 @@
         "params": "#/$defs/AcceptProposalParams",
         "result": "#/$defs/MutationResult"
       },
+      "proposals.associate": {
+        "params": "#/$defs/AssociateProposalParams",
+        "result": "#/$defs/MutationResult"
+      },
       "proposals.attach": {
         "params": "#/$defs/AttachProposalParams",
         "result": "#/$defs/MutationResult"
@@ -6973,6 +7037,10 @@
       "proposals.list": {
         "params": "#/$defs/ListProposalsParams",
         "result": "#/$defs/ListProposalsResult"
+      },
+      "proposals.separate": {
+        "params": "#/$defs/DismissProposalParams",
+        "result": "#/$defs/MutationResult"
       },
       "reminders.acknowledge": {
         "params": "#/$defs/AcknowledgeReminderParams",

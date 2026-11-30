@@ -111,6 +111,8 @@ func methods() []method {
 		{ipc.MethodProposalsAccept, reflect.TypeFor[ipc.AcceptProposalParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodProposalsAttach, reflect.TypeFor[ipc.AttachProposalParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodProposalsDismiss, reflect.TypeFor[ipc.DismissProposalParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodProposalsAssociate, reflect.TypeFor[ipc.AssociateProposalParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodProposalsSeparate, reflect.TypeFor[ipc.DismissProposalParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodAnalyzeNotes, reflect.TypeFor[ipc.AnalysisParams](), reflect.TypeFor[ipc.AnalysisResult]()},
 		{ipc.MethodFlowsDefine, reflect.TypeFor[ipc.DefineFlowParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodFlowsShadow, reflect.TypeFor[ipc.ShadowFlowParams](), reflect.TypeFor[ipc.MutationResult]()},

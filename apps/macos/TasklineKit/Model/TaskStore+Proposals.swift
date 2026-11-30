@@ -2,20 +2,29 @@ import Foundation
 
 extension TaskStore {
     public enum ProposalDecision: Hashable, Sendable {
-        case accept, dismiss
+        case accept, dismiss, separate
         case attach(task: String, revision: Int64)
+        case associate(anchor: String, revision: Int64)
 
         var method: IPC.Method {
             switch self {
             case .accept: .proposalsAccept
             case .dismiss: .proposalsDismiss
             case .attach: .proposalsAttach
+            case .associate: .proposalsAssociate
+            case .separate: .proposalsSeparate
             }
         }
     }
 
     public var canAttachProposal: Bool {
         session?.hello.methods.contains(IPC.Method.proposalsAttach.rawValue) ?? false
+    }
+
+    public var canReviewProposalIdentity: Bool {
+        let methods = session?.hello.methods ?? []
+        return methods.contains(IPC.Method.proposalsAssociate.rawValue)
+            && methods.contains(IPC.Method.proposalsSeparate.rawValue)
     }
 
     /// Lists pending proposals if the active helper advertises review.
@@ -31,7 +40,7 @@ extension TaskStore {
             .proposalsList, params, as: IPC.ListProposalsResult.self, timeout: IPC.defaultTimeout)
     }
 
-    /// Accepts or dismisses exactly the evidence revision the reviewer saw.
+    /// Records the decision at the proposal revision the reviewer saw.
     public func decideProposal(_ proposal: IPC.ListedProposal, _ decision: ProposalDecision, key: String) async throws {
         let session = try await settingsSession()
         var params = IPC.DecideProposalParams(
@@ -40,6 +49,10 @@ extension TaskStore {
         if case .attach(let id, let revision) = decision {
             params.taskID = id
             params.expectedTaskRevision = revision
+        }
+        if case .associate(let id, let revision) = decision {
+            params.anchorID = id
+            params.anchorRevision = revision
         }
         let result = try await session.call(
             decision.method, params, as: IPC.MutationResult.self, timeout: IPC.defaultTimeout)

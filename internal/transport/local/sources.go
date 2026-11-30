@@ -28,6 +28,8 @@ type SourceService interface {
 	AcceptProposal(ctx context.Context, actor application.Actor, cmd application.AcceptProposal) (application.MutationResult, error)
 	AttachProposal(ctx context.Context, actor application.Actor, cmd application.AttachProposal) (application.MutationResult, error)
 	DismissProposal(ctx context.Context, actor application.Actor, cmd application.DismissProposal) (application.MutationResult, error)
+	AssociateProposals(ctx context.Context, actor application.Actor, cmd application.AssociateProposals) (application.MutationResult, error)
+	SeparateProposal(ctx context.Context, actor application.Actor, cmd application.SeparateProposal) (application.MutationResult, error)
 }
 
 // sourceHandler returns the handler of a sources or proposals method, or
@@ -54,6 +56,10 @@ func (s *Server) sourceHandler(method string) handlerFunc {
 		return s.attachProposal
 	case ipc.MethodProposalsDismiss:
 		return s.dismissProposal
+	case ipc.MethodProposalsAssociate:
+		return s.associateProposals
+	case ipc.MethodProposalsSeparate:
+		return s.separateProposal
 	default:
 		return nil
 	}
@@ -201,22 +207,14 @@ func (s *Server) acceptProposal(ctx context.Context, actor application.Actor, pa
 }
 
 func (s *Server) attachProposal(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error) {
-	var p ipc.AttachProposalParams
-	if err := decodeParams(params, &p); err != nil {
-		return nil, invalidParams(err)
+	change, err := decodeProposalLink[ipc.AttachProposalParams](params, "task_id", domain.ParseTaskID)
+	if err != nil {
+		return nil, err
 	}
-	cmd := application.AttachProposal{
-		ExpectedRevision: domain.Revision(p.ExpectedRevision), ExpectedTaskRevision: domain.Revision(p.ExpectedTaskRevision),
-	}
-	var errs []error
-	cmd.Workspace, errs = parse(errs, "workspace_id", p.WorkspaceID, domain.ParseWorkspaceID)
-	cmd.Key, errs = parse(errs, "idempotency_key", p.IdempotencyKey, domain.ParseIdempotencyKey)
-	cmd.ID, errs = parse(errs, "id", p.ID, domain.ParseProposalID)
-	cmd.Task, errs = parse(errs, "task_id", p.TaskID, domain.ParseTaskID)
-	if len(errs) > 0 {
-		return nil, domain.JoinInvalid(errs...)
-	}
-	return s.mutated(s.cfg.Service.AttachProposal(ctx, actor, cmd))
+	return s.mutated(s.cfg.Service.AttachProposal(ctx, actor, application.AttachProposal{
+		Workspace: change.workspace, Key: change.key, ID: change.id, ExpectedRevision: change.revision,
+		Task: change.target, ExpectedTaskRevision: change.targetRevision,
+	}))
 }
 
 func (s *Server) dismissProposal(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error) {
@@ -226,5 +224,50 @@ func (s *Server) dismissProposal(ctx context.Context, actor application.Actor, p
 	}
 	return s.mutated(s.cfg.Service.DismissProposal(ctx, actor, application.DismissProposal{
 		Workspace: change.workspace, Key: change.key, ID: change.id, ExpectedRevision: change.revision,
+	}))
+}
+
+func (s *Server) associateProposals(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error) {
+	change, err := decodeProposalLink[ipc.AssociateProposalParams](params, "anchor_id", domain.ParseProposalID)
+	if err != nil {
+		return nil, err
+	}
+	return s.mutated(s.cfg.Service.AssociateProposals(ctx, actor, application.AssociateProposals{
+		Workspace: change.workspace, Key: change.key, Member: change.id, MemberRevision: change.revision,
+		Anchor: change.target, AnchorRevision: change.targetRevision,
+	}))
+}
+
+type proposalLink[T any] struct {
+	revisionChange[domain.ProposalID]
+	target         T
+	targetRevision domain.Revision
+}
+
+func decodeProposalLink[P interface {
+	ProposalLink() (ipc.DismissProposalParams, string, int64)
+}, T any](raw jsontext.Value, field string, parseTarget func(string) (T, error)) (
+	proposalLink[T], error,
+) {
+	var p P
+	if err := decodeParams(raw, &p); err != nil {
+		return proposalLink[T]{}, invalidParams(err)
+	}
+	base, id, revision := p.ProposalLink()
+	change, errs := parseRevisionChange(ipc.ChangeTaskParams(base), domain.ParseProposalID)
+	target, errs := parse(errs, field, id, parseTarget)
+	if len(errs) > 0 {
+		return proposalLink[T]{}, domain.JoinInvalid(errs...)
+	}
+	return proposalLink[T]{change, target, domain.Revision(revision)}, nil
+}
+
+func (s *Server) separateProposal(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error) {
+	change, err := decodeRevisionChange(params, domain.ParseProposalID)
+	if err != nil {
+		return nil, err
+	}
+	return s.mutated(s.cfg.Service.SeparateProposal(ctx, actor, application.SeparateProposal{
+		Workspace: change.workspace, Key: change.key, ID: change.id, Expected: change.revision,
 	}))
 }

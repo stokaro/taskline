@@ -1,6 +1,6 @@
 # Current obligations and project context
 
-Status: implementation specification for increment 1C, updated 2026-11-26. P1-24 through P1-30 extend the usable 1A task manager and 1B collection pipeline; their tables, commands and views are not prerequisites for either earlier increment. Nothing here is implemented yet.
+Status: implementation specification for increment 1C, updated 2026-11-30. P1-24 through P1-30 extend the 1A task manager and 1B collection pipeline. Section 2 describes the reviewed proposal association and canonical binding implemented in the Phase 1 candidate.
 
 ## 1. Product contract and boundaries
 
@@ -25,6 +25,8 @@ Exact event deduplication continues to use source connection/object/version. Sem
 Before acceptance, related source proposals share a durable `candidate_id`; this identifies a possible obligation and is not a task or user commitment. `TaskIdentityLink` records that candidate, source or former candidate/task identities, optional accepted canonical task ID, relationship, evidence, deciding actor/rule, version and workspace. Acceptance atomically binds the candidate and all associated proposals to an existing or newly created `Task` ID, with a unique binding and an idempotent receipt. Concurrent acceptance through two sources cannot create two tasks. Candidate merging/splitting records its decisions and evidence partitions without materializing tasks or discarding prior dismissals.
 
 `TaskDecision` records the stable candidate/action identity, accepted/dismissed/separate decision, relevant evidence and material revision. A proposal's generated wording, model version or replay time is never its decision identity. Reprocessing retains the same decision until a meaningful change warrants a new proposal with an explanation. The exact event receipt remains separate. The candidate is an identity for proposal association, not a second obligation aggregate with its own deadlines, completion or reminders.
+
+Inbox review groups explicitly associated proposals. The first acceptance or attachment binds that candidate to one task in the same transaction. Other members remain available for evidence review and can attach to the linked task at its displayed revision. **Review Separately** records an identity correction for a pending member. The CLI provides `taskline proposal associate ID ANCHOR_ID --revision N --anchor-revision N` and `taskline proposal separate ID --revision N`. `taskline proposal list --json` includes the candidate and its current task. MCP provides the same operations through `proposals_associate` and `proposals_separate`.
 
 `tasks_merge` previews the canonical ID, evidence, affected fields, reviews and reminders. One existing task ID survives; other IDs remain addressable through recorded mappings, with their original history. Conflicting manual values require explicit resolution. `tasks_split` partitions evidence and field authority, preserves existing IDs where undoing a merge, and creates IDs only for genuinely new obligations. It records the relationship to the original. Completion, dismissal and deadlines are not blindly copied to every split result. Both commands are scoped, revision-checked and atomic; they preserve user-selected reminders while deduplicating repeated representations of the same logical effect.
 

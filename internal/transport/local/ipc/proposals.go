@@ -11,15 +11,20 @@ import (
 // write to accept or dismiss one. Accepting assigns the organization of
 // the source connection without manual approval.
 const (
-	MethodProposalsList    = "proposals.list"
-	MethodProposalsAccept  = "proposals.accept"
-	MethodProposalsAttach  = "proposals.attach"
-	MethodProposalsDismiss = "proposals.dismiss"
+	MethodProposalsList      = "proposals.list"
+	MethodProposalsAccept    = "proposals.accept"
+	MethodProposalsAttach    = "proposals.attach"
+	MethodProposalsDismiss   = "proposals.dismiss"
+	MethodProposalsAssociate = "proposals.associate"
+	MethodProposalsSeparate  = "proposals.separate"
 )
 
 // ProposalMethods returns the capture proposal methods in a fixed order.
 func ProposalMethods() []string {
-	return []string{MethodProposalsList, MethodProposalsAccept, MethodProposalsAttach, MethodProposalsDismiss}
+	return []string{
+		MethodProposalsList, MethodProposalsAccept, MethodProposalsAttach, MethodProposalsDismiss,
+		MethodProposalsAssociate, MethodProposalsSeparate,
+	}
 }
 
 // Bounds of proposals.list: a page holds at most MaxProposalPage
@@ -89,6 +94,14 @@ type ListedProposal struct {
 	Source      ProposalSource     `json:"source"`
 	Match       *ProposalTaskMatch `json:"matching_task,omitzero"`
 	ReviewGroup string             `json:"review_group,omitzero" jsonschema:"maxLength=64"`
+	Candidate   *ProposalCandidate `json:"candidate,omitzero"`
+}
+
+// ProposalCandidate identifies a reviewed association and its canonical task.
+type ProposalCandidate struct {
+	ID     string             `json:"id" jsonschema:"format=uuid"`
+	TaskID string             `json:"task_id,omitzero" jsonschema:"format=uuid"`
+	Task   *ProposalTaskMatch `json:"task,omitzero"`
 }
 
 // ProposalTaskMatch is a task identified by an exact, unambiguous source link.
@@ -146,12 +159,21 @@ func ListedProposalOf(v application.ProposalView) ListedProposal {
 		},
 		ReviewGroup: v.ReviewGroup,
 	}
-	if task := v.MatchingTask.Record(); !task.ID.IsZero() {
-		out.Match = &ProposalTaskMatch{
-			ID: task.ID.String(), Revision: int64(task.Revision), Title: task.Title, Status: Status(task.Status),
+	out.Match = proposalTaskMatch(v.MatchingTask)
+	if !v.Candidate.ID.IsZero() {
+		out.Candidate = &ProposalCandidate{
+			ID: v.Candidate.ID.String(), TaskID: v.Candidate.Task.String(), Task: proposalTaskMatch(v.CandidateTask),
 		}
 	}
 	return out
+}
+
+func proposalTaskMatch(t domain.Task) *ProposalTaskMatch {
+	if t.ID().IsZero() {
+		return nil
+	}
+	r := t.Record()
+	return &ProposalTaskMatch{ID: r.ID.String(), Revision: int64(r.Revision), Title: r.Title, Status: Status(r.Status)}
 }
 
 // ListProposalsParams asks for one page of proposals in the given states,
@@ -188,12 +210,14 @@ type AcceptProposalParams struct {
 // AttachProposalParams associates the displayed evidence with an existing
 // task at the displayed task revision.
 type AttachProposalParams struct {
-	WorkspaceID          string `json:"workspace_id" jsonschema:"format=uuid"`
-	IdempotencyKey       string `json:"idempotency_key" jsonschema:"format=uuid"`
-	ID                   string `json:"id" jsonschema:"format=uuid"`
-	ExpectedRevision     int64  `json:"expected_revision" jsonschema:"minimum=1"`
+	DismissProposalParams
 	TaskID               string `json:"task_id" jsonschema:"format=uuid"`
 	ExpectedTaskRevision int64  `json:"expected_task_revision" jsonschema:"minimum=1"`
+}
+
+// ProposalLink returns the proposal and target revisions reviewed by the caller.
+func (p AttachProposalParams) ProposalLink() (DismissProposalParams, string, int64) {
+	return p.DismissProposalParams, p.TaskID, p.ExpectedTaskRevision
 }
 
 // DismissProposalParams dismisses a pending proposal at the revision the
@@ -203,4 +227,16 @@ type DismissProposalParams struct {
 	IdempotencyKey   string `json:"idempotency_key" jsonschema:"format=uuid"`
 	ID               string `json:"id" jsonschema:"format=uuid"`
 	ExpectedRevision int64  `json:"expected_revision" jsonschema:"minimum=1"`
+}
+
+// AssociateProposalParams reviews two proposals at their current revisions.
+type AssociateProposalParams struct {
+	DismissProposalParams
+	AnchorID       string `json:"anchor_id" jsonschema:"format=uuid"`
+	AnchorRevision int64  `json:"anchor_revision" jsonschema:"minimum=1"`
+}
+
+// ProposalLink returns the proposal and anchor revisions reviewed by the caller.
+func (p AssociateProposalParams) ProposalLink() (DismissProposalParams, string, int64) {
+	return p.DismissProposalParams, p.AnchorID, p.AnchorRevision
 }

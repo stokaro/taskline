@@ -499,12 +499,17 @@ func decodeRevisionChange[ID any](params jsontext.Value, parseID func(string) (I
 	if err := decodeParams(params, &p); err != nil {
 		return revisionChange[ID]{}, invalidParams(err)
 	}
+	cmd, errs := parseRevisionChange(p, parseID)
+	return cmd, domain.JoinInvalid(errs...)
+}
+
+func parseRevisionChange[ID any](p ipc.ChangeTaskParams, parseID func(string) (ID, error)) (revisionChange[ID], []error) {
 	cmd := revisionChange[ID]{revision: domain.Revision(p.ExpectedRevision)}
 	var errs []error
 	cmd.workspace, errs = parse(errs, "workspace_id", p.WorkspaceID, domain.ParseWorkspaceID)
 	cmd.key, errs = parse(errs, "idempotency_key", p.IdempotencyKey, domain.ParseIdempotencyKey)
 	cmd.id, errs = parse(errs, "id", p.ID, parseID)
-	return cmd, domain.JoinInvalid(errs...)
+	return cmd, errs
 }
 
 // internalMessage replaces the text of an error that may describe server

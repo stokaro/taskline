@@ -12,10 +12,12 @@ import (
 
 // Tools for reading and deciding capture proposals.
 const (
-	ToolProposalsList    = "proposals_list"
-	ToolProposalsAccept  = "proposals_accept"
-	ToolProposalsAttach  = "proposals_attach"
-	ToolProposalsDismiss = "proposals_dismiss"
+	ToolProposalsList      = "proposals_list"
+	ToolProposalsAccept    = "proposals_accept"
+	ToolProposalsAttach    = "proposals_attach"
+	ToolProposalsDismiss   = "proposals_dismiss"
+	ToolProposalsAssociate = "proposals_associate"
+	ToolProposalsSeparate  = "proposals_separate"
 )
 
 func proposalTools() []tool {
@@ -24,6 +26,8 @@ func proposalTools() []tool {
 		{proposalAcceptTool(), []string{ipc.MethodProposalsAccept}, runProposalAccept},
 		{proposalAttachTool(), []string{ipc.MethodProposalsAttach}, runProposalAttach},
 		{proposalDismissTool(), []string{ipc.MethodProposalsDismiss}, runProposalDismiss},
+		{proposalAssociateTool(), []string{ipc.MethodProposalsAssociate}, runProposalAssociate},
+		{proposalSeparateTool(), []string{ipc.MethodProposalsSeparate}, runProposalSeparate},
 	}
 }
 
@@ -57,6 +61,9 @@ func proposalEvidenceSchema() schema {
 }
 
 func proposalsListTool() *mcpsdk.Tool {
+	taskMatch := object(schema{
+		"id": uuidString(), memberRevision: integer(1), memberTitle: text(200), memberStatus: enum(ipc.Status("").Enum()),
+	}, "id", memberRevision, memberTitle, memberStatus)
 	item := object(schema{
 		"proposal": proposalSchema(),
 		"evidence": proposalEvidenceSchema(),
@@ -64,14 +71,14 @@ func proposalsListTool() *mcpsdk.Tool {
 			memberConnection: uuidString(), memberResource: str(), memberProvider: str(), "account": str(),
 			"organization_id": uuidString(),
 		}, memberConnection, memberResource, "provider"),
-		"matching_task": object(schema{
-			"id": uuidString(), memberRevision: integer(1), memberTitle: text(200), memberStatus: enum(ipc.Status("").Enum()),
-		}, "id", memberRevision, memberTitle, memberStatus),
+		"matching_task": taskMatch,
+		"review_group":  text(64),
+		"candidate":     object(schema{"id": uuidString(), memberTask: uuidString(), "task": taskMatch}, "id"),
 	}, "proposal", "evidence", "source")
 	return &mcpsdk.Tool{
 		Name: ToolProposalsList, Title: "List capture proposals",
 		Description: "Lists collected evidence that was proposed as a task. Review the evidence and keep the proposal ID " +
-			"and revision before deciding it. A unique exact source link can suggest a task to attach. " +
+			"and revision before deciding it. A reviewed association can name a canonical task for attachment. " +
 			"Pending proposals are shown by default.",
 		InputSchema: inputOf("proposal", schema{
 			"states":    array(enum(ipc.ProposalState("").Enum())).with("maxItems", 4).with("uniqueItems", true),
@@ -105,6 +112,20 @@ func proposalAttachTool() *mcpsdk.Tool {
 func proposalDismissTool() *mcpsdk.Tool {
 	return proposalDecisionTool(ToolProposalsDismiss, "Dismiss a capture proposal",
 		"Dismisses a reviewed proposal without creating a task. The decision survives future source refreshes.", nil)
+}
+
+func proposalAssociateTool() *mcpsdk.Tool {
+	return proposalDecisionTool(ToolProposalsAssociate, "Associate pending proposals",
+		"Records two reviewed proposals as the same possible obligation. The first accepted or attached proposal establishes the task.",
+		schema{
+			"anchor_id":       described(nonEmpty(uuidString()), "The anchor proposal's ID."),
+			"anchor_revision": described(integerArg(1), "The reviewed anchor proposal revision."),
+		}, "anchor_id", "anchor_revision")
+}
+
+func proposalSeparateTool() *mcpsdk.Tool {
+	return proposalDecisionTool(ToolProposalsSeparate, "Separate a pending proposal",
+		"Returns the proposal to independent review and records the identity correction.", nil)
 }
 
 func proposalDecisionTool(name, title, description string, extra schema, required ...string) *mcpsdk.Tool {
@@ -178,12 +199,19 @@ func runProposalAttach(ctx context.Context, b *bridge, args jsontext.Value) (any
 		return nil, err
 	}
 	return b.mutate(ctx, ipc.MethodProposalsAttach, p.IdempotencyKey, ipc.AttachProposalParams{
-		WorkspaceID: p.WorkspaceID, IdempotencyKey: p.IdempotencyKey, ID: p.ID, ExpectedRevision: p.ExpectedRevision,
-		TaskID: uuidArg(in.TaskID), ExpectedTaskRevision: int64(in.TaskRev),
+		DismissProposalParams: p, TaskID: uuidArg(in.TaskID), ExpectedTaskRevision: int64(in.TaskRev),
 	})
 }
 
 func runProposalDismiss(ctx context.Context, b *bridge, args jsontext.Value) (any, error) {
+	return runProposalChange(ctx, b, args, ipc.MethodProposalsDismiss)
+}
+
+func runProposalSeparate(ctx context.Context, b *bridge, args jsontext.Value) (any, error) {
+	return runProposalChange(ctx, b, args, ipc.MethodProposalsSeparate)
+}
+
+func runProposalChange(ctx context.Context, b *bridge, args jsontext.Value, method string) (any, error) {
 	var in changeInput
 	if err := decode(args, &in); err != nil {
 		return nil, err
@@ -192,7 +220,28 @@ func runProposalDismiss(ctx context.Context, b *bridge, args jsontext.Value) (an
 	if err != nil {
 		return nil, err
 	}
-	return b.mutate(ctx, ipc.MethodProposalsDismiss, p.IdempotencyKey, p)
+	return b.mutate(ctx, method, p.IdempotencyKey, p)
+}
+
+func runProposalAssociate(ctx context.Context, b *bridge, args jsontext.Value) (any, error) {
+	var in struct {
+		changeInput
+		AnchorID       string      `json:"anchor_id"`
+		AnchorRevision wholeNumber `json:"anchor_revision"`
+	}
+	if err := decode(args, &in); err != nil {
+		return nil, err
+	}
+	if in.AnchorRevision < 1 {
+		return nil, invalid("anchor_revision", errRevisionRequired)
+	}
+	p, err := b.proposalDecision(in.changeInput)
+	if err != nil {
+		return nil, err
+	}
+	return b.mutate(ctx, ipc.MethodProposalsAssociate, p.IdempotencyKey, ipc.AssociateProposalParams{
+		DismissProposalParams: p, AnchorID: uuidArg(in.AnchorID), AnchorRevision: int64(in.AnchorRevision),
+	})
 }
 
 func (b *bridge) proposalDecision(in changeInput) (ipc.DismissProposalParams, error) {

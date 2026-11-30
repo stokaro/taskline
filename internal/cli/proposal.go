@@ -15,10 +15,59 @@ func proposalCmd(env Env) *cobra.Command {
 	cmd := &cobra.Command{Use: "proposal", Short: "Review capture proposals from connected sources"}
 	cmd.AddCommand(
 		proposalListCmd(env),
-		proposalAttachCmd(env),
+		proposalLinkCmd(env, ipc.MethodProposalsAttach),
+		proposalLinkCmd(env, ipc.MethodProposalsAssociate),
 		proposalDecisionCmd(env, "accept", "Create a task from reviewed source evidence", ipc.MethodProposalsAccept),
 		proposalDecisionCmd(env, "dismiss", "Dismiss a reviewed proposal", ipc.MethodProposalsDismiss),
+		proposalDecisionCmd(env, "separate", "Review one related proposal independently", ipc.MethodProposalsSeparate),
 	)
+	return cmd
+}
+
+func proposalLinkCmd(env Env, method string) *cobra.Command {
+	var flags mutationFlags
+	var revision, targetRevision int64
+	use, short := "attach ID TASK_ID", "Attach reviewed evidence to an existing task"
+	otherFlag, otherHelp := "task-revision", "the reviewed existing task revision"
+	if method == ipc.MethodProposalsAssociate {
+		use, short = "associate ID ANCHOR_ID", "Associate two pending proposals for the same possible obligation"
+		otherFlag, otherHelp = "anchor-revision", "the reviewed anchor proposal revision"
+	}
+	cmd := &cobra.Command{
+		Use:   use + " --revision N --" + otherFlag + " N",
+		Short: short,
+		Args:  cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if revision < 1 || targetRevision < 1 {
+				return errors.New("--revision and --" + otherFlag + " must be the reviewed revisions")
+			}
+			k, err := key(env, flags.key)
+			if err != nil {
+				return err
+			}
+			s, err := open(cmd.Context(), env)
+			if err != nil {
+				return err
+			}
+			proposal := ipc.DismissProposalParams{
+				WorkspaceID: s.ws, IdempotencyKey: k, ID: args[0], ExpectedRevision: revision,
+			}
+			var params any = ipc.AttachProposalParams{
+				DismissProposalParams: proposal, TaskID: args[1], ExpectedTaskRevision: targetRevision,
+			}
+			expected := expectation{revision: targetRevision}
+			if method == ipc.MethodProposalsAssociate {
+				params = ipc.AssociateProposalParams{
+					DismissProposalParams: proposal, AnchorID: args[1], AnchorRevision: targetRevision,
+				}
+				expected = expectation{revision: revision}
+			}
+			return s.close(s.mutate(cmd.Context(), printer{env.Stdout, flags.asJSON}, expected, method, retryFlags(k), params))
+		},
+	}
+	flags.register(cmd)
+	cmd.Flags().Int64Var(&revision, "revision", 0, "the reviewed proposal revision")
+	cmd.Flags().Int64Var(&targetRevision, otherFlag, 0, otherHelp)
 	return cmd
 }
 
@@ -116,38 +165,5 @@ func proposalDecisionCmd(env Env, action, description, method string) *cobra.Com
 	if method == ipc.MethodProposalsAccept {
 		cmd.Flags().StringVar(&group, "group", "", "the destination group ID, Inbox by default")
 	}
-	return cmd
-}
-
-func proposalAttachCmd(env Env) *cobra.Command {
-	var flags mutationFlags
-	var proposalRevision, taskRevision int64
-	cmd := &cobra.Command{
-		Use:   "attach ID TASK_ID --revision N --task-revision N",
-		Short: "Attach reviewed evidence to an existing task",
-		Args:  cobra.ExactArgs(2),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			if proposalRevision < 1 || taskRevision < 1 {
-				return errors.New("--revision and --task-revision must be the reviewed revisions")
-			}
-			k, err := key(env, flags.key)
-			if err != nil {
-				return err
-			}
-			s, err := open(cmd.Context(), env)
-			if err != nil {
-				return err
-			}
-			p := ipc.AttachProposalParams{
-				WorkspaceID: s.ws, IdempotencyKey: k, ID: args[0], ExpectedRevision: proposalRevision,
-				TaskID: args[1], ExpectedTaskRevision: taskRevision,
-			}
-			return s.close(s.mutate(cmd.Context(), printer{env.Stdout, flags.asJSON}, expectation{revision: taskRevision},
-				ipc.MethodProposalsAttach, retryFlags(k), p))
-		},
-	}
-	flags.register(cmd)
-	cmd.Flags().Int64Var(&proposalRevision, "revision", 0, "the reviewed proposal revision")
-	cmd.Flags().Int64Var(&taskRevision, "task-revision", 0, "the reviewed existing task revision")
 	return cmd
 }

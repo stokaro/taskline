@@ -11,7 +11,12 @@ struct InboxProposals: View {
     }
 
     private struct ReviewGroup: Identifiable {
-        let id: String?
+        enum Key: Hashable {
+            case candidate(String)
+            case rule(String?)
+        }
+
+        let id: Key
         let proposals: [IPC.ListedProposal]
     }
 
@@ -23,6 +28,7 @@ struct InboxProposals: View {
     @State private var deciding: String?
     @State private var issue: String?
     @State private var attachment: IPC.ListedProposal?
+    @State private var association: IPC.ListedProposal?
     @State private var taskQuery = ""
     @State private var target: (id: String, revision: Int64)?
     @State private var decisionKeys: [PendingDecision: String] = [:]
@@ -33,6 +39,7 @@ struct InboxProposals: View {
                 Button {
                     issue = nil
                     attachment = nil
+                    association = nil
                     reviewing = true
                 } label: {
                     Label("Review Proposals", systemImage: "tray")
@@ -61,6 +68,8 @@ struct InboxProposals: View {
             }
             if let attachment {
                 chooseTask(for: attachment)
+            } else if let association {
+                chooseProposal(for: association)
             } else if proposals.isEmpty {
                 Text("No Pending Proposals")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -68,11 +77,7 @@ struct InboxProposals: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 12) {
                         ForEach(reviewGroups) { group in
-                            if let name = group.id {
-                                Text(verbatim: name)
-                                    .font(.title3)
-                                    .accessibilityAddTraits(.isHeader)
-                            }
+                            groupTitle(group.id)
                             ForEach(group.proposals) { proposal in
                                 proposalRow(proposal)
                                 Divider()
@@ -89,6 +94,7 @@ struct InboxProposals: View {
             HStack {
                 Button("Refresh") {
                     attachment = nil
+                    association = nil
                     Task { await load() }
                 }
                 .disabled(loading || deciding != nil)
@@ -103,12 +109,27 @@ struct InboxProposals: View {
     }
 
     private var reviewGroups: [ReviewGroup] {
-        let grouped = Dictionary(grouping: proposals, by: \.reviewGroup)
-        var seen: Set<String?> = []
+        let grouped = Dictionary(grouping: proposals, by: reviewKey)
+        var seen: Set<ReviewGroup.Key> = []
         return proposals.compactMap { proposal in
-            let group = proposal.reviewGroup
+            let group = reviewKey(proposal)
             guard seen.insert(group).inserted, let members = grouped[group] else { return nil }
             return ReviewGroup(id: group, proposals: members)
+        }
+    }
+
+    private func reviewKey(_ proposal: IPC.ListedProposal) -> ReviewGroup.Key {
+        if let candidate = proposal.candidate { return .candidate(candidate.id) }
+        return .rule(proposal.reviewGroup)
+    }
+
+    @ViewBuilder
+    private func groupTitle(_ key: ReviewGroup.Key) -> some View {
+        switch key {
+        case .candidate:
+            Text("Related Proposals").font(.title3).accessibilityAddTraits(.isHeader)
+        case .rule(let name):
+            if let name { Text(verbatim: name).font(.title3).accessibilityAddTraits(.isHeader) }
         }
     }
 
@@ -133,18 +154,65 @@ struct InboxProposals: View {
             {
                 Link("View Source", destination: url)
             }
+            if let linked = item.candidate?.task {
+                Label(linked.title, systemImage: "link").font(.caption)
+            }
             HStack {
-                Button("Add to Inbox") { Task { await decide(item, .accept) } }
-                if store.canAttachProposal {
-                    Button("Attach to Task…") {
-                        taskQuery = ""
-                        target = item.matchingTask.map { ($0.id, $0.revision) }
-                        attachment = item
-                    }
-                }
+                proposalActions(item)
                 Button("Dismiss") { Task { await decide(item, .dismiss) } }
             }
             .disabled(loading || deciding != nil)
+        }
+    }
+
+    @ViewBuilder
+    private func proposalActions(_ item: IPC.ListedProposal) -> some View {
+        if let linked = item.candidate?.task {
+            Button("Attach to Linked Task") {
+                Task { await decide(item, .attach(task: linked.id, revision: linked.revision)) }
+            }
+            .accessibilityHint(Text(verbatim: linked.title))
+        } else if item.candidate?.taskID != nil {
+            Text("Linked Task Unavailable").foregroundStyle(.secondary)
+        } else {
+            Button("Add to Inbox") { Task { await decide(item, .accept) } }
+            if store.canAttachProposal {
+                Button("Attach to Task…") {
+                    taskQuery = ""
+                    target = item.matchingTask.map { ($0.id, $0.revision) }
+                    attachment = item
+                }
+            }
+        }
+        if store.canReviewProposalIdentity {
+            Menu("Related Proposals") {
+                if item.candidate != nil {
+                    Button("Review Separately") { Task { await decide(item, .separate) } }
+                } else {
+                    Button("Associate with Proposal…") { association = item }
+                        .disabled(proposals.count < 2)
+                }
+            }
+        }
+    }
+
+    private func chooseProposal(for item: IPC.ListedProposal) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(verbatim: item.evidence.title).font(.headline)
+            List(proposals.filter { $0.id != item.id }) { anchor in
+                Button {
+                    Task { await decide(item, .associate(anchor: anchor.id, revision: anchor.proposal.revision)) }
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: anchor.evidence.title)
+                        Text(verbatim: anchor.source.provider + " · " + anchor.source.resource)
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .accessibilityLabel(Text("Associate with Proposal…"))
+            .disabled(loading || deciding != nil)
+            Button("Cancel") { association = nil }.disabled(deciding != nil)
         }
     }
 
@@ -227,20 +295,32 @@ struct InboxProposals: View {
         decisionKeys[pending] = key
         do {
             try await store.decideProposal(item, decision, key: key)
-            proposals.removeAll { $0.id == item.id }
             attachment = nil
+            association = nil
             decisionKeys = decisionKeys.filter { $0.key.proposal != item.id }
             issue = nil
-            if proposals.isEmpty && more { await load() }
+            let reload =
+                switch decision {
+                case .associate, .separate: true
+                default: item.candidate != nil
+                }
+            if reload {
+                await load()
+            } else {
+                proposals.removeAll { $0.id == item.id }
+                if proposals.isEmpty && more { await load() }
+            }
         } catch let error as CallError where error.code == .revisionConflict || error.code == .notFound {
             await load()
             attachment = nil
+            association = nil
             if case .attach = decision {
                 issue = String(localized: "The Task or Proposal Changed. Review It Again.")
             } else {
                 issue = String(localized: "This Proposal Changed. Review It Again.")
             }
         } catch {
+            if item.candidate != nil { await load() }
             issue = String(localized: "Couldn’t Save the Proposal Decision")
         }
     }

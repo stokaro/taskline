@@ -164,6 +164,10 @@ func (s *Service) acceptProposal(ctx context.Context, tx Tx, actor Actor, cmd Ac
 		_, refused := p.Accept(domain.TaskID{}, now, actor.Principal)
 		return applied{}, refused
 	}
+	candidate, err := candidateForTarget(ctx, tx, p, domain.TaskID{})
+	if err != nil {
+		return applied{}, err
+	}
 	e, err := tx.Evidence(ctx, cmd.Workspace, p.Evidence())
 	if err != nil {
 		return applied{}, err
@@ -199,6 +203,9 @@ func (s *Service) acceptProposal(ctx context.Context, tx Tx, actor Actor, cmd Ac
 	}
 	if uerr := tx.UpdateProposal(ctx, accepted, p.Revision()); uerr != nil {
 		return applied{}, uerr
+	}
+	if bindErr := bindCandidate(ctx, tx, cmd.Workspace, candidate, task.ID()); bindErr != nil {
+		return applied{}, bindErr
 	}
 	a.touched = append(a.touched, touchProposal(p, accepted))
 	a.source = origin
@@ -349,6 +356,10 @@ type ProposalView struct {
 	MatchingTask domain.Task
 	// ReviewGroup is the grouping chosen by a verified rule for this evidence revision.
 	ReviewGroup string
+	// Candidate is the reviewed association. CandidateTask describes the
+	// current target when it is still available for attachment.
+	Candidate     ProposalCandidate
+	CandidateTask domain.Task
 }
 
 // ProposalPage is one page of proposals, the latest created first.
@@ -464,10 +475,33 @@ func (v *proposalViews) view(ctx context.Context, p domain.CaptureProposal) (Pro
 	if p.State() != domain.ProposalPending || e.State != EvidencePresent {
 		return view, nil
 	}
-	view.MatchingTask, err = matchProposalSource(ctx, v.tx, e)
+	view.Candidate, err = v.tx.ProposalCandidate(ctx, v.ws, p.ID())
+	if err != nil {
+		return ProposalView{}, err
+	}
+	if !view.Candidate.Task.IsZero() {
+		view.CandidateTask, err = viewCandidateTask(ctx, v.tx, v.ws, view.Candidate.Task)
+	} else {
+		view.MatchingTask, err = matchProposalSource(ctx, v.tx, e)
+	}
 	if err != nil {
 		return ProposalView{}, err
 	}
 	view.ReviewGroup, err = v.tx.FlowReviewGroup(ctx, v.ws, e.ID, e.Revision)
 	return view, err
+}
+
+func viewCandidateTask(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, id domain.TaskID) (domain.Task, error) {
+	task, err := tx.Task(ctx, ws, id)
+	if errors.Is(err, ErrNotFound) {
+		return domain.Task{}, nil
+	}
+	if err != nil {
+		return domain.Task{}, err
+	}
+	r := task.Record()
+	if !r.DeletedAt.IsZero() || !r.ArchivedAt.IsZero() {
+		return domain.Task{}, nil
+	}
+	return task, nil
 }

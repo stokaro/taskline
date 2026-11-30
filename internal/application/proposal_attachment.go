@@ -60,6 +60,10 @@ func (s *Service) attachProposal(
 	if err != nil {
 		return applied{}, err
 	}
+	candidate, err := candidateForTarget(ctx, tx, p, cmd.Task)
+	if err != nil {
+		return applied{}, err
+	}
 	e, err := tx.Evidence(ctx, cmd.Workspace, p.Evidence())
 	if err != nil {
 		return applied{}, err
@@ -81,6 +85,9 @@ func (s *Service) attachProposal(
 	}
 	if updateErr := tx.UpdateProposal(ctx, accepted, p.Revision()); updateErr != nil {
 		return applied{}, updateErr
+	}
+	if bindErr := bindCandidate(ctx, tx, cmd.Workspace, candidate, cmd.Task); bindErr != nil {
+		return applied{}, bindErr
 	}
 	a.touched = append(a.touched, touchProposal(p, accepted))
 	a.source = origin

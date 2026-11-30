@@ -2441,7 +2441,7 @@
       "openWorldHint": false,
       "readOnlyHint": true
     },
-    "description": "Lists collected evidence that was proposed as a task. Review the evidence and keep the proposal ID and revision before deciding it. A unique exact source link can suggest a task to attach. Pending proposals are shown by default.",
+    "description": "Lists collected evidence that was proposed as a task. Review the evidence and keep the proposal ID and revision before deciding it. A reviewed association can name a canonical task for attachment. Pending proposals are shown by default.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -2487,6 +2487,55 @@
         "proposals": {
           "items": {
             "properties": {
+              "candidate": {
+                "properties": {
+                  "id": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "task": {
+                    "properties": {
+                      "id": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "revision": {
+                        "minimum": 1,
+                        "type": "integer"
+                      },
+                      "status": {
+                        "enum": [
+                          "open",
+                          "in_progress",
+                          "waiting",
+                          "completed",
+                          "canceled"
+                        ],
+                        "type": "string"
+                      },
+                      "title": {
+                        "maxLength": 200,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "revision",
+                      "title",
+                      "status"
+                    ],
+                    "type": "object"
+                  },
+                  "task_id": {
+                    "format": "uuid",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "type": "object"
+              },
               "evidence": {
                 "properties": {
                   "changed_at": {
@@ -2640,6 +2689,10 @@
                   "updated_at"
                 ],
                 "type": "object"
+              },
+              "review_group": {
+                "maxLength": 64,
+                "type": "string"
               },
               "source": {
                 "properties": {

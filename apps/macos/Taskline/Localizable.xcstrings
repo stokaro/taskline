@@ -588,6 +588,16 @@
         }
       }
     },
+    "Associate with Proposal…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Связать с предложением…"
+          }
+        }
+      }
+    },
     "At 09:00 on that day." : {
       "comment" : "A note in the reminder picker when no time is chosen.",
       "localizations" : {
@@ -616,6 +626,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Прикрепить сведения"
+          }
+        }
+      }
+    },
+    "Attach to Linked Task" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Прикрепить к связанной задаче"
           }
         }
       }
@@ -2189,6 +2209,16 @@
         }
       }
     },
+    "Linked Task Unavailable" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Связанная задача недоступна"
+          }
+        }
+      }
+    },
     "Links" : {
       "comment" : "The links section of a task card.",
       "localizations" : {
@@ -3551,6 +3581,16 @@
         }
       }
     },
+    "Related Proposals" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Связанные предложения"
+          }
+        }
+      }
+    },
     "Reload Contact" : {
       "localizations" : {
         "ru" : {
@@ -4010,6 +4050,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Рассмотреть предложения"
+          }
+        }
+      }
+    },
+    "Review Separately" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Рассмотреть отдельно"
           }
         }
       }
