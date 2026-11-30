@@ -7,10 +7,9 @@ import (
 	"github.com/stokaro/taskline/internal/domain"
 )
 
-// The capture proposal methods (docs/data-model.md §8). proposals.list
-// needs the read scope; proposals.accept and proposals.dismiss need the
-// write scope. Accepting gives the new task the organization of the
-// source connection with no approval step, whoever accepts.
+// Capture proposal methods require the read scope to list proposals and
+// write to accept or dismiss one. Accepting assigns the organization of
+// the source connection without manual approval.
 const (
 	MethodProposalsList    = "proposals.list"
 	MethodProposalsAccept  = "proposals.accept"

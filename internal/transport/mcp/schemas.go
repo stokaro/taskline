@@ -414,7 +414,7 @@ func createTool() *mcpsdk.Tool {
 			memberDetails: described(text(10000), "The full description."),
 			memberUrgency: described(enum(ipc.Urgency("").Enum()), "Defaults to normal."),
 			memberPinned:  described(typed("boolean"), pinRule("Pins the task to Next.")),
-			memberDeadline: described(schema{"oneOf": deadlineVariants()},
+			memberDeadline: described(schema{keyOneOf: deadlineVariants()},
 				"When the task is due. Send it only when the user gave a date or a time; never invent one."),
 			memberGroup: described(nonEmpty(uuidOrNull()),
 				"The group from groups_list that takes the task, which then takes the group's organization. "+
@@ -435,6 +435,8 @@ func pinRule(effect string) string {
 	return effect + " Send it only when the user explicitly asks to pin or unpin the task; never decide it yourself."
 }
 
+const keyOneOf = "oneOf"
+
 // clearableText is text that null clears.
 func clearableText(maxLength int) schema {
 	return text(maxLength).with("type", []string{"string", "null"})
@@ -447,7 +449,7 @@ func updateTool() *mcpsdk.Tool {
 	args[memberDetails] = described(clearableText(10000), "The new full description; null removes it.")
 	args[memberUrgency] = described(enum(ipc.Urgency("").Enum()), "The new urgency.")
 	args[memberPinned] = described(typed("boolean"), pinRule("true pins the task to Next, false unpins it."))
-	args[memberDeadline] = described(schema{"oneOf": append(deadlineVariants(), typed("null"))},
+	args[memberDeadline] = described(schema{keyOneOf: append(deadlineVariants(), typed("null"))},
 		"The new deadline, sent only when the user gave or removed one; null or kind none removes it.")
 	return &mcpsdk.Tool{
 		Name:  ToolTasksUpdate,

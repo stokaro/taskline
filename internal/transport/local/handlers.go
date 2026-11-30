@@ -481,6 +481,26 @@ func parse[T any](errs []error, field, s string, fn func(string) (T, error)) (T,
 	return v, errs
 }
 
+type revisionChange[ID any] struct {
+	workspace domain.WorkspaceID
+	key       domain.IdempotencyKey
+	id        ID
+	revision  domain.Revision
+}
+
+func decodeRevisionChange[ID any](params jsontext.Value, parseID func(string) (ID, error)) (revisionChange[ID], error) {
+	var p ipc.ChangeTaskParams
+	if err := decodeParams(params, &p); err != nil {
+		return revisionChange[ID]{}, invalidParams(err)
+	}
+	cmd := revisionChange[ID]{revision: domain.Revision(p.ExpectedRevision)}
+	var errs []error
+	cmd.workspace, errs = parse(errs, "workspace_id", p.WorkspaceID, domain.ParseWorkspaceID)
+	cmd.key, errs = parse(errs, "idempotency_key", p.IdempotencyKey, domain.ParseIdempotencyKey)
+	cmd.id, errs = parse(errs, "id", p.ID, parseID)
+	return cmd, domain.JoinInvalid(errs...)
+}
+
 // internalMessage replaces the text of an error that may describe server
 // internals.
 const internalMessage = "the server failed to handle the request; see its log"

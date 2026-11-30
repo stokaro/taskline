@@ -127,10 +127,12 @@ func scanManaged(row scanner) (application.ManagedCredential, error) {
 		priority, failures, attempt                                                                   int
 		b                                                                                             storedBudget
 	)
-	err := row.Scan(append([]any{&id, &ws, &revision, &generation, &name, &provider, &priority, &state, &pausedUntil,
+	err := row.Scan(append([]any{
+		&id, &ws, &revision, &generation, &name, &provider, &priority, &state, &pausedUntil,
 		&secretRef, &createdAt, &createdBy, &updatedAt, &updatedBy,
 		&hRevision, &hGeneration, &hState, &failures, &attempt, &lastAttempt, &lastSuccess, &lastFailure, &failureClass,
-		&failureReason, &nextRetry, &retryAfter, &probeUntil, &hUpdatedAt}, b.dest()...)...)
+		&failureReason, &nextRetry, &retryAfter, &probeUntil, &hUpdatedAt,
+	}, b.dest()...)...)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return application.ManagedCredential{}, err

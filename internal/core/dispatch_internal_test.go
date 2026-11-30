@@ -8,6 +8,7 @@ package core
 import (
 	"context"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -38,7 +39,7 @@ type fakeCall struct {
 
 func (f *fakeModel) Complete(_ context.Context, call inference.Call) (inference.Response, error) {
 	f.mu.Lock()
-	f.calls = append(f.calls, fakeCall{Endpoint: call.Endpoint, Model: call.Request.Model, Key: string(call.Key.Reveal())})
+	f.calls = append(f.calls, fakeCall{Endpoint: call.Endpoint, Model: call.Request.Model, Key: call.Key.Reveal()})
 	f.mu.Unlock()
 	if f.answer == nil {
 		return inference.Response{
@@ -56,17 +57,16 @@ func (f *fakeModel) seen() []fakeCall {
 }
 
 type dispatchEnv struct {
-	c        *qt.C
-	svc      *application.Service
-	store    *secrets.Memory
-	keys     credentialSecrets
-	actor    application.Actor
-	ws       domain.WorkspaceID
-	acme     domain.OrganizationID
-	claude   *fakeModel
-	gpt      *fakeModel
-	d        *dispatcher
-	keyCount int
+	c      *qt.C
+	svc    *application.Service
+	store  *secrets.Memory
+	keys   credentialSecrets
+	actor  application.Actor
+	ws     domain.WorkspaceID
+	acme   domain.OrganizationID
+	claude *fakeModel
+	gpt    *fakeModel
+	d      *dispatcher
 }
 
 const testEndpoint = "https://api.example.test"
@@ -135,10 +135,10 @@ func (e *dispatchEnv) add(
 	return ce.Credential
 }
 
-func (e *dispatchEnv) run(attempts int, tokens int64) domain.RunID {
+func (e *dispatchEnv) run(tokens int64) domain.RunID {
 	e.c.Helper()
 	r, err := e.svc.StartInferenceRun(e.c.Context(), e.ws, application.NewRun{
-		Purpose: domain.PurposeAnalysis, MaxAttempts: attempts, MaxTokens: tokens, Duration: time.Hour,
+		Purpose: domain.PurposeAnalysis, MaxAttempts: 3, MaxTokens: tokens, Duration: time.Hour,
 	})
 	e.c.Assert(err, qt.IsNil)
 	return r.ID()
@@ -158,13 +158,14 @@ func (e *dispatchEnv) send(run domain.RunID, tasks ...domain.TaskID) (inference.
 }
 
 func requestOf(route application.TaskRoute) inference.Request {
-	text := ""
+	var text strings.Builder
 	for _, n := range route.Notes {
-		text += n.Content + "\n"
+		text.WriteString(n.Content)
+		text.WriteByte('\n')
 	}
 	return inference.Request{
 		Purpose: inference.PurposeAnalysis, Model: "model-a", MaxOutputTokens: 100,
-		Messages: []inference.Message{{Role: inference.RoleUser, Text: text}},
+		Messages: []inference.Message{{Role: inference.RoleUser, Text: text.String()}},
 	}
 }
 
@@ -208,7 +209,7 @@ func TestDispatchKeepsOrganizationKeysToTheirNotes(t *testing.T) {
 	org := e.add("Acme key", domain.ProviderOpenAI, e.acme, 0, "sk-acme")
 	general := e.add("General key", domain.ProviderAnthropic, domain.OrganizationID{}, 1, "sk-general")
 
-	resp, err := e.send(e.run(3, 10000), e.task("Call the dentist", domain.OrganizationID{}))
+	resp, err := e.send(e.run(10000), e.task("Call the dentist", domain.OrganizationID{}))
 	c.Assert(err, qt.IsNil)
 	c.Assert(resp.Text, qt.Equals, "done")
 	c.Assert(e.gpt.seen(), qt.HasLen, 0, qt.Commentf("an organization key never sees a personal note"))
@@ -217,7 +218,7 @@ func TestDispatchKeepsOrganizationKeysToTheirNotes(t *testing.T) {
 	c.Assert(after.Health.State(), qt.Equals, domain.HealthHealthy)
 	c.Assert(after.Budget.Record().Spent, qt.Equals, int64(15))
 
-	_, err = e.send(e.run(3, 10000), e.task("Send the quarterly report", e.acme))
+	_, err = e.send(e.run(10000), e.task("Send the quarterly report", e.acme))
 	c.Assert(err, qt.IsNil)
 	c.Assert(e.gpt.seen(), qt.DeepEquals, []fakeCall{{Endpoint: testEndpoint, Model: "model-a", Key: "sk-acme"}},
 		qt.Commentf("the organization's own note takes its key first"))
@@ -228,7 +229,7 @@ func TestDispatchKeepsOrganizationKeysToTheirNotes(t *testing.T) {
 	})
 	c.Assert(err, qt.IsNil)
 	beta := orgOf(c, res)
-	_, err = e.send(e.run(3, 10000), e.task("Book the venue", beta))
+	_, err = e.send(e.run(10000), e.task("Book the venue", beta))
 	c.Assert(err, qt.IsNil)
 	c.Assert(e.gpt.seen(), qt.HasLen, 1, qt.Commentf("an organization key never sees another organization's note"))
 	c.Assert(e.claude.seen(), qt.HasLen, 2)
@@ -250,7 +251,7 @@ func TestDispatchFallsBackWithinTheRunBudget(t *testing.T) {
 			Usage: inference.Usage{Purpose: call.Request.Purpose, Accounting: inference.AccountingMeasured},
 		}
 	}
-	run := e.run(3, 10000)
+	run := e.run(10000)
 	resp, err := e.send(run, e.task("Call the dentist", domain.OrganizationID{}))
 	c.Assert(err, qt.IsNil)
 	c.Assert(resp.Text, qt.Equals, "done")
@@ -260,7 +261,7 @@ func TestDispatchFallsBackWithinTheRunBudget(t *testing.T) {
 
 	// The reservation of one attempt is its text plus its output bound;
 	// a run that cannot hold it makes no call.
-	poor := e.run(3, 50)
+	poor := e.run(50)
 	_, err = e.send(poor, e.task("Water the plants", domain.OrganizationID{}))
 	c.Assert(err, qt.ErrorIs, domain.ErrBudgetDeferred)
 	c.Assert(e.gpt.seen(), qt.HasLen, 1, qt.Commentf("no call beyond the run's budget"))
@@ -282,7 +283,7 @@ func TestDispatchUncertainAttemptIsNotFree(t *testing.T) {
 			Class: inference.ClassUncertain, Usage: inference.Usage{Purpose: call.Request.Purpose, Accounting: inference.AccountingUnavailable},
 		}
 	}
-	_, err := e.send(e.run(3, 10000), e.task("Call the dentist", domain.OrganizationID{}))
+	_, err := e.send(e.run(10000), e.task("Call the dentist", domain.OrganizationID{}))
 	c.Assert(err, qt.ErrorMatches, ".*uncertain.*")
 	c.Assert(e.gpt.seen(), qt.HasLen, 0, qt.Commentf("no fallback after an uncertain attempt"))
 	c.Assert(e.standing(first.Control.ID()).Budget.Record().Spent, qt.Equals, reservation(sent))
@@ -299,7 +300,7 @@ func TestDispatchMissingKeyNeedsAttention(t *testing.T) {
 	e.add("Second", domain.ProviderOpenAI, domain.OrganizationID{}, 1, "sk-second")
 	c.Assert(e.keys.Delete(t.Context(), first.Control.SecretRef()), qt.IsNil)
 
-	_, err := e.send(e.run(3, 10000), e.task("Call the dentist", domain.OrganizationID{}))
+	_, err := e.send(e.run(10000), e.task("Call the dentist", domain.OrganizationID{}))
 	c.Assert(err, qt.IsNil)
 	c.Assert(e.claude.seen(), qt.HasLen, 0)
 	c.Assert(e.gpt.seen(), qt.HasLen, 1)
@@ -313,7 +314,7 @@ func TestDispatchWithoutUsableCredential(t *testing.T) {
 	c := qt.New(t)
 	e := newDispatchEnv(c)
 	e.add("Acme key", domain.ProviderOpenAI, e.acme, 0, "sk-acme")
-	_, err := e.send(e.run(3, 10000), e.task("Call the dentist", domain.OrganizationID{}))
+	_, err := e.send(e.run(10000), e.task("Call the dentist", domain.OrganizationID{}))
 	c.Assert(err, qt.ErrorIs, errNoCredential)
 	c.Assert(e.gpt.seen(), qt.HasLen, 0)
 }

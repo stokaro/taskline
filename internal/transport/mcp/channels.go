@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json/jsontext"
+	"maps"
 	"slices"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -145,12 +146,12 @@ func channelSchema() schema {
 			"A paused channel neither sends nor takes messages, whatever its health."),
 		memberContent: described(enum(ipc.ContentLevel("").Enum()),
 			"How much of a task a message shows: full, its title, or a generic notice without task text."),
-		memberMinUrg:   described(enum(ipc.Urgency("").Enum()), "The least urgency of a task whose reminders the channel carries."),
-		memberGrace:    described(integer(0).with("maximum", maxGraceSeconds), "How long the channel waits after an alert before it sends."),
-		memberQuiet:    described(quietSchema(), "The daily window in which the channel holds its notifications; absent for none."),
-		memberZone:     described(text(64), "The IANA time zone of the quiet hours; absent when the channel has none."),
-		memberAudience: object(audienceProps(), memberKind, "organizations"),
-		"owner_id":     uuidString(),
+		memberMinUrg:    described(enum(ipc.Urgency("").Enum()), "The least urgency of a task whose reminders the channel carries."),
+		memberGrace:     described(integer(0).with("maximum", maxGraceSeconds), "How long the channel waits after an alert before it sends."),
+		memberQuiet:     described(quietSchema(), "The daily window in which the channel holds its notifications; absent for none."),
+		memberZone:      described(text(64), "The IANA time zone of the quiet hours; absent when the channel has none."),
+		memberAudience:  object(audienceProps(), memberKind, "organizations"),
+		"owner_id":      uuidString(),
 		memberCreatedAt: timestamp(),
 		memberUpdatedAt: timestamp(),
 		memberUpdatedBy: uuidString(),
@@ -192,12 +193,15 @@ func channelMutationSchema() schema {
 	return object(props, "outcome", "command", "commit_seq", "affected", memberKey)
 }
 
-func channelInput(props schema, required ...string) schema { return inputOf("channel", props, required...) }
+func channelInput(props schema, required ...string) schema {
+	return inputOf("channel", props, required...)
+}
 
-func channelIDArg() schema { return described(nonEmpty(uuidString()), "The ID of the channel, from channels_list.") }
+func channelIDArg() schema {
+	return described(nonEmpty(uuidString()), "The ID of the channel, from channels_list.")
+}
 
-// tokenArg is the provider token argument. writeOnly marks it as a value
-// no answer returns.
+// tokenArg marks the provider token argument as write-only.
 func tokenArg() schema {
 	return described(str().with("minLength", 1).with("maxLength", ipc.MaxTokenLength).with("writeOnly", true),
 		"The provider token of the channel, such as the token of a Telegram bot. It is a secret: Taskline stores it in "+
@@ -293,13 +297,11 @@ const channelRevisionRule = "Pass the revision you last read with channels_list;
 
 func channelsUpdateTool() *mcpsdk.Tool {
 	args := channelSettingArgs()
-	for k, v := range channelChangeArgs() {
-		args[k] = v
-	}
+	maps.Copy(args, channelChangeArgs())
 	args[memberName] = described(text(64).with("minLength", 1), "The new name: lowercase letters a-z, digits and hyphens.")
-	args[memberQuiet] = described(schema{"oneOf": []any{typed("null"), closedQuiet()}},
+	args[memberQuiet] = described(schema{keyOneOf: []any{typed("null"), closedQuiet()}},
 		"The daily window in which the channel holds its notifications; null removes it.")
-	args[memberZone] = described(text(64).with("minLength", 1).with("type", []string{"string", "null"}),
+	args[memberZone] = described(clearableText(64).with("minLength", 1),
 		"The IANA time zone of the quiet hours; null removes it, which a channel with quiet hours refuses.")
 	return &mcpsdk.Tool{
 		Name:  ToolChannelsUpdate,
@@ -457,9 +459,14 @@ func (s *channelSettings) notNull() error {
 		name string
 		null bool
 	}{
-		{memberName, s.Name.IsNull()}, {memberDirection, s.Direction.IsNull()}, {memberContent, s.ContentLevel.IsNull()},
-		{memberMinUrg, s.MinUrgency.IsNull()}, {memberGrace, s.GraceSeconds.IsNull()}, {memberQuiet, s.QuietHours.IsNull()},
-		{memberZone, s.TimeZone.IsNull()}, {memberAudience, s.Audience.IsNull()},
+		{memberName, s.Name.IsNull()},
+		{memberDirection, s.Direction.IsNull()},
+		{memberContent, s.ContentLevel.IsNull()},
+		{memberMinUrg, s.MinUrgency.IsNull()},
+		{memberGrace, s.GraceSeconds.IsNull()},
+		{memberQuiet, s.QuietHours.IsNull()},
+		{memberZone, s.TimeZone.IsNull()},
+		{memberAudience, s.Audience.IsNull()},
 	} {
 		if m.null {
 			return invalid(m.name, "the argument "+m.name+" must not be null; leave it out for the default")

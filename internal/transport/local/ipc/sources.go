@@ -8,12 +8,9 @@ import (
 	"github.com/stokaro/taskline/internal/domain"
 )
 
-// The methods of the source scheduler (docs/refresh-and-reconciliation.md
-// §2). sources.list and sources.runs need the read scope, sources.refresh
-// the write scope: it reads what the schedule would read, only sooner,
-// through the same queue, leases and backoff. sources.set_schedule needs
-// the admin scope, since a schedule decides how often the core reads a
-// source and how.
+// Source scheduler methods use the read scope for listing schedules and
+// runs, write for requesting a refresh, and admin for setting a schedule.
+// A refresh uses the schedule's queue, leases, and backoff.
 const (
 	MethodSourcesList        = "sources.list"
 	MethodSourcesRuns        = "sources.runs"

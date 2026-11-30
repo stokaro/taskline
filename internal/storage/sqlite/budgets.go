@@ -24,8 +24,10 @@ type storedBudget struct {
 }
 
 func (b *storedBudget) dest() []any {
-	return []any{&b.revision, &b.window, &b.tokens, &b.maxInFlight, &b.start, &b.spent, &b.reserved, &b.inFlight,
-		&b.updatedAt}
+	return []any{
+		&b.revision, &b.window, &b.tokens, &b.maxInFlight, &b.start, &b.spent, &b.reserved, &b.inFlight,
+		&b.updatedAt,
+	}
 }
 
 func (b *storedBudget) restore(ws domain.WorkspaceID, id domain.CredentialID) (domain.CredentialBudget, error) {
@@ -120,8 +122,8 @@ func scanInferenceRun(row scanner) (domain.InferenceRun, error) {
 	r.Deadline, errs[2] = parseTime(deadline)
 	r.CreatedAt, errs[3] = parseTime(createdAt)
 	r.UpdatedAt, errs[4] = parseTime(updatedAt)
-	if err := errors.Join(errs[:]...); err != nil {
-		return domain.InferenceRun{}, corrupt("read inference run "+id, err)
+	if parseErr := errors.Join(errs[:]...); parseErr != nil {
+		return domain.InferenceRun{}, corrupt("read inference run "+id, parseErr)
 	}
 	run, err := domain.RestoreInferenceRun(r)
 	if err != nil {
@@ -206,8 +208,8 @@ func scanReservation(row scanner) (domain.Reservation, error) {
 	if settledAt.Valid {
 		r.SettledAt, errs[5] = parseTime(settledAt.String)
 	}
-	if err := errors.Join(errs[:]...); err != nil {
-		return domain.Reservation{}, corrupt("read reservation "+id, err)
+	if parseErr := errors.Join(errs[:]...); parseErr != nil {
+		return domain.Reservation{}, corrupt("read reservation "+id, parseErr)
 	}
 	res, err := domain.RestoreReservation(r)
 	if err != nil {

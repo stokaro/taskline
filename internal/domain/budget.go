@@ -95,8 +95,8 @@ type AttemptUsage struct {
 	OutputTokens int64
 }
 
-// Charge returns the tokens an attempt that reserved reserved is charged
-// for its usage: the count when it is measured or estimated, and the whole
+// Charge returns the token charge for an attempt: its measured or estimated
+// count, or the whole
 // reservation when the vendor reported nothing. An estimate is charged at
 // least as reported, even above the reservation.
 func (u AttemptUsage) Charge(reserved int64) int64 {
@@ -125,10 +125,10 @@ type BudgetDeferral string
 const (
 	// DeferredCredentialBudget: the credential's window has no tokens
 	// left; the next window begins at Until.
-	DeferredCredentialBudget BudgetDeferral = "credential_budget"
+	DeferredCredentialBudget BudgetDeferral = "credential_budget" // #nosec G101 -- public budget reason, no secret material.
 	// DeferredCredentialBusy: the credential has its most attempts in
 	// flight; one may go on when one of them ends.
-	DeferredCredentialBusy BudgetDeferral = "credential_busy"
+	DeferredCredentialBusy BudgetDeferral = "credential_busy" // #nosec G101 -- public budget reason, no secret material.
 	// DeferredRunTokens: the run has no tokens left. Nothing renews them.
 	DeferredRunTokens BudgetDeferral = "run_tokens"
 	// DeferredRunAttempts: the run took its last attempt.
@@ -299,8 +299,8 @@ func (b CredentialBudget) rolled(at time.Time) CredentialBudget {
 	if at.Before(end) {
 		return b
 	}
-	passed := at.Sub(b.r.WindowStart) / b.r.Window
-	b.r.WindowStart = b.r.WindowStart.Add(passed * b.r.Window)
+	elapsed := at.Sub(b.r.WindowStart)
+	b.r.WindowStart = b.r.WindowStart.Add(elapsed - elapsed%b.r.Window)
 	b.r.Spent = 0
 	return b
 }
@@ -342,9 +342,8 @@ func (b CredentialBudget) Reserve(tokens int64, at time.Time) (CredentialBudget,
 	return next, nil
 }
 
-// Settle returns the budget after an attempt that reserved reserved was
-// charged charged at at: the reservation ends, and the charge counts in
-// the window that holds at.
+// Settle releases the reservation and charges the attempt to the budget
+// window that contains the settlement time.
 func (b CredentialBudget) Settle(reserved, charged int64, at time.Time) CredentialBudget {
 	at = Instant(at)
 	next := b.changed(at).rolled(at)
@@ -450,6 +449,10 @@ func checkRun(r InferenceRunRecord) error {
 	if !r.Purpose.Valid() || !r.State.Valid() {
 		return errors.New("unknown purpose or state")
 	}
+	return checkRunLimits(r)
+}
+
+func checkRunLimits(r InferenceRunRecord) error {
 	if r.MaxAttempts < 1 || r.MaxAttempts > MaxRunAttempts || r.MaxTokens < 1 || r.MaxTokens > MaxBudgetTokens {
 		return errors.New("a limit is out of range")
 	}
@@ -500,9 +503,9 @@ func (r InferenceRun) Reserve(tokens int64, at time.Time) (InferenceRun, error) 
 	return next, nil
 }
 
-// Settle returns the run after an attempt that reserved reserved was
-// charged charged. A charge above the reservation counts whole, so the
-// run may end above its limit; no later attempt then fits.
+// Settle releases the reservation and charges the attempt to the run. A
+// charge above the reservation still counts in full, so the run may
+// end above its limit and refuse further attempts.
 func (r InferenceRun) Settle(reserved, charged int64, at time.Time) InferenceRun {
 	next := r.changed(at)
 	next.r.Reserved = max(next.r.Reserved-reserved, 0)
@@ -580,6 +583,10 @@ func checkReservation(r ReservationRecord) error {
 	if r.Generation < 1 || r.Tokens < 1 || r.CreatedAt.IsZero() || r.Charged < 0 {
 		return errors.New("the generation, the tokens, the charge or the creation time is out of range")
 	}
+	return checkReservationSettlement(r)
+}
+
+func checkReservationSettlement(r ReservationRecord) error {
 	switch r.State {
 	case ReservationOpen:
 		if r.Accounting != "" || r.Charged != 0 || !r.SettledAt.IsZero() {
@@ -601,9 +608,8 @@ func (r Reservation) Record() ReservationRecord { return r.r }
 // ID returns the reservation's ID.
 func (r Reservation) ID() ReservationID { return r.r.ID }
 
-// Settle returns the reservation settled at at with usage, and what it is
-// charged ([AttemptUsage.Charge]). A settled reservation cannot be settled
-// again.
+// Settle records usage and its charge ([AttemptUsage.Charge]). A settled
+// reservation cannot be settled again.
 func (r Reservation) Settle(u AttemptUsage, at time.Time) (Reservation, error) {
 	if r.r.State != ReservationOpen {
 		return Reservation{}, Invalid("reservation", ReasonInvalidTransition, "the reservation is settled")

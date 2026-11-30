@@ -142,7 +142,8 @@ func (d *dispatcher) dispatch(ctx context.Context, req dispatchRequest) (inferen
 	ranking := keyrouting.Rank(decision.Grants(), standing)
 	failure := &noCredentialError{Refused: decision.Refusals(), Excluded: ranking.Excluded, NextRetry: ranking.NextRetry}
 	tokens := reservation(req.Request)
-	for _, g := range ranking.Usable {
+	for i := range ranking.Usable {
+		g := &ranking.Usable[i]
 		resp, next, err := d.attempt(ctx, req, g, tokens)
 		switch {
 		case err == nil:
@@ -154,8 +155,7 @@ func (d *dispatcher) dispatch(ctx context.Context, req dispatchRequest) (inferen
 			failure.Deferred = dd
 			continue
 		}
-		var unavailable *application.CredentialUnavailableError
-		if errors.As(err, &unavailable) {
+		if unavailable, ok := errors.AsType[*application.CredentialUnavailableError](err); ok {
 			failure.Excluded = append(failure.Excluded, keyrouting.Excluded{
 				Credential: g.CredentialID(), Reason: unavailable.Reason, Until: unavailable.Until,
 			})
@@ -169,7 +169,7 @@ func (d *dispatcher) dispatch(ctx context.Context, req dispatchRequest) (inferen
 // attempt makes one attempt with the grant g. It reports whether the
 // dispatch should try the next grant after a failure.
 func (d *dispatcher) attempt(
-	ctx context.Context, req dispatchRequest, g keyrouting.Grant, tokens int64,
+	ctx context.Context, req dispatchRequest, g *keyrouting.Grant, tokens int64,
 ) (resp inference.Response, next bool, err error) {
 	cred, err := g.Redeem(req.Route.Notes)
 	if err != nil {
@@ -265,14 +265,14 @@ func reasonOf(e *inference.Error) string {
 
 // usageOf converts an adapter's usage.
 func usageOf(u inference.Usage) domain.AttemptUsage {
-	a := domain.AttemptUsage{InputTokens: u.InputTokens, OutputTokens: u.OutputTokens}
+	a := domain.AttemptUsage{Accounting: domain.UsageUnavailable, InputTokens: u.InputTokens, OutputTokens: u.OutputTokens}
 	switch u.Accounting {
 	case inference.AccountingMeasured:
 		a.Accounting = domain.UsageMeasured
 	case inference.AccountingEstimated:
 		a.Accounting = domain.UsageEstimated
-	default:
-		a.Accounting = domain.UsageUnavailable
+	case inference.AccountingUnavailable:
+		return a
 	}
 	return a
 }

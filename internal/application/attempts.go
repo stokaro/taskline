@@ -114,56 +114,63 @@ func (s *Service) ReserveAttempt(ctx context.Context, ws domain.WorkspaceID, req
 	}
 	var out Attempt
 	err = s.store.Update(ctx, func(ctx context.Context, tx Tx) error {
-		m, err := tx.ManagedCredential(ctx, ws, req.Credential)
-		if err != nil {
-			return err
-		}
-		run, err := tx.InferenceRun(ctx, ws, req.Run)
-		if err != nil {
-			return err
-		}
-		now := s.now()
-		a := domain.AvailabilityAt(m.Control, m.Health, now)
-		if !a.Usable {
-			return errx.Classify(&CredentialUnavailableError{Reason: a.Reason, Until: a.Until}, ErrCredentialUnavailable)
-		}
-		nextRun, err := run.Reserve(req.Tokens, now)
-		if err != nil {
-			return err
-		}
-		budget, err := m.Budget.Reserve(req.Tokens, now)
-		if err != nil {
-			return err
-		}
-		if a.Probe {
-			h, perr := m.Health.TakeProbe(now, s.healthPolicy().ProbeLease)
-			if perr != nil {
-				return perr
-			}
-			if perr = tx.UpdateCredentialHealth(ctx, h, m.Health.Revision()); perr != nil {
-				return perr
-			}
-		}
-		res := domain.NewReservation(rid, run, m.Control, a.Probe, req.Tokens, now)
-		if err = tx.UpdateInferenceRun(ctx, nextRun, run.Revision()); err != nil {
-			return err
-		}
-		if err = tx.UpdateCredentialBudget(ctx, budget, m.Budget.Revision()); err != nil {
-			return err
-		}
-		if err = tx.InsertReservation(ctx, res); err != nil {
-			return err
-		}
-		out = Attempt{
-			Reservation: rid, Credential: req.Credential, Generation: m.Control.Generation(), Probe: a.Probe,
-			Provider: m.Control.Record().Provider, SecretRef: m.Control.SecretRef(),
-		}
-		return nil
+		attempt, reserveErr := s.reserveAttempt(ctx, tx, ws, req, rid)
+		out = attempt
+		return reserveErr
 	})
 	if err != nil {
 		return Attempt{}, err
 	}
 	return out, nil
+}
+
+func (s *Service) reserveAttempt(
+	ctx context.Context, tx Tx, ws domain.WorkspaceID, req AttemptRequest, rid domain.ReservationID,
+) (Attempt, error) {
+	m, err := tx.ManagedCredential(ctx, ws, req.Credential)
+	if err != nil {
+		return Attempt{}, err
+	}
+	run, err := tx.InferenceRun(ctx, ws, req.Run)
+	if err != nil {
+		return Attempt{}, err
+	}
+	now := s.now()
+	a := domain.AvailabilityAt(m.Control, m.Health, now)
+	if !a.Usable {
+		return Attempt{}, errx.Classify(&CredentialUnavailableError{Reason: a.Reason, Until: a.Until}, ErrCredentialUnavailable)
+	}
+	nextRun, err := run.Reserve(req.Tokens, now)
+	if err != nil {
+		return Attempt{}, err
+	}
+	budget, err := m.Budget.Reserve(req.Tokens, now)
+	if err != nil {
+		return Attempt{}, err
+	}
+	if a.Probe {
+		h, probeErr := m.Health.TakeProbe(now, s.healthPolicy().ProbeLease)
+		if probeErr != nil {
+			return Attempt{}, probeErr
+		}
+		if writeErr := tx.UpdateCredentialHealth(ctx, h, m.Health.Revision()); writeErr != nil {
+			return Attempt{}, writeErr
+		}
+	}
+	res := domain.NewReservation(rid, run, m.Control, a.Probe, req.Tokens, now)
+	if writeErr := tx.UpdateInferenceRun(ctx, nextRun, run.Revision()); writeErr != nil {
+		return Attempt{}, writeErr
+	}
+	if writeErr := tx.UpdateCredentialBudget(ctx, budget, m.Budget.Revision()); writeErr != nil {
+		return Attempt{}, writeErr
+	}
+	if writeErr := tx.InsertReservation(ctx, res); writeErr != nil {
+		return Attempt{}, writeErr
+	}
+	return Attempt{
+		Reservation: rid, Credential: req.Credential, Generation: m.Control.Generation(), Probe: a.Probe,
+		Provider: m.Control.Record().Provider, SecretRef: m.Control.SecretRef(),
+	}, nil
 }
 
 // SettleAttempt settles a reserved attempt with the usage the vendor
@@ -193,7 +200,7 @@ func (s *Service) SettleAttempt(
 			o.At = now
 		}
 		o.Generation = res.Record().Generation
-		out, err = s.settle(ctx, tx, res, usage, now)
+		out, err = settleAttempt(ctx, tx, res, usage, now)
 		if err != nil {
 			return err
 		}
@@ -202,8 +209,8 @@ func (s *Service) SettleAttempt(
 			return err
 		}
 		if changed {
-			if err = tx.UpdateCredentialHealth(ctx, h, out.Health.Revision()); err != nil {
-				return err
+			if writeErr := tx.UpdateCredentialHealth(ctx, h, out.Health.Revision()); writeErr != nil {
+				return writeErr
 			}
 			out.Health = h
 		}
@@ -215,9 +222,9 @@ func (s *Service) SettleAttempt(
 	return out, nil
 }
 
-// settle settles res with usage at now and charges the run and the
+// settleAttempt settles res with usage at now and charges the run and the
 // credential's budget; it returns the credential with its new budget.
-func (s *Service) settle(
+func settleAttempt(
 	ctx context.Context, tx Tx, res domain.Reservation, usage domain.AttemptUsage, now time.Time,
 ) (ManagedCredential, error) {
 	r := res.Record()
@@ -235,14 +242,14 @@ func (s *Service) settle(
 		return ManagedCredential{}, err
 	}
 	budget := m.Budget.Settle(r.Tokens, charged, now)
-	if err = tx.SettleReservation(ctx, settled); err != nil {
-		return ManagedCredential{}, err
+	if writeErr := tx.SettleReservation(ctx, settled); writeErr != nil {
+		return ManagedCredential{}, writeErr
 	}
-	if err = tx.UpdateInferenceRun(ctx, run.Settle(r.Tokens, charged, now), run.Revision()); err != nil {
-		return ManagedCredential{}, err
+	if writeErr := tx.UpdateInferenceRun(ctx, run.Settle(r.Tokens, charged, now), run.Revision()); writeErr != nil {
+		return ManagedCredential{}, writeErr
 	}
-	if err = tx.UpdateCredentialBudget(ctx, budget, m.Budget.Revision()); err != nil {
-		return ManagedCredential{}, err
+	if writeErr := tx.UpdateCredentialBudget(ctx, budget, m.Budget.Revision()); writeErr != nil {
+		return ManagedCredential{}, writeErr
 	}
 	m.Budget = budget
 	return m, nil
@@ -261,9 +268,9 @@ func (s *Service) SettleAbandonedAttempts(ctx context.Context) (int, error) {
 			return err
 		}
 		now := s.now()
-		for _, res := range open {
-			if _, err = s.settle(ctx, tx, res, domain.AttemptUsage{Accounting: domain.UsageUnavailable}, now); err != nil {
-				return err
+		for i := range open {
+			if _, settleErr := settleAttempt(ctx, tx, open[i], domain.AttemptUsage{Accounting: domain.UsageUnavailable}, now); settleErr != nil {
+				return settleErr
 			}
 			n++
 		}

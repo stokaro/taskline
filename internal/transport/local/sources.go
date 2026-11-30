@@ -93,11 +93,12 @@ func (s *Server) setSourceSchedule(ctx context.Context, actor application.Actor,
 	if err := decodeParams(params, &p); err != nil {
 		return nil, invalidParams(err)
 	}
-	cmd := application.ScheduleSource{SetSourceSchedule: application.SetSourceSchedule{
+	settings := application.SetSourceSchedule{
 		Resource: p.Resource, ExpectedRevision: domain.Revision(p.ExpectedRevision),
 		Schedule:   schedule.Schedule{Kind: schedule.Kind(p.Schedule.Kind), Cron: p.Schedule.Cron, Zone: p.Schedule.Zone},
 		Capability: domain.AcquisitionCapability(p.Capability), Enabled: p.Enabled,
-	}}
+	}
+	cmd := application.ScheduleSource{SetSourceSchedule: settings}
 	var errs []error
 	cmd.Workspace, errs = parse(errs, "workspace_id", p.WorkspaceID, domain.ParseWorkspaceID)
 	cmd.Key, errs = parse(errs, "idempotency_key", p.IdempotencyKey, domain.ParseIdempotencyKey)
@@ -187,17 +188,11 @@ func (s *Server) acceptProposal(ctx context.Context, actor application.Actor, pa
 }
 
 func (s *Server) dismissProposal(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error) {
-	var p ipc.DismissProposalParams
-	if err := decodeParams(params, &p); err != nil {
-		return nil, invalidParams(err)
+	change, err := decodeRevisionChange(params, domain.ParseProposalID)
+	if err != nil {
+		return nil, err
 	}
-	cmd := application.DismissProposal{ExpectedRevision: domain.Revision(p.ExpectedRevision)}
-	var errs []error
-	cmd.Workspace, errs = parse(errs, "workspace_id", p.WorkspaceID, domain.ParseWorkspaceID)
-	cmd.Key, errs = parse(errs, "idempotency_key", p.IdempotencyKey, domain.ParseIdempotencyKey)
-	cmd.ID, errs = parse(errs, "id", p.ID, domain.ParseProposalID)
-	if len(errs) > 0 {
-		return nil, domain.JoinInvalid(errs...)
-	}
-	return s.mutated(s.cfg.Service.DismissProposal(ctx, actor, cmd))
+	return s.mutated(s.cfg.Service.DismissProposal(ctx, actor, application.DismissProposal{
+		Workspace: change.workspace, Key: change.key, ID: change.id, ExpectedRevision: change.revision,
+	}))
 }

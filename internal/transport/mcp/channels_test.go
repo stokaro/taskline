@@ -3,6 +3,7 @@ package mcp_test
 import (
 	"context"
 	"encoding/json/v2"
+	"maps"
 	"os"
 	"slices"
 	"strconv"
@@ -117,12 +118,10 @@ func TestAdminToolsListSnapshot(t *testing.T) {
 		"quiet_hours": map[string]any{"start": "22:00", "end": "07:00"}, "time_zone": zone,
 		"audience": map[string]any{"kind": "organizations", "personal": true, "organizations": []any{chanOrgID}},
 	}
-	with := func(base map[string]any, more map[string]any) map[string]any {
+	with := func(base, more map[string]any) map[string]any {
 		out := map[string]any{}
 		for _, m := range []map[string]any{base, more} {
-			for k, v := range m {
-				out[k] = v
-			}
+			maps.Copy(out, m)
 		}
 		return out
 	}
@@ -278,12 +277,8 @@ func testChannelTools(c *qt.C, rev string) {
 	change := map[string]any{"workspace_id": wsID, "idempotency_key": strings.ToLower(key), "id": chanID, "expected_revision": float64(3)}
 	with := func(more map[string]any) map[string]any {
 		out := map[string]any{}
-		for k, v := range change {
-			out[k] = v
-		}
-		for k, v := range more {
-			out[k] = v
-		}
+		maps.Copy(out, change)
+		maps.Copy(out, more)
 		return out
 	}
 	ok[mutation](c, b, mcp.ToolChannelsUpdate, with(map[string]any{
@@ -336,9 +331,7 @@ func TestChannelToolsRefuseBadArguments(t *testing.T) {
 	b := start(c, core)
 	add := func(more map[string]any) map[string]any {
 		out := map[string]any{"name": "work-bot", "kind": "telegram", "token": chanToken}
-		for k, v := range more {
-			out[k] = v
-		}
+		maps.Copy(out, more)
 		return out
 	}
 	tests := []struct {
@@ -355,8 +348,10 @@ func TestChannelToolsRefuseBadArguments(t *testing.T) {
 		{"add with a null name", mcp.ToolChannelsAdd, add(map[string]any{"name": nil}), "name"},
 		{"add with a fractional grace", mcp.ToolChannelsAdd, add(map[string]any{"grace_seconds": 1.5}), "grace_seconds"},
 		{"add with an unknown argument", mcp.ToolChannelsAdd, add(map[string]any{"paused": true}), "paused"},
-		{"add with an unknown member of the audience", mcp.ToolChannelsAdd,
-			add(map[string]any{"audience": map[string]any{"kind": "bound", "org": chanOrgID}}), "audience.org"},
+		{
+			"add with an unknown member of the audience", mcp.ToolChannelsAdd,
+			add(map[string]any{"audience": map[string]any{"kind": "bound", "org": chanOrgID}}), "audience.org",
+		},
 		{"set_token without a token", mcp.ToolChannelsSetToken, map[string]any{"id": chanID}, "token"},
 		{"update without a revision", mcp.ToolChannelsUpdate, map[string]any{"id": chanID, "name": "work"}, "expected_revision"},
 		{"update with a token", mcp.ToolChannelsUpdate, map[string]any{"id": chanID, "expected_revision": 3, "token": chanToken}, "token"},

@@ -98,7 +98,7 @@ func TestManagedCredentials(t *testing.T) {
 	c.Assert(err, qt.IsNil)
 	entity, ok = res.Entity.(application.CredentialEntity)
 	c.Assert(ok, qt.IsTrue)
-	m = entity.Credential
+	c.Assert(entity.Credential.Budget.Record().WindowTokens, qt.Equals, int64(10000))
 	run, err := svc.StartInferenceRun(ctx, e.ws, application.NewRun{
 		Purpose: domain.PurposeAcquisition, MaxAttempts: 3, MaxTokens: 5000, Duration: time.Hour,
 	})

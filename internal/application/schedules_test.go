@@ -99,13 +99,11 @@ func TestSourceScheduleCommandReplaysWithTheSameEntityID(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)
 	e := newSchedEnv(c)
-	cmd := application.ScheduleSource{
-		SetSourceSchedule: application.SetSourceSchedule{
-			Workspace: e.ws, Connection: e.conn.ID(), Resource: sourceResource,
-			Schedule: hourly(), Capability: domain.CapabilityDelta, Enabled: true,
-		},
-		Key: e.key(),
+	settings := application.SetSourceSchedule{
+		Workspace: e.ws, Connection: e.conn.ID(), Resource: sourceResource,
+		Schedule: hourly(), Capability: domain.CapabilityDelta, Enabled: true,
 	}
+	cmd := application.ScheduleSource{SetSourceSchedule: settings, Key: e.key()}
 	first, err := e.svc.ScheduleSource(c.Context(), e.actor, cmd)
 	c.Assert(err, qt.IsNil)
 	c.Assert(first.Outcome, qt.Equals, application.OutcomeApplied)

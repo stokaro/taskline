@@ -372,15 +372,14 @@ func (s *Service) SetSourceSchedule(ctx context.Context, owner domain.PrincipalI
 // the transaction, and returns it before, zero when it is new, and after.
 func setSchedule(
 	ctx context.Context, tx Tx, owner domain.PrincipalID, plan schedule.Plan, cmd SetSourceSchedule, now time.Time,
-) (SourceSchedule, SourceSchedule, error) {
-	if _, err := sourceOf(ctx, tx, owner, cmd.Workspace, cmd.Connection, cmd.Resource); err != nil {
-		return SourceSchedule{}, SourceSchedule{}, err
+) (before, after SourceSchedule, err error) {
+	if _, accessErr := sourceOf(ctx, tx, owner, cmd.Workspace, cmd.Connection, cmd.Resource); accessErr != nil {
+		return SourceSchedule{}, SourceSchedule{}, accessErr
 	}
 	held, found, err := tx.SourceSchedule(ctx, cmd.Workspace, cmd.Connection, cmd.Resource)
 	if err != nil {
 		return SourceSchedule{}, SourceSchedule{}, err
 	}
-	var before SourceSchedule
 	if found {
 		before = held
 	}
@@ -398,8 +397,8 @@ func setSchedule(
 	if err != nil {
 		return SourceSchedule{}, SourceSchedule{}, err
 	}
-	if err := tx.SaveSourceSchedule(ctx, next); err != nil {
-		return SourceSchedule{}, SourceSchedule{}, err
+	if writeErr := tx.SaveSourceSchedule(ctx, next); writeErr != nil {
+		return SourceSchedule{}, SourceSchedule{}, writeErr
 	}
 	return before, next, nil
 }

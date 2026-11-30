@@ -100,7 +100,7 @@ func TestAttemptsShareTheAccountBudget(t *testing.T) {
 	paused := e.settle(a2, unreported, domain.CredentialOutcome{Failure: domain.FailureTransient})
 	c.Assert(paused.Budget.Record().Spent, qt.Equals, int64(500), qt.Commentf("an unreported attempt is not free"))
 	c.Assert(paused.Health.State(), qt.Equals, domain.HealthHealthy, qt.Commentf("an old generation changes nothing"))
-	m = e.mustChange(e.svc.DeleteCredential, m, application.ChangeCredential{})
+	e.mustChange(e.svc.DeleteCredential, m, application.ChangeCredential{})
 	gone := e.settle(a3, measured(500, 0), domain.CredentialOutcome{Success: true})
 	r := gone.Budget.Record()
 	c.Assert([]int64{r.Spent, r.Reserved, int64(r.InFlight)}, qt.DeepEquals, []int64{1000, 0, 0})
@@ -168,7 +168,7 @@ func TestConcurrentReservationsNeverExceedTheBudget(t *testing.T) {
 		wg       sync.WaitGroup
 		mu       sync.Mutex
 		ok       int
-		deferred = map[domain.BudgetDeferral]int{}
+		deferred = make(map[domain.BudgetDeferral]int, len(domain.BudgetDeferrals()))
 	)
 	for i := range n {
 		wg.Go(func() {

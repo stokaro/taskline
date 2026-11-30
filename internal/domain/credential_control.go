@@ -351,12 +351,9 @@ func (c CredentialControl) ReplaceSecret(ref string, at time.Time, by PrincipalI
 	return next, nil
 }
 
-// changed returns the control at its next revision and generation,
-// stamped with at and by.
-// Edited returns the control at its next revision, stamped at at by by,
-// for a change the user made beside the control, such as its budget. The
-// generation stays: such a change leaves the attempts in flight their
-// outcome. A deleted credential cannot be edited.
+// Edited advances the revision for a related change, such as a budget edit.
+// It preserves the generation so in-flight attempts can still report their
+// outcomes. A deleted credential cannot be edited.
 func (c CredentialControl) Edited(at time.Time, by PrincipalID) (CredentialControl, error) {
 	if c.r.State == CredentialDeleted {
 		return CredentialControl{}, c.transition("edit")
@@ -367,6 +364,7 @@ func (c CredentialControl) Edited(at time.Time, by PrincipalID) (CredentialContr
 	return next, nil
 }
 
+// changed advances both the revision and the generation.
 func (c CredentialControl) changed(at time.Time, by PrincipalID) CredentialControl {
 	next := c
 	next.r.Revision++

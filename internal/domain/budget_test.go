@@ -103,8 +103,12 @@ func TestCredentialBudgetWindow(t *testing.T) {
 		tokens   int64
 		inFlight int
 	}{
-		{time.Second, 0, 0}, {32 * 24 * time.Hour, 0, 0}, {time.Hour, -1, 0}, {time.Hour, domain.MaxBudgetTokens + 1, 0},
-		{time.Hour, 0, -1}, {time.Hour, 0, domain.MaxInFlight + 1},
+		{time.Second, 0, 0},
+		{32 * 24 * time.Hour, 0, 0},
+		{time.Hour, -1, 0},
+		{time.Hour, domain.MaxBudgetTokens + 1, 0},
+		{time.Hour, 0, -1},
+		{time.Hour, 0, domain.MaxInFlight + 1},
 	} {
 		_, err = b.SetLimits(bad.window, bad.tokens, bad.inFlight, next)
 		c.Check(err, qt.ErrorIs, domain.ErrValidation, qt.Commentf("%+v", bad))
