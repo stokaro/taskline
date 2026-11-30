@@ -56,6 +56,7 @@ private struct SavedCaptureNotice: View {
             Text(verbatim: message)
                 .font(.callout)
                 .lineLimit(1)
+                .accessibilityLabel(Text(verbatim: message))
                 .accessibilityIdentifier("capture.savedDestination")
             Button("Undo", action: undo)
                 .accessibilityIdentifier("capture.undo")

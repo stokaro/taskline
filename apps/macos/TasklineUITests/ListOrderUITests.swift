@@ -133,6 +133,7 @@ final class ListOrderUITests: XCTestCase {
         app.typeKey("i", modifierFlags: [.option, .command])
         let details = app.textViews["inspector.details"]
         XCTAssert(details.waitForExistence(timeout: 10), "the inspector did not open")
+        taskline.reveal(details, in: app.descendants(matching: .any)["inspector"].firstMatch)
         details.click()
         details.typeText("Ask about the molar")
         // The details save when the field loses the focus.

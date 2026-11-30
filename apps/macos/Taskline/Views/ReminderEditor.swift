@@ -180,6 +180,7 @@ private struct ReminderTimePicker: View {
     @State private var time: Date
     @State private var hasTime: Bool
     @State private var problem = false
+    @FocusState private var confirmFocused: Bool
 
     init(picking: ReminderEditor.Picking, set: @escaping (Date) -> Void, cancel: @escaping () -> Void) {
         self.picking = picking
@@ -224,11 +225,18 @@ private struct ReminderTimePicker: View {
                     .keyboardShortcut(.cancelAction)
                 Button(confirm) { commit() }
                     .keyboardShortcut(.defaultAction)
+                    .focusable()
+                    .focused($confirmFocused)
+                    .onKeyPress(.return) {
+                        commit()
+                        return .handled
+                    }
                     .accessibilityIdentifier("reminder.picker.set")
             }
         }
         .padding(14)
         .frame(width: 260)
+        .onAppear { confirmFocused = true }
     }
 
     private var title: LocalizedStringKey {

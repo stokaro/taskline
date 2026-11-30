@@ -28,6 +28,7 @@ struct TasklineApp: App {
         }
         .windowResizability(.contentSize)
         .windowStyle(.hiddenTitleBar)
+        .defaultPosition(.center)
         .defaultLaunchBehavior(model.store.welcomeShown ? .suppressed : .presented)
         .restorationBehavior(.disabled)
 
@@ -45,6 +46,15 @@ struct TasklineApp: App {
             MenuBarLabel(model: model)
         }
         .menuBarExtraStyle(.window)
+    }
+}
+
+/// Fits fixed-width windows on displays where system chrome leaves less room.
+@MainActor
+enum WindowViewport {
+    static func height(ideal: CGFloat) -> CGFloat {
+        guard let screen = NSScreen.main else { return ideal }
+        return min(ideal, max(1, screen.visibleFrame.height - 48))
     }
 }
 

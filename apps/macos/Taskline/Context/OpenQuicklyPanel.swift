@@ -9,6 +9,8 @@ import TasklineKit
 /// the app is inactive. Return, the arrows and Escape reach it from its
 /// search field.
 final class OpenQuicklyPanel: NSPanel {
+    static let contentWidth: CGFloat = 560
+
     /// Cmd+R, Cmd+L, and Cmd+1 to Cmd+5 with the index of the recent context.
     var onResume: () -> Void = {}
     var onPark: () -> Void = {}
@@ -23,7 +25,7 @@ final class OpenQuicklyPanel: NSPanel {
 
     init() {
         super.init(
-            contentRect: NSRect(x: 0, y: 0, width: 560, height: 120),
+            contentRect: NSRect(x: 0, y: 0, width: Self.contentWidth, height: 120),
             styleMask: [.nonactivatingPanel, .titled, .closable, .utilityWindow, .fullSizeContentView],
             backing: .buffered, defer: true)
         title = String(localized: "Open Quickly")
@@ -364,7 +366,8 @@ final class OpenQuicklyController {
             return
         }
         let visible = screen.visibleFrame
-        let size = panel.frame.size
-        panel.setFrameTopLeftPoint(NSPoint(x: visible.midX - size.width / 2, y: visible.minY + visible.height * 0.85))
+        // SwiftUI may not have measured the hosting controller on its first show.
+        let width = OpenQuicklyPanel.contentWidth
+        panel.setFrameTopLeftPoint(NSPoint(x: visible.midX - width / 2, y: visible.minY + visible.height * 0.85))
     }
 }

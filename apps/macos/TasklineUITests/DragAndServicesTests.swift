@@ -34,7 +34,7 @@ final class DragAndServicesTests: XCTestCase {
         app.typeKey("i", modifierFlags: [.option, .command])
         let details = app.textViews["inspector.details"]
         XCTAssert(details.waitForExistence(timeout: 10), "the inspector did not open")
-        app.textFields["inspector.title"].scroll(byDeltaX: 0, deltaY: -240)
+        taskline.reveal(details, in: app.descendants(matching: .any)["inspector"].firstMatch)
         let editor = details.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 24, dy: 9))
         XCTAssert(app.windows["main"].frame.contains(editor.screenPoint), "the selection must start inside the window")
         details.click()

@@ -90,8 +90,8 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 480)
-        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityIdentifier("settings.form")
+        .frame(width: 480, height: WindowViewport.height(ideal: 700))
         .hostingViewLabel(String(localized: "Settings"))
         .onAppear {
             model.windowOpened(AppModel.settingsWindow)

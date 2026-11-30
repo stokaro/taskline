@@ -26,7 +26,7 @@ struct OpenQuicklyView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
-        .frame(width: 560)
+        .frame(width: OpenQuicklyPanel.contentWidth)
         .fixedSize(horizontal: false, vertical: true)
         .hostingViewLabel(searchLabel)
         .onChange(of: store.recentContexts) { controller.refresh(queryChanged: false) }

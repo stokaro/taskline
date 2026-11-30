@@ -72,10 +72,11 @@ final class GroupUITests: XCTestCase {
 
         // The row's context menu moves it to the root group.
         row.rightClick()
-        let move = app.menuItems["Move to Group"]
+        let menu = app.windows["main"].menus["task.row"]
+        let move = menu.menuItems["Move to Group"]
         XCTAssert(move.waitForExistence(timeout: 5), "the row has no Move to Group")
         move.click()
-        app.menuItems["Work"].click()
+        menu.menuItems["Work"].click()
         XCTAssert(row.waitForNonExistence(timeout: 10), "Move to Group did not move the task")
         work.click()
         XCTAssert(row.waitForExistence(timeout: 10), "the root group does not list the moved task")

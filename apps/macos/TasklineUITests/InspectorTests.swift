@@ -41,9 +41,12 @@ final class InspectorTests: XCTestCase {
 
         let details = app.textViews["inspector.details"]
         XCTAssert(details.waitForExistence(timeout: 10), "the details did not load")
+        let form = app.descendants(matching: .any)["inspector"].firstMatch
+        taskline.reveal(details, in: form)
         details.click()
         app.typeText("Ask Anna about the dates")
         // Leaving the editor saves it.
+        taskline.reveal(title, in: form)
         title.click()
 
         choose("High", in: app.popUpButtons["inspector.urgency"], app: app)

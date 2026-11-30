@@ -202,8 +202,8 @@ extension TestApp {
     func expectCard(_ title: String) {
         let card = app.descendants(matching: .any)["context.card"]
         XCTAssert(card.waitForExistence(timeout: 10), "no card for “\(title)”")
-        let heading = card.staticTexts.matching(identifier: "context.title")
-            .matching(NSPredicate(format: "label == %@ OR value == %@", title, title)).firstMatch
-        XCTAssert(heading.waitForExistence(timeout: 10), "the card is not the one of “\(title)”")
+        let heading = app.staticTexts["context.title"]
+        XCTAssert(heading.waitForExistence(timeout: 10), "the card has no title")
+        XCTAssertEqual(heading.label, title, "the card is not the one of “\(title)”")
     }
 }

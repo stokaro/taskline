@@ -206,19 +206,26 @@ final class AccessibilityAuditTests: XCTestCase {
         let dockIcon = app.descendants(matching: .any)["settings.dockIcon"]
         XCTAssert(dockIcon.waitForExistence(timeout: 10), "Cmd+, did not open Settings")
         try audit(app, "settings window")
-        app.buttons["settings.inferenceKeys"].click()
+        let form = app.descendants(matching: .any)["settings.form"].firstMatch
+        let keys = app.buttons["settings.inferenceKeys"]
+        taskline.reveal(keys, in: form)
+        keys.click()
         let empty = app.staticTexts["inference.empty"]
         XCTAssert(empty.waitForExistence(timeout: 10), "AI key settings did not work without configured providers")
         try audit(app, "AI key settings")
         app.typeKey(.escape, modifierFlags: [])
         XCTAssert(empty.waitForNonExistence(timeout: 5))
-        app.buttons["settings.notificationChannels"].click()
+        let channels = app.buttons["settings.notificationChannels"]
+        taskline.reveal(channels, in: form)
+        channels.click()
         let channelEmpty = app.staticTexts["channels.empty"]
         XCTAssert(channelEmpty.waitForExistence(timeout: 10), "channel settings did not work without a Telegram bot")
         try audit(app, "notification channel settings")
         app.typeKey(.escape, modifierFlags: [])
         XCTAssert(channelEmpty.waitForNonExistence(timeout: 5))
-        app.buttons["settings.organizations"].click()
+        let organizations = app.buttons["settings.organizations"]
+        taskline.reveal(organizations, in: form)
+        organizations.click()
         let organizationsEmpty = app.staticTexts["organizations.empty"]
         XCTAssert(organizationsEmpty.waitForExistence(timeout: 10), "organization settings are unavailable")
         app.buttons["organizations.add"].click()

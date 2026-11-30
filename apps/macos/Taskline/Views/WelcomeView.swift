@@ -11,6 +11,27 @@ struct WelcomeView: View {
     @Environment(\.dismissWindow) private var dismissWindow
 
     var body: some View {
+        VStack(spacing: 0) {
+            ScrollView { introduction.padding(28) }
+            Divider()
+            footer.padding(.horizontal, 28).padding(.vertical, 14)
+        }
+        .frame(width: 480, height: WindowViewport.height(ideal: 640))
+        .hostingViewLabel(String(localized: "Welcome to Taskline"))
+        .onAppear {
+            store.setVisible(.welcome, true)
+            Metrics.coldStart("window")
+        }
+        .onChange(of: store.hasLoaded, initial: true) { _, loaded in
+            if loaded { Metrics.coldStart("list") }
+        }
+        .onDisappear {
+            store.setVisible(.welcome, false)
+            store.welcomeShown = true
+        }
+    }
+
+    private var introduction: some View {
         VStack(alignment: .leading, spacing: 20) {
             HStack(spacing: 14) {
                 Image(nsImage: NSApp.applicationIconImage)
@@ -57,34 +78,23 @@ struct WelcomeView: View {
                 GlobalShortcutSetting(kind: .openQuickly)
             }
 
-            HStack {
-                Spacer()
-                Button {
-                    store.welcomeShown = true
-                    openWindow(id: AppModel.mainWindow)
-                    dismissWindow(id: AppModel.welcomeWindow)
-                    NSApp.activate()
-                } label: {
-                    Text("Get Started").padding(.horizontal, 8)
-                }
-                .buttonStyle(.glassProminent)
-                .controlSize(.large)
-                .accessibilityIdentifier("welcome.start")
+        }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var footer: some View {
+        HStack {
+            Spacer()
+            Button {
+                store.welcomeShown = true
+                openWindow(id: AppModel.mainWindow)
+                dismissWindow(id: AppModel.welcomeWindow)
+                NSApp.activate()
+            } label: {
+                Text("Get Started").padding(.horizontal, 8)
             }
-        }
-        .padding(28)
-        .frame(width: 480)
-        .hostingViewLabel(String(localized: "Welcome to Taskline"))
-        .onAppear {
-            store.setVisible(.welcome, true)
-            Metrics.coldStart("window")
-        }
-        .onChange(of: store.hasLoaded, initial: true) { _, loaded in
-            if loaded { Metrics.coldStart("list") }
-        }
-        .onDisappear {
-            store.setVisible(.welcome, false)
-            store.welcomeShown = true
+            .buttonStyle(.glassProminent)
+            .controlSize(.large)
+            .accessibilityIdentifier("welcome.start")
         }
     }
 

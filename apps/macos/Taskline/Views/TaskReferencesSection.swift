@@ -245,6 +245,7 @@ struct ReferenceForm: View {
     @State private var label = ""
     @State private var role = IPC.ContactRole.external
     @State private var problem: FieldProblem?
+    @State private var submitted = false
 
     var body: some View {
         Form {
@@ -267,6 +268,7 @@ struct ReferenceForm: View {
         }
         .padding()
         .frame(width: 320)
+        .onSubmit(save)
         .onAppear {
             if case .label(_, let current) = kind { label = current }
         }
@@ -321,6 +323,7 @@ struct ReferenceForm: View {
     }
 
     private func save() {
+        guard !submitted else { return }
         let result: ReferenceResult =
             switch kind {
             case .link: model.addLink(to: task, target: text, label: label, undoManager: undoManager)
@@ -330,6 +333,7 @@ struct ReferenceForm: View {
         if case .invalid(let problem) = result {
             self.problem = problem
         } else {
+            submitted = true
             done(result.id != nil)
         }
     }

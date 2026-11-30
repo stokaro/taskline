@@ -119,6 +119,22 @@ final class TestApp {
         return XCTWaiter.wait(for: [expectation], timeout: timeout) == .completed
     }
 
+    /// Scrolls an existing control into its actual viewport on small screens.
+    func reveal(_ element: XCUIElement, in container: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        guard element.waitForExistence(timeout: 10), container.waitForExistence(timeout: 10) else {
+            XCTFail("the control or its scroll container is missing", file: file, line: line)
+            return
+        }
+        for _ in 0..<8 {
+            let viewport = container.frame
+            let target = element.frame
+            if viewport.contains(CGPoint(x: target.midX, y: target.midY)), element.isHittable { return }
+            let step = max(80, viewport.height * 0.65)
+            container.scroll(byDeltaX: 0, deltaY: target.midY < viewport.midY ? step : -step)
+        }
+        XCTFail("the control did not scroll into view: \(element)", file: file, line: line)
+    }
+
     func showAllTasks() {
         let all = app.descendants(matching: .any)["sidebar.all"]
         XCTAssert(all.waitForExistence(timeout: 10), "the sidebar has no All Tasks row")
