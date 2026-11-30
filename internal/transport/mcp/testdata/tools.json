@@ -271,6 +271,11 @@
                     "description": "A pinned task shows in Next while it is active and neither archived nor deleted. Only an explicit request of the user pins or unpins a task.",
                     "type": "boolean"
                   },
+                  "review_at": {
+                    "description": "The caller's pending review time. Set it with reviews_set.",
+                    "format": "date-time",
+                    "type": "string"
+                  },
                   "revision": {
                     "description": "Goes up with every change; tasks_update, tasks_move, tasks_assign_organization, tasks_complete, tasks_cancel, tasks_reopen and context_park need the current one.",
                     "minimum": 1,
@@ -1224,6 +1229,11 @@
               "format": "date-time",
               "type": "string"
             },
+            "review_at": {
+              "description": "The caller's pending review time. Set it with reviews_set.",
+              "format": "date-time",
+              "type": "string"
+            },
             "revision": {
               "description": "Goes up with every change; tasks_update, tasks_move, tasks_assign_organization, tasks_complete, tasks_cancel, tasks_reopen and context_park need the current one.",
               "minimum": 1,
@@ -1581,6 +1591,11 @@
               "format": "date-time",
               "type": "string"
             },
+            "review_at": {
+              "description": "The caller's pending review time. Set it with reviews_set.",
+              "format": "date-time",
+              "type": "string"
+            },
             "revision": {
               "description": "Goes up with every change; tasks_update, tasks_move, tasks_assign_organization, tasks_complete, tasks_cancel, tasks_reopen and context_park need the current one.",
               "minimum": 1,
@@ -1920,6 +1935,11 @@
             },
             "resume_updated_at": {
               "description": "When the resume note was saved.",
+              "format": "date-time",
+              "type": "string"
+            },
+            "review_at": {
+              "description": "The caller's pending review time. Set it with reviews_set.",
               "format": "date-time",
               "type": "string"
             },
@@ -2422,6 +2442,11 @@
               "format": "date-time",
               "type": "string"
             },
+            "review_at": {
+              "description": "The caller's pending review time. Set it with reviews_set.",
+              "format": "date-time",
+              "type": "string"
+            },
             "revision": {
               "description": "Goes up with every change; tasks_update, tasks_move, tasks_assign_organization, tasks_complete, tasks_cancel, tasks_reopen and context_park need the current one.",
               "minimum": 1,
@@ -2821,6 +2846,11 @@
             },
             "resume_updated_at": {
               "description": "When the resume note was saved.",
+              "format": "date-time",
+              "type": "string"
+            },
+            "review_at": {
+              "description": "The caller's pending review time. Set it with reviews_set.",
               "format": "date-time",
               "type": "string"
             },
@@ -3226,6 +3256,11 @@
               "format": "date-time",
               "type": "string"
             },
+            "review_at": {
+              "description": "The caller's pending review time. Set it with reviews_set.",
+              "format": "date-time",
+              "type": "string"
+            },
             "revision": {
               "description": "Goes up with every change; tasks_update, tasks_move, tasks_assign_organization, tasks_complete, tasks_cancel, tasks_reopen and context_park need the current one.",
               "minimum": 1,
@@ -3611,6 +3646,11 @@
             },
             "resume_updated_at": {
               "description": "When the resume note was saved.",
+              "format": "date-time",
+              "type": "string"
+            },
+            "review_at": {
+              "description": "The caller's pending review time. Set it with reviews_set.",
               "format": "date-time",
               "type": "string"
             },
@@ -4308,6 +4348,11 @@
               "format": "date-time",
               "type": "string"
             },
+            "review_at": {
+              "description": "The caller's pending review time. Set it with reviews_set.",
+              "format": "date-time",
+              "type": "string"
+            },
             "revision": {
               "description": "Goes up with every change; tasks_update, tasks_move, tasks_assign_organization, tasks_complete, tasks_cancel, tasks_reopen and context_park need the current one.",
               "minimum": 1,
@@ -4381,6 +4426,1130 @@
       "type": "object"
     },
     "title": "Separate a pending proposal"
+  },
+  {
+    "annotations": {
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "Shows the caller's review times, separate from task deadlines, and whether each review is due or its alert enabled.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "after_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "limit": {
+          "maximum": 20,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "task_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "workspace_id": {
+          "description": "The workspace of the review. Leave it out for the local workspace.",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "name": "reviews_list",
+    "outputSchema": {
+      "properties": {
+        "more": {
+          "type": "boolean"
+        },
+        "reviews": {
+          "items": {
+            "properties": {
+              "alert_enabled": {
+                "type": "boolean"
+              },
+              "condition": {
+                "properties": {
+                  "evidence": {
+                    "properties": {
+                      "evidence_id": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "revision": {
+                        "minimum": 1,
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "evidence_id",
+                      "revision"
+                    ],
+                    "type": "object"
+                  },
+                  "id": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "predicate": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "connection_id": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "expected_actor": {
+                        "maxLength": 320,
+                        "type": "string"
+                      },
+                      "external_id": {
+                        "maxLength": 500,
+                        "type": "string"
+                      },
+                      "kind": {
+                        "enum": [
+                          "reply",
+                          "source_done"
+                        ],
+                        "type": "string"
+                      },
+                      "resource": {
+                        "maxLength": 500,
+                        "type": "string"
+                      },
+                      "thread": {
+                        "maxLength": 500,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "connection_id",
+                      "resource"
+                    ],
+                    "type": "object"
+                  },
+                  "reminder_id": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "resolved_by": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "review_at": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "revision": {
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "started_at": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "state": {
+                    "enum": [
+                      "waiting",
+                      "due",
+                      "satisfied",
+                      "canceled"
+                    ],
+                    "type": "string"
+                  },
+                  "task_id": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "time_zone": {
+                    "maxLength": 128,
+                    "type": "string"
+                  },
+                  "updated_at": {
+                    "format": "date-time",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "task_id",
+                  "revision",
+                  "state",
+                  "review_at",
+                  "time_zone",
+                  "started_at",
+                  "updated_at"
+                ],
+                "type": "object"
+              },
+              "current_state": {
+                "enum": [
+                  "waiting",
+                  "due",
+                  "satisfied",
+                  "canceled"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "condition",
+              "current_state",
+              "alert_enabled"
+            ],
+            "type": "object"
+          },
+          "maxItems": 20,
+          "type": "array"
+        }
+      },
+      "required": [
+        "reviews",
+        "more"
+      ],
+      "type": "object"
+    },
+    "title": "List follow-up reviews"
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "Closes the reviewed revision and cancels its alert. The task stays in its current status.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_revision": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "idempotency_key": {
+          "description": "A UUID that names this change. When you retry the same change, send the same key again: the change then happens once and the answer says replayed. Without a key the bridge makes one and returns it as idempotency_key, in the answer and in an error; send that key when you retry. A retry without any key makes the change again.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "satisfied",
+            "canceled"
+          ],
+          "type": "string"
+        },
+        "task_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "workspace_id": {
+          "description": "The workspace of the review. Leave it out for the local workspace.",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "task_id",
+        "expected_revision",
+        "state"
+      ],
+      "type": "object"
+    },
+    "name": "reviews_resolve",
+    "outputSchema": {
+      "properties": {
+        "affected": {
+          "items": {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "revision": {
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "kind",
+              "id",
+              "revision"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "affected_truncated": {
+          "description": "Present and true when the change touched more entities than affected lists, which names the first 5000. Read the tasks you need again.",
+          "type": "boolean"
+        },
+        "command": {
+          "type": "string"
+        },
+        "commit_seq": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "idempotency_key": {
+          "description": "The key of this change, the one you sent or the one the bridge made. Send it again to retry the change.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "outcome": {
+          "description": "applied: the change was made. unchanged: the task already was so. already_applied: an earlier call with this key made the change; read the task again. stale_action: a notification's action came too late and changed nothing; only the user's devices send those.",
+          "enum": [
+            "applied",
+            "unchanged",
+            "already_applied",
+            "stale_action"
+          ],
+          "type": "string"
+        },
+        "refetch": {
+          "items": {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "replayed": {
+          "description": "The answer is the stored one of an earlier call with this key.",
+          "type": "boolean"
+        },
+        "review": {
+          "properties": {
+            "evidence": {
+              "properties": {
+                "evidence_id": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "revision": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "evidence_id",
+                "revision"
+              ],
+              "type": "object"
+            },
+            "id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "predicate": {
+              "additionalProperties": false,
+              "properties": {
+                "connection_id": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "expected_actor": {
+                  "maxLength": 320,
+                  "type": "string"
+                },
+                "external_id": {
+                  "maxLength": 500,
+                  "type": "string"
+                },
+                "kind": {
+                  "enum": [
+                    "reply",
+                    "source_done"
+                  ],
+                  "type": "string"
+                },
+                "resource": {
+                  "maxLength": 500,
+                  "type": "string"
+                },
+                "thread": {
+                  "maxLength": 500,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "connection_id",
+                "resource"
+              ],
+              "type": "object"
+            },
+            "reminder_id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "resolved_by": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "review_at": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "revision": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "started_at": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "state": {
+              "enum": [
+                "waiting",
+                "due",
+                "satisfied",
+                "canceled"
+              ],
+              "type": "string"
+            },
+            "task_id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "time_zone": {
+              "maxLength": 128,
+              "type": "string"
+            },
+            "updated_at": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "task_id",
+            "revision",
+            "state",
+            "review_at",
+            "time_zone",
+            "started_at",
+            "updated_at"
+          ],
+          "type": "object"
+        },
+        "stale_state": {
+          "description": "With stale_action, the state that made the action stale.",
+          "enum": [
+            "pending",
+            "snoozed",
+            "acknowledged",
+            "superseded",
+            "canceled",
+            "open",
+            "in_progress",
+            "waiting",
+            "completed",
+            "deleted"
+          ],
+          "type": "string"
+        },
+        "task": {
+          "properties": {
+            "activation_seq": {
+              "description": "Goes up each time the task again becomes active, not archived and not deleted.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "archived_at": {
+              "description": "Present while the task is archived: hidden from the working list, its status unchanged. Only the owner archives.",
+              "format": "date-time",
+              "type": "string"
+            },
+            "canceled_at": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "completed_at": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "created_at": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "created_by": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "deadline": {
+              "description": "none, a due date, or a due instant.",
+              "properties": {
+                "at": {
+                  "description": "The due instant of kind datetime, in UTC.",
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "date": {
+                  "description": "The due date of kind date: due on that day in time_zone.",
+                  "format": "date",
+                  "type": "string"
+                },
+                "kind": {
+                  "enum": [
+                    "none",
+                    "date",
+                    "datetime"
+                  ],
+                  "type": "string"
+                },
+                "time_zone": {
+                  "description": "The IANA time zone that the date is a day of, or that the instant is shown in.",
+                  "maxLength": 64,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "type": "object"
+            },
+            "deleted_at": {
+              "description": "Present while the task is deleted: only the owner can restore it, and no tool changes it until then.",
+              "format": "date-time",
+              "type": "string"
+            },
+            "details": {
+              "maxLength": 10000,
+              "type": "string"
+            },
+            "effective_organization_id": {
+              "description": "The organization the task belongs to: its own when explicit, else its group's effective organization. Absent means personal: the task belongs to no organization.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "excerpt": {
+              "maxLength": 500,
+              "type": "string"
+            },
+            "group_id": {
+              "description": "The group the task is in; absent when it is in Inbox.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "organization_assignment": {
+              "description": "inherited: the task takes the organization of its group. explicit: the task has its own organization, or none.",
+              "enum": [
+                "inherited",
+                "explicit"
+              ],
+              "type": "string"
+            },
+            "organization_id": {
+              "description": "The task's own organization, present only when the assignment is explicit; explicit without it is personal.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "overdue_at": {
+              "description": "When the task becomes overdue: the end of the due date in its zone, or the due instant. Present when the task has a deadline. It is derived; you cannot set it.",
+              "format": "date-time",
+              "type": "string"
+            },
+            "pinned": {
+              "description": "A pinned task shows in Next while it is active and neither archived nor deleted. Only an explicit request of the user pins or unpins a task.",
+              "type": "boolean"
+            },
+            "resume_note": {
+              "description": "Where the work on the task stopped and the next step, saved with context_park; absent when there is no note.",
+              "maxLength": 1000,
+              "type": "string"
+            },
+            "resume_updated_at": {
+              "description": "When the resume note was saved.",
+              "format": "date-time",
+              "type": "string"
+            },
+            "review_at": {
+              "description": "The caller's pending review time. Set it with reviews_set.",
+              "format": "date-time",
+              "type": "string"
+            },
+            "revision": {
+              "description": "Goes up with every change; tasks_update, tasks_move, tasks_assign_organization, tasks_complete, tasks_cancel, tasks_reopen and context_park need the current one.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "snoozed_until": {
+              "description": "When the next snoozed reminder of the task alerts the user; absent when none is snoozed. tasks_snooze sets it; it is derived, not part of the revision.",
+              "format": "date-time",
+              "type": "string"
+            },
+            "status": {
+              "enum": [
+                "open",
+                "in_progress",
+                "waiting",
+                "completed",
+                "canceled"
+              ],
+              "type": "string"
+            },
+            "title": {
+              "maxLength": 200,
+              "type": "string"
+            },
+            "updated_at": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "updated_by": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "urgency": {
+              "enum": [
+                "low",
+                "normal",
+                "high",
+                "urgent"
+              ],
+              "type": "string"
+            },
+            "workspace_id": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "workspace_id",
+            "revision",
+            "title",
+            "status",
+            "urgency",
+            "pinned",
+            "deadline",
+            "created_at",
+            "created_by",
+            "updated_at",
+            "updated_by"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "outcome",
+        "command",
+        "commit_seq",
+        "affected",
+        "idempotency_key"
+      ],
+      "type": "object"
+    },
+    "title": "Resolve a pending task review"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "Schedules a separate follow-up for the caller. Use the existing review revision to reschedule it. An alert is optional.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "alert": {
+          "type": "boolean"
+        },
+        "expected_revision": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "idempotency_key": {
+          "description": "A UUID that names this change. When you retry the same change, send the same key again: the change then happens once and the answer says replayed. Without a key the bridge makes one and returns it as idempotency_key, in the answer and in an error; send that key when you retry. A retry without any key makes the change again.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "predicate": {
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "expected_actor": {
+              "maxLength": 320,
+              "type": "string"
+            },
+            "external_id": {
+              "maxLength": 500,
+              "type": "string"
+            },
+            "kind": {
+              "enum": [
+                "reply",
+                "source_done"
+              ],
+              "type": "string"
+            },
+            "resource": {
+              "maxLength": 500,
+              "type": "string"
+            },
+            "thread": {
+              "maxLength": 500,
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "connection_id",
+            "resource"
+          ],
+          "type": "object"
+        },
+        "review_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "task_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "time_zone": {
+          "maxLength": 128,
+          "type": "string"
+        },
+        "workspace_id": {
+          "description": "The workspace of the review. Leave it out for the local workspace.",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "task_id",
+        "review_at"
+      ],
+      "type": "object"
+    },
+    "name": "reviews_set",
+    "outputSchema": {
+      "properties": {
+        "affected": {
+          "items": {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "revision": {
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "kind",
+              "id",
+              "revision"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "affected_truncated": {
+          "description": "Present and true when the change touched more entities than affected lists, which names the first 5000. Read the tasks you need again.",
+          "type": "boolean"
+        },
+        "command": {
+          "type": "string"
+        },
+        "commit_seq": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "idempotency_key": {
+          "description": "The key of this change, the one you sent or the one the bridge made. Send it again to retry the change.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "outcome": {
+          "description": "applied: the change was made. unchanged: the task already was so. already_applied: an earlier call with this key made the change; read the task again. stale_action: a notification's action came too late and changed nothing; only the user's devices send those.",
+          "enum": [
+            "applied",
+            "unchanged",
+            "already_applied",
+            "stale_action"
+          ],
+          "type": "string"
+        },
+        "refetch": {
+          "items": {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "replayed": {
+          "description": "The answer is the stored one of an earlier call with this key.",
+          "type": "boolean"
+        },
+        "review": {
+          "properties": {
+            "evidence": {
+              "properties": {
+                "evidence_id": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "revision": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "evidence_id",
+                "revision"
+              ],
+              "type": "object"
+            },
+            "id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "predicate": {
+              "additionalProperties": false,
+              "properties": {
+                "connection_id": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "expected_actor": {
+                  "maxLength": 320,
+                  "type": "string"
+                },
+                "external_id": {
+                  "maxLength": 500,
+                  "type": "string"
+                },
+                "kind": {
+                  "enum": [
+                    "reply",
+                    "source_done"
+                  ],
+                  "type": "string"
+                },
+                "resource": {
+                  "maxLength": 500,
+                  "type": "string"
+                },
+                "thread": {
+                  "maxLength": 500,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "connection_id",
+                "resource"
+              ],
+              "type": "object"
+            },
+            "reminder_id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "resolved_by": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "review_at": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "revision": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "started_at": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "state": {
+              "enum": [
+                "waiting",
+                "due",
+                "satisfied",
+                "canceled"
+              ],
+              "type": "string"
+            },
+            "task_id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "time_zone": {
+              "maxLength": 128,
+              "type": "string"
+            },
+            "updated_at": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "task_id",
+            "revision",
+            "state",
+            "review_at",
+            "time_zone",
+            "started_at",
+            "updated_at"
+          ],
+          "type": "object"
+        },
+        "stale_state": {
+          "description": "With stale_action, the state that made the action stale.",
+          "enum": [
+            "pending",
+            "snoozed",
+            "acknowledged",
+            "superseded",
+            "canceled",
+            "open",
+            "in_progress",
+            "waiting",
+            "completed",
+            "deleted"
+          ],
+          "type": "string"
+        },
+        "task": {
+          "properties": {
+            "activation_seq": {
+              "description": "Goes up each time the task again becomes active, not archived and not deleted.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "archived_at": {
+              "description": "Present while the task is archived: hidden from the working list, its status unchanged. Only the owner archives.",
+              "format": "date-time",
+              "type": "string"
+            },
+            "canceled_at": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "completed_at": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "created_at": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "created_by": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "deadline": {
+              "description": "none, a due date, or a due instant.",
+              "properties": {
+                "at": {
+                  "description": "The due instant of kind datetime, in UTC.",
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "date": {
+                  "description": "The due date of kind date: due on that day in time_zone.",
+                  "format": "date",
+                  "type": "string"
+                },
+                "kind": {
+                  "enum": [
+                    "none",
+                    "date",
+                    "datetime"
+                  ],
+                  "type": "string"
+                },
+                "time_zone": {
+                  "description": "The IANA time zone that the date is a day of, or that the instant is shown in.",
+                  "maxLength": 64,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "type": "object"
+            },
+            "deleted_at": {
+              "description": "Present while the task is deleted: only the owner can restore it, and no tool changes it until then.",
+              "format": "date-time",
+              "type": "string"
+            },
+            "details": {
+              "maxLength": 10000,
+              "type": "string"
+            },
+            "effective_organization_id": {
+              "description": "The organization the task belongs to: its own when explicit, else its group's effective organization. Absent means personal: the task belongs to no organization.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "excerpt": {
+              "maxLength": 500,
+              "type": "string"
+            },
+            "group_id": {
+              "description": "The group the task is in; absent when it is in Inbox.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "organization_assignment": {
+              "description": "inherited: the task takes the organization of its group. explicit: the task has its own organization, or none.",
+              "enum": [
+                "inherited",
+                "explicit"
+              ],
+              "type": "string"
+            },
+            "organization_id": {
+              "description": "The task's own organization, present only when the assignment is explicit; explicit without it is personal.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "overdue_at": {
+              "description": "When the task becomes overdue: the end of the due date in its zone, or the due instant. Present when the task has a deadline. It is derived; you cannot set it.",
+              "format": "date-time",
+              "type": "string"
+            },
+            "pinned": {
+              "description": "A pinned task shows in Next while it is active and neither archived nor deleted. Only an explicit request of the user pins or unpins a task.",
+              "type": "boolean"
+            },
+            "resume_note": {
+              "description": "Where the work on the task stopped and the next step, saved with context_park; absent when there is no note.",
+              "maxLength": 1000,
+              "type": "string"
+            },
+            "resume_updated_at": {
+              "description": "When the resume note was saved.",
+              "format": "date-time",
+              "type": "string"
+            },
+            "review_at": {
+              "description": "The caller's pending review time. Set it with reviews_set.",
+              "format": "date-time",
+              "type": "string"
+            },
+            "revision": {
+              "description": "Goes up with every change; tasks_update, tasks_move, tasks_assign_organization, tasks_complete, tasks_cancel, tasks_reopen and context_park need the current one.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "snoozed_until": {
+              "description": "When the next snoozed reminder of the task alerts the user; absent when none is snoozed. tasks_snooze sets it; it is derived, not part of the revision.",
+              "format": "date-time",
+              "type": "string"
+            },
+            "status": {
+              "enum": [
+                "open",
+                "in_progress",
+                "waiting",
+                "completed",
+                "canceled"
+              ],
+              "type": "string"
+            },
+            "title": {
+              "maxLength": 200,
+              "type": "string"
+            },
+            "updated_at": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "updated_by": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "urgency": {
+              "enum": [
+                "low",
+                "normal",
+                "high",
+                "urgent"
+              ],
+              "type": "string"
+            },
+            "workspace_id": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "workspace_id",
+            "revision",
+            "title",
+            "status",
+            "urgency",
+            "pinned",
+            "deadline",
+            "created_at",
+            "created_by",
+            "updated_at",
+            "updated_by"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "outcome",
+        "command",
+        "commit_seq",
+        "affected",
+        "idempotency_key"
+      ],
+      "type": "object"
+    },
+    "title": "Set the next review of a task"
   },
   {
     "annotations": {
@@ -5052,6 +6221,11 @@
               "format": "date-time",
               "type": "string"
             },
+            "review_at": {
+              "description": "The caller's pending review time. Set it with reviews_set.",
+              "format": "date-time",
+              "type": "string"
+            },
             "revision": {
               "description": "Goes up with every change; tasks_update, tasks_move, tasks_assign_organization, tasks_complete, tasks_cancel, tasks_reopen and context_park need the current one.",
               "minimum": 1,
@@ -5560,6 +6734,11 @@
               "format": "date-time",
               "type": "string"
             },
+            "review_at": {
+              "description": "The caller's pending review time. Set it with reviews_set.",
+              "format": "date-time",
+              "type": "string"
+            },
             "revision": {
               "description": "Goes up with every change; tasks_update, tasks_move, tasks_assign_organization, tasks_complete, tasks_cancel, tasks_reopen and context_park need the current one.",
               "minimum": 1,
@@ -5882,6 +7061,11 @@
               "format": "date-time",
               "type": "string"
             },
+            "review_at": {
+              "description": "The caller's pending review time. Set it with reviews_set.",
+              "format": "date-time",
+              "type": "string"
+            },
             "revision": {
               "description": "Goes up with every change; tasks_update, tasks_move, tasks_assign_organization, tasks_complete, tasks_cancel, tasks_reopen and context_park need the current one.",
               "minimum": 1,
@@ -6201,6 +7385,11 @@
             },
             "resume_updated_at": {
               "description": "When the resume note was saved.",
+              "format": "date-time",
+              "type": "string"
+            },
+            "review_at": {
+              "description": "The caller's pending review time. Set it with reviews_set.",
               "format": "date-time",
               "type": "string"
             },
@@ -6653,6 +7842,11 @@
               "format": "date-time",
               "type": "string"
             },
+            "review_at": {
+              "description": "The caller's pending review time. Set it with reviews_set.",
+              "format": "date-time",
+              "type": "string"
+            },
             "revision": {
               "description": "Goes up with every change; tasks_update, tasks_move, tasks_assign_organization, tasks_complete, tasks_cancel, tasks_reopen and context_park need the current one.",
               "minimum": 1,
@@ -7031,6 +8225,11 @@
           "format": "date-time",
           "type": "string"
         },
+        "review_at": {
+          "description": "The caller's pending review time. Set it with reviews_set.",
+          "format": "date-time",
+          "type": "string"
+        },
         "revision": {
           "description": "Goes up with every change; tasks_update, tasks_move, tasks_assign_organization, tasks_complete, tasks_cancel, tasks_reopen and context_park need the current one.",
           "minimum": 1,
@@ -7256,6 +8455,11 @@
               "pinned": {
                 "description": "A pinned task shows in Next while it is active and neither archived nor deleted. Only an explicit request of the user pins or unpins a task.",
                 "type": "boolean"
+              },
+              "review_at": {
+                "description": "The caller's pending review time. Set it with reviews_set.",
+                "format": "date-time",
+                "type": "string"
               },
               "revision": {
                 "description": "Goes up with every change; tasks_update, tasks_move, tasks_assign_organization, tasks_complete, tasks_cancel, tasks_reopen and context_park need the current one.",
@@ -7586,6 +8790,11 @@
             },
             "resume_updated_at": {
               "description": "When the resume note was saved.",
+              "format": "date-time",
+              "type": "string"
+            },
+            "review_at": {
+              "description": "The caller's pending review time. Set it with reviews_set.",
               "format": "date-time",
               "type": "string"
             },
@@ -7920,6 +9129,11 @@
               "format": "date-time",
               "type": "string"
             },
+            "review_at": {
+              "description": "The caller's pending review time. Set it with reviews_set.",
+              "format": "date-time",
+              "type": "string"
+            },
             "revision": {
               "description": "Goes up with every change; tasks_update, tasks_move, tasks_assign_organization, tasks_complete, tasks_cancel, tasks_reopen and context_park need the current one.",
               "minimum": 1,
@@ -8179,6 +9393,11 @@
               "pinned": {
                 "description": "A pinned task shows in Next while it is active and neither archived nor deleted. Only an explicit request of the user pins or unpins a task.",
                 "type": "boolean"
+              },
+              "review_at": {
+                "description": "The caller's pending review time. Set it with reviews_set.",
+                "format": "date-time",
+                "type": "string"
               },
               "revision": {
                 "description": "Goes up with every change; tasks_update, tasks_move, tasks_assign_organization, tasks_complete, tasks_cancel, tasks_reopen and context_park need the current one.",
@@ -8503,6 +9722,11 @@
             },
             "resume_updated_at": {
               "description": "When the resume note was saved.",
+              "format": "date-time",
+              "type": "string"
+            },
+            "review_at": {
+              "description": "The caller's pending review time. Set it with reviews_set.",
               "format": "date-time",
               "type": "string"
             },
@@ -8961,6 +10185,11 @@
             },
             "resume_updated_at": {
               "description": "When the resume note was saved.",
+              "format": "date-time",
+              "type": "string"
+            },
+            "review_at": {
+              "description": "The caller's pending review time. Set it with reviews_set.",
               "format": "date-time",
               "type": "string"
             },

@@ -65,7 +65,8 @@ func clientMethods(scopes domain.Scopes) []string {
 		out = append(out, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodTasksSearch, ipc.MethodChangesList,
 			ipc.MethodChangesSubscribe, ipc.MethodOrganizationsList, ipc.MethodGroupsList, ipc.MethodContactsList,
 			ipc.MethodContactsGet, ipc.MethodContextGet, ipc.MethodContextRecent, ipc.MethodAlertsList,
-			ipc.MethodSourcesList, ipc.MethodSourcesRuns, ipc.MethodProposalsList, ipc.MethodContextItemsGet, ipc.MethodContextItemsList)
+			ipc.MethodSourcesList, ipc.MethodSourcesRuns, ipc.MethodProposalsList, ipc.MethodContextItemsGet, ipc.MethodContextItemsList,
+			ipc.MethodReviewsList)
 	}
 	// Creating and renaming organizations, creating, editing and moving
 	// groups, and moving tasks and assigning their organizations are
@@ -91,7 +92,8 @@ func clientMethods(scopes domain.Scopes) []string {
 			ipc.MethodTasksSnooze, ipc.MethodTasksEndSnooze, ipc.MethodRemindersAcknowledge,
 			ipc.MethodRemindersCreate, ipc.MethodRemindersUpdate, ipc.MethodRemindersDelete,
 			ipc.MethodSourcesRefresh, ipc.MethodProposalsAccept, ipc.MethodProposalsAttach, ipc.MethodProposalsDismiss,
-			ipc.MethodProposalsAssociate, ipc.MethodProposalsSeparate, ipc.MethodContextItemsRecord)
+			ipc.MethodProposalsAssociate, ipc.MethodProposalsSeparate, ipc.MethodContextItemsRecord,
+			ipc.MethodReviewsSet, ipc.MethodReviewsResolve)
 	}
 	// A refresh reads what the schedule would read, only sooner, and
 	// accepting or dismissing a proposal is ordinary capture, both part
@@ -553,6 +555,7 @@ func (s *Server) failed(ctx context.Context, req ipc.Request, rid string, err er
 		data.CurrentContact, data.CurrentChannel = current.Contact, current.Channel
 		data.CurrentProposal = current.Proposal
 		data.CurrentContextItem = current.ContextItem
+		data.CurrentReview = current.Review
 		data.ConflictingFields = rc.ConflictingFields
 	case errors.Is(err, application.ErrIdempotencyConflict):
 		data.Code = ipc.CodeIdempotencyConflict

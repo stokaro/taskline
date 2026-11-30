@@ -74,6 +74,7 @@ private struct TaskFields: View {
             }
             DeadlineEditor(task: task)
             ReminderEditor(task: task)
+            if store.canPlanReviews { ReviewSection(task: task) }
             Section("Details") {
                 if let details = store.details(of: task.id) {
                     DetailsEditor(value: details) {

@@ -227,7 +227,7 @@ func fixtures(c *qt.C) []fixture {
 
 	snoozedSummary := fxTask(fxTaskB, "Call the workshop")
 	snoozedSummary.SnoozedUntil = snoozedUntil
-	return append(append(channelFixtures(), sourceFixtures()...), []fixture{
+	return append(append(append(channelFixtures(), sourceFixtures()...), reviewFixtures()...), []fixture{
 		{"Request/hello", ipc.Request{
 			JSONRPC: ipc.JSONRPCVersion, ID: jsontext.Value("1"), Method: ipc.MethodHello, TimeoutMS: 10000,
 			Params: raw(c, ipc.HelloParams{Client: ipc.ClientInfo{Name: "Taskline for Mac"}, API: ipc.Supported()}),

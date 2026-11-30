@@ -23,6 +23,7 @@ func SummaryOf(e application.TaskEntity) TaskSummary {
 		Pinned:      r.Pinned,
 		Deadline:    DeadlineOf(r.Deadline),
 		OverdueAt:   r.Deadline.OverdueAt(),
+		ReviewAt:    e.ReviewAt,
 		CreatedAt:   r.CreatedAt,
 		CreatedBy:   r.CreatedBy.String(),
 		UpdatedAt:   r.UpdatedAt,
@@ -141,13 +142,10 @@ func MutationOf(res application.MutationResult, now time.Time) MutationResult {
 		Replayed:  res.Replayed,
 		Command:   res.CommandType,
 		CommitSeq: res.CommitSeq,
-		Affected:  make([]Affected, 0, len(res.Affected)),
+		Affected:  affectedOf(res.Affected),
 
 		AffectedTruncated: res.AffectedTruncated,
 		StaleState:        staleStateOf(res),
-	}
-	for _, a := range res.Affected {
-		out.Affected = append(out.Affected, Affected{Kind: a.Kind, ID: a.ID, Revision: int64(a.Revision)})
 	}
 	// No entity at all is a replay whose stored result was pruned. The
 	// switch names every kind of entity, so a kind added later fails the
@@ -182,6 +180,9 @@ func MutationOf(res application.MutationResult, now time.Time) MutationResult {
 	case application.ContextItemEntity:
 		item := ContextItemOf(e.Item)
 		out.ContextItem = &item
+	case application.ReviewEntity:
+		review := ReviewConditionOf(e.Review)
+		out.Review = &review
 	case application.ChannelEntity:
 		channel := ChannelOf(e)
 		out.Channel = &channel
@@ -189,10 +190,19 @@ func MutationOf(res application.MutationResult, now time.Time) MutationResult {
 		// Credential methods have their own results.
 	case *application.TaskEntity, *application.GroupEntity, *application.OrganizationEntity, *application.ContactEntity,
 		*application.ProposalEntity, *application.ChannelEntity, *application.CredentialEntity,
-		*application.SourceScheduleEntity, *application.SourceConnectionEntity, *application.FlowEntity, *application.ContextItemEntity:
+		*application.SourceScheduleEntity, *application.SourceConnectionEntity, *application.FlowEntity, *application.ContextItemEntity,
+		*application.ReviewEntity:
 	}
 	for _, r := range res.Refetch {
 		out.Refetch = append(out.Refetch, Ref(r))
+	}
+	return out
+}
+
+func affectedOf(changes []application.Affected) []Affected {
+	out := make([]Affected, 0, len(changes))
+	for _, change := range changes {
+		out = append(out, Affected{Kind: change.Kind, ID: change.ID, Revision: int64(change.Revision)})
 	}
 	return out
 }

@@ -321,6 +321,7 @@ func TestReceiptsDecodeByCommandType(t *testing.T) {
 		application.CommandArchiveGroup, application.CommandUnarchiveGroup,
 		application.CommandMoveTask, application.CommandDeleteGroup,
 		application.CommandParkContext, application.CommandResumeContext, application.CommandRecordContextItem,
+		application.CommandSetReview, application.CommandResolveReview,
 		application.CommandCreateContact, application.CommandUpdateContact, application.CommandDeleteContact,
 		application.CommandAddTaskLink, application.CommandUpdateTaskLink, application.CommandRemoveTaskLink,
 		application.CommandAddTaskContact, application.CommandRemoveTaskContact,
@@ -340,10 +341,10 @@ func TestReceiptsDecodeByCommandType(t *testing.T) {
 		stored.CommandType = command
 		c.Assert(application.CheckReceipt(stored), qt.IsNil, qt.Commentf("%s", command))
 	}
-	stored.CommandType = "reviews.resolve"
+	stored.CommandType = "unknown.command"
 	err := application.CheckReceipt(stored)
 	c.Assert(err, qt.ErrorIs, domain.ErrCorruptRecord)
-	c.Assert(err, qt.ErrorMatches, `decode the receipt result: no result is stored for command type "reviews.resolve"`)
+	c.Assert(err, qt.ErrorMatches, `decode the receipt result: no result is stored for command type "unknown.command"`)
 	stored.Result = nil
 	c.Assert(application.CheckReceipt(stored), qt.IsNil, qt.Commentf("a pruned result is not decoded"))
 }
@@ -357,7 +358,7 @@ func TestAReceiptOfAnUnknownCommandDoesNotReplay(t *testing.T) {
 	c.Assert(err, qt.IsNil)
 	e.store.mu.Lock()
 	for k, r := range e.store.state.receipts {
-		r.CommandType = "reviews.resolve"
+		r.CommandType = "unknown.command"
 		e.store.state.receipts[k] = r
 	}
 	e.store.mu.Unlock()

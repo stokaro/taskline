@@ -31,7 +31,7 @@ func contextStatementSchema() schema {
 		memberKind: enum(ipc.ContextItemKind("").Enum()), memberState: enum(ipc.ContextItemState("").Enum()),
 		"text": text(1000).with("minLength", 1), "reason": text(500),
 		"effective_from": timestamp(), "effective_until": timestamp(),
-		"evidence": array(ref).with("maxItems", domain.MaxContextEvidence),
+		memberEvidenceObject: array(ref).with("maxItems", domain.MaxContextEvidence),
 	}, memberKind, memberState, "text")
 }
 
@@ -67,7 +67,7 @@ func contextItemsListTool() *mcpsdk.Tool {
 			memberLimit: integerArg(1).with("maximum", ipc.MaxContextItemPage),
 		}),
 		OutputSchema: object(schema{
-			"items": array(contextItemViewSchema()).with("maxItems", ipc.MaxContextItemPage), "more": typed("boolean"),
+			"items": array(contextItemViewSchema()).with("maxItems", ipc.MaxContextItemPage), memberMore: typed("boolean"),
 		}, "items", "more"),
 		Annotations: &mcpsdk.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: new(false)},
 	}
@@ -79,7 +79,7 @@ func contextItemRecordTool() *mcpsdk.Tool {
 		Description: "Creates an immutable fact or decision version. Revising an item requires its ID, current revision " +
 			"and original target. Use cited revisions and mark an interpretation disputed when evidence conflicts.",
 		InputSchema: inputOf("context item", schema{
-			"id": uuidString(), memberTask: uuidString(), memberGroup: uuidString(), "expected_revision": integerArg(1),
+			"id": uuidString(), memberTask: uuidString(), memberGroup: uuidString(), memberRevisionX: integerArg(1),
 			"statement": contextStatementSchema(), "observed_at": timestamp(), memberKey: idempotencyArg(),
 		}, "statement"),
 		OutputSchema: mutationOf(schema{"context_item": contextItemSchema()}),

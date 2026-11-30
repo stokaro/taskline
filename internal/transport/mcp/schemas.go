@@ -19,35 +19,38 @@ type schema map[string]any
 
 // JSON member names that several schemas use.
 const (
-	memberWorkspace = "workspace_id"
-	memberRevision  = "revision"
-	memberTitle     = "title"
-	memberUrgency   = "urgency"
-	memberPinned    = "pinned"
-	memberExcerpt   = "excerpt"
-	memberEvidence  = "evidence_id"
-	memberDetails   = "details"
-	memberKey       = "idempotency_key"
-	memberDeadline  = "deadline"
-	memberKind      = "kind"
-	memberZone      = "time_zone"
-	memberCreatedAt = "created_at"
-	memberCreatedBy = "created_by"
-	memberUpdatedAt = "updated_at"
-	memberUpdatedBy = "updated_by"
-	memberName      = "name"
-	memberGroup     = "group_id"
-	memberAfter     = "after_id"
-	memberLimit     = "limit"
-	memberStatus    = "status"
-	memberTask      = "task_id"
-	memberNote      = "resume_note"
-	memberNoteAt    = "resume_updated_at"
+	memberWorkspace      = "workspace_id"
+	memberRevision       = "revision"
+	memberTitle          = "title"
+	memberUrgency        = "urgency"
+	memberPinned         = "pinned"
+	memberExcerpt        = "excerpt"
+	memberEvidence       = "evidence_id"
+	memberEvidenceObject = "evidence"
+	memberMore           = "more"
+	memberDetails        = "details"
+	memberKey            = "idempotency_key"
+	memberDeadline       = "deadline"
+	memberKind           = "kind"
+	memberZone           = "time_zone"
+	memberCreatedAt      = "created_at"
+	memberCreatedBy      = "created_by"
+	memberUpdatedAt      = "updated_at"
+	memberUpdatedBy      = "updated_by"
+	memberName           = "name"
+	memberGroup          = "group_id"
+	memberAfter          = "after_id"
+	memberLimit          = "limit"
+	memberStatus         = "status"
+	memberTask           = "task_id"
+	memberNote           = "resume_note"
+	memberNoteAt         = "resume_updated_at"
 	// The organization members of a task.
 	memberAssignment   = "organization_assignment"
 	memberOrganization = "organization_id"
 	memberState        = "state"
 	memberUntil        = "until"
+	memberReviewAt     = "review_at"
 )
 
 // withStamps adds to props the creation and update stamps every entity
@@ -150,7 +153,8 @@ func summaryProps() schema {
 		"overdue_at": described(timestamp(),
 			"When the task becomes overdue: the end of the due date in its zone, or the due instant. "+
 				"Present when the task has a deadline. It is derived; you cannot set it."),
-		memberGroup: described(uuidString(), "The group the task is in; absent when it is in Inbox."),
+		memberReviewAt: described(timestamp(), "The caller's pending review time. Set it with reviews_set."),
+		memberGroup:    described(uuidString(), "The group the task is in; absent when it is in Inbox."),
 		memberAssignment: described(enum(ipc.OrganizationAssignment("").Enum()),
 			"inherited: the task takes the organization of its group. explicit: the task has its own organization, or none."),
 		memberOrganization: described(uuidString(),
@@ -470,9 +474,9 @@ func updateTool() *mcpsdk.Tool {
 // changeArgs are the input members every lifecycle tool takes.
 func changeArgs() schema {
 	return schema{
-		memberKey:           idempotencyArg(),
-		"id":                described(uuidString(), "The ID of the task."),
-		"expected_revision": described(integerArg(1), "The revision of the task you last read."),
+		memberKey:       idempotencyArg(),
+		"id":            described(uuidString(), "The ID of the task."),
+		memberRevisionX: described(integerArg(1), "The revision of the task you last read."),
 	}
 }
 

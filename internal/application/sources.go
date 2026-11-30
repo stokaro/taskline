@@ -192,7 +192,7 @@ type SourcePage struct {
 	// commit marks ([MaxMissingPerCommit]).
 	MissingTruncated bool
 	// CommitSeq is the workspace's change sequence of the commit, or 0
-	// when no proposal changed and the commit wrote no change record.
+	// when the page wrote no change record.
 	CommitSeq int64
 }
 
@@ -218,11 +218,12 @@ type SourcePage struct {
 // the source closed, deleted or lost supersedes its pending proposal; a
 // decision already made is never touched, so a dismissed proposal stays
 // dismissed and an accepted one makes no second task
-// ([domain.CaptureProposal.Follow]). No task is created or changed here.
+// ([domain.CaptureProposal.Follow]). A matching event can resolve an
+// explicitly configured review. No task is created or changed here.
 //
 // The core runs it as the system for the owner. A commit that changed a
-// proposal takes the next change sequence, records each changed proposal
-// in the feed and writes one audit record with the reason
+// proposal or review takes the next change sequence and records the changes
+// in the feed with one audit record with the reason
 // [ReasonSourceCollected]; one that changed none writes neither.
 func (s *Service) CommitSourcePage(ctx context.Context, owner domain.PrincipalID, cmd CommitSourcePage) (SourcePage, error) {
 	var (
@@ -244,7 +245,7 @@ func (s *Service) CommitSourcePage(ctx context.Context, owner domain.PrincipalID
 }
 
 // commitSourcePage is [Service.CommitSourcePage] within its transaction.
-// The commit is zero when no proposal changed.
+// The commit is zero when the page wrote no change record.
 func (s *Service) commitSourcePage(
 	ctx context.Context, tx Tx, owner domain.PrincipalID, cmd CommitSourcePage,
 ) (SourcePage, Commit, error) {
@@ -271,7 +272,7 @@ func (s *Service) commitSourcePage(
 		return out, Commit{}, nil
 	}
 	commit, err := s.commitSystem(ctx, tx, owner, cmd.Workspace, CommandCommitSourcePage, ReasonSourceCollected,
-		applied{touched: c.touched}, now)
+		applied{touched: c.touched, derived: c.derived}, now)
 	if err != nil {
 		return SourcePage{}, Commit{}, err
 	}
@@ -293,6 +294,7 @@ type pageCommit struct {
 	// changes, touched and truncated become the result and the envelope.
 	changes   []EvidenceChange
 	touched   []AuditEntry
+	derived   []Affected
 	truncated bool
 }
 
@@ -342,7 +344,10 @@ func (c *pageCommit) observe(ctx context.Context, obs contract.Observation) erro
 		return err
 	}
 	c.changes = append(c.changes, EvidenceChange{Evidence: next.ID, ExternalID: obs.ExternalID, Change: change})
-	return c.store(ctx, next, change)
+	if err := c.store(ctx, next, change); err != nil {
+		return err
+	}
+	return c.resolveReviews(ctx, &held, &next, change)
 }
 
 // evidenceAfter returns the evidence after the observation made the

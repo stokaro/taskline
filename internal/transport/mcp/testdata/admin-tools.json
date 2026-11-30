@@ -5741,6 +5741,11 @@
               "format": "date-time",
               "type": "string"
             },
+            "review_at": {
+              "description": "The caller's pending review time. Set it with reviews_set.",
+              "format": "date-time",
+              "type": "string"
+            },
             "revision": {
               "description": "Goes up with every change; tasks_update, tasks_move, tasks_assign_organization, tasks_complete, tasks_cancel, tasks_reopen and context_park need the current one.",
               "minimum": 1,

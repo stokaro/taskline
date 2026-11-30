@@ -668,7 +668,7 @@ func (s *Service) ListTasks(ctx context.Context, actor Actor, q ListTasks) (Task
 		if q.SnoozedOnly {
 			filter.SnoozedBy, filter.SnoozedAt = actor.Principal, s.now()
 		}
-		page, err = listTaskPage(ctx, tx, q, filter, limit)
+		page, err = listTaskPage(ctx, tx, q, filter, actor.Principal, limit)
 		return err
 	})
 	if err != nil {
@@ -677,7 +677,9 @@ func (s *Service) ListTasks(ctx context.Context, actor Actor, q ListTasks) (Task
 	return page, nil
 }
 
-func listTaskPage(ctx context.Context, tx ReadTx, q ListTasks, filter TaskFilter, limit int) (TaskPage, error) {
+func listTaskPage(ctx context.Context, tx ReadTx, q ListTasks, filter TaskFilter, recipient domain.PrincipalID,
+	limit int,
+) (TaskPage, error) {
 	// One extra row tells whether another page exists.
 	tasks, err := tx.Tasks(ctx, q.Workspace, filter, q.After, limit+1)
 	if err != nil {
@@ -688,6 +690,10 @@ func listTaskPage(ctx context.Context, tx ReadTx, q ListTasks, filter TaskFilter
 		tasks, page.More = tasks[:limit], true
 	}
 	cache := newGroupCache(tx)
+	reviewAt, err := reviewTimesOf(ctx, tx, q.Workspace, recipient, tasks)
+	if err != nil {
+		return TaskPage{}, err
+	}
 	page.Tasks = make([]TaskEntity, len(tasks))
 	for i := range tasks {
 		entity, readErr := cache.entity(ctx, tasks[i])
@@ -700,6 +706,7 @@ func listTaskPage(ctx context.Context, tx ReadTx, q ListTasks, filter TaskFilter
 				return TaskPage{}, readErr
 			}
 		}
+		entity.ReviewAt = reviewAt[entity.Task.ID()]
 		page.Tasks[i] = entity
 	}
 	return page, nil
@@ -839,8 +846,7 @@ func (s *Service) GetTask(ctx context.Context, actor Actor, q GetTask) (TaskEnti
 		if e, err = taskEntity(ctx, tx, task); err != nil {
 			return err
 		}
-		e.Reminders, err = tx.Reminders(ctx, q.Workspace, q.ID, actor.Principal)
-		return err
+		return readTaskAttention(ctx, tx, &e, actor.Principal)
 	})
 	if err != nil {
 		return TaskEntity{}, err

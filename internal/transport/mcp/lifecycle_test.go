@@ -106,11 +106,12 @@ func TestToolAnnotations(t *testing.T) {
 		c.Assert(*a.OpenWorldHint, qt.Equals, name == mcp.ToolSourcesRefresh, qt.Commentf("%s", name))
 		switch name {
 		case mcp.ToolTasksList, mcp.ToolTasksGet, mcp.ToolTasksSearch, mcp.ToolGroupsList, mcp.ToolContextGet,
-			mcp.ToolSourcesList, mcp.ToolSourcesRuns, mcp.ToolProposalsList, mcp.ToolContextItemsGet, mcp.ToolContextItemsList:
+			mcp.ToolSourcesList, mcp.ToolSourcesRuns, mcp.ToolProposalsList, mcp.ToolContextItemsGet, mcp.ToolContextItemsList,
+			mcp.ToolReviewsList:
 			c.Assert(a.ReadOnlyHint, qt.IsTrue, qt.Commentf("%s", name))
 		case mcp.ToolTasksCreate:
 			c.Assert([]any{a.ReadOnlyHint, *a.DestructiveHint, a.IdempotentHint}, qt.DeepEquals, []any{false, false, false})
-		case mcp.ToolContextResume, mcp.ToolContextItemsRecord:
+		case mcp.ToolContextResume, mcp.ToolContextItemsRecord, mcp.ToolReviewsSet:
 			c.Assert([]any{a.ReadOnlyHint, *a.DestructiveHint, a.IdempotentHint}, qt.DeepEquals, []any{false, false, true})
 		case mcp.ToolTasksSnooze:
 			// A snooze loses no planned alert, and with for or the default

@@ -37,6 +37,12 @@ func (s *Server) contextHandler(method string) handlerFunc {
 		return s.listContextItems
 	case ipc.MethodContextItemsRecord:
 		return s.recordContextItem
+	case ipc.MethodReviewsList:
+		return s.listReviews
+	case ipc.MethodReviewsSet:
+		return s.setReview
+	case ipc.MethodReviewsResolve:
+		return s.resolveReview
 	default:
 		return nil
 	}

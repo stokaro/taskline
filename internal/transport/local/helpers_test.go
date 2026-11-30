@@ -81,6 +81,7 @@ type fakeService struct {
 	local.GroupService
 	local.ContextService
 	local.ContextItemService
+	local.ReviewService
 	local.ContactService
 	// ChannelService serves the channels methods.
 	local.ChannelService

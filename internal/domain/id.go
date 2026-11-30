@@ -39,6 +39,7 @@ type (
 	proposalTag    struct{}
 	candidateTag   struct{}
 	contextItemTag struct{}
+	reviewTag      struct{}
 	flowTag        struct{}
 	sourceRunTag   struct{}
 )
@@ -89,6 +90,8 @@ type (
 	ProposalCandidateID = ID[candidateTag]
 	// ContextItemID identifies a versioned fact or decision.
 	ContextItemID = ID[contextItemTag]
+	// ReviewConditionID identifies the review plan of a task for a recipient.
+	ReviewConditionID = ID[reviewTag]
 	// FlowRecordID identifies a versioned flow in the change feed.
 	FlowRecordID = ID[flowTag]
 	// SourceRunID identifies one attempt of a scheduled source scan.
@@ -308,6 +311,12 @@ func ParseContextItemID(s string) (ContextItemID, error) { return parseID[contex
 
 // ContextItemIDFrom checks and converts a UUIDv4.
 func ContextItemIDFrom(u uuid.UUID) (ContextItemID, error) { return idFrom[contextItemTag](u) }
+
+// ParseReviewConditionID parses a lowercase canonical UUIDv4 string.
+func ParseReviewConditionID(s string) (ReviewConditionID, error) { return parseID[reviewTag](s) }
+
+// ReviewConditionIDFrom checks and converts a UUIDv4.
+func ReviewConditionIDFrom(u uuid.UUID) (ReviewConditionID, error) { return idFrom[reviewTag](u) }
 
 // ParseFlowRecordID parses a lowercase canonical UUIDv4 string.
 func ParseFlowRecordID(s string) (FlowRecordID, error) { return parseID[flowTag](s) }

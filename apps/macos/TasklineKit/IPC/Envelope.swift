@@ -140,6 +140,7 @@ extension IPC {
         public var currentChannel: Channel?
         public var currentProposal: Proposal?
         public var currentContextItem: ContextItem?
+        public var currentReview: ReviewCondition?
         /// The fields of a revision_conflict error on a task that an edit
         /// changed after the expected revision and that the request sets;
         /// absent when none is known to have changed.
@@ -151,7 +152,7 @@ extension IPC {
             code: ErrorCode, retryable: Bool, requestID: String, fields: [FieldError]? = nil, current: Task? = nil,
             currentGroup: Group? = nil, currentOrganization: Organization? = nil, currentContact: Contact? = nil,
             currentChannel: Channel? = nil, currentProposal: Proposal? = nil, currentContextItem: ContextItem? = nil,
-            conflictingFields: [String]? = nil,
+            currentReview: ReviewCondition? = nil, conflictingFields: [String]? = nil,
             supported: VersionRange? = nil
         ) {
             self.code = code
@@ -165,6 +166,7 @@ extension IPC {
             self.currentChannel = currentChannel
             self.currentProposal = currentProposal
             self.currentContextItem = currentContextItem
+            self.currentReview = currentReview
             self.conflictingFields = conflictingFields
             self.supported = supported
         }
@@ -179,6 +181,7 @@ extension IPC {
             case currentChannel = "current_channel"
             case currentProposal = "current_proposal"
             case currentContextItem = "current_context_item"
+            case currentReview = "current_review"
             case conflictingFields = "conflicting_fields"
             case supported
         }
@@ -263,6 +266,9 @@ extension IPC {
         case contextItemsGet = "context_items.get"
         case contextItemsList = "context_items.list"
         case contextItemsRecord = "context_items.record"
+        case reviewsList = "reviews.list"
+        case reviewsSet = "reviews.set"
+        case reviewsResolve = "reviews.resolve"
         case tasksSnooze = "tasks.snooze"
         case tasksEndSnooze = "tasks.end_snooze"
         case remindersAcknowledge = "reminders.acknowledge"

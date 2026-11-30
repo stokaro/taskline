@@ -118,6 +118,8 @@ func provenanceRules() map[string]provenanceRule {
 			"the fields a source assigns"),
 		CommandResumeContext:     none("resuming changes the actor's current context, not the task or the group"),
 		CommandRecordContextItem: none("recording a fact or decision does not write a task field"),
+		CommandSetReview:         none("a review sets a separate follow-up time and can plan its reminder"),
+		CommandResolveReview:     none("resolving a review preserves the task status and fields"),
 
 		CommandAddChannel:    noTask,
 		CommandUpdateChannel: noTask,
@@ -417,8 +419,7 @@ func (s *Service) GetTaskDetail(ctx context.Context, actor Actor, q GetTask) (Ta
 		if out, err = readTaskDetail(ctx, tx, q.Workspace, q.ID); err != nil {
 			return err
 		}
-		out.Task.Reminders, err = tx.Reminders(ctx, q.Workspace, q.ID, actor.Principal)
-		return err
+		return readTaskAttention(ctx, tx, &out.Task, actor.Principal)
 	})
 	if err != nil {
 		return TaskDetail{}, err

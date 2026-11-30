@@ -36,6 +36,8 @@ type TaskEntity struct {
 	// in a task that [Service.GetTask] or a command returns; a page of
 	// [Service.ListTasks] only reads them for a snoozed-only list.
 	Reminders []domain.Reminder
+	// ReviewAt is the caller's pending review instant in task reads.
+	ReviewAt time.Time
 }
 
 // SnoozedUntil returns the earliest end of a snooze after now among the
@@ -144,6 +146,8 @@ func receiptResults() map[string]func([]byte) (Entity, error) {
 		CommandParkContext:       decodeContextEntity,
 		CommandResumeContext:     decodeContextEntity,
 		CommandRecordContextItem: decodeContextItemEntity,
+		CommandSetReview:         decodeReviewEntity,
+		CommandResolveReview:     decodeReviewEntity,
 
 		CommandAddCredential:           decodeCredentialEntity,
 		CommandReplaceCredentialSecret: decodeCredentialEntity,

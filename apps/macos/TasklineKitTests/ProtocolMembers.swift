@@ -9,7 +9,19 @@ import Foundation
 enum ProtocolMembers {
     typealias Entry = (String, Set<String>)
 
-    static var all: [Entry] { envelope + tasks + changes + places + reminders + channels + sources + contextItems }
+    static var all: [Entry] {
+        envelope + tasks + changes + places + reminders + channels + sources + contextItems + reviews
+    }
+
+    static let reviews: [Entry] = [
+        ("ReviewPredicate", keys(IPC.ReviewPredicate.CodingKeys.self)),
+        ("ReviewCondition", keys(IPC.ReviewCondition.CodingKeys.self)),
+        ("ListedReview", keys(IPC.ListedReview.CodingKeys.self)),
+        ("ListReviewsParams", keys(IPC.ListReviewsParams.CodingKeys.self)),
+        ("ListReviewsResult", keys(IPC.ListReviewsResult.CodingKeys.self)),
+        ("SetReviewParams", keys(IPC.SetReviewParams.CodingKeys.self)),
+        ("ResolveReviewParams", keys(IPC.ResolveReviewParams.CodingKeys.self)),
+    ]
 
     static let contextItems: [Entry] = [
         ("ContextEvidenceRef", keys(IPC.ContextEvidenceRef.CodingKeys.self)),

@@ -65,8 +65,8 @@ func proposalsListTool() *mcpsdk.Tool {
 		"id": uuidString(), memberRevision: integer(1), memberTitle: text(200), memberStatus: enum(ipc.Status("").Enum()),
 	}, "id", memberRevision, memberTitle, memberStatus)
 	item := object(schema{
-		"proposal": proposalSchema(),
-		"evidence": proposalEvidenceSchema(),
+		"proposal":           proposalSchema(),
+		memberEvidenceObject: proposalEvidenceSchema(),
 		"source": object(schema{
 			memberConnection: uuidString(), memberResource: str(), memberProvider: str(), "account": str(),
 			"organization_id": uuidString(),
@@ -86,7 +86,7 @@ func proposalsListTool() *mcpsdk.Tool {
 			memberLimit: integerArg(1).with("maximum", ipc.MaxProposalPage).with("default", defaultLimit),
 		}),
 		OutputSchema: object(schema{
-			"proposals": array(item).with("maxItems", ipc.MaxProposalPage), "more": typed("boolean"),
+			"proposals": array(item).with("maxItems", ipc.MaxProposalPage), memberMore: typed("boolean"),
 		}, "proposals", "more"),
 		Annotations: &mcpsdk.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: new(false)},
 	}

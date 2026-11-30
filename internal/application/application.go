@@ -277,6 +277,24 @@ type ReadTx interface {
 	// Reminder returns a reminder in any state, and [ErrNotFound] for an
 	// ID the workspace does not have.
 	Reminder(ctx context.Context, ws domain.WorkspaceID, id domain.ReminderID) (domain.Reminder, error)
+	// ReviewCondition reads the stable review for the task and recipient.
+	ReviewCondition(ctx context.Context, ws domain.WorkspaceID, task domain.TaskID, recipient domain.PrincipalID,
+	) (domain.ReviewCondition, bool, error)
+	// Reviews lists the recipient's conditions in ID order after the cursor.
+	Reviews(ctx context.Context, ws domain.WorkspaceID, recipient domain.PrincipalID, after domain.ReviewConditionID,
+		limit int) ([]domain.ReviewCondition, error)
+	// ReviewsDue returns a bounded page of the recipient's due reviews.
+	ReviewsDue(ctx context.Context, ws domain.WorkspaceID, recipient domain.PrincipalID, now time.Time,
+		limit int) ([]domain.ReviewCondition, error)
+	// ReviewTimes returns the pending review instants for one page of tasks.
+	ReviewTimes(ctx context.Context, ws domain.WorkspaceID, recipient domain.PrincipalID,
+		tasks []domain.TaskID) (map[domain.TaskID]time.Time, error)
+	// MatchingReviews returns a bounded page of waiting reviews for a verified event.
+	MatchingReviews(ctx context.Context, event ReviewObservation, limit int) ([]domain.ReviewCondition, error)
+	// OpenReviewsOnTask returns waiting reviews of the task for its lifecycle.
+	OpenReviewsOnTask(ctx context.Context, ws domain.WorkspaceID, task domain.TaskID) ([]domain.ReviewCondition, error)
+	// ReviewForReminder finds the condition that owns the reminder plan.
+	ReviewForReminder(ctx context.Context, ws domain.WorkspaceID, reminder domain.ReminderID) (domain.ReviewCondition, bool, error)
 	// Occurrence returns a stored occurrence, of any generation, with the
 	// reminder and the task it belongs to, and [ErrNotFound] for an ID the
 	// workspace does not have.
@@ -448,6 +466,8 @@ type Tx interface {
 	// it reports [ErrRevisionConflict] otherwise. An open occurrence that
 	// is no longer the current one is superseded.
 	UpdateReminder(ctx context.Context, r domain.Reminder, expected domain.Revision) error
+	// SaveReview stores the next revision of a review condition.
+	SaveReview(ctx context.Context, r domain.ReviewCondition) error
 	// SaveCurrentContext stores the current context: a new one when
 	// expected is 0, and otherwise in place of the stored one when its
 	// revision is still expected, reporting [ErrRevisionConflict] when it

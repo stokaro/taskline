@@ -53,6 +53,7 @@ func must[T any](c *qt.C, s string, parse func(string) (T, error)) T {
 // the commands, with every request recorded.
 type fakeCore struct {
 	local.ContextItemService
+	local.ReviewService
 	c          *qt.C
 	mu         sync.Mutex
 	workspaces []domain.WorkspaceID

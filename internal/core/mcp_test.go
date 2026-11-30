@@ -168,6 +168,7 @@ func testMCPBridgeOnTheCore(c *qt.C, rev string) {
 		mcp.ToolContextPark, mcp.ToolContextResume, mcp.ToolGroupsList,
 		mcp.ToolProposalsAccept, mcp.ToolProposalsAssociate, mcp.ToolProposalsAttach, mcp.ToolProposalsDismiss,
 		mcp.ToolProposalsList, mcp.ToolProposalsSeparate,
+		mcp.ToolReviewsList, mcp.ToolReviewsResolve, mcp.ToolReviewsSet,
 		mcp.ToolSourcesList, mcp.ToolSourcesRefresh, mcp.ToolSourcesRuns,
 		mcp.ToolTasksAssignOrganization, mcp.ToolTasksCancel, mcp.ToolTasksComplete, mcp.ToolTasksCreate,
 		mcp.ToolTasksGet, mcp.ToolTasksList, mcp.ToolTasksMove,

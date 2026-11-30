@@ -70,6 +70,8 @@ When `review_at` arrives, an unresolved condition becomes due and its task appea
 
 Review alerts use the existing `Reminder`/`ReminderOccurrence` machinery with a `review_condition_id` association. Rearming updates the same linked plan and its generation; a scan never appends another reminder. The task's reminder cap still applies, and a due review remains visible even if no notification plan is enabled. Completing, canceling, archiving or deleting follows the established alertable-state rules. Notification snooze changes delivery time, not `review_at`, evidence or task status. Recurrence is not required: rescheduling is an explicit one-off review command or a configured rule.
 
+The executable `reply` selector names an enabled connection and one selected resource and thread. An optional exact source handle limits the expected sender. A newly collected reply must have a source creation time after the wait began. A `source_done` selector names one object on the selected resource and requires a verified transition from open to done after the wait began. The same transaction records the matched evidence revision and closes the linked alert. Replays, edits to older messages, missing source coverage and unrelated objects leave the follow-up in place.
+
 `reviews_list`, `reviews_set` and `reviews_resolve` expose the same scoped operations to the native client, CLI and authorized MCP clients. Resolving a review does not complete its task. Fake-clock tests cover due transitions, reply-before/after-review, duplicated events, restart, time changes and unavailable sources.
 
 ## 6. Context snapshots and changes since last seen

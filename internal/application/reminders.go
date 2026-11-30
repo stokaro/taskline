@@ -396,6 +396,18 @@ func (s *Service) snoozeReminder(
 // open occurrence, and entering it starts a new generation of every active
 // reminder ([domain.Reminder.Resume]). It returns what it wrote.
 func (s *Service) followTask(ctx context.Context, tx Tx, before, after domain.Task, now time.Time) ([]AuditEntry, error) {
+	if before.Status().Active() && !after.Status().Active() {
+		closed, err := closeTaskReviews(ctx, tx, after, now)
+		if err != nil {
+			return nil, err
+		}
+		touched, err := s.followTaskReminders(ctx, tx, before, after, now)
+		return append(closed, touched...), err
+	}
+	return s.followTaskReminders(ctx, tx, before, after, now)
+}
+
+func (s *Service) followTaskReminders(ctx context.Context, tx Tx, before, after domain.Task, now time.Time) ([]AuditEntry, error) {
 	if before.Alertable() == after.Alertable() {
 		return nil, nil
 	}
@@ -448,6 +460,17 @@ func (s *Service) completeFromAlert(ctx context.Context, tx Tx, ws domain.Worksp
 	o, err := alertedOccurrence(ctx, tx, ws, id, alert)
 	if err != nil {
 		return applied{}, err
+	}
+	staleReview, err := staleReviewAlert(ctx, tx, ws, o)
+	if err != nil {
+		return applied{}, err
+	}
+	if staleReview {
+		e, err := taskEntity(ctx, tx, task)
+		if err != nil {
+			return applied{}, err
+		}
+		return applied{entity: e, touched: []AuditEntry{touchTask(task, task)}, stale: string(domain.OccurrenceCanceled)}, nil
 	}
 	if task.Deleted() || !task.Record().Status.Active() || task.ActivationSeq() > o.ActivationSeq {
 		stale := string(task.Record().Status)

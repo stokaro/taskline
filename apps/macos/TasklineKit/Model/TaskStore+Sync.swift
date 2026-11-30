@@ -252,7 +252,7 @@ extension TaskStore {
             let detail = try await session.call(
                 .tasksGet, IPC.GetTaskParams(workspaceID: workspace, id: id), as: IPC.TaskDetail.self,
                 timeout: IPC.defaultTimeout)
-            upsert(detail.task.summary)
+            upsert(detail.task.summary, reviewAuthoritative: true)
             storeDetails(detail.task)
             references[id] = TaskReferences(detail)
         } catch let error as CallError where error.code == .notFound {
@@ -263,7 +263,11 @@ extension TaskStore {
     /// Records a task as the core returned it; it is shown while it is
     /// working, with the user's changes that wait in the outbox. An older
     /// revision than the one seen is ignored.
-    func upsert(_ task: IPC.TaskSummary) {
+    func upsert(_ incoming: IPC.TaskSummary, reviewAuthoritative: Bool = false) {
+        var task = incoming
+        if !reviewAuthoritative, task.isWorking {
+            task.reviewAt = task.reviewAt ?? tasks[task.id]?.reviewAt
+        }
         if let known = revisions[task.id], known > task.revision { return }
         revisions[task.id] = task.revision
         let lifecycle = pendingLifecycle(task.id)

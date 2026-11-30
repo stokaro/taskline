@@ -2545,6 +2545,9 @@
         "current_proposal": {
           "$ref": "#/$defs/Proposal"
         },
+        "current_review": {
+          "$ref": "#/$defs/ReviewCondition"
+        },
         "fields": {
           "items": {
             "$ref": "#/$defs/FieldError"
@@ -3590,6 +3593,51 @@
       ],
       "type": "object"
     },
+    "ListReviewsParams": {
+      "additionalProperties": false,
+      "properties": {
+        "after_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "limit": {
+          "maximum": 20,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "task_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id"
+      ],
+      "type": "object"
+    },
+    "ListReviewsResult": {
+      "properties": {
+        "more": {
+          "type": "boolean"
+        },
+        "reviews": {
+          "items": {
+            "$ref": "#/$defs/ListedReview"
+          },
+          "maxItems": 20,
+          "type": "array"
+        }
+      },
+      "required": [
+        "reviews",
+        "more"
+      ],
+      "type": "object"
+    },
     "ListScope": {
       "enum": [
         "working",
@@ -3723,6 +3771,25 @@
         "proposal",
         "evidence",
         "source"
+      ],
+      "type": "object"
+    },
+    "ListedReview": {
+      "properties": {
+        "alert_enabled": {
+          "type": "boolean"
+        },
+        "condition": {
+          "$ref": "#/$defs/ReviewCondition"
+        },
+        "current_state": {
+          "$ref": "#/$defs/ReviewState"
+        }
+      },
+      "required": [
+        "condition",
+        "current_state",
+        "alert_enabled"
       ],
       "type": "object"
     },
@@ -3879,6 +3946,9 @@
         },
         "replayed": {
           "type": "boolean"
+        },
+        "review": {
+          "$ref": "#/$defs/ReviewCondition"
         },
         "source_connection": {
           "$ref": "#/$defs/SourceConnection"
@@ -4896,6 +4966,38 @@
       ],
       "type": "object"
     },
+    "ResolveReviewParams": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "idempotency_key": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/ReviewState"
+        },
+        "task_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "idempotency_key",
+        "task_id",
+        "expected_revision",
+        "state"
+      ],
+      "type": "object"
+    },
     "Response": {
       "properties": {
         "error": {
@@ -4939,6 +5041,115 @@
         "idempotency_key"
       ],
       "type": "object"
+    },
+    "ReviewCondition": {
+      "properties": {
+        "evidence": {
+          "$ref": "#/$defs/ContextEvidenceRef"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "predicate": {
+          "$ref": "#/$defs/ReviewPredicate"
+        },
+        "reminder_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "resolved_by": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "review_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "started_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/ReviewState"
+        },
+        "task_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "time_zone": {
+          "maxLength": 128,
+          "type": "string"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "task_id",
+        "revision",
+        "state",
+        "review_at",
+        "time_zone",
+        "started_at",
+        "updated_at"
+      ],
+      "type": "object"
+    },
+    "ReviewPredicate": {
+      "properties": {
+        "connection_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "expected_actor": {
+          "maxLength": 320,
+          "type": "string"
+        },
+        "external_id": {
+          "maxLength": 500,
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/ReviewPredicateKind"
+        },
+        "resource": {
+          "maxLength": 500,
+          "type": "string"
+        },
+        "thread": {
+          "maxLength": 500,
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "connection_id",
+        "resource"
+      ],
+      "type": "object"
+    },
+    "ReviewPredicateKind": {
+      "enum": [
+        "reply",
+        "source_done"
+      ],
+      "type": "string"
+    },
+    "ReviewState": {
+      "enum": [
+        "waiting",
+        "due",
+        "satisfied",
+        "canceled"
+      ],
+      "type": "string"
     },
     "RevokedClient": {
       "properties": {
@@ -5101,6 +5312,10 @@
         },
         "pinned": {
           "type": "boolean"
+        },
+        "review_at": {
+          "format": "date-time",
+          "type": "string"
         },
         "revision": {
           "minimum": 1,
@@ -5331,6 +5546,48 @@
         "window_seconds",
         "window_tokens",
         "max_in_flight"
+      ],
+      "type": "object"
+    },
+    "SetReviewParams": {
+      "additionalProperties": false,
+      "properties": {
+        "alert": {
+          "type": "boolean"
+        },
+        "expected_revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "idempotency_key": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "predicate": {
+          "$ref": "#/$defs/ReviewPredicate"
+        },
+        "review_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "task_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "time_zone": {
+          "maxLength": 128,
+          "type": "string"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "idempotency_key",
+        "task_id",
+        "review_at"
       ],
       "type": "object"
     },
@@ -6018,6 +6275,10 @@
           "format": "date-time",
           "type": "string"
         },
+        "review_at": {
+          "format": "date-time",
+          "type": "string"
+        },
         "revision": {
           "minimum": 1,
           "type": "integer"
@@ -6202,6 +6463,10 @@
           "format": "date-time",
           "type": "string"
         },
+        "review_at": {
+          "format": "date-time",
+          "type": "string"
+        },
         "revision": {
           "minimum": 1,
           "type": "integer"
@@ -6365,6 +6630,10 @@
         },
         "pinned": {
           "type": "boolean"
+        },
+        "review_at": {
+          "format": "date-time",
+          "type": "string"
         },
         "revision": {
           "minimum": 1,
@@ -7336,6 +7605,18 @@
       },
       "reminders.update": {
         "params": "#/$defs/UpdateReminderParams",
+        "result": "#/$defs/MutationResult"
+      },
+      "reviews.list": {
+        "params": "#/$defs/ListReviewsParams",
+        "result": "#/$defs/ListReviewsResult"
+      },
+      "reviews.resolve": {
+        "params": "#/$defs/ResolveReviewParams",
+        "result": "#/$defs/MutationResult"
+      },
+      "reviews.set": {
+        "params": "#/$defs/SetReviewParams",
         "result": "#/$defs/MutationResult"
       },
       "sources.add": {

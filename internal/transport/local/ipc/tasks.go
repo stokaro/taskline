@@ -126,6 +126,8 @@ type TaskSummary struct {
 	// date's day in its zone, or a datetime's instant. It is derived and
 	// read-only, and absent when the task has no deadline.
 	OverdueAt time.Time `json:"overdue_at,omitzero"`
+	// ReviewAt is the time of the caller's pending review, when one exists.
+	ReviewAt time.Time `json:"review_at,omitzero"`
 	// SnoozedUntil reports the end of the caller's earliest future snooze.
 	// It is present in task detail and snoozed-only list results.
 	SnoozedUntil time.Time `json:"snoozed_until,omitzero"`
@@ -437,6 +439,7 @@ type MutationResult struct {
 	SourceConnection *SourceConnection `json:"source_connection,omitzero"`
 	Flow             *FlowSelection    `json:"flow,omitzero"`
 	ContextItem      *ContextItem      `json:"context_item,omitzero"`
+	Review           *ReviewCondition  `json:"review,omitzero"`
 	// Refetch lists what to read again after an already_applied outcome.
 	Refetch []Ref `json:"refetch,omitzero"`
 	// StaleState is, with the outcome stale_action, the state that made
