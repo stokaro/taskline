@@ -106,6 +106,22 @@ final class ShelvingAndReferencesUITests: XCTestCase {
         app.typeKey("z", modifierFlags: .command)
         XCTAssert(link.waitForNonExistence(timeout: 10), "Cmd+Z did not remove the link")
 
+        addLink.click()
+        let chooseTask = app.buttons["reference.chooseTask"]
+        XCTAssert(chooseTask.waitForExistence(timeout: 5), "the form cannot link another task")
+        chooseTask.click()
+        XCTAssert(taskline.openQuicklyField.waitForExistence(timeout: 10), "the task picker did not open")
+        app.typeText("Water the plants")
+        let target = app.buttons.matching(identifier: "openQuickly.row").firstMatch
+        XCTAssert(target.waitForExistence(timeout: 10), "the task picker did not find the target")
+        target.click()
+        let reference = app.buttons["inspector.link.openTask"]
+        XCTAssert(reference.waitForExistence(timeout: 10), "the new task link did not appear")
+        reference.click()
+        taskline.expectCard("Water the plants")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssert(taskline.openQuicklyField.waitForNonExistence(timeout: 10))
+
         app.buttons["inspector.addContact"].click()
         let name = app.textFields["reference.name"]
         XCTAssert(name.waitForExistence(timeout: 5), "the form has no name field")

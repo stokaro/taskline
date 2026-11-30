@@ -36,11 +36,21 @@ struct TaskReferencesSection: View {
                 .controlSize(.small)
             }
             .popover(item: $editing, arrowEdge: .leading) { kind in
-                ReferenceForm(task: task.id, kind: kind) { saved in
+                ReferenceForm(task: task.id, kind: kind, chooseTask: chooseTask) { saved in
                     editing = nil
                     if saved { expanded = true }
                 }
             }
+        }
+    }
+
+    private func chooseTask() {
+        editing = nil
+        let links = store.references(of: task.id)?.links ?? []
+        let excluded = Set(links.filter { $0.kind == .taskReference }.map(\.target) + [task.id])
+        model.context.switcher.chooseTask(excluding: excluded) { entry in
+            let result = model.linkTask(entry, to: task.id, undoManager: undoManager)
+            if result.id != nil { expanded = true }
         }
     }
 
@@ -99,6 +109,7 @@ extension IPC.ContactRole {
 /// remove it.
 private struct LinkRow: View {
     let link: IPC.TaskLink
+    @Environment(AppModel.self) private var model
     let edit: () -> Void
     let remove: () -> Void
 
@@ -131,6 +142,13 @@ private struct LinkRow: View {
     @ViewBuilder private var target: some View {
         if link.targetDeleted == true {
             Text("Deleted task")
+        } else if link.kind == .taskReference {
+            Button {
+                model.context.switcher.showCard(.task(link.target))
+            } label: {
+                Text(verbatim: link.label ?? link.target).lineLimit(1).truncationMode(.middle)
+            }
+            .accessibilityIdentifier("inspector.link.openTask")
         } else if let url = URL(string: link.target), link.kind == .externalURL {
             Link(link.label ?? link.target, destination: url)
                 .lineLimit(1)
@@ -195,6 +213,7 @@ struct ReferenceForm: View {
 
     let task: String
     let kind: Kind
+    let chooseTask: () -> Void
     /// Closes the form; true when something was saved.
     let done: (Bool) -> Void
     @Environment(AppModel.self) private var model
@@ -236,6 +255,8 @@ struct ReferenceForm: View {
         case .link:
             TextField("Address", text: $text, prompt: Text(verbatim: "https://"))
                 .accessibilityIdentifier("reference.address")
+            Button("Link to Task…", action: chooseTask)
+                .accessibilityIdentifier("reference.chooseTask")
             TextField("Label", text: $label, prompt: Text("Optional"))
                 .accessibilityIdentifier("reference.label")
         case .label:

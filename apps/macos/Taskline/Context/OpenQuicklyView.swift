@@ -13,8 +13,8 @@ struct OpenQuicklyView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             CaptureTextField(
-                text: query, placeholder: String(localized: "Search groups, tasks and commands"),
-                label: String(localized: "Open Quickly"), identifier: "openQuickly.field",
+                text: query, placeholder: searchPlaceholder,
+                label: searchLabel, identifier: "openQuickly.field",
                 focusRequest: controller.focusRequest, onSubmit: controller.activate, onPasteRest: { _ in },
                 onMove: controller.move)
             if controller.cardRef != nil {
@@ -22,15 +22,24 @@ struct OpenQuicklyView: View {
             } else {
                 OpenQuicklyList(controller: controller)
             }
-            footer
+            if !controller.isChoosingTask { footer }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
         .frame(width: 560)
         .fixedSize(horizontal: false, vertical: true)
-        .hostingViewLabel(String(localized: "Open Quickly"))
+        .hostingViewLabel(searchLabel)
         .onChange(of: store.recentContexts) { controller.refresh(queryChanged: false) }
         .onChange(of: store.groupRows) { controller.refresh(queryChanged: false) }
+    }
+
+    private var searchPlaceholder: String {
+        controller.isChoosingTask
+            ? String(localized: "Search tasks") : String(localized: "Search groups, tasks and commands")
+    }
+
+    private var searchLabel: String {
+        controller.isChoosingTask ? String(localized: "Link to Task") : String(localized: "Open Quickly")
     }
 
     /// The search field's text. The field sets it while it handles the key,
@@ -90,10 +99,15 @@ struct OpenQuicklyView: View {
 private struct OpenQuicklyList: View {
     let controller: OpenQuicklyController
 
+    private func emptyTitle(for query: String) -> LocalizedStringKey {
+        if controller.isChoosingTask { return query.isEmpty ? "Search for a task to link." : "No task matches." }
+        return query.isEmpty ? "Nothing to switch to yet." : "No group, task or command matches."
+    }
+
     var body: some View {
         let list = controller.list
         if list.items.isEmpty {
-            Text(list.query.isEmpty ? "Nothing to switch to yet." : "No group, task or command matches.")
+            Text(emptyTitle(for: list.query))
                 .foregroundStyle(Color(.secondaryText))
                 .padding(.vertical, 6)
                 .accessibilityIdentifier("openQuickly.empty")

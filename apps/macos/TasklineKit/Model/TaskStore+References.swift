@@ -69,6 +69,17 @@ extension TaskStore {
         return queueLink(LinkDraft(kind: .externalURL, target: target, label: label), to: task, at: position)
     }
 
+    /// Links another task in the workspace. The core checks that the
+    /// target exists and stores its ID without opening the task.
+    @discardableResult
+    public func addTaskLink(to task: String, target: String, label: String = "") -> ReferenceResult {
+        guard target != task, UUID(uuidString: target) != nil else { return .unavailable }
+        if let problem = Self.lineProblem(label, limit: Self.maxLinkLabel, required: false) {
+            return .invalid(problem)
+        }
+        return queueLink(LinkDraft(kind: .taskReference, target: target, label: label), to: task, at: nil)
+    }
+
     /// Adds back a link the user removed, under a new ID, at position.
     @discardableResult
     public func restoreLink(_ link: IPC.TaskLink, to task: String, at position: Int?) -> ReferenceResult {

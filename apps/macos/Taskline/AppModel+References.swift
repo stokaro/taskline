@@ -15,6 +15,12 @@ extension AppModel {
         return result
     }
 
+    func linkTask(_ target: ContextEntry, to task: String, undoManager: UndoManager?) -> ReferenceResult {
+        let result = store.addTaskLink(to: task, target: target.ref.id, label: target.title)
+        if let id = result.id { undoRemoval(ofLink: id, of: task, name: Self.referenceAction(.addLink), undoManager) }
+        return result
+    }
+
     @discardableResult
     func setLabel(_ label: String, ofLink link: String, of task: String, undoManager: UndoManager?) -> ReferenceResult {
         let old = store.references(of: task)?.links.first { $0.id == link }?.label ?? ""

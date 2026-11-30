@@ -1359,6 +1359,26 @@
         }
       }
     },
+    "Link to Task" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ссылка на задачу"
+          }
+        }
+      }
+    },
+    "Link to Task…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сослаться на задачу…"
+          }
+        }
+      }
+    },
     "Links" : {
       "comment" : "The links section of a task card.",
       "localizations" : {
@@ -1721,6 +1741,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Заметки для возврата пока нет."
+          }
+        }
+      }
+    },
+    "No task matches." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет подходящих задач."
           }
         }
       }
@@ -2789,6 +2819,16 @@
         }
       }
     },
+    "Search for a task to link." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Введите название задачи, на которую хотите сослаться."
+          }
+        }
+      }
+    },
     "Search groups, tasks and commands" : {
       "comment" : "Placeholder of Open Quickly.",
       "localizations" : {
@@ -2796,6 +2836,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Поиск групп, задач и команд"
+          }
+        }
+      }
+    },
+    "Search tasks" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Поиск задач"
           }
         }
       }

@@ -57,6 +57,24 @@ struct ReferenceTests {
         await store.prepareForQuit()
     }
 
+    @Test func taskLinksRetainTheTargetID() async throws {
+        let id = core.external(title: "Book the dentist")
+        let target = core.external(title: "Check insurance")
+        let store = await started(reading: id)
+        #expect(store.addTaskLink(to: id, target: id) == .unavailable)
+        #expect(store.addTaskLink(to: id, target: "not-a-task") == .unavailable)
+        let link = try #require(store.addTaskLink(to: id, target: target, label: "Insurance").id)
+        #expect(store.references(of: id)?.links.first?.kind == .taskReference)
+        #expect(store.addTaskLink(to: id, target: target) == .unchanged)
+        await eventually { store.pendingCount == 0 }
+        let saved = try #require(core.links[id]?.first)
+        #expect(saved.id == link && saved.target == target && saved.kind == .taskReference)
+        #expect(store.removeLink(link, of: id) == .queued(id: link))
+        await eventually { store.pendingCount == 0 }
+        #expect(core.links[id]?.isEmpty == true)
+        await store.prepareForQuit()
+    }
+
     /// The store refuses what the core would, before anything is queued.
     @Test func aLinkTheCoreWouldRefuseIsNotQueued() async throws {
         let id = core.external(title: "Plan the trip")
