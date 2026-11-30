@@ -190,8 +190,10 @@ func TestRepositoryActorAndEventFiltersAreExplicit(t *testing.T) {
 		}
 		qt.Assert(t, r.URL.Path, qt.Equals, issuePath)
 		qt.Assert(t, r.Header.Get("If-None-Match"), qt.Equals, "")
-		return (fixture{code: http.StatusOK, head: http.Header{"Etag": {`"filtered"`}},
-			body: "[" + issueJSON + "," + pullJSON + "]"}).reply(r)
+		return (fixture{
+			code: http.StatusOK, head: http.Header{"Etag": {`"filtered"`}},
+			body: "[" + issueJSON + "," + pullJSON + "]",
+		}).reply(r)
 	}))
 	req.Source.Resource = repository + "?actor=REVIEWER&event=issue"
 	page, err := a.Acquire(t.Context(), req)
@@ -232,15 +234,19 @@ func TestRequestedReviewerReadsAreBoundedAndKeepTheirOwnIdentity(t *testing.T) {
 		case issuePath:
 			qt.Assert(t, r.URL.Query().Get("per_page"), qt.Equals, "20")
 			open := strings.Replace(pullJSON, `"state":"closed"`, `"state":"open"`, 1)
-			return (fixture{code: http.StatusOK, head: http.Header{"Etag": {`"pull-page"`}},
-				body: "[" + issueJSON + "," + open + "]"}).reply(r)
+			return (fixture{
+				code: http.StatusOK, head: http.Header{"Etag": {`"pull-page"`}},
+				body: "[" + issueJSON + "," + open + "]",
+			}).reply(r)
 		case "/repos/" + repository + "/pulls/2/requested_reviewers":
 			reviewCalls++
 			if revoked {
 				return (fixture{code: http.StatusForbidden}).reply(r)
 			}
-			return (fixture{code: http.StatusOK,
-				body: `{"users":[{"id":271,"login":"reviewer"},{"id":102,"login":"another"}],"teams":[]}`}).reply(r)
+			return (fixture{
+				code: http.StatusOK,
+				body: `{"users":[{"id":271,"login":"reviewer"},{"id":102,"login":"another"}],"teams":[]}`,
+			}).reply(r)
 		default:
 			t.Fatalf("unexpected endpoint %s", r.URL.Path)
 			return (fixture{code: http.StatusInternalServerError}).reply(r)
