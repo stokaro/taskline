@@ -58,4 +58,45 @@ func TestCredentialRegistrationKeepsSecretsOutOfTheProtocol(t *testing.T) {
 	value, err := keys.Get(c.Context(), refs[0])
 	c.Assert(err, qt.IsNil)
 	c.Assert(string(value.Reveal()) == secret, qt.IsTrue)
+	checkCredentialControls(&e, rows.Credentials[0].ID, keys)
+}
+
+func checkCredentialControls(e *clientEnv, id string, keys *secrets.Memory) {
+	e.c.Helper()
+	c := e.c
+	cmd := ipc.CredentialRevisionParams{
+		WorkspaceID: e.ws, ID: id, ExpectedRevision: 1, IdempotencyKey: "c9818858-1d65-4089-a633-986d58ef80ad",
+	}
+	var result ipc.MutationResult
+	c.Assert(e.call(e.owner, ipc.MethodCredentialsDisable, cmd, &result), qt.IsNil)
+	c.Assert(result.Affected[0].Revision, qt.Equals, int64(2))
+	cmd.IdempotencyKey = "751a991e-a41e-4883-8b7d-14e3fbf03d40"
+	c.Assert(code(e.call(e.owner, ipc.MethodCredentialsRetry, cmd, &result)), qt.Equals, ipc.CodeRevisionConflict)
+	cmd.ExpectedRevision = 2
+	budget := ipc.SetCredentialBudgetParams{
+		CredentialRevisionParams: cmd, WindowSeconds: 3600, WindowTokens: 48_000, MaxInFlight: 2,
+	}
+	c.Assert(e.call(e.owner, ipc.MethodCredentialsSetBudget, budget, &result), qt.IsNil)
+	cmd.ExpectedRevision = result.Affected[0].Revision
+	cmd.IdempotencyKey = "e39d5583-ca6a-4bc0-9777-7e4cc4d15f0c"
+	c.Assert(e.call(e.owner, ipc.MethodCredentialsEnable, ipc.EnableCredentialParams{
+		CredentialRevisionParams: cmd, Retry: true,
+	}, &result), qt.IsNil)
+
+	var status ipc.ListCredentialsResult
+	c.Assert(e.call(e.owner, ipc.MethodCredentialsList, ipc.ListCredentialsParams{WorkspaceID: e.ws}, &status), qt.IsNil)
+	c.Assert(status.Credentials, qt.HasLen, 1)
+	held := status.Credentials[0]
+	c.Assert(held.State, qt.Equals, "enabled")
+	c.Assert(held.Budget.WindowTokens, qt.Equals, int64(48_000))
+	c.Assert(held.Health.Usable, qt.IsTrue)
+	c.Assert(held.Health.State, qt.Equals, "unknown")
+	c.Assert(held.Health.Probe, qt.IsFalse, qt.Commentf("there is no failure to probe after a new key"))
+
+	cmd.ExpectedRevision = held.Revision
+	cmd.IdempotencyKey = "eb822dcb-40df-4f64-98f6-35f67cb39078"
+	c.Assert(e.call(e.owner, ipc.MethodCredentialsDelete, cmd, &result), qt.IsNil)
+	refs, err := keys.List(c.Context(), "credential/")
+	c.Assert(err, qt.IsNil)
+	c.Assert(refs, qt.HasLen, 0)
 }

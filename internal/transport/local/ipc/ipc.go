@@ -85,7 +85,7 @@ const (
 
 // Methods returns every method of this version in a fixed order.
 func Methods() []string {
-	return []string{
+	out := []string{
 		MethodHello, MethodDrain, MethodTasksCreate, MethodTasksUpdate, MethodTasksList, MethodTasksGet, MethodTasksSearch,
 		MethodTasksComplete,
 		MethodTasksCancel, MethodTasksReopen, MethodTasksSetStatus, MethodTasksArchive, MethodTasksUnarchive,
@@ -105,9 +105,9 @@ func Methods() []string {
 		MethodChannelsRemove,
 		MethodSourcesList, MethodSourcesRuns, MethodSourcesSetSchedule, MethodSourcesRefresh, MethodSourcesAdd, MethodSourcesSetToken,
 		MethodProposalsList, MethodProposalsAccept, MethodProposalsDismiss,
-		MethodCredentialsList, MethodCredentialsAdd,
-		MethodStoreBackup, MethodStoreExport,
 	}
+	out = append(out, CredentialMethods()...)
+	return append(out, MethodStoreBackup, MethodStoreExport)
 }
 
 // Notifications returns every notification the core sends in this version,

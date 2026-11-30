@@ -16,6 +16,18 @@ import (
 type CredentialService interface {
 	ListCredentials(ctx context.Context, actor application.Actor, ws domain.WorkspaceID) ([]application.CredentialStatus, error)
 	AddCredential(ctx context.Context, actor application.Actor, cmd application.AddCredential) (application.MutationResult, error)
+	ReplaceCredentialSecret(
+		ctx context.Context, actor application.Actor, cmd application.ReplaceCredentialSecret,
+	) (application.MutationResult, error)
+	PauseCredential(ctx context.Context, actor application.Actor, cmd application.ChangeCredential) (application.MutationResult, error)
+	ResumeCredential(ctx context.Context, actor application.Actor, cmd application.ChangeCredential) (application.MutationResult, error)
+	DisableCredential(ctx context.Context, actor application.Actor, cmd application.ChangeCredential) (application.MutationResult, error)
+	EnableCredential(ctx context.Context, actor application.Actor, cmd application.ChangeCredential) (application.MutationResult, error)
+	RetryCredential(ctx context.Context, actor application.Actor, cmd application.ChangeCredential) (application.MutationResult, error)
+	DeleteCredential(ctx context.Context, actor application.Actor, cmd application.ChangeCredential) (application.MutationResult, error)
+	SetCredentialBudget(
+		ctx context.Context, actor application.Actor, cmd application.SetCredentialBudget,
+	) (application.MutationResult, error)
 }
 
 func (s *Server) credentialHandler(method string) handlerFunc {
@@ -24,6 +36,22 @@ func (s *Server) credentialHandler(method string) handlerFunc {
 		return s.listCredentials
 	case ipc.MethodCredentialsAdd:
 		return s.addCredential
+	case ipc.MethodCredentialsReplaceSecret:
+		return s.replaceCredentialSecret
+	case ipc.MethodCredentialsPause:
+		return s.pauseCredential
+	case ipc.MethodCredentialsResume:
+		return s.changeCredentialEnabled(s.cfg.Service.ResumeCredential)
+	case ipc.MethodCredentialsDisable:
+		return s.changeCredential(s.cfg.Service.DisableCredential)
+	case ipc.MethodCredentialsEnable:
+		return s.changeCredentialEnabled(s.cfg.Service.EnableCredential)
+	case ipc.MethodCredentialsRetry:
+		return s.changeCredential(s.cfg.Service.RetryCredential)
+	case ipc.MethodCredentialsDelete:
+		return s.changeCredential(s.cfg.Service.DeleteCredential)
+	case ipc.MethodCredentialsSetBudget:
+		return s.setCredentialBudget
 	default:
 		return nil
 	}
@@ -64,11 +92,7 @@ func (s *Server) addCredential(ctx context.Context, actor application.Actor, par
 		return nil, domain.JoinInvalid(errs...)
 	}
 	defer clear(cmd.Secret)
-	result, err := s.cfg.Service.AddCredential(ctx, actor, cmd)
-	if errors.Is(err, application.ErrCredentialSecrets) {
-		return nil, &secretStoreError{cause: application.ErrCredentialSecrets, msg: "could not save the inference key"}
-	}
-	return s.mutated(result, err)
+	return s.credentialSecretResult(s.cfg.Service.AddCredential(ctx, actor, cmd))
 }
 
 func checkCredentialEndpoints(endpoints []string) error {

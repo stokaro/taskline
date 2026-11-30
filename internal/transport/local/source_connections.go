@@ -20,7 +20,7 @@ type SourceTokenStore interface {
 
 func (s *Server) logSecretFailure(ctx context.Context, method, requestID string, cause error) {
 	switch method {
-	case ipc.MethodCredentialsAdd:
+	case ipc.MethodCredentialsAdd, ipc.MethodCredentialsReplaceSecret:
 		s.log.WarnContext(ctx, "inference secret store call failed", slog.String("request_id", requestID), slog.String("method", method))
 	case ipc.MethodSourcesSetToken:
 		s.log.WarnContext(ctx, "source secret store call failed", slog.String("request_id", requestID), slog.String("method", method))

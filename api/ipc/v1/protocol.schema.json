@@ -1800,6 +1800,34 @@
       ],
       "type": "string"
     },
+    "CredentialRevisionParams": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "idempotency_key",
+        "id",
+        "expected_revision"
+      ],
+      "type": "object"
+    },
     "CredentialScope": {
       "enum": [
         "general",
@@ -2091,6 +2119,37 @@
       },
       "required": [
         "state"
+      ],
+      "type": "object"
+    },
+    "EnableCredentialParams": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "retry": {
+          "type": "boolean"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "idempotency_key",
+        "id",
+        "expected_revision"
       ],
       "type": "object"
     },
@@ -3435,6 +3494,39 @@
       ],
       "type": "object"
     },
+    "PauseCredentialParams": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "until": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "idempotency_key",
+        "id",
+        "expected_revision",
+        "until"
+      ],
+      "type": "object"
+    },
     "Proposal": {
       "properties": {
         "created_at": {
@@ -3930,6 +4022,40 @@
       ],
       "type": "object"
     },
+    "ReplaceCredentialSecretParams": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "secret": {
+          "maxLength": 16384,
+          "minLength": 1,
+          "type": "string"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "idempotency_key",
+        "id",
+        "expected_revision",
+        "secret"
+      ],
+      "type": "object"
+    },
     "Request": {
       "properties": {
         "id": {},
@@ -4346,6 +4472,50 @@
       "required": [
         "name",
         "scopes"
+      ],
+      "type": "object"
+    },
+    "SetCredentialBudgetParams": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "max_in_flight": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "window_seconds": {
+          "maximum": 2678400,
+          "minimum": 60,
+          "type": "integer"
+        },
+        "window_tokens": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "idempotency_key",
+        "id",
+        "expected_revision",
+        "window_seconds",
+        "window_tokens",
+        "max_in_flight"
       ],
       "type": "object"
     },
@@ -6091,9 +6261,41 @@
         "params": "#/$defs/AddCredentialParams",
         "result": "#/$defs/MutationResult"
       },
+      "credentials.delete": {
+        "params": "#/$defs/CredentialRevisionParams",
+        "result": "#/$defs/MutationResult"
+      },
+      "credentials.disable": {
+        "params": "#/$defs/CredentialRevisionParams",
+        "result": "#/$defs/MutationResult"
+      },
+      "credentials.enable": {
+        "params": "#/$defs/EnableCredentialParams",
+        "result": "#/$defs/MutationResult"
+      },
       "credentials.list": {
         "params": "#/$defs/ListCredentialsParams",
         "result": "#/$defs/ListCredentialsResult"
+      },
+      "credentials.pause": {
+        "params": "#/$defs/PauseCredentialParams",
+        "result": "#/$defs/MutationResult"
+      },
+      "credentials.replace_secret": {
+        "params": "#/$defs/ReplaceCredentialSecretParams",
+        "result": "#/$defs/MutationResult"
+      },
+      "credentials.resume": {
+        "params": "#/$defs/EnableCredentialParams",
+        "result": "#/$defs/MutationResult"
+      },
+      "credentials.retry": {
+        "params": "#/$defs/CredentialRevisionParams",
+        "result": "#/$defs/MutationResult"
+      },
+      "credentials.set_budget": {
+        "params": "#/$defs/SetCredentialBudgetParams",
+        "result": "#/$defs/MutationResult"
       },
       "drain": {
         "params": "#/$defs/DrainParams",

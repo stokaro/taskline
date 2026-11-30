@@ -185,6 +185,12 @@ taskline credential add openai 'Planning' --model example --endpoint https://exa
 
 Pass `--organization ID` to scope a key to that organization's notes. Leaving the option empty registers a general key. Scope checking applies again when the dispatcher chooses a fallback.
 
+Use the observed revision from the list with `credential pause`, `resume`, `disable`, `enable`, `retry`, `replace-key`, `set-budget`, and `delete`. Resume and enable accept `--retry` to clear an existing backoff and allow one recovery probe on the next request. Replacing a key starts its health again as unknown. Deleting one retires the record and removes its secret. Changing the budget keeps the attempts and tokens already charged to its window.
+
+```sh
+taskline credential set-budget CREDENTIAL_ID --revision 1 --window 24h --tokens 20000 --max-in-flight 1
+```
+
 These scopes limit what the MCP tool surface offers and attribute every change to a client. They are not a security boundary against software running as the same macOS user: an agent that can run shell commands can also run the `taskline` CLI. Protection against that comes from the agent's own sandbox and approval settings, which Taskline never disables, and from the audit trail.
 
 Read/write/admin are distinct scopes. A client holds read, read and write, or admin alone, so an administrative client never reads or changes a task and an ordinary one never reaches an administrative control. Through MCP, ordinary read and write sessions cannot change credential configuration (create, enable, re-scope or delete keys, or change routing policy), create users, reset tokens or widen their own scopes. Assigning a task's organization is ordinary categorization and part of the write scope. Administrative CLI and a separately authenticated administrative MCP surface support those operations before phase-4 UI. Administrative operations are available to an explicitly authorized administrator, not prohibited in principle.

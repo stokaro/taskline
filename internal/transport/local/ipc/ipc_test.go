@@ -118,6 +118,8 @@ func TestLimitsAndMethods(t *testing.T) {
 		"sources.list", "sources.runs", "sources.set_schedule", "sources.refresh", "sources.add", "sources.set_token",
 		"proposals.list", "proposals.accept", "proposals.dismiss",
 		"credentials.list", "credentials.add",
+		"credentials.replace_secret", "credentials.pause", "credentials.resume", "credentials.disable", "credentials.enable",
+		"credentials.retry", "credentials.delete", "credentials.set_budget",
 		"store.backup", "store.export",
 	})
 	end := len(ipc.Methods()) - 2 - len(ipc.SourceMethods()) - len(ipc.ProposalMethods()) - len(ipc.CredentialMethods())

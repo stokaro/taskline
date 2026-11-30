@@ -12,7 +12,14 @@ import (
 
 func credentialCmd(env Env) *cobra.Command {
 	cmd := &cobra.Command{Use: "credential", Short: "Manage Taskline's inference keys"}
-	cmd.AddCommand(credentialListCmd(env), credentialAddCmd(env))
+	cmd.AddCommand(
+		credentialListCmd(env), credentialAddCmd(env), credentialReplaceCmd(env), credentialPauseCmd(env), credentialBudgetCmd(env),
+		credentialEnableCmd(env, "resume", "End a credential's pause", ipc.MethodCredentialsResume),
+		credentialEnableCmd(env, "enable", "Enable a disabled credential", ipc.MethodCredentialsEnable),
+		credentialStateCmd(env, "disable", "Disable an inference credential", ipc.MethodCredentialsDisable, nil),
+		credentialStateCmd(env, "retry", "Clear the delay before a credential recovery probe", ipc.MethodCredentialsRetry, nil),
+		credentialStateCmd(env, "delete", "Retire a credential and remove its key", ipc.MethodCredentialsDelete, nil),
+	)
 	return cmd
 }
 
@@ -31,7 +38,7 @@ func (p printer) credentials(out ipc.ListCredentialsResult) error {
 		return writeJSON(p.w, out)
 	}
 	var rows strings.Builder
-	rows.WriteString("ID\tNAME\tPROVIDER\tSCOPE\tSTATE\tHEALTH\tNEXT RETRY\n")
+	rows.WriteString("ID\tNAME\tPROVIDER\tSCOPE\tREVISION\tSTATE\tHEALTH\tNEXT RETRY\n")
 	for i := range out.Credentials {
 		c := &out.Credentials[i]
 		scope := string(c.Scope)
@@ -39,7 +46,7 @@ func (p printer) credentials(out ipc.ListCredentialsResult) error {
 			scope += " " + c.OrganizationID
 		}
 		rows.WriteString(c.ID + "\t" + strconv.Quote(c.Name) + "\t" + string(c.Provider) + "\t" + scope +
-			"\t" + c.State + "\t" + c.Health.State + "\t" + stamp(c.Health.NextRetryAt) + "\n")
+			"\t" + strconv.FormatInt(c.Revision, 10) + "\t" + c.State + "\t" + c.Health.State + "\t" + stamp(c.Health.NextRetryAt) + "\n")
 	}
 	return p.table(rows.String())
 }

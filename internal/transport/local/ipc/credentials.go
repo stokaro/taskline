@@ -12,10 +12,31 @@ const (
 	MethodCredentialsList = "credentials.list"
 	// MethodCredentialsAdd registers an inference credential and its key.
 	MethodCredentialsAdd = "credentials.add"
+	// MethodCredentialsReplaceSecret stores a new key for an existing credential.
+	MethodCredentialsReplaceSecret = "credentials.replace_secret"
+	// MethodCredentialsPause pauses an inference credential until a time.
+	MethodCredentialsPause = "credentials.pause"
+	// MethodCredentialsResume ends a credential's pause.
+	MethodCredentialsResume = "credentials.resume"
+	// MethodCredentialsDisable disables an inference credential.
+	MethodCredentialsDisable = "credentials.disable"
+	// MethodCredentialsEnable enables a disabled credential.
+	MethodCredentialsEnable = "credentials.enable"
+	// MethodCredentialsRetry requests one immediate credential probe.
+	MethodCredentialsRetry = "credentials.retry"
+	// MethodCredentialsDelete removes a credential's key and retires it.
+	MethodCredentialsDelete = "credentials.delete"
+	// MethodCredentialsSetBudget sets the credential's token and concurrency limits.
+	MethodCredentialsSetBudget = "credentials.set_budget"
 )
 
 // CredentialMethods returns the administrative methods of key management.
-func CredentialMethods() []string { return []string{MethodCredentialsList, MethodCredentialsAdd} }
+func CredentialMethods() []string {
+	return []string{
+		MethodCredentialsList, MethodCredentialsAdd, MethodCredentialsReplaceSecret, MethodCredentialsPause, MethodCredentialsResume,
+		MethodCredentialsDisable, MethodCredentialsEnable, MethodCredentialsRetry, MethodCredentialsDelete, MethodCredentialsSetBudget,
+	}
+}
 
 // CredentialProvider identifies an inference provider.
 type CredentialProvider string
@@ -46,6 +67,45 @@ type AddCredentialParams struct {
 	Models         []string           `json:"models" jsonschema:"maxItems=50"`
 	Endpoints      []string           `json:"endpoints" jsonschema:"maxItems=10"`
 	Secret         Token              `json:"secret" jsonschema:"minLength=1,maxLength=16384"`
+}
+
+// CredentialRevisionParams identifies a credential at a reviewed revision.
+type CredentialRevisionParams struct {
+	WorkspaceID      string `json:"workspace_id" jsonschema:"format=uuid"`
+	IdempotencyKey   string `json:"idempotency_key" jsonschema:"format=uuid"`
+	ID               string `json:"id" jsonschema:"format=uuid"`
+	ExpectedRevision int64  `json:"expected_revision" jsonschema:"minimum=1"`
+}
+
+// PauseCredentialParams sets the time when a credential may serve again.
+type PauseCredentialParams struct {
+	CredentialRevisionParams
+
+	Until time.Time `json:"until"`
+}
+
+// EnableCredentialParams enables or resumes a credential. Retry requests
+// one probe without waiting for the usual retry time.
+type EnableCredentialParams struct {
+	CredentialRevisionParams
+
+	Retry bool `json:"retry,omitzero"`
+}
+
+// ReplaceCredentialSecretParams supplies the replacement key.
+type ReplaceCredentialSecretParams struct {
+	CredentialRevisionParams
+
+	Secret Token `json:"secret" jsonschema:"minLength=1,maxLength=16384"`
+}
+
+// SetCredentialBudgetParams limits what the credential can reserve.
+type SetCredentialBudgetParams struct {
+	CredentialRevisionParams
+
+	WindowSeconds int64 `json:"window_seconds" jsonschema:"minimum=60,maximum=2678400"`
+	WindowTokens  int64 `json:"window_tokens" jsonschema:"minimum=0"`
+	MaxInFlight   int   `json:"max_in_flight" jsonschema:"minimum=0"`
 }
 
 // CredentialHealth reports the effective availability and redacted history.
