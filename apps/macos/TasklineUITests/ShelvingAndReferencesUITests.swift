@@ -135,6 +135,7 @@ final class ShelvingAndReferencesUITests: XCTestCase {
         taskline.quit()
     }
 
+    @MainActor
     private func editContact(in app: XCUIApplication) {
         let edit = app.buttons["inspector.contact.edit"]
         XCTAssert(edit.waitForExistence(timeout: 5))
