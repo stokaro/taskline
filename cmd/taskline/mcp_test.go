@@ -166,10 +166,16 @@ func TestMCPBridgeProcess(t *testing.T) {
 				names = append(names, t.Name)
 			}
 			c.Assert(names, qt.DeepEquals, []string{
-				mcp.ToolContextGet, mcp.ToolContextPark, mcp.ToolContextResume, mcp.ToolGroupsList, mcp.ToolTasksAssignOrganization,
+				mcp.ToolContextGet, mcp.ToolContextPark, mcp.ToolContextResume, mcp.ToolGroupsList,
+				mcp.ToolProposalsAccept, mcp.ToolProposalsDismiss, mcp.ToolProposalsList,
+				mcp.ToolSourcesList, mcp.ToolSourcesRefresh, mcp.ToolSourcesRuns, mcp.ToolTasksAssignOrganization,
 				mcp.ToolTasksCancel, mcp.ToolTasksComplete, mcp.ToolTasksCreate, mcp.ToolTasksGet, mcp.ToolTasksList, mcp.ToolTasksMove,
 				mcp.ToolTasksReopen, mcp.ToolTasksSearch, mcp.ToolTasksSnooze, mcp.ToolTasksUpdate,
 			})
+
+			var proposals ipc.ListProposalsResult
+			br.ok(c, mcp.ToolProposalsList, map[string]any{}, &proposals)
+			c.Assert(proposals.Proposals, qt.HasLen, 0)
 
 			// A retry with the same key changes nothing; one without a key
 			// is a second task, the documented limitation.
