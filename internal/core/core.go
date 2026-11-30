@@ -24,6 +24,9 @@ import (
 	"github.com/stokaro/taskline/internal/connectors/collector"
 	"github.com/stokaro/taskline/internal/connectors/contract"
 	"github.com/stokaro/taskline/internal/connectors/github"
+	"github.com/stokaro/taskline/internal/connectors/gmail"
+	"github.com/stokaro/taskline/internal/connectors/jira"
+	"github.com/stokaro/taskline/internal/connectors/slack"
 	"github.com/stokaro/taskline/internal/domain"
 	"github.com/stokaro/taskline/internal/platform/buildinfo"
 	"github.com/stokaro/taskline/internal/platform/clock"
@@ -756,7 +759,8 @@ func startSources(
 	if adapters == nil {
 		var builtins []contract.Adapter
 		if opts.Secrets != nil {
-			builtins = append(builtins, github.New(connectorSecrets(opts.Secrets), nil))
+			keys := connectorSecrets(opts.Secrets)
+			builtins = append(builtins, github.New(keys, nil), gmail.New(keys, nil), jira.New(keys, nil), slack.New(keys, nil))
 		}
 		adapters, err = contract.NewRegistry(builtins...)
 		if err != nil {

@@ -238,6 +238,30 @@ Use standard input or a private file for the token. The core stores it in the pl
 
 For an unchanged query, the adapter can reuse a GitHub ETag from a single-page read with no skipped or still-pending updates. It checks the account again and treats the conditional response as partial coverage. A new query or a paginated scan fetches fresh data. Verified 2026-11-30 against [GitHub's conditional-request guidance](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#use-conditional-requests-if-appropriate).
 
+For Gmail, register the mailbox address and one or more explicit Gmail queries. Supply a current OAuth access token with the `gmail.readonly` scope. The helper checks the mailbox before searching and reads message IDs, thread IDs, headers, and a short snippet. It uses GET throughout and records partial coverage for query results. When an access token expires, supply a fresh token through the same secret-storage command. This adapter uses windowed search and page tokens. Mailbox history and automatic OAuth refresh are still open. Verified 2026-11-30 against the [Gmail profile](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users/getProfile), [message listing](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/list), and [message resource](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages) references.
+
+```sh
+taskline source add gmail planner@example.test 'label:Planning'
+taskline source set-token CONNECTION_ID --token-file /path/to/private-token
+taskline source schedule CONNECTION_ID 'label:Planning' --every 15m --revision 0 --capability search
+```
+
+For Slack, register the workspace ID, token's user ID, and workspace slug as `WORKSPACE_ID/USER_ID/SLUG`. A selected resource is a channel ID or `CHANNEL_ID/THREAD_TIMESTAMP`. The helper verifies all three account fields with Slack, then reads the selected channel or thread. Create an organization source with `--organization ID` when using that organization's access. Messages retain thread identities, edit timestamps when present in the read window, and message links. Coverage stays partial. Historical edits outside the window and deletion events are open. Verified 2026-11-30 against [Slack authentication](https://docs.slack.dev/reference/methods/auth.test/), [history](https://docs.slack.dev/reference/methods/conversations.history/), [thread replies](https://docs.slack.dev/reference/methods/conversations.replies/), and [message permalinks](https://docs.slack.dev/reference/methods/chat.getPermalink/).
+
+```sh
+taskline source add slack TTEAM/UMEMBER/northwind CPLANNING --organization ORGANIZATION_ID
+taskline source set-token CONNECTION_ID --token-file /path/to/private-token
+taskline source schedule CONNECTION_ID CPLANNING --every 15m --revision 0 --capability search
+```
+
+For Jira Cloud, register `CLOUD_ID/ACCOUNT_ID/SITE_SLUG` and an explicit JQL query. Use a current OAuth access token from the approved integration with read access to Jira issues and the current account. The helper verifies both site and account before running enhanced JQL search. It preserves issue identity, status, dates, people, and available comment text. Search coverage remains partial. Browser OAuth setup, token renewal, and separately paginated comments are open. Verified 2026-11-30 against [Atlassian's OAuth request guidance](https://developer.atlassian.com/cloud/oauth/getting-started/making-calls-to-api/) and [the enhanced Jira search API](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-search/).
+
+```sh
+taskline source add jira CLOUD_ID/ACCOUNT_ID/northwind 'project = WORK ORDER BY updated DESC' --organization ORGANIZATION_ID
+taskline source set-token CONNECTION_ID --token-file /path/to/private-token
+taskline source schedule CONNECTION_ID 'project = WORK ORDER BY updated DESC' --every 15m --revision 0 --capability search
+```
+
 MCP provides `sources_list`, `sources_runs`, `sources_refresh`, and the admin-only `sources_set_schedule`.
 The `proposals_list`, `proposals_accept`, and `proposals_dismiss` tools use the same evidence and revision checks.
 

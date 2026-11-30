@@ -226,7 +226,8 @@ func (s *scan) start(ctx context.Context) (contract.Progress, error) {
 // step reads, checks and commits one page from the position p and
 // returns the position after it.
 func (s *scan) step(ctx context.Context, p contract.Progress) (contract.Progress, error) {
-	req := p.Request(s.src, s.access, s.c.cfg.PageLimit)
+	manifest := s.adapter.Manifest()
+	req := p.Request(s.src, s.access, min(s.c.cfg.PageLimit, manifest.MaxPage))
 	page, err := s.adapter.Acquire(ctx, req)
 	if contract.ClassOf(err) == contract.ClassCursorExpired {
 		s.out.Expirations++
@@ -242,7 +243,7 @@ func (s *scan) step(ctx context.Context, p contract.Progress) (contract.Progress
 	}
 	res, err := s.c.cfg.Core.CommitSourcePage(ctx, s.c.cfg.Owner.Principal, application.CommitSourcePage{
 		Workspace: s.job.Workspace, Connection: s.job.Connection, Resource: s.job.Resource, Progress: p, Page: checked,
-		Access: s.access, Manifest: s.adapter.Manifest(),
+		Access: s.access, Manifest: manifest,
 	})
 	if err != nil {
 		return contract.Progress{}, err
