@@ -72,6 +72,8 @@ Review alerts use the existing `Reminder`/`ReminderOccurrence` machinery with a 
 
 The executable `reply` selector names an enabled connection and one selected resource and thread. An optional exact source handle limits the expected sender. A newly collected reply must have a source creation time after the wait began. A `source_done` selector names one object on the selected resource and requires a verified transition from open to done after the wait began. The same transaction records the matched evidence revision and closes the linked alert. Replays, edits to older messages, missing source coverage and unrelated objects leave the follow-up in place.
 
+For a review with a selected source, the existing scheduler can request one check per review revision in the ten minutes before the due time, or once after a missed window. It coalesces with a timely check already planned for the same scope and respects the connection, schedule, backoff and acquisition budget. The review shows pending, queued, running, partial, checked or unavailable coverage and the time of the attempt. Incomplete checks leave the review due and do not cancel the user's alert.
+
 `reviews_list`, `reviews_set` and `reviews_resolve` expose the same scoped operations to the native client, CLI and authorized MCP clients. Resolving a review does not complete its task. Fake-clock tests cover due transitions, reply-before/after-review, duplicated events, restart, time changes and unavailable sources.
 
 ## 6. Context snapshots and changes since last seen

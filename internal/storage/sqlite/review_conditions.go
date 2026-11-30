@@ -35,12 +35,33 @@ func (t txn) Reviews(ctx context.Context, ws domain.WorkspaceID, recipient domai
 		after.String(), limit)
 }
 
-func (t txn) ReviewsDue(ctx context.Context, ws domain.WorkspaceID, recipient domain.PrincipalID, now time.Time,
+func (t txn) ReviewsToCheck(ctx context.Context, ws domain.WorkspaceID, recipient domain.PrincipalID, through time.Time,
 	limit int,
 ) ([]domain.ReviewCondition, error) {
-	return queryAll(ctx, t.tx, "list due reviews", scanReview, `SELECT `+reviewColumns+` FROM review_conditions
-          WHERE workspace_id = ? AND recipient_id = ? AND state = 'waiting' AND review_at <= ?
-          ORDER BY review_at, task_id LIMIT ?`, ws.String(), recipient.String(), formatTime(now), limit)
+	return queryAll(ctx, t.tx, "find reviews ready for a source check", scanReview, `SELECT `+reviewColumns+`
+          FROM review_conditions
+          WHERE workspace_id = ? AND recipient_id = ? AND state = 'waiting'
+            AND predicate_kind IS NOT NULL AND review_at <= ?
+            AND NOT EXISTS (SELECT 1 FROM review_source_checks AS c
+                WHERE c.workspace_id = review_conditions.workspace_id AND c.review_id = review_conditions.id
+                  AND c.review_revision = review_conditions.revision)
+            AND EXISTS (SELECT 1 FROM tasks AS t
+                WHERE t.workspace_id = review_conditions.workspace_id AND t.id = review_conditions.task_id
+                  AND t.status IN ('open', 'in_progress', 'waiting') AND t.deleted_at IS NULL AND t.archived_at IS NULL)
+          ORDER BY review_at, id LIMIT ?`, ws.String(), recipient.String(), formatTime(through), limit)
+}
+
+func (t txn) RecordReviewSourceCheck(ctx context.Context, r *domain.ReviewCondition, at time.Time) error {
+	_, err := t.tx.ExecContext(ctx, `INSERT INTO review_source_checks (workspace_id, review_id, review_revision, checked_at)
+          VALUES (?, ?, ?, ?)
+          ON CONFLICT (workspace_id, review_id) DO UPDATE SET
+            review_revision = excluded.review_revision, checked_at = excluded.checked_at
+          WHERE review_source_checks.review_revision < excluded.review_revision`,
+		r.Workspace.String(), r.ID.String(), int64(r.Revision), formatTime(at))
+	if err != nil {
+		return insertError("record the review source check", err)
+	}
+	return nil
 }
 
 func (t txn) ReviewTimes(ctx context.Context, ws domain.WorkspaceID, recipient domain.PrincipalID,
@@ -235,6 +256,27 @@ func restoreReviewConditions(ctx context.Context, tx *sql.Tx) error {
 		}
 		if plan.State == domain.ReminderActive && (r.State != domain.ReviewWaiting || !plan.At.Equal(r.ReviewAt)) {
 			return errors.New("the active reminder must use the waiting review time")
+		}
+		return nil
+	})
+}
+
+func restoreReviewSourceChecks(ctx context.Context, tx *sql.Tx) error {
+	return eachRecord(ctx, tx, "review source check", `SELECT c.review_id, c.review_revision, c.checked_at, r.revision, r.started_at
+          FROM review_source_checks AS c JOIN review_conditions AS r
+            ON r.workspace_id = c.workspace_id AND r.id = c.review_id`, func(row scanner) error {
+		var checked, started string
+		var checkRevision, revision domain.Revision
+		if err := row.Scan(&checkRevision, &checked, &revision, &started); err != nil {
+			return err
+		}
+		at, checkErr := parseTime(checked)
+		start, startErr := parseTime(started)
+		if err := errors.Join(checkErr, startErr); err != nil {
+			return err
+		}
+		if checkRevision > revision || (checkRevision == revision && at.Before(start)) {
+			return errors.New("review source check must belong to a saved review revision")
 		}
 		return nil
 	})

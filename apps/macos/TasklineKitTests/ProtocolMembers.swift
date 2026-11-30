@@ -16,6 +16,7 @@ enum ProtocolMembers {
     static let reviews: [Entry] = [
         ("ReviewPredicate", keys(IPC.ReviewPredicate.CodingKeys.self)),
         ("ReviewCondition", keys(IPC.ReviewCondition.CodingKeys.self)),
+        ("ReviewSourceCheck", keys(IPC.ReviewSourceCheck.CodingKeys.self)),
         ("ListedReview", keys(IPC.ListedReview.CodingKeys.self)),
         ("ListReviewsParams", keys(IPC.ListReviewsParams.CodingKeys.self)),
         ("ListReviewsResult", keys(IPC.ListReviewsResult.CodingKeys.self)),

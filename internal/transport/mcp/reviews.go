@@ -31,18 +31,23 @@ func reviewPredicateSchema() schema {
 	}, memberKind, memberConnection, memberResource)
 }
 
+const memberReviewStartedAt = "started_at"
+
 func reviewConditionSchema() schema {
 	ref := object(schema{memberEvidence: uuidString(), memberRevision: integer(1)}, memberEvidence, memberRevision)
 	return object(schema{
 		"id": uuidString(), memberTask: uuidString(), memberRevision: integer(1), memberState: enum(ipc.ReviewState("").Enum()),
-		memberReviewAt: timestamp(), memberZone: text(128), "started_at": timestamp(), memberUpdatedAt: timestamp(),
+		memberReviewAt: timestamp(), memberZone: text(128), memberReviewStartedAt: timestamp(), memberUpdatedAt: timestamp(),
 		"predicate": reviewPredicateSchema(), "reminder_id": uuidString(), "resolved_by": uuidString(), memberEvidenceObject: ref,
-	}, "id", memberTask, memberRevision, memberState, memberReviewAt, memberZone, "started_at", memberUpdatedAt)
+	}, "id", memberTask, memberRevision, memberState, memberReviewAt, memberZone, memberReviewStartedAt, memberUpdatedAt)
 }
 
 func reviewsListTool() *mcpsdk.Tool {
 	row := object(schema{
 		"condition": reviewConditionSchema(), "current_state": enum(ipc.ReviewState("").Enum()), "alert_enabled": typed("boolean"),
+		"source_check": object(schema{
+			memberStatus: enum(ipc.ReviewSourceStatus("").Enum()), memberReviewStartedAt: timestamp(), "ended_at": timestamp(),
+		}, memberStatus),
 	}, "condition", "current_state", "alert_enabled")
 	return &mcpsdk.Tool{
 		Name: ToolReviewsList, Title: "List follow-up reviews",

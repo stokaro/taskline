@@ -25,6 +25,16 @@ func reviewFixtures() []fixture {
 		{"ListReviewsResult/verified-reply", ipc.ListReviewsResult{
 			Reviews: []ipc.ListedReview{{Condition: r, CurrentState: "satisfied"}},
 		}},
+		{"ListReviewsResult/partial-check", ipc.ListReviewsResult{
+			Reviews: []ipc.ListedReview{{
+				Condition: ipc.ReviewCondition{
+					ID: id, TaskID: fxTaskA, Revision: 1, State: "waiting", ReviewAt: fxTime(10), TimeZone: "UTC",
+					StartedAt: fxTime(1), UpdatedAt: fxTime(1), Predicate: p, ReminderID: fxReminderA,
+				},
+				CurrentState: "due", AlertEnabled: true,
+				SourceCheck: &ipc.ReviewSourceCheck{Status: "partial", StartedAt: fxTime(9), EndedAt: fxTime(10)},
+			}},
+		}},
 		{"MutationResult/review-resolved", ipc.MutationResult{
 			Outcome: "applied", Command: ipc.MethodReviewsResolve, CommitSeq: 23, Review: &manual,
 			Affected: []ipc.Affected{{Kind: "review_condition", ID: id, Revision: 2}},

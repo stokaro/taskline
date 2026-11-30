@@ -3784,6 +3784,9 @@
         },
         "current_state": {
           "$ref": "#/$defs/ReviewState"
+        },
+        "source_check": {
+          "$ref": "#/$defs/ReviewSourceCheck"
         }
       },
       "required": [
@@ -5139,6 +5142,36 @@
       "enum": [
         "reply",
         "source_done"
+      ],
+      "type": "string"
+    },
+    "ReviewSourceCheck": {
+      "properties": {
+        "ended_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "started_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/ReviewSourceStatus"
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "type": "object"
+    },
+    "ReviewSourceStatus": {
+      "enum": [
+        "deferred",
+        "queued",
+        "checking",
+        "partial",
+        "checked",
+        "unavailable"
       ],
       "type": "string"
     },

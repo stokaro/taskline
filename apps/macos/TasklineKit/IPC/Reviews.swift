@@ -64,13 +64,31 @@ extension IPC {
         }
     }
 
+    public enum ReviewSourceStatus: String, Codable, CaseIterable, Sendable {
+        case deferred, queued, checking, partial, checked, unavailable
+    }
+
+    public struct ReviewSourceCheck: Codable, Hashable, Sendable {
+        public var status: ReviewSourceStatus
+        public var startedAt: Timestamp?
+        public var endedAt: Timestamp?
+
+        public enum CodingKeys: String, CodingKey, CaseIterable {
+            case status
+            case startedAt = "started_at"
+            case endedAt = "ended_at"
+        }
+    }
+
     public struct ListedReview: Codable, Hashable, Sendable {
         public var condition: ReviewCondition
         public var currentState: ReviewState
         public var alertEnabled: Bool
+        public var sourceCheck: ReviewSourceCheck?
 
         public enum CodingKeys: String, CodingKey, CaseIterable {
             case condition
+            case sourceCheck = "source_check"
             case currentState = "current_state"
             case alertEnabled = "alert_enabled"
         }

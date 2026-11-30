@@ -627,6 +627,7 @@ struct SchemaTests {
             ("ContextItemState", IPC.ContextItemState.allCases.map(\.rawValue)),
             ("ContextVerification", IPC.ContextVerification.allCases.map(\.rawValue)),
             ("ReviewState", IPC.ReviewState.allCases.map(\.rawValue)),
+            ("ReviewSourceStatus", IPC.ReviewSourceStatus.allCases.map(\.rawValue)),
             ("ReviewPredicateKind", IPC.ReviewPredicateKind.allCases.map(\.rawValue)),
             ("ClientKind", IPC.ClientKind.allCases.map(\.rawValue)),
             ("ContactMethodKind", IPC.ContactMethodKind.allCases.map(\.rawValue)),

@@ -385,7 +385,10 @@ func restoreReminders(ctx context.Context, tx *sql.Tx) error {
 	if err := eachRecord(ctx, tx, "occurrence", `SELECT o.id, `+occurrenceColumns+occurrenceFrom, restoreOccurrence); err != nil {
 		return err
 	}
-	return restoreReviewConditions(ctx, tx)
+	if err := restoreReviewConditions(ctx, tx); err != nil {
+		return err
+	}
+	return restoreReviewSourceChecks(ctx, tx)
 }
 
 // restoreChannels reads every channel with its state and the

@@ -844,6 +844,15 @@ CREATE TABLE review_conditions (
     CHECK (state <> 'canceled' OR resolved_by IS NOT NULL)
 ) STRICT;
 
+CREATE TABLE review_source_checks (
+    workspace_id    TEXT NOT NULL,
+    review_id       TEXT NOT NULL,
+    review_revision INTEGER NOT NULL CHECK (review_revision >= 1),
+    checked_at      TEXT NOT NULL,
+    PRIMARY KEY (workspace_id, review_id),
+    FOREIGN KEY (workspace_id, review_id) REFERENCES review_conditions (workspace_id, id) ON DELETE CASCADE
+) STRICT;
+
 CREATE TABLE schema_migrations (
     version          INTEGER PRIMARY KEY CHECK (version >= 1),
     name             TEXT NOT NULL,
@@ -1384,6 +1393,9 @@ CREATE INDEX review_conditions_by_source_object ON review_conditions
     WHERE state = 'waiting' AND predicate_kind = 'source_done';
 
 CREATE INDEX review_conditions_due ON review_conditions (workspace_id, recipient_id, review_at, task_id) WHERE state = 'waiting';
+
+CREATE INDEX review_conditions_source_checks ON review_conditions (workspace_id, recipient_id, review_at, id)
+    WHERE state = 'waiting' AND predicate_kind IS NOT NULL;
 
 CREATE INDEX source_access_profiles_by_organization ON source_access_profiles (workspace_id, organization_id);
 

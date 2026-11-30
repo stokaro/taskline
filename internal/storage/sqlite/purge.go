@@ -58,6 +58,12 @@ const deleteOrphanOrigin = `DELETE FROM source_origins WHERE workspace_id = ?1 A
 // came from, without the task.
 func purgeSteps() []string {
 	return []string{
+		`UPDATE command_receipts SET result = NULL
+		    WHERE workspace_id = ?1 AND result IS NOT NULL
+		      AND json_extract(affected, '$[0].kind') = 'review_condition'
+		      AND json_extract(affected, '$[0].id') IN
+		        (SELECT id FROM review_conditions WHERE workspace_id = ?1 AND task_id = ?2)`,
+		`DELETE FROM review_conditions WHERE workspace_id = ?1 AND task_id = ?2`,
 		`DELETE FROM reminder_occurrences WHERE workspace_id = ?1
 		    AND reminder_id IN (SELECT id FROM reminders WHERE workspace_id = ?1 AND task_id = ?2)`,
 		`DELETE FROM reminders WHERE workspace_id = ?1 AND task_id = ?2`,

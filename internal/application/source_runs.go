@@ -59,6 +59,9 @@ func (s *Service) ClaimSourceRun(ctx context.Context, owner domain.PrincipalID, 
 			return err
 		}
 		now := s.now()
+		if checkErr := prepareReviewChecks(ctx, tx, cmd.Workspace, owner, now); checkErr != nil {
+			return checkErr
+		}
 		due, err := tx.DueSourceSchedules(ctx, cmd.Workspace, now, MaxClaimScan)
 		if err != nil {
 			return err

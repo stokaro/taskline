@@ -96,6 +96,7 @@ func exportRules() map[string]exportRule {
 		"reminder_occurrences":               {},
 		"reminders":                          {},
 		"review_conditions":                  {},
+		"review_source_checks":               {},
 		"schema_migrations":                  {},
 		"source_access_profile_capabilities": {},
 		"source_access_profiles":             {},

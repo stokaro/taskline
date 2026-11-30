@@ -78,11 +78,38 @@ func ReviewConditionOf(r domain.ReviewCondition) ReviewCondition {
 	return out
 }
 
+// ReviewSourceStatus describes coverage from a review's selected source.
+type ReviewSourceStatus string
+
+// Enum lists the source check states for the protocol schema.
+func (ReviewSourceStatus) Enum() []string {
+	return names([]application.ReviewSourceStatus{
+		application.ReviewSourceDeferred, application.ReviewSourceQueued, application.ReviewSourceChecking,
+		application.ReviewSourcePartial, application.ReviewSourceChecked, application.ReviewSourceUnavailable,
+	})
+}
+
+// ReviewSourceCheck is the status and timing of a scoped attempt.
+type ReviewSourceCheck struct {
+	Status    ReviewSourceStatus `json:"status"`
+	StartedAt time.Time          `json:"started_at,omitzero"`
+	EndedAt   time.Time          `json:"ended_at,omitzero"`
+}
+
+// ReviewSourceCheckOf renders coverage if the review has a source to check.
+func ReviewSourceCheckOf(check application.ReviewSourceCheck) *ReviewSourceCheck {
+	if check.Status == "" {
+		return nil
+	}
+	return &ReviewSourceCheck{Status: ReviewSourceStatus(check.Status), StartedAt: check.StartedAt, EndedAt: check.EndedAt}
+}
+
 // ListedReview reports whether the condition is due and its plan is enabled.
 type ListedReview struct {
-	Condition    ReviewCondition `json:"condition"`
-	CurrentState ReviewState     `json:"current_state"`
-	AlertEnabled bool            `json:"alert_enabled"`
+	Condition    ReviewCondition    `json:"condition"`
+	CurrentState ReviewState        `json:"current_state"`
+	AlertEnabled bool               `json:"alert_enabled"`
+	SourceCheck  *ReviewSourceCheck `json:"source_check,omitzero"`
 }
 
 // ListReviewsParams selects the caller's reviews or the one for a task.

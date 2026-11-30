@@ -23,8 +23,8 @@ struct ReviewSection: View {
                 } label: {
                     if review.condition.reviewAt.date <= Date() { Text("Review Due") } else { Text("Review") }
                 }
-                if review.condition.predicate != nil {
-                    Text("Waiting for source evidence.").font(.caption).foregroundStyle(Color(.secondaryText))
+                if let check = review.sourceCheck {
+                    ReviewCheckLabel(check: check)
                 }
                 Button("Mark Reviewed") { Task { await resolve(review.condition, state: .satisfied) } }
                     .accessibilityIdentifier("review.resolve")
@@ -39,7 +39,7 @@ struct ReviewSection: View {
             }
         }
         .disabled(busy)
-        .task(id: task.reviewAt) { await load() }
+        .task(id: task.reviewAt) { await refreshReview() }
         .popover(isPresented: $editor) { editorContent }
     }
 
@@ -76,6 +76,18 @@ struct ReviewSection: View {
         problem = nil
         attempt = nil
         editor = true
+    }
+
+    private func refreshReview() async {
+        await load()
+        while !Task.isCancelled {
+            do {
+                try await Task.sleep(for: .seconds(60))
+            } catch {
+                return
+            }
+            if !busy { await load() }
+        }
     }
 
     private func load() async {
@@ -130,5 +142,33 @@ struct ReviewSection: View {
     private struct Attempt {
         let settings: TaskStore.ReviewSettings
         let key: String
+    }
+}
+
+private struct ReviewCheckLabel: View {
+    let check: IPC.ReviewSourceCheck
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+            if let endedAt = check.endedAt {
+                Text(endedAt.date, format: .dateTime.month().day().hour().minute())
+            }
+        }
+        .font(.caption)
+        .foregroundStyle(Color(.secondaryText))
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("review.sourceCheck")
+    }
+
+    private var title: LocalizedStringResource {
+        switch check.status {
+        case .deferred: "Source check pending."
+        case .queued: "Source check queued."
+        case .checking: "Checking the selected source…"
+        case .partial: "The source check was incomplete."
+        case .checked: "Selected source checked."
+        case .unavailable: "The selected source is unavailable."
+        }
     }
 }

@@ -103,9 +103,10 @@ type ListReviews struct {
 
 // ReviewView is the recorded review and its current attention and alert states.
 type ReviewView struct {
-	Review domain.ReviewCondition
-	State  domain.ReviewState
-	Alert  bool
+	Review      domain.ReviewCondition
+	State       domain.ReviewState
+	Alert       bool
+	SourceCheck ReviewSourceCheck
 }
 
 // ReviewPage reports a bounded page of the caller's reviews.
@@ -160,6 +161,11 @@ func listReviewPage(ctx context.Context, tx ReadTx, q ListReviews, recipient dom
 			}
 			v.Alert = m.Record().State == domain.ReminderActive
 		}
+		check, err := reviewSourceCheck(ctx, tx, r)
+		if err != nil {
+			return ReviewPage{}, err
+		}
+		v.SourceCheck = check
 		page.Reviews = append(page.Reviews, v)
 	}
 	return page, nil

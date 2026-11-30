@@ -940,6 +940,16 @@
         }
       }
     },
+    "Checking the selected source…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверяем выбранный источник…"
+          }
+        }
+      }
+    },
     "Checking…" : {
       "comment" : "Settings: the notification permission is being read.",
       "localizations" : {
@@ -4680,6 +4690,16 @@
         }
       }
     },
+    "Selected source checked." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выбранный источник проверен."
+          }
+        }
+      }
+    },
     "Send Test Message" : {
       "localizations" : {
         "ru" : {
@@ -5063,6 +5083,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Области источников"
+          }
+        }
+      }
+    },
+    "Source check pending." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Источник пока не проверен."
+          }
+        }
+      }
+    },
+    "Source check queued." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверка источника в очереди."
           }
         }
       }
@@ -5744,6 +5784,16 @@
         }
       }
     },
+    "The selected source is unavailable." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выбранный источник недоступен."
+          }
+        }
+      }
+    },
     "The selection holds no text or link." : {
       "comment" : "New Task from Selection in the Services menu got nothing it can capture.",
       "localizations" : {
@@ -5751,6 +5801,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "В выделенном нет ни текста, ни ссылки."
+          }
+        }
+      }
+    },
+    "The source check was incomplete." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Источник проверен не полностью."
           }
         }
       }
@@ -6369,16 +6429,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ожидает подтверждения в чате"
-          }
-        }
-      }
-    },
-    "Waiting for source evidence." : {
-      "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ожидаются данные из источника."
           }
         }
       }

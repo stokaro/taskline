@@ -283,8 +283,8 @@ type ReadTx interface {
 	// Reviews lists the recipient's conditions in ID order after the cursor.
 	Reviews(ctx context.Context, ws domain.WorkspaceID, recipient domain.PrincipalID, after domain.ReviewConditionID,
 		limit int) ([]domain.ReviewCondition, error)
-	// ReviewsDue returns a bounded page of the recipient's due reviews.
-	ReviewsDue(ctx context.Context, ws domain.WorkspaceID, recipient domain.PrincipalID, now time.Time,
+	// ReviewsToCheck lists active reviews with a source and no check for their current revision.
+	ReviewsToCheck(ctx context.Context, ws domain.WorkspaceID, recipient domain.PrincipalID, through time.Time,
 		limit int) ([]domain.ReviewCondition, error)
 	// ReviewTimes returns the pending review instants for one page of tasks.
 	ReviewTimes(ctx context.Context, ws domain.WorkspaceID, recipient domain.PrincipalID,
@@ -468,6 +468,8 @@ type Tx interface {
 	UpdateReminder(ctx context.Context, r domain.Reminder, expected domain.Revision) error
 	// SaveReview stores the next revision of a review condition.
 	SaveReview(ctx context.Context, r domain.ReviewCondition) error
+	// RecordReviewSourceCheck marks the one scheduling decision for the review revision.
+	RecordReviewSourceCheck(ctx context.Context, r *domain.ReviewCondition, at time.Time) error
 	// SaveCurrentContext stores the current context: a new one when
 	// expected is 0, and otherwise in place of the stored one when its
 	// revision is still expected, reporting [ErrRevisionConflict] when it

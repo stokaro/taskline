@@ -27,6 +27,7 @@ type memCollection struct {
 	revisions map[evidenceRevisionKey]application.EvidenceRevision
 	items     map[contextItemKey]domain.ContextItem
 	reviews   map[domain.ReviewConditionID]domain.ReviewCondition
+	checks    map[domain.ReviewConditionID]domain.Revision
 	versions  map[versionKey]bool
 	proposals map[domain.ProposalID]domain.CaptureProposal
 	schedules map[progressKey]application.SourceSchedule
@@ -53,7 +54,7 @@ func (c memCollection) clone() memCollection {
 	return memCollection{
 		progress: maps.Clone(c.progress), evidence: maps.Clone(c.evidence), versions: maps.Clone(c.versions),
 		revisions: maps.Clone(c.revisions), proposals: maps.Clone(c.proposals), schedules: maps.Clone(c.schedules),
-		runs: maps.Clone(c.runs), items: maps.Clone(c.items), reviews: maps.Clone(c.reviews),
+		runs: maps.Clone(c.runs), items: maps.Clone(c.items), reviews: maps.Clone(c.reviews), checks: maps.Clone(c.checks),
 	}
 }
 
@@ -80,6 +81,9 @@ func (c memCollection) printed() []string {
 	}
 	for k := range c.reviews {
 		out = append(out, fmt.Sprintf("review %v %+v", k, c.reviews[k]))
+	}
+	for id, revision := range c.checks {
+		out = append(out, fmt.Sprintf("review check %s %d", id, revision))
 	}
 	for id := range c.proposals {
 		out = append(out, fmt.Sprintf("proposal %+v", c.proposals[id].Record()))

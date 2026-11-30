@@ -40,7 +40,7 @@ func TestNoTableReferencesTasks(t *testing.T) {
 	newest := newFixture(c)
 	newest.open()
 	c.Assert(column[string](c, newest.raw(), referencesToTasks+` ORDER BY m.name`), qt.DeepEquals,
-		[]string{"capture_proposals", "field_overrides", "provenance_edges", "reminders", "task_contacts", "task_links"})
+		[]string{"capture_proposals", "field_overrides", "provenance_edges", "reminders", "review_conditions", "task_contacts", "task_links"})
 }
 
 // TestUpgradeFromSchema7 upgrades a store with tasks, groups and receipts

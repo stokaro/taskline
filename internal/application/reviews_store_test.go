@@ -35,20 +35,36 @@ func (tx *memTx) Reviews(_ context.Context, ws domain.WorkspaceID, recipient dom
 	return reviews[:min(limit, len(reviews))], nil
 }
 
-func (tx *memTx) ReviewsDue(_ context.Context, ws domain.WorkspaceID, recipient domain.PrincipalID, now time.Time,
+func (tx *memTx) ReviewsToCheck(ctx context.Context, ws domain.WorkspaceID, recipient domain.PrincipalID, through time.Time,
 	limit int,
 ) ([]domain.ReviewCondition, error) {
 	var reviews []domain.ReviewCondition
 	for id := range tx.s.collection.reviews {
 		r := tx.s.collection.reviews[id]
-		if r.Workspace == ws && r.Recipient == recipient && r.StatusAt(now) == domain.ReviewDue {
+		if r.Workspace != ws || r.Recipient != recipient || r.State != domain.ReviewWaiting || r.ReviewAt.After(through) ||
+			r.Predicate.Kind == "" || tx.s.collection.checks[id] == r.Revision {
+			continue
+		}
+		task, err := tx.Task(ctx, r.Workspace, r.Task)
+		if err != nil {
+			return nil, err
+		}
+		if task.Alertable() {
 			reviews = append(reviews, r)
 		}
 	}
 	slices.SortFunc(reviews, func(a, b domain.ReviewCondition) int {
-		return cmp.Or(a.ReviewAt.Compare(b.ReviewAt), cmp.Compare(a.Task.String(), b.Task.String()))
+		return cmp.Or(a.ReviewAt.Compare(b.ReviewAt), cmp.Compare(a.ID.String(), b.ID.String()))
 	})
 	return reviews[:min(limit, len(reviews))], nil
+}
+
+func (tx *memTx) RecordReviewSourceCheck(_ context.Context, r *domain.ReviewCondition, _ time.Time) error {
+	if tx.s.collection.checks == nil {
+		tx.s.collection.checks = map[domain.ReviewConditionID]domain.Revision{}
+	}
+	tx.s.collection.checks[r.ID] = r.Revision
+	return nil
 }
 
 func (tx *memTx) ReviewTimes(_ context.Context, ws domain.WorkspaceID, recipient domain.PrincipalID,

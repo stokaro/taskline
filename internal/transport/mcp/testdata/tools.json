@@ -4593,6 +4593,33 @@
                   "canceled"
                 ],
                 "type": "string"
+              },
+              "source_check": {
+                "properties": {
+                  "ended_at": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "started_at": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "status": {
+                    "enum": [
+                      "deferred",
+                      "queued",
+                      "checking",
+                      "partial",
+                      "checked",
+                      "unavailable"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "status"
+                ],
+                "type": "object"
               }
             },
             "required": [

@@ -38,6 +38,7 @@ func (s *Server) listReviews(ctx context.Context, actor application.Actor, param
 		v := &page.Reviews[i]
 		reviews = append(reviews, ipc.ListedReview{
 			Condition: ipc.ReviewConditionOf(v.Review), CurrentState: ipc.ReviewState(v.State), AlertEnabled: v.Alert,
+			SourceCheck: ipc.ReviewSourceCheckOf(v.SourceCheck),
 		})
 	}
 	return ipc.ListReviewsResult{Reviews: reviews, More: page.More}, nil

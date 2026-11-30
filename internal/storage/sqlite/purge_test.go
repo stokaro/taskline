@@ -77,6 +77,8 @@ func TestPurgeRemovesADeletedTaskAndWhatRefersToIt(t *testing.T) {
 	c.Assert(err, qt.IsNil)
 	reminders := column[string](c, db, `SELECT id FROM reminders WHERE task_id = ?`, gone.String())
 	c.Assert(reminders, qt.HasLen, 1)
+	review := setTaskReview(c, e, gone, 0, e.f.clock.Now().Add(time.Hour), true)
+	c.Assert(review.Reminder.IsZero(), qt.IsFalse)
 	only, shared := e.f.taskID().String(), e.f.taskID().String()
 	e.addEvidence(c, db, gone, only)
 	e.addEvidence(c, db, gone, shared)
@@ -143,10 +145,14 @@ func TestPurgeRemovesADeletedTaskAndWhatRefersToIt(t *testing.T) {
 	refs := column[string](c, db, `SELECT DISTINCT m.name FROM sqlite_schema AS m, pragma_foreign_key_list(m.name) AS fk
 		WHERE m.type = 'table' AND fk."table" = 'tasks' ORDER BY m.name`)
 	c.Assert(refs, qt.DeepEquals,
-		[]string{"capture_proposals", "field_overrides", "provenance_edges", "reminders", "task_contacts", "task_links"},
+		[]string{"capture_proposals", "field_overrides", "provenance_edges", "reminders", "review_conditions", "task_contacts", "task_links"},
 		qt.Commentf("a new reference needs a purge step"))
 	c.Assert(column[int](c, db, `SELECT count(*) FROM reminder_occurrences WHERE reminder_id = ?`, reminders[0]), qt.DeepEquals,
 		[]int{0}, qt.Commentf("the occurrences go with their reminder"))
+	c.Assert(column[int](c, db, `SELECT count(*) FROM reminder_occurrences WHERE reminder_id = ?`, review.Reminder.String()),
+		qt.DeepEquals, []int{0})
+	c.Assert(column[int](c, db, `SELECT result IS NULL FROM command_receipts WHERE command_type = 'reviews.set'`),
+		qt.DeepEquals, []int{1}, qt.Commentf("a stored review result must not outlive the task"))
 	originRefs := column[string](c, db, `SELECT DISTINCT m.name || '.' || fk."from"
 		FROM sqlite_schema AS m, pragma_foreign_key_list(m.name) AS fk
 		WHERE m.type = 'table' AND fk."table" = 'source_origins' AND fk."from" <> 'workspace_id' ORDER BY 1`)
