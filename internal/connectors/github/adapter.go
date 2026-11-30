@@ -54,15 +54,20 @@ func (*Adapter) Manifest() contract.Manifest {
 
 // URLPrefixes returns the canonical base of the selected repository.
 func (*Adapter) URLPrefixes(src contract.Source) []string {
-	if !validRepo(src.Resource) {
+	scope, ok := parseScope(src.Resource)
+	if !ok {
 		return nil
 	}
-	return []string{webBase + src.Resource + "/"}
+	return []string{webBase + scope.repo + "/"}
 }
 
 // Acquire reads one page, resuming from a page number issued by this
 // adapter. The cursor can never replace the configured scope or API host.
 func (a *Adapter) Acquire(ctx context.Context, req contract.Request) (contract.Page, error) {
+	scope, ok := parseScope(req.Source.Resource)
+	if !ok {
+		return contract.Page{}, contract.Fail(contract.ClassMalformed, errors.New("invalid GitHub repository or filters"))
+	}
 	page, err := pageNumber(req)
 	if err != nil {
 		return contract.Page{}, err
@@ -78,7 +83,7 @@ func (a *Adapter) Acquire(ctx context.Context, req contract.Request) (contract.P
 	if err := a.verifyAccount(ctx, token, req); err != nil {
 		return contract.Page{}, err
 	}
-	return a.issues(ctx, token, req, page)
+	return a.issues(ctx, token, req, page, scope)
 }
 
 func pageNumber(req contract.Request) (int, error) {
@@ -86,8 +91,8 @@ func pageNumber(req contract.Request) (int, error) {
 		return 0, contract.Fail(contract.ClassMalformed, err)
 	}
 	if req.Source.Provider != provider || req.Access.Engine != domain.EngineAPI || req.Access.Host != "local" ||
-		req.Access.Capability != domain.CapabilitySearch || !validRepo(req.Source.Resource) || req.Limit > maxPage {
-		return 0, contract.Fail(contract.ClassMalformed, errors.New("invalid GitHub resource, capability or page size"))
+		req.Access.Capability != domain.CapabilitySearch || req.Limit > maxPage {
+		return 0, contract.Fail(contract.ClassMalformed, errors.New("invalid GitHub capability or page size"))
 	}
 	if req.Cursor == "" {
 		return 1, nil
@@ -127,31 +132,33 @@ func (a *Adapter) verifyAccount(ctx context.Context, token contract.Secret, req 
 	return nil
 }
 
-func (a *Adapter) issues(ctx context.Context, token contract.Secret, req contract.Request, page int) (contract.Page, error) {
+func (a *Adapter) issues(
+	ctx context.Context, token contract.Secret, req contract.Request, page int, selected repositoryScope,
+) (contract.Page, error) {
+	limit := req.Limit
+	if selected.event == reviewKind {
+		limit = min(limit, 20) // One additional read per pull request.
+	}
 	query := url.Values{
 		"state": {"all"}, "sort": {"updated"}, "direction": {"desc"},
-		"per_page": {strconv.Itoa(req.Limit)}, "page": {strconv.Itoa(page)},
+		"per_page": {strconv.Itoa(limit)}, "page": {strconv.Itoa(page)},
 	}
 	if !req.Since.IsZero() {
 		// The endpoint takes whole seconds and reads strictly after since.
 		since := req.Since.UTC().Truncate(time.Second).Add(-time.Second)
 		query.Set("since", since.Format(time.RFC3339))
 	}
-	path := "/repos/" + req.Source.Resource + "/issues"
+	path := "/repos/" + selected.repo + "/issues"
 	scope := validatorScope(req, path, query)
-	var tag string
-	if held, previous, ok := cursorValidator(req.Cursor); ok && held == scope {
-		tag = previous
-	}
 	var records []issue
-	headers, unchanged, err := a.get(ctx, token, path, query, tag, &records)
+	headers, unchanged, err := a.get(ctx, token, path, query, selected.validator(req.Cursor, scope), &records)
 	if err != nil {
 		return contract.Page{}, err
 	}
 	if unchanged {
 		return contract.Page{Next: req.Cursor, NotModified: true, Usage: usage()}, nil
 	}
-	if records == nil || len(records) > req.Limit {
+	if records == nil || len(records) > limit {
 		return contract.Page{}, contract.Fail(contract.ClassMalformed, errors.New("invalid GitHub issue page"))
 	}
 	next, err := nextPage(headers.Values("Link"), path, page)
@@ -159,21 +166,27 @@ func (a *Adapter) issues(ctx context.Context, token contract.Secret, req contrac
 		return contract.Page{}, err
 	}
 	out := contract.Page{Next: next, More: next != "", Usage: usage()}
-	future := readIssues(&out, records, req)
-	// A tag covers one representation. Keep it only after a complete
-	// first page without holes or evidence after this scan's upper bound.
-	if page == 1 && !out.More && !future && len(out.Skipped) == 0 {
-		if tag := headers.Get("ETag"); validTag(tag) {
-			out.Next = contract.Cursor(validatorPrefix + scope + ":" + tag)
-		}
+	future, err := a.readIssues(ctx, token, &out, records, req, selected)
+	if err != nil {
+		return contract.Page{}, err
+	}
+	if page == 1 && !future && selected.event != reviewKind {
+		rememberValidator(&out, scope, headers.Get("ETag"))
 	}
 	return out, nil
 }
 
-func readIssues(out *contract.Page, records []issue, req contract.Request) (future bool) {
+func (a *Adapter) readIssues(
+	ctx context.Context, token contract.Secret, out *contract.Page, records []issue,
+	req contract.Request, selected repositoryScope,
+) (bool, error) {
+	future := false
 	for i := range records {
 		row := &records[i]
-		item, ok := row.item(req.Source.Resource)
+		if !selected.includes(row) {
+			continue
+		}
+		item, ok := row.item(selected.repo)
 		if !ok {
 			out.Skipped = append(out.Skipped, contract.Skipped{ExternalID: row.NodeID})
 			continue
@@ -185,9 +198,19 @@ func readIssues(out *contract.Page, records []issue, req contract.Request) (futu
 		if item.UpdatedAt.Before(req.Since) {
 			continue
 		}
+		if selected.event == reviewKind {
+			out.Usage.Requests++
+			included, err := a.readReviewRequest(ctx, token, selected, row.Number, &item)
+			if err != nil {
+				return false, err
+			}
+			if !included {
+				continue
+			}
+		}
 		out.Items = append(out.Items, item)
 	}
-	return future
+	return future, nil
 }
 
 func usage() contract.Usage {

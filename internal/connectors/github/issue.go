@@ -37,9 +37,9 @@ func (r *issue) item(repo string) (contract.Item, bool) {
 	if !ok {
 		return contract.Item{}, false
 	}
-	kind, section := "issue", "issues"
+	kind, section := issueKind, "issues"
 	if r.PullRequest != nil {
-		kind, section = "pull_request", "pull"
+		kind, section = pullKind, "pull"
 	}
 	canonical := webBase + repo + "/" + section + "/" + strconv.FormatInt(r.Number, 10)
 	if !strings.EqualFold(r.URL, canonical) {

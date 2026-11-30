@@ -44,9 +44,26 @@ func validatorScope(req contract.Request, path string, query url.Values) string 
 		"account":    {req.Source.Account},
 		"profile":    {req.Access.Profile.String()},
 		"path":       {path},
+		"resource":   {req.Source.Resource},
 		"query":      {query.Encode()},
 		"since":      {req.Since.UTC().Format(time.RFC3339Nano)},
 	}
 	sum := sha256.Sum256([]byte(scope.Encode()))
 	return hex.EncodeToString(sum[:])
+}
+
+func (s repositoryScope) validator(cursor contract.Cursor, scope string) string {
+	held, tag, ok := cursorValidator(cursor)
+	if ok && held == scope && s.event != reviewKind {
+		return tag
+	}
+	return ""
+}
+
+// A tag covers one representation. Keep it only after a one-page read
+// without holes or evidence beyond the scan window.
+func rememberValidator(out *contract.Page, scope, tag string) {
+	if !out.More && len(out.Skipped) == 0 && validTag(tag) {
+		out.Next = contract.Cursor(validatorPrefix + scope + ":" + tag)
+	}
 }

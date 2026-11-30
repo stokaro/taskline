@@ -178,6 +178,95 @@ func TestConditionalReadBindsValidatorToTheSameWindow(t *testing.T) {
 	qt.Assert(t, seen, qt.DeepEquals, []string{"", tag, ""})
 }
 
+func TestRepositoryActorAndEventFiltersAreExplicit(t *testing.T) {
+	t.Parallel()
+	req := request(t)
+	calls := 0
+	a := github.New(tokenStore{t: t}, transport(func(r *http.Request) (*http.Response, error) {
+		calls++
+		verifyGET(t, r)
+		if r.URL.Path == "/user" {
+			return (fixture{code: http.StatusOK, body: identity}).reply(r)
+		}
+		qt.Assert(t, r.URL.Path, qt.Equals, issuePath)
+		qt.Assert(t, r.Header.Get("If-None-Match"), qt.Equals, "")
+		return (fixture{code: http.StatusOK, head: http.Header{"Etag": {`"filtered"`}},
+			body: "[" + issueJSON + "," + pullJSON + "]"}).reply(r)
+	}))
+	req.Source.Resource = repository + "?actor=REVIEWER&event=issue"
+	page, err := a.Acquire(t.Context(), req)
+	qt.Assert(t, err, qt.IsNil)
+	checked, err := contract.Check(a.URLPrefixes(req.Source), req, page)
+	qt.Assert(t, err, qt.IsNil)
+	qt.Assert(t, checked.Observations, qt.HasLen, 1)
+	qt.Assert(t, checked.Observations[0].URL, qt.Equals, "https://github.com/"+repository+"/issues/1")
+
+	req.Cursor = page.Next
+	req.Source.Resource = repository + "?actor=unrelated&event=issue"
+	page, err = a.Acquire(t.Context(), req)
+	qt.Assert(t, err, qt.IsNil)
+	qt.Assert(t, page.Items, qt.HasLen, 0)
+	qt.Assert(t, calls, qt.Equals, 4)
+
+	for _, invalid := range []string{"?actor=", "?actor=a&actor=b", "?event=unknown", "?event=review_request", "?host=example.invalid"} {
+		req.Source.Resource = repository + invalid
+		_, err = a.Acquire(t.Context(), req)
+		qt.Assert(t, contract.ClassOf(err), qt.Equals, contract.ClassMalformed)
+	}
+	qt.Assert(t, calls, qt.Equals, 4)
+}
+
+func TestRequestedReviewerReadsAreBoundedAndKeepTheirOwnIdentity(t *testing.T) {
+	t.Parallel()
+	req := request(t)
+	req.Source.Resource = repository + "?actor=reviewer&event=review_request"
+	req.Limit = 30
+	reviewCalls := 0
+	revoked := false
+	a := github.New(tokenStore{t: t}, transport(func(r *http.Request) (*http.Response, error) {
+		verifyGET(t, r)
+		qt.Assert(t, r.Header.Get("If-None-Match"), qt.Equals, "")
+		switch r.URL.Path {
+		case "/user":
+			return (fixture{code: http.StatusOK, body: identity}).reply(r)
+		case issuePath:
+			qt.Assert(t, r.URL.Query().Get("per_page"), qt.Equals, "20")
+			open := strings.Replace(pullJSON, `"state":"closed"`, `"state":"open"`, 1)
+			return (fixture{code: http.StatusOK, head: http.Header{"Etag": {`"pull-page"`}},
+				body: "[" + issueJSON + "," + open + "]"}).reply(r)
+		case "/repos/" + repository + "/pulls/2/requested_reviewers":
+			reviewCalls++
+			if revoked {
+				return (fixture{code: http.StatusForbidden}).reply(r)
+			}
+			return (fixture{code: http.StatusOK,
+				body: `{"users":[{"id":271,"login":"reviewer"},{"id":102,"login":"another"}],"teams":[]}`}).reply(r)
+		default:
+			t.Fatalf("unexpected endpoint %s", r.URL.Path)
+			return (fixture{code: http.StatusInternalServerError}).reply(r)
+		}
+	}))
+	page, err := a.Acquire(t.Context(), req)
+	qt.Assert(t, err, qt.IsNil)
+	checked, err := contract.Check(a.URLPrefixes(req.Source), req, page)
+	qt.Assert(t, err, qt.IsNil)
+	qt.Assert(t, checked.Observations, qt.HasLen, 1)
+	item := checked.Observations[0]
+	qt.Assert(t, strings.HasPrefix(item.ExternalID, "review_request:"), qt.IsTrue)
+	qt.Assert(t, item.Kind, qt.Equals, "review_request")
+	qt.Assert(t, item.Participants, qt.DeepEquals, []contract.Party{{Handle: "reviewer"}})
+	qt.Assert(t, item.URL, qt.Equals, "https://github.com/"+repository+"/pull/2")
+	qt.Assert(t, page.Next, qt.Equals, contract.Cursor(""))
+	qt.Assert(t, page.Usage.Requests, qt.Equals, 3)
+	second, err := a.Acquire(t.Context(), req)
+	qt.Assert(t, err, qt.IsNil)
+	qt.Assert(t, second, qt.DeepEquals, page)
+	revoked = true
+	_, err = a.Acquire(t.Context(), req)
+	qt.Assert(t, contract.ClassOf(err), qt.Equals, contract.ClassAccessDenied)
+	qt.Assert(t, reviewCalls, qt.Equals, 3)
+}
+
 func TestConditionalReadKeepsNoValidatorForPendingEvidence(t *testing.T) {
 	t.Parallel()
 	req := request(t)
