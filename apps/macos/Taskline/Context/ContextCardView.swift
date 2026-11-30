@@ -58,6 +58,7 @@ struct ContextCardView: View {
             actions
         }
         .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text("Context"))
         .accessibilityIdentifier("context.card")
         .onAppear { Metrics.contextCardShown() }
     }

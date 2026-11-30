@@ -393,6 +393,8 @@ final class AccessibilityAuditTests: XCTestCase {
         XCTAssert(taskline.windowCapture.waitForExistence(timeout: 15))
         taskline.capture(["Renew the passport", "Call the landlord"])
         taskline.resume("Renew the passport")
+        app.typeKey("w", modifierFlags: .command)
+        XCTAssert(taskline.windowCapture.waitForNonExistence(timeout: 10))
         taskline.openQuickly()
         XCTAssert(app.buttons["openQuickly.row"].waitForExistence(timeout: 10), "Open Quickly lists nothing")
         try audit(app, "Open Quickly")
