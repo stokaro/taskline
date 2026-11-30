@@ -111,6 +111,7 @@ func provenanceRules() map[string]provenanceRule {
 		CommandDisableCredential:       noTask,
 		CommandEnableCredential:        noTask,
 		CommandRetryCredential:         noTask,
+		CommandSetCredentialBudget:     noTask,
 		CommandDeleteCredential:        noTask,
 
 		CommandParkContext: none("a resume note is the user's own note, never extracted from a source, and is not among " +

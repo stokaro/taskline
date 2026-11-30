@@ -7,6 +7,7 @@ import (
 
 	"github.com/go-extras/errx"
 
+	"github.com/stokaro/taskline/internal/ai/inference"
 	"github.com/stokaro/taskline/internal/channels"
 	"github.com/stokaro/taskline/internal/connectors/contract"
 	"github.com/stokaro/taskline/internal/secrets"
@@ -76,6 +77,20 @@ func (c credentialSecrets) Delete(ctx context.Context, ref string) error {
 		return err
 	}
 	return c.store.Delete(ctx, item)
+}
+
+// key reads the key under the control's reference ref for one attempt
+// of the core's dispatch. Nothing else reads an inference key back.
+func (c credentialSecrets) key(ctx context.Context, ref string) (inference.Key, error) {
+	item, err := c.item(ref)
+	if err != nil {
+		return inference.Key{}, err
+	}
+	v, err := c.store.Get(ctx, item)
+	if err != nil {
+		return inference.Key{}, err
+	}
+	return inference.NewKey(v.Reveal()), nil
 }
 
 // List returns the control references of the keys the store's scope

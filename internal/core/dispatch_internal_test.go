@@ -1,0 +1,330 @@
+package core
+
+// The dispatcher and the credential adapter it reads keys through are
+// unexported: only the core's wiring builds them, so this test is
+// white-box. It runs the dispatch over a real store and command layer,
+// with fake adapters, so no test reaches a provider.
+
+import (
+	"context"
+	"path/filepath"
+	"sync"
+	"testing"
+	"time"
+
+	qt "github.com/frankban/quicktest"
+
+	"github.com/stokaro/taskline/internal/ai/inference"
+	"github.com/stokaro/taskline/internal/application"
+	"github.com/stokaro/taskline/internal/domain"
+	"github.com/stokaro/taskline/internal/platform/clock"
+	"github.com/stokaro/taskline/internal/platform/ids"
+	"github.com/stokaro/taskline/internal/platform/tz"
+	"github.com/stokaro/taskline/internal/secrets"
+	"github.com/stokaro/taskline/internal/storage/sqlite"
+)
+
+// fakeModel is an adapter that answers from a script and records what
+// each call carried.
+type fakeModel struct {
+	mu     sync.Mutex
+	calls  []fakeCall
+	answer func(call inference.Call) (inference.Response, error)
+}
+
+type fakeCall struct {
+	Endpoint, Model, Key string
+}
+
+func (f *fakeModel) Complete(_ context.Context, call inference.Call) (inference.Response, error) {
+	f.mu.Lock()
+	f.calls = append(f.calls, fakeCall{Endpoint: call.Endpoint, Model: call.Request.Model, Key: string(call.Key.Reveal())})
+	f.mu.Unlock()
+	if f.answer == nil {
+		return inference.Response{
+			Text:  "done",
+			Usage: inference.Usage{Purpose: call.Request.Purpose, Accounting: inference.AccountingMeasured, InputTokens: 10, OutputTokens: 5},
+		}, nil
+	}
+	return f.answer(call)
+}
+
+func (f *fakeModel) seen() []fakeCall {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]fakeCall(nil), f.calls...)
+}
+
+type dispatchEnv struct {
+	c        *qt.C
+	svc      *application.Service
+	store    *secrets.Memory
+	keys     credentialSecrets
+	actor    application.Actor
+	ws       domain.WorkspaceID
+	acme     domain.OrganizationID
+	claude   *fakeModel
+	gpt      *fakeModel
+	d        *dispatcher
+	keyCount int
+}
+
+const testEndpoint = "https://api.example.test"
+
+func newDispatchEnv(c *qt.C) *dispatchEnv {
+	c.Helper()
+	ctx := c.Context()
+	dir := c.TempDir()
+	st, err := sqlite.Open(ctx, sqlite.Options{
+		Path: filepath.Join(dir, "store.db"), BuildID: "test", Clock: clock.Real{}, IDs: ids.Random(),
+	})
+	c.Assert(err, qt.IsNil)
+	c.Cleanup(func() { c.Check(st.Close(), qt.IsNil) })
+	mem := &secrets.Memory{}
+	keys := credentialSecrets{store: mem, scope: st.Info().StoreID}
+	svc := application.New(application.Config{
+		Store: st, Clock: clock.Real{}, IDs: ids.Random(), Lineage: st.Info().AuthorityLineage, Zones: tz.Database{},
+		Secrets: keys,
+	})
+	c.Cleanup(svc.Close)
+	e := &dispatchEnv{
+		c: c, svc: svc, store: mem, keys: keys, actor: application.Actor{Principal: st.Info().Owner},
+		claude: &fakeModel{}, gpt: &fakeModel{},
+	}
+	wss, err := svc.Workspaces(ctx, e.actor)
+	c.Assert(err, qt.IsNil)
+	e.ws = wss[0]
+	res, err := svc.CreateOrganization(ctx, e.actor, application.CreateOrganization{Workspace: e.ws, Key: e.key(), Name: "Acme"})
+	c.Assert(err, qt.IsNil)
+	e.acme = orgOf(c, res)
+	e.d = newDispatcher(svc, keys, map[domain.CredentialProvider]inference.Adapter{
+		domain.ProviderAnthropic: e.claude, domain.ProviderOpenAI: e.gpt,
+	})
+	return e
+}
+
+func orgOf(c *qt.C, res application.MutationResult) domain.OrganizationID {
+	c.Helper()
+	oe, ok := res.Entity.(application.OrganizationEntity)
+	c.Assert(ok, qt.IsTrue)
+	return oe.Organization.ID()
+}
+
+func (e *dispatchEnv) key() domain.IdempotencyKey {
+	e.c.Helper()
+	u, err := ids.Random().NewUUID()
+	e.c.Assert(err, qt.IsNil)
+	k, err := domain.ParseIdempotencyKey(u.String())
+	e.c.Assert(err, qt.IsNil)
+	return k
+}
+
+// add stores a credential with the secret, for the organization (zero for
+// a general one), at the priority.
+func (e *dispatchEnv) add(
+	name string, provider domain.CredentialProvider, org domain.OrganizationID, priority int, secret string,
+) application.ManagedCredential {
+	e.c.Helper()
+	res, err := e.svc.AddCredential(e.c.Context(), e.actor, application.AddCredential{
+		Workspace: e.ws, Key: e.key(), Name: name, Provider: provider, Priority: priority, Organization: org,
+		Models: []string{"model-a"}, Endpoints: []string{testEndpoint}, Secret: []byte(secret),
+	})
+	e.c.Assert(err, qt.IsNil)
+	ce, ok := res.Entity.(application.CredentialEntity)
+	e.c.Assert(ok, qt.IsTrue)
+	return ce.Credential
+}
+
+func (e *dispatchEnv) run(attempts int, tokens int64) domain.RunID {
+	e.c.Helper()
+	r, err := e.svc.StartInferenceRun(e.c.Context(), e.ws, application.NewRun{
+		Purpose: domain.PurposeAnalysis, MaxAttempts: attempts, MaxTokens: tokens, Duration: time.Hour,
+	})
+	e.c.Assert(err, qt.IsNil)
+	return r.ID()
+}
+
+// send routes the tasks through the command layer and dispatches a
+// request that carries their notes.
+func (e *dispatchEnv) send(run domain.RunID, tasks ...domain.TaskID) (inference.Response, error) {
+	e.c.Helper()
+	route, err := e.svc.RouteTasks(e.c.Context(), e.actor, application.RouteTasks{
+		Workspace: e.ws, Tasks: tasks, Principal: e.actor.Principal, Model: "model-a", Endpoint: testEndpoint,
+	})
+	e.c.Assert(err, qt.IsNil)
+	return e.d.dispatch(e.c.Context(), dispatchRequest{
+		Workspace: e.ws, Run: run, Route: route, Request: requestOf(route),
+	})
+}
+
+func requestOf(route application.TaskRoute) inference.Request {
+	text := ""
+	for _, n := range route.Notes {
+		text += n.Content + "\n"
+	}
+	return inference.Request{
+		Purpose: inference.PurposeAnalysis, Model: "model-a", MaxOutputTokens: 100,
+		Messages: []inference.Message{{Role: inference.RoleUser, Text: text}},
+	}
+}
+
+// task creates a task of the organization; zero makes it explicitly
+// personal.
+func (e *dispatchEnv) task(title string, org domain.OrganizationID) domain.TaskID {
+	e.c.Helper()
+	res, err := e.svc.CreateTask(e.c.Context(), e.actor, application.CreateTask{
+		Workspace: e.ws, Key: e.key(), Title: title,
+		Organization: domain.TaskOrganization{Assignment: domain.AssignmentExplicit, ID: org},
+	})
+	e.c.Assert(err, qt.IsNil)
+	te, ok := res.Entity.(application.TaskEntity)
+	e.c.Assert(ok, qt.IsTrue)
+	return te.Task.ID()
+}
+
+func (e *dispatchEnv) standing(id domain.CredentialID) application.ManagedCredential {
+	e.c.Helper()
+	all, err := e.svc.CredentialStandings(e.c.Context(), e.ws)
+	e.c.Assert(err, qt.IsNil)
+	for i := range all {
+		if all[i].Credential.Control.ID() == id {
+			return all[i].Credential
+		}
+	}
+	e.c.Fatalf("no credential %s", id)
+	return application.ManagedCredential{}
+}
+
+// TestDispatchKeepsOrganizationKeysToTheirNotes checks the hard rule: an
+// organization key never processes a personal note or another
+// organization's note, even at a better priority, while a general key
+// processes any note; and that the attempt reads the key of the
+// credential it was granted, charges the reported usage and marks the
+// credential healthy.
+func TestDispatchKeepsOrganizationKeysToTheirNotes(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newDispatchEnv(c)
+	org := e.add("Acme key", domain.ProviderOpenAI, e.acme, 0, "sk-acme")
+	general := e.add("General key", domain.ProviderAnthropic, domain.OrganizationID{}, 1, "sk-general")
+
+	resp, err := e.send(e.run(3, 10000), e.task("Call the dentist", domain.OrganizationID{}))
+	c.Assert(err, qt.IsNil)
+	c.Assert(resp.Text, qt.Equals, "done")
+	c.Assert(e.gpt.seen(), qt.HasLen, 0, qt.Commentf("an organization key never sees a personal note"))
+	c.Assert(e.claude.seen(), qt.DeepEquals, []fakeCall{{Endpoint: testEndpoint, Model: "model-a", Key: "sk-general"}})
+	after := e.standing(general.Control.ID())
+	c.Assert(after.Health.State(), qt.Equals, domain.HealthHealthy)
+	c.Assert(after.Budget.Record().Spent, qt.Equals, int64(15))
+
+	_, err = e.send(e.run(3, 10000), e.task("Send the quarterly report", e.acme))
+	c.Assert(err, qt.IsNil)
+	c.Assert(e.gpt.seen(), qt.DeepEquals, []fakeCall{{Endpoint: testEndpoint, Model: "model-a", Key: "sk-acme"}},
+		qt.Commentf("the organization's own note takes its key first"))
+	c.Assert(e.standing(org.Control.ID()).Health.State(), qt.Equals, domain.HealthHealthy)
+
+	res, err := e.svc.CreateOrganization(t.Context(), e.actor, application.CreateOrganization{
+		Workspace: e.ws, Key: e.key(), Name: "Beta",
+	})
+	c.Assert(err, qt.IsNil)
+	beta := orgOf(c, res)
+	_, err = e.send(e.run(3, 10000), e.task("Book the venue", beta))
+	c.Assert(err, qt.IsNil)
+	c.Assert(e.gpt.seen(), qt.HasLen, 1, qt.Commentf("an organization key never sees another organization's note"))
+	c.Assert(e.claude.seen(), qt.HasLen, 2)
+}
+
+// TestDispatchFallsBackWithinTheRunBudget checks that a rate limit backs
+// the first key off and the next key serves the request, that both
+// attempts count in one run, and that a run without tokens left ends the
+// request before any call.
+func TestDispatchFallsBackWithinTheRunBudget(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newDispatchEnv(c)
+	first := e.add("First", domain.ProviderAnthropic, domain.OrganizationID{}, 0, "sk-first")
+	e.add("Second", domain.ProviderOpenAI, domain.OrganizationID{}, 1, "sk-second")
+	e.claude.answer = func(call inference.Call) (inference.Response, error) {
+		return inference.Response{}, &inference.Error{
+			Class: inference.ClassRateLimit, Status: 429, RetryAfter: time.Minute,
+			Usage: inference.Usage{Purpose: call.Request.Purpose, Accounting: inference.AccountingMeasured},
+		}
+	}
+	run := e.run(3, 10000)
+	resp, err := e.send(run, e.task("Call the dentist", domain.OrganizationID{}))
+	c.Assert(err, qt.IsNil)
+	c.Assert(resp.Text, qt.Equals, "done")
+	c.Assert(e.claude.seen(), qt.HasLen, 1)
+	c.Assert(e.gpt.seen(), qt.HasLen, 1)
+	c.Assert(e.standing(first.Control.ID()).Health.State(), qt.Equals, domain.HealthBackoff)
+
+	// The reservation of one attempt is its text plus its output bound;
+	// a run that cannot hold it makes no call.
+	poor := e.run(3, 50)
+	_, err = e.send(poor, e.task("Water the plants", domain.OrganizationID{}))
+	c.Assert(err, qt.ErrorIs, domain.ErrBudgetDeferred)
+	c.Assert(e.gpt.seen(), qt.HasLen, 1, qt.Commentf("no call beyond the run's budget"))
+}
+
+// TestDispatchUncertainAttemptIsNotFree checks that an attempt that ended
+// without an answer returns to the caller without a fallback, and is
+// charged its whole reservation.
+func TestDispatchUncertainAttemptIsNotFree(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newDispatchEnv(c)
+	first := e.add("First", domain.ProviderAnthropic, domain.OrganizationID{}, 0, "sk-first")
+	e.add("Second", domain.ProviderOpenAI, domain.OrganizationID{}, 1, "sk-second")
+	var sent inference.Request
+	e.claude.answer = func(call inference.Call) (inference.Response, error) {
+		sent = call.Request
+		return inference.Response{}, &inference.Error{
+			Class: inference.ClassUncertain, Usage: inference.Usage{Purpose: call.Request.Purpose, Accounting: inference.AccountingUnavailable},
+		}
+	}
+	_, err := e.send(e.run(3, 10000), e.task("Call the dentist", domain.OrganizationID{}))
+	c.Assert(err, qt.ErrorMatches, ".*uncertain.*")
+	c.Assert(e.gpt.seen(), qt.HasLen, 0, qt.Commentf("no fallback after an uncertain attempt"))
+	c.Assert(e.standing(first.Control.ID()).Budget.Record().Spent, qt.Equals, reservation(sent))
+}
+
+// TestDispatchMissingKeyNeedsAttention checks that a credential whose key
+// is gone from the secret store needs the user's attention, and the next
+// credential serves the request.
+func TestDispatchMissingKeyNeedsAttention(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newDispatchEnv(c)
+	first := e.add("First", domain.ProviderAnthropic, domain.OrganizationID{}, 0, "sk-first")
+	e.add("Second", domain.ProviderOpenAI, domain.OrganizationID{}, 1, "sk-second")
+	c.Assert(e.keys.Delete(t.Context(), first.Control.SecretRef()), qt.IsNil)
+
+	_, err := e.send(e.run(3, 10000), e.task("Call the dentist", domain.OrganizationID{}))
+	c.Assert(err, qt.IsNil)
+	c.Assert(e.claude.seen(), qt.HasLen, 0)
+	c.Assert(e.gpt.seen(), qt.HasLen, 1)
+	c.Assert(e.standing(first.Control.ID()).Health.State(), qt.Equals, domain.HealthNeedsAttention)
+}
+
+// TestDispatchWithoutUsableCredential checks the refusal of a request no
+// credential may serve: it names the refused and the unavailable ones.
+func TestDispatchWithoutUsableCredential(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newDispatchEnv(c)
+	e.add("Acme key", domain.ProviderOpenAI, e.acme, 0, "sk-acme")
+	_, err := e.send(e.run(3, 10000), e.task("Call the dentist", domain.OrganizationID{}))
+	c.Assert(err, qt.ErrorIs, errNoCredential)
+	c.Assert(e.gpt.seen(), qt.HasLen, 0)
+}
+
+// TestDefaultAdaptersServeEveryProvider checks that the built-in adapters
+// cover every provider a credential may name.
+func TestDefaultAdaptersServeEveryProvider(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	d := newDispatcher(nil, credentialSecrets{}, nil)
+	for _, p := range domain.CredentialProviders() {
+		c.Check(d.adapters[p], qt.IsNotNil, qt.Commentf("%s", p))
+	}
+}

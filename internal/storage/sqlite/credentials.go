@@ -18,10 +18,11 @@ const managedColumns = `c.credential_id, c.workspace_id, c.revision, c.generatio
        c.state, c.paused_until, c.secret_ref, c.created_at, c.created_by, c.updated_at, c.updated_by,
        h.revision, h.generation, h.state, h.consecutive_failures, h.backoff_attempt, h.last_attempt_at,
        h.last_success_at, h.last_failure_at, h.last_failure_class, h.last_failure_reason, h.next_retry_at,
-       h.retry_after_until, h.probe_until, h.updated_at`
+       h.retry_after_until, h.probe_until, h.updated_at, ` + budgetColumns
 
 const managedFrom = ` FROM credential_controls c
-  JOIN credential_health h ON h.workspace_id = c.workspace_id AND h.credential_id = c.credential_id`
+  JOIN credential_health h ON h.workspace_id = c.workspace_id AND h.credential_id = c.credential_id
+  JOIN credential_budgets b ON b.workspace_id = c.workspace_id AND b.credential_id = c.credential_id`
 
 func (t txn) ManagedCredential(
 	ctx context.Context, ws domain.WorkspaceID, id domain.CredentialID,
@@ -64,7 +65,14 @@ func (t txn) InsertManagedCredential(ctx context.Context, m application.ManagedC
 		    last_failure_class, last_failure_reason, next_retry_at, retry_after_until, probe_until, updated_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		append([]any{h.WorkspaceID.String(), h.Credential.String()}, credentialHealthArgs(h)...)...)
-	return insertError("insert credential health "+c.ID.String(), err)
+	if err != nil {
+		return insertError("insert credential health "+c.ID.String(), err)
+	}
+	b := m.Budget.Record()
+	_, err = t.tx.ExecContext(ctx, `INSERT INTO credential_budgets (revision, window_seconds, window_tokens,
+		    max_in_flight, window_start, spent, reserved, in_flight, updated_at, workspace_id, credential_id)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, budgetArgs(b)...)
+	return insertError("insert credential budget "+c.ID.String(), err)
 }
 
 func controlArgs(c domain.CredentialControlRecord) []any {
@@ -117,11 +125,12 @@ func scanManaged(row scanner) (application.ManagedCredential, error) {
 		nextRetry, retryAfter, probeUntil                                                             sql.NullString
 		revision, generation, hRevision, hGeneration                                                  int64
 		priority, failures, attempt                                                                   int
+		b                                                                                             storedBudget
 	)
-	err := row.Scan(&id, &ws, &revision, &generation, &name, &provider, &priority, &state, &pausedUntil, &secretRef,
-		&createdAt, &createdBy, &updatedAt, &updatedBy,
+	err := row.Scan(append([]any{&id, &ws, &revision, &generation, &name, &provider, &priority, &state, &pausedUntil,
+		&secretRef, &createdAt, &createdBy, &updatedAt, &updatedBy,
 		&hRevision, &hGeneration, &hState, &failures, &attempt, &lastAttempt, &lastSuccess, &lastFailure, &failureClass,
-		&failureReason, &nextRetry, &retryAfter, &probeUntil, &hUpdatedAt)
+		&failureReason, &nextRetry, &retryAfter, &probeUntil, &hUpdatedAt}, b.dest()...)...)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return application.ManagedCredential{}, err
@@ -181,7 +190,11 @@ func scanManaged(row scanner) (application.ManagedCredential, error) {
 	if err != nil {
 		return application.ManagedCredential{}, corrupt("read a credential health", err)
 	}
-	return application.ManagedCredential{Control: ctl, Health: health}, nil
+	budget, err := b.restore(c.WorkspaceID, c.ID)
+	if err != nil {
+		return application.ManagedCredential{}, err
+	}
+	return application.ManagedCredential{Control: ctl, Health: health, Budget: budget}, nil
 }
 
 func restoreManaged(row scanner) error {

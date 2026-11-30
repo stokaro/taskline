@@ -87,6 +87,7 @@ const (
 	CommandDisableCredential       = "credentials.disable"
 	CommandEnableCredential        = "credentials.enable"
 	CommandRetryCredential         = "credentials.retry"
+	CommandSetCredentialBudget     = "credentials.set_budget"
 	CommandDeleteCredential        = "credentials.delete"
 )
 

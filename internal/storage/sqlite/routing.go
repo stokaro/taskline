@@ -295,7 +295,16 @@ func restoreRouting(ctx context.Context, tx *sql.Tx) error {
 	if err != nil {
 		return err
 	}
-	return eachRecord(ctx, tx, "managed credential", `SELECT c.credential_id, `+managedColumns+managedFrom, restoreManaged)
+	err = eachRecord(ctx, tx, "managed credential", `SELECT c.credential_id, `+managedColumns+managedFrom, restoreManaged)
+	if err != nil {
+		return err
+	}
+	err = eachRecord(ctx, tx, "inference run", `SELECT id, `+inferenceRunColumns+` FROM inference_runs`, restoreInferenceRun)
+	if err != nil {
+		return err
+	}
+	return eachRecord(ctx, tx, "reservation", `SELECT id, `+reservationColumns+` FROM inference_reservations`,
+		restoreReservation)
 }
 
 func restoreProfile(row scanner) error {

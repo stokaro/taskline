@@ -353,6 +353,20 @@ func (c CredentialControl) ReplaceSecret(ref string, at time.Time, by PrincipalI
 
 // changed returns the control at its next revision and generation,
 // stamped with at and by.
+// Edited returns the control at its next revision, stamped at at by by,
+// for a change the user made beside the control, such as its budget. The
+// generation stays: such a change leaves the attempts in flight their
+// outcome. A deleted credential cannot be edited.
+func (c CredentialControl) Edited(at time.Time, by PrincipalID) (CredentialControl, error) {
+	if c.r.State == CredentialDeleted {
+		return CredentialControl{}, c.transition("edit")
+	}
+	next := c
+	next.r.Revision++
+	next.r.UpdatedAt, next.r.UpdatedBy = Instant(at), by
+	return next, nil
+}
+
 func (c CredentialControl) changed(at time.Time, by PrincipalID) CredentialControl {
 	next := c
 	next.r.Revision++

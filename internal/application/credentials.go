@@ -192,7 +192,9 @@ func addCredential(
 		}
 		return applied{}, err
 	}
-	m := ManagedCredential{Control: ctl, Health: domain.NewCredentialHealth(ctl, now)}
+	m := ManagedCredential{
+		Control: ctl, Health: domain.NewCredentialHealth(ctl, now), Budget: domain.NewCredentialBudget(cmd.Workspace, id, now),
+	}
 	if err := tx.InsertManagedCredential(ctx, m); err != nil {
 		return applied{}, err
 	}
@@ -241,7 +243,7 @@ func (s *Service) ReplaceCredentialSecret(ctx context.Context, actor Actor, cmd 
 					if rerr != nil {
 						return ManagedCredential{}, rerr
 					}
-					return ManagedCredential{Control: c, Health: m.Health.Reset(c, now)}, nil
+					return ManagedCredential{Control: c, Health: m.Health.Reset(c, now), Budget: m.Budget}, nil
 				})
 		},
 	})
@@ -339,6 +341,64 @@ func (s *Service) DeleteCredential(ctx context.Context, actor Actor, cmd ChangeC
 	return res, err
 }
 
+// SetCredentialBudget is the input of [Service.SetCredentialBudget].
+type SetCredentialBudget struct {
+	Workspace        domain.WorkspaceID
+	Key              domain.IdempotencyKey
+	ID               domain.CredentialID
+	ExpectedRevision domain.Revision
+	// Window and WindowTokens bound the tokens of the provider account
+	// per window, and MaxInFlight the attempts at once; zero tokens or
+	// zero in flight is no limit.
+	Window       time.Duration
+	WindowTokens int64
+	MaxInFlight  int
+}
+
+// SetCredentialBudget sets the limits of a credential's budget
+// ([domain.CredentialBudget.SetLimits]). The current window keeps its use,
+// so lowering a limit takes effect at once and raising one does not
+// forget what was spent. The control moves to its next revision and keeps
+// its generation, so the attempts in flight keep their outcome.
+func (s *Service) SetCredentialBudget(ctx context.Context, actor Actor, cmd SetCredentialBudget) (MutationResult, error) {
+	if err := requireEntity(cmd.Workspace, cmd.Key, cmd.ID, "credential", cmd.ExpectedRevision); err != nil {
+		return MutationResult{}, err
+	}
+	hash, err := requestHash(CommandSetCredentialBudget, cmd.Workspace, struct {
+		ID               string `json:"id"`
+		ExpectedRevision int64  `json:"expected_revision"`
+		Window           int64  `json:"window_seconds"`
+		WindowTokens     int64  `json:"window_tokens"`
+		MaxInFlight      int    `json:"max_in_flight"`
+	}{cmd.ID.String(), int64(cmd.ExpectedRevision), int64(cmd.Window / time.Second), cmd.WindowTokens, cmd.MaxInFlight})
+	if err != nil {
+		return MutationResult{}, err
+	}
+	return s.mutate(ctx, actor, mutation{
+		command: CommandSetCredentialBudget, workspace: cmd.Workspace, key: cmd.Key, hash: hash,
+		target: credentialTarget(cmd.ID), scope: domain.ScopeAdmin,
+		apply: func(ctx context.Context, tx Tx, now time.Time) (applied, error) {
+			a, err := changeCredential(ctx, tx, cmd.Workspace, cmd.ID, cmd.ExpectedRevision,
+				func(m ManagedCredential) (ManagedCredential, error) {
+					c, err := m.Control.Edited(now, actor.Principal)
+					if err != nil {
+						return ManagedCredential{}, err
+					}
+					b, err := m.Budget.SetLimits(cmd.Window, cmd.WindowTokens, cmd.MaxInFlight, now)
+					if err != nil {
+						return ManagedCredential{}, err
+					}
+					return ManagedCredential{Control: c, Health: m.Health, Budget: b}, nil
+				})
+			if err != nil {
+				return applied{}, err
+			}
+			a.touched[0].Fields = append(a.touched[0].Fields, "budget")
+			return a, nil
+		},
+	})
+}
+
 // changeCredential runs a change of a credential's state at the expected
 // revision.
 func (s *Service) changeCredential(
@@ -394,6 +454,11 @@ func changeCredential(
 			return applied{}, err
 		}
 	}
+	if next.Budget.Revision() != m.Budget.Revision() {
+		if err := tx.UpdateCredentialBudget(ctx, next.Budget, m.Budget.Revision()); err != nil {
+			return applied{}, err
+		}
+	}
 	return applied{
 		entity:  CredentialEntity{Credential: next},
 		touched: []AuditEntry{touchCredential(m.Control, next.Control)},
@@ -406,7 +471,7 @@ func rebound(m ManagedCredential, c domain.CredentialControl, err error, now tim
 	if err != nil {
 		return ManagedCredential{}, err
 	}
-	return ManagedCredential{Control: c, Health: m.Health.Rebind(c, now)}, nil
+	return ManagedCredential{Control: c, Health: m.Health.Rebind(c, now), Budget: m.Budget}, nil
 }
 
 // retried returns the credential with its automatic delay cleared and one
@@ -438,6 +503,37 @@ func (s *Service) ListCredentials(ctx context.Context, actor Actor, ws domain.Wo
 		if _, err := authorize(ctx, tx, ws, actor, domain.ScopeAdmin); err != nil {
 			return err
 		}
+		var err error
+		out, err = s.credentialStatuses(ctx, tx, ws)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// CredentialStandings returns the status of every managed credential of
+// the workspace, deleted ones included, by ID, for the core's dispatch,
+// which decides and ranks the grants of an attempt from it. It runs for
+// no actor and never holds a key.
+func (s *Service) CredentialStandings(ctx context.Context, ws domain.WorkspaceID) ([]CredentialStatus, error) {
+	var out []CredentialStatus
+	err := s.store.View(ctx, func(ctx context.Context, tx ReadTx) error {
+		var err error
+		out, err = s.credentialStatuses(ctx, tx, ws)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// credentialStatuses reads the status of every managed credential of ws.
+func (s *Service) credentialStatuses(ctx context.Context, tx ReadTx, ws domain.WorkspaceID) ([]CredentialStatus, error) {
+	var out []CredentialStatus
+	err := func() error {
 		eligs, err := tx.CredentialEligibilities(ctx, ws)
 		if err != nil {
 			return err
@@ -462,7 +558,7 @@ func (s *Service) ListCredentials(ctx context.Context, actor Actor, ws domain.Wo
 			})
 		}
 		return nil
-	})
+	}()
 	if err != nil {
 		return nil, err
 	}

@@ -22,6 +22,8 @@ type memRouting struct {
 	connections map[domain.SourceConnectionID]domain.SourceConnection
 	credentials map[domain.CredentialID]domain.CredentialEligibility
 	managed     map[domain.CredentialID]application.ManagedCredential
+	runs        map[domain.RunID]domain.InferenceRun
+	reserved    map[domain.ReservationID]domain.Reservation
 }
 
 // clone copies the records. They are values and never changed in place,
@@ -30,7 +32,7 @@ type memRouting struct {
 func (r memRouting) clone() memRouting {
 	return memRouting{
 		profiles: maps.Clone(r.profiles), connections: maps.Clone(r.connections), credentials: maps.Clone(r.credentials),
-		managed: maps.Clone(r.managed),
+		managed: maps.Clone(r.managed), runs: maps.Clone(r.runs), reserved: maps.Clone(r.reserved),
 	}
 }
 
@@ -198,5 +200,94 @@ func (tx *memTx) UpdateCredentialHealth(_ context.Context, h domain.CredentialHe
 	}
 	m.Health = h
 	tx.s.routing.managed[id] = m
+	return nil
+}
+
+func (tx *memTx) UpdateCredentialBudget(_ context.Context, b domain.CredentialBudget, expected domain.Revision) error {
+	id := b.Record().Credential
+	m, ok := tx.s.routing.managed[id]
+	if !ok || m.Budget.Revision() != expected {
+		return application.ErrRevisionConflict
+	}
+	m.Budget = b
+	tx.s.routing.managed[id] = m
+	return nil
+}
+
+func (tx *memTx) InferenceRun(_ context.Context, ws domain.WorkspaceID, id domain.RunID) (domain.InferenceRun, error) {
+	r, ok := tx.s.routing.runs[id]
+	if !ok || r.Record().WorkspaceID != ws {
+		return domain.InferenceRun{}, application.ErrNotFound
+	}
+	return r, nil
+}
+
+func (tx *memTx) InsertInferenceRun(_ context.Context, r domain.InferenceRun) error {
+	if _, ok := tx.s.routing.runs[r.ID()]; ok {
+		return application.ErrDuplicate
+	}
+	if tx.s.routing.runs == nil {
+		tx.s.routing.runs = map[domain.RunID]domain.InferenceRun{}
+	}
+	tx.s.routing.runs[r.ID()] = r
+	return nil
+}
+
+func (tx *memTx) UpdateInferenceRun(_ context.Context, r domain.InferenceRun, expected domain.Revision) error {
+	old, ok := tx.s.routing.runs[r.ID()]
+	if !ok || old.Revision() != expected {
+		return application.ErrRevisionConflict
+	}
+	tx.s.routing.runs[r.ID()] = r
+	return nil
+}
+
+func (tx *memTx) Reservation(_ context.Context, ws domain.WorkspaceID, id domain.ReservationID) (domain.Reservation, error) {
+	r, ok := tx.s.routing.reserved[id]
+	if !ok || r.Record().WorkspaceID != ws {
+		return domain.Reservation{}, application.ErrNotFound
+	}
+	return r, nil
+}
+
+func (tx *memTx) OpenReservations(context.Context) ([]domain.Reservation, error) {
+	var out []domain.Reservation
+	for id := range tx.s.routing.reserved {
+		if r := tx.s.routing.reserved[id]; r.Record().State == domain.ReservationOpen {
+			out = append(out, r)
+		}
+	}
+	slices.SortFunc(out, func(a, b domain.Reservation) int {
+		return cmp.Or(a.Record().CreatedAt.Compare(b.Record().CreatedAt), cmp.Compare(a.ID().String(), b.ID().String()))
+	})
+	return out, nil
+}
+
+// InsertReservation follows the port as the SQLite store does: the run
+// and the credential must be stored.
+func (tx *memTx) InsertReservation(_ context.Context, r domain.Reservation) error {
+	rec := r.Record()
+	if _, ok := tx.s.routing.runs[rec.Run]; !ok {
+		return errors.New("memstore: the reservation's run is not stored")
+	}
+	if _, ok := tx.s.routing.managed[rec.Credential]; !ok {
+		return errors.New("memstore: the reservation's credential is not stored")
+	}
+	if _, ok := tx.s.routing.reserved[r.ID()]; ok {
+		return application.ErrDuplicate
+	}
+	if tx.s.routing.reserved == nil {
+		tx.s.routing.reserved = map[domain.ReservationID]domain.Reservation{}
+	}
+	tx.s.routing.reserved[r.ID()] = r
+	return nil
+}
+
+func (tx *memTx) SettleReservation(_ context.Context, r domain.Reservation) error {
+	old, ok := tx.s.routing.reserved[r.ID()]
+	if !ok || old.Record().State != domain.ReservationOpen {
+		return application.ErrRevisionConflict
+	}
+	tx.s.routing.reserved[r.ID()] = r
 	return nil
 }

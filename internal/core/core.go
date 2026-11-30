@@ -287,6 +287,7 @@ func serve(ctx context.Context, opts Options, ep *runtime.Endpoint) (target stri
 	// crashed command left behind, not one a running command has written
 	// but not committed.
 	sweepCredentialSecrets(ctx, svc, boot+"-0", log)
+	settleAbandonedAttempts(ctx, svc, boot+"-0", log)
 	// Each hourly pass has a request ID of its own, boot-0.n, which no
 	// request takes either. One goroutine runs the passes, one at a time.
 	// A core that serves for weeks closes the reminders whose time passed
@@ -397,6 +398,24 @@ func sweepCredentialSecrets(ctx context.Context, svc *application.Service, reque
 	}
 	if r.Removed > 0 || r.Failed > 0 {
 		log.LogAttrs(ctx, slog.LevelInfo, "swept the credential keys no credential names", attrs...)
+	}
+}
+
+// settleAbandonedAttempts settles the model attempts that a stopped core
+// left open, at their whole reservation
+// ([application.Service.SettleAbandonedAttempts]). A failure is logged;
+// the budgets then keep those reservations until the next start.
+func settleAbandonedAttempts(ctx context.Context, svc *application.Service, request string, log *slog.Logger) {
+	ctx = application.WithRequestID(ctx, request)
+	n, err := svc.SettleAbandonedAttempts(ctx)
+	if err != nil {
+		log.LogAttrs(ctx, slog.LevelError, "stopped settling the abandoned model attempts",
+			application.RequestAttrs(ctx, slog.String("error", err.Error()))...)
+		return
+	}
+	if n > 0 {
+		log.LogAttrs(ctx, slog.LevelInfo, "settled the abandoned model attempts",
+			application.RequestAttrs(ctx, slog.Int("settled", n))...)
 	}
 }
 
