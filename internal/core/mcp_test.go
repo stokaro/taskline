@@ -164,8 +164,11 @@ func testMCPBridgeOnTheCore(c *qt.C, rev string) {
 	e.register("codex-personal")
 	a := e.agent("codex-personal", rev)
 	c.Assert(a.tools(c), qt.DeepEquals, []string{
-		mcp.ToolContextGet, mcp.ToolContextPark, mcp.ToolContextResume, mcp.ToolGroupsList, mcp.ToolTasksAssignOrganization,
-		mcp.ToolTasksCancel, mcp.ToolTasksComplete, mcp.ToolTasksCreate, mcp.ToolTasksGet, mcp.ToolTasksList, mcp.ToolTasksMove,
+		mcp.ToolContextGet, mcp.ToolContextPark, mcp.ToolContextResume, mcp.ToolGroupsList,
+		mcp.ToolProposalsAccept, mcp.ToolProposalsDismiss, mcp.ToolProposalsList,
+		mcp.ToolSourcesList, mcp.ToolSourcesRefresh, mcp.ToolSourcesRuns,
+		mcp.ToolTasksAssignOrganization, mcp.ToolTasksCancel, mcp.ToolTasksComplete, mcp.ToolTasksCreate,
+		mcp.ToolTasksGet, mcp.ToolTasksList, mcp.ToolTasksMove,
 		mcp.ToolTasksReopen, mcp.ToolTasksSearch, mcp.ToolTasksSnooze, mcp.ToolTasksUpdate,
 	})
 
