@@ -8,6 +8,7 @@ struct ContextChangesSection: View {
     @State private var loaded = false
     @State private var changes: [IPC.ContextChange] = []
     @State private var nextAfter: Int64?
+    @State private var coverageIncomplete = false
     @State private var busy = false
     @State private var problem: LocalizedStringResource?
 
@@ -16,7 +17,10 @@ struct ContextChangesSection: View {
             if let problem {
                 Text(problem).font(.caption).foregroundStyle(Color(.alertText))
             }
-            if changes.isEmpty && loaded && nextAfter == nil {
+            if loaded && coverageIncomplete {
+                Text("Context coverage is incomplete.").foregroundStyle(Color(.secondaryText))
+            }
+            if changes.isEmpty && loaded && nextAfter == nil && !coverageIncomplete && problem == nil {
                 Text("No new facts or decisions.").foregroundStyle(Color(.secondaryText))
             }
             if !changes.isEmpty {
@@ -47,6 +51,13 @@ struct ContextChangesSection: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(verbatim: change.statement.item.statement.text).textSelection(.enabled)
             if let reason = change.statement.item.statement.reason { Text(verbatim: reason).font(.caption) }
+            if change.source != nil {
+                if let sourceURL = change.sourceURL.flatMap(URL.init(string:)) {
+                    Link("Source Evidence Changed", destination: sourceURL).font(.caption)
+                } else {
+                    Text("Source Evidence Changed").font(.caption).foregroundStyle(Color(.secondaryText))
+                }
+            }
             if change.statement.verification != .current {
                 Text("Source verification is incomplete.").font(.caption).foregroundStyle(Color(.secondaryText))
             }
@@ -70,6 +81,7 @@ struct ContextChangesSection: View {
             guard !Task.isCancelled else { return }
             changes = after == nil ? page.changes : changes + page.changes
             nextAfter = page.more ? page.changes.last?.id : nil
+            coverageIncomplete = page.coverageIncomplete
             loaded = true
             problem = nil
         } catch {

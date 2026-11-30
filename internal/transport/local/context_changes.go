@@ -31,12 +31,19 @@ func (s *Server) contextChanges(ctx context.Context, actor application.Actor, pa
 	if err != nil {
 		return nil, err
 	}
-	out := ipc.ContextChangesResult{Changes: make([]ipc.ContextChange, 0, len(page.Changes)), More: page.More}
+	out := ipc.ContextChangesResult{
+		Changes: make([]ipc.ContextChange, 0, len(page.Changes)), More: page.More, CoverageIncomplete: page.CoverageIncomplete,
+	}
 	for i := range page.Changes {
 		change := &page.Changes[i]
-		out.Changes = append(out.Changes, ipc.ContextChange{
+		row := ipc.ContextChange{
 			ID: change.Change.Sequence, ChangedAt: change.Change.ChangedAt, Statement: ipc.ContextItemViewOf(change.View),
-		})
+			SourceURL: change.SourceURL,
+		}
+		if ref := change.Change.Source; !ref.Evidence.IsZero() {
+			row.Source = &ipc.ContextEvidenceRef{EvidenceID: ref.Evidence.String(), Revision: int64(ref.Revision)}
+		}
+		out.Changes = append(out.Changes, row)
 	}
 	return out, nil
 }

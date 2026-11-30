@@ -470,6 +470,9 @@ type Tx interface {
 	UpdateReminder(ctx context.Context, r domain.Reminder, expected domain.Revision) error
 	// AppendContextChange records a material change to one scope's knowledge.
 	AppendContextChange(ctx context.Context, item *domain.ContextItem) error
+	// AppendEvidenceContextChanges signals the active interpretations affected
+	// by a source revision without changing their statements.
+	AppendEvidenceContextChanges(ctx context.Context, ws domain.WorkspaceID, source domain.EvidenceRef, at time.Time) error
 	// ExposeContextChange records one exact result offered to its principal.
 	ExposeContextChange(ctx context.Context, ws domain.WorkspaceID, p domain.PrincipalID, sequence int64, at time.Time) error
 	// MarkContextChangeSeen acknowledges one exposed change in the selected scope.

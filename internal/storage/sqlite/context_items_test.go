@@ -19,8 +19,8 @@ func TestContextItemsKeepVersionsAndRecheckOnlyTheirEvidence(t *testing.T) {
 	e.put("a", "Review date December 10", 1)
 	e.put("b", "Release lead assigned", 2)
 	e.scan(c)
-	first := recordSourceContextItem(c, e, "a", "The review is December 10.")
-	second := recordSourceContextItem(c, e, "b", "The release lead was chosen.")
+	first := recordSourceContextItem(c, e, "a", "The review is December 10.", domain.ContextTarget{})
+	second := recordSourceContextItem(c, e, "b", "The release lead was chosen.", domain.ContextTarget{})
 	a := first.Statement.Evidence[0]
 	e.put("a", "Review date December 12", 11)
 	e.scan(c)
@@ -67,7 +67,7 @@ func TestContextItemsKeepVersionsAndRecheckOnlyTheirEvidence(t *testing.T) {
 	c.Assert(head.Verification, qt.Equals, application.ContextVerificationDue)
 }
 
-func recordSourceContextItem(c *qt.C, e *collectionEnv, external, text string) domain.ContextItem {
+func recordSourceContextItem(c *qt.C, e *collectionEnv, external, text string, target domain.ContextTarget) domain.ContextItem {
 	c.Helper()
 	var refs []domain.EvidenceRef
 	proposals := e.proposals(c)
@@ -79,7 +79,7 @@ func recordSourceContextItem(c *qt.C, e *collectionEnv, external, text string) d
 	}
 	c.Assert(refs, qt.HasLen, 1)
 	res, err := e.svc.RecordContextItem(bounded(c), e.owner, application.RecordContextItem{
-		Workspace: e.ws, Key: e.f.key(), Statement: domain.ContextStatement{
+		Workspace: e.ws, Key: e.f.key(), Target: target, Statement: domain.ContextStatement{
 			Kind: domain.ContextFact, State: domain.ContextCurrent, Text: text, Evidence: refs,
 		},
 	})

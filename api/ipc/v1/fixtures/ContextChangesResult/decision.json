@@ -2,7 +2,7 @@
   "changes": [
     {
       "change_id": 12,
-      "changed_at": "2026-11-27T09:08:00.123456Z",
+      "changed_at": "2026-11-27T09:09:00.123456Z",
       "statement": {
         "item": {
           "id": "7bed8af9-9780-4124-ba8e-ac522d2cbb5c",
@@ -11,16 +11,28 @@
           "statement": {
             "kind": "decision",
             "state": "current",
-            "text": "Review on Fridays."
+            "text": "Review on Fridays.",
+            "evidence": [
+              {
+                "evidence_id": "709fbad7-bdf1-42ae-af33-5c45c2fb76d2",
+                "revision": 3
+              }
+            ]
           },
           "observed_at": "2026-11-27T09:08:00.123456Z",
           "recorded_at": "2026-11-27T09:08:00.123456Z",
           "recorded_by": "6a1d2c3b-4e5f-4a7b-8c9d-0e1f2a3b4c5d"
         },
-        "verification": "current",
+        "verification": "due",
         "verified_at": "2026-11-27T09:08:00.123456Z"
-      }
+      },
+      "source": {
+        "evidence_id": "709fbad7-bdf1-42ae-af33-5c45c2fb76d2",
+        "revision": 4
+      },
+      "source_url": "https://example.test/decisions/1"
     }
   ],
-  "more": false
+  "more": false,
+  "coverage_incomplete": true
 }

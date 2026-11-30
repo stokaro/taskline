@@ -3,10 +3,13 @@ package sqlite_test
 import (
 	"path/filepath"
 	"testing"
+	"time"
 
 	qt "github.com/frankban/quicktest"
 
 	"github.com/stokaro/taskline/internal/application"
+	"github.com/stokaro/taskline/internal/connectors/fake"
+	"github.com/stokaro/taskline/internal/connectors/schedule"
 	"github.com/stokaro/taskline/internal/domain"
 	"github.com/stokaro/taskline/internal/storage/sqlite"
 )
@@ -57,6 +60,69 @@ func TestContextSeenAcknowledgesOnlyWhatWasExposed(t *testing.T) {
 	c.Assert(left.Changes[0].View.Item.Statement.Text, qt.Equals, "The review moved to Friday.")
 	c.Assert(left.More, qt.IsFalse)
 	c.Assert(readTaskWithReview(c, e, task.ID()).Task.Revision(), qt.Equals, task.Revision())
+}
+
+func TestContextSourceRevisionIsASeparateUnseenChange(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newCollectionEnv(c, fake.Config{})
+	task := reviewTask(c, e.provenanceEnv, "Review the supplier plan")
+	target := domain.TaskContext(task.ID())
+	other := domain.TaskContext(reviewTask(c, e.provenanceEnv, "Another project").ID())
+	e.put("a", "Review date December 10", 1)
+	e.put("b", "Delivery owner assigned", 2)
+	e.scan(c)
+	item := recordSourceContextItem(c, e, "a", "The review is December 10.", target)
+	recordSourceContextItem(c, e, "b", "The delivery owner was chosen.", other)
+	seen := changesOfContext(c, e.provenanceEnv, target)
+	c.Assert(seen.CoverageIncomplete, qt.IsTrue)
+	markOnlyContextChange(c, e.provenanceEnv, target, seen)
+	markOnlyContextChange(c, e.provenanceEnv, other, changesOfContext(c, e.provenanceEnv, other))
+
+	e.setSchedule(c, 0, schedule.Schedule{Kind: schedule.KindInterval, Every: time.Hour}, 0)
+	run := e.claimRun(c)
+	reading := changesOfContext(c, e.provenanceEnv, target)
+	c.Assert(reading.Changes, qt.HasLen, 0)
+	c.Assert(reading.CoverageIncomplete, qt.IsTrue)
+	_, err := e.svc.FinishSourceRun(bounded(c), e.owner.Principal, application.FinishSourceRun{
+		Workspace: e.ws, Run: run.ID, Generation: run.Generation, Outcome: application.RunOutcome{Pages: 1},
+	})
+	c.Assert(err, qt.IsNil)
+	c.Assert(changesOfContext(c, e.provenanceEnv, target).CoverageIncomplete, qt.IsFalse)
+
+	e.put("a", "Review date December 12", 11)
+	e.scan(c)
+	change := changesOfContext(c, e.provenanceEnv, target)
+	c.Assert(change.Changes, qt.HasLen, 1)
+	row := change.Changes[0]
+	ref := item.Statement.Evidence[0]
+	c.Assert(row.Change.Source, qt.Equals, domain.EvidenceRef{Evidence: ref.Evidence, Revision: ref.Revision + 1})
+	c.Assert(row.SourceURL, qt.Not(qt.Equals), "")
+	same(c, row.View.Item, item)
+	c.Assert(row.View.Verification, qt.Equals, application.ContextVerificationDue)
+	c.Assert(changesOfContext(c, e.provenanceEnv, other).Changes, qt.HasLen, 0)
+	markOnlyContextChange(c, e.provenanceEnv, target, change)
+	e.scan(c)
+	c.Assert(changesOfContext(c, e.provenanceEnv, target).Changes, qt.HasLen, 0)
+
+	e.source.Delete(e.account, e.resource, "a", sourceMinute(21))
+	e.scan(c)
+	assertContextSeenRestores(c, e.provenanceEnv)
+	deleted := changesOfContext(c, e.provenanceEnv, target)
+	c.Assert(deleted.CoverageIncomplete, qt.IsTrue)
+	c.Assert(deleted.Changes, qt.HasLen, 1)
+	c.Assert(deleted.Changes[0].Change.Source.Revision, qt.Equals, ref.Revision+2)
+	c.Assert(deleted.Changes[0].View.Verification, qt.Equals, application.ContextVerificationUnknown)
+	c.Assert(readTaskWithReview(c, e.provenanceEnv, task.ID()).Task.Revision(), qt.Equals, task.Revision())
+}
+
+func markOnlyContextChange(c *qt.C, e *provenanceEnv, target domain.ContextTarget, page application.ContextChangePage) {
+	c.Helper()
+	c.Assert(page.Changes, qt.HasLen, 1)
+	_, err := e.svc.MarkContextSeen(bounded(c), e.owner, application.MarkContextSeen{
+		Workspace: e.ws, Key: e.f.key(), Target: target, ChangeIDs: []int64{page.Changes[0].Change.Sequence},
+	})
+	c.Assert(err, qt.IsNil)
 }
 
 func recordContextChange(c *qt.C, e *provenanceEnv, target domain.ContextTarget, before domain.ContextItem, text string,

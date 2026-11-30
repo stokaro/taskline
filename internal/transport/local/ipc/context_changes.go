@@ -17,17 +17,20 @@ type ContextChangesParams struct {
 	Limit       int    `json:"limit,omitzero" jsonschema:"minimum=1,maximum=20"`
 }
 
-// ContextChange identifies one immutable interpretation exposed to the caller.
+// ContextChange identifies one interpretation change or a new source revision.
 type ContextChange struct {
-	ID        int64           `json:"change_id" jsonschema:"minimum=1"`
-	ChangedAt time.Time       `json:"changed_at"`
-	Statement ContextItemView `json:"statement"`
+	ID        int64               `json:"change_id" jsonschema:"minimum=1"`
+	ChangedAt time.Time           `json:"changed_at"`
+	Statement ContextItemView     `json:"statement"`
+	Source    *ContextEvidenceRef `json:"source,omitempty"`
+	SourceURL string              `json:"source_url,omitzero" jsonschema:"format=uri"`
 }
 
 // ContextChangesResult is one page of unseen changes.
 type ContextChangesResult struct {
-	Changes []ContextChange `json:"changes" jsonschema:"maxItems=20"`
-	More    bool            `json:"more"`
+	Changes            []ContextChange `json:"changes" jsonschema:"maxItems=20"`
+	More               bool            `json:"more"`
+	CoverageIncomplete bool            `json:"coverage_incomplete"`
 }
 
 // MarkContextSeenParams acknowledges exactly the exposed changes named.

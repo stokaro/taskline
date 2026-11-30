@@ -411,6 +411,12 @@ func (c *pageCommit) store(ctx context.Context, e Evidence, change contract.Chan
 	if err := c.tx.RecordEvidenceRevision(ctx, e.Workspace, e.ID, e.MaterialRevision(change)); err != nil {
 		return err
 	}
+	if change != contract.ChangeNew {
+		ref := domain.EvidenceRef{Evidence: e.ID, Revision: e.Revision}
+		if err := c.tx.AppendEvidenceContextChanges(ctx, e.Workspace, ref, e.ChangedAt); err != nil {
+			return err
+		}
+	}
 	if err := c.queue(ctx, e, change); err != nil {
 		return err
 	}

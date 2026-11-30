@@ -2,6 +2,8 @@ package application_test
 
 import (
 	"context"
+	"math"
+	"slices"
 	"time"
 
 	"github.com/stokaro/taskline/internal/application"
@@ -29,9 +31,41 @@ func (tx *memTx) AppendContextChange(_ context.Context, item *domain.ContextItem
 	return nil
 }
 
+func (tx *memTx) AppendEvidenceContextChanges(ctx context.Context, ws domain.WorkspaceID, source domain.EvidenceRef, at time.Time) error {
+	ids, err := tx.ContextItemDependents(ctx, ws, source.Evidence, domain.ContextItemID{}, math.MaxInt)
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		item, err := tx.ContextItem(ctx, ws, id, 0)
+		if err != nil {
+			return err
+		}
+		if item.Target.IsZero() || item.Statement.State == domain.ContextSuperseded || item.Statement.State == domain.ContextRetracted {
+			continue
+		}
+		if !slices.ContainsFunc(item.Statement.Evidence, func(ref domain.EvidenceRef) bool {
+			return ref.Evidence == source.Evidence && ref.Revision < source.Revision
+		}) {
+			continue
+		}
+		changedAt := at
+		if changedAt.Before(item.RecordedAt) {
+			changedAt = item.RecordedAt
+		}
+		latest := int64(len(tx.s.collection.changes)) + 1
+		tx.s.collection.changes = append(tx.s.collection.changes, memContextChange{
+			ws: ws, target: item.Target,
+			change: application.ContextChange{Sequence: latest, Item: id, Revision: item.Revision, ChangedAt: changedAt, Source: source},
+		})
+	}
+	return nil
+}
+
 func (tx *memTx) UnseenContextChanges(_ context.Context, q application.ContextChangeQuery) ([]application.ContextChange, error) {
 	var out []application.ContextChange
-	for _, row := range tx.s.collection.changes {
+	for i := range tx.s.collection.changes {
+		row := &tx.s.collection.changes[i]
 		if row.ws != q.Workspace || row.target != q.Target || row.change.Sequence <= q.After {
 			continue
 		}

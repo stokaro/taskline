@@ -82,7 +82,8 @@ func (c memCollection) printed() []string {
 	for k := range c.items {
 		out = append(out, fmt.Sprintf("context item %v %+v", k, c.items[k]))
 	}
-	for _, delta := range c.changes {
+	for i := range c.changes {
+		delta := &c.changes[i]
 		out = append(out, fmt.Sprintf("context change %+v", delta))
 	}
 	for key, seen := range c.changeReads {

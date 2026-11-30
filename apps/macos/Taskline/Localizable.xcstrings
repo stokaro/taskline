@@ -1291,6 +1291,16 @@
         }
       }
     },
+    "Context coverage is incomplete." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Контекст охвачен не полностью."
+          }
+        }
+      }
+    },
     "Could not add this Telegram bot." : {
       "localizations" : {
         "ru" : {
@@ -5113,6 +5123,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Охват сбора…"
+          }
+        }
+      }
+    },
+    "Source Evidence Changed" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Данные в источнике изменились"
           }
         }
       }

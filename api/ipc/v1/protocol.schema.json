@@ -1635,6 +1635,13 @@
           "format": "date-time",
           "type": "string"
         },
+        "source": {
+          "$ref": "#/$defs/ContextEvidenceRef"
+        },
+        "source_url": {
+          "format": "uri",
+          "type": "string"
+        },
         "statement": {
           "$ref": "#/$defs/ContextItemView"
         }
@@ -1642,7 +1649,8 @@
       "required": [
         "change_id",
         "changed_at",
-        "statement"
+        "statement",
+        "source"
       ],
       "type": "object"
     },
@@ -1685,13 +1693,17 @@
           "maxItems": 20,
           "type": "array"
         },
+        "coverage_incomplete": {
+          "type": "boolean"
+        },
         "more": {
           "type": "boolean"
         }
       },
       "required": [
         "changes",
-        "more"
+        "more",
+        "coverage_incomplete"
       ],
       "type": "object"
     },

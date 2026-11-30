@@ -3,6 +3,7 @@ package application
 import (
 	"cmp"
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"time"
@@ -19,12 +20,13 @@ const CommandMarkContextSeen = "context.mark_seen"
 // KindContextSeen identifies an acknowledged change in the change feed.
 const KindContextSeen = "context_seen"
 
-// ContextChange is a material item version in a task or group context.
+// ContextChange records an item edit or a source revision affecting an item.
 type ContextChange struct {
 	Sequence  int64
 	Item      domain.ContextItemID
 	Revision  domain.Revision
 	ChangedAt time.Time
+	Source    domain.EvidenceRef
 }
 
 // ContextChangeQuery selects one principal's changes in one exact context.
@@ -38,14 +40,16 @@ type ContextChangeQuery struct {
 
 // ContextChangeView is an exposed change with its exact statement version.
 type ContextChangeView struct {
-	Change ContextChange
-	View   ContextItemView
+	Change    ContextChange
+	View      ContextItemView
+	SourceURL string
 }
 
 // ContextChangePage contains unseen changes in sequence order.
 type ContextChangePage struct {
-	Changes []ContextChangeView
-	More    bool
+	Changes            []ContextChangeView
+	More               bool
+	CoverageIncomplete bool
 }
 
 // ListContextChanges exposes exact changes to the caller. Only a separate
@@ -81,7 +85,11 @@ func exposeContextChanges(ctx context.Context, tx Tx, q ContextChangeQuery, at t
 	if err != nil {
 		return ContextChangePage{}, err
 	}
-	page := ContextChangePage{More: len(rows) > want}
+	incomplete, err := contextChangeCoverage(ctx, tx, q.Workspace, q.Target)
+	if err != nil {
+		return ContextChangePage{}, err
+	}
+	page := ContextChangePage{More: len(rows) > want, CoverageIncomplete: incomplete}
 	for _, change := range rows[:min(len(rows), want)] {
 		item, err := tx.ContextItem(ctx, q.Workspace, change.Item, change.Revision)
 		if err != nil {
@@ -94,9 +102,67 @@ func exposeContextChanges(ctx context.Context, tx Tx, q ContextChangeQuery, at t
 		if err := tx.ExposeContextChange(ctx, q.Workspace, q.Principal, change.Sequence, at); err != nil {
 			return ContextChangePage{}, err
 		}
-		page.Changes = append(page.Changes, ContextChangeView{Change: change, View: view})
+		row := ContextChangeView{Change: change, View: view}
+		if !change.Source.Evidence.IsZero() {
+			evidence, err := tx.Evidence(ctx, q.Workspace, change.Source.Evidence)
+			if err != nil {
+				return ContextChangePage{}, err
+			}
+			if domain.CheckWebURL(evidence.URL, "source_url") == nil {
+				row.SourceURL = evidence.URL
+			}
+		}
+		page.Changes = append(page.Changes, row)
 	}
 	return page, nil
+}
+
+func contextChangeCoverage(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, target domain.ContextTarget) (bool, error) {
+	ids, err := tx.ContextItemIDs(ctx, ws, target, domain.ContextItemID{}, MaxContextItems+1)
+	if err != nil || len(ids) > MaxContextItems {
+		return len(ids) > MaxContextItems, err
+	}
+	checked := map[domain.EvidenceID]struct{}{}
+	for _, id := range ids {
+		item, err := tx.ContextItem(ctx, ws, id, 0)
+		if err != nil {
+			return false, err
+		}
+		if item.Statement.State == domain.ContextRetracted || item.Statement.State == domain.ContextSuperseded {
+			continue
+		}
+		for _, ref := range item.Statement.Evidence {
+			if _, ok := checked[ref.Evidence]; ok {
+				continue
+			}
+			incomplete, err := incompleteEvidenceCoverage(ctx, tx, ws, ref.Evidence)
+			if err != nil || incomplete {
+				return incomplete, err
+			}
+			checked[ref.Evidence] = struct{}{}
+		}
+	}
+	return false, nil
+}
+
+func incompleteEvidenceCoverage(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, id domain.EvidenceID) (bool, error) {
+	e, err := tx.Evidence(ctx, ws, id)
+	if err != nil || e.State != EvidencePresent || e.VerifiedAt.IsZero() {
+		return true, err
+	}
+	conn, err := tx.SourceConnection(ctx, ws, e.Connection)
+	if errors.Is(err, ErrNotFound) {
+		return true, nil
+	}
+	if err != nil || !conn.Selects(e.Resource) {
+		return true, err
+	}
+	runs, err := tx.SourceRuns(ctx, ws, e.Connection, e.Resource, 1)
+	if err != nil || len(runs) == 0 {
+		return true, err
+	}
+	run := &runs[0]
+	return run.FinishedAt.IsZero() || run.InFlight || run.Coverage != CoverageComplete, nil
 }
 
 // MarkContextSeen names the exact changes the principal read in one context.

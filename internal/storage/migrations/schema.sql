@@ -318,9 +318,16 @@ CREATE TABLE context_changes (
     item_id       TEXT NOT NULL,
     item_revision INTEGER NOT NULL CHECK (item_revision >= 1),
     recorded_at   TEXT NOT NULL,
+    source_evidence_id TEXT,
+    source_revision INTEGER,
     UNIQUE (workspace_id, sequence),
+    CHECK ((source_evidence_id IS NULL) = (source_revision IS NULL)),
     FOREIGN KEY (workspace_id, item_id, item_revision)
-        REFERENCES context_item_versions (workspace_id, item_id, revision)
+        REFERENCES context_item_versions (workspace_id, item_id, revision),
+    FOREIGN KEY (workspace_id, item_id, item_revision, source_evidence_id)
+        REFERENCES context_item_evidence (workspace_id, item_id, item_revision, evidence_id),
+    FOREIGN KEY (workspace_id, source_evidence_id, source_revision)
+        REFERENCES source_evidence_revisions (workspace_id, evidence_id, revision)
 ) STRICT;
 
 CREATE TABLE context_item_evidence (
@@ -1368,6 +1375,10 @@ CREATE INDEX command_receipts_by_result_entity ON command_receipts (workspace_id
 
 CREATE UNIQUE INDEX command_receipts_key
     ON command_receipts (authority_lineage, actor_id, ifnull(client_id, ''), idempotency_key);
+
+CREATE UNIQUE INDEX context_changes_by_source_revision
+    ON context_changes (workspace_id, item_id, item_revision, source_evidence_id, source_revision)
+    WHERE source_revision IS NOT NULL;
 
 CREATE INDEX context_changes_by_target ON context_changes (workspace_id, target_kind, target_id, sequence);
 

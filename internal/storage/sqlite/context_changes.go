@@ -23,9 +23,27 @@ func (t txn) AppendContextChange(ctx context.Context, item *domain.ContextItem) 
 	return nil
 }
 
+func (t txn) AppendEvidenceContextChanges(ctx context.Context, ws domain.WorkspaceID, source domain.EvidenceRef, at time.Time) error {
+	_, err := t.tx.ExecContext(ctx, `INSERT INTO context_changes
+          (workspace_id, target_kind, target_id, item_id, item_revision, recorded_at, source_evidence_id, source_revision)
+          SELECT d.workspace_id, CASE WHEN i.task_id IS NULL THEN 'group' ELSE 'task' END,
+              coalesce(i.task_id, i.group_id), d.item_id, d.item_revision, max(v.recorded_at, ?4), d.evidence_id, ?3
+          FROM context_item_evidence AS d
+          JOIN context_items AS i ON i.workspace_id = d.workspace_id AND i.id = d.item_id
+            AND i.head_revision = d.item_revision
+          JOIN context_item_versions AS v ON v.workspace_id = d.workspace_id AND v.item_id = d.item_id
+            AND v.revision = d.item_revision
+          WHERE d.workspace_id = ?1 AND d.evidence_id = ?2 AND d.is_head = 1 AND d.evidence_revision < ?3
+            AND (i.task_id IS NOT NULL OR i.group_id IS NOT NULL) AND v.state IN ('current', 'proposed', 'disputed')
+          ORDER BY d.item_id
+          ON CONFLICT (workspace_id, item_id, item_revision, source_evidence_id, source_revision)
+            WHERE source_revision IS NOT NULL DO NOTHING`, ws.String(), source.Evidence.String(), int64(source.Revision), formatTime(at))
+	return insertError("record affected context changes", err)
+}
+
 func (t txn) UnseenContextChanges(ctx context.Context, q application.ContextChangeQuery) ([]application.ContextChange, error) {
 	return queryAll(ctx, t.tx, "list unseen context changes", scanContextChange, `
-          SELECT c.sequence, c.item_id, c.item_revision, c.recorded_at
+          SELECT c.sequence, c.item_id, c.item_revision, c.recorded_at, c.source_evidence_id, c.source_revision
           FROM context_changes AS c
           WHERE c.workspace_id = ? AND c.target_kind = ? AND c.target_id = ? AND c.sequence > ?
             AND NOT EXISTS (SELECT 1 FROM context_change_reads AS r
@@ -37,13 +55,20 @@ func (t txn) UnseenContextChanges(ctx context.Context, q application.ContextChan
 func scanContextChange(row scanner) (application.ContextChange, error) {
 	var r application.ContextChange
 	var id, stamp string
-	if err := row.Scan(&r.Sequence, &id, &r.Revision, &stamp); err != nil {
+	var evidenceID sql.NullString
+	var revision sql.NullInt64
+	if err := row.Scan(&r.Sequence, &id, &r.Revision, &stamp, &evidenceID, &revision); err != nil {
 		return r, errx.Wrap("read a context change", err)
 	}
 	var idErr, stampErr error
 	r.Item, idErr = domain.ParseContextItemID(id)
 	r.ChangedAt, stampErr = parseTime(stamp)
-	if err := errors.Join(idErr, stampErr); err != nil {
+	var evidenceErr error
+	if evidenceID.Valid {
+		r.Source.Evidence, evidenceErr = domain.ParseEvidenceID(evidenceID.String)
+		r.Source.Revision = domain.Revision(revision.Int64)
+	}
+	if err := errors.Join(idErr, stampErr, evidenceErr); err != nil {
 		return application.ContextChange{}, corrupt("read a context change", err)
 	}
 	return r, nil
@@ -97,11 +122,15 @@ func maxInstant(a, b time.Time) time.Time {
 
 func restoreContextChanges(ctx context.Context, tx *sql.Tx) error {
 	if err := eachRecord(ctx, tx, "context change", `SELECT c.sequence, c.target_kind, c.target_id, c.recorded_at,
-           i.task_id, i.group_id, v.recorded_at
+           i.task_id, i.group_id, v.recorded_at, c.source_revision, d.evidence_revision, r.recorded_at
            FROM context_changes AS c
            JOIN context_items AS i ON i.workspace_id = c.workspace_id AND i.id = c.item_id
            JOIN context_item_versions AS v ON v.workspace_id = c.workspace_id AND v.item_id = c.item_id
-              AND v.revision = c.item_revision`, restoreContextChange); err != nil {
+              AND v.revision = c.item_revision
+           LEFT JOIN context_item_evidence AS d ON d.workspace_id = c.workspace_id AND d.item_id = c.item_id
+              AND d.item_revision = c.item_revision AND d.evidence_id = c.source_evidence_id
+           LEFT JOIN source_evidence_revisions AS r ON r.workspace_id = c.workspace_id
+              AND r.evidence_id = c.source_evidence_id AND r.revision = c.source_revision`, restoreContextChange); err != nil {
 		return err
 	}
 	return eachRecord(ctx, tx, "context change acknowledgement",
@@ -110,8 +139,9 @@ func restoreContextChanges(ctx context.Context, tx *sql.Tx) error {
 
 func restoreContextChange(row scanner) error {
 	var kind, id, changed, recorded string
-	var task, group sql.NullString
-	if err := row.Scan(&kind, &id, &changed, &task, &group, &recorded); err != nil {
+	var task, group, sourceAt sql.NullString
+	var source, cited sql.NullInt64
+	if err := row.Scan(&kind, &id, &changed, &task, &group, &recorded, &source, &cited, &sourceAt); err != nil {
 		return err
 	}
 	if (kind != domain.ContextKindTask || task.String != id) && (kind != domain.ContextKindGroup || group.String != id) {
@@ -124,6 +154,15 @@ func restoreContextChange(row scanner) error {
 	}
 	if at.Before(version) {
 		return errors.New("context change precedes the cited item version")
+	}
+	if source.Valid {
+		updated, err := parseTime(sourceAt.String)
+		if err != nil {
+			return err
+		}
+		if !cited.Valid || source.Int64 <= cited.Int64 || !at.Equal(maxInstant(version, updated)) {
+			return errors.New("context change disagrees with the source or cited evidence revision")
+		}
 	}
 	return nil
 }
