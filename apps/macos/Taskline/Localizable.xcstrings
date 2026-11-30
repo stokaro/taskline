@@ -224,6 +224,46 @@
         }
       }
     },
+    "AI Keys" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ключи ИИ"
+          }
+        }
+      }
+    },
+    "AI Keys…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ключи ИИ…"
+          }
+        }
+      }
+    },
+    "API Key" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ключ API"
+          }
+        }
+      }
+    },
+    "Add AI Key…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавить ключ ИИ…"
+          }
+        }
+      }
+    },
     "Add Contact" : {
       "localizations" : {
         "ru" : {
@@ -530,6 +570,36 @@
         }
       }
     },
+    "Available" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Доступен"
+          }
+        }
+      }
+    },
+    "Awaiting First Use" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ещё не использовался"
+          }
+        }
+      }
+    },
+    "Budget Window in Seconds" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Окно бюджета в секундах"
+          }
+        }
+      }
+    },
     "Cancel" : {
       "localizations" : {
         "ru" : {
@@ -660,6 +730,16 @@
         }
       }
     },
+    "Check the key name, models, and provider endpoint." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверьте имя ключа, модели и адрес провайдера."
+          }
+        }
+      }
+    },
     "Check the name, notes, and contact methods." : {
       "localizations" : {
         "ru" : {
@@ -702,12 +782,32 @@
         }
       }
     },
+    "Clear Key Backoff" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разрешить повтор"
+          }
+        }
+      }
+    },
     "Click the checklist icon at the top of the screen to capture or complete a task from any app. If the menu bar hides it, open Taskline from the Dock or Spotlight." : {
       "localizations" : {
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Нажмите значок списка вверху экрана, чтобы добавить или выполнить задачу из любой программы. Если строка меню его скрывает, откройте Taskline из Dock или через Spotlight."
+          }
+        }
+      }
+    },
+    "Close" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Закрыть"
           }
         }
       }
@@ -820,6 +920,16 @@
         }
       }
     },
+    "Concurrent Request Limit" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Лимит одновременных запросов"
+          }
+        }
+      }
+    },
     "Connect to the Taskline core again" : {
       "localizations" : {
         "ru" : {
@@ -881,12 +991,52 @@
         }
       }
     },
+    "Could not change this AI key." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось изменить этот ключ ИИ."
+          }
+        }
+      }
+    },
+    "Could not load AI key status." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось загрузить состояние ключей ИИ."
+          }
+        }
+      }
+    },
     "Could not load this contact." : {
       "localizations" : {
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Не удалось загрузить контакт."
+          }
+        }
+      }
+    },
+    "Could not save this AI key. Try again." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось сохранить ключ ИИ. Попробуйте ещё раз."
+          }
+        }
+      }
+    },
+    "Could not save this budget. Close and refresh the key status." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось сохранить бюджет. Закройте окно и обновите состояние ключа."
           }
         }
       }
@@ -1048,6 +1198,26 @@
         }
       }
     },
+    "Disable Key" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отключить ключ"
+          }
+        }
+      }
+    },
+    "Disabled" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отключён"
+          }
+        }
+      }
+    },
     "Discard" : {
       "localizations" : {
         "ru" : {
@@ -1095,6 +1265,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Срок сегодня"
+          }
+        }
+      }
+    },
+    "Edit Budget…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изменить бюджет…"
           }
         }
       }
@@ -1150,6 +1330,16 @@
         }
       }
     },
+    "Enable Key" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Включить ключ"
+          }
+        }
+      }
+    },
     "End Snooze" : {
       "comment" : "A button and a menu item that end the snooze of a task.",
       "localizations" : {
@@ -1171,6 +1361,16 @@
         }
       }
     },
+    "Enter a window from 60 seconds to 31 days and nonnegative limits." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Введите окно от 60 секунд до 31 дня и неотрицательные лимиты."
+          }
+        }
+      }
+    },
     "Files are not added to tasks. Drop text or a web link instead." : {
       "localizations" : {
         "ru" : {
@@ -1188,6 +1388,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Из группы (%@)"
+          }
+        }
+      }
+    },
+    "General Key" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Универсальный ключ"
+          }
+        }
+      }
+    },
+    "General keys can process personal notes and notes from any organization." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Универсальные ключи могут обрабатывать личные заметки и заметки любой организации."
           }
         }
       }
@@ -1428,6 +1648,16 @@
         }
       }
     },
+    "Key Actions" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Действия с ключом"
+          }
+        }
+      }
+    },
     "Label" : {
       "comment" : "The field for a link's label.",
       "localizations" : {
@@ -1606,6 +1836,16 @@
         }
       }
     },
+    "Model Names" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Имена моделей"
+          }
+        }
+      }
+    },
     "Move Down" : {
       "localizations" : {
         "ru" : {
@@ -1679,6 +1919,16 @@
         }
       }
     },
+    "Needs Attention" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Требует внимания"
+          }
+        }
+      }
+    },
     "New Group" : {
       "localizations" : {
         "ru" : {
@@ -1747,6 +1997,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Через неделю"
+          }
+        }
+      }
+    },
+    "No AI keys configured." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ключи ИИ не настроены."
           }
         }
       }
@@ -2326,6 +2586,16 @@
         }
       }
     },
+    "Paused" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На паузе"
+          }
+        }
+      }
+    },
     "People" : {
       "comment" : "The people section of a task card.",
       "localizations" : {
@@ -2408,6 +2678,26 @@
         }
       }
     },
+    "Provider" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Провайдер"
+          }
+        }
+      }
+    },
+    "Provider Endpoint" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Адрес API провайдера"
+          }
+        }
+      }
+    },
     "Quick Capture" : {
       "comment" : "The panel that captures a task from any app, its menu item and its window title.",
       "localizations" : {
@@ -2467,6 +2757,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Повторное подключение к ядру Taskline…"
+          }
+        }
+      }
+    },
+    "Refresh Status" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обновить состояние"
           }
         }
       }
@@ -2776,6 +3076,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Продолжить контекст"
+          }
+        }
+      }
+    },
+    "Resume Key" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Возобновить работу ключа"
           }
         }
       }
@@ -3995,6 +4305,26 @@
         }
       }
     },
+    "Token Limit" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Лимит токенов"
+          }
+        }
+      }
+    },
+    "Tokens Used" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Использовано токенов"
+          }
+        }
+      }
+    },
     "Tomorrow" : {
       "comment" : "An entry of the Add Reminder menu: a reminder tomorrow at 09:00.",
       "localizations" : {
@@ -4222,6 +4552,16 @@
         }
       }
     },
+    "Use 0 for unlimited tokens or concurrent requests." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Укажите 0, чтобы снять лимит токенов или одновременных запросов."
+          }
+        }
+      }
+    },
     "Use My Note" : {
       "comment" : "Saves the typed note over the one that changed.",
       "localizations" : {
@@ -4239,6 +4579,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ожидает"
+          }
+        }
+      }
+    },
+    "Waiting to Retry" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ожидает повтора"
           }
         }
       }

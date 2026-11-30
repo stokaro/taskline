@@ -10,6 +10,7 @@ struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @State private var loginItem = SMAppService.mainApp.status
     @State private var loginProblem: String?
+    @State private var showsInferenceKeys = false
 
     var body: some View {
         Form {
@@ -74,6 +75,10 @@ struct SettingsView: View {
                         .accessibilityIdentifier("settings.notifications.denied")
                 }
             }
+            Section {
+                Button("AI Keys…") { showsInferenceKeys = true }
+                    .accessibilityIdentifier("settings.inferenceKeys")
+            }
         }
         .formStyle(.grouped)
         .frame(width: 480)
@@ -92,6 +97,9 @@ struct SettingsView: View {
             loginItem = SMAppService.mainApp.status
         }
         .task { await model.notifications.reconcile() }
+        .sheet(isPresented: $showsInferenceKeys) {
+            InferenceKeysView()
+        }
     }
 
     private var showsContext: Binding<Bool> {

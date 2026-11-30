@@ -206,6 +206,12 @@ final class AccessibilityAuditTests: XCTestCase {
         let dockIcon = app.descendants(matching: .any)["settings.dockIcon"]
         XCTAssert(dockIcon.waitForExistence(timeout: 10), "Cmd+, did not open Settings")
         try audit(app, "settings window")
+        app.buttons["settings.inferenceKeys"].click()
+        let empty = app.staticTexts["inference.empty"]
+        XCTAssert(empty.waitForExistence(timeout: 10), "AI key settings did not work without configured providers")
+        try audit(app, "AI key settings")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssert(empty.waitForNonExistence(timeout: 5))
         app.typeKey("w", modifierFlags: .command)
         taskline.quit()
     }
