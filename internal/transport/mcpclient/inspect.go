@@ -64,14 +64,10 @@ func inspectStdio(ctx context.Context, spec Stdio, version string) (out Inspecti
 			out, timedOut, err = Inspection{}, false, errors.Join(err, cleanupErr)
 		}
 	}()
-	transport := &negotiatedStdio{base: process.transport, legacy: version == legacyProtocol}
+	transport := &negotiatedTransport{base: process.transport, legacy: version == legacyProtocol}
 	connectCtx, cancel := context.WithTimeout(ctx, discoverTimeout)
 	defer cancel()
-	client := mcpsdk.NewClient(&mcpsdk.Implementation{Name: "Taskline", Version: "1"}, &mcpsdk.ClientOptions{
-		Capabilities:   &mcpsdk.ClientCapabilities{},
-		Logger:         slog.New(slog.DiscardHandler),
-		MultiRoundTrip: &mcpsdk.MultiRoundTripOptions{Disabled: true},
-	})
+	client := inspectionClient()
 	session, err := client.Connect(connectCtx, transport, &mcpsdk.ClientSessionOptions{ProtocolVersion: version})
 	if err != nil {
 		timedOut = version == modernProtocol && connectCtx.Err() == context.DeadlineExceeded && transport.unanswered()
@@ -83,6 +79,14 @@ func inspectStdio(ctx context.Context, spec Stdio, version string) (out Inspecti
 		}
 	}()
 	return describeSession(ctx, session)
+}
+
+func inspectionClient() *mcpsdk.Client {
+	return mcpsdk.NewClient(&mcpsdk.Implementation{Name: "Taskline", Version: "1"}, &mcpsdk.ClientOptions{
+		Capabilities:   &mcpsdk.ClientCapabilities{},
+		Logger:         slog.New(slog.DiscardHandler),
+		MultiRoundTrip: &mcpsdk.MultiRoundTripOptions{Disabled: true},
+	})
 }
 
 func describeSession(ctx context.Context, session *mcpsdk.ClientSession) (Inspection, bool, error) {

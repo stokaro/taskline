@@ -17,10 +17,10 @@ const (
 	methodDiscover = "server/discover"
 )
 
-// negotiatedStdio enforces Taskline's permitted handshake fallback while
+// negotiatedTransport enforces Taskline's permitted handshake fallback while
 // the SDK handles framing, method IDs and protocol metadata.
-type negotiatedStdio struct {
-	base     *mcpsdk.IOTransport
+type negotiatedTransport struct {
+	base     mcpsdk.Transport
 	legacy   bool
 	mu       sync.Mutex
 	discover jsonrpc.ID
@@ -28,7 +28,7 @@ type negotiatedStdio struct {
 	fallback bool
 }
 
-func (t *negotiatedStdio) Connect(ctx context.Context) (mcpsdk.Connection, error) {
+func (t *negotiatedTransport) Connect(ctx context.Context) (mcpsdk.Connection, error) {
 	conn, err := t.base.Connect(ctx)
 	if err != nil {
 		return nil, err
@@ -36,7 +36,7 @@ func (t *negotiatedStdio) Connect(ctx context.Context) (mcpsdk.Connection, error
 	return &negotiationConn{Connection: conn, probe: t}, nil
 }
 
-func (t *negotiatedStdio) unanswered() bool {
+func (t *negotiatedTransport) unanswered() bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	return !t.replied && t.discover.IsValid()
@@ -44,7 +44,7 @@ func (t *negotiatedStdio) unanswered() bool {
 
 type negotiationConn struct {
 	mcpsdk.Connection
-	probe *negotiatedStdio
+	probe *negotiatedTransport
 }
 
 func (c *negotiationConn) Read(ctx context.Context) (jsonrpc.Message, error) {
@@ -55,7 +55,7 @@ func (c *negotiationConn) Read(ctx context.Context) (jsonrpc.Message, error) {
 	return msg, err
 }
 
-func (t *negotiatedStdio) received(r *jsonrpc.Response) {
+func (t *negotiatedTransport) received(r *jsonrpc.Response) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if !t.discover.IsValid() || r.ID != t.discover {
@@ -95,7 +95,7 @@ func (c *negotiationConn) Write(ctx context.Context, message jsonrpc.Message) er
 	return c.Connection.Write(ctx, message)
 }
 
-func (t *negotiatedStdio) allow(req *jsonrpc.Request) bool {
+func (t *negotiatedTransport) allow(req *jsonrpc.Request) bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	switch req.Method {
