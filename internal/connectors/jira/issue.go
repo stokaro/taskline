@@ -89,7 +89,7 @@ func (i *issue) content(out *contract.Item) {
 	body.add(&i.Fields.Description, 0)
 	comments := i.Fields.Comments.Comments
 	for j := range min(len(comments), maxComments) {
-		body.WriteString("\n")
+		_ = body.WriteByte('\n')
 		body.add(&comments[j].Body, 0)
 		if p := comments[j].Author.party(); p != (contract.Party{}) {
 			out.Participants = append(out.Participants, p)
@@ -117,9 +117,9 @@ func (w *adfText) add(n *adf, depth int) {
 	}
 	switch n.Type {
 	case "text":
-		w.WriteString(n.Text)
+		_, _ = w.WriteString(n.Text)
 	case "hardBreak":
-		w.WriteByte('\n')
+		_ = w.WriteByte('\n')
 	case "media", "mediaSingle", "mediaGroup":
 		w.truncated = true
 	}
@@ -128,6 +128,6 @@ func (w *adfText) add(n *adf, depth int) {
 	}
 	switch n.Type {
 	case "paragraph", "heading", "listItem":
-		w.WriteByte('\n')
+		_ = w.WriteByte('\n')
 	}
 }

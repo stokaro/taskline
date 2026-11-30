@@ -262,6 +262,14 @@ taskline source set-token CONNECTION_ID --token-file /path/to/private-token
 taskline source schedule CONNECTION_ID 'project = WORK ORDER BY updated DESC' --every 15m --revision 0 --capability search
 ```
 
+For Linear, register `WORKSPACE_UUID/USER_UUID/SLUG` and a selection of `team/UUID`, `project/UUID`, or `assignee/UUID`. The helper verifies the workspace and viewer with a read-only OAuth token before polling selected issues in an update window. It retains the issue UUID, canonical workspace link, status, due date, and available author and assignee. Partial GraphQL errors stop the page before the cursor advances. This read uses pagination and partial coverage. Deletion signals and automatic OAuth renewal are open. Verified 2026-11-30 against [Linear's GraphQL API](https://linear.app/developers/graphql), [filtering](https://linear.app/developers/filtering), and [pagination](https://linear.app/developers/pagination).
+
+```sh
+taskline source add linear WORKSPACE_UUID/USER_UUID/northwind team/TEAM_UUID --organization ORGANIZATION_ID
+taskline source set-token CONNECTION_ID --token-file /path/to/private-token
+taskline source schedule CONNECTION_ID team/TEAM_UUID --every 15m --revision 0 --capability search
+```
+
 MCP provides `sources_list`, `sources_runs`, `sources_refresh`, and the admin-only `sources_set_schedule`.
 The `proposals_list`, `proposals_accept`, and `proposals_dismiss` tools use the same evidence and revision checks.
 

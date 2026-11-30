@@ -124,7 +124,8 @@ func TestJiraRefusesAnotherAccountBeforeReadingIssues(t *testing.T) {
 
 const closedIssue = `{"nextPageToken":"next/1=","isLast":false,"issues":[{
   "key":"WORK-81","id":"404981","fields":{
-    "summary":"Update the desk guide","duedate":"2026-11-30","created":"2026-11-29T14:01:00.000+0000","updated":"2026-11-29T14:30:00.000+0000",
+    "summary":"Update the desk guide","duedate":"2026-11-30",
+    "created":"2026-11-29T14:01:00.000+0000","updated":"2026-11-29T14:30:00.000+0000",
     "reporter":{"accountId":"reporter-account","displayName":"Example Reporter"},
     "assignee":{"accountId":"assignee-account","displayName":"Example Assignee"},
     "status":{"statusCategory":{"key":"done"}},
@@ -134,3 +135,22 @@ const closedIssue = `{"nextPageToken":"next/1=","isLast":false,"issues":[{
     }}]}
   }
 }]}`
+
+func TestJiraReportsRejectedPageToken(t *testing.T) {
+	t.Parallel()
+	req := request(t)
+	req.Cursor = "expired"
+	a := New(fixtureSecret{}, fixtureTransport(func(r *http.Request) (*http.Response, error) {
+		switch {
+		case r.URL.Path == "/oauth/token/accessible-resources":
+			return reply(http.StatusOK, resource)
+		case strings.HasSuffix(r.URL.Path, "/myself"):
+			return reply(http.StatusOK, `{"accountId":"`+accountID+`"}`)
+		default:
+			return reply(http.StatusBadRequest, `{"errorMessages":["Token expired"]}`)
+		}
+	}))
+	out, err := a.read(t.Context(), req)
+	qt.Assert(t, out, qt.DeepEquals, contract.Page{})
+	qt.Assert(t, contract.ClassOf(err), qt.Equals, contract.ClassCursorExpired)
+}

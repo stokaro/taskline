@@ -54,8 +54,9 @@ jobs:
     name: go
     runs-on: ubuntu-24.04
     # The race-instrumented SQLite upgrade and recovery suite runs past
-    # Go's default ten-minute package limit on loaded runners.
-    timeout-minutes: 30
+    # Go's default package limit on loaded runners. Leave time for the
+    # other Go checks even if the race suite takes its full allowance.
+    timeout-minutes: 45
     permissions:
       contents: read
     steps:
