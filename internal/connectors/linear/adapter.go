@@ -6,7 +6,6 @@ import (
 	"errors"
 	"net/http"
 	"strings"
-
 	"uuid"
 
 	"github.com/stokaro/taskline/internal/connectors/contract"

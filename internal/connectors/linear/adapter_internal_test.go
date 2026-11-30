@@ -109,8 +109,10 @@ func TestLinearDoesNotAdvanceOnAPartialResultOrDifferentAccount(t *testing.T) {
 	}{
 		{"account", strings.Replace(verified, viewerID, teamID, 1), "", http.StatusOK, 1, contract.ClassAccessDenied},
 		{"scope", verified, strings.Replace(sample, teamID, viewerID, 1), http.StatusOK, 2, contract.ClassAccessDenied},
-		{"fields", verified, strings.Replace(sample, `{"data"`, `{"errors":[{"message":"private"}],"data"`, 1),
-			http.StatusOK, 2, contract.ClassMalformed},
+		{
+			"fields", verified, strings.Replace(sample, `{"data"`, `{"errors":[{"message":"private"}],"data"`, 1),
+			http.StatusOK, 2, contract.ClassMalformed,
+		},
 		{"rate limit", verified, `{"errors":[{"extensions":{"code":"RATELIMITED"}}]}`, http.StatusBadRequest, 2, contract.ClassRateLimited},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
