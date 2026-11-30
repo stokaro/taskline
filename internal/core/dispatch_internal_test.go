@@ -8,7 +8,6 @@ package core
 import (
 	"context"
 	"path/filepath"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -153,20 +152,8 @@ func (e *dispatchEnv) send(run domain.RunID, tasks ...domain.TaskID) (inference.
 	})
 	e.c.Assert(err, qt.IsNil)
 	return e.d.dispatch(e.c.Context(), dispatchRequest{
-		Workspace: e.ws, Run: run, Route: route, Request: requestOf(route),
+		Workspace: e.ws, Run: run, Route: route, Model: "model-a", MaxOutputTokens: 100,
 	})
-}
-
-func requestOf(route application.TaskRoute) inference.Request {
-	var text strings.Builder
-	for _, n := range route.Notes {
-		text.WriteString(n.Content)
-		text.WriteByte('\n')
-	}
-	return inference.Request{
-		Purpose: inference.PurposeAnalysis, Model: "model-a", MaxOutputTokens: 100,
-		Messages: []inference.Message{{Role: inference.RoleUser, Text: text.String()}},
-	}
 }
 
 // task creates a task of the organization; zero makes it explicitly
@@ -265,6 +252,28 @@ func TestDispatchFallsBackWithinTheRunBudget(t *testing.T) {
 	_, err = e.send(poor, e.task("Water the plants", domain.OrganizationID{}))
 	c.Assert(err, qt.ErrorIs, domain.ErrBudgetDeferred)
 	c.Assert(e.gpt.seen(), qt.HasLen, 1, qt.Commentf("no call beyond the run's budget"))
+}
+
+func TestDispatchFallbackPreservesTheScopeOfMixedNotes(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newDispatchEnv(c)
+	e.add("General", domain.ProviderAnthropic, domain.OrganizationID{}, 0, "sk-general")
+	e.add("Acme", domain.ProviderOpenAI, e.acme, 1, "sk-acme")
+	var text string
+	e.claude.answer = func(call inference.Call) (inference.Response, error) {
+		text = call.Request.Messages[0].Text
+		return inference.Response{}, &inference.Error{
+			Class: inference.ClassRateLimit, Status: 429,
+			Usage: inference.Usage{Purpose: call.Request.Purpose, Accounting: inference.AccountingMeasured},
+		}
+	}
+	_, err := e.send(e.run(10000), e.task("Personal appointment", domain.OrganizationID{}), e.task("Acme planning", e.acme))
+	c.Assert(err, qt.ErrorIs, errNoCredential)
+	c.Assert(text, qt.Contains, "Personal appointment")
+	c.Assert(text, qt.Contains, "Acme planning")
+	c.Assert(e.claude.seen(), qt.HasLen, 1)
+	c.Assert(e.gpt.seen(), qt.HasLen, 0)
 }
 
 // TestDispatchUncertainAttemptIsNotFree checks that an attempt that ended
