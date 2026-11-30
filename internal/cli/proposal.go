@@ -27,7 +27,7 @@ func proposalListCmd(env Env) *cobra.Command {
 	var limit int
 	var asJSON bool
 	cmd := &cobra.Command{
-		Use: "list", Short: "List capture proposals with their evidence", Args: cobra.NoArgs,
+		Use: listUse, Short: "List capture proposals with their evidence", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := requireIDs(cmd, "after"); err != nil {
 				return err

@@ -117,9 +117,10 @@ func TestLimitsAndMethods(t *testing.T) {
 		"channels.resume", "channels.pair", "channels.unpair", "channels.test", "channels.remove",
 		"sources.list", "sources.runs", "sources.set_schedule", "sources.refresh", "sources.add", "sources.set_token",
 		"proposals.list", "proposals.accept", "proposals.dismiss",
+		"credentials.list", "credentials.add",
 		"store.backup", "store.export",
 	})
-	end := len(ipc.Methods()) - 2 - len(ipc.SourceMethods()) - len(ipc.ProposalMethods())
+	end := len(ipc.Methods()) - 2 - len(ipc.SourceMethods()) - len(ipc.ProposalMethods()) - len(ipc.CredentialMethods())
 	c.Assert(ipc.Methods()[end-len(ipc.ChannelMethods()):end], qt.DeepEquals, ipc.ChannelMethods())
 	c.Assert(ipc.Notifications(), qt.DeepEquals, []string{"changes.committed", "changes.resync"})
 	c.Assert(ipc.Code("").Enum(), qt.DeepEquals, []string{

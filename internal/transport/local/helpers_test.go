@@ -85,6 +85,8 @@ type fakeService struct {
 	local.ChannelService
 	// SourceService serves the sources and proposals methods.
 	local.SourceService
+	// CredentialService serves inference credential administration.
+	local.CredentialService
 }
 
 func (f *fakeService) GetTaskDetail(ctx context.Context, a application.Actor, q application.GetTask) (application.TaskDetail, error) {

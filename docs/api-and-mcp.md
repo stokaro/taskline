@@ -173,6 +173,18 @@ When policy refuses an MCP client a command, because its scopes lack one the com
 
 The agent's own AI credentials, its Taskline MCP token and Taskline's internal AI credentials are independent concepts. Taskline does not need access to the agent's own AI credentials. The routing rules in [security and policy](security-and-policy.md#1-three-independent-decisions) govern the keys Taskline itself uses.
 
+## Inference credential administration
+
+`credentials.list` reports each key's scope, health, budget window, and number of permitted models and endpoints. `credentials.add` registers a key in the core's secret store and returns its record ID. Both methods require admin scope. Status replies omit the secret and its storage reference.
+
+Use `taskline credential list --json` for detailed status. The following example uses a synthetic provider endpoint and model. The key comes from standard input or a private file named with `--token-file`.
+
+```sh
+taskline credential add openai 'Planning' --model example --endpoint https://example.com/v1 --token-file /path/to/private-key
+```
+
+Pass `--organization ID` to scope a key to that organization's notes. Leaving the option empty registers a general key. Scope checking applies again when the dispatcher chooses a fallback.
+
 These scopes limit what the MCP tool surface offers and attribute every change to a client. They are not a security boundary against software running as the same macOS user: an agent that can run shell commands can also run the `taskline` CLI. Protection against that comes from the agent's own sandbox and approval settings, which Taskline never disables, and from the audit trail.
 
 Read/write/admin are distinct scopes. A client holds read, read and write, or admin alone, so an administrative client never reads or changes a task and an ordinary one never reaches an administrative control. Through MCP, ordinary read and write sessions cannot change credential configuration (create, enable, re-scope or delete keys, or change routing policy), create users, reset tokens or widen their own scopes. Assigning a task's organization is ordinary categorization and part of the write scope. Administrative CLI and a separately authenticated administrative MCP surface support those operations before phase-4 UI. Administrative operations are available to an explicitly authorized administrator, not prohibited in principle.

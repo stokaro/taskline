@@ -110,6 +110,8 @@ func methods() []method {
 		{ipc.MethodProposalsList, reflect.TypeFor[ipc.ListProposalsParams](), reflect.TypeFor[ipc.ListProposalsResult]()},
 		{ipc.MethodProposalsAccept, reflect.TypeFor[ipc.AcceptProposalParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodProposalsDismiss, reflect.TypeFor[ipc.DismissProposalParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodCredentialsList, reflect.TypeFor[ipc.ListCredentialsParams](), reflect.TypeFor[ipc.ListCredentialsResult]()},
+		{ipc.MethodCredentialsAdd, reflect.TypeFor[ipc.AddCredentialParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodStoreBackup, reflect.TypeFor[ipc.StoreFileParams](), reflect.TypeFor[ipc.BackupResult]()},
 		{ipc.MethodStoreExport, reflect.TypeFor[ipc.StoreFileParams](), reflect.TypeFor[ipc.ExportResult]()},
 	}

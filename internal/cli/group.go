@@ -473,7 +473,8 @@ func prunedText(res ipc.MutationResult) (string, int64, bool) {
 	for _, a := range res.Affected {
 		switch a.Kind {
 		case application.KindTask, application.KindGroup, application.KindOrganization, application.KindContact,
-			application.KindChannel, application.KindProposal, application.KindSourceSchedule, application.KindSourceConnection:
+			application.KindChannel, application.KindProposal, application.KindSourceSchedule, application.KindSourceConnection,
+			application.KindCredential:
 			return a.ID, a.Revision, true
 		}
 	}

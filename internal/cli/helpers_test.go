@@ -92,6 +92,8 @@ type fakeCore struct {
 	local.ChannelService
 	// SourceService serves the sources and proposals methods.
 	local.SourceService
+	// CredentialService serves inference credential administration.
+	local.CredentialService
 	relations *fakeContacts
 }
 

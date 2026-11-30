@@ -21,7 +21,7 @@ func sourceCmd(env Env) *cobra.Command {
 func sourceListCmd(env Env) *cobra.Command {
 	var asJSON bool
 	cmd := &cobra.Command{
-		Use: "list", Short: "List registered sources and schedules", Args: cobra.NoArgs,
+		Use: listUse, Short: "List registered sources and schedules", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			s, err := open(cmd.Context(), env)
 			if err != nil {

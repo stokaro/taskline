@@ -186,6 +186,65 @@
       ],
       "type": "object"
     },
+    "AddCredentialParams": {
+      "additionalProperties": false,
+      "properties": {
+        "endpoints": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 10,
+          "type": "array"
+        },
+        "idempotency_key": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "models": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 50,
+          "type": "array"
+        },
+        "name": {
+          "maxLength": 100,
+          "minLength": 1,
+          "type": "string"
+        },
+        "organization_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "priority": {
+          "maximum": 999,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "provider": {
+          "$ref": "#/$defs/CredentialProvider"
+        },
+        "secret": {
+          "maxLength": 16384,
+          "minLength": 1,
+          "type": "string"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "idempotency_key",
+        "name",
+        "provider",
+        "models",
+        "endpoints",
+        "secret"
+      ],
+      "type": "object"
+    },
     "AddSourceParams": {
       "additionalProperties": false,
       "properties": {
@@ -1659,6 +1718,156 @@
       ],
       "type": "object"
     },
+    "CredentialBudget": {
+      "properties": {
+        "in_flight": {
+          "type": "integer"
+        },
+        "max_in_flight": {
+          "type": "integer"
+        },
+        "reserved": {
+          "type": "integer"
+        },
+        "spent": {
+          "type": "integer"
+        },
+        "started_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "window_seconds": {
+          "type": "integer"
+        },
+        "window_tokens": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "window_seconds",
+        "window_tokens",
+        "max_in_flight",
+        "started_at",
+        "spent",
+        "reserved",
+        "in_flight"
+      ],
+      "type": "object"
+    },
+    "CredentialHealth": {
+      "properties": {
+        "excluded": {
+          "type": "string"
+        },
+        "failure_count": {
+          "type": "integer"
+        },
+        "last_failure": {
+          "type": "string"
+        },
+        "last_success_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "next_retry_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "probe": {
+          "type": "boolean"
+        },
+        "state": {
+          "type": "string"
+        },
+        "until": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "usable": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "state",
+        "usable"
+      ],
+      "type": "object"
+    },
+    "CredentialProvider": {
+      "enum": [
+        "anthropic",
+        "openai"
+      ],
+      "type": "string"
+    },
+    "CredentialScope": {
+      "enum": [
+        "general",
+        "organization"
+      ],
+      "type": "string"
+    },
+    "CredentialStatus": {
+      "properties": {
+        "budget": {
+          "$ref": "#/$defs/CredentialBudget"
+        },
+        "endpoint_count": {
+          "type": "integer"
+        },
+        "health": {
+          "$ref": "#/$defs/CredentialHealth"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "model_count": {
+          "type": "integer"
+        },
+        "name": {
+          "type": "string"
+        },
+        "organization_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "paused_until": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "priority": {
+          "type": "integer"
+        },
+        "provider": {
+          "$ref": "#/$defs/CredentialProvider"
+        },
+        "revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "scope": {
+          "$ref": "#/$defs/CredentialScope"
+        },
+        "state": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "revision",
+        "name",
+        "provider",
+        "scope",
+        "model_count",
+        "endpoint_count",
+        "priority",
+        "state",
+        "health",
+        "budget"
+      ],
+      "type": "object"
+    },
     "Deadline": {
       "properties": {
         "at": {
@@ -2517,6 +2726,33 @@
       },
       "required": [
         "contacts"
+      ],
+      "type": "object"
+    },
+    "ListCredentialsParams": {
+      "additionalProperties": false,
+      "properties": {
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id"
+      ],
+      "type": "object"
+    },
+    "ListCredentialsResult": {
+      "properties": {
+        "credentials": {
+          "items": {
+            "$ref": "#/$defs/CredentialStatus"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "credentials"
       ],
       "type": "object"
     },
@@ -5850,6 +6086,14 @@
       "context.resume": {
         "params": "#/$defs/ResumeContextParams",
         "result": "#/$defs/MutationResult"
+      },
+      "credentials.add": {
+        "params": "#/$defs/AddCredentialParams",
+        "result": "#/$defs/MutationResult"
+      },
+      "credentials.list": {
+        "params": "#/$defs/ListCredentialsParams",
+        "result": "#/$defs/ListCredentialsResult"
       },
       "drain": {
         "params": "#/$defs/DrainParams",

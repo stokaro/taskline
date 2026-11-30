@@ -16,6 +16,9 @@ import (
 // the most the secret store keeps.
 const MaxCredentialKeyLength = 16 << 10
 
+// ErrCredentialSecrets means the key could not be stored.
+var ErrCredentialSecrets = errx.NewSentinel("credential secret store unavailable")
+
 // AddCredential asks for a new managed inference credential: its
 // eligibility, its control and its key. The key never enters the
 // database, a receipt, an audit record or the request hash; a retry with
@@ -592,7 +595,7 @@ func checkSecret(b []byte) error {
 // that replaces it commits.
 func (s *Service) putSecret(ctx context.Context, id domain.CredentialID, key []byte) (string, error) {
 	if s.secrets == nil {
-		return "", errors.New("credential keys need a secret store")
+		return "", errx.ClassifyNew("credential keys need a secret store", ErrCredentialSecrets)
 	}
 	u, err := s.ids.NewUUID()
 	if err != nil {
@@ -600,7 +603,7 @@ func (s *Service) putSecret(ctx context.Context, id domain.CredentialID, key []b
 	}
 	ref := "credential/" + id.String() + "/" + u.String()
 	if err := s.secrets.Put(ctx, ref, key); err != nil {
-		return "", errx.Wrap("store the credential key", err)
+		return "", errx.Wrap("store the credential key", err, ErrCredentialSecrets)
 	}
 	return ref, nil
 }

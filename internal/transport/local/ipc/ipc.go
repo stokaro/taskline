@@ -105,6 +105,7 @@ func Methods() []string {
 		MethodChannelsRemove,
 		MethodSourcesList, MethodSourcesRuns, MethodSourcesSetSchedule, MethodSourcesRefresh, MethodSourcesAdd, MethodSourcesSetToken,
 		MethodProposalsList, MethodProposalsAccept, MethodProposalsDismiss,
+		MethodCredentialsList, MethodCredentialsAdd,
 		MethodStoreBackup, MethodStoreExport,
 	}
 }

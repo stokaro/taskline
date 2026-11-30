@@ -43,7 +43,7 @@ func (s *Server) handler(method string) handlerFunc {
 		for _, of := range []func(string) handlerFunc{
 			s.clientHandler, s.groupHandler, s.contextHandler, s.storeHandler, s.contactHandler, s.reminderHandler,
 			s.channelHandler,
-			s.sourceHandler,
+			s.sourceHandler, s.credentialHandler,
 		} {
 			if h := of(method); h != nil {
 				return h
@@ -100,6 +100,7 @@ func clientMethods(scopes domain.Scopes) []string {
 	if scopes.Has(domain.ScopeAdmin) {
 		out = append(out, ipc.MethodSourcesSetSchedule, ipc.MethodSourcesAdd, ipc.MethodSourcesSetToken)
 		out = append(out, ipc.ChannelMethods()...)
+		out = append(out, ipc.CredentialMethods()...)
 	}
 	return out
 }
