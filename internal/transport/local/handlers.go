@@ -243,6 +243,7 @@ func (s *Server) createTask(ctx context.Context, actor application.Actor, params
 	}
 	cmd := application.CreateTask{
 		Title: p.Title, Excerpt: p.Excerpt, Details: p.Details, Urgency: domain.Urgency(p.Urgency), Pinned: p.Pinned,
+		CollectionGuide: p.CollectionGuide,
 	}
 	if p.Deadline != nil {
 		in := ipc.InputOf(*p.Deadline)

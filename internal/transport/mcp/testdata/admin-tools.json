@@ -5676,6 +5676,10 @@
               "format": "date-time",
               "type": "string"
             },
+            "collection_guide": {
+              "description": "The task carries a local checklist of information to collect.",
+              "type": "boolean"
+            },
             "completed_at": {
               "format": "date-time",
               "type": "string"

@@ -2251,6 +2251,9 @@
             }
           ]
         },
+        "collection_guide": {
+          "type": "boolean"
+        },
         "deadline": {
           "$ref": "#/$defs/DeadlineSpec"
         },
@@ -5647,6 +5650,9 @@
           "format": "date-time",
           "type": "string"
         },
+        "collection_guide": {
+          "type": "boolean"
+        },
         "completed_at": {
           "format": "date-time",
           "type": "string"
@@ -6601,6 +6607,9 @@
           "format": "date-time",
           "type": "string"
         },
+        "collection_guide": {
+          "type": "boolean"
+        },
         "completed_at": {
           "format": "date-time",
           "type": "string"
@@ -6768,6 +6777,9 @@
         "canceled_at": {
           "format": "date-time",
           "type": "string"
+        },
+        "collection_guide": {
+          "type": "boolean"
         },
         "completed_at": {
           "format": "date-time",
@@ -6975,6 +6987,9 @@
         "canceled_at": {
           "format": "date-time",
           "type": "string"
+        },
+        "collection_guide": {
+          "type": "boolean"
         },
         "completed_at": {
           "format": "date-time",

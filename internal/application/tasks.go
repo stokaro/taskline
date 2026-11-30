@@ -42,6 +42,9 @@ type CreateTask struct {
 	// inherits the organization of its group. An explicit organization
 	// must exist in the workspace.
 	Organization domain.TaskOrganization
+
+	// CollectionGuide requests the deterministic quick-note checklist.
+	CollectionGuide bool
 }
 
 // UpdateTask asks to edit the fields of a task that a person writes, at
@@ -173,9 +176,11 @@ func (s *Service) CreateTask(ctx context.Context, actor Actor, cmd CreateTask) (
 		Group    string           `json:"group_id,omitzero"`
 		After    patchArg[string] `json:"after_id,omitzero"`
 		Org      *assignmentArg   `json:"organization,omitzero"`
+
+		CollectionGuide bool `json:"collection_guide,omitzero"`
 	}{
 		cmd.ID.String(), cmd.Title, cmd.Excerpt, cmd.Details, string(cmd.Urgency), cmd.Pinned, deadlineArgOf(cmd.Deadline),
-		cmd.Group.String(), idPatchArg(cmd.After), assignmentArgOf(cmd.Organization),
+		cmd.Group.String(), idPatchArg(cmd.After), assignmentArgOf(cmd.Organization), cmd.CollectionGuide,
 	})
 	if err != nil {
 		return MutationResult{}, err
@@ -227,6 +232,8 @@ func (s *Service) createTask(ctx context.Context, tx Tx, actor Actor, cmd Create
 		Organization: cmd.Organization,
 		At:           now,
 		By:           actor.Principal,
+
+		CollectionGuide: cmd.CollectionGuide,
 	})
 	// Every invalid field is reported, the deadline's, the place's and the
 	// organization's with the others.

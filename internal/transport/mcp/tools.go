@@ -343,6 +343,8 @@ type createInput struct {
 	Deadline       *ipc.DeadlineSpec `json:"deadline,omitzero"`
 	GroupID        ipc.Patch[string] `json:"group_id,omitzero"`
 	AfterID        ipc.Patch[string] `json:"after_id,omitzero"`
+
+	CollectionGuide bool `json:"collection_guide,omitzero"`
 }
 
 func runCreate(ctx context.Context, b *bridge, args jsontext.Value) (any, error) {
@@ -364,7 +366,8 @@ func runCreate(ctx context.Context, b *bridge, args jsontext.Value) (any, error)
 	return b.mutate(ctx, ipc.MethodTasksCreate, key, ipc.CreateTaskParams{
 		WorkspaceID: b.workspaceOr(in.WorkspaceID), IdempotencyKey: key,
 		Title: in.Title, Excerpt: in.Excerpt, Details: in.Details, Urgency: ipc.Urgency(in.Urgency), Pinned: in.Pinned,
-		Deadline: in.Deadline, GroupID: uuidArg(group), AfterID: uuidPatch(in.AfterID),
+		CollectionGuide: in.CollectionGuide,
+		Deadline:        in.Deadline, GroupID: uuidArg(group), AfterID: uuidPatch(in.AfterID),
 	})
 }
 

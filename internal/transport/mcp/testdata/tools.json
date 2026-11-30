@@ -413,6 +413,10 @@
                     "format": "date-time",
                     "type": "string"
                   },
+                  "collection_guide": {
+                    "description": "The task carries a local checklist of information to collect.",
+                    "type": "boolean"
+                  },
                   "completed_at": {
                     "format": "date-time",
                     "type": "string"
@@ -1840,6 +1844,10 @@
               "format": "date-time",
               "type": "string"
             },
+            "collection_guide": {
+              "description": "The task carries a local checklist of information to collect.",
+              "type": "boolean"
+            },
             "completed_at": {
               "format": "date-time",
               "type": "string"
@@ -2216,6 +2224,10 @@
               "format": "date-time",
               "type": "string"
             },
+            "collection_guide": {
+              "description": "The task carries a local checklist of information to collect.",
+              "type": "boolean"
+            },
             "completed_at": {
               "format": "date-time",
               "type": "string"
@@ -2578,6 +2590,10 @@
               "format": "date-time",
               "type": "string"
             },
+            "collection_guide": {
+              "description": "The task carries a local checklist of information to collect.",
+              "type": "boolean"
+            },
             "completed_at": {
               "format": "date-time",
               "type": "string"
@@ -2924,6 +2940,10 @@
             "canceled_at": {
               "format": "date-time",
               "type": "string"
+            },
+            "collection_guide": {
+              "description": "The task carries a local checklist of information to collect.",
+              "type": "boolean"
             },
             "completed_at": {
               "format": "date-time",
@@ -3429,6 +3449,10 @@
               "format": "date-time",
               "type": "string"
             },
+            "collection_guide": {
+              "description": "The task carries a local checklist of information to collect.",
+              "type": "boolean"
+            },
             "completed_at": {
               "format": "date-time",
               "type": "string"
@@ -3835,6 +3859,10 @@
             "canceled_at": {
               "format": "date-time",
               "type": "string"
+            },
+            "collection_guide": {
+              "description": "The task carries a local checklist of information to collect.",
+              "type": "boolean"
             },
             "completed_at": {
               "format": "date-time",
@@ -4243,6 +4271,10 @@
               "format": "date-time",
               "type": "string"
             },
+            "collection_guide": {
+              "description": "The task carries a local checklist of information to collect.",
+              "type": "boolean"
+            },
             "completed_at": {
               "format": "date-time",
               "type": "string"
@@ -4635,6 +4667,10 @@
             "canceled_at": {
               "format": "date-time",
               "type": "string"
+            },
+            "collection_guide": {
+              "description": "The task carries a local checklist of information to collect.",
+              "type": "boolean"
             },
             "completed_at": {
               "format": "date-time",
@@ -5335,6 +5371,10 @@
               "format": "date-time",
               "type": "string"
             },
+            "collection_guide": {
+              "description": "The task carries a local checklist of information to collect.",
+              "type": "boolean"
+            },
             "completed_at": {
               "format": "date-time",
               "type": "string"
@@ -5997,6 +6037,10 @@
               "format": "date-time",
               "type": "string"
             },
+            "collection_guide": {
+              "description": "The task carries a local checklist of information to collect.",
+              "type": "boolean"
+            },
             "completed_at": {
               "format": "date-time",
               "type": "string"
@@ -6485,6 +6529,10 @@
             "canceled_at": {
               "format": "date-time",
               "type": "string"
+            },
+            "collection_guide": {
+              "description": "The task carries a local checklist of information to collect.",
+              "type": "boolean"
             },
             "completed_at": {
               "format": "date-time",
@@ -7291,6 +7339,10 @@
               "format": "date-time",
               "type": "string"
             },
+            "collection_guide": {
+              "description": "The task carries a local checklist of information to collect.",
+              "type": "boolean"
+            },
             "completed_at": {
               "format": "date-time",
               "type": "string"
@@ -7804,6 +7856,10 @@
               "format": "date-time",
               "type": "string"
             },
+            "collection_guide": {
+              "description": "The task carries a local checklist of information to collect.",
+              "type": "boolean"
+            },
             "completed_at": {
               "format": "date-time",
               "type": "string"
@@ -8130,6 +8186,10 @@
             "canceled_at": {
               "format": "date-time",
               "type": "string"
+            },
+            "collection_guide": {
+              "description": "The task carries a local checklist of information to collect.",
+              "type": "boolean"
             },
             "completed_at": {
               "format": "date-time",
@@ -8458,6 +8518,10 @@
               "format": "date-time",
               "type": "string"
             },
+            "collection_guide": {
+              "description": "The task carries a local checklist of information to collect.",
+              "type": "boolean"
+            },
             "completed_at": {
               "format": "date-time",
               "type": "string"
@@ -8658,6 +8722,10 @@
             "string",
             "null"
           ]
+        },
+        "collection_guide": {
+          "description": "Attach a local collection checklist to this task.",
+          "type": "boolean"
         },
         "deadline": {
           "description": "When the task is due. Send it only when the user gave a date or a time; never invent one.",
@@ -8912,6 +8980,10 @@
               "format": "date-time",
               "type": "string"
             },
+            "collection_guide": {
+              "description": "The task carries a local checklist of information to collect.",
+              "type": "boolean"
+            },
             "completed_at": {
               "format": "date-time",
               "type": "string"
@@ -9136,6 +9208,10 @@
         "canceled_at": {
           "format": "date-time",
           "type": "string"
+        },
+        "collection_guide": {
+          "description": "The task carries a local checklist of information to collect.",
+          "type": "boolean"
         },
         "completed_at": {
           "format": "date-time",
@@ -9540,6 +9616,10 @@
                 "format": "date-time",
                 "type": "string"
               },
+              "collection_guide": {
+                "description": "The task carries a local checklist of information to collect.",
+                "type": "boolean"
+              },
               "completed_at": {
                 "format": "date-time",
                 "type": "string"
@@ -9862,6 +9942,10 @@
             "canceled_at": {
               "format": "date-time",
               "type": "string"
+            },
+            "collection_guide": {
+              "description": "The task carries a local checklist of information to collect.",
+              "type": "boolean"
             },
             "completed_at": {
               "format": "date-time",
@@ -10199,6 +10283,10 @@
               "format": "date-time",
               "type": "string"
             },
+            "collection_guide": {
+              "description": "The task carries a local checklist of information to collect.",
+              "type": "boolean"
+            },
             "completed_at": {
               "format": "date-time",
               "type": "string"
@@ -10468,6 +10556,10 @@
               "canceled_at": {
                 "format": "date-time",
                 "type": "string"
+              },
+              "collection_guide": {
+                "description": "The task carries a local checklist of information to collect.",
+                "type": "boolean"
               },
               "completed_at": {
                 "format": "date-time",
@@ -10794,6 +10886,10 @@
             "canceled_at": {
               "format": "date-time",
               "type": "string"
+            },
+            "collection_guide": {
+              "description": "The task carries a local checklist of information to collect.",
+              "type": "boolean"
             },
             "completed_at": {
               "format": "date-time",
@@ -11275,6 +11371,10 @@
             "canceled_at": {
               "format": "date-time",
               "type": "string"
+            },
+            "collection_guide": {
+              "description": "The task carries a local checklist of information to collect.",
+              "type": "boolean"
             },
             "completed_at": {
               "format": "date-time",

@@ -280,6 +280,8 @@ type taskDoc struct {
 	// when the task has none.
 	ResumeNote      string    `json:"resume_note,omitzero"`
 	ResumeUpdatedAt time.Time `json:"resume_updated_at,omitzero"`
+
+	CollectionGuide bool `json:"collection_guide,omitzero"`
 }
 
 // deadlineDoc is the stored form of a deadline in a receipt result, with
@@ -342,6 +344,8 @@ func encodeTask(e TaskEntity) ([]byte, error) {
 		CanceledAt:  r.CanceledAt,
 		ArchivedAt:  r.ArchivedAt,
 		DeletedAt:   r.DeletedAt,
+
+		CollectionGuide: r.CollectionGuide,
 
 		ActivationSeq: r.ActivationSeq,
 		Deadline:      deadlineDocOf(r.Deadline),
@@ -415,6 +419,8 @@ func restoreTaskDoc(b []byte) (TaskEntity, error) {
 		CanceledAt:  d.CanceledAt,
 		ArchivedAt:  d.ArchivedAt,
 		DeletedAt:   d.DeletedAt,
+
+		CollectionGuide: d.CollectionGuide,
 
 		ActivationSeq: d.ActivationSeq,
 		SortKey:       domain.SortKey(d.SortKey),

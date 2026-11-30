@@ -123,6 +123,7 @@ extension IPC {
         public var status: TaskStatus
         public var urgency: Urgency
         public var pinned: Bool
+        public var collectionGuide: Bool?
         /// Always present; kind none when the task has none. Decoding
         /// requires it, as the schema does.
         public var deadline: Deadline = .unset
@@ -160,6 +161,7 @@ extension IPC {
             case id
             case workspaceID = "workspace_id"
             case revision, title, excerpt, status, urgency, pinned, deadline
+            case collectionGuide = "collection_guide"
             case overdueAt = "overdue_at"
             case reviewAt = "review_at"
             case snoozedUntil = "snoozed_until"
@@ -250,6 +252,7 @@ extension IPC {
         public var title: String
         public var excerpt: String?
         public var details: String?
+        public var collectionGuide: Bool?
         public var urgency: Urgency?
         public var pinned: Bool?
         /// Absent for none.
@@ -268,7 +271,8 @@ extension IPC {
             workspaceID: String, idempotencyKey: String, id: String?, title: String, excerpt: String? = nil,
             details: String? = nil, urgency: Urgency? = nil, pinned: Bool? = nil, deadline: DeadlineSpec? = nil,
             groupID: String? = nil, afterID: Patch<String> = .absent,
-            organizationAssignment: OrganizationAssignment? = nil, organizationID: String? = nil
+            organizationAssignment: OrganizationAssignment? = nil, organizationID: String? = nil,
+            collectionGuide: Bool? = nil
         ) {
             self.workspaceID = workspaceID
             self.idempotencyKey = idempotencyKey
@@ -276,6 +280,7 @@ extension IPC {
             self.title = title
             self.excerpt = excerpt
             self.details = details
+            self.collectionGuide = collectionGuide
             self.urgency = urgency
             self.pinned = pinned
             self.deadline = deadline
@@ -289,6 +294,7 @@ extension IPC {
             case workspaceID = "workspace_id"
             case idempotencyKey = "idempotency_key"
             case id, title, excerpt, details, urgency, pinned, deadline
+            case collectionGuide = "collection_guide"
             case groupID = "group_id"
             case afterID = "after_id"
             case organizationAssignment = "organization_assignment"
@@ -303,6 +309,7 @@ extension IPC {
             title = try container.decode(String.self, forKey: .title)
             excerpt = try container.decodeIfPresent(String.self, forKey: .excerpt)
             details = try container.decodeIfPresent(String.self, forKey: .details)
+            collectionGuide = try container.decodeIfPresent(Bool.self, forKey: .collectionGuide)
             urgency = try container.decodeIfPresent(Urgency.self, forKey: .urgency)
             pinned = try container.decodeIfPresent(Bool.self, forKey: .pinned)
             deadline = try container.decodeIfPresent(DeadlineSpec.self, forKey: .deadline)
@@ -321,6 +328,7 @@ extension IPC {
             try container.encode(title, forKey: .title)
             try container.encodeIfPresent(excerpt, forKey: .excerpt)
             try container.encodeIfPresent(details, forKey: .details)
+            try container.encodeIfPresent(collectionGuide, forKey: .collectionGuide)
             try container.encodeIfPresent(urgency, forKey: .urgency)
             try container.encodeIfPresent(pinned, forKey: .pinned)
             try container.encodeIfPresent(deadline, forKey: .deadline)

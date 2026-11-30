@@ -3,8 +3,7 @@ import SwiftUI
 import TasklineKit
 
 /// The content of the quick capture panel: the capture field, the details
-/// that dropped content added, and a drop target for text and links. The
-/// assistance control (docs/ux.md §5) comes later, below the field.
+/// that dropped content added, and a drop target for text and links.
 struct CapturePanelView: View {
     let controller: CapturePanelController
     @Environment(TaskStore.self) private var store
@@ -16,6 +15,16 @@ struct CapturePanelView: View {
                 surface: .panel, focusRequest: controller.opens,
                 onCapture: { id in controller.captured(id, show: false) })
             CaptureDestinationView()
+            Picker("Assistance", selection: Binding(
+                get: { store.captureCollectionGuide }, set: store.setCaptureCollectionGuide)
+            ) {
+                Text("Off").tag(false)
+                Text("Remind").tag(true)
+            }
+            .pickerStyle(.segmented)
+            .fixedSize()
+            .help(Text("Quick Capture remembers this choice for the destination."))
+            .accessibilityIdentifier("capture.panel.assistance")
             let details = store.draftDetails(.panel)
             if !details.isEmpty {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {

@@ -189,6 +189,7 @@ public struct Draft: Codable, Hashable, Sendable {
     /// A destination and organization override chosen in Quick Capture.
     public var groupID: String?
     public var organization: OrganizationChoice?
+    public var collectionGuide: Bool?
 
     public init(text: String = "", key: String = UUID().uuidString.lowercased(), details: String = "") {
         self.text = text
@@ -197,12 +198,12 @@ public struct Draft: Codable, Hashable, Sendable {
     }
 
     /// Whether nothing was typed or dropped.
-    public var isEmpty: Bool { !hasContent && groupID == nil && organization == nil }
+    public var isEmpty: Bool { !hasContent && groupID == nil && organization == nil && collectionGuide == nil }
 
     var hasContent: Bool { !text.isEmpty || !details.isEmpty }
 
     public enum CodingKeys: String, CodingKey {
-        case text, key, details, groupID, organization
+        case text, key, details, groupID, organization, collectionGuide
     }
 
     /// A draft written before details existed has none.
@@ -213,6 +214,7 @@ public struct Draft: Codable, Hashable, Sendable {
         details = try container.decodeIfPresent(String.self, forKey: .details) ?? ""
         groupID = try container.decodeIfPresent(String.self, forKey: .groupID)
         organization = try container.decodeIfPresent(OrganizationChoice.self, forKey: .organization)
+        collectionGuide = try container.decodeIfPresent(Bool.self, forKey: .collectionGuide)
     }
 
     /// Details are written only when there are some, so a state without
@@ -224,6 +226,7 @@ public struct Draft: Codable, Hashable, Sendable {
         if !details.isEmpty { try container.encode(details, forKey: .details) }
         try container.encodeIfPresent(groupID, forKey: .groupID)
         try container.encodeIfPresent(organization, forKey: .organization)
+        try container.encodeIfPresent(collectionGuide, forKey: .collectionGuide)
     }
 
     mutating func restoreCaptureDestination(_ params: IPC.CreateTaskParams) {
@@ -234,6 +237,7 @@ public struct Draft: Codable, Hashable, Sendable {
         if !hasContent {
             groupID = params.groupID
             organization = restored
+            collectionGuide = params.collectionGuide
         } else if groupID != params.groupID || organization != restored {
             // The field now holds a draft from two destinations. Keep it
             // personal until the user chooses where to put the merged text.
@@ -425,6 +429,8 @@ public struct AppState: Codable, Hashable, Sendable {
     public var version = Self.currentVersion
     public var welcomeShown = false
     public var drafts: [String: Draft] = [:]
+    /// Destinations whose Quick Capture defaults to Remind. An empty ID is Inbox.
+    public var collectionGuideGroups: [String] = []
     public var outbox: [PendingMutation] = []
     public var window = WindowState()
     /// The list the menu popover shows; its selection is not used. Absent
@@ -438,7 +444,7 @@ public struct AppState: Codable, Hashable, Sendable {
     public init() {}
 
     public enum CodingKeys: String, CodingKey {
-        case version, welcomeShown, drafts, outbox, window, menu, deliveries
+        case version, welcomeShown, drafts, outbox, window, menu, deliveries, collectionGuideGroups
     }
 
     public init(from decoder: any Decoder) throws {
@@ -446,6 +452,7 @@ public struct AppState: Codable, Hashable, Sendable {
         version = try container.decodeIfPresent(Int.self, forKey: .version) ?? Self.currentVersion
         welcomeShown = (try? container.decodeIfPresent(Bool.self, forKey: .welcomeShown)) ?? false
         drafts = (try? container.decodeIfPresent([String: Draft].self, forKey: .drafts)) ?? [:]
+        collectionGuideGroups = (try? container.decodeIfPresent([String].self, forKey: .collectionGuideGroups)) ?? []
         window = (try? container.decodeIfPresent(WindowState.self, forKey: .window)) ?? WindowState()
         menu = (try? container.decodeIfPresent(WindowState.self, forKey: .menu)) ?? WindowState()
         deliveries = (try? container.decodeIfPresent(DeliveryLedger.self, forKey: .deliveries)) ?? DeliveryLedger()
@@ -459,6 +466,9 @@ public struct AppState: Codable, Hashable, Sendable {
         try container.encode(Self.currentVersion, forKey: .version)
         try container.encode(welcomeShown, forKey: .welcomeShown)
         try container.encode(drafts, forKey: .drafts)
+        if !collectionGuideGroups.isEmpty {
+            try container.encode(collectionGuideGroups, forKey: .collectionGuideGroups)
+        }
         try container.encode(outbox, forKey: .outbox)
         // Written only once it differs from the default, so a file of a
         // version without it reads and writes back unchanged.

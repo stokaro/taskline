@@ -1311,7 +1311,7 @@ CREATE TABLE "tasks" (
     -- explicitly personal.
     organization_id         TEXT, resume_note TEXT
     CHECK (resume_note IS NULL OR length(resume_note) BETWEEN 1 AND 1000), resume_updated_at TEXT
-    CHECK ((resume_updated_at IS NULL) = (resume_note IS NULL)),
+    CHECK ((resume_updated_at IS NULL) = (resume_note IS NULL)), collection_guide INTEGER NOT NULL DEFAULT 0 CHECK (collection_guide IN (0, 1)),
     CHECK (activation_seq >= 1 AND activation_seq <= revision),
     CHECK (CASE deadline_kind
         WHEN 'none' THEN deadline_date IS NULL AND deadline_at IS NULL AND deadline_zone IS NULL

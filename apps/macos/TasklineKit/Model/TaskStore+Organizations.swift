@@ -74,10 +74,36 @@ extension TaskStore {
         state.drafts[Surface.panel.rawValue]?.organization ?? .inherited
     }
 
+    public var captureCollectionGuide: Bool {
+        collectionGuide(.panel, state.drafts[Surface.panel.rawValue], nil) ?? false
+    }
+
+    func collectionGuide(_ surface: Surface, _ draft: Draft?, _ group: String?) -> Bool? {
+        guard surface == .panel else { return nil }
+        let enabled = draft?.collectionGuide ?? state.collectionGuideGroups.contains(group ?? draft?.groupID ?? "")
+        return enabled ? true : nil
+    }
+
+    public func setCaptureCollectionGuide(_ enabled: Bool) {
+        var draft = state.drafts[Surface.panel.rawValue] ?? Draft()
+        let destination = draft.groupID ?? ""
+        var defaults = Set(state.collectionGuideGroups)
+        if enabled {
+            defaults.insert(destination)
+        } else {
+            defaults.remove(destination)
+        }
+        state.collectionGuideGroups = defaults.sorted()
+        draft.collectionGuide = enabled
+        state.drafts[Surface.panel.rawValue] = draft
+        saveDraftsSoon()
+    }
+
     public func setCaptureGroup(_ id: String?) {
         var draft = state.drafts[Surface.panel.rawValue] ?? Draft()
         guard draft.groupID != id else { return }
         draft.groupID = id
+        draft.collectionGuide = nil
         state.drafts[Surface.panel.rawValue] = draft
         saveDraftsSoon()
     }

@@ -120,6 +120,9 @@ type TaskSummary struct {
 	Urgency     Urgency `json:"urgency"`
 	// Pinned is always present; only an explicit request sets it.
 	Pinned bool `json:"pinned"`
+
+	// CollectionGuide requests the local collection checklist in the inspector.
+	CollectionGuide bool `json:"collection_guide,omitzero"`
 	// Deadline is always present, of kind none when the task has none.
 	Deadline Deadline `json:"deadline"`
 	// OverdueAt is the instant the task becomes overdue: the end of a
@@ -275,6 +278,8 @@ type CreateTaskParams struct {
 	// the group's.
 	OrganizationAssignment OrganizationAssignment `json:"organization_assignment,omitzero"`
 	OrganizationID         string                 `json:"organization_id,omitzero" jsonschema:"format=uuid"`
+
+	CollectionGuide bool `json:"collection_guide,omitzero"`
 }
 
 // AssignTaskOrganizationParams sets a task's organization at the revision

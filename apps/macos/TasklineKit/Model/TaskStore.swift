@@ -544,7 +544,7 @@ public final class TaskStore {
             let details = draft.details.isEmpty ? nil : draft.details
             var params = IPC.CreateTaskParams(
                 workspaceID: "", idempotencyKey: draft.key, id: id, title: title, details: details,
-                groupID: group ?? draft.groupID)
+                groupID: group ?? draft.groupID, collectionGuide: collectionGuide(surface, draft, group))
             switch draft.organization {
             case .organization(let id):
                 params.organizationAssignment = .explicit

@@ -53,6 +53,8 @@ const (
 	memberReviewAt     = "review_at"
 )
 
+const memberCollectionGuide = "collection_guide"
+
 // withStamps adds to props the creation and update stamps every entity
 // carries, and returns props.
 func withStamps(props schema) schema {
@@ -141,6 +143,8 @@ func summaryProps() schema {
 		memberPinned: described(typed("boolean"),
 			"A pinned task shows in Next while it is active and neither archived nor deleted. "+
 				"Only an explicit request of the user pins or unpins a task."),
+		memberCollectionGuide: described(typed("boolean"), "The task carries a local checklist of information to collect."),
+
 		"completed_at": timestamp(),
 		"canceled_at":  timestamp(),
 		"archived_at": described(timestamp(),
@@ -427,6 +431,8 @@ func createTool() *mcpsdk.Tool {
 				"The group from groups_list that takes the task, which then takes the group's organization. "+
 					"Leave it out or send null to put the task in Inbox."),
 			memberAfter: described(uuidOrNull(), afterRule),
+
+			memberCollectionGuide: described(typed("boolean"), "Attach a local collection checklist to this task."),
 		}, memberTitle),
 		OutputSchema: mutationSchema(),
 		// Creating only adds a task.

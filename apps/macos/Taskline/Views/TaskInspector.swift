@@ -75,6 +75,9 @@ private struct TaskFields: View {
                 .accessibilityIdentifier("inspector.pinned")
             }
             DeadlineEditor(task: task)
+            if task.collectionGuide == true {
+                CollectionGuideSection(task: task)
+            }
             ReminderEditor(task: task)
             if store.canPlanReviews { ReviewSection(task: task) }
             Section("Details") {
@@ -118,6 +121,35 @@ private struct TaskFields: View {
 
     private var pinned: Binding<Bool> {
         Binding(get: { task.pinned }, set: { model.edit(task.id, .pinned($0), undoManager: undoManager) })
+    }
+}
+
+private struct CollectionGuideSection: View {
+    let task: IPC.TaskSummary
+    @Environment(TaskStore.self) private var store
+
+    var body: some View {
+        let references = store.references(of: task.id)
+        Section("Information to Collect") {
+            item("Source Link", collected: references?.links.contains { $0.kind != .taskReference })
+            item("Assignee", collected: references?.contacts.contains { $0.role == .assignee })
+            item("Deadline", collected: task.deadline.kind != .noDeadline)
+        }
+        .accessibilityIdentifier("inspector.collectionGuide")
+    }
+
+    private func item(_ title: LocalizedStringKey, collected: Bool?) -> some View {
+        LabeledContent(title) {
+            if let collected {
+                if collected {
+                    Text("Collected")
+                } else {
+                    Text("To Collect")
+                }
+            } else {
+                Text("Checking…")
+            }
+        }
     }
 }
 

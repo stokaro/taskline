@@ -35,6 +35,8 @@ func SummaryOf(e application.TaskEntity) TaskSummary {
 
 		ActivationSeq: r.ActivationSeq,
 
+		CollectionGuide: r.CollectionGuide,
+
 		GroupID:                 r.GroupID.String(),
 		SortKey:                 string(r.SortKey),
 		OrganizationAssignment:  OrganizationAssignment(r.Organization.Assignment),
