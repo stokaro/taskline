@@ -233,7 +233,7 @@ func TestClientsCoexist(t *testing.T) {
 		ipc.MethodHello, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodTasksSearch, ipc.MethodChangesList,
 		ipc.MethodChangesSubscribe, ipc.MethodOrganizationsList, ipc.MethodGroupsList, ipc.MethodContactsList,
 		ipc.MethodContactsGet, ipc.MethodContextGet, ipc.MethodContextRecent, ipc.MethodAlertsList,
-		ipc.MethodSourcesList, ipc.MethodSourcesRuns, ipc.MethodProposalsList,
+		ipc.MethodSourcesList, ipc.MethodSourcesRuns, ipc.MethodProposalsList, ipc.MethodContextItemsGet, ipc.MethodContextItemsList,
 	})
 	c.Assert(acme.Hello().Actor.Scopes, qt.DeepEquals, []ipc.Scope{"read"})
 	err = e.create(acme, "aaaaaaaa-0000-4000-8000-000000000004", "x")
