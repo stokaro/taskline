@@ -48,7 +48,7 @@ func New(secrets contract.SecretStore, transport http.RoundTripper) *Adapter {
 func (*Adapter) Manifest() contract.Manifest {
 	return contract.Manifest{
 		Engine: domain.EngineAPI, Providers: []string{provider},
-		Capabilities: []domain.AcquisitionCapability{domain.CapabilitySearch}, MaxPage: maxPage,
+		Capabilities: []domain.AcquisitionCapability{domain.CapabilitySearch}, Conditional: true, MaxPage: maxPage,
 	}
 }
 
@@ -92,6 +92,9 @@ func pageNumber(req contract.Request) (int, error) {
 	if req.Cursor == "" {
 		return 1, nil
 	}
+	if _, _, ok := cursorValidator(req.Cursor); ok {
+		return 1, nil
+	}
 	page, err := strconv.Atoi(string(req.Cursor))
 	if err != nil || page < 2 || strconv.Itoa(page) != string(req.Cursor) {
 		return 0, contract.Fail(contract.ClassCursorExpired, errors.New("invalid GitHub page cursor"))
@@ -113,7 +116,7 @@ func validSegment(s string) bool {
 
 func (a *Adapter) verifyAccount(ctx context.Context, token contract.Secret, req contract.Request) error {
 	var account user
-	if _, err := a.get(ctx, token, "/user", nil, &account); err != nil {
+	if _, _, err := a.get(ctx, token, "/user", nil, "", &account); err != nil {
 		return err
 	}
 	// The stable numeric ID identifies the same account across login
@@ -135,10 +138,18 @@ func (a *Adapter) issues(ctx context.Context, token contract.Secret, req contrac
 		query.Set("since", since.Format(time.RFC3339))
 	}
 	path := "/repos/" + req.Source.Resource + "/issues"
+	scope := validatorScope(req, path, query)
+	var tag string
+	if held, previous, ok := cursorValidator(req.Cursor); ok && held == scope {
+		tag = previous
+	}
 	var records []issue
-	headers, err := a.get(ctx, token, path, query, &records)
+	headers, unchanged, err := a.get(ctx, token, path, query, tag, &records)
 	if err != nil {
 		return contract.Page{}, err
+	}
+	if unchanged {
+		return contract.Page{Next: req.Cursor, NotModified: true, Usage: usage()}, nil
 	}
 	if records == nil || len(records) > req.Limit {
 		return contract.Page{}, contract.Fail(contract.ClassMalformed, errors.New("invalid GitHub issue page"))
@@ -147,9 +158,19 @@ func (a *Adapter) issues(ctx context.Context, token contract.Secret, req contrac
 	if err != nil {
 		return contract.Page{}, err
 	}
-	out := contract.Page{Next: next, More: next != "", Usage: contract.Usage{
-		Requests: 2, InputTokens: contract.Exactly(0), OutputTokens: contract.Exactly(0),
-	}}
+	out := contract.Page{Next: next, More: next != "", Usage: usage()}
+	future := readIssues(&out, records, req)
+	// A tag covers one representation. Keep it only after a complete
+	// first page without holes or evidence after this scan's upper bound.
+	if page == 1 && !out.More && !future && len(out.Skipped) == 0 {
+		if tag := headers.Get("ETag"); validTag(tag) {
+			out.Next = contract.Cursor(validatorPrefix + scope + ":" + tag)
+		}
+	}
+	return out, nil
+}
+
+func readIssues(out *contract.Page, records []issue, req contract.Request) (future bool) {
 	for i := range records {
 		row := &records[i]
 		item, ok := row.item(req.Source.Resource)
@@ -157,10 +178,18 @@ func (a *Adapter) issues(ctx context.Context, token contract.Secret, req contrac
 			out.Skipped = append(out.Skipped, contract.Skipped{ExternalID: row.NodeID})
 			continue
 		}
-		if item.UpdatedAt.Before(req.Since) || item.UpdatedAt.After(req.Until) {
+		if item.UpdatedAt.After(req.Until) {
+			future = true
+			continue
+		}
+		if item.UpdatedAt.Before(req.Since) {
 			continue
 		}
 		out.Items = append(out.Items, item)
 	}
-	return out, nil
+	return future
+}
+
+func usage() contract.Usage {
+	return contract.Usage{Requests: 2, InputTokens: contract.Exactly(0), OutputTokens: contract.Exactly(0)}
 }

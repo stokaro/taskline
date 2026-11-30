@@ -135,6 +135,70 @@ func TestAcquirePages(t *testing.T) {
 	qt.Assert(t, calls, qt.Equals, 6)
 }
 
+func TestConditionalReadBindsValidatorToTheSameWindow(t *testing.T) {
+	t.Parallel()
+	req := request(t)
+	const tag = `W/"same-revision"`
+	var seen []string
+	a := github.New(tokenStore{t: t}, transport(func(r *http.Request) (*http.Response, error) {
+		verifyGET(t, r)
+		if r.URL.Path == "/user" {
+			qt.Assert(t, r.Header.Get("If-None-Match"), qt.Equals, "")
+			return (fixture{code: http.StatusOK, body: identity}).reply(r)
+		}
+		incoming := r.Header.Get("If-None-Match")
+		seen = append(seen, incoming)
+		if incoming == tag {
+			return (fixture{code: http.StatusNotModified}).reply(r)
+		}
+		h := make(http.Header)
+		h.Set("ETag", tag)
+		return (fixture{code: http.StatusOK, head: h, body: "[" + issueJSON + "]"}).reply(r)
+	}))
+	qt.Assert(t, a.Manifest().Conditional, qt.IsTrue)
+	first, err := a.Acquire(t.Context(), req)
+	qt.Assert(t, err, qt.IsNil)
+	qt.Assert(t, first.Items, qt.HasLen, 1)
+	qt.Assert(t, first.Next, qt.Not(qt.Equals), contract.Cursor(""))
+	req.Cursor = first.Next
+	again, err := a.Acquire(t.Context(), req)
+	qt.Assert(t, err, qt.IsNil)
+	qt.Assert(t, again.NotModified, qt.IsTrue)
+	qt.Assert(t, again.Next, qt.Equals, first.Next)
+	qt.Assert(t, again.Items, qt.HasLen, 0)
+	qt.Assert(t, again.Usage.Requests, qt.Equals, 2)
+
+	// GitHub rounds the wire lower bound to seconds. A subsecond change
+	// can still change local filtering and requires a new read.
+	req.Since = req.Since.Add(time.Millisecond)
+	changed, err := a.Acquire(t.Context(), req)
+	qt.Assert(t, err, qt.IsNil)
+	qt.Assert(t, changed.NotModified, qt.IsFalse)
+	qt.Assert(t, changed.Next, qt.Not(qt.Equals), first.Next)
+	qt.Assert(t, seen, qt.DeepEquals, []string{"", tag, ""})
+}
+
+func TestConditionalReadKeepsNoValidatorForPendingEvidence(t *testing.T) {
+	t.Parallel()
+	req := request(t)
+	a := github.New(tokenStore{t: t}, transport(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Path == "/user" {
+			return (fixture{code: http.StatusOK, body: identity}).reply(r)
+		}
+		h := make(http.Header)
+		h.Set("ETag", `"future"`)
+		return (fixture{code: http.StatusOK, head: h, body: "[" + futureJSON + "]"}).reply(r)
+	}))
+	p, err := a.Acquire(t.Context(), req)
+	qt.Assert(t, err, qt.IsNil)
+	qt.Assert(t, p.Next, qt.Equals, contract.Cursor(""))
+	qt.Assert(t, p.Items, qt.HasLen, 0)
+	req.Until = req.Until.Add(24 * time.Hour)
+	p, err = a.Acquire(t.Context(), req)
+	qt.Assert(t, err, qt.IsNil)
+	qt.Assert(t, p.Items, qt.HasLen, 1, qt.Commentf("an unchanged representation contains newly eligible evidence"))
+}
+
 func TestAcquireStopsBeforeReadingAnUnverifiedRepository(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {

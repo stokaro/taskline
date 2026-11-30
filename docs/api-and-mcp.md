@@ -234,6 +234,8 @@ taskline source schedule CONNECTION_ID example/project --every 1h --revision 0 -
 
 Use standard input or a private file for the token. The core stores it in the platform secret store. The GitHub adapter checks the token's account before reading the selected repository. It polls the issue and pull request listing with read-only calls and labels scans partial because the paginated listing can change during a scan. Verified 2026-11-30 against GitHub's [repository issues](https://docs.github.com/en/rest/issues/issues#list-repository-issues) and [pagination](https://docs.github.com/en/rest/using-the-rest-api/using-pagination-in-the-rest-api) references.
 
+For an unchanged query, the adapter can reuse a GitHub ETag from a single-page read with no skipped or still-pending updates. It checks the account again and treats the conditional response as partial coverage. A new query or a paginated scan fetches fresh data. Verified 2026-11-30 against [GitHub's conditional-request guidance](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#use-conditional-requests-if-appropriate).
+
 MCP provides `sources_list`, `sources_runs`, `sources_refresh`, and the admin-only `sources_set_schedule`.
 The `proposals_list`, `proposals_accept`, and `proposals_dismiss` tools use the same evidence and revision checks.
 

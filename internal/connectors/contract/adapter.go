@@ -253,6 +253,9 @@ type Manifest struct {
 	// an item of its own ([Item.Deleted]). Without it a deletion shows
 	// only as an object missing from an exhaustive scan.
 	Tombstones bool
+	// Conditional reports support for a validator from an earlier read
+	// of the same request. It does not imply exhaustive enumeration.
+	Conditional bool
 	// ModelBacked reports that an acquisition runs a model, so it spends
 	// usage even when the source did not change.
 	ModelBacked bool

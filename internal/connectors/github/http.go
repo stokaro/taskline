@@ -17,35 +17,42 @@ import (
 const maxResponseBytes = 16 << 20
 
 func (a *Adapter) get(
-	ctx context.Context, token contract.Secret, path string, query url.Values, out any,
-) (http.Header, error) {
+	ctx context.Context, token contract.Secret, path string, query url.Values, tag string, out any,
+) (http.Header, bool, error) {
 	endpoint := url.URL{Scheme: "https", Host: apiHost, Path: path, RawQuery: query.Encode()}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint.String(), http.NoBody)
 	if err != nil {
-		return nil, contract.Fail(contract.ClassMalformed, errors.New("could not build the GitHub request"))
+		return nil, false, contract.Fail(contract.ClassMalformed, errors.New("could not build the GitHub request"))
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("X-Github-Api-Version", "2022-11-28")
 	req.Header.Set("Authorization", "Bearer "+string(token.Reveal()))
+	if tag != "" {
+		req.Header.Set("If-None-Match", tag)
+	}
 	resp, err := a.client.Do(req)
 	if err != nil {
 		if ctx.Err() != nil {
-			return nil, ctx.Err()
+			return nil, false, ctx.Err()
 		}
-		return nil, contract.Fail(contract.ClassTransient, errors.New("the GitHub request failed"))
+		return nil, false, contract.Fail(contract.ClassTransient, errors.New("the GitHub request failed"))
 	}
-	readErr := responseError(resp)
-	if readErr == nil {
-		readErr = decodeResponse(resp.Body, out)
+	unchanged := tag != "" && resp.StatusCode == http.StatusNotModified
+	var readErr error
+	if !unchanged {
+		readErr = responseError(resp)
+		if readErr == nil {
+			readErr = decodeResponse(resp.Body, out)
+		}
 	}
 	closeErr := resp.Body.Close()
 	if readErr != nil {
-		return nil, readErr
+		return nil, false, readErr
 	}
 	if closeErr != nil {
-		return nil, contract.Fail(contract.ClassTransient, errors.New("could not close the GitHub response"))
+		return nil, false, contract.Fail(contract.ClassTransient, errors.New("could not close the GitHub response"))
 	}
-	return resp.Header, nil
+	return resp.Header, unchanged, nil
 }
 
 func decodeResponse(body io.Reader, out any) error {
