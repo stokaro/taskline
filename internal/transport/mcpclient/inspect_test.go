@@ -57,10 +57,11 @@ func fakeStdio(t *testing.T, mode string) (mcpclient.Stdio, string) {
 	t.Helper()
 	dir := t.TempDir()
 	launcher, launches := filepath.Join(dir, "fixture server"), filepath.Join(dir, "launches.txt")
-	err := os.WriteFile(launcher, []byte(fixtureServer), 0o700) // #nosec G306 -- owner-only executable test fixture
+	err := os.WriteFile(launcher, []byte(fixtureServer), 0o600)
 	qt.Assert(t, err, qt.IsNil)
+	// Start a stable executable while parallel subtests write their scripts.
 	return mcpclient.Stdio{
-		Executable: launcher, Arguments: []string{mode, launches}, Directory: dir, Env: []string{"PATH=/usr/bin:/bin"},
+		Executable: "/bin/sh", Arguments: []string{launcher, mode, launches}, Directory: dir, Env: []string{"PATH=/usr/bin:/bin"},
 	}, launches
 }
 
