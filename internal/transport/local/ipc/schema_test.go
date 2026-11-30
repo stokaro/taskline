@@ -90,6 +90,17 @@ func methods() []method {
 		{ipc.MethodRemindersUpdate, reflect.TypeFor[ipc.UpdateReminderParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodRemindersDelete, reflect.TypeFor[ipc.DeleteReminderParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodAlertsList, reflect.TypeFor[ipc.ListAlertsParams](), reflect.TypeFor[ipc.ListAlertsResult]()},
+		{ipc.MethodChannelsList, reflect.TypeFor[ipc.ListChannelsParams](), reflect.TypeFor[ipc.ListChannelsResult]()},
+		{ipc.MethodChannelsGet, reflect.TypeFor[ipc.ChannelParams](), reflect.TypeFor[ipc.Channel]()},
+		{ipc.MethodChannelsAdd, reflect.TypeFor[ipc.AddChannelParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodChannelsSetToken, reflect.TypeFor[ipc.SetChannelTokenParams](), reflect.TypeFor[ipc.SetChannelTokenResult]()},
+		{ipc.MethodChannelsUpdate, reflect.TypeFor[ipc.UpdateChannelParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodChannelsPause, reflect.TypeFor[ipc.ChangeChannelParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodChannelsResume, reflect.TypeFor[ipc.ChangeChannelParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodChannelsPair, reflect.TypeFor[ipc.ChannelParams](), reflect.TypeFor[ipc.PairChannelResult]()},
+		{ipc.MethodChannelsUnpair, reflect.TypeFor[ipc.ChangeChannelParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodChannelsTest, reflect.TypeFor[ipc.ChannelParams](), reflect.TypeFor[ipc.TestChannelResult]()},
+		{ipc.MethodChannelsRemove, reflect.TypeFor[ipc.ChangeChannelParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodStoreBackup, reflect.TypeFor[ipc.StoreFileParams](), reflect.TypeFor[ipc.BackupResult]()},
 		{ipc.MethodStoreExport, reflect.TypeFor[ipc.StoreFileParams](), reflect.TypeFor[ipc.ExportResult]()},
 	}
@@ -271,6 +282,8 @@ func generate(t *testing.T) []byte {
 	// depth.
 	g.strict[reflect.TypeFor[ipc.DeadlineSpec]()] = true
 	g.strict[reflect.TypeFor[ipc.ContactMethodSpec]()] = true
+	g.strict[reflect.TypeFor[ipc.QuietHoursSpec]()] = true
+	g.strict[reflect.TypeFor[ipc.AudienceSpec]()] = true
 	envelope := map[string]any{}
 	for _, part := range []struct {
 		name string
@@ -411,4 +424,26 @@ func TestSchemaCoversEveryMethodAndResolves(t *testing.T) {
 	c.Assert(string(doc.Defs["TaskSummary"]), qt.Not(qt.Contains), `"reminders"`, qt.Commentf("list pages carry no reminders"))
 	c.Assert(string(doc.Defs["MutationResult"]), qt.Contains, `"#/$defs/StaleState"`)
 	c.Assert(string(doc.Defs["Outcome"]), qt.Contains, `"stale_action"`)
+	// The quiet hours and the audience a client sets are decoded strictly;
+	// those a read carries are the core's to extend.
+	for _, name := range []string{"QuietHoursSpec", "AudienceSpec"} {
+		c.Assert(string(doc.Defs[name]), qt.Contains, closed, qt.Commentf("%s", name))
+	}
+	for _, name := range []string{"QuietHours", "ChannelAudience", "Channel"} {
+		c.Assert(string(doc.Defs[name]), qt.Not(qt.Contains), closed, qt.Commentf("%s", name))
+	}
+	// A channel carries no secret: neither the token, nor the pairing
+	// code or its hash.
+	for _, name := range []string{"Channel", "ChannelPairing", "SetChannelTokenResult", "TestChannelResult"} {
+		for _, member := range []string{`"token"`, `"code"`, `"code_hash"`} {
+			c.Assert(string(doc.Defs[name]), qt.Not(qt.Contains), member, qt.Commentf("%s", name))
+		}
+	}
+	c.Assert(string(doc.Defs["PairChannelResult"]), qt.Contains, `"code"`)
+	c.Assert(string(doc.Defs["MutationResult"]), qt.Contains, `"#/$defs/Channel"`)
+	var add struct {
+		Required []string `json:"required"`
+	}
+	c.Assert(json.Unmarshal(doc.Defs["AddChannelParams"], &add), qt.IsNil)
+	c.Assert(add.Required, qt.DeepEquals, []string{"workspace_id", "idempotency_key", "name", "kind", "token"})
 }

@@ -88,6 +88,8 @@ type fakeCore struct {
 	local.GroupService
 	local.ContextService
 	local.ContactService
+	// ChannelService serves the channels methods.
+	local.ChannelService
 	relations *fakeContacts
 }
 

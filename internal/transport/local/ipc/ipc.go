@@ -100,6 +100,9 @@ func Methods() []string {
 		MethodContextPark, MethodContextResume, MethodContextGet, MethodContextRecent,
 		MethodTasksSnooze, MethodTasksEndSnooze, MethodRemindersAcknowledge,
 		MethodRemindersCreate, MethodRemindersUpdate, MethodRemindersDelete, MethodAlertsList,
+		MethodChannelsList, MethodChannelsGet, MethodChannelsAdd, MethodChannelsSetToken, MethodChannelsUpdate,
+		MethodChannelsPause, MethodChannelsResume, MethodChannelsPair, MethodChannelsUnpair, MethodChannelsTest,
+		MethodChannelsRemove,
 		MethodStoreBackup, MethodStoreExport,
 	}
 }
@@ -184,6 +187,12 @@ const (
 	// CodeInternal reports a failure the server does not describe; the
 	// details are in its log.
 	CodeInternal Code = "internal"
+	// CodeSecretUnavailable reports that the core could not keep or
+	// remove a channel's secret. It is retryable when the secret store
+	// failed, and not when the core runs without one. The message says
+	// what took effect: after channels.add the channel exists without
+	// its token.
+	CodeSecretUnavailable Code = "secret_unavailable"
 )
 
 // Enum lists every code.
@@ -191,7 +200,7 @@ func (Code) Enum() []string {
 	return []string{
 		string(CodeValidationFailed), string(CodeUnauthenticated), string(CodeForbidden), string(CodeNotFound), string(CodeRevisionConflict),
 		string(CodeIdempotencyConflict), string(CodeIncompatibleVersion), string(CodeCanceled),
-		string(CodeTemporarilyUnavailable), string(CodeInternal),
+		string(CodeTemporarilyUnavailable), string(CodeInternal), string(CodeSecretUnavailable),
 	}
 }
 
@@ -205,12 +214,13 @@ type ErrorData struct {
 	Fields []FieldError `json:"fields,omitzero"`
 	// Current is the stored task of a revision_conflict error over a task,
 	// CurrentGroup the stored group, CurrentOrganization the stored
-	// organization and CurrentContact the stored contact of one over
-	// those.
+	// organization, CurrentContact the stored contact and CurrentChannel
+	// the stored channel of one over those.
 	Current             *Task         `json:"current,omitzero"`
 	CurrentGroup        *Group        `json:"current_group,omitzero"`
 	CurrentOrganization *Organization `json:"current_organization,omitzero"`
 	CurrentContact      *Contact      `json:"current_contact,omitzero"`
+	CurrentChannel      *Channel      `json:"current_channel,omitzero"`
 	// ConflictingFields lists, for a revision_conflict over a task, the
 	// fields the request sets that an explicit edit changed after its
 	// expected_revision; absent when none is known to have changed.

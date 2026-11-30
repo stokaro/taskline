@@ -313,6 +313,12 @@ func serve(ctx context.Context, opts Options, ep *runtime.Endpoint) (target stri
 		handoff: opts.Handoff, layout: ep.Layout, buildID: opts.BuildID, schema: info.SchemaVersion,
 		maint: opts.Maintenance, clock: opts.Clock, log: log,
 	}
+	// Use the core's namespaced secret store unless the caller supplies a
+	// separate store for the channels.
+	if opts.ChannelSecrets == nil && opts.Secrets != nil {
+		opts.ChannelSecrets = channelSecrets(opts.Secrets)
+	}
+	chans := channelRunner(opts, svc, info.Owner)
 	srv := local.NewServer(local.Config{
 		Service: svc,
 		Actor:   application.Actor{Principal: info.Owner},
@@ -329,6 +335,9 @@ func serve(ctx context.Context, opts Options, ep *runtime.Endpoint) (target stri
 		DrainGrace: opts.DrainGrace,
 		Subscribe:  subscribeOn(hub),
 		StoreOps:   storeOps{store: store, svc: svc, maint: opts.Maintenance},
+		// The runner that serves the channels keeps their secrets too,
+		// so the channels methods and the runner use one secret store.
+		ChannelSecrets: channelControl(chans),
 	})
 	log.InfoContext(ctx, "serving", slog.String("socket", ep.Socket), slog.String("store_id", info.StoreID))
 	if opts.Ready != nil {
@@ -342,13 +351,8 @@ func serve(ctx context.Context, opts Options, ep *runtime.Endpoint) (target stri
 		return "", nil, err
 	}
 	stopChannels := func() {}
-	// The channels keep their secrets in the core's secret store, under
-	// their own prefix, unless the options name another store for them.
-	if opts.ChannelSecrets == nil && opts.Secrets != nil {
-		opts.ChannelSecrets = channelSecrets(opts.Secrets)
-	}
-	if opts.ChannelSecrets != nil {
-		stopChannels = runChannels(ctx, channelRunner(opts, svc, info.Owner), log)
+	if chans != nil {
+		stopChannels = runChannels(ctx, chans, log)
 	}
 	err = srv.Serve(ctx, ep.Listener())
 	stopChannels()

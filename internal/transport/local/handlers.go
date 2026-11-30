@@ -42,6 +42,7 @@ func (s *Server) handler(method string) handlerFunc {
 	default:
 		for _, of := range []func(string) handlerFunc{
 			s.clientHandler, s.groupHandler, s.contextHandler, s.storeHandler, s.contactHandler, s.reminderHandler,
+			s.channelHandler,
 		} {
 			if h := of(method); h != nil {
 				return h
@@ -85,6 +86,12 @@ func clientMethods(scopes domain.Scopes) []string {
 			ipc.MethodContextPark, ipc.MethodContextResume,
 			ipc.MethodTasksSnooze, ipc.MethodTasksEndSnooze, ipc.MethodRemindersAcknowledge,
 			ipc.MethodRemindersCreate, ipc.MethodRemindersUpdate, ipc.MethodRemindersDelete)
+	}
+	// Managing the notification channels is an administrative control
+	// (docs/notifications.md): an admin client holds the admin scope
+	// alone, so it gets these methods and no other.
+	if scopes.Has(domain.ScopeAdmin) {
+		out = append(out, ipc.ChannelMethods()...)
 	}
 	return out
 }
@@ -474,7 +481,10 @@ const internalMessage = "the server failed to handle the request; see its log"
 // known class keep their message; anything else is logged and reported as
 // internal, because its text may describe server internals.
 func (s *Server) failed(ctx context.Context, req ipc.Request, rid string, err error) ipc.Response {
-	var rc *application.RevisionConflictError
+	var (
+		rc     *application.RevisionConflictError
+		secret *secretStoreError
+	)
 	r := failure(req.ID, ipc.RPCCommandFailed, rid, err.Error(), ipc.CodeInternal)
 	data := r.Error.Data
 	switch {
@@ -500,7 +510,7 @@ func (s *Server) failed(ctx context.Context, req ipc.Request, rid string, err er
 		data.Code = ipc.CodeRevisionConflict
 		current := ipc.MutationOf(application.MutationResult{Entity: rc.Current}, s.cfg.Clock.Now())
 		data.Current, data.CurrentGroup, data.CurrentOrganization = current.Task, current.Group, current.Organization
-		data.CurrentContact = current.Contact
+		data.CurrentContact, data.CurrentChannel = current.Contact, current.Channel
 		data.ConflictingFields = rc.ConflictingFields
 	case errors.Is(err, application.ErrIdempotencyConflict):
 		data.Code = ipc.CodeIdempotencyConflict
@@ -520,6 +530,15 @@ func (s *Server) failed(ctx context.Context, req ipc.Request, rid string, err er
 		r.Error.Code = ipc.RPCInternalError
 		s.log.ErrorContext(ctx, "write an MCP token file",
 			slog.String("request_id", rid), slog.String("method", req.Method), slog.String("error", err.Error()))
+	case errors.As(err, &secret):
+		// The message says what took effect and how to go on. The cause
+		// is the store's failure, which names no secret, and goes to the
+		// log alone.
+		data.Code, data.Retryable = ipc.CodeSecretUnavailable, secret.cause != nil
+		if secret.cause != nil {
+			s.log.WarnContext(ctx, "channel secret store call failed",
+				slog.String("request_id", rid), slog.String("method", req.Method), slog.String("error", secret.cause.Error()))
+		}
 	case errors.Is(err, context.DeadlineExceeded), errors.Is(err, context.Canceled):
 		r.Error.Message = "the request did not finish before its deadline"
 		data.Code, data.Retryable = ipc.CodeCanceled, true

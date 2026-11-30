@@ -446,6 +446,13 @@ func entityText(res ipc.MutationResult) (string, int64) {
 		}
 		return line, c.Revision
 	}
+	if c := res.Channel; c != nil {
+		line := channelText(c)
+		if res.Command == ipc.MethodChannelsRemove {
+			line += ", removed"
+		}
+		return line, c.Revision
+	}
 	return "", 0
 }
 
@@ -456,7 +463,8 @@ func entityText(res ipc.MutationResult) (string, int64) {
 func prunedText(res ipc.MutationResult) (string, int64, bool) {
 	for _, a := range res.Affected {
 		switch a.Kind {
-		case application.KindTask, application.KindGroup, application.KindOrganization, application.KindContact:
+		case application.KindTask, application.KindGroup, application.KindOrganization, application.KindContact,
+			application.KindChannel:
 			return a.ID, a.Revision, true
 		}
 	}

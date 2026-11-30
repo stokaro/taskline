@@ -419,14 +419,16 @@ type MutationResult struct {
 	// names every one.
 	Affected          []Affected `json:"affected" jsonschema:"maxItems=5000"`
 	AffectedTruncated bool       `json:"affected_truncated,omitzero"`
-	// Task, Group, Organization or Contact is the entity the command
-	// left, by the kind its method changes; it is absent when the outcome
-	// is already_applied. A command on a task's contacts or links leaves
-	// the task.
+	// Task, Group, Organization, Contact or Channel is the entity the
+	// command left, by the kind its method changes; it is absent when the
+	// outcome is already_applied. A command on a task's contacts or links
+	// leaves the task. The channel of channels.remove is the channel as
+	// it was.
 	Task         *Task         `json:"task,omitzero"`
 	Group        *Group        `json:"group,omitzero"`
 	Organization *Organization `json:"organization,omitzero"`
 	Contact      *Contact      `json:"contact,omitzero"`
+	Channel      *Channel      `json:"channel,omitzero"`
 	// Refetch lists what to read again after an already_applied outcome.
 	Refetch []Ref `json:"refetch,omitzero"`
 	// StaleState is, with the outcome stale_action, the state that made
