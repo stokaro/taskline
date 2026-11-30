@@ -110,6 +110,27 @@ Lifecycle: draft → static validation → replay on synthetic/redacted fixtures
 
 Each run records input fingerprints, versions, policy context, selected branches, commands, costs and effects. Pin active runs to their starting version; activation affects later runs. Rollback selects a previous version for future work and does not silently undo already committed tasks. Replay defaults to no effects. Production reprocessing keeps event/action idempotency keys stable unless a user explicitly requests a new action. Bound steps, memory, fan-out, wall time and output size; quarantine repeatedly failing inputs so one event cannot block the queue.
 
+### Preview a deterministic rule
+
+`taskline flow validate FLOW.json` checks a version before use. `taskline flow replay FLOW.json EVENT.json` previews the matched path and one proposed effect, with the rule hash and the input evidence ID. Replay is local and uses no provider calls. Activation and rollback of stored versions are a separate step of the flow lifecycle.
+
+```json
+{
+  "schema": 1,
+  "id": "selected-requests",
+  "version": 1,
+  "start": "filter",
+  "permissions": ["propose"],
+  "steps": [
+    {"id": "filter", "op": "equals", "field": "status", "value": "open", "next": "propose", "else": "ignore"},
+    {"id": "propose", "op": "propose"},
+    {"id": "ignore", "op": "ignore"}
+  ]
+}
+```
+
+The event fixture includes its stable `id`, `evidence_id`, `connection_id`, `resource` and the fields the rule reads. A rule can trim a title or excerpt, compare a field, or return one terminal result. `refresh` targets the fixture's selected source scope. Every planned action includes a stable key for the same flow, event, and effect kind across replay and version edits.
+
 ## 5. Release evidence
 
 Automated tests cover the routing table across retrieval/cache/derived data, all desired-state/health combinations, clock and jitter bounds, retry hints, concurrent probes, exhausted budgets, manual controls racing with late responses, and mixed-vendor fallback. Specifically, retry-now cannot probe a paused/disabled key, combined enable/resume-and-retry is atomic, and health recovery never changes manual state. Flow tests cover schema rejection, termination bounds, fixture replay, rollback, manual override precedence and duplicate events. A deterministic accepted flow must pass an instrumented test with a model adapter that fails on every call.
