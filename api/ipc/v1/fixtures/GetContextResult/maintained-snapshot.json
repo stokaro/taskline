@@ -56,6 +56,26 @@
           "verified_at": "2026-11-27T09:10:00.123456Z",
           "source_url": "https://example.test/issue/42",
           "source_due_date": "2026-12-10"
+        },
+        {
+          "task_id": "3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f",
+          "task_revision": 1,
+          "title": "Wait for the approval",
+          "field": "assignee",
+          "accepted": {
+            "evidence_id": "3d2c1b0a-9f8e-4d7c-a6b5-4c3b2a190807",
+            "revision": 1
+          },
+          "observed": {
+            "evidence_id": "3d2c1b0a-9f8e-4d7c-a6b5-4c3b2a190807",
+            "revision": 2
+          },
+          "verified_at": "2026-11-27T09:10:00.123456Z",
+          "source_url": "https://example.test/issue/42",
+          "task_assignees": [
+            "Sam Ruiz"
+          ],
+          "source_assignee": "Alex Carter"
         }
       ],
       "more_items": false,

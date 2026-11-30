@@ -66,6 +66,7 @@ func (i *issue) item(s site) (contract.Item, bool) {
 	}
 	if assignee := i.Fields.Assignee.party(); assignee != (contract.Party{}) {
 		out.Participants = append(out.Participants, assignee)
+		out.Attributes = append(out.Attributes, contract.AssigneeAttributes(assignee)...)
 	}
 	i.content(&out)
 	return out, true

@@ -1020,7 +1020,9 @@ CREATE TABLE source_evidence_revisions (
     observed_at       TEXT NOT NULL,
     verified_at       TEXT,
     recorded_at       TEXT NOT NULL,
-    change            TEXT CHECK (change IN ('new', 'changed', 'deleted', 'restored', 'missing')),
+    change            TEXT CHECK (change IN ('new', 'changed', 'deleted', 'restored', 'missing')), assignee_fingerprint TEXT
+    CHECK (assignee_fingerprint IS NULL OR (length(assignee_fingerprint) = 64
+        AND assignee_fingerprint NOT GLOB '*[^0-9a-f]*')),
     PRIMARY KEY (workspace_id, evidence_id, revision),
     FOREIGN KEY (workspace_id, evidence_id) REFERENCES source_evidence (workspace_id, id),
     CHECK (due_date IS NULL OR due_at IS NULL)

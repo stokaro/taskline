@@ -76,7 +76,9 @@ func (i *issue) item(w workspace) (contract.Item, bool) {
 		out.Attributes = append(out.Attributes, contract.Attribute{Name: "archived_at", Value: i.Archived})
 	}
 	if i.Assignee.ID != "" {
-		out.Participants = []contract.Party{i.Assignee.party()}
+		assignee := i.Assignee.party()
+		out.Participants = []contract.Party{assignee}
+		out.Attributes = append(out.Attributes, contract.AssigneeAttributes(assignee)...)
 	}
 	return out, true
 }

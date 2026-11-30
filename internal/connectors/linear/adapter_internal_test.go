@@ -93,6 +93,7 @@ func TestLinearReadsExplicitScopeAndUsesReturnedCursor(t *testing.T) {
 	qt.Assert(t, got.URL, qt.Equals, issueURL)
 	qt.Assert(t, got.DueDate, qt.Equals, "2026-12-01")
 	qt.Assert(t, got.Participants, qt.DeepEquals, []contract.Party{{Handle: viewerID, Name: "Example User"}})
+	qt.Assert(t, contract.Assignee(got.Attributes), qt.Equals, contract.Party{Handle: viewerID, Name: "Example User"})
 	req.Cursor = page.Next
 	last, err := a.read(t.Context(), req)
 	qt.Assert(t, err, qt.IsNil)

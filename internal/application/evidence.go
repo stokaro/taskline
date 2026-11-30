@@ -3,6 +3,8 @@ package application
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"slices"
 	"strconv"
@@ -82,17 +84,18 @@ type Evidence struct {
 // EvidenceRevision captures a material source state at the time it was recorded.
 // It holds no cached source text, author, or participant records.
 type EvidenceRevision struct {
-	Revision        domain.Revision
-	Version         string
-	Fingerprint     string
-	State           EvidenceState
-	Status          contract.Status
-	DueDate         string
-	DueAt           time.Time
-	SourceUpdatedAt time.Time
-	ObservedAt      time.Time
-	VerifiedAt      time.Time
-	RecordedAt      time.Time
+	Revision            domain.Revision
+	Version             string
+	Fingerprint         string
+	State               EvidenceState
+	Status              contract.Status
+	DueDate             string
+	DueAt               time.Time
+	AssigneeFingerprint string
+	SourceUpdatedAt     time.Time
+	ObservedAt          time.Time
+	VerifiedAt          time.Time
+	RecordedAt          time.Time
 	// Change is empty for the first snapshot recovered on upgrade.
 	Change contract.Change
 }
@@ -102,8 +105,18 @@ func (e Evidence) MaterialRevision(change contract.Change) EvidenceRevision {
 	return EvidenceRevision{
 		Revision: e.Revision, Version: e.Version, Fingerprint: e.Fingerprint, State: e.State, Status: e.Status,
 		DueDate: e.DueDate, DueAt: e.DueAt, SourceUpdatedAt: e.UpdatedAt, ObservedAt: e.ObservedAt,
-		VerifiedAt: e.VerifiedAt, RecordedAt: e.ChangedAt, Change: change,
+		AssigneeFingerprint: assigneeFingerprint(&e),
+		VerifiedAt:          e.VerifiedAt, RecordedAt: e.ChangedAt, Change: change,
 	}
+}
+
+func assigneeFingerprint(e *Evidence) string {
+	assignee := contract.Assignee(e.Attributes)
+	if assignee.Handle == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(e.Connection.String() + "\x00" + assignee.Handle))
+	return hex.EncodeToString(sum[:])
 }
 
 // Known returns what deduplication needs of the evidence

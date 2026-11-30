@@ -134,6 +134,9 @@ extension IPC {
         public var taskDueAt: Timestamp?
         public var sourceDueDate: String?
         public var sourceDueAt: Timestamp?
+        public var taskAssignees: [String]?
+        public var moreAssignees: Bool?
+        public var sourceAssignee: String?
         public var id: String { taskID + "/" + observed.evidenceID + "/" + field }
 
         public enum CodingKeys: String, CodingKey, CaseIterable {
@@ -146,6 +149,9 @@ extension IPC {
             case taskDueAt = "task_due_at"
             case sourceDueDate = "source_due_date"
             case sourceDueAt = "source_due_at"
+            case taskAssignees = "task_assignees"
+            case moreAssignees = "more_assignees"
+            case sourceAssignee = "source_assignee"
         }
     }
 

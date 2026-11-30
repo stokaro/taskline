@@ -40,6 +40,16 @@ struct ContextConflictsSection: View {
                 }
             } else if row.field == "status" {
                 Text("The linked source closed this work.")
+            } else if row.field == "assignee", let source = row.sourceAssignee {
+                LabeledContent("Task Assignees") {
+                    if let names = row.taskAssignees, !names.isEmpty {
+                        Text(verbatim: names.formatted(.list(type: .and)))
+                    } else {
+                        Text("No Task Assignee")
+                    }
+                }
+                if row.moreAssignees == true { Text("Additional assignees are listed in the task.") }
+                LabeledContent("Source Assignee") { Text(verbatim: source) }
             }
             if let url = row.sourceURL.flatMap(URL.init(string:)) {
                 Link("Open Source Evidence", destination: url)

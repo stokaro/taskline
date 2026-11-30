@@ -153,6 +153,66 @@ func TestContextSourceConflictsPreserveManualDeadlineAndOpenStatus(t *testing.T)
 	c.Assert(replay.Task().Revision(), qt.Equals, resolved.Task().Revision())
 }
 
+func TestContextSourceAssigneeConflictRetainsManualContact(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newCollectionEnv(c, fake.Config{})
+	source := contract.Party{Handle: "desk-coordinator-a", Name: "Alex Carter"}
+	item := contract.Item{
+		ExternalID: "supplier", Version: "v1", Kind: "issue", Title: "Review supplier options", Status: contract.StatusOpen,
+		URL:        e.source.URLPrefixes(contract.Source{Account: e.account, Resource: e.resource})[0] + "supplier",
+		Attributes: contract.AssigneeAttributes(source), CreatedAt: sourceMinute(1), UpdatedAt: sourceMinute(1),
+	}
+	e.source.PutRaw(e.account, e.resource, item)
+	e.scan(c)
+	p := e.proposals(c)[0].Proposal
+	accepted, err := e.svc.AcceptProposal(bounded(c), e.owner, application.AcceptProposal{
+		Workspace: e.ws, Key: e.f.key(), ID: p.ID(), ExpectedRevision: p.Revision(),
+	})
+	c.Assert(err, qt.IsNil)
+	task := accepted.Task()
+	contact := e.f.contactID()
+	_, err = e.svc.CreateContact(bounded(c), e.owner, application.CreateContact{
+		Workspace: e.ws, Key: e.f.key(), ID: contact, DisplayName: "Sam Ruiz",
+	})
+	c.Assert(err, qt.IsNil)
+	assigned, err := e.svc.AddTaskContact(bounded(c), e.owner, application.AddTaskContact{
+		Workspace: e.ws, Key: e.f.key(), Task: task.ID(), ExpectedRevision: task.Revision(),
+		Contact: contact, Role: domain.RoleAssignee,
+	})
+	c.Assert(err, qt.IsNil)
+	task = assigned.Task()
+	target := domain.TaskContext(task.ID())
+
+	item.Version, item.UpdatedAt = "v2", sourceMinute(11)
+	source.Name = "Alex Wu"
+	item.Attributes = contract.AssigneeAttributes(source)
+	e.source.PutRaw(e.account, e.resource, item)
+	e.scan(c)
+	c.Assert(snapshotCard(c, e.provenanceEnv, target).Snapshot.Conflicts, qt.HasLen, 0)
+
+	item.Version, item.UpdatedAt = "v3", sourceMinute(21)
+	// A repeated display name still describes different source identities.
+	source.Handle = "desk-coordinator-b"
+	item.Attributes = contract.AssigneeAttributes(source)
+	e.source.PutRaw(e.account, e.resource, item)
+	e.scan(c)
+	card := snapshotCard(c, e.provenanceEnv, target)
+	c.Assert(card.Snapshot.Conflicts, qt.HasLen, 1)
+	change := card.Snapshot.Conflicts[0]
+	c.Assert(change.Field, qt.Equals, application.ContextConflictAssignee)
+	c.Assert(change.TaskAssignees, qt.DeepEquals, []string{"Sam Ruiz"})
+	c.Assert(change.SourceAssignee, qt.Equals, "Alex Wu")
+	c.Assert(change.Accepted.Revision, qt.Equals, domain.Revision(1))
+	c.Assert(change.Observed.Revision, qt.Equals, domain.Revision(3))
+	c.Assert(change.TaskRevision, qt.Equals, task.Revision())
+	c.Assert(change.SourceURL, qt.Equals, item.URL)
+	c.Assert(e.s.Close(), qt.IsNil)
+	e.s = e.f.open()
+	e.svc = e.f.service(e.s)
+	same(c, snapshotCard(c, e.provenanceEnv, target).Snapshot.Conflicts, card.Snapshot.Conflicts)
+}
+
 func snapshotTask(c *qt.C, e *provenanceEnv, title string) domain.Task {
 	c.Helper()
 	res, err := e.svc.CreateTask(bounded(c), e.owner, application.CreateTask{

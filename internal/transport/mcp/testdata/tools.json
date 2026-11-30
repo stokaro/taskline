@@ -717,9 +717,13 @@
                       "field": {
                         "enum": [
                           "status",
-                          "deadline"
+                          "deadline",
+                          "assignee"
                         ],
                         "type": "string"
+                      },
+                      "more_assignees": {
+                        "type": "boolean"
                       },
                       "observed": {
                         "properties": {
@@ -738,6 +742,10 @@
                         ],
                         "type": "object"
                       },
+                      "source_assignee": {
+                        "maxLength": 500,
+                        "type": "string"
+                      },
                       "source_due_at": {
                         "format": "date-time",
                         "type": "string"
@@ -749,6 +757,13 @@
                       "source_url": {
                         "format": "uri",
                         "type": "string"
+                      },
+                      "task_assignees": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "maxItems": 5,
+                        "type": "array"
                       },
                       "task_due_at": {
                         "format": "date-time",

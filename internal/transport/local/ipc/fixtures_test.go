@@ -526,6 +526,11 @@ func fixtures(c *qt.C) []fixture {
 					Accepted:      ipc.ContextEvidenceRef{EvidenceID: fxSource, Revision: 1},
 					Observed:      ipc.ContextEvidenceRef{EvidenceID: fxSource, Revision: 2},
 					SourceDueDate: "2026-12-10", SourceURL: "https://example.test/issue/42",
+				}, {
+					TaskID: fxTaskA, TaskRevision: 1, Title: "Wait for the approval", Field: "assignee", VerifiedAt: fxTime(10),
+					Accepted:      ipc.ContextEvidenceRef{EvidenceID: fxSource, Revision: 1},
+					Observed:      ipc.ContextEvidenceRef{EvidenceID: fxSource, Revision: 2},
+					TaskAssignees: []string{"Sam Ruiz"}, SourceAssignee: "Alex Carter", SourceURL: "https://example.test/issue/42",
 				}},
 			},
 		}}},

@@ -103,6 +103,9 @@ func verifyIssue(t *testing.T, got *contract.Observation) {
 	qt.Assert(t, got.URL, qt.Equals, atlassianURL+"/browse/WORK-81")
 	qt.Assert(t, got.Author.Handle, qt.Equals, "reporter-account")
 	qt.Assert(t, got.Participants, qt.HasLen, 2)
+	qt.Assert(t, contract.Assignee(got.Attributes), qt.Equals, contract.Party{
+		Handle: "assignee-account", Name: "Example Assignee",
+	})
 	qt.Assert(t, got.Body, qt.Contains, "Confirmed by the desk.")
 	qt.Assert(t, got.BodyTruncated, qt.IsTrue)
 }

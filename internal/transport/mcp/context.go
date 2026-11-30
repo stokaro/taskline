@@ -110,6 +110,8 @@ func contextConflictSchema() schema {
 		"field": enum(ipc.ConflictField("").Enum()), "accepted": ref, "observed": ref, "verified_at": timestamp(),
 		"source_url": str().with("format", "uri"), "task_due_date": str().with("format", "date"),
 		"source_due_date": str().with("format", "date"), "task_due_at": timestamp(), "source_due_at": timestamp(),
+		"task_assignees": array(str()).with("maxItems", application.MaxConflictAssignees), "more_assignees": typed("boolean"),
+		"source_assignee": text(500),
 	}, memberTask, memberTitle, "task_revision", "field", "accepted", "observed", "verified_at")
 }
 

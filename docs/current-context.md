@@ -62,6 +62,8 @@ The compact context card shows verifiable closure and deadline changes from an a
 
 **Use Source Deadline** explicitly applies a shown date or instant. The command checks the task revision, verifies that the observed evidence is still current and accessible, and confirms that it supports the requested value. The edit uses the regular deadline and reminder rules. Its audit has the exact evidence revision, and current evidence remains available for reviewing any other difference. A source deadline removal and a source closure require a separate manual edit or lifecycle action.
 
+Jira and Linear preserve an issue's assigned source identity separately from its participants. A verified change between two known source assignees appears beside the task's retained assignee contacts. Renaming a source account does not constitute a reassignment. The evidence history holds the comparison value without additional copies of past names or source account IDs. Earlier evidence and incomplete observations that lack an assignee identity cannot establish reassignment.
+
 Automatic completion/cancellation needs configured authority, a verified mapping from that source event to this obligation, and deterministic lifecycle preconditions. A reply or merged pull request does not by itself establish that every linked commitment is fulfilled. Reopening is likewise an explicit command or authorized rule with evidence, never an accidental result of replaying an old request. The existing reminder-generation and stale-action rules apply to every permitted transition.
 
 ## 5. Review conditions and waiting

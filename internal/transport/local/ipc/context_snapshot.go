@@ -30,18 +30,21 @@ type ContextObligation struct {
 
 // ContextConflict shows a source change against the retained task value.
 type ContextConflict struct {
-	TaskID        string             `json:"task_id" jsonschema:"format=uuid"`
-	TaskRevision  int64              `json:"task_revision" jsonschema:"minimum=1"`
-	Title         string             `json:"title" jsonschema:"maxLength=200"`
-	Field         ConflictField      `json:"field"`
-	Accepted      ContextEvidenceRef `json:"accepted"`
-	Observed      ContextEvidenceRef `json:"observed"`
-	VerifiedAt    time.Time          `json:"verified_at"`
-	SourceURL     string             `json:"source_url,omitzero" jsonschema:"format=uri"`
-	TaskDueDate   string             `json:"task_due_date,omitzero" jsonschema:"format=date"`
-	TaskDueAt     time.Time          `json:"task_due_at,omitzero"`
-	SourceDueDate string             `json:"source_due_date,omitzero" jsonschema:"format=date"`
-	SourceDueAt   time.Time          `json:"source_due_at,omitzero"`
+	TaskID         string             `json:"task_id" jsonschema:"format=uuid"`
+	TaskRevision   int64              `json:"task_revision" jsonschema:"minimum=1"`
+	Title          string             `json:"title" jsonschema:"maxLength=200"`
+	Field          ConflictField      `json:"field"`
+	Accepted       ContextEvidenceRef `json:"accepted"`
+	Observed       ContextEvidenceRef `json:"observed"`
+	VerifiedAt     time.Time          `json:"verified_at"`
+	SourceURL      string             `json:"source_url,omitzero" jsonschema:"format=uri"`
+	TaskDueDate    string             `json:"task_due_date,omitzero" jsonschema:"format=date"`
+	TaskDueAt      time.Time          `json:"task_due_at,omitzero"`
+	SourceDueDate  string             `json:"source_due_date,omitzero" jsonschema:"format=date"`
+	SourceDueAt    time.Time          `json:"source_due_at,omitzero"`
+	TaskAssignees  []string           `json:"task_assignees,omitzero" jsonschema:"maxItems=5"`
+	MoreAssignees  bool               `json:"more_assignees,omitzero"`
+	SourceAssignee string             `json:"source_assignee,omitzero" jsonschema:"maxLength=500"`
 }
 
 // ConflictField names the task field a linked source would change.
@@ -49,7 +52,7 @@ type ConflictField string
 
 // Enum returns the supported source conflict fields.
 func (ConflictField) Enum() []string {
-	return []string{application.ContextConflictStatus, application.ContextConflictDeadline}
+	return []string{application.ContextConflictStatus, application.ContextConflictDeadline, application.ContextConflictAssignee}
 }
 
 func contextSnapshotOf(snapshot *application.ContextSnapshot) *ContextSnapshot {
@@ -74,6 +77,7 @@ func contextConflictsOf(rows []application.ContextConflict) []ContextConflict {
 			Observed:   ContextEvidenceRef{EvidenceID: r.Observed.Evidence.String(), Revision: int64(r.Observed.Revision)},
 			VerifiedAt: r.VerifiedAt, SourceURL: r.SourceURL, TaskDueDate: r.TaskDueDate, TaskDueAt: r.TaskDueAt,
 			SourceDueDate: r.SourceDueDate, SourceDueAt: r.SourceDueAt,
+			TaskAssignees: r.TaskAssignees, MoreAssignees: r.MoreAssignees, SourceAssignee: r.SourceAssignee,
 		})
 	}
 	return out

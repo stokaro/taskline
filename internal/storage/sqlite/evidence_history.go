@@ -13,17 +13,18 @@ import (
 )
 
 const evidenceRevisionColumns = `revision, version, fingerprint, state, status, due_date, due_at,
-       source_updated_at, observed_at, verified_at, recorded_at, change`
+       source_updated_at, observed_at, verified_at, recorded_at, change, assignee_fingerprint`
 
 func (t txn) RecordEvidenceRevision(ctx context.Context, ws domain.WorkspaceID, id domain.EvidenceID,
 	r application.EvidenceRevision,
 ) error {
 	_, err := t.tx.ExecContext(ctx, `INSERT INTO source_evidence_revisions
         (workspace_id, evidence_id, `+evidenceRevisionColumns+`)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		ws.String(), id.String(), int64(r.Revision), r.Version, r.Fingerprint, string(r.State),
 		nullable(string(r.Status)), nullable(r.DueDate), nullableTime(r.DueAt), formatTime(r.SourceUpdatedAt),
-		formatTime(r.ObservedAt), nullableTime(r.VerifiedAt), formatTime(r.RecordedAt), string(r.Change))
+		formatTime(r.ObservedAt), nullableTime(r.VerifiedAt), formatTime(r.RecordedAt), string(r.Change),
+		nullable(r.AssigneeFingerprint))
 	return insertError("record material revision of evidence "+id.String(), err)
 }
 
@@ -52,15 +53,16 @@ func (t txn) EvidenceRevision(ctx context.Context, ws domain.WorkspaceID, ref do
 
 func scanEvidenceRevision(row scanner) (application.EvidenceRevision, error) {
 	var r application.EvidenceRevision
-	var status, dueDate, dueAt, verified, change sql.NullString
+	var status, dueDate, dueAt, verified, change, assignee sql.NullString
 	var state, updated, observed, recorded string
 	err := row.Scan(&r.Revision, &r.Version, &r.Fingerprint, &state, &status, &dueDate, &dueAt,
-		&updated, &observed, &verified, &recorded, &change)
+		&updated, &observed, &verified, &recorded, &change, &assignee)
 	if err != nil {
 		return r, errx.Wrap("read evidence revision", err)
 	}
 	r.State, r.Status, r.DueDate, r.Change = application.EvidenceState(state), contract.Status(status.String),
 		dueDate.String, contract.Change(change.String)
+	r.AssigneeFingerprint = assignee.String
 	sourceUpdatedAt, updatedErr := parseTime(updated)
 	observedAt, observedErr := parseTime(observed)
 	recordedAt, recordedErr := parseTime(recorded)
