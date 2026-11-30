@@ -761,6 +761,16 @@
         }
       }
     },
+    "Choose a future pause end time." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выберите время окончания паузы в будущем."
+          }
+        }
+      }
+    },
     "Choose a time that is still ahead." : {
       "comment" : "Shown when the chosen reminder time has passed.",
       "localizations" : {
@@ -1146,6 +1156,36 @@
         }
       }
     },
+    "Delete AI Key?" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить ключ ИИ?"
+          }
+        }
+      }
+    },
+    "Delete Key" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить ключ"
+          }
+        }
+      }
+    },
+    "Delete Key…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить ключ…"
+          }
+        }
+      }
+    },
     "Deleted" : {
       "comment" : "Recent activity: a task or group was deleted.",
       "localizations" : {
@@ -1336,6 +1376,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Включить ключ"
+          }
+        }
+      }
+    },
+    "Enable and Retry" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Включить и повторить"
           }
         }
       }
@@ -2586,6 +2636,26 @@
         }
       }
     },
+    "Pause Until" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Приостановить до"
+          }
+        }
+      }
+    },
+    "Pause Until…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Приостановить до…"
+          }
+        }
+      }
+    },
     "Paused" : {
       "localizations" : {
         "ru" : {
@@ -3004,6 +3074,26 @@
         }
       }
     },
+    "Replace API Key…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Заменить ключ API…"
+          }
+        }
+      }
+    },
+    "Replacement API Key" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новый ключ API"
+          }
+        }
+      }
+    },
     "Requester" : {
       "localizations" : {
         "ru" : {
@@ -3097,6 +3187,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Заметка для возврата"
+          }
+        }
+      }
+    },
+    "Resume and Retry" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Возобновить и повторить"
           }
         }
       }
@@ -3812,6 +3912,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Taskline использует %@ для одной из своих команд."
+          }
+        }
+      }
+    },
+    "Taskline will remove the stored key for “%@”." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Taskline удалит сохранённый ключ «%@»."
           }
         }
       }

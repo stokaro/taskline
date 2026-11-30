@@ -92,7 +92,7 @@ Goal: the user writes one or two lines and Taskline does the legwork of collecti
 
 - First launch opens a short welcome window: what Taskline does, that data stays on this Mac, a capture field, and where the menu bar item is. The menu bar item is a shortcut, not the only way in (section 2). No account, key or source is needed to create the first task.
 - Setup that is optional (global shortcut, launch at login, notifications, sources, AI keys) is offered at the moment it becomes useful, each in one step, and can be finished later from Settings.
-- AI Keys in Settings shows each configured key's scope, health, and token usage. The form sends a new key to the helper's secret store. The user can set a budget and enable, disable, resume, or allow a recovery probe from the row's actions. The task views remain usable with an empty key list.
+- AI Keys in Settings shows each configured key's scope, health, and token usage. Settings sends new and replacement keys to the helper's secret store. The row's actions edit the budget, pause until a date, disable, resume, enable, allow a recovery probe, or delete the key after confirmation. The task views remain usable with an empty key list.
 - Every empty list explains its purpose in one sentence and offers the one relevant action (for example, Next: "Pinned, due and urgent tasks appear here." with Capture).
 
 ## 8. Interaction budgets

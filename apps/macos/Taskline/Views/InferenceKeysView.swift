@@ -10,15 +10,17 @@ struct InferenceKeysView: View {
     @State private var loading = true
     @State private var editor: Editor?
     @State private var changing = false
+    @State private var deleting: InferenceCredential?
 
     private enum Editor: Identifiable {
         case add
         case budget(InferenceCredential)
+        case modify(InferenceCredential, KeyChange)
 
         var id: String {
             switch self {
             case .add: "add"
-            case .budget(let credential): credential.id
+            case .budget(let credential), .modify(let credential, _): credential.id
             }
         }
     }
@@ -62,7 +64,19 @@ struct InferenceKeysView: View {
                 AddInferenceKeyView { await refresh() }
             case .budget(let credential):
                 InferenceBudgetView(credential: credential) { await refresh() }
+            case .modify(let credential, let mode):
+                ModifyInferenceKeyView(credential: credential, mode: mode) { await refresh() }
             }
+        }
+        .alert(
+            "Delete AI Key?",
+            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+            presenting: deleting
+        ) { credential in
+            Button("Delete Key", role: .destructive) { change(credential, .delete) }
+            Button("Cancel", role: .cancel) {}
+        } message: { credential in
+            Text("Taskline will remove the stored key for “\(credential.name)”.")
         }
     }
 
@@ -82,7 +96,9 @@ struct InferenceKeysView: View {
                     Text("General Key")
                 }
                 Text(status(credential))
-                if let retry = credential.health.nextRetryAt, !credential.health.usable {
+                if let paused = credential.pausedUntil, credential.state == "paused" {
+                    Text(paused.date, style: .relative)
+                } else if let retry = credential.health.nextRetryAt, !credential.health.usable {
                     Text(retry.date, style: .relative)
                 }
             }
@@ -117,16 +133,22 @@ struct InferenceKeysView: View {
     @ViewBuilder private func actions(_ credential: InferenceCredential) -> some View {
         Menu("Key Actions") {
             Button("Edit Budget…") { editor = .budget(credential) }
+            Button("Replace API Key…") { editor = .modify(credential, .replace) }
             if credential.state == "paused" {
                 Button("Resume Key") { change(credential, .resume) }
+                Button("Resume and Retry") { change(credential, .resumeAndRetry) }
             } else if credential.state == "disabled" {
                 Button("Enable Key") { change(credential, .enable) }
+                Button("Enable and Retry") { change(credential, .enableAndRetry) }
             } else {
+                Button("Pause Until…") { editor = .modify(credential, .pause) }
                 Button("Disable Key") { change(credential, .disable) }
                 if credential.health.state == "backoff" || credential.health.state == "needs_attention" {
                     Button("Clear Key Backoff") { change(credential, .retry) }
                 }
             }
+            Divider()
+            Button("Delete Key…", role: .destructive) { deleting = credential }
         }
         .fixedSize()
         .disabled(changing)
@@ -155,6 +177,70 @@ struct InferenceKeysView: View {
             problem = String(localized: "Could not load AI key status.")
         }
         loading = false
+    }
+}
+
+private enum KeyChange {
+    case pause, replace
+}
+
+private struct ModifyInferenceKeyView: View {
+    @Environment(TaskStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var date = Date.now.addingTimeInterval(3600)
+    @State private var secret = ""
+    @State private var key = UUID().uuidString.lowercased()
+    @State private var saving = false
+    @State private var problem: String?
+    let credential: InferenceCredential
+    let mode: KeyChange
+    let updated: () async -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(verbatim: credential.name).font(.headline)
+            if mode == .pause {
+                DatePicker("Pause Until", selection: $date, in: Date.now...)
+                    .onChange(of: date) { key = UUID().uuidString.lowercased() }
+            } else {
+                SecureField("Replacement API Key", text: $secret)
+                    .onChange(of: secret) { key = UUID().uuidString.lowercased() }
+            }
+            if let problem {
+                Text(verbatim: problem).foregroundStyle(.red)
+            }
+            HStack {
+                Spacer()
+                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Save") { Task { await save() } }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(mode == .replace && secret.isEmpty)
+            }
+        }
+        .padding(18)
+        .frame(width: 390)
+        .disabled(saving)
+        .interactiveDismissDisabled(saving)
+    }
+
+    private func save() async {
+        guard !saving else { return }
+        if mode == .pause && date <= .now {
+            problem = String(localized: "Choose a future pause end time.")
+            return
+        }
+        let action: InferenceCredentialAction = mode == .pause ? .pause(until: Timestamp(date)) : .replaceSecret(secret)
+        problem = nil
+        saving = true
+        defer { saving = false }
+        do {
+            try await store.changeInferenceCredential(credential, action: action, key: key)
+            secret = ""
+            await updated()
+            dismiss()
+        } catch {
+            problem = String(localized: "Could not change this AI key.")
+        }
     }
 }
 
@@ -263,6 +349,7 @@ private struct AddInferenceKeyView: View {
                 TextField("Model Names", text: $models)
                 TextField("Provider Endpoint", text: $endpoint)
                 SecureField("API Key", text: $secret)
+                    .onChange(of: secret) { idempotencyKey = UUID().uuidString.lowercased() }
             }
             .disabled(saving)
             if let problem {

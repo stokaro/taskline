@@ -14,6 +14,7 @@ public struct InferenceCredential: Decodable, Identifiable, Sendable {
     public var provider: String
     public var organizationID: String?
     public var state: String
+    public var pausedUntil: Timestamp?
     public var health: Health
     public var budget: Budget
 
@@ -46,18 +47,24 @@ public struct InferenceCredential: Decodable, Identifiable, Sendable {
     enum CodingKeys: String, CodingKey {
         case id, revision, name, provider, state, health, budget
         case organizationID = "organization_id"
+        case pausedUntil = "paused_until"
     }
 }
 
 public enum InferenceCredentialAction: Sendable {
-    case resume, enable, disable, retry
+    case resume, resumeAndRetry, enable, enableAndRetry, disable, retry, delete
+    case pause(until: Timestamp)
+    case replaceSecret(String)
 
     var method: IPC.Method {
         switch self {
-        case .resume: .credentialsResume
-        case .enable: .credentialsEnable
+        case .resume, .resumeAndRetry: .credentialsResume
+        case .enable, .enableAndRetry: .credentialsEnable
         case .disable: .credentialsDisable
         case .retry: .credentialsRetry
+        case .delete: .credentialsDelete
+        case .pause: .credentialsPause
+        case .replaceSecret: .credentialsReplaceSecret
         }
     }
 }
@@ -103,12 +110,18 @@ extension TaskStore {
     }
 
     public func changeInferenceCredential(
-        _ credential: InferenceCredential, action: InferenceCredentialAction
+        _ credential: InferenceCredential, action: InferenceCredentialAction, key: String? = nil
     ) async throws {
         let session = try await inferenceSession()
-        let params = CredentialChange(
-            workspaceID: try workspace(session), idempotencyKey: Self.newKey(), id: credential.id,
+        var params = CredentialChange(
+            workspaceID: try workspace(session), idempotencyKey: key ?? Self.newKey(), id: credential.id,
             expectedRevision: credential.revision)
+        switch action {
+        case .enableAndRetry, .resumeAndRetry: params.retry = true
+        case .pause(let until): params.until = until
+        case .replaceSecret(let key): params.secret = key
+        default: break
+        }
         _ = try await session.call(action.method, params, as: IPC.MutationResult.self, timeout: IPC.defaultTimeout)
     }
 
@@ -163,11 +176,14 @@ private struct CredentialChange: Encodable, Sendable {
     var idempotencyKey: String
     var id: String
     var expectedRevision: Int64
+    var retry: Bool?
+    var until: Timestamp?
+    var secret: String?
 
     enum CodingKeys: String, CodingKey {
         case workspaceID = "workspace_id"
         case idempotencyKey = "idempotency_key"
-        case id
+        case id, retry, until, secret
         case expectedRevision = "expected_revision"
     }
 }
