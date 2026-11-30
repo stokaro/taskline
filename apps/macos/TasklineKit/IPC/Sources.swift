@@ -82,6 +82,7 @@ extension IPC {
         public var updatedAt: Timestamp
         public var progress: SourceProgress?
         public var adaptiveIntervalSeconds: Int64?
+        public var adaptiveReason: String?
 
         enum CodingKeys: String, CodingKey, CaseIterable {
             case connectionID = "connection_id"
@@ -102,6 +103,7 @@ extension IPC {
             case updatedAt = "updated_at"
             case progress
             case adaptiveIntervalSeconds = "adaptive_interval_seconds"
+            case adaptiveReason = "adaptive_reason"
         }
     }
 

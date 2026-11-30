@@ -71,25 +71,33 @@ func (e *editFlags) check(cmd *cobra.Command, env Env) error {
 	if p.Deadline, err = e.due.patch(cmd, env); err != nil {
 		return err
 	}
-	if f.Changed("deadline-evidence") {
-		id, revision, _ := strings.Cut(e.deadlineEvidence, "@")
-		number, parseErr := strconv.ParseInt(revision, 10, 64)
-		if _, idErr := domain.ParseEvidenceID(id); idErr != nil || parseErr != nil || number <= 0 {
-			return errors.New("--deadline-evidence requires an evidence UUID@REVISION")
-		}
-		if !f.Changed("revision") {
-			return errors.New("--deadline-evidence requires the reviewed task's --revision")
-		}
-		if p.Deadline.IsZero() || p.Deadline.IsNull() {
-			return errors.New("--deadline-evidence requires the verified deadline")
-		}
-		p.DeadlineEvidence = &ipc.ContextEvidenceRef{EvidenceID: id, Revision: number}
+	if p.DeadlineEvidence, err = e.deadlineProof(cmd, p.Deadline); err != nil {
+		return err
 	}
 	if untouched(p) {
 		return errors.New("nothing to change: pass --title, --excerpt, --clear-excerpt, --details, --clear-details, " +
 			"--urgency, --pin, --unpin, --due, --due-at, --due-local or --no-due")
 	}
 	return nil
+}
+
+func (e *editFlags) deadlineProof(cmd *cobra.Command, deadline ipc.Patch[ipc.DeadlineSpec]) (*ipc.ContextEvidenceRef, error) {
+	flags := cmd.Flags()
+	if !flags.Changed("deadline-evidence") {
+		return nil, nil
+	}
+	id, revision, _ := strings.Cut(e.deadlineEvidence, "@")
+	number, parseErr := strconv.ParseInt(revision, 10, 64)
+	if _, idErr := domain.ParseEvidenceID(id); idErr != nil || parseErr != nil || number <= 0 {
+		return nil, errors.New("--deadline-evidence requires an evidence UUID@REVISION")
+	}
+	if !flags.Changed("revision") {
+		return nil, errors.New("--deadline-evidence requires the reviewed task's --revision")
+	}
+	if deadline.IsZero() || deadline.IsNull() {
+		return nil, errors.New("--deadline-evidence requires the verified deadline")
+	}
+	return &ipc.ContextEvidenceRef{EvidenceID: id, Revision: number}, nil
 }
 
 // untouched reports whether an update names no field.

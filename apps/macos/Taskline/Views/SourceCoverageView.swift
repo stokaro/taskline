@@ -162,6 +162,9 @@ private struct ScopeCoverage: View {
                 LabeledContent("Current Collection Interval") { Text(verbatim: collectionInterval(interval)) }
                 LabeledContent("Fastest Collection Interval") { Text(verbatim: collectionInterval(minimum)) }
                 LabeledContent("Slowest Collection Interval") { Text(verbatim: collectionInterval(maximum)) }
+                if let reason = schedule.adaptiveReason {
+                    LabeledContent("Collection Interval Reason") { Text(cadenceReason(reason)) }
+                }
             }
             if let next = schedule.nextAt {
                 date("Next Eligible Run", next)
@@ -177,6 +180,19 @@ private struct ScopeCoverage: View {
 
     private func collectionInterval(_ seconds: Int64) -> String {
         Duration.seconds(seconds).formatted(.units(allowed: [.days, .hours, .minutes, .seconds], width: .abbreviated))
+    }
+
+    private func cadenceReason(_ value: String) -> LocalizedStringKey {
+        switch value {
+        case "requested": "Requested Refresh"
+        case "source_changed": "Source Changed"
+        case "linked_deadline": "Upcoming Linked Deadline"
+        case "linked_pin": "Pinned Linked Task"
+        case "current_task": "Recently Resumed Linked Task"
+        case "unchanged": "No Changes in the Last Complete Check"
+        case "partial": "Partial Collection"
+        default: "Unknown"
+        }
     }
 
     private func windowDetails(_ progress: IPC.SourceProgress) -> some View {

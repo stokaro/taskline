@@ -139,6 +139,7 @@ func TestAdaptiveSourceCadenceRetainsChangesAcrossContinuation(t *testing.T) {
 		finishCadenceRun(c, e, run, application.RunOutcome{Pages: 1})
 		held := e.schedules(c)[0]
 		c.Assert(held.Cadence.Interval, qt.Equals, expected)
+		c.Assert(held.Cadence.Reason, qt.Equals, application.CadenceIdle)
 		c.Assert(held.NextAt.Sub(run.StartedAt.Truncate(time.Second)), qt.Equals, expected)
 		_, due, err := e.svc.ClaimSourceRun(bounded(c), e.owner.Principal, application.ClaimSourceRun{Workspace: e.ws})
 		c.Assert(err, qt.IsNil)
@@ -158,6 +159,7 @@ func TestAdaptiveSourceCadenceRetainsChangesAcrossContinuation(t *testing.T) {
 	held := e.schedules(c)[0]
 	c.Assert(held.Cadence.Changed, qt.IsFalse)
 	c.Assert(held.Cadence.Interval, qt.Equals, cmd.Adaptive.Minimum)
+	c.Assert(held.Cadence.Reason, qt.Equals, application.CadenceChanged)
 	c.Assert(held.NextAt.Sub(continued.StartedAt.Truncate(time.Second)), qt.Equals, cmd.Adaptive.Minimum)
 
 	e.f.clock.advance(cmd.Adaptive.Minimum)
@@ -168,6 +170,71 @@ func TestAdaptiveSourceCadenceRetainsChangesAcrossContinuation(t *testing.T) {
 	c.Assert(deferred.NextAt.Before(failed.StartedAt.Add(time.Hour)), qt.IsFalse)
 	c.Assert(deferred.LastCompleteAt, qt.Equals, held.LastCompleteAt)
 	c.Assert(deferred.Cadence.Interval, qt.Equals, held.Cadence.Interval)
+	c.Assert(deferred.Cadence.Reason, qt.Equals, application.CadenceChanged)
+}
+
+func TestAdaptiveSourceCadencePrioritizesOnlyLinkedActiveWork(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newCollectionEnv(c, fake.Config{})
+	e.put("linked", "Review the supplier plan", 1)
+	e.scan(c)
+	p := e.proposals(c)[0].Proposal
+	accepted, err := e.svc.AcceptProposal(bounded(c), e.owner, application.AcceptProposal{
+		Workspace: e.ws, Key: e.f.key(), ID: p.ID(), ExpectedRevision: p.Revision(),
+	})
+	c.Assert(err, qt.IsNil)
+	task := accepted.Task()
+	_, err = e.svc.CreateTask(bounded(c), e.owner, application.CreateTask{
+		Workspace: e.ws, Key: e.f.key(), Title: "Unrelated pinned work", Pinned: true,
+	})
+	c.Assert(err, qt.IsNil)
+	const fast, preferred, slow = 2 * time.Minute, 10 * time.Minute, 30 * time.Minute
+	_, err = e.svc.SetSourceSchedule(bounded(c), e.owner.Principal, application.SetSourceSchedule{
+		Workspace: e.ws, Connection: e.conn.ID(), Resource: e.resource, Capability: e.access.Capability, Enabled: true,
+		Schedule: schedule.Schedule{Kind: schedule.KindInterval, Every: preferred},
+		Adaptive: application.AdaptiveBounds{Minimum: fast, Maximum: slow},
+	})
+	c.Assert(err, qt.IsNil)
+	next := func(reason application.CadenceReason, interval time.Duration) {
+		c.Helper()
+		run := e.claimRun(c)
+		finishCadenceRun(c, e, run, application.RunOutcome{Pages: 1})
+		state := e.schedules(c)[0]
+		c.Assert(state.Cadence.Reason, qt.Equals, reason)
+		c.Assert(state.Cadence.Interval, qt.Equals, interval)
+		e.f.clock.advance(interval)
+	}
+	next(application.CadenceIdle, 2*preferred)
+	_, err = e.svc.ResumeContext(bounded(c), e.owner, application.ResumeContext{
+		Workspace: e.ws, Key: e.f.key(), Target: domain.TaskContext(task.ID()),
+	})
+	c.Assert(err, qt.IsNil)
+	next(application.CadenceCurrent, fast)
+	edit := func(patch domain.TaskPatch) {
+		c.Helper()
+		result, editErr := e.svc.UpdateTask(bounded(c), e.owner, application.UpdateTask{
+			Workspace: e.ws, Key: e.f.key(), ID: task.ID(), ExpectedRevision: task.Revision(), Patch: patch,
+		})
+		c.Assert(editErr, qt.IsNil)
+		task = result.Task()
+	}
+	edit(domain.TaskPatch{Pinned: domain.Set(true)})
+	next(application.CadencePinned, fast)
+	due := e.f.clock.Now().Add(12 * time.Minute)
+	edit(domain.TaskPatch{Deadline: domain.Set(domain.DeadlineInput{
+		Kind: domain.DeadlineDatetime, At: due.Format(time.RFC3339), TimeZone: "UTC",
+	})})
+	next(application.CadenceDeadline, fast)
+	c.Assert(e.s.Close(), qt.IsNil)
+	e.s = e.f.open()
+	e.svc = e.f.service(e.s)
+	c.Assert(e.schedules(c)[0].Cadence.Reason, qt.Equals, application.CadenceDeadline)
+	_, err = e.svc.CompleteTask(bounded(c), e.owner, application.CompleteTask{
+		Workspace: e.ws, Key: e.f.key(), ID: task.ID(), ExpectedRevision: task.Revision(),
+	})
+	c.Assert(err, qt.IsNil)
+	next(application.CadenceIdle, preferred)
 }
 
 func finishCadenceRun(c *qt.C, e *collectionEnv, r application.SourceRun, result application.RunOutcome) {

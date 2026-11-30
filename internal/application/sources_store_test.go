@@ -383,6 +383,12 @@ func (tx *memTx) DueSourceSchedules(
 	return out[:min(limit, len(out))], nil
 }
 
+func (*memTx) SourceTaskPriority(
+	context.Context, domain.WorkspaceID, domain.SourceConnectionID, string, time.Time, time.Duration,
+) (application.CadenceReason, error) {
+	return "", nil
+}
+
 func (tx *memTx) SourceRun(_ context.Context, ws domain.WorkspaceID, id domain.SourceRunID) (application.SourceRun, error) {
 	r, ok := tx.s.collection.runs[id]
 	if !ok || r.Workspace != ws {

@@ -728,6 +728,18 @@
       ],
       "type": "object"
     },
+    "CadenceReason": {
+      "enum": [
+        "requested",
+        "source_changed",
+        "linked_deadline",
+        "linked_pin",
+        "current_task",
+        "unchanged",
+        "partial"
+      ],
+      "type": "string"
+    },
     "Change": {
       "properties": {
         "id": {
@@ -6338,6 +6350,9 @@
           "minimum": 60,
           "type": "integer"
         },
+        "adaptive_reason": {
+          "$ref": "#/$defs/CadenceReason"
+        },
         "attempts": {
           "minimum": 0,
           "type": "integer"
@@ -7575,8 +7590,7 @@
         "workspace_id",
         "idempotency_key",
         "id",
-        "expected_revision",
-        "deadline_evidence"
+        "expected_revision"
       ],
       "type": "object"
     },

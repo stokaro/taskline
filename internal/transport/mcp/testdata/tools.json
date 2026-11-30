@@ -6731,6 +6731,18 @@
                 "minimum": 60,
                 "type": "integer"
               },
+              "adaptive_reason": {
+                "enum": [
+                  "requested",
+                  "source_changed",
+                  "linked_deadline",
+                  "linked_pin",
+                  "current_task",
+                  "unchanged",
+                  "partial"
+                ],
+                "type": "string"
+              },
               "attempts": {
                 "minimum": 0,
                 "type": "integer"
@@ -7039,6 +7051,18 @@
               "maximum": 604800,
               "minimum": 60,
               "type": "integer"
+            },
+            "adaptive_reason": {
+              "enum": [
+                "requested",
+                "source_changed",
+                "linked_deadline",
+                "linked_pin",
+                "current_task",
+                "unchanged",
+                "partial"
+              ],
+              "type": "string"
             },
             "attempts": {
               "minimum": 0,

@@ -60,6 +60,12 @@ func (RefreshReason) Enum() []string {
 	})
 }
 
+// CadenceReason explains how the adaptive interval was selected.
+type CadenceReason string
+
+// Enum lists the adaptive cadence reasons for the schema.
+func (CadenceReason) Enum() []string { return names(application.CadenceReasons()) }
+
 // RunTrigger says why a run started.
 type RunTrigger string
 
@@ -140,6 +146,7 @@ type SourceSchedule struct {
 	UpdatedAt               time.Time       `json:"updated_at"`
 	Progress                *SourceProgress `json:"progress,omitzero"`
 	AdaptiveIntervalSeconds int64           `json:"adaptive_interval_seconds,omitzero" jsonschema:"minimum=60,maximum=604800"`
+	AdaptiveReason          CadenceReason   `json:"adaptive_reason,omitzero"`
 }
 
 // SourceScheduleOf renders a schedule.
@@ -156,6 +163,7 @@ func SourceScheduleOf(s application.SourceSchedule) SourceSchedule {
 		Attempts: s.Attempts, Failures: s.Failures, RunID: s.Run.String(), LeaseUntil: s.LeaseUntil, LastSlot: s.Last.Local,
 		LastAttemptAt: s.LastAttemptAt, LastCompleteAt: s.LastCompleteAt, CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt,
 		AdaptiveIntervalSeconds: int64(s.Cadence.Interval / time.Second),
+		AdaptiveReason:          CadenceReason(s.Cadence.Reason),
 	}
 }
 

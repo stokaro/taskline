@@ -292,10 +292,13 @@ func (s *Service) finishSource(ctx context.Context, tx Tx, c SourceSchedule, run
 	c.Run, c.LeaseUntil, c.UpdatedAt = domain.SourceRunID{}, time.Time{}, now
 	if o.Failure != "" {
 		failRun(&c, &run, o, now)
-		updateCadence(&c, &run)
 	} else {
 		run.State, c.Failures = RunStateSucceeded, 0
-		updateCadence(&c, &run)
+	}
+	if err := updateCadence(ctx, tx, &c, &run, now); err != nil {
+		return SourceRun{}, err
+	}
+	if o.Failure == "" {
 		if !o.InFlight {
 			c.Pending, c.Attempts = Occurrence{}, 0
 		}

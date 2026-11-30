@@ -82,6 +82,7 @@ type sourceScheduleDoc struct {
 	AdaptiveMax     int64     `json:"adaptive_max_seconds,omitzero"`
 	AdaptiveEvery   int64     `json:"adaptive_interval_seconds,omitzero"`
 	AdaptiveChanged bool      `json:"adaptive_changed,omitzero"`
+	AdaptiveReason  string    `json:"adaptive_reason,omitzero"`
 }
 
 func encodeSourceSchedule(s SourceSchedule) ([]byte, error) {
@@ -96,6 +97,7 @@ func encodeSourceSchedule(s SourceSchedule) ([]byte, error) {
 		UpdatedAt:   s.UpdatedAt,
 		AdaptiveMin: int64(s.Cadence.Minimum / time.Second), AdaptiveMax: int64(s.Cadence.Maximum / time.Second),
 		AdaptiveEvery: int64(s.Cadence.Interval / time.Second), AdaptiveChanged: s.Cadence.Changed,
+		AdaptiveReason: string(s.Cadence.Reason),
 	})
 }
 
@@ -121,7 +123,7 @@ func decodeSourceScheduleEntity(b []byte) (Entity, error) {
 			AdaptiveBounds: AdaptiveBounds{
 				Minimum: time.Duration(doc.AdaptiveMin) * time.Second, Maximum: time.Duration(doc.AdaptiveMax) * time.Second,
 			},
-			Interval: time.Duration(doc.AdaptiveEvery) * time.Second, Changed: doc.AdaptiveChanged,
+			Interval: time.Duration(doc.AdaptiveEvery) * time.Second, Changed: doc.AdaptiveChanged, Reason: CadenceReason(doc.AdaptiveReason),
 		},
 	}
 	var errs []error

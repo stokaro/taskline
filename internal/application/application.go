@@ -253,6 +253,12 @@ type ReadTx interface {
 	// are eligible at or before now, the earliest eligible first, then by
 	// connection and resource. The store reads them through an index.
 	DueSourceSchedules(ctx context.Context, ws domain.WorkspaceID, now time.Time, limit int) ([]SourceSchedule, error)
+	// SourceTaskPriority reports the strongest current reason a linked
+	// active task needs a shorter interval for this exact source scope.
+	SourceTaskPriority(
+		ctx context.Context, ws domain.WorkspaceID, connection domain.SourceConnectionID, resource string,
+		now time.Time, horizon time.Duration,
+	) (CadenceReason, error)
 	// SourceRun returns the run, or an error classified [ErrNotFound].
 	SourceRun(ctx context.Context, ws domain.WorkspaceID, id domain.SourceRunID) (SourceRun, error)
 	// SourceRuns returns up to limit runs of the connection's resource,

@@ -314,7 +314,7 @@ type UpdateTaskParams struct {
 	Pinned   Patch[bool]         `json:"pinned,omitzero"`
 	Deadline Patch[DeadlineSpec] `json:"deadline,omitzero"`
 	// DeadlineEvidence is the current observed revision from a deadline conflict.
-	DeadlineEvidence *ContextEvidenceRef `json:"deadline_evidence,omitempty"`
+	DeadlineEvidence *ContextEvidenceRef `json:"deadline_evidence,omitzero"`
 }
 
 // CompleteTaskParams completes a task at the revision the client last

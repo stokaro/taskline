@@ -55,8 +55,12 @@ func (p printer) sourceSchedules(out ipc.ListSourcesResult) error {
 	rows.WriteString("CONNECTION\tRESOURCE\tREVISION\tNEXT\tREASON\n")
 	for i := range out.Schedules {
 		s := &out.Schedules[i]
+		reason := string(s.Reason)
+		if s.AdaptiveReason != "" {
+			reason += " (" + string(s.AdaptiveReason) + ")"
+		}
 		rows.WriteString(s.ConnectionID + "\t" + strconv.Quote(s.Resource) + "\t" + strconv.FormatInt(s.Revision, 10) +
-			"\t" + stamp(s.NextAt) + "\t" + string(s.Reason) + "\n")
+			"\t" + stamp(s.NextAt) + "\t" + reason + "\n")
 	}
 	return p.table(rows.String())
 }

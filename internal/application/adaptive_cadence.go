@@ -1,7 +1,9 @@
 package application
 
 import (
+	"context"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -33,6 +35,27 @@ type AdaptiveCadence struct {
 	AdaptiveBounds
 	Interval time.Duration
 	Changed  bool
+	Reason   CadenceReason
+}
+
+// CadenceReason explains the last selection of an adaptive interval.
+// The schedule's eligibility reason separately explains pauses and retries.
+type CadenceReason string
+
+// Adaptive interval choices in order of precedence.
+const (
+	CadenceRequested CadenceReason = "requested"
+	CadenceChanged   CadenceReason = "source_changed"
+	CadenceDeadline  CadenceReason = "linked_deadline"
+	CadencePinned    CadenceReason = "linked_pin"
+	CadenceCurrent   CadenceReason = "current_task"
+	CadenceIdle      CadenceReason = "unchanged"
+	CadencePartial   CadenceReason = "partial"
+)
+
+// CadenceReasons lists the reasons that can be stored or sent to clients.
+func CadenceReasons() []CadenceReason {
+	return []CadenceReason{CadenceRequested, CadenceChanged, CadenceDeadline, CadencePinned, CadenceCurrent, CadenceIdle, CadencePartial}
 }
 
 func (c AdaptiveCadence) check(preferred schedule.Schedule, pending Occurrence) error {
@@ -42,6 +65,9 @@ func (c AdaptiveCadence) check(preferred schedule.Schedule, pending Occurrence) 
 	if c.Interval < c.Minimum || c.Interval > c.Maximum || c.Interval%time.Second != 0 ||
 		(c.Changed && (pending.IsZero() || c.Interval == 0)) {
 		return errors.New("the adaptive interval and accumulated changes must agree with the policy and pending occurrence")
+	}
+	if c.Reason != "" && (c.Interval == 0 || !slices.Contains(CadenceReasons(), c.Reason)) {
+		return errors.New("the cadence reason must explain an enabled adaptive interval")
 	}
 	return nil
 }
@@ -58,20 +84,37 @@ func sourceDue(p schedule.Plan, s SourceSchedule, now time.Time) schedule.CatchU
 	return p.Due(now, last)
 }
 
-func updateCadence(s *SourceSchedule, r *SourceRun) {
+func updateCadence(ctx context.Context, tx ReadTx, s *SourceSchedule, r *SourceRun, now time.Time) error {
 	c := &s.Cadence
 	if c.Interval == 0 || r.Occurrence.Revision != s.Revision {
-		return
+		return nil
 	}
 	c.Changed = c.Changed || r.Changes > 0
 	if r.InFlight || r.State == RunStateFailed {
-		return
+		return nil
+	}
+	var priority CadenceReason
+	var err error
+	requested := strings.HasPrefix(r.Occurrence.Slot, "requested:")
+	if !c.Changed && !requested {
+		priority, err = tx.SourceTaskPriority(ctx, s.Workspace, s.Connection, s.Resource, now, c.Maximum)
+		if err != nil {
+			return err
+		}
 	}
 	switch {
-	case c.Changed || strings.HasPrefix(r.Occurrence.Slot, "requested:"):
-		c.Interval = c.Minimum
+	case requested:
+		c.Interval, c.Reason = c.Minimum, CadenceRequested
+	case c.Changed:
+		c.Interval, c.Reason = c.Minimum, CadenceChanged
+	case priority != "":
+		c.Interval, c.Reason = c.Minimum, priority
 	case r.Coverage == CoverageComplete:
 		c.Interval = min(c.Maximum, max(s.Schedule.Every, c.Interval*2))
+		c.Reason = CadenceIdle
+	default:
+		c.Reason = CadencePartial
 	}
 	c.Changed = false
+	return nil
 }

@@ -18,7 +18,7 @@ import (
 const scheduleColumns = `workspace_id, connection_id, resource, revision, kind, every_seconds, cron, zone, capability,
        jitter_seconds, enabled, last_slot, last_slot_at, pending_revision, pending_slot, attempts, failures, next_at, reason,
        generation, run_id, lease_until, dirty, last_attempt_at, last_complete_at, created_at, updated_at,
-       adaptive_min_seconds, adaptive_max_seconds, adaptive_interval_seconds, adaptive_changed`
+       adaptive_min_seconds, adaptive_max_seconds, adaptive_interval_seconds, adaptive_changed, adaptive_reason`
 
 func (t txn) SourceSchedule(
 	ctx context.Context, ws domain.WorkspaceID, c domain.SourceConnectionID, resource string,
@@ -45,6 +45,35 @@ func (t txn) DueSourceSchedules(
 		 ORDER BY next_at, connection_id, resource LIMIT ?`, ws.String(), formatTime(now), limit)
 }
 
+func (t txn) SourceTaskPriority(
+	ctx context.Context, ws domain.WorkspaceID, connection domain.SourceConnectionID, resource string,
+	now time.Time, horizon time.Duration,
+) (application.CadenceReason, error) {
+	var priority string
+	err := t.tx.QueryRowContext(ctx, `WITH linked AS (
+	    SELECT task.id, task.pinned, task.deadline_overdue_at
+	      FROM source_evidence AS e
+	      JOIN capture_proposals AS p ON p.workspace_id = e.workspace_id AND p.evidence_id = e.id AND p.state = 'accepted'
+	      JOIN tasks AS task ON task.workspace_id = p.workspace_id AND task.id = p.task_id
+	     WHERE e.workspace_id = ?1 AND e.connection_id = ?2 AND e.resource = ?3
+	       AND e.state = 'present' AND e.verified_at IS NOT NULL
+	       AND task.status IN ('open', 'in_progress', 'waiting')
+	       AND task.archived_at IS NULL AND task.deleted_at IS NULL
+	)
+	SELECT CASE
+	    WHEN EXISTS (SELECT 1 FROM linked WHERE deadline_overdue_at > ?4 AND deadline_overdue_at <= ?5) THEN ?7
+	    WHEN EXISTS (SELECT 1 FROM linked WHERE pinned = 1) THEN ?8
+	    WHEN EXISTS (
+	        SELECT 1 FROM current_contexts AS current JOIN linked ON linked.id = current.target_id
+	         WHERE current.workspace_id = ?1 AND current.target_kind = 'task' AND current.resumed_at >= ?6
+	    ) THEN ?9
+	    ELSE ''
+	END`, ws.String(), connection.String(), resource, formatTime(now), formatTime(now.Add(horizon)),
+		formatTime(now.Add(-horizon)), string(application.CadenceDeadline), string(application.CadencePinned),
+		string(application.CadenceCurrent)).Scan(&priority)
+	return application.CadenceReason(priority), errx.Wrap("read the linked collection priority", err)
+}
+
 func (t txn) SaveSourceSchedule(ctx context.Context, s application.SourceSchedule) error {
 	if err := s.Check(); err != nil {
 		return errx.Wrap("save the source schedule of "+s.Connection.String(), err)
@@ -58,7 +87,7 @@ func (t txn) SaveSourceSchedule(ctx context.Context, s application.SourceSchedul
 		pendingRevision = sql.NullInt64{Int64: int64(s.Pending.Revision), Valid: true}
 	}
 	_, err := t.tx.ExecContext(ctx, `INSERT INTO source_schedules (`+scheduleColumns+`)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (workspace_id, connection_id, resource) DO UPDATE SET revision = excluded.revision, kind = excluded.kind,
 		    every_seconds = excluded.every_seconds, cron = excluded.cron, zone = excluded.zone, capability = excluded.capability,
 		    jitter_seconds = excluded.jitter_seconds, enabled = excluded.enabled, last_slot = excluded.last_slot,
@@ -68,13 +97,15 @@ func (t txn) SaveSourceSchedule(ctx context.Context, s application.SourceSchedul
 		    lease_until = excluded.lease_until, dirty = excluded.dirty, last_attempt_at = excluded.last_attempt_at,
 		    last_complete_at = excluded.last_complete_at, updated_at = excluded.updated_at,
 		    adaptive_min_seconds = excluded.adaptive_min_seconds, adaptive_max_seconds = excluded.adaptive_max_seconds,
-		    adaptive_interval_seconds = excluded.adaptive_interval_seconds, adaptive_changed = excluded.adaptive_changed`,
+		    adaptive_interval_seconds = excluded.adaptive_interval_seconds, adaptive_changed = excluded.adaptive_changed,
+		    adaptive_reason = excluded.adaptive_reason`,
 		s.Workspace.String(), s.Connection.String(), s.Resource, int64(s.Revision), string(s.Schedule.Kind), every,
 		nullable(s.Schedule.Cron), nullable(s.Schedule.Zone), string(s.Capability), int64(s.Jitter/time.Second), s.Enabled,
 		nullable(s.Last.Local), formatTime(s.Last.At), pendingRevision, nullable(s.Pending.Slot), s.Attempts, s.Failures,
 		nullableTime(s.NextAt), string(s.Reason), s.Generation, nullable(s.Run.String()), nullableTime(s.LeaseUntil), s.Dirty,
 		nullableTime(s.LastAttemptAt), nullableTime(s.LastCompleteAt), formatTime(s.CreatedAt), formatTime(s.UpdatedAt),
-		int64(s.Cadence.Minimum/time.Second), int64(s.Cadence.Maximum/time.Second), int64(s.Cadence.Interval/time.Second), s.Cadence.Changed)
+		int64(s.Cadence.Minimum/time.Second), int64(s.Cadence.Maximum/time.Second), int64(s.Cadence.Interval/time.Second),
+		s.Cadence.Changed, nullable(string(s.Cadence.Reason)))
 	return errx.Wrap("save the source schedule of "+s.Connection.String(), err)
 }
 
@@ -85,13 +116,14 @@ func scanSchedule(row scanner) (application.SourceSchedule, error) {
 		createdAt, updatedAt                             string
 		cron, zone, lastSlot, pendingSlot, run, lease    sql.NullString
 		nextAt, lastAttempt, lastComplete                sql.NullString
+		cadenceReason                                    sql.NullString
 		every, pendingRevision                           sql.NullInt64
 		revision, jitter, enabled, dirty, attempts, fail int64
 		minimum, maximum, cadence                        int64
 	)
 	err := row.Scan(&ws, &conn, &s.Resource, &revision, &kind, &every, &cron, &zone, &capability, &jitter, &enabled, &lastSlot,
 		&lastAt, &pendingRevision, &pendingSlot, &attempts, &fail, &nextAt, &reason, &s.Generation, &run, &lease, &dirty,
-		&lastAttempt, &lastComplete, &createdAt, &updatedAt, &minimum, &maximum, &cadence, &s.Cadence.Changed)
+		&lastAttempt, &lastComplete, &createdAt, &updatedAt, &minimum, &maximum, &cadence, &s.Cadence.Changed, &cadenceReason)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return application.SourceSchedule{}, err
@@ -107,6 +139,7 @@ func scanSchedule(row scanner) (application.SourceSchedule, error) {
 		Minimum: time.Duration(minimum) * time.Second, Maximum: time.Duration(maximum) * time.Second,
 	}
 	s.Cadence.Interval = time.Duration(cadence) * time.Second
+	s.Cadence.Reason = application.CadenceReason(cadenceReason.String)
 	s.Jitter, s.Enabled, s.Dirty = time.Duration(jitter)*time.Second, enabled != 0, dirty != 0
 	s.Last.Local = lastSlot.String
 	s.Pending = application.Occurrence{Revision: domain.Revision(pendingRevision.Int64), Slot: pendingSlot.String}

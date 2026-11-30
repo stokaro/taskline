@@ -73,6 +73,7 @@ func sourceScheduleSchema() schema {
 	props["last_attempt_at"] = timestamp()
 	props["last_complete_at"] = timestamp()
 	props["adaptive_interval_seconds"] = integer(60).with("maximum", 604800)
+	props["adaptive_reason"] = enum(ipc.CadenceReason("").Enum())
 	props["progress"] = object(schema{
 		"read_through": timestamp(), "attempted_from": timestamp(), "attempted_until": timestamp(),
 		"in_flight": typed("boolean"), "pages": integer(0), "omitted": integer(0), "truncated": typed("boolean"),
