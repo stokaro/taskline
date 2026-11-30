@@ -1,0 +1,184 @@
+package cli
+
+import (
+	"errors"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/stokaro/taskline/internal/transport/local/ipc"
+)
+
+func sourceCmd(env Env) *cobra.Command {
+	cmd := &cobra.Command{Use: "source", Short: "Manage collection schedules and inspect source runs"}
+	cmd.AddCommand(sourceListCmd(env), sourceRunsCmd(env), sourceScheduleCmd(env), sourceRefreshCmd(env))
+	return cmd
+}
+
+func sourceListCmd(env Env) *cobra.Command {
+	var asJSON bool
+	cmd := &cobra.Command{
+		Use: "list", Short: "List collection schedules", Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			s, err := open(cmd.Context(), env)
+			if err != nil {
+				return err
+			}
+			var out ipc.ListSourcesResult
+			if callErr := s.cl.Call(cmd.Context(), ipc.MethodSourcesList, ipc.ListSourcesParams{WorkspaceID: s.ws}, &out); callErr != nil {
+				return s.close(callErr)
+			}
+			return s.close(printer{env.Stdout, asJSON}.sourceSchedules(out))
+		},
+	}
+	cmd.Flags().BoolVar(&asJSON, "json", false, "print the schedules as JSON")
+	return cmd
+}
+
+func (p printer) sourceSchedules(out ipc.ListSourcesResult) error {
+	if p.json {
+		return writeJSON(p.w, out)
+	}
+	var rows strings.Builder
+	rows.WriteString("CONNECTION\tRESOURCE\tREVISION\tNEXT\tREASON\n")
+	for i := range out.Schedules {
+		s := &out.Schedules[i]
+		rows.WriteString(s.ConnectionID + "\t" + strconv.Quote(s.Resource) + "\t" + strconv.FormatInt(s.Revision, 10) +
+			"\t" + stamp(s.NextAt) + "\t" + string(s.Reason) + "\n")
+	}
+	return p.table(rows.String())
+}
+
+func sourceRunsCmd(env Env) *cobra.Command {
+	var limit int
+	var asJSON bool
+	cmd := &cobra.Command{
+		Use: "runs CONNECTION_ID RESOURCE", Short: "Show recent runs and collection coverage", Args: cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			s, err := open(cmd.Context(), env)
+			if err != nil {
+				return err
+			}
+			params := ipc.SourceRunsParams{WorkspaceID: s.ws, ConnectionID: args[0], Resource: args[1], Limit: limit}
+			var out ipc.SourceRunsResult
+			if callErr := s.cl.Call(cmd.Context(), ipc.MethodSourcesRuns, params, &out); callErr != nil {
+				return s.close(callErr)
+			}
+			return s.close(printer{env.Stdout, asJSON}.sourceRuns(out))
+		},
+	}
+	cmd.Flags().IntVar(&limit, "limit", ipc.MaxSourceRuns, "the maximum number of runs to show")
+	cmd.Flags().BoolVar(&asJSON, "json", false, "print the runs as JSON")
+	return cmd
+}
+
+func (p printer) sourceRuns(out ipc.SourceRunsResult) error {
+	if p.json {
+		return writeJSON(p.w, out)
+	}
+	var rows strings.Builder
+	rows.WriteString("STARTED\tTRIGGER\tSTATE\tCOVERAGE\tCHANGES\tFAILURE\n")
+	for i := range out.Runs {
+		r := &out.Runs[i]
+		rows.WriteString(stamp(r.StartedAt) + "\t" + string(r.Trigger) + "\t" + string(r.State) + "\t" + string(r.Coverage) +
+			"\t" + strconv.Itoa(r.Changes) + "\t" + r.Failure + "\n")
+	}
+	return p.table(rows.String())
+}
+
+type sourceScheduleFlags struct {
+	every, jitter time.Duration
+	cron, zone    string
+	capability    string
+	revision      int64
+	paused        bool
+	mutationFlags
+}
+
+func sourceScheduleCmd(env Env) *cobra.Command {
+	var flags sourceScheduleFlags
+	cmd := &cobra.Command{
+		Use:   "schedule CONNECTION_ID RESOURCE (--every DURATION | --cron EXPRESSION) --revision N",
+		Short: "Set the schedule for one source resource",
+		Args:  cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			schedule, err := flags.schedule(cmd)
+			if err != nil {
+				return err
+			}
+			k, err := key(env, flags.key)
+			if err != nil {
+				return err
+			}
+			s, err := open(cmd.Context(), env)
+			if err != nil {
+				return err
+			}
+			params := ipc.SetSourceScheduleParams{
+				WorkspaceID: s.ws, IdempotencyKey: k, ConnectionID: args[0], Resource: args[1],
+				ExpectedRevision: flags.revision, Schedule: schedule, Capability: ipc.AcquisitionCapability(flags.capability),
+				JitterSeconds: int64(flags.jitter / time.Second), Enabled: !flags.paused,
+			}
+			return s.close(s.mutate(cmd.Context(), printer{env.Stdout, flags.asJSON}, expectation{revision: flags.revision},
+				ipc.MethodSourcesSetSchedule, retryFlags(k), params))
+		},
+	}
+	flags.register(cmd)
+	return cmd
+}
+
+func (f *sourceScheduleFlags) register(cmd *cobra.Command) {
+	f.mutationFlags.register(cmd)
+	flags := cmd.Flags()
+	flags.DurationVar(&f.every, "every", 0, "the collection interval")
+	flags.StringVar(&f.cron, "cron", "", "a five-field cron expression")
+	flags.StringVar(&f.zone, "zone", "", "the IANA time zone, required for cron")
+	flags.StringVar(&f.capability, "capability", "delta", "the acquisition capability")
+	flags.DurationVar(&f.jitter, "jitter", 0, "the maximum delay added to a scheduled slot")
+	flags.Int64Var(&f.revision, "revision", -1, "the last schedule revision, or 0 when creating it")
+	flags.BoolVar(&f.paused, "paused", false, "store the schedule without enabling it")
+	cmd.MarkFlagsOneRequired("every", "cron")
+	cmd.MarkFlagsMutuallyExclusive("every", "cron")
+}
+
+func (f *sourceScheduleFlags) schedule(cmd *cobra.Command) (ipc.Schedule, error) {
+	switch {
+	case f.revision < 0:
+		return ipc.Schedule{}, errors.New("--revision must be the last schedule revision or 0 when creating it")
+	case f.jitter < 0 || f.jitter%time.Second != 0:
+		return ipc.Schedule{}, errors.New("--jitter must be a nonnegative whole number of seconds")
+	case cmd.Flags().Changed("cron"):
+		if strings.TrimSpace(f.cron) == "" || strings.TrimSpace(f.zone) == "" {
+			return ipc.Schedule{}, errors.New("--cron requires a five-field expression and --zone")
+		}
+		return ipc.Schedule{Kind: "cron", Cron: f.cron, Zone: f.zone}, nil
+	case f.every < time.Second || f.every%time.Second != 0:
+		return ipc.Schedule{}, errors.New("--every must be a positive whole number of seconds")
+	default:
+		return ipc.Schedule{Kind: "interval", EverySeconds: int64(f.every / time.Second), Zone: f.zone}, nil
+	}
+}
+
+func sourceRefreshCmd(env Env) *cobra.Command {
+	var flags mutationFlags
+	cmd := &cobra.Command{
+		Use: "refresh CONNECTION_ID RESOURCE", Short: "Request a refresh of one source resource", Args: cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			k, err := key(env, flags.key)
+			if err != nil {
+				return err
+			}
+			s, err := open(cmd.Context(), env)
+			if err != nil {
+				return err
+			}
+			params := ipc.RefreshSourceParams{WorkspaceID: s.ws, IdempotencyKey: k, ConnectionID: args[0], Resource: args[1]}
+			return s.close(s.mutate(cmd.Context(), printer{env.Stdout, flags.asJSON}, expectation{}, ipc.MethodSourcesRefresh,
+				retryFlags(k), params))
+		},
+	}
+	flags.register(cmd)
+	return cmd
+}

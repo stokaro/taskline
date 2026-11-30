@@ -189,6 +189,11 @@ A run reports its trigger, state, and coverage. A selective or model-assisted re
 Acceptance creates the task through the shared command layer and assigns the source organization's identity when present.
 A stale proposal revision returns `current_proposal` so the caller can review the current evidence before retrying.
 
+Use `taskline source list` and `taskline source runs CONNECTION_ID RESOURCE` for schedule and coverage information.
+Set a schedule with `taskline source schedule CONNECTION_ID RESOURCE --every 1h --revision 0` or use `--cron` with `--zone` for a calendar schedule.
+Use `taskline source refresh CONNECTION_ID RESOURCE` to request a run.
+`taskline proposal list` shows pending proposals and their evidence. Pass the reviewed revision to `taskline proposal accept ID --revision N` or `taskline proposal dismiss ID --revision N`.
+
 ## Notification channel administration
 
 The local `channels.*` methods manage [notification channels](notifications.md#notification-channels-increment-1c).
