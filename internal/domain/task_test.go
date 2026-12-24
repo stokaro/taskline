@@ -483,3 +483,13 @@ func checkCompletion(t *rapid.T, i int, prev, next domain.Task, changed bool, er
 		t.Fatalf("step %d: Complete left status %s", i, next.Status())
 	}
 }
+
+func TestATaskStaysInTheWorkspaceOfItsGroup(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	in := newTask(c)
+	in.Group = newGroup(c, 1, domain.Group{}, "Elsewhere", "a1")
+	in.WorkspaceID = parsed(c, domain.ParseWorkspaceID)
+	_, err := domain.CreateTask(in)
+	c.Assert(err, qt.ErrorMatches, "the group "+in.Group.ID().String()+" is in another workspace")
+}

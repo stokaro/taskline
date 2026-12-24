@@ -252,3 +252,12 @@ func TestReservationSettlesOnce(t *testing.T) {
 	_, err = domain.RestoreReservation(open)
 	c.Assert(err, qt.ErrorIs, domain.ErrCorruptRecord)
 }
+
+func TestADeferralSaysUntilWhen(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := &domain.BudgetDeferredError{Reason: domain.DeferredCredentialBusy}
+	c.Assert(e.Error(), qt.Equals, "the budget defers the attempt: credential_busy")
+	e = &domain.BudgetDeferredError{Reason: domain.DeferredCredentialBudget, Until: time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)}
+	c.Assert(e.Error(), qt.Equals, "the budget defers the attempt: credential_budget until 2026-12-01T09:00:00Z")
+}

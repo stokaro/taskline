@@ -224,3 +224,24 @@ func TestCredentialControlRetry(t *testing.T) {
 	c.Assert(err, qt.ErrorMatches, "state: cannot retry a credential that is disabled")
 	c.Assert(k.Name(), qt.Equals, "Team key")
 }
+
+// TestARelatedEditKeepsTheGeneration: an edit of the budget moves the
+// revision, and an attempt in flight still reports its outcome.
+func TestARelatedEditKeepsTheGeneration(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	held := control(c)
+	by := fixed(c).other
+	edited, err := held.Edited(created.Add(time.Hour), by)
+	c.Assert(err, qt.IsNil)
+	r := edited.Record()
+	c.Assert(r.Revision, qt.Equals, held.Record().Revision+1)
+	c.Assert(r.Generation, qt.Equals, held.Record().Generation)
+	c.Assert(r.UpdatedAt, qt.Equals, domain.Instant(created.Add(time.Hour)))
+	c.Assert(r.UpdatedBy == by, qt.IsTrue)
+
+	deleted, err := held.Delete(created, by)
+	c.Assert(err, qt.IsNil)
+	_, err = deleted.Edited(created, by)
+	c.Assert(err, qt.ErrorIs, domain.ErrInvalidTransition)
+}

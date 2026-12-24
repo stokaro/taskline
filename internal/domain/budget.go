@@ -487,14 +487,16 @@ func (r InferenceRun) Reserve(tokens int64, at time.Time) (InferenceRun, error) 
 		return InferenceRun{}, Invalid("tokens", ReasonInvalidValue, "an attempt reserves 1 or more tokens")
 	}
 	at = Instant(at)
-	switch {
-	case r.r.State != RunOpen:
+	if r.r.State != RunOpen {
 		return InferenceRun{}, Invalid("run", ReasonInvalidTransition, "the run has ended")
-	case !at.Before(r.r.Deadline):
+	}
+	if !at.Before(r.r.Deadline) {
 		return InferenceRun{}, deferred(DeferredRunDeadline, time.Time{})
-	case r.r.Attempts >= r.r.MaxAttempts:
+	}
+	if r.r.Attempts >= r.r.MaxAttempts {
 		return InferenceRun{}, deferred(DeferredRunAttempts, time.Time{})
-	case r.r.Spent+r.r.Reserved+tokens > r.r.MaxTokens:
+	}
+	if r.r.Spent+r.r.Reserved+tokens > r.r.MaxTokens {
 		return InferenceRun{}, deferred(DeferredRunTokens, time.Time{})
 	}
 	next := r.changed(at)

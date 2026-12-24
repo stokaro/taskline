@@ -316,15 +316,12 @@ func checkReferenceURL(s, field string) error {
 // validScheme reports whether s is a URI scheme: a letter, then letters,
 // digits, "+", "-" or "." (RFC 3986 §3.1).
 func validScheme(s string) bool {
-	for i, r := range s {
-		switch {
-		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z':
-		case i > 0 && (isASCIIDigit(r) || r == '+' || r == '-' || r == '.'):
-		default:
-			return false
-		}
+	if s == "" || isASCIIDigit(rune(s[0])) {
+		return false
 	}
-	return s != ""
+	return strings.Trim(s[:1], "+-.") != "" && !strings.ContainsFunc(s, func(r rune) bool {
+		return !isASCIIAlnum(r) && !strings.ContainsRune("+-.", r)
+	})
 }
 
 func secretIn(field, name string) error {
