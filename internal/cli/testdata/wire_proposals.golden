@@ -69,7 +69,7 @@ $ taskline proposal list --after
 exit 1
 
 $ taskline proposal attach efc96f52-3bdc-4342-8c4f-2281f9ebea09 3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f --revision 1 --task-revision 1
-> proposals.attach {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","idempotency_key":"d9080c31-d9ae-4fd1-80d9-623bf253ac0e","id":"efc96f52-3bdc-4342-8c4f-2281f9ebea09","expected_revision":1,"task_id":"3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f","expected_task_revision":1}
+> proposals.attach {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","idempotency_key":"KEY 1","id":"efc96f52-3bdc-4342-8c4f-2281f9ebea09","expected_revision":1,"task_id":"3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f","expected_task_revision":1}
 efc96f52-3bdc-4342-8c4f-2281f9ebea09 pending, revision 1 -> 5 (applied)
 exit 0
 
@@ -82,12 +82,12 @@ $ taskline proposal attach efc96f52-3bdc-4342-8c4f-2281f9ebea09 3c2b1a09-8f7e-4d
 exit 1
 
 $ taskline proposal associate efc96f52-3bdc-4342-8c4f-2281f9ebea09 7bed8af9-9780-4124-ba8e-ac522d2cbb5c --revision 1 --anchor-revision 2
-> proposals.associate {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","idempotency_key":"f9d749a6-837b-4b72-a0c3-84252397c4e5","id":"efc96f52-3bdc-4342-8c4f-2281f9ebea09","expected_revision":1,"anchor_id":"7bed8af9-9780-4124-ba8e-ac522d2cbb5c","anchor_revision":2}
+> proposals.associate {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","idempotency_key":"KEY 2","id":"efc96f52-3bdc-4342-8c4f-2281f9ebea09","expected_revision":1,"anchor_id":"7bed8af9-9780-4124-ba8e-ac522d2cbb5c","anchor_revision":2}
 efc96f52-3bdc-4342-8c4f-2281f9ebea09 pending, revision 1 -> 5 (applied)
 exit 0
 
 $ taskline proposal separate efc96f52-3bdc-4342-8c4f-2281f9ebea09 --revision 1
-> proposals.separate {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","idempotency_key":"4f09b52a-23c6-4e32-9a23-d8e9b74961f7","id":"efc96f52-3bdc-4342-8c4f-2281f9ebea09","expected_revision":1}
+> proposals.separate {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","idempotency_key":"KEY 3","id":"efc96f52-3bdc-4342-8c4f-2281f9ebea09","expected_revision":1}
 efc96f52-3bdc-4342-8c4f-2281f9ebea09 pending, revision 1 -> 5 (applied)
 exit 0
 
@@ -96,7 +96,7 @@ $ taskline proposal separate efc96f52-3bdc-4342-8c4f-2281f9ebea09 --revision 0
 exit 1
 
 $ taskline proposal accept efc96f52-3bdc-4342-8c4f-2281f9ebea09 --revision 2 --group 4a3b2c1d-0e9f-4a8b-b7c6-d5e4f3a2b1c0
-> proposals.accept {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","idempotency_key":"1574b6e2-753c-487f-9576-ebb77f1ad701","id":"efc96f52-3bdc-4342-8c4f-2281f9ebea09","expected_revision":2,"group_id":"4a3b2c1d-0e9f-4a8b-b7c6-d5e4f3a2b1c0"}
+> proposals.accept {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","idempotency_key":"KEY 4","id":"efc96f52-3bdc-4342-8c4f-2281f9ebea09","expected_revision":2,"group_id":"4a3b2c1d-0e9f-4a8b-b7c6-d5e4f3a2b1c0"}
 efc96f52-3bdc-4342-8c4f-2281f9ebea09 pending, revision 2 -> 5 (applied)
 exit 0
 

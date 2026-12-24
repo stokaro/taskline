@@ -151,13 +151,13 @@ var _ channels.Adapter = (*Adapter)(nil)
 
 // New returns an adapter.
 func New(cfg Config) *Adapter {
-	// A type switch, since the mutation sweep inverts a comparison with
-	// nil, and the tests' calls would then leave for the real Bot API.
-	switch transport := cfg.Transport.(type) {
+	// A switch, since the mutation sweep inverts a comparison with nil, and
+	// the tests' calls would then leave for the real Bot API.
+	switch cfg.Transport {
 	case nil:
 		return &Adapter{transport: newTransport(), traced: true}
 	default:
-		return &Adapter{transport: transport}
+		return &Adapter{transport: cfg.Transport}
 	}
 }
 

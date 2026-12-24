@@ -93,12 +93,12 @@ $ taskline context item get 7bed8af9-9780-4124-ba8e-ac522d2cbb5c --revision 1
 exit 0
 
 $ taskline context item record --group 4a3b2c1d-0e9f-4a8b-b7c6-d5e4f3a2b1c0
-> context_items.record {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","idempotency_key":"d9080c31-d9ae-4fd1-80d9-623bf253ac0e","group_id":"4a3b2c1d-0e9f-4a8b-b7c6-d5e4f3a2b1c0","statement":{"kind":"decision","state":"current","text":"Review on Fridays."}}
+> context_items.record {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","idempotency_key":"KEY 1","group_id":"4a3b2c1d-0e9f-4a8b-b7c6-d5e4f3a2b1c0","statement":{"kind":"decision","state":"current","text":"Review on Fridays."}}
 7bed8af9-9780-4124-ba8e-ac522d2cbb5c current, revision 2 (applied)
 exit 0
 
 $ taskline context item record --group 4a3b2c1d-0e9f-4a8b-b7c6-d5e4f3a2b1c0 --id 7bed8af9-9780-4124-ba8e-ac522d2cbb5c --revision 1 --observed-at 2026-11-27T10:00:00+01:00
-> context_items.record {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","idempotency_key":"f9d749a6-837b-4b72-a0c3-84252397c4e5","id":"7bed8af9-9780-4124-ba8e-ac522d2cbb5c","group_id":"4a3b2c1d-0e9f-4a8b-b7c6-d5e4f3a2b1c0","expected_revision":1,"statement":{"kind":"decision","state":"current","text":"Review on Fridays."},"observed_at":"2026-11-27T10:00:00+01:00"}
+> context_items.record {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","idempotency_key":"KEY 2","id":"7bed8af9-9780-4124-ba8e-ac522d2cbb5c","group_id":"4a3b2c1d-0e9f-4a8b-b7c6-d5e4f3a2b1c0","expected_revision":1,"statement":{"kind":"decision","state":"current","text":"Review on Fridays."},"observed_at":"2026-11-27T10:00:00+01:00"}
 7bed8af9-9780-4124-ba8e-ac522d2cbb5c current, revision 1 -> 2 (applied)
 exit 0
 
@@ -145,7 +145,7 @@ $ taskline context changes --task
 exit 1
 
 $ taskline context mark-seen --group 4a3b2c1d-0e9f-4a8b-b7c6-d5e4f3a2b1c0 12 14
-> context.mark_seen {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","idempotency_key":"4f09b52a-23c6-4e32-9a23-d8e9b74961f7","group_id":"4a3b2c1d-0e9f-4a8b-b7c6-d5e4f3a2b1c0","change_ids":[12,14]}
+> context.mark_seen {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","idempotency_key":"KEY 3","group_id":"4a3b2c1d-0e9f-4a8b-b7c6-d5e4f3a2b1c0","change_ids":[12,14]}
 applied
 exit 0
 
@@ -178,12 +178,12 @@ $ taskline review list --after
 exit 1
 
 $ taskline review set 3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f --at 2026-12-01T10:00:00+01:00
-> reviews.set {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","idempotency_key":"1574b6e2-753c-487f-9576-ebb77f1ad701","task_id":"3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f","review_at":"2026-12-01T10:00:00+01:00","time_zone":"UTC"}
+> reviews.set {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","idempotency_key":"KEY 4","task_id":"3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f","review_at":"2026-12-01T10:00:00+01:00","time_zone":"UTC"}
 7bed8af9-9780-4124-ba8e-ac522d2cbb5c satisfied, revision 3 (applied)
 exit 0
 
 $ taskline review set 3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f --at 2026-12-01T10:00:00+01:00 --revision 2 --time-zone Europe/Prague --alert --predicate {"kind":"object_closed","connection_id":"0d8bcce3-3789-4dad-a51d-c5ec8b0b0281","resource":"repo:example/project","external_id":"42"}
-> reviews.set {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","idempotency_key":"d6de7f16-4a16-4d00-a0db-564aed6223f9","task_id":"3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f","expected_revision":2,"review_at":"2026-12-01T10:00:00+01:00","time_zone":"Europe/Prague","alert":true,"predicate":{"kind":"object_closed","connection_id":"0d8bcce3-3789-4dad-a51d-c5ec8b0b0281","resource":"repo:example/project","external_id":"42"}}
+> reviews.set {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","idempotency_key":"KEY 5","task_id":"3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f","expected_revision":2,"review_at":"2026-12-01T10:00:00+01:00","time_zone":"Europe/Prague","alert":true,"predicate":{"kind":"object_closed","connection_id":"0d8bcce3-3789-4dad-a51d-c5ec8b0b0281","resource":"repo:example/project","external_id":"42"}}
 7bed8af9-9780-4124-ba8e-ac522d2cbb5c satisfied, revision 2 -> 3 (applied)
 exit 0
 
@@ -196,12 +196,12 @@ $ taskline review set 3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f --at friday
 exit 1
 
 $ taskline review resolve 3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f --revision 3
-> reviews.resolve {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","idempotency_key":"bf6167f1-36f3-4114-953e-d6b26422394f","task_id":"3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f","expected_revision":3,"state":"satisfied"}
+> reviews.resolve {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","idempotency_key":"KEY 6","task_id":"3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f","expected_revision":3,"state":"satisfied"}
 7bed8af9-9780-4124-ba8e-ac522d2cbb5c satisfied, revision 3 -> 3 (applied)
 exit 0
 
 $ taskline review resolve 3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f --revision 3 --state canceled --json
-> reviews.resolve {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","idempotency_key":"93d1f274-8106-4b34-9970-e51c4ebf85f1","task_id":"3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f","expected_revision":3,"state":"canceled"}
+> reviews.resolve {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","idempotency_key":"KEY 7","task_id":"3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f","expected_revision":3,"state":"canceled"}
 {
   "outcome": "applied",
   "command": "",

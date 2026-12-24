@@ -90,7 +90,7 @@ $ taskline source runs 0d8bcce3-3789-4dad-a51d-c5ec8b0b0281 repo:example/project
 exit 0
 
 $ taskline source add github example repo:example/project repo:example/guide --capability search,delta
-> sources.add {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","idempotency_key":"d9080c31-d9ae-4fd1-80d9-623bf253ac0e","provider":"github","account":"example","resources":["repo:example/project","repo:example/guide"],"engine":"api","host":"local","capabilities":["search","delta"]}
+> sources.add {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","idempotency_key":"KEY 1","provider":"github","account":"example","resources":["repo:example/project","repo:example/guide"],"engine":"api","host":"local","capabilities":["search","delta"]}
 0d8bcce3-3789-4dad-a51d-c5ec8b0b0281 github "example", revision 1 (applied)
 exit 0
 
@@ -117,17 +117,17 @@ $ taskline source set-token 0d8bcce3-3789-4dad-a51d-c5ec8b0b0281
 exit 1
 
 $ taskline source schedule 0d8bcce3-3789-4dad-a51d-c5ec8b0b0281 repo:example/project --every 1s --revision 0
-> sources.set_schedule {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","idempotency_key":"f9d749a6-837b-4b72-a0c3-84252397c4e5","connection_id":"0d8bcce3-3789-4dad-a51d-c5ec8b0b0281","resource":"repo:example/project","expected_revision":0,"schedule":{"kind":"interval","every_seconds":1},"capability":"delta","enabled":true}
+> sources.set_schedule {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","idempotency_key":"KEY 2","connection_id":"0d8bcce3-3789-4dad-a51d-c5ec8b0b0281","resource":"repo:example/project","expected_revision":0,"schedule":{"kind":"interval","every_seconds":1},"capability":"delta","enabled":true}
 0d8bcce3-3789-4dad-a51d-c5ec8b0b0281 "repo:example/project", scheduled, revision 4 (applied)
 exit 0
 
 $ taskline source schedule 0d8bcce3-3789-4dad-a51d-c5ec8b0b0281 repo:example/project --every 90m --adaptive-min 1s --adaptive-max 2h --jitter 0s --revision 3
-> sources.set_schedule {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","idempotency_key":"4f09b52a-23c6-4e32-9a23-d8e9b74961f7","connection_id":"0d8bcce3-3789-4dad-a51d-c5ec8b0b0281","resource":"repo:example/project","expected_revision":3,"schedule":{"kind":"interval","every_seconds":5400,"adaptive_min_seconds":1,"adaptive_max_seconds":7200},"capability":"delta","enabled":true}
+> sources.set_schedule {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","idempotency_key":"KEY 3","connection_id":"0d8bcce3-3789-4dad-a51d-c5ec8b0b0281","resource":"repo:example/project","expected_revision":3,"schedule":{"kind":"interval","every_seconds":5400,"adaptive_min_seconds":1,"adaptive_max_seconds":7200},"capability":"delta","enabled":true}
 0d8bcce3-3789-4dad-a51d-c5ec8b0b0281 "repo:example/project", scheduled, revision 3 -> 4 (applied)
 exit 0
 
 $ taskline source schedule 0d8bcce3-3789-4dad-a51d-c5ec8b0b0281 repo:example/project --every 90m --adaptive-min 15m --adaptive-max 1s --paused --revision 3
-> sources.set_schedule {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","idempotency_key":"1574b6e2-753c-487f-9576-ebb77f1ad701","connection_id":"0d8bcce3-3789-4dad-a51d-c5ec8b0b0281","resource":"repo:example/project","expected_revision":3,"schedule":{"kind":"interval","every_seconds":5400,"adaptive_min_seconds":900,"adaptive_max_seconds":1},"capability":"delta","enabled":false}
+> sources.set_schedule {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","idempotency_key":"KEY 4","connection_id":"0d8bcce3-3789-4dad-a51d-c5ec8b0b0281","resource":"repo:example/project","expected_revision":3,"schedule":{"kind":"interval","every_seconds":5400,"adaptive_min_seconds":900,"adaptive_max_seconds":1},"capability":"delta","enabled":false}
 0d8bcce3-3789-4dad-a51d-c5ec8b0b0281 "repo:example/project", scheduled, revision 3 -> 4 (applied)
 exit 0
 

@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -136,10 +137,22 @@ func (h *harness) wireTranscript(w *wireCore, script []line) string {
 		}
 		out.WriteString(rest)
 	}
+	// The keys are numbered: the secret scan reads a UUID next to
+	// idempotency_key as a key, and a number still shows which requests
+	// share one.
+	keys := map[string]string{}
+	text := idempotencyKey.ReplaceAllStringFunc(out.String(), func(key string) string {
+		if keys[key] == "" {
+			keys[key] = `"idempotency_key":"KEY ` + strconv.Itoa(len(keys)+1) + `"`
+		}
+		return keys[key]
+	})
 	// encoding/json/v2 picks one of two verbs at random in each process, so
 	// that nothing depends on its messages.
-	return strings.ReplaceAll(out.String(), "unable to unmarshal", "cannot unmarshal")
+	return strings.ReplaceAll(text, "unable to unmarshal", "cannot unmarshal")
 }
+
+var idempotencyKey = regexp.MustCompile(`"idempotency_key":"[0-9a-f-]{36}"`)
 
 func mutationReply(member, entity string) string {
 	return `{"outcome":"applied","command":"","commit_seq":7,"` + member + `":` + entity + `}`
