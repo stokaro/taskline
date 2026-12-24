@@ -244,6 +244,16 @@
         }
       }
     },
+    "Additional assignees are listed in the task." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Остальные исполнители указаны в задаче."
+          }
+        }
+      }
+    },
     "AI Keys" : {
       "localizations" : {
         "ru" : {
@@ -644,6 +654,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Связать с предложением…"
+          }
+        }
+      }
+    },
+    "Assistance" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Помощь"
           }
         }
       }
@@ -1098,6 +1118,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Участник"
+          }
+        }
+      }
+    },
+    "Collected" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Собрано"
+          }
+        }
+      }
+    },
+    "Collection Interval Reason" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Причина выбора интервала"
           }
         }
       }
@@ -1818,6 +1858,16 @@
         }
       }
     },
+    "Disputed Context Evidence" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оспариваемые сведения в контексте"
+          }
+        }
+      }
+    },
     "Done" : {
       "localizations" : {
         "ru" : {
@@ -1885,6 +1935,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Изменить подпись"
+          }
+        }
+      }
+    },
+    "Edit Link Label" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изменить подпись ссылки"
           }
         }
       }
@@ -2322,6 +2382,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Во входящих пусто"
+          }
+        }
+      }
+    },
+    "Information to Collect" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Что нужно собрать"
           }
         }
       }
@@ -2931,6 +3001,16 @@
         }
       }
     },
+    "No Changes in the Last Complete Check" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Последняя полная проверка не нашла изменений"
+          }
+        }
+      }
+    },
     "No Collection Window Recorded" : {
       "localizations" : {
         "ru" : {
@@ -2997,6 +3077,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Источники не настроены"
+          }
+        }
+      }
+    },
+    "No Task Assignee" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У задачи нет исполнителя"
           }
         }
       }
@@ -3374,6 +3464,16 @@
         }
       }
     },
+    "Off" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выкл."
+          }
+        }
+      }
+    },
     "Omitted Records" : {
       "localizations" : {
         "ru" : {
@@ -3574,6 +3674,16 @@
         }
       }
     },
+    "Organization Name" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Название организации"
+          }
+        }
+      }
+    },
     "Organizations" : {
       "localizations" : {
         "ru" : {
@@ -3736,6 +3846,16 @@
         }
       }
     },
+    "Partial Collection" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Частичный сбор"
+          }
+        }
+      }
+    },
     "Pause Channel" : {
       "localizations" : {
         "ru" : {
@@ -3848,6 +3968,16 @@
         }
       }
     },
+    "Pinned Linked Task" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Закреплена связанная задача"
+          }
+        }
+      }
+    },
     "Pinned to Next" : {
       "localizations" : {
         "ru" : {
@@ -3915,6 +4045,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Быстрая запись"
+          }
+        }
+      }
+    },
+    "Quick Capture remembers this choice for the destination." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Быстрая запись запоминает этот выбор для места назначения."
           }
         }
       }
@@ -3991,6 +4131,16 @@
         }
       }
     },
+    "Recently Resumed Linked Task" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Недавно продолжена связанная задача"
+          }
+        }
+      }
+    },
     "Refresh" : {
       "localizations" : {
         "ru" : {
@@ -4037,6 +4187,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Перезагрузить контакт"
+          }
+        }
+      }
+    },
+    "Remind" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Напомнить"
           }
         }
       }
@@ -4320,6 +4480,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Новый ключ API"
+          }
+        }
+      }
+    },
+    "Requested Refresh" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запрошенное обновление"
           }
         }
       }
@@ -5167,6 +5337,36 @@
         }
       }
     },
+    "Source" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Источник"
+          }
+        }
+      }
+    },
+    "Source Assignee" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Исполнитель в источнике"
+          }
+        }
+      }
+    },
+    "Source Changed" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Источник изменился"
+          }
+        }
+      }
+    },
     "Source Changes to Review" : {
       "localizations" : {
         "ru" : {
@@ -5227,12 +5427,32 @@
         }
       }
     },
+    "Source deadline saved." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Срок из источника сохранён."
+          }
+        }
+      }
+    },
     "Source Evidence Changed" : {
       "localizations" : {
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Данные в источнике изменились"
+          }
+        }
+      }
+    },
+    "Source Link" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ссылка на источник"
           }
         }
       }
@@ -5396,6 +5616,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Задача"
+          }
+        }
+      }
+    },
+    "Task Assignees" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Исполнители задачи"
           }
         }
       }
@@ -6255,6 +6485,16 @@
         }
       }
     },
+    "To Collect" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нужно собрать"
+          }
+        }
+      }
+    },
     "Token Limit" : {
       "localizations" : {
         "ru" : {
@@ -6520,6 +6760,16 @@
         }
       }
     },
+    "Upcoming Linked Deadline" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скоро срок связанной задачи"
+          }
+        }
+      }
+    },
     "Urgency" : {
       "localizations" : {
         "ru" : {
@@ -6579,6 +6829,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Использовать мою"
+          }
+        }
+      }
+    },
+    "Use Source Deadline" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Использовать срок из источника"
           }
         }
       }
@@ -6703,17 +6963,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Где вы остановились и какой следующий шаг?"
-          }
-        }
-      }
-    },
-    "Where you stopped and the next step" : {
-      "comment" : "Placeholder of the park field.",
-      "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Где вы остановились и следующий шаг"
           }
         }
       }
