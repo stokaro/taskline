@@ -24,7 +24,9 @@ private struct SidebarDrop: ViewModifier {
     @ViewBuilder func body(content: Content) -> some View {
         if list == .filter(.inbox) || list.groupID != nil {
             content
-                .onDrop(of: [.tasklineTask], isTargeted: $targeted, perform: take)
+                .onDrop(
+                    of: [.tasklineTask],
+                    delegate: SidebarRowDrop(model: model, group: list.groupID, targeted: $targeted))
                 .overlay {
                     if targeted {
                         RoundedRectangle(cornerRadius: 5)
@@ -37,11 +39,29 @@ private struct SidebarDrop: ViewModifier {
             content
         }
     }
+}
 
-    private func take(_ providers: [NSItemProvider]) -> Bool {
-        let model = model
-        let group = list.groupID
-        return TaskDrag.take(providers) { id in
+/// It proposes a move. The rows of a list that reorders by a drag offer
+/// their tasks within Taskline to be moved and not to be copied, and the
+/// drop without a delegate proposes a copy, so a row of the sidebar refused
+/// every task of Inbox and of a group.
+private struct SidebarRowDrop: DropDelegate {
+    let model: AppModel
+    let group: String?
+    @Binding var targeted: Bool
+
+    func validateDrop(info: DropInfo) -> Bool { info.hasItemsConforming(to: [.tasklineTask]) }
+
+    func dropEntered(info: DropInfo) { targeted = true }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
+
+    func dropExited(info: DropInfo) { targeted = false }
+
+    func performDrop(info: DropInfo) -> Bool {
+        targeted = false
+        let (model, group) = (model, group)
+        return TaskDrag.take(info.itemProviders(for: [.tasklineTask])) { id in
             model.move(id, to: group, undoManager: NSApp.keyWindow?.undoManager)
         }
     }
