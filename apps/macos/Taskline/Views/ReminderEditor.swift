@@ -94,10 +94,11 @@ struct ReminderEditor: View {
                         add(ReminderTime.tomorrow(after: Date(), in: AppModel.reminderZone))
                     },
                     .init(String(localized: "In One Hour")) { add(Date().addingTimeInterval(3600)) },
-                    .init(String(localized: "Next Week")) { add(Self.nextWeek()) }
+                    .init(String(localized: "Next Week")) { add(Self.nextWeek()) },
                 ],
-                [.init(String(localized: "Custom…")) { picking = .add }]
-            ])
+                [.init(String(localized: "Custom…")) { picking = .add }],
+            ]
+        )
         .fixedSize()
         .help(Text("Add a reminder for this task"))
     }
@@ -113,10 +114,11 @@ struct ReminderEditor: View {
                     .init(String(localized: "1 Hour")) { model.snooze(task.id, .oneHour, undoManager: undoManager) },
                     .init(String(localized: "Until Tomorrow")) {
                         model.snooze(task.id, .tomorrow, undoManager: undoManager)
-                    }
+                    },
                 ],
-                [.init(String(localized: "Custom…")) { picking = .snooze }]
-            ])
+                [.init(String(localized: "Custom…")) { picking = .snooze }],
+            ]
+        )
         .fixedSize()
         .help(Text("No reminder of this task before the time you choose. The deadline stays."))
     }

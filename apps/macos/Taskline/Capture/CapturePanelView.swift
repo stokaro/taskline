@@ -15,8 +15,10 @@ struct CapturePanelView: View {
                 surface: .panel, focusRequest: controller.opens,
                 onCapture: { id in controller.captured(id, show: false) })
             CaptureDestinationView()
-            Picker("Assistance", selection: Binding(
-                get: { store.captureCollectionGuide }, set: store.setCaptureCollectionGuide)
+            Picker(
+                "Assistance",
+                selection: Binding(
+                    get: { store.captureCollectionGuide }, set: store.setCaptureCollectionGuide)
             ) {
                 Text("Off").tag(false)
                 Text("Remind").tag(true)

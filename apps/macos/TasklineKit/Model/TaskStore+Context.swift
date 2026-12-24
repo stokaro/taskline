@@ -88,12 +88,13 @@ extension TaskStore {
                 try await session.call(.tasksUpdate, request, as: IPC.MutationResult.self, timeout: ContextWire.timeout)
             }
             return nil
-        } catch let error as CallError
-            where error.code == .revisionConflict
-                || error.error.data?.fields?.contains(where: { $0.field == "deadline_evidence" }) == true {
-            return .refused(String(
-                localized: "The task or its source changed. Review the current deadline before using it."))
         } catch let error as CallError {
+            let fields = error.error.data?.fields ?? []
+            if error.code == .revisionConflict || fields.contains(where: { $0.field == "deadline_evidence" }) {
+                return .refused(
+                    String(
+                        localized: "The task or its source changed. Review the current deadline before using it."))
+            }
             return Self.contextFailure(error)
         } catch {
             return .unavailable

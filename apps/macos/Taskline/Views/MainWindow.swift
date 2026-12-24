@@ -77,9 +77,11 @@ struct MainWindow: View {
         }
         .hostingViewLabel(String(localized: "Taskline"))
         // On screen: open, not minimized and not covered by other windows.
-        .background(WindowVisibilityReader(
-            configure: { $0.isMovableByWindowBackground = true },
-            onChange: { store.setVisible(.window, $0) }))
+        .background(
+            WindowVisibilityReader(
+                configure: { $0.isMovableByWindowBackground = true },
+                onChange: { store.setVisible(.window, $0) })
+        )
         .onAppear {
             model.windowOpened(AppModel.mainWindow)
             Metrics.coldStart("window")

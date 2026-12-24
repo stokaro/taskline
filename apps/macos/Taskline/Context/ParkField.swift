@@ -51,11 +51,13 @@ struct ParkField: View {
     }
 
     private var draft: Binding<String> {
-        Binding(get: { editor.draft }, set: { next in
-            guard next != editor.draft else { return }
-            editor.draft = next
-            editor.edited()
-        })
+        Binding(
+            get: { editor.draft },
+            set: { next in
+                guard next != editor.draft else { return }
+                editor.draft = next
+                editor.edited()
+            })
     }
 
     private func save() {
