@@ -77,6 +77,10 @@ func TestCredentialBudgetWindow(t *testing.T) {
 	r := b.Record()
 	c.Assert([]int64{r.Spent, r.Reserved, int64(r.InFlight)}, qt.DeepEquals, []int64{700, 0, 0})
 
+	left, limited = b.Remaining(created.Add(2 * time.Minute))
+	c.Assert(limited, qt.IsTrue)
+	c.Assert(left, qt.Equals, int64(300), qt.Commentf("what was spent is gone"))
+
 	// The next window starts again; an attempt open across the end of a
 	// window still holds its tokens.
 	_, err = b.Reserve(301, created.Add(59*time.Minute))

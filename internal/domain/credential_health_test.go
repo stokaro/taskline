@@ -231,6 +231,12 @@ func TestCredentialHealthRetryNowAndRebind(t *testing.T) {
 	c.Assert(reset.State(), qt.Equals, domain.HealthUnknown)
 	c.Assert(reset.ConsecutiveFailures(), qt.Equals, 0)
 	c.Assert(reset.Record().LastFailure, qt.Equals, domain.FailureCredential, qt.Commentf("the last failure stays on record"))
+
+	// Each change is the next revision, which a compare-and-set relies on.
+	c.Assert(retry.Revision(), qt.Equals, invalid.Revision()+1)
+	c.Assert(probing.Revision(), qt.Equals, retry.Revision()+1)
+	c.Assert(rebound.Revision(), qt.Equals, probing.Revision()+1)
+	c.Assert(reset.Revision(), qt.Equals, invalid.Revision()+1)
 }
 
 func TestAvailabilityPutsTheUserFirst(t *testing.T) {

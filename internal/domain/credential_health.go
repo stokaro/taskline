@@ -90,13 +90,11 @@ type BackoffPolicy struct {
 // gives Lower.
 func (p BackoffPolicy) Delay(attempt int, u float64) time.Duration {
 	window := p.Base
-	for i := 1; i < attempt && window < p.Cap; i++ {
-		window *= 2
+	// 63 doublings reach any cap.
+	for range min(attempt-1, 63) {
+		window = min(window*2, p.Cap)
 	}
-	window = min(window, p.Cap)
-	if window <= p.Lower {
-		return p.Lower
-	}
+	window = max(min(window, p.Cap), p.Lower)
 	u = min(max(u, 0), 1)
 	return p.Lower + time.Duration(u*float64(window-p.Lower))
 }
@@ -359,12 +357,8 @@ func sanitizeReason(s string) string {
 		}
 		return r
 	}, strings.ToValidUTF8(s, " "))
-	s = strings.TrimSpace(s)
-	if utf8.RuneCountInString(s) <= MaxFailureReasonLength {
-		return s
-	}
-	runes := []rune(s)
-	return strings.TrimSpace(string(runes[:MaxFailureReasonLength]))
+	runes := []rune(strings.TrimSpace(s))
+	return strings.TrimSpace(string(runes[:min(len(runes), MaxFailureReasonLength)]))
 }
 
 // TakeProbe returns the health with the probe leased until at + lease.

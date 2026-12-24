@@ -202,7 +202,7 @@ func normalizeMethodValue(kind ContactMethodKind, value, field string) (string, 
 			return "", Invalid(field, ReasonInvalidValue, "an email has a local part, an @ and a domain, with no white space")
 		}
 	case ContactPhone:
-		if !strings.ContainsFunc(v, isASCIIDigit) || strings.IndexFunc(v, notPhone) >= 0 {
+		if !strings.ContainsFunc(v, isASCIIDigit) || strings.ContainsFunc(v, notPhone) {
 			return "", Invalid(field, ReasonInvalidValue, "a phone number has digits and only + - ( ) . / and spaces besides")
 		}
 	case ContactURL:
@@ -296,14 +296,11 @@ func checkReferenceURL(s, field string) error {
 	if !found || !validScheme(scheme) {
 		return nil
 	}
-	end := strings.IndexAny(rest, "/?#")
-	if end < 0 {
-		end = len(rest)
-	}
-	if strings.Contains(rest[:end], "@") {
+	authority, rest := cutAuthority(rest)
+	if strings.Contains(authority, "@") {
 		return Invalid(field, ReasonInvalidValue, "the reference must not contain a user name, a password or a token before its host")
 	}
-	rest, fragment, _ := strings.Cut(rest[end:], "#")
+	rest, fragment, _ := strings.Cut(rest, "#")
 	_, query, _ := strings.Cut(rest, "?")
 	for _, part := range []string{query, fragment} {
 		if name, ok := fragmentSecret(part); ok {
@@ -366,15 +363,20 @@ func splitWebURL(s string) (webURLParts, bool) {
 		return webURLParts{}, false
 	}
 	_, rest, _ := strings.Cut(s, "://")
-	end := strings.IndexAny(rest, "/?#")
-	if end < 0 {
-		end = len(rest)
-	}
 	var u webURLParts
-	u.authority, rest = rest[:end], rest[end:]
+	u.authority, rest = cutAuthority(rest)
 	rest, u.fragment, _ = strings.Cut(rest, "#")
 	_, u.query, _ = strings.Cut(rest, "?")
 	return u, u.authority != ""
+}
+
+// cutAuthority splits what follows the :// of a URL into its authority and
+// the path, the query and the fragment after it.
+func cutAuthority(s string) (authority, rest string) {
+	if i := strings.IndexAny(s, "/?#"); i >= 0 {
+		return s[:i], s[i:]
+	}
+	return s, ""
 }
 
 // isWebURL reports whether s starts with the http or the https scheme, in
@@ -392,13 +394,11 @@ func validHostPort(a string) bool {
 		ip, port, closed := strings.Cut(rest, "]")
 		return closed && ip != "" && strings.Trim(ip, "0123456789abcdefABCDEF:.") == "" && validPort(port)
 	}
-	host, port := a, ""
-	if i := strings.LastIndexByte(a, ':'); i >= 0 {
-		host, port = a[:i], a[i:]
-	}
+	host, _, _ := strings.Cut(a, ":")
+	port := a[len(host):]
 	_, escaped := unescapeQuery(host)
 	return host != "" && escaped && validPort(port) && !strings.ContainsFunc(host, func(r rune) bool {
-		return r < utf8.RuneSelf && !isASCIIAlnum(r) && !strings.ContainsRune("-._~%!$&'()*+,;=", r)
+		return utf8.RuneLen(r) == 1 && !isASCIIAlnum(r) && !strings.ContainsRune("-._~%!$&'()*+,;=", r)
 	})
 }
 
