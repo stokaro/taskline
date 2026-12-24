@@ -13,7 +13,7 @@ type ContextSnapshot struct {
 	Uncertain     []ContextItemView   `json:"uncertain" jsonschema:"maxItems=6"`
 	Actions       []ContextObligation `json:"actions" jsonschema:"maxItems=10"`
 	Waiting       []ContextObligation `json:"waiting" jsonschema:"maxItems=10"`
-	Conflicts     []ContextConflict   `json:"conflicts,omitempty" jsonschema:"maxItems=6"`
+	Conflicts     []ContextConflict   `json:"conflicts,omitzero" jsonschema:"maxItems=6"`
 	MoreItems     bool                `json:"more_items"`
 	MoreTasks     bool                `json:"more_tasks"`
 	MoreConflicts bool                `json:"more_conflicts,omitzero"`

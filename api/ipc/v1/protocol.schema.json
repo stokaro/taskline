@@ -1670,8 +1670,7 @@
       "required": [
         "change_id",
         "changed_at",
-        "statement",
-        "source"
+        "statement"
       ],
       "type": "object"
     },
@@ -2024,7 +2023,6 @@
         "uncertain",
         "actions",
         "waiting",
-        "conflicts",
         "more_items",
         "more_tasks"
       ],

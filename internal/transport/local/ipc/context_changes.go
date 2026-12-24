@@ -22,7 +22,7 @@ type ContextChange struct {
 	ID        int64               `json:"change_id" jsonschema:"minimum=1"`
 	ChangedAt time.Time           `json:"changed_at"`
 	Statement ContextItemView     `json:"statement"`
-	Source    *ContextEvidenceRef `json:"source,omitempty"`
+	Source    *ContextEvidenceRef `json:"source,omitzero"`
 	SourceURL string              `json:"source_url,omitzero" jsonschema:"format=uri"`
 }
 
