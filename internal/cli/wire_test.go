@@ -15,6 +15,7 @@ import (
 
 	qt "github.com/frankban/quicktest"
 
+	"github.com/stokaro/taskline/internal/flows"
 	"github.com/stokaro/taskline/internal/transport/local"
 	"github.com/stokaro/taskline/internal/transport/local/ipc"
 )
@@ -26,8 +27,9 @@ type wireCore struct {
 	c       *qt.C
 	replies map[string]string
 
-	mu   sync.Mutex
-	sent []string
+	mu    sync.Mutex
+	sent  []string
+	conns []net.Conn
 }
 
 // serveWire listens where the commands look and answers from replies.
@@ -42,18 +44,27 @@ func (h *harness) serveWire(replies map[string]string) *wireCore {
 			if err != nil {
 				return
 			}
+			w.mu.Lock()
+			w.conns = append(w.conns, conn)
+			w.mu.Unlock()
 			sessions.Go(func() { w.session(conn) })
 		}
 	})
+	// A command that failed can leave its connection open, so the core
+	// ends the sessions itself.
 	h.c.Cleanup(func() {
 		h.c.Check(ln.Close(), qt.IsNil)
+		w.mu.Lock()
+		for _, conn := range w.conns {
+			h.c.Check(conn.Close(), qt.IsNil)
+		}
+		w.mu.Unlock()
 		sessions.Wait()
 	})
 	return w
 }
 
 func (w *wireCore) session(conn net.Conn) {
-	defer func() { w.c.Check(conn.Close(), qt.IsNil) }()
 	frames := local.NewFrameReader(conn, ipc.MaxFrameSize)
 	for {
 		frame, err := frames.Next()
@@ -511,4 +522,36 @@ func TestWireCommandsReportAFailedCall(t *testing.T) {
 	_, errOut, code := refusing.run("flow", "activate", "refresh", "1", "--revision", "1", "--key", "no-key")
 	c.Check(code, qt.Equals, 1)
 	c.Check(errOut, qt.Contains, "--idempotency-key: ")
+}
+
+// TestSourceListWithoutASource prints no heading of an empty table.
+func TestSourceListWithoutASource(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	h := newHarness(c)
+	h.serveWire(map[string]string{ipc.MethodSourcesList: `{"connections":[],"schedules":[]}`})
+	c.Assert(h.ok("source", "list"), qt.Not(qt.Contains), "PROVIDER")
+}
+
+// TestFlowFileOfExactlyTheLimit is read; one more byte is too much.
+func TestFlowFileOfExactlyTheLimit(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	h := newHarness(c)
+	h.serveWire(wireReplies())
+	dir := c.TempDir()
+	event := filepath.Join(dir, "event.json")
+	c.Assert(os.WriteFile(event, []byte(`{"id":"e-1","evidence_id":"proof-1","connection_id":"source-1","resource":"northwind/guide"}`),
+		0o600), qt.IsNil)
+	rule := `{"schema":1,"id":"refresh","version":2,"start":"read","permissions":["refresh"],"steps":[{"id":"read","op":"refresh"}]}`
+	draft := func(size int) (string, string, int) {
+		path := filepath.Join(dir, strconv.Itoa(size)+".json")
+		c.Assert(os.WriteFile(path, []byte(rule+strings.Repeat(" ", size-len(rule))), 0o600), qt.IsNil)
+		return h.run("flow", "draft", path, event, "--revision", "1")
+	}
+	_, errOut, code := draft(flows.MaxFileBytes)
+	c.Assert(code, qt.Equals, 0, qt.Commentf("%s", errOut))
+	_, errOut, code = draft(flows.MaxFileBytes + 1)
+	c.Assert(code, qt.Equals, 1)
+	c.Assert(errOut, qt.Contains, "the flow input is too large")
 }

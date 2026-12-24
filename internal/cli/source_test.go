@@ -69,6 +69,18 @@ func sourceCLI(c *qt.C) (*harness, chan any) {
 	return h, requests
 }
 
+// sentCommand returns the command that the last run sent to the core.
+func sentCommand(c *qt.C, requests <-chan any) any {
+	c.Helper()
+	select {
+	case cmd := <-requests:
+		return cmd
+	default:
+		c.Fatal("the run sent no command")
+		return nil
+	}
+}
+
 func TestSourceCLIScheduleAndRefresh(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)
@@ -79,7 +91,7 @@ func TestSourceCLIScheduleAndRefresh(t *testing.T) {
 	out := decode[ipc.MutationResult](c, h.ok("source", "schedule", sourceConnectionID, sourceResource,
 		"--cron", "0 9 * * *", "--zone", "Europe/Prague", "--revision", "0", "--jitter", "10s", "--json"))
 	c.Assert(out.SourceSchedule.Resource, qt.Equals, sourceResource)
-	scheduled, ok := (<-requests).(application.ScheduleSource)
+	scheduled, ok := sentCommand(c, requests).(application.ScheduleSource)
 	c.Assert(ok, qt.IsTrue)
 	c.Assert(scheduled.Workspace.String(), qt.Equals, wsID)
 	c.Assert(scheduled.ExpectedRevision, qt.Equals, domain.Revision(0))
@@ -87,7 +99,7 @@ func TestSourceCLIScheduleAndRefresh(t *testing.T) {
 	c.Assert(scheduled.Key.IsZero(), qt.IsFalse)
 
 	h.ok("source", "refresh", sourceConnectionID, sourceResource, "--json")
-	refresh, ok := (<-requests).(application.RefreshSource)
+	refresh, ok := sentCommand(c, requests).(application.RefreshSource)
 	c.Assert(ok, qt.IsTrue)
 	c.Assert(refresh.Connection.String(), qt.Equals, sourceConnectionID)
 	c.Assert(refresh.Resource, qt.Equals, sourceResource)
@@ -102,14 +114,14 @@ func TestProposalCLIRequiresTheReviewedRevision(t *testing.T) {
 	c.Assert(h.fails("proposal", "dismiss", captureProposalID), qt.Contains, "--revision")
 
 	h.ok("proposal", "accept", captureProposalID, "--revision", "3", "--json")
-	accept, ok := (<-requests).(application.AcceptProposal)
+	accept, ok := sentCommand(c, requests).(application.AcceptProposal)
 	c.Assert(ok, qt.IsTrue)
 	c.Assert(accept.ID.String(), qt.Equals, captureProposalID)
 	c.Assert(accept.ExpectedRevision, qt.Equals, domain.Revision(3))
 	c.Assert(accept.Key.IsZero(), qt.IsFalse)
 
 	h.ok("proposal", "dismiss", captureProposalID, "--revision", "4", "--json")
-	dismiss, ok := (<-requests).(application.DismissProposal)
+	dismiss, ok := sentCommand(c, requests).(application.DismissProposal)
 	c.Assert(ok, qt.IsTrue)
 	c.Assert(dismiss.ID.String(), qt.Equals, captureProposalID)
 	c.Assert(dismiss.ExpectedRevision, qt.Equals, domain.Revision(4))
