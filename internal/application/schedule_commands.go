@@ -189,9 +189,9 @@ func (s *Service) ScheduleSource(ctx context.Context, actor Actor, cmd ScheduleS
 		AdaptiveMax   int64  `json:"adaptive_max_seconds,omitzero"`
 	}{
 		cmd.Connection.String(), cmd.Resource, int64(cmd.ExpectedRevision), string(cmd.Schedule.Kind),
-		int64(cmd.Schedule.Every / time.Second), cmd.Schedule.Cron, cmd.Schedule.Zone, string(cmd.Capability),
-		int64(cmd.Jitter / time.Second), cmd.Enabled,
-		int64(cmd.Adaptive.Minimum / time.Second), int64(cmd.Adaptive.Maximum / time.Second),
+		int64(cmd.Schedule.Every.Seconds()), cmd.Schedule.Cron, cmd.Schedule.Zone, string(cmd.Capability),
+		int64(cmd.Jitter.Seconds()), cmd.Enabled,
+		int64(cmd.Adaptive.Minimum.Seconds()), int64(cmd.Adaptive.Maximum.Seconds()),
 	})
 	if err != nil {
 		return MutationResult{}, err

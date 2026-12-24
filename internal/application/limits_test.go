@@ -100,6 +100,22 @@ func TestResumeCanRetryAtOnce(t *testing.T) {
 	c.Assert(lease.Probe, qt.IsTrue)
 }
 
+// TestDefaultDurations pins the durations that the documents name.
+func TestDefaultDurations(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	for name, tc := range map[string]struct{ got, want time.Duration }{
+		"evidence is kept 90 days":             {application.DefaultEvidenceRetention(), 2160 * time.Hour},
+		"an alert is sent within a day":        {application.MaxAlertAge(), 1440 * time.Minute},
+		"an update counts for a day":           {application.MaxUpdateAge(), 1440 * time.Minute},
+		"a review reads its source early":      {application.ReviewCheckLead(), 600 * time.Second},
+		"a run holds its source for a while":   {application.DefaultRunLease(), 900 * time.Second},
+		"a run holds its source for no longer": {application.MaxRunLease(), 360 * time.Minute},
+	} {
+		c.Check(tc.got, qt.Equals, tc.want, qt.Commentf("%s", name))
+	}
+}
+
 // noEntropy is a random source that fails.
 type noEntropy struct{}
 

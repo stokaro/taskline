@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -449,6 +450,35 @@ func TestChannelActions(t *testing.T) {
 		qt.Commentf("the alert of a completed task is not snoozed"))
 	twice := e.press(ch, action(channelrouting.ActionComplete))
 	c.Assert(twice.Reply.Text(), qt.Equals, "This reminder is no longer current. Nothing changed.")
+}
+
+// TestALongMessageIsCut: a message fills the title and the details up to
+// their limits, by code points, and what is left of it is dropped.
+func TestALongMessageIsCut(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newInbound(c)
+	ch := e.channel("work-bot")
+	title, details := strings.Repeat("\u00e9", domain.MaxTitleLength), strings.Repeat("\u00fc", domain.MaxDetailsLength)
+	e.receive(ch, e.message(title+"x\n"+details+"y"))
+	tasks := e.tasks()
+	c.Assert(tasks, qt.HasLen, 1)
+	c.Assert(tasks[0].Record().Title, qt.Equals, title)
+	c.Assert(tasks[0].Record().Details, qt.Equals, details)
+}
+
+// TestSnoozeAQuarterHour: the shortest snooze of a channel's message.
+func TestSnoozeAQuarterHour(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newInbound(c)
+	ch := e.channel("work-bot")
+	task := e.create("Send the synthetic report").Task()
+	alert := alertOf(e.mustSnooze(task.ID(), e.clock.Now().Add(time.Minute))[0])
+	e.clock.advance(2 * time.Minute)
+	e.press(ch, channelrouting.Action{Kind: channelrouting.ActionSnooze15, Occurrence: alert.Occurrence, Generation: alert.Generation})
+	until := e.reminders(task.ID())[0].SnoozedUntil()
+	c.Assert(until.Equal(e.clock.Now().Add(15*time.Minute)), qt.IsTrue, qt.Commentf("until %s", until))
 }
 
 // loadedZones resolves the names it holds.
