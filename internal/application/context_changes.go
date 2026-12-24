@@ -119,8 +119,11 @@ func exposeContextChanges(ctx context.Context, tx Tx, q ContextChangeQuery, at t
 
 func contextChangeCoverage(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, target domain.ContextTarget) (bool, error) {
 	ids, err := tx.ContextItemIDs(ctx, ws, target, domain.ContextItemID{}, MaxContextItems+1)
-	if err != nil || len(ids) > MaxContextItems {
-		return len(ids) > MaxContextItems, err
+	if err != nil {
+		return false, err
+	}
+	if len(ids) > MaxContextItems {
+		return true, nil
 	}
 	checked := map[domain.EvidenceID]struct{}{}
 	for _, id := range ids {

@@ -189,7 +189,7 @@ func decodeContextEntity(b []byte) (Entity, error) {
 		Title *string `json:"title"`
 	}
 	if err := json.Unmarshal(b, &probe); err != nil {
-		return nil, errx.ClassifyNew("decode the receipt result: "+err.Error(), domain.ErrCorruptRecord)
+		return nil, errCorruptResult(err)
 	}
 	if probe.Title != nil {
 		return decodeTaskEntity(b)

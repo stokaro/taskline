@@ -200,10 +200,10 @@ func (s *Service) RouteAcquisition(ctx context.Context, actor Actor, q RouteAcqu
 // than [MaxRoutedTasks] tasks or a task twice. The router checks the rest
 // of the call.
 func checkRouteTasks(q RouteTasks) error {
-	switch {
-	case q.Workspace.IsZero():
+	if q.Workspace.IsZero() {
 		return domain.Invalid("workspace_id", domain.ReasonRequired, "the workspace ID is missing")
-	case len(q.Tasks) == 0:
+	}
+	if len(q.Tasks) == 0 {
 		return domain.Invalid("tasks", domain.ReasonRequired, "the call carries no task")
 	}
 	return checkTaskList(q.Tasks)

@@ -10,7 +10,7 @@ import (
 
 // ReviewCheckLead is how early the source scheduler can check a declared
 // wait before the review comes due. A missed window permits one catch-up.
-const ReviewCheckLead = 10 * time.Minute
+func ReviewCheckLead() time.Duration { return 10 * time.Minute }
 
 // ReviewSourceStatus describes the coverage of the relevant source check.
 type ReviewSourceStatus string
@@ -34,7 +34,7 @@ type ReviewSourceCheck struct {
 }
 
 func prepareReviewChecks(ctx context.Context, tx Tx, ws domain.WorkspaceID, owner domain.PrincipalID, now time.Time) error {
-	reviews, err := tx.ReviewsToCheck(ctx, ws, owner, now.Add(ReviewCheckLead), MaxReviewPage)
+	reviews, err := tx.ReviewsToCheck(ctx, ws, owner, now.Add(ReviewCheckLead()), MaxReviewPage)
 	if err != nil {
 		return err
 	}
@@ -82,7 +82,7 @@ func reviewSchedule(ctx context.Context, tx ReadTx, r *domain.ReviewCondition) (
 }
 
 func reviewCheckSince(r *domain.ReviewCondition) time.Time {
-	start := r.ReviewAt.Add(-ReviewCheckLead)
+	start := r.ReviewAt.Add(-ReviewCheckLead())
 	if r.StartedAt.After(start) {
 		return r.StartedAt
 	}
@@ -115,16 +115,17 @@ func reviewSourceCheck(ctx context.Context, tx ReadTx, r *domain.ReviewCondition
 }
 
 func reviewRunStatus(run SourceRun) ReviewSourceStatus {
-	switch {
-	case run.State == RunStateRunning:
+	if run.State == RunStateRunning {
 		return ReviewSourceChecking
-	case run.Coverage == CoverageBlocked:
-		return ReviewSourceUnavailable
-	case run.State == RunStateSucceeded && run.Coverage == CoverageComplete && !run.InFlight:
-		return ReviewSourceChecked
-	case run.Coverage == CoveragePartial || run.InFlight:
-		return ReviewSourcePartial
-	default:
-		return ReviewSourceDeferred
 	}
+	if run.Coverage == CoverageBlocked {
+		return ReviewSourceUnavailable
+	}
+	if run.State == RunStateSucceeded && run.Coverage == CoverageComplete && !run.InFlight {
+		return ReviewSourceChecked
+	}
+	if run.Coverage == CoveragePartial || run.InFlight {
+		return ReviewSourcePartial
+	}
+	return ReviewSourceDeferred
 }

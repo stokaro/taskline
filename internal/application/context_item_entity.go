@@ -90,16 +90,16 @@ func (data contextItemData) item() (domain.ContextItem, error) {
 }
 
 func contextItemTarget(task, group string) (domain.ContextTarget, error) {
-	switch {
-	case task != "" && group != "":
+	if task != "" && group != "" {
 		return domain.ContextTarget{}, errors.New("a context item has one target")
-	case task != "":
-		return domain.ParseContextTarget(domain.ContextKindTask, task)
-	case group != "":
-		return domain.ParseContextTarget(domain.ContextKindGroup, group)
-	default:
-		return domain.ContextTarget{}, nil
 	}
+	if task != "" {
+		return domain.ParseContextTarget(domain.ContextKindTask, task)
+	}
+	if group != "" {
+		return domain.ParseContextTarget(domain.ContextKindGroup, group)
+	}
+	return domain.ContextTarget{}, nil
 }
 
 func contextItemReferences(data []contextEvidenceData) ([]domain.EvidenceRef, error) {

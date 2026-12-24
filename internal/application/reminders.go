@@ -523,16 +523,16 @@ func (s *Service) ReconcileReminders(ctx context.Context, owner domain.Principal
 func (s *Service) expireWorkspace(ctx context.Context, owner domain.PrincipalID, ws domain.WorkspaceID, now time.Time) (int, error) {
 	var after domain.ReminderID
 	done := 0
-	for {
+	// A short batch is the last; an empty one has no cursor to go on from.
+	for read := ReconcileBatch; read == ReconcileBatch; {
 		b, err := s.expireBatch(ctx, owner, ws, after, now)
-		done += b.done
-		// A short batch is the last; an empty one has no cursor to go on
-		// from.
-		if err != nil || b.read < ReconcileBatch {
+		if err != nil {
 			return done, err
 		}
-		after = b.last
+		read, after = b.read, b.last
+		done += b.done
 	}
+	return done, nil
 }
 
 // expiredBatch is what one transaction of ReconcileReminders did: how many

@@ -297,8 +297,11 @@ type ReadTx interface {
 	// ReviewTimes returns the pending review instants for one page of tasks.
 	ReviewTimes(ctx context.Context, ws domain.WorkspaceID, recipient domain.PrincipalID,
 		tasks []domain.TaskID) (map[domain.TaskID]time.Time, error)
-	// MatchingReviews returns a bounded page of waiting reviews for a verified event.
-	MatchingReviews(ctx context.Context, event ReviewObservation, limit int) ([]domain.ReviewCondition, error)
+	// MatchingReviews returns a bounded page of the waiting reviews for a
+	// verified event, by ID, after the given one.
+	MatchingReviews(
+		ctx context.Context, event ReviewObservation, after domain.ReviewConditionID, limit int,
+	) ([]domain.ReviewCondition, error)
 	// OpenReviewsOnTask returns waiting reviews of the task for its lifecycle.
 	OpenReviewsOnTask(ctx context.Context, ws domain.WorkspaceID, task domain.TaskID) ([]domain.ReviewCondition, error)
 	// ReviewForReminder finds the condition that owns the reminder plan.

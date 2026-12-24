@@ -4,8 +4,6 @@ import (
 	"encoding/json/v2"
 	"time"
 
-	"github.com/go-extras/errx"
-
 	"github.com/stokaro/taskline/internal/domain"
 )
 
@@ -88,7 +86,7 @@ func encodeCredential(m ManagedCredential) ([]byte, error) {
 func decodeCredentialEntity(b []byte) (Entity, error) {
 	m, err := restoreCredentialDoc(b)
 	if err != nil {
-		return nil, errx.ClassifyNew("decode the receipt result: "+err.Error(), domain.ErrCorruptRecord)
+		return nil, errCorruptResult(err)
 	}
 	return CredentialEntity{Credential: m}, nil
 }

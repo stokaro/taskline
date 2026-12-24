@@ -721,7 +721,7 @@ func TestPruneEvidenceRemovesOldContent(t *testing.T) {
 	c.Assert(err, qt.IsNil)
 	c.Assert(n, qt.Equals, 0)
 
-	e.clock.advance(application.DefaultEvidenceRetention + time.Hour)
+	e.clock.advance(application.DefaultEvidenceRetention() + time.Hour)
 	before := e.store.snapshot()
 	n, err = prune(application.PruneEvidence{Limit: 1})
 	c.Assert(err, qt.IsNil)

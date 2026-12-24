@@ -89,6 +89,14 @@ type memState struct {
 	flowHeads    map[string]application.FlowHead
 	flowVersions map[string]application.FlowVersion
 	flowBindings map[application.FlowScope]flowBinding
+	flowRuns     []application.FlowEvaluation
+	// identities are only ever appended; the last decision on a proposal
+	// names its candidate, and candidates holds the task of each.
+	identities []application.ProposalIdentityDecision
+	candidates map[domain.ProposalCandidateID]domain.TaskID
+	analyses   map[analysisKey]application.CachedAnalysis
+	// priority is what the tasks of a source ask of its cadence.
+	priority application.CadenceReason
 	// edges and origins are only ever appended; overrides are keyed by
 	// task and field.
 	edges     []domain.ProvenanceEdge
@@ -141,6 +149,8 @@ func newMemStore() *memStore {
 		flowHeads:    map[string]application.FlowHead{},
 		flowVersions: map[string]application.FlowVersion{},
 		flowBindings: map[application.FlowScope]flowBinding{},
+		candidates:   map[domain.ProposalCandidateID]domain.TaskID{},
+		analyses:     map[analysisKey]application.CachedAnalysis{},
 
 		deliveries:  map[application.DeliveryKey]application.ChannelDelivery{},
 		reminders:   map[domain.ReminderID]domain.Reminder{},
@@ -169,6 +179,11 @@ func (s memState) clone() memState {
 		flowHeads:    maps.Clone(s.flowHeads),
 		flowVersions: maps.Clone(s.flowVersions),
 		flowBindings: maps.Clone(s.flowBindings),
+		flowRuns:     slices.Clone(s.flowRuns),
+		identities:   slices.Clone(s.identities),
+		candidates:   maps.Clone(s.candidates),
+		analyses:     maps.Clone(s.analyses),
+		priority:     s.priority,
 		edges:        slices.Clone(s.edges),
 		overrides:    maps.Clone(s.overrides),
 		origins:      maps.Clone(s.origins),

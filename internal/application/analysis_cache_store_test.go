@@ -8,12 +8,21 @@ import (
 	"github.com/stokaro/taskline/internal/domain"
 )
 
-func (*memTx) CachedAnalysis(context.Context, domain.WorkspaceID, application.AnalysisCacheKey) (application.CachedAnalysis, bool, error) {
-	return application.CachedAnalysis{}, false, nil
+type analysisKey struct {
+	workspace domain.WorkspaceID
+	key       application.AnalysisCacheKey
 }
 
-func (*memTx) SaveCachedAnalysis(
-	context.Context, domain.WorkspaceID, application.AnalysisCacheKey, application.CachedAnalysis, time.Time,
+func (tx *memTx) CachedAnalysis(
+	_ context.Context, ws domain.WorkspaceID, key application.AnalysisCacheKey,
+) (application.CachedAnalysis, bool, error) {
+	entry, found := tx.s.analyses[analysisKey{ws, key}]
+	return entry, found, nil
+}
+
+func (tx *memTx) SaveCachedAnalysis(
+	_ context.Context, ws domain.WorkspaceID, key application.AnalysisCacheKey, entry application.CachedAnalysis, _ time.Time,
 ) error {
+	tx.s.analyses[analysisKey{ws, key}] = entry
 	return nil
 }

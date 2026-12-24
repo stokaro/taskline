@@ -11,20 +11,22 @@ import (
 
 // Limits of the delivery of alerts through channels.
 const (
-	// MaxAlertAge is how long after its alert time an occurrence is still
-	// delivered through a channel. An older one, from a long absence, is
-	// left to the app's due list instead of replayed.
-	MaxAlertAge = 24 * time.Hour
 	// MaxDeliveryAttempts is how often a delivery is tried. Past it, a
 	// delivery whose outcome is unknown stays unknown and any other fails.
 	MaxDeliveryAttempts = 3
 	// The batch of one planning pass: how many alerts one planning pass reads for a
 	// channel's owner.
 	deliveryBatch = 200
-	// The pause before the second attempt, which doubles with each
-	// further one.
-	deliveryBackoff = 30 * time.Second
 )
+
+// MaxAlertAge is how long after its alert time an occurrence is still
+// delivered through a channel. An older one, from a long absence, is left
+// to the app's due list instead of replayed.
+func MaxAlertAge() time.Duration { return 24 * time.Hour }
+
+// deliveryBackoff is the pause before the second attempt, which doubles
+// with each further one.
+func deliveryBackoff() time.Duration { return 30 * time.Second }
 
 // Reasons of a delivery that is not sent, beside the refusals of
 // internal/channelrouting and the faults of a channel.
@@ -168,7 +170,7 @@ func planAlert(ctx context.Context, tx Tx, to channelrouting.Target, a PendingAl
 	at := a.Effective()
 	r := to.Channel.Record()
 	key := DeliveryKey{Workspace: r.WorkspaceID, Channel: r.ID, Occurrence: a.ID, AlertAt: at}
-	if now.Sub(at) > MaxAlertAge {
+	if now.Sub(at) > MaxAlertAge() {
 		return false, nil
 	}
 	if _, found, err := tx.ChannelDelivery(ctx, key); err != nil || found {
@@ -250,23 +252,33 @@ func (s *Service) ClaimChannelDelivery(ctx context.Context, owner domain.Princip
 	return ClaimedDelivery{}, false, nil
 }
 
+// decideDelivery decides the alert of a due delivery as it is now, and
+// refuses one whose alert is gone, closed or has moved since.
+func (s *Service) decideDelivery(
+	ctx context.Context, tx Tx, d ChannelDelivery, stored StoredChannel, now time.Time,
+) (channelrouting.Decision, error) {
+	o, err := tx.Occurrence(ctx, d.Workspace, d.Occurrence)
+	if errors.Is(err, ErrNotFound) {
+		return channelrouting.Decision{Verdict: channelrouting.VerdictRefuse, Refusal: DeliveryGone}, nil
+	}
+	if err != nil {
+		return channelrouting.Decision{}, err
+	}
+	if !o.State.Open() || o.Generation != d.Generation || !o.Effective().Equal(d.AlertAt) {
+		return channelrouting.Decision{Verdict: channelrouting.VerdictRefuse, Refusal: DeliveryClosed}, nil
+	}
+	return decideAlert(ctx, tx, s.target(stored), o, stored.Channel.Record().Owner, now)
+}
+
 // claim decides one due delivery again and stores what that makes of it.
 func (s *Service) claim(ctx context.Context, tx Tx, d ChannelDelivery, now time.Time) (ClaimedDelivery, bool, error) {
 	stored, err := tx.Channel(ctx, d.Workspace, d.Channel)
 	if err != nil {
 		return ClaimedDelivery{}, false, err
 	}
-	decision := channelrouting.Decision{Verdict: channelrouting.VerdictRefuse, Refusal: DeliveryClosed}
-	o, err := tx.Occurrence(ctx, d.Workspace, d.Occurrence)
-	switch {
-	case errors.Is(err, ErrNotFound):
-		decision.Refusal = DeliveryGone
-	case err != nil:
+	decision, err := s.decideDelivery(ctx, tx, d, stored, now)
+	if err != nil {
 		return ClaimedDelivery{}, false, err
-	case o.State.Open() && o.Generation == d.Generation && o.Effective().Equal(d.AlertAt):
-		if decision, err = decideAlert(ctx, tx, s.target(stored), o, stored.Channel.Record().Owner, now); err != nil {
-			return ClaimedDelivery{}, false, err
-		}
 	}
 	d.UpdatedAt = now
 	switch decision.Verdict {
@@ -332,7 +344,7 @@ func settle(d *ChannelDelivery, outcome DeliveryOutcome, now time.Time) time.Tim
 	d.Reason = string(outcome.Fault)
 	retry := outcome.Ambiguous || outcome.Fault.Retryable()
 	if retry && d.Attempts < MaxDeliveryAttempts {
-		pause := max(outcome.RetryAfter, deliveryBackoff<<(d.Attempts-1))
+		pause := max(outcome.RetryAfter, deliveryBackoff()<<(d.Attempts-1))
 		d.State, d.NotBefore = domain.DeliveryScheduled, now.Add(pause)
 		return d.NotBefore
 	}
@@ -358,7 +370,7 @@ func (s *Service) RecoverChannelDeliveries(ctx context.Context, owner domain.Pri
 		err := s.store.Update(ctx, func(ctx context.Context, tx Tx) error {
 			now := s.now()
 			// The far future bounds nothing: every attempted row counts.
-			left, err := tx.OpenChannelDeliveries(ctx, ws, domain.DeliveryAttempted, now.Add(MaxAlertAge*366), deliveryBatch)
+			left, err := tx.OpenChannelDeliveries(ctx, ws, domain.DeliveryAttempted, now.Add(MaxAlertAge()*366), deliveryBatch)
 			if err != nil {
 				return err
 			}

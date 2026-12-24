@@ -8,8 +8,6 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/go-extras/errx"
-
 	"github.com/stokaro/taskline/internal/domain"
 )
 
@@ -71,7 +69,7 @@ func encodeProposal(p domain.CaptureProposal) ([]byte, error) {
 func decodeProposalEntity(b []byte) (Entity, error) {
 	var doc proposalDoc
 	if err := json.Unmarshal(b, &doc, json.RejectUnknownMembers(true)); err != nil {
-		return nil, errx.ClassifyNew("decode the receipt result: "+err.Error(), domain.ErrCorruptRecord)
+		return nil, errCorruptResult(err)
 	}
 	r := domain.CaptureProposalRecord{
 		Revision: domain.Revision(doc.Revision), Kind: domain.ProposalKind(doc.Kind), EvidenceRevision: domain.Revision(doc.EvidenceRevision),
@@ -91,11 +89,11 @@ func decodeProposalEntity(b []byte) (Entity, error) {
 	r.DecidedBy, err = optionalID(doc.DecidedBy, domain.ParsePrincipalID)
 	errs = append(errs, err)
 	if joined := errors.Join(errs...); joined != nil {
-		return nil, errx.ClassifyNew("decode the receipt result: "+joined.Error(), domain.ErrCorruptRecord)
+		return nil, errCorruptResult(joined)
 	}
 	p, err := domain.RestoreCaptureProposal(r)
 	if err != nil {
-		return nil, errx.ClassifyNew("decode the receipt result: "+err.Error(), domain.ErrCorruptRecord)
+		return nil, errCorruptResult(err)
 	}
 	return ProposalEntity{Proposal: p}, nil
 }
@@ -242,7 +240,7 @@ func (s *Service) originOf(ctx context.Context, tx Tx, e Evidence) (domain.Sourc
 	if err != nil {
 		// The evidence passed the connector contract's checks: a refusal
 		// is a bug of this build, so the error carries no class.
-		return domain.SourceOriginID{}, errors.New("record the source origin of evidence " + e.ID.String() + ": " + err.Error())
+		return domain.SourceOriginID{}, errOfThisBuild("record the source origin of evidence", e.ID.String(), err)
 	}
 	return id, tx.InsertSourceOrigin(ctx, o)
 }
@@ -272,7 +270,7 @@ func (s *Service) linkSource(
 		Label: sourceLinkLabel, SourceOrigin: origin, SortKey: key, Author: author, At: now,
 	})
 	if err != nil {
-		return errors.New("link task " + task.ID().String() + " to its source: " + err.Error())
+		return errOfThisBuild("link to its source task", task.ID().String(), err)
 	}
 	return tx.InsertTaskLink(ctx, l)
 }

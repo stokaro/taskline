@@ -2,6 +2,7 @@ package application_test
 
 import (
 	"context"
+	"slices"
 	"strconv"
 
 	"github.com/stokaro/taskline/internal/application"
@@ -87,12 +88,32 @@ func (tx *memTx) BindActiveFlow(_ context.Context, scope application.FlowScope, 
 	return nil
 }
 
-func (*memTx) RecordFlowEvaluation(context.Context, application.FlowEvaluation) error { return nil }
-
-func (*memTx) FlowEvaluations(context.Context, domain.WorkspaceID, string, int) ([]application.FlowEvaluation, error) {
-	return nil, nil
+func (tx *memTx) RecordFlowEvaluation(_ context.Context, run application.FlowEvaluation) error {
+	tx.s.flowRuns = append(tx.s.flowRuns, run)
+	return nil
 }
 
-func (*memTx) FlowReviewGroup(context.Context, domain.WorkspaceID, domain.EvidenceID, domain.Revision) (string, error) {
+// FlowEvaluations returns the last evaluations first.
+func (tx *memTx) FlowEvaluations(
+	_ context.Context, ws domain.WorkspaceID, id string, limit int,
+) ([]application.FlowEvaluation, error) {
+	var out []application.FlowEvaluation
+	for i := len(tx.s.flowRuns) - 1; i >= 0 && len(out) < limit; i-- {
+		if run := tx.s.flowRuns[i]; run.Scope.Workspace == ws && run.FlowID == id {
+			out = append(out, run)
+		}
+	}
+	return out, nil
+}
+
+func (tx *memTx) FlowReviewGroup(
+	_ context.Context, ws domain.WorkspaceID, evidence domain.EvidenceID, revision domain.Revision,
+) (string, error) {
+	for i := range slices.Backward(tx.s.flowRuns) {
+		run := &tx.s.flowRuns[i]
+		if run.Scope.Workspace == ws && run.Evidence == evidence && run.Revision == revision && run.Outcome == application.FlowGrouped {
+			return run.Proof.Group, nil
+		}
+	}
 	return "", nil
 }

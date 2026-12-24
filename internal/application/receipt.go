@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"errors"
 	"slices"
 	"time"
 
@@ -385,7 +386,7 @@ func CheckReceipt(r Receipt) error {
 func decodeTask(b []byte) (TaskEntity, error) {
 	e, err := restoreTaskDoc(b)
 	if err != nil {
-		return TaskEntity{}, errx.ClassifyNew("decode the receipt result: "+err.Error(), domain.ErrCorruptRecord)
+		return TaskEntity{}, errCorruptResult(err)
 	}
 	return e, nil
 }
@@ -555,4 +556,16 @@ func staleOf(b []byte) string {
 		return ""
 	}
 	return d.StaleAction
+}
+
+// errCorruptResult classifies the failure to read a stored result.
+func errCorruptResult(err error) error {
+	return errx.ClassifyNew("decode the receipt result: "+err.Error(), domain.ErrCorruptRecord)
+}
+
+// errOfThisBuild is the refusal of a record that this build made of what it
+// had checked and stored: a bug of the build, not of the caller's input, so
+// the error carries no class.
+func errOfThisBuild(action, id string, err error) error {
+	return errors.New(action + " " + id + ": " + err.Error())
 }

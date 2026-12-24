@@ -23,7 +23,7 @@ const CommandChannelPaired = "channels.paired"
 // MaxUpdateAge is how old a message may be when a channel takes it. An
 // older one was sent while nobody listened, and is not turned into a task
 // days later.
-const MaxUpdateAge = 24 * time.Hour
+func MaxUpdateAge() time.Duration { return 24 * time.Hour }
 
 // channelRef names the channel an actor acts through, and the pairing
 // generation its peer was verified under.
@@ -215,14 +215,16 @@ func refusalOf(
 	ctx context.Context, tx ReadTx, in ChannelInbound, c StoredChannel, now time.Time,
 ) (domain.UpdateRefusal, domain.TaskID, error) {
 	r, p, u := c.Channel.Record(), c.State.Pairing, in.Update
-	switch {
-	case r.Paused:
+	if r.Paused {
 		return domain.RefusalPaused, domain.TaskID{}, nil
-	case !u.Private:
+	}
+	if !u.Private {
 		return domain.RefusalSpoofed, domain.TaskID{}, nil
-	case p.Status != domain.PairingDone:
+	}
+	if p.Status != domain.PairingDone {
 		return domain.RefusalUnpaired, domain.TaskID{}, nil
-	case !p.Is(u.Peer):
+	}
+	if !p.Is(u.Peer) {
 		return domain.RefusalSpoofed, domain.TaskID{}, nil
 	}
 	switch u.Kind {
@@ -236,10 +238,10 @@ func refusalOf(
 }
 
 func messageRefusal(r domain.ChannelRecord, p domain.ChannelPairing, u domain.ChannelUpdate, now time.Time) domain.UpdateRefusal {
-	switch {
-	case !r.Direction.Inbound():
+	if !r.Direction.Inbound() {
 		return domain.RefusalDirection
-	case u.SentAt.IsZero() || u.SentAt.Before(p.PairedAt.Truncate(time.Second)) || now.Sub(u.SentAt) > MaxUpdateAge:
+	}
+	if u.SentAt.IsZero() || u.SentAt.Before(p.PairedAt.Truncate(time.Second)) || now.Sub(u.SentAt) > MaxUpdateAge() {
 		return domain.RefusalStale
 	}
 	if _, _, err := taskText(u.Text); err != nil {
@@ -253,14 +255,16 @@ func messageRefusal(r domain.ChannelRecord, p domain.ChannelPairing, u domain.Ch
 // an alert action exists, whose task it returns.
 func actionRefusal(ctx context.Context, tx ReadTx, in ChannelInbound, c StoredChannel) (domain.UpdateRefusal, domain.TaskID, error) {
 	a, d := in.Action.Action, c.Channel.Record().Direction
-	switch {
-	case in.Unopened != "":
+	if in.Unopened != "" {
 		return in.Unopened, domain.TaskID{}, nil
-	case in.Action.Pairing != c.State.Pairing.Generation:
+	}
+	if in.Action.Pairing != c.State.Pairing.Generation {
 		return domain.RefusalStale, domain.TaskID{}, nil
-	case a.Kind == channelrouting.ActionUndo && d.Inbound():
+	}
+	if a.Kind == channelrouting.ActionUndo && d.Inbound() {
 		return "", a.Task, nil
-	case !a.Kind.Alert() || !d.TwoWay():
+	}
+	if !a.Kind.Alert() || !d.TwoWay() {
 		return domain.RefusalDirection, domain.TaskID{}, nil
 	}
 	o, err := tx.Occurrence(ctx, in.Workspace, a.Occurrence)
@@ -394,21 +398,35 @@ func (s *Service) act(ctx context.Context, actor Actor, in ChannelInbound, plan 
 	default:
 		outcome = channelrouting.OutcomeUnavailable
 	}
-	switch {
-	case errors.Is(err, ErrRevisionConflict) && a.Kind == channelrouting.ActionUndo:
-		outcome = channelrouting.OutcomeChanged
-	case errors.Is(err, ErrNotFound), errors.Is(err, domain.ErrValidation):
-		// The task is gone, purged or no longer alertable, or the snooze
-		// has no end to give: the action cannot be used any more.
-		outcome = channelrouting.OutcomeUnavailable
-	case err != nil:
-		return nil, errx.Wrap("run the action "+string(a.Kind)+" of a channel", err)
-	case res.Outcome == OutcomeStaleAction:
-		outcome = channelrouting.OutcomeStale
+	if outcome, err = actionOutcome(a.Kind, outcome, res, err); err != nil {
+		return nil, err
 	}
 	return subjectAnswer(ctx, in.Workspace, plan.task, func(to channelrouting.Target, sub channelrouting.Subject) channelrouting.Decision {
 		return channelrouting.Answered(to, channelrouting.Result{Outcome: outcome, Subject: sub, Until: until})
 	}), nil
+}
+
+// actionOutcome returns what an answer says of the action: done, the
+// outcome of one that worked, unless the command's result or its error is
+// one that the peer can be told of.
+func actionOutcome(
+	kind channelrouting.ActionKind, done channelrouting.Outcome, res MutationResult, err error,
+) (channelrouting.Outcome, error) {
+	if errors.Is(err, ErrRevisionConflict) && kind == channelrouting.ActionUndo {
+		return channelrouting.OutcomeChanged, nil
+	}
+	if errors.Is(err, ErrNotFound) || errors.Is(err, domain.ErrValidation) {
+		// The task is gone, purged or no longer alertable, or the snooze
+		// has no end to give: the action cannot be used any more.
+		return channelrouting.OutcomeUnavailable, nil
+	}
+	if err != nil {
+		return "", errx.Wrap("run the action "+string(kind)+" of a channel", err)
+	}
+	if res.Outcome == OutcomeStaleAction {
+		return channelrouting.OutcomeStale, nil
+	}
+	return done, nil
 }
 
 // subjectAnswer returns the answer that decide makes of the task as it is

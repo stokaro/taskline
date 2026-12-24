@@ -96,28 +96,30 @@ func updateCadence(ctx context.Context, tx ReadTx, s *SourceSchedule, r *SourceR
 	if r.InFlight || r.State == RunStateFailed {
 		return nil
 	}
-	var priority CadenceReason
-	var err error
-	requested := strings.HasPrefix(r.Occurrence.Slot, "requested:")
-	if !c.Changed && !requested {
-		priority, err = tx.SourceTaskPriority(ctx, s.Workspace, s.Connection, s.Resource, now, c.Maximum)
-		if err != nil {
-			return err
-		}
-	}
-	switch {
-	case requested:
-		c.Interval, c.Reason = c.Minimum, CadenceRequested
-	case c.Changed:
-		c.Interval, c.Reason = c.Minimum, CadenceChanged
-	case priority != "":
-		c.Interval, c.Reason = c.Minimum, priority
-	case r.Coverage == CoverageComplete:
-		c.Interval = min(c.Maximum, max(s.Schedule.Every, c.Interval*2))
-		c.Reason = CadenceIdle
-	default:
-		c.Reason = CadencePartial
+	priority, err := cadencePriority(ctx, tx, s, r, now)
+	if err != nil {
+		return err
 	}
 	c.Changed = false
+	if priority != "" {
+		c.Interval, c.Reason = c.Minimum, priority
+		return nil
+	}
+	c.Reason = CadencePartial
+	if r.Coverage == CoverageComplete {
+		c.Interval, c.Reason = min(c.Maximum, max(s.Schedule.Every, c.Interval*2)), CadenceIdle
+	}
 	return nil
+}
+
+// cadencePriority returns why the next scan of the source comes after the
+// shortest interval, "" when nothing asks for that.
+func cadencePriority(ctx context.Context, tx ReadTx, s *SourceSchedule, r *SourceRun, now time.Time) (CadenceReason, error) {
+	if strings.HasPrefix(r.Occurrence.Slot, "requested:") {
+		return CadenceRequested, nil
+	}
+	if s.Cadence.Changed {
+		return CadenceChanged, nil
+	}
+	return tx.SourceTaskPriority(ctx, s.Workspace, s.Connection, s.Resource, now, s.Cadence.Maximum)
 }

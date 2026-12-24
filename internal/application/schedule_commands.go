@@ -9,8 +9,6 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/go-extras/errx"
-
 	"github.com/stokaro/taskline/internal/connectors/contract"
 	"github.com/stokaro/taskline/internal/connectors/schedule"
 	"github.com/stokaro/taskline/internal/domain"
@@ -106,7 +104,7 @@ func encodeSourceSchedule(s SourceSchedule) ([]byte, error) {
 func decodeSourceScheduleEntity(b []byte) (Entity, error) {
 	var doc sourceScheduleDoc
 	if err := json.Unmarshal(b, &doc, json.RejectUnknownMembers(true)); err != nil {
-		return nil, errx.ClassifyNew("decode the receipt result: "+err.Error(), domain.ErrCorruptRecord)
+		return nil, errCorruptResult(err)
 	}
 	s := SourceSchedule{
 		Resource: doc.Resource, Revision: domain.Revision(doc.Revision),
@@ -135,10 +133,10 @@ func decodeSourceScheduleEntity(b []byte) (Entity, error) {
 	s.Run, err = optionalID(doc.Run, domain.ParseSourceRunID)
 	errs = append(errs, err)
 	if joined := errors.Join(errs...); joined != nil {
-		return nil, errx.ClassifyNew("decode the receipt result: "+joined.Error(), domain.ErrCorruptRecord)
+		return nil, errCorruptResult(joined)
 	}
 	if cerr := s.Check(); cerr != nil {
-		return nil, errx.ClassifyNew("decode the receipt result: "+cerr.Error(), domain.ErrCorruptRecord)
+		return nil, errCorruptResult(cerr)
 	}
 	return SourceScheduleEntity{Schedule: s}, nil
 }
@@ -226,10 +224,10 @@ type RefreshSource struct {
 // record names the schedule as a derived invalidation. The result carries
 // the schedule.
 func (s *Service) RefreshSource(ctx context.Context, actor Actor, cmd RefreshSource) (MutationResult, error) {
-	switch err := requireKey(cmd.Workspace, cmd.Key); {
-	case err != nil:
+	if err := requireKey(cmd.Workspace, cmd.Key); err != nil {
 		return MutationResult{}, err
-	case cmd.Connection.IsZero():
+	}
+	if cmd.Connection.IsZero() {
 		return MutationResult{}, domain.Invalid("connection_id", domain.ReasonRequired, "the source connection ID is missing")
 	}
 	hash, err := requestHash(CommandRefreshSource, cmd.Workspace, struct {
@@ -330,12 +328,13 @@ func (s *Service) ListSourceRuns(ctx context.Context, actor Actor, q ListSourceR
 	if limit == 0 {
 		limit = min(DefaultPageSize, KeptSourceRuns)
 	}
-	switch {
-	case q.Workspace.IsZero():
+	if q.Workspace.IsZero() {
 		return nil, domain.Invalid("workspace_id", domain.ReasonRequired, "the workspace ID is missing")
-	case q.Connection.IsZero():
+	}
+	if q.Connection.IsZero() {
 		return nil, domain.Invalid("connection_id", domain.ReasonRequired, "the source connection ID is missing")
-	case limit < 1 || limit > KeptSourceRuns:
+	}
+	if limit < 1 || limit > KeptSourceRuns {
 		return nil, errLimit()
 	}
 	var out []SourceRun

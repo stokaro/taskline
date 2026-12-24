@@ -22,20 +22,21 @@ func (c *pageCommit) resolveReviews(ctx context.Context, held, next *Evidence, c
 	if next.Resource != c.cmd.Resource || event.At.IsZero() || event.At.After(c.now) {
 		return nil
 	}
-	for {
-		reviews, err := c.tx.MatchingReviews(ctx, event, MaxReviewPage)
+	var after domain.ReviewConditionID
+	for read := MaxReviewPage; read == MaxReviewPage; {
+		reviews, err := c.tx.MatchingReviews(ctx, event, after, MaxReviewPage)
 		if err != nil {
 			return err
 		}
 		for i := range reviews {
+			after = reviews[i].ID
 			if err := c.satisfyReview(ctx, &reviews[i], next); err != nil {
 				return err
 			}
 		}
-		if len(reviews) < MaxReviewPage {
-			return nil
-		}
+		read = len(reviews)
 	}
+	return nil
 }
 
 func reviewObservation(held, next *Evidence, change contract.Change) ReviewObservation {
@@ -44,12 +45,11 @@ func reviewObservation(held, next *Evidence, change contract.Change) ReviewObser
 	}
 	p := domain.ReviewPredicate{Connection: next.Connection, Resource: next.Resource}
 	var at time.Time
-	switch {
-	case change == contract.ChangeNew && isReply(next):
+	if change == contract.ChangeNew && isReply(next) {
 		p.Kind, p.Thread, p.ExpectedActor = domain.ReviewReply, next.Thread, next.Author.Handle
 		at = next.CreatedAt
-	case change == contract.ChangeChanged && held.State == EvidencePresent &&
-		held.Status == contract.StatusOpen && next.Status == contract.StatusDone:
+	} else if change == contract.ChangeChanged && held.State == EvidencePresent &&
+		held.Status == contract.StatusOpen && next.Status == contract.StatusDone {
 		p.Kind, p.ExternalID = domain.ReviewSourceDone, next.ExternalID
 		at = next.UpdatedAt
 	}

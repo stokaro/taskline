@@ -2,7 +2,6 @@ package application
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"time"
 
@@ -136,7 +135,7 @@ func (s *Service) recordAttachedEvidence(
 		Relation: domain.RelationDerived, Author: author, InputRevision: entry.Before, OutputRevision: entry.After, CreatedAt: now,
 	})
 	if err != nil {
-		return errors.New("could not record the attached source provenance: " + err.Error())
+		return errOfThisBuild("record the attached source of task", task.ID().String(), err)
 	}
 	return tx.InsertProvenanceEdge(ctx, edge)
 }

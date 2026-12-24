@@ -325,7 +325,7 @@ func (p provenanceWriter) copied(ctx context.Context) error {
 		Author: p.author, InputRevision: p.before, OutputRevision: p.task.Revision(), CreatedAt: p.at,
 	})
 	if err != nil {
-		return errors.New("record the provenance of task " + p.task.ID().String() + ": " + err.Error())
+		return errOfThisBuild("record the provenance of task", p.task.ID().String(), err)
 	}
 	return p.tx.InsertProvenanceEdge(ctx, e)
 }
@@ -345,7 +345,7 @@ func (p provenanceWriter) edge(ctx context.Context, field string, assignment dom
 		// The command built the edge from a task it checked: a refusal
 		// is a bug of this build, not the caller's input, so the error
 		// carries no class.
-		return errors.New("record the provenance of task " + p.task.ID().String() + ": " + err.Error())
+		return errOfThisBuild("record the provenance of task", p.task.ID().String(), err)
 	}
 	return p.tx.InsertProvenanceEdge(ctx, e)
 }
@@ -514,12 +514,10 @@ func deletedTargets(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, links
 			return nil, err
 		}
 		target, err := tx.Task(ctx, ws, id)
-		switch {
-		case errors.Is(err, ErrNotFound):
-			out = append(out, r.ID)
-		case err != nil:
+		if err != nil && !errors.Is(err, ErrNotFound) {
 			return nil, err
-		case target.Deleted():
+		}
+		if err != nil || target.Deleted() {
 			out = append(out, r.ID)
 		}
 	}

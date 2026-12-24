@@ -579,10 +579,10 @@ func touchCredential(before, after domain.CredentialControl) AuditEntry {
 
 // checkSecret refuses an empty key or one above [MaxCredentialKeyLength].
 func checkSecret(b []byte) error {
-	switch {
-	case len(b) == 0:
+	if len(b) == 0 {
 		return domain.Invalid("secret", domain.ReasonRequired, "the key is missing")
-	case len(b) > MaxCredentialKeyLength:
+	}
+	if len(b) > MaxCredentialKeyLength {
 		return domain.Invalid("secret", domain.ReasonTooLong,
 			"the key holds "+strconv.Itoa(len(b))+" bytes; the limit is "+strconv.Itoa(MaxCredentialKeyLength))
 	}

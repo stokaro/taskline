@@ -23,14 +23,16 @@ import (
 // finishes them; these commands hold every rule, so a restart, a second
 // loop or a late attempt cannot break them.
 
+// DefaultRunLease is the lease of a claimed run when the claim names none.
+func DefaultRunLease() time.Duration { return 15 * time.Minute }
+
+// MaxRunLease is the longest lease of a run.
+func MaxRunLease() time.Duration { return 6 * time.Hour }
+
 // Bounds of the scheduler.
 const (
 	// MaxScheduleJitter is the largest jitter bound of a schedule.
 	MaxScheduleJitter = time.Hour
-	// DefaultRunLease is the lease of a claimed run when the claim names
-	// none, and MaxRunLease the longest one.
-	DefaultRunLease = 15 * time.Minute
-	MaxRunLease     = 6 * time.Hour
 	// MaxClaimScan is the most due schedules one claim looks at.
 	MaxClaimScan = 50
 	// KeptSourceRuns is how many finished runs of a scope the store keeps;
@@ -431,31 +433,35 @@ func replaceSchedule(
 		}
 		next.Generation++
 	}
-	switch {
-	case !next.Run.IsZero():
-	case next.Enabled && next.Failures > 0 && next.NextAt.After(now):
-		next.Reason = RefreshBackoff
-	default:
-		next.NextAt, next.Reason = eligibility(plan, next, now)
+	if !next.Run.IsZero() {
+		return next, nil
 	}
+	if next.Enabled && next.Failures > 0 && next.NextAt.After(now) {
+		next.Reason = RefreshBackoff
+		return next, nil
+	}
+	next.NextAt, next.Reason = eligibility(plan, next, now)
 	return next, nil
 }
 
 // checkSchedule checks the command before any transaction.
 func (s *Service) checkSchedule(cmd SetSourceSchedule) (schedule.Plan, error) {
-	switch {
-	case cmd.Workspace.IsZero():
+	if cmd.Workspace.IsZero() {
 		return schedule.Plan{}, domain.Invalid("workspace_id", domain.ReasonRequired, "the workspace ID is missing")
-	case cmd.Connection.IsZero():
+	}
+	if cmd.Connection.IsZero() {
 		return schedule.Plan{}, domain.Invalid("connection_id", domain.ReasonRequired, "the source connection ID is missing")
-	case !knownCapability(cmd.Capability):
+	}
+	if !knownCapability(cmd.Capability) {
 		return schedule.Plan{}, domain.Invalid("capability", domain.ReasonInvalidValue,
 			"unknown acquisition capability "+strconv.Quote(string(cmd.Capability)))
-	case cmd.Jitter < 0 || cmd.Jitter > MaxScheduleJitter || cmd.Jitter%time.Second != 0 ||
-		(cmd.Schedule.Kind == schedule.KindInterval && cmd.Jitter > cmd.Schedule.Every/2):
+	}
+	if cmd.Jitter < 0 || cmd.Jitter > MaxScheduleJitter || cmd.Jitter%time.Second != 0 ||
+		(cmd.Schedule.Kind == schedule.KindInterval && cmd.Jitter > cmd.Schedule.Every/2) {
 		return schedule.Plan{}, domain.Invalid("jitter", domain.ReasonInvalidValue,
 			"the jitter is a whole number of seconds up to "+MaxScheduleJitter.String()+" and half the interval")
-	case s.zones == nil:
+	}
+	if s.zones == nil {
 		return schedule.Plan{}, errors.New("the service has no time zone database")
 	}
 	plan, err := schedule.New(cmd.Schedule, s.zones)

@@ -219,7 +219,7 @@ func sourceKind(e domain.AcquisitionEngine) domain.SourceKind {
 // evidence stays after it last changed: long enough for the person to
 // decide its proposal, short enough that a source's text is not mirrored
 // for good.
-const DefaultEvidenceRetention = 90 * 24 * time.Hour
+func DefaultEvidenceRetention() time.Duration { return 90 * 24 * time.Hour }
 
 // MaxEvidencePerPrune is the most pieces of evidence one pass of
 // [Service.PruneEvidence] clears.
@@ -250,13 +250,14 @@ type PruneEvidence struct {
 // The core runs it as the system for the owner, in bounded passes; it
 // returns how many pieces of evidence the pass cleared.
 func (s *Service) PruneEvidence(ctx context.Context, owner domain.PrincipalID, cmd PruneEvidence) (int, error) {
-	retention, limit := cmp.Or(cmd.Retention, DefaultEvidenceRetention), cmp.Or(cmd.Limit, MaxEvidencePerPrune)
-	switch {
-	case cmd.Workspace.IsZero():
+	retention, limit := cmp.Or(cmd.Retention, DefaultEvidenceRetention()), cmp.Or(cmd.Limit, MaxEvidencePerPrune)
+	if cmd.Workspace.IsZero() {
 		return 0, domain.Invalid("workspace_id", domain.ReasonRequired, "the workspace ID is missing")
-	case retention < 0:
+	}
+	if retention < 0 {
 		return 0, domain.Invalid("retention", domain.ReasonInvalidValue, "the retention is negative")
-	case limit < 1 || limit > MaxEvidencePerPrune:
+	}
+	if limit < 1 || limit > MaxEvidencePerPrune {
 		return 0, domain.Invalid("limit", domain.ReasonInvalidValue,
 			"the limit must be from 1 to "+strconv.Itoa(MaxEvidencePerPrune))
 	}

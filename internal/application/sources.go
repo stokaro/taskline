@@ -439,7 +439,7 @@ func (c *pageCommit) queue(ctx context.Context, e Evidence, change contract.Chan
 		Change   string `json:"change"`
 	}{e.ID.String(), int64(e.Revision), string(change)}, json.Deterministic(true))
 	if err != nil {
-		return errx.Wrap("encode the work entry of evidence "+e.ID.String(), err)
+		return errOfThisBuild("encode the work entry of evidence", e.ID.String(), err)
 	}
 	_, err = c.tx.EnqueueEffect(ctx, Effect{
 		ID: id, Workspace: e.Workspace, Kind: EffectEvidenceChanged,
@@ -486,7 +486,7 @@ func (c *pageCommit) propose(ctx context.Context, e Evidence, key string) error 
 	if err != nil {
 		// The proposal is built from evidence the commit just stored: a
 		// refusal is a bug of this build, so the error carries no class.
-		return errors.New("propose a task for evidence " + e.ID.String() + ": " + err.Error())
+		return errOfThisBuild("propose a task for evidence", e.ID.String(), err)
 	}
 	if err := c.tx.InsertProposal(ctx, p); err != nil {
 		return err

@@ -7,18 +7,40 @@ import (
 	"github.com/stokaro/taskline/internal/domain"
 )
 
-func (*memTx) ProposalCandidate(context.Context, domain.WorkspaceID, domain.ProposalID) (application.ProposalCandidate, error) {
-	return application.ProposalCandidate{}, nil
+func (tx *memTx) ProposalCandidate(
+	_ context.Context, ws domain.WorkspaceID, id domain.ProposalID,
+) (application.ProposalCandidate, error) {
+	var last application.ProposalIdentityDecision
+	for _, d := range tx.s.identities {
+		if d.Workspace == ws && d.Proposal == id && d.Revision > last.Revision {
+			last = d
+		}
+	}
+	if last.Candidate.IsZero() {
+		return application.ProposalCandidate{}, nil
+	}
+	return application.ProposalCandidate{ID: last.Candidate, Task: tx.s.candidates[last.Candidate]}, nil
 }
 
-func (*memTx) InsertProposalCandidate(context.Context, domain.WorkspaceID, domain.ProposalCandidateID) error {
+func (tx *memTx) InsertProposalCandidate(_ context.Context, _ domain.WorkspaceID, id domain.ProposalCandidateID) error {
+	if _, held := tx.s.candidates[id]; held {
+		return application.ErrDuplicate
+	}
+	tx.s.candidates[id] = domain.TaskID{}
 	return nil
 }
 
-func (*memTx) RecordProposalIdentity(context.Context, application.ProposalIdentityDecision) error {
+func (tx *memTx) RecordProposalIdentity(_ context.Context, d application.ProposalIdentityDecision) error {
+	tx.s.identities = append(tx.s.identities, d)
 	return nil
 }
 
-func (*memTx) BindProposalCandidate(context.Context, domain.WorkspaceID, domain.ProposalCandidateID, domain.TaskID) error {
+func (tx *memTx) BindProposalCandidate(
+	_ context.Context, _ domain.WorkspaceID, id domain.ProposalCandidateID, task domain.TaskID,
+) error {
+	if held, found := tx.s.candidates[id]; !found || (!held.IsZero() && held != task) {
+		return application.ErrRevisionConflict
+	}
+	tx.s.candidates[id] = task
 	return nil
 }

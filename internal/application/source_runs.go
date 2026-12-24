@@ -40,11 +40,11 @@ type SourceRunClaim struct {
 func (s *Service) ClaimSourceRun(ctx context.Context, owner domain.PrincipalID, cmd ClaimSourceRun) (SourceRunClaim, bool, error) {
 	lease := cmd.Lease
 	if lease == 0 {
-		lease = DefaultRunLease
+		lease = DefaultRunLease()
 	}
-	if lease < time.Second || lease > MaxRunLease {
+	if lease < time.Second || lease > MaxRunLease() {
 		return SourceRunClaim{}, false, domain.Invalid("lease", domain.ReasonInvalidValue,
-			"the lease must be from 1s to "+MaxRunLease.String())
+			"the lease must be from 1s to "+MaxRunLease().String())
 	}
 	if s.zones == nil {
 		return SourceRunClaim{}, false, errors.New("the service has no time zone database")
@@ -175,10 +175,10 @@ type RenewSourceRun struct {
 func (s *Service) RenewSourceRun(ctx context.Context, owner domain.PrincipalID, cmd RenewSourceRun) (time.Time, error) {
 	lease := cmd.Lease
 	if lease == 0 {
-		lease = DefaultRunLease
+		lease = DefaultRunLease()
 	}
-	if lease < time.Second || lease > MaxRunLease {
-		return time.Time{}, domain.Invalid("lease", domain.ReasonInvalidValue, "the lease must be from 1s to "+MaxRunLease.String())
+	if lease < time.Second || lease > MaxRunLease() {
+		return time.Time{}, domain.Invalid("lease", domain.ReasonInvalidValue, "the lease must be from 1s to "+MaxRunLease().String())
 	}
 	var until time.Time
 	err := s.store.Update(ctx, func(ctx context.Context, tx Tx) error {
@@ -334,19 +334,20 @@ func failRun(c *SourceSchedule, run *SourceRun, o RunOutcome, now time.Time) {
 // coverageOf returns the coverage of a run's outcome for the capability it
 // read with.
 func coverageOf(capability domain.AcquisitionCapability, o RunOutcome) Coverage {
-	switch {
-	case o.Blocked:
+	if o.Blocked {
 		return CoverageBlocked
-	case o.Failure != "" && o.Pages == 0:
-		return CoverageUnknown
-	case o.Failure != "" || o.InFlight || o.Holes > 0 || o.Truncated:
-		return CoveragePartial
-	case capability == domain.CapabilitySearch || capability == domain.CapabilityModelAssisted:
-		// A selective search never claims its whole scope.
-		return CoveragePartial
-	default:
-		return CoverageComplete
 	}
+	if o.Failure != "" && o.Pages == 0 {
+		return CoverageUnknown
+	}
+	if o.Failure != "" || o.InFlight || o.Holes > 0 || o.Truncated {
+		return CoveragePartial
+	}
+	// A selective search never claims its whole scope.
+	if capability == domain.CapabilitySearch || capability == domain.CapabilityModelAssisted {
+		return CoveragePartial
+	}
+	return CoverageComplete
 }
 
 // RecoverSourceRuns fences every run of the workspace still marked

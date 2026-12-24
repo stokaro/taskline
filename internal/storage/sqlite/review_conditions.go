@@ -115,12 +115,14 @@ func (t txn) ReviewForReminder(ctx context.Context, ws domain.WorkspaceID, remin
 	return r, err == nil, err
 }
 
-func (t txn) MatchingReviews(ctx context.Context, event application.ReviewObservation, limit int) ([]domain.ReviewCondition, error) {
+func (t txn) MatchingReviews(
+	ctx context.Context, event application.ReviewObservation, after domain.ReviewConditionID, limit int,
+) ([]domain.ReviewCondition, error) {
 	p := event.Predicate
-	args := []any{event.Workspace.String(), p.Connection.String(), p.Resource, formatTime(event.At)}
+	args := []any{event.Workspace.String(), p.Connection.String(), p.Resource, formatTime(event.At), after.String()}
 	query := `SELECT ` + reviewColumns + ` FROM review_conditions
         WHERE workspace_id = ? AND predicate_connection_id = ? AND predicate_resource = ?
-          AND started_at < ? AND state = 'waiting'`
+          AND started_at < ? AND state = 'waiting' AND id > ?`
 	switch p.Kind {
 	case domain.ReviewReply:
 		query += ` AND predicate_kind = 'reply' AND predicate_thread = ? AND (predicate_actor IS NULL OR predicate_actor = ?)`

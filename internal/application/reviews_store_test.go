@@ -106,11 +106,14 @@ func (tx *memTx) SaveReview(ctx context.Context, r domain.ReviewCondition) error
 	return nil
 }
 
-func (tx *memTx) MatchingReviews(_ context.Context, event application.ReviewObservation, limit int) ([]domain.ReviewCondition, error) {
+func (tx *memTx) MatchingReviews(
+	_ context.Context, event application.ReviewObservation, after domain.ReviewConditionID, limit int,
+) ([]domain.ReviewCondition, error) {
 	var out []domain.ReviewCondition
 	for id := range tx.s.collection.reviews {
 		r := tx.s.collection.reviews[id]
-		if r.Workspace != event.Workspace || r.State != domain.ReviewWaiting || !r.StartedAt.Before(event.At) {
+		if r.Workspace != event.Workspace || r.State != domain.ReviewWaiting || !r.StartedAt.Before(event.At) ||
+			r.ID.String() <= after.String() {
 			continue
 		}
 		p := r.Predicate

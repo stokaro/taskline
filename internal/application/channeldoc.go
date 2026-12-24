@@ -72,7 +72,7 @@ func encodeChannel(e ChannelEntity) ([]byte, error) {
 func decodeChannelEntity(b []byte) (Entity, error) {
 	e, err := restoreChannelDoc(b)
 	if err != nil {
-		return nil, errx.ClassifyNew("decode the receipt result: "+err.Error(), domain.ErrCorruptRecord)
+		return nil, errCorruptResult(err)
 	}
 	return e, nil
 }

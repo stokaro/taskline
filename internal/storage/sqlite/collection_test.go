@@ -477,7 +477,7 @@ func TestPruneEvidenceInTheStore(t *testing.T) {
 		return out
 	}
 	before := held("b")
-	e.f.clock.advance(application.DefaultEvidenceRetention + time.Hour)
+	e.f.clock.advance(application.DefaultEvidenceRetention() + time.Hour)
 	for _, want := range []int{1, 0} {
 		n, err := e.svc.PruneEvidence(bounded(c), e.owner.Principal, application.PruneEvidence{Workspace: e.ws})
 		c.Assert(err, qt.IsNil)
