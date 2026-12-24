@@ -530,10 +530,7 @@ func copyFile(from, to string) (err error) {
 		return err
 	}
 	_, err = io.Copy(dst, src)
-	if err == nil {
-		err = dst.Sync()
-	}
-	err = errors.Join(err, dst.Close())
+	err = errors.Join(err, dst.Sync(), dst.Close())
 	if err != nil {
 		return errors.Join(err, os.Remove(to))
 	}

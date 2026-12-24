@@ -208,10 +208,7 @@ func (t txn) saveOccurrence(ctx context.Context, r domain.ReminderRecord) error 
 		  snoozed_until = excluded.snoozed_until, acknowledged_at = excluded.acknowledged_at, state = excluded.state`,
 		r.WorkspaceID.String(), o.ID.String(), r.ID.String(), o.Generation, o.ActivationSeq, formatTime(o.DueAt),
 		nullableTime(o.SnoozedUntil), nullableTime(o.AcknowledgedAt), string(o.State))
-	if err != nil {
-		return errx.Wrap("save the occurrence of a reminder", err)
-	}
-	return nil
+	return errx.Wrap("save the occurrence of a reminder", err)
 }
 
 // storedOccurrence is an occurrence as the joined columns hold it; every

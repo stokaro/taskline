@@ -103,10 +103,8 @@ func (t txn) PurgeTasks(ctx context.Context, ws domain.WorkspaceID, tasks []doma
 	if err != nil {
 		return errx.Wrap("list the purged tasks", err)
 	}
-	if _, err := t.tx.ExecContext(ctx, pruneResults, ws.String(), string(list)); err != nil {
-		return errx.Wrap("drop the stored results of the purged tasks", err)
-	}
-	return nil
+	_, err = t.tx.ExecContext(ctx, pruneResults, ws.String(), string(list))
+	return errx.Wrap("drop the stored results of the purged tasks", err)
 }
 
 // purgeTask writes the ledger entry first, from the task row, and only for

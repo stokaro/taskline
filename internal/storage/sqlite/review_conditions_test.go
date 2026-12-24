@@ -1,6 +1,7 @@
 package sqlite_test
 
 import (
+	"context"
 	"path/filepath"
 	"testing"
 	"time"
@@ -67,6 +68,8 @@ func TestUndatedTaskKeepsItsReviewWithoutAnAlert(t *testing.T) {
 	at := e.f.clock.Now().Add(time.Hour)
 	r := setTaskReview(c, e, task.ID(), 0, at, false)
 	c.Assert(r.Reminder.IsZero(), qt.IsTrue)
+	err := e.s.Update(bounded(c), func(ctx context.Context, tx application.Tx) error { return tx.SaveReview(ctx, r) })
+	c.Assert(err, qt.ErrorIs, application.ErrRevisionConflict, qt.Commentf("the stored review is at this revision already"))
 	e.f.clock.advance(2 * time.Hour)
 	page, err := e.svc.ListTasks(bounded(c), e.owner, application.ListTasks{Workspace: e.ws})
 	c.Assert(err, qt.IsNil)

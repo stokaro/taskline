@@ -96,6 +96,11 @@ func TestReviewedProposalsKeepOneCanonicalTaskAndCanSeparate(t *testing.T) {
 	c.Assert(err, qt.IsNil)
 	c.Assert(taskTitles(c, e.f.path), qt.HasLen, 2)
 	c.Assert(column[int](c, e.f.raw(), `SELECT count(*) FROM proposal_identity_decisions`), qt.DeepEquals, []int{4})
+	c.Assert(e.s.Update(ctx, func(ctx context.Context, tx application.Tx) error {
+		c.Assert(tx.BindProposalCandidate(ctx, e.ws, candidate, e.f.newTask(e.s, "Another task").ID()), qt.ErrorIs,
+			application.ErrRevisionConflict, qt.Commentf("a candidate keeps the task it was bound to"))
+		return tx.BindProposalCandidate(ctx, e.ws, candidate, canonical.ID())
+	}), qt.IsNil)
 	checkRestoredIdentity(c, e, other.Proposal.ID(), application.ProposalCandidate{ID: candidate, Task: canonical.ID()})
 }
 

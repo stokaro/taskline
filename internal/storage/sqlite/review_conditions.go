@@ -58,10 +58,7 @@ func (t txn) RecordReviewSourceCheck(ctx context.Context, r *domain.ReviewCondit
             review_revision = excluded.review_revision, checked_at = excluded.checked_at
           WHERE review_source_checks.review_revision < excluded.review_revision`,
 		r.Workspace.String(), r.ID.String(), int64(r.Revision), formatTime(at))
-	if err != nil {
-		return insertError("record the review source check", err)
-	}
-	return nil
+	return insertError("record the review source check", err)
 }
 
 func (t txn) ReviewTimes(ctx context.Context, ws domain.WorkspaceID, recipient domain.PrincipalID,
@@ -159,12 +156,9 @@ func (t txn) SaveReview(ctx context.Context, r domain.ReviewCondition) error {
 		nullable(p.Connection.String()), nullable(p.Resource), nullable(p.Thread), nullable(p.ExternalID), nullable(p.ExpectedActor),
 		nullable(r.Reminder.String()), nullable(r.ResolvedBy.String()), nullable(r.Evidence.Evidence.String()),
 		optionalReviewRevision(r.Evidence.Revision))
+	count, err := rowsOf(res, err)
 	if err != nil {
 		return insertError("save review condition", err)
-	}
-	count, err := res.RowsAffected()
-	if err != nil {
-		return errx.Wrap("check saved review condition", err)
 	}
 	if count != 1 {
 		return application.ErrRevisionConflict

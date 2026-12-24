@@ -57,12 +57,8 @@ func (t txn) RecordProposalIdentity(ctx context.Context, d application.ProposalI
 func (t txn) BindProposalCandidate(
 	ctx context.Context, ws domain.WorkspaceID, id domain.ProposalCandidateID, task domain.TaskID,
 ) error {
-	result, err := t.tx.ExecContext(ctx, `UPDATE proposal_candidates SET task_id = ?
-		WHERE workspace_id = ? AND id = ? AND (task_id IS NULL OR task_id = ?)`, task.String(), ws.String(), id.String(), task.String())
-	if err != nil {
-		return errx.Wrap("bind the proposal candidate", err)
-	}
-	count, err := result.RowsAffected()
+	count, err := rowsOf(t.tx.ExecContext(ctx, `UPDATE proposal_candidates SET task_id = ?
+		WHERE workspace_id = ? AND id = ? AND (task_id IS NULL OR task_id = ?)`, task.String(), ws.String(), id.String(), task.String()))
 	if err != nil {
 		return errx.Wrap("bind the proposal candidate", err)
 	}
