@@ -86,7 +86,7 @@ struct ReminderEditor: View {
     }
 
     private var addMenu: some View {
-        CommandMenu(
+        PullDownMenu(
             title: String(localized: "Add Reminder"), identifier: "inspector.reminder.add",
             sections: [
                 [
@@ -103,7 +103,7 @@ struct ReminderEditor: View {
     }
 
     private var snoozeMenu: some View {
-        CommandMenu(
+        PullDownMenu(
             title: String(localized: "Snooze"), identifier: "inspector.snooze",
             sections: [
                 [

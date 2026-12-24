@@ -1,8 +1,9 @@
 import AppKit
 import SwiftUI
 
-/// A native pull-down command menu with a press action for assistive apps.
-struct CommandMenu: NSViewRepresentable {
+/// A native pull-down menu with a press action for assistive apps. The name
+/// must not be CommandMenu: that would hide SwiftUI's menu bar command type.
+struct PullDownMenu: NSViewRepresentable {
     struct Action {
         let title: String
         let perform: () -> Void
