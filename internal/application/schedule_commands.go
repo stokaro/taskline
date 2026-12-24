@@ -26,10 +26,12 @@ const KindSourceSchedule = "source_schedule"
 
 // SourceScheduleID derives a UUID from the connection and resource. The
 // change feed requires UUIDs and does not need the original resource name.
+// It has the form of a random UUID, version 4, the only one the feed's
+// records take.
 func SourceScheduleID(id domain.SourceConnectionID, resource string) string {
 	digest := sha256.Sum256([]byte("source_schedule/" + id.String() + "/" + resource))
 	u := uuid.UUID(digest[:16])
-	u[6] = u[6]&0x0f | 0x80
+	u[6] = u[6]&0x0f | 0x40
 	u[8] = u[8]&0x3f | 0x80
 	return u.String()
 }

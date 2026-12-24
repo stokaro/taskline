@@ -209,13 +209,3 @@ func scanReservation(row scanner) (domain.Reservation, error) {
 	}
 	return res, nil
 }
-
-func restoreInferenceRun(row scanner) error {
-	_, err := scanInferenceRun(row)
-	return err
-}
-
-func restoreReservation(row scanner) error {
-	_, err := scanReservation(row)
-	return err
-}

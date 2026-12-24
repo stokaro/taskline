@@ -74,11 +74,3 @@ func scanEvidenceRevision(row scanner) (application.EvidenceRevision, error) {
 	r.SourceUpdatedAt, r.ObservedAt, r.RecordedAt, r.VerifiedAt, r.DueAt = sourceUpdatedAt, observedAt, recordedAt, verifiedAt, due
 	return r, nil
 }
-
-func restoreEvidenceRevisions(ctx context.Context, tx *sql.Tx) error {
-	return eachRecord(ctx, tx, "evidence revision",
-		`SELECT evidence_id, `+evidenceRevisionColumns+` FROM source_evidence_revisions`, func(row scanner) error {
-			_, err := scanEvidenceRevision(row)
-			return err
-		})
-}

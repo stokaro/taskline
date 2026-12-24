@@ -199,8 +199,3 @@ func scanManaged(row scanner) (application.ManagedCredential, error) {
 	}
 	return application.ManagedCredential{Control: ctl, Health: health, Budget: budget}, nil
 }
-
-func restoreManaged(row scanner) error {
-	_, err := scanManaged(row)
-	return err
-}

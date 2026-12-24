@@ -408,30 +408,13 @@ func scanProposal(row scanner) (domain.CaptureProposal, error) {
 // proposal, schedule, source run and dependent context item through the
 // checks of the command layer and the domain.
 func restoreCollection(ctx context.Context, tx *sql.Tx) error {
-	err := eachRecord(ctx, tx, "evidence", `SELECT id, `+evidenceColumns+` FROM source_evidence`,
-		func(row scanner) error {
-			_, err := scanEvidence(row)
-			return err
-		})
-	if err != nil {
-		return err
-	}
-	if historyErr := restoreEvidenceRevisions(ctx, tx); historyErr != nil {
-		return historyErr
-	}
-	err = eachRecord(ctx, tx, "capture proposal", `SELECT id, `+proposalColumns+` FROM capture_proposals`,
-		func(row scanner) error {
-			_, serr := scanProposal(row)
-			return serr
-		})
-	if err != nil {
-		return err
-	}
-	if scheduleErr := restoreSchedules(ctx, tx); scheduleErr != nil {
-		return scheduleErr
-	}
-	if itemErr := restoreContextItems(ctx, tx); itemErr != nil {
-		return itemErr
-	}
-	return restoreContextChanges(ctx, tx)
+	return inOrder(ctx, tx,
+		records("evidence", `SELECT id, `+evidenceColumns+` FROM source_evidence`, scanEvidence),
+		records("evidence revision",
+			`SELECT evidence_id, `+evidenceRevisionColumns+` FROM source_evidence_revisions`, scanEvidenceRevision),
+		records("capture proposal", `SELECT id, `+proposalColumns+` FROM capture_proposals`, scanProposal),
+		records("source schedule", `SELECT connection_id || ' ' || resource, `+scheduleColumns+` FROM source_schedules`,
+			scanSchedule),
+		records("source run", `SELECT id, `+runColumns+` FROM source_runs`, scanRun),
+		restoreContextItems, restoreContextChanges)
 }

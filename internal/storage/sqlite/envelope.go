@@ -120,9 +120,16 @@ func changeKinds() map[string]func(string) error {
 		application.KindProposal:     checkID(domain.ParseProposalID),
 		application.KindFlow:         checkID(domain.ParseFlowRecordID),
 		application.KindContextItem:  checkID(domain.ParseContextItemID),
-		application.KindContextSeen:  checkID(domain.ParseTaskID),
+		application.KindReview:       checkID(domain.ParseReviewConditionID),
+		application.KindChannel:      checkID(domain.ParseChannelID),
+		application.KindCredential:   checkID(domain.ParseCredentialID),
 
-		application.KindReview: checkID(domain.ParseReviewConditionID),
+		application.KindSourceConnection:    checkID(domain.ParseSourceConnectionID),
+		application.KindSourceAccessProfile: checkID(domain.ParseSourceAccessProfileID),
+		// An acknowledgement and a schedule have no ID type of their own;
+		// their IDs have the form of any other.
+		application.KindContextSeen:    checkID(domain.ParseTaskID),
+		application.KindSourceSchedule: checkID(domain.ParseTaskID),
 		// A current context is named by its principal.
 		application.KindCurrentContext: checkID(domain.ParsePrincipalID),
 	}

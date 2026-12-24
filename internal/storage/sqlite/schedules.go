@@ -267,20 +267,3 @@ func scanRun(row scanner) (application.SourceRun, error) {
 	}
 	return r, nil
 }
-
-// restoreSchedules reads every source schedule and run back through the
-// checks of the command layer.
-func restoreSchedules(ctx context.Context, tx *sql.Tx) error {
-	const schedules = `SELECT connection_id || ' ' || resource, ` + scheduleColumns + ` FROM source_schedules`
-	err := eachRecord(ctx, tx, "source schedule", schedules, func(row scanner) error {
-		_, err := scanSchedule(row)
-		return err
-	})
-	if err != nil {
-		return err
-	}
-	return eachRecord(ctx, tx, "source run", `SELECT id, `+runColumns+` FROM source_runs`, func(row scanner) error {
-		_, err := scanRun(row)
-		return err
-	})
-}

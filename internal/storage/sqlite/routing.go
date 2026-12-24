@@ -278,44 +278,12 @@ func jsonList[S ~string](s string) ([]S, error) {
 // and credential eligibility, each with its lists, and every managed
 // credential with its health.
 func restoreRouting(ctx context.Context, tx *sql.Tx) error {
-	err := eachRecord(ctx, tx, "source access profile",
-		`SELECT p.id, `+profileColumns+` FROM source_access_profiles p`, restoreProfile)
-	if err != nil {
-		return err
-	}
-	err = eachRecord(ctx, tx, "source connection", `SELECT s.id, `+connectionColumns+` FROM source_connections s`,
-		restoreConnection)
-	if err != nil {
-		return err
-	}
-	err = eachRecord(ctx, tx, "credential eligibility",
-		`SELECT e.id, `+eligibilityColumns+` FROM credential_eligibilities e`, restoreCredential)
-	if err != nil {
-		return err
-	}
-	err = eachRecord(ctx, tx, "managed credential", `SELECT c.credential_id, `+managedColumns+managedFrom, restoreManaged)
-	if err != nil {
-		return err
-	}
-	err = eachRecord(ctx, tx, "inference run", `SELECT id, `+inferenceRunColumns+` FROM inference_runs`, restoreInferenceRun)
-	if err != nil {
-		return err
-	}
-	return eachRecord(ctx, tx, "reservation", `SELECT id, `+reservationColumns+` FROM inference_reservations`,
-		restoreReservation)
-}
-
-func restoreProfile(row scanner) error {
-	_, err := scanProfile(row)
-	return err
-}
-
-func restoreConnection(row scanner) error {
-	_, err := scanConnection(row)
-	return err
-}
-
-func restoreCredential(row scanner) error {
-	_, err := scanCredential(row)
-	return err
+	return inOrder(ctx, tx,
+		records("source access profile", `SELECT p.id, `+profileColumns+` FROM source_access_profiles p`, scanProfile),
+		records("source connection", `SELECT s.id, `+connectionColumns+` FROM source_connections s`, scanConnection),
+		records("credential eligibility",
+			`SELECT e.id, `+eligibilityColumns+` FROM credential_eligibilities e`, scanCredential),
+		records("managed credential", `SELECT c.credential_id, `+managedColumns+managedFrom, scanManaged),
+		records("inference run", `SELECT id, `+inferenceRunColumns+` FROM inference_runs`, scanInferenceRun),
+		records("reservation", `SELECT id, `+reservationColumns+` FROM inference_reservations`, scanReservation))
 }

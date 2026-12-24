@@ -121,7 +121,7 @@ func maxInstant(a, b time.Time) time.Time {
 }
 
 func restoreContextChanges(ctx context.Context, tx *sql.Tx) error {
-	if err := eachRecord(ctx, tx, "context change", `SELECT c.sequence, c.target_kind, c.target_id, c.recorded_at,
+	err := eachRecord(ctx, tx, "context change", `SELECT c.sequence, c.target_kind, c.target_id, c.recorded_at,
            i.task_id, i.group_id, v.recorded_at, c.source_revision, d.evidence_revision, r.recorded_at
            FROM context_changes AS c
            JOIN context_items AS i ON i.workspace_id = c.workspace_id AND i.id = c.item_id
@@ -130,7 +130,8 @@ func restoreContextChanges(ctx context.Context, tx *sql.Tx) error {
            LEFT JOIN context_item_evidence AS d ON d.workspace_id = c.workspace_id AND d.item_id = c.item_id
               AND d.item_revision = c.item_revision AND d.evidence_id = c.source_evidence_id
            LEFT JOIN source_evidence_revisions AS r ON r.workspace_id = c.workspace_id
-              AND r.evidence_id = c.source_evidence_id AND r.revision = c.source_revision`, restoreContextChange); err != nil {
+              AND r.evidence_id = c.source_evidence_id AND r.revision = c.source_revision`, restoreContextChange)
+	if err != nil {
 		return err
 	}
 	return eachRecord(ctx, tx, "context change acknowledgement",
