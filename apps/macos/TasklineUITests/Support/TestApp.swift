@@ -52,6 +52,7 @@ final class TestApp {
         _ name: String, welcomeShown: Bool = false, showsDockIcon: Bool = true, seed: Seed? = nil,
         keepsCompletedRows: Bool = false
     ) throws {
+        FailureReport.install()
         let base = try XCTUnwrap(
             ProcessInfo.processInfo.environment["TASKLINE_UI_SCRATCH"].flatMap { $0.isEmpty ? nil : $0 },
             "TASKLINE_UI_SCRATCH names no scratch directory; run the UI tests with make native-ui")
@@ -274,5 +275,25 @@ final class TestApp {
         _ = helperProcesses()
         if app.state != .notRunning { app.terminate() }
         for pid in helperProcesses() { kill(pid, SIGTERM) }
+    }
+}
+
+/// Drags with the pointer. The `press` gestures are touches, which macOS has
+/// only on a Touch Bar, so a drag starts with a click that is held. The move
+/// is slow and ends with a pause, because the window server and a drop
+/// target take the drag from the moves they see, and a runner sees few of a
+/// fast one.
+extension XCUICoordinate {
+    @MainActor
+    func drag(to target: XCUICoordinate, holding duration: TimeInterval = 0.6) {
+        click(forDuration: duration, thenDragTo: target, withVelocity: .slow, thenHoldForDuration: 0.5)
+    }
+}
+
+extension XCUIElement {
+    @MainActor
+    func drag(to target: XCUIElement) {
+        let center = CGVector(dx: 0.5, dy: 0.5)
+        coordinate(withNormalizedOffset: center).drag(to: target.coordinate(withNormalizedOffset: center))
     }
 }

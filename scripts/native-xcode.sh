@@ -260,7 +260,7 @@ xcb() {
 	local command=(xcodebuild -project "$project" -scheme "$scheme" -destination "$destination" -derivedDataPath "$dd"
 		-clonedSourcePackagesDirPath "$packages" -onlyUsePackageVersionsFromResolvedFile "$@")
 	if [[ ${CI:-false} == true && $scheme == TasklineUITests && ${!#} == test-without-building ]]; then
-		"${command[@]}" 2>&1 | tee "$log" | awk '/Test Case |Test Suite |\*\* [A-Z -]+ \*\*/ {print; fflush()}' || rc=$?
+		"${command[@]}" 2>&1 | tee "$log" | awk '/Test Case |Test Suite |\*\* [A-Z -]+ \*\*|^accessibility audit, |^ui: / {print; fflush()}' || rc=$?
 	else
 		"${command[@]}" >"$log" 2>&1 || rc=$?
 	fi

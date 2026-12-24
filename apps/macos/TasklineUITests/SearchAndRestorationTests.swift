@@ -98,6 +98,6 @@ final class SearchAndRestorationTests: XCTestCase {
     @MainActor
     private func drag(_ window: XCUIElement, by offset: CGVector) {
         let bar = window.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 320, dy: 26))
-        bar.press(forDuration: 0.3, thenDragTo: bar.withOffset(offset))
+        bar.drag(to: bar.withOffset(offset), holding: 0.3)
     }
 }

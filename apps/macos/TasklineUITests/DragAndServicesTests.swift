@@ -24,7 +24,7 @@ final class DragAndServicesTests: XCTestCase {
         XCTAssert(plumber.waitForExistence(timeout: 30), "the store did not load")
 
         // A task dropped back on the list adds nothing.
-        plumber.press(forDuration: 0.6, thenDragTo: plants)
+        plumber.drag(to: plants)
         RunLoop.current.run(until: Date.now.addingTimeInterval(1))
         XCTAssertEqual(taskline.windowCapture.value as? String, "", "a task dropped on its list became a draft")
 
@@ -40,7 +40,7 @@ final class DragAndServicesTests: XCTestCase {
         details.click()
         details.typeText("Check the soil first")
         app.typeKey("a", modifierFlags: .command)
-        editor.press(forDuration: 1, thenDragTo: plumber.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
+        editor.drag(to: plumber.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)), holding: 1)
         XCTAssert(
             taskline.waitForValue(taskline.windowCapture, "Check the soil first"),
             "text dropped on the list did not become the draft")
@@ -48,7 +48,7 @@ final class DragAndServicesTests: XCTestCase {
         // A task dropped on the capture panel is its title.
         app.typeKey("j", modifierFlags: [.control, .shift, .command])
         XCTAssert(taskline.panelCapture.waitForExistence(timeout: 10), "the shortcut did not open the panel")
-        plumber.press(forDuration: 0.6, thenDragTo: taskline.panelCapture)
+        plumber.drag(to: taskline.panelCapture)
         XCTAssert(
             taskline.waitForValue(taskline.panelCapture, "Call the plumber"),
             "the task dropped on the panel did not become its title")

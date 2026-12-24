@@ -130,7 +130,12 @@ final class ShelvingAndReferencesUITests: XCTestCase {
         app.typeKey(.escape, modifierFlags: [])
         XCTAssert(taskline.openQuicklyField.waitForNonExistence(timeout: 10))
 
-        app.buttons["inspector.addContact"].click()
+        // The panel had the keyboard; the click on the row gives it back to
+        // the window, whose next click then reaches the button.
+        dentist.click()
+        let addContact = app.buttons["inspector.addContact"]
+        taskline.reveal(addContact, in: element("inspector", in: app))
+        addContact.click()
         let name = app.textFields["reference.name"]
         XCTAssert(name.waitForExistence(timeout: 5), "the form has no name field")
         name.click()

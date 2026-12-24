@@ -51,7 +51,7 @@ final class ListOrderUITests: XCTestCase {
 
         // A drop on the upper half of the first row puts the task first.
         plumber.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-            .press(forDuration: 0.6, thenDragTo: passport.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)))
+            .drag(to: passport.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)))
         waitUntil("the drag did not put the task first") { self.isAbove(plumber, passport) }
         XCTAssertEqual(taskline.windowCapture.value as? String, "", "a task dragged within Inbox became a draft")
         app.typeKey("z", modifierFlags: .command)
@@ -68,7 +68,7 @@ final class ListOrderUITests: XCTestCase {
         XCTAssert(isAbove(passport, plumber), "Move Up moved the task more than one place")
 
         // A drop on a group in the sidebar moves the task there.
-        plants.press(forDuration: 0.6, thenDragTo: home)
+        plants.drag(to: home)
         XCTAssert(plants.waitForNonExistence(timeout: 10), "the task dropped on a group stayed in Inbox")
         home.click()
         XCTAssert(plants.waitForExistence(timeout: 10), "the group does not list the dropped task")
@@ -78,11 +78,11 @@ final class ListOrderUITests: XCTestCase {
         XCTAssert(plants.waitForExistence(timeout: 10), "Inbox does not list the task again")
 
         // The task dragged back onto Inbox from the group.
-        plants.press(forDuration: 0.6, thenDragTo: home)
+        plants.drag(to: home)
         XCTAssert(plants.waitForNonExistence(timeout: 10), "the second drop did not move the task")
         home.click()
         XCTAssert(plants.waitForExistence(timeout: 10))
-        plants.press(forDuration: 0.6, thenDragTo: inbox)
+        plants.drag(to: inbox)
         XCTAssert(plants.waitForNonExistence(timeout: 10), "the task dropped on Inbox stayed in the group")
         taskline.quit()
     }
