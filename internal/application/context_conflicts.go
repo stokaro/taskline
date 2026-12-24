@@ -151,7 +151,7 @@ func acceptedSourceConflicts(ctx context.Context, tx ReadTx, task *domain.Task, 
 	ws := task.Record().WorkspaceID
 	accepted := domain.EvidenceRef{Evidence: p.Evidence(), Revision: p.Record().EvidenceRevision}
 	e, err := tx.Evidence(ctx, ws, p.Evidence())
-	if err != nil || e.Revision <= accepted.Revision || e.State != EvidencePresent || e.VerifiedAt.IsZero() {
+	if err != nil || e.Revision == accepted.Revision || e.State != EvidencePresent || e.VerifiedAt.IsZero() {
 		return nil, err
 	}
 	base, err := tx.EvidenceRevision(ctx, ws, accepted)

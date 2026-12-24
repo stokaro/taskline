@@ -2,6 +2,8 @@ package application_test
 
 import (
 	"context"
+	"encoding/binary"
+	"errors"
 	"testing"
 	"time"
 
@@ -10,6 +12,7 @@ import (
 	"github.com/stokaro/taskline/internal/application"
 	"github.com/stokaro/taskline/internal/channelrouting"
 	"github.com/stokaro/taskline/internal/domain"
+	"github.com/stokaro/taskline/internal/platform/ids"
 )
 
 // peer is the conversation and the sender the test channels pair with.
@@ -446,6 +449,60 @@ func TestChannelActions(t *testing.T) {
 		qt.Commentf("the alert of a completed task is not snoozed"))
 	twice := e.press(ch, action(channelrouting.ActionComplete))
 	c.Assert(twice.Reply.Text(), qt.Equals, "This reminder is no longer current. Nothing changed.")
+}
+
+// loadedZones resolves the names it holds.
+type loadedZones map[string]*time.Location
+
+func (z loadedZones) Load(name string) (*time.Location, error) {
+	loc, ok := z[name]
+	if !ok {
+		return nil, errors.New("no zone " + name)
+	}
+	return loc, nil
+}
+
+// springingAt returns a zone whose clocks go from UTC to an hour ahead at
+// the instant. No zone of the tz database skips the morning today.
+func springingAt(c *qt.C, at time.Time) *time.Location {
+	c.Helper()
+	data := append([]byte("TZif"), make([]byte, 16)...)
+	for _, n := range []uint32{0, 0, 0, 1, 2, 4} { // one transition, two offsets, four bytes of names
+		data = binary.BigEndian.AppendUint32(data, n)
+	}
+	data = binary.BigEndian.AppendUint32(data, uint32(at.Unix())) //nolint:gosec // an instant of this century
+	data = append(data, 1, 0, 0, 0, 0, 0, 0)
+	data = binary.BigEndian.AppendUint32(data, 3600)
+	data = append(data, 1, 0, 'S', 'Y', 'N', 0)
+	loc, err := time.LoadLocationFromTZData("Test/Springing", data)
+	c.Assert(err, qt.IsNil)
+	return loc
+}
+
+// TestSnoozeUntilAMorningTheClocksSkip: when nine o'clock tomorrow does
+// not exist, the snooze ends with the first instant after the gap.
+func TestSnoozeUntilAMorningTheClocksSkip(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newInbound(c)
+	now := e.clock.Now().UTC()
+	nine := time.Date(now.Year(), now.Month(), now.Day()+1, application.SnoozeTomorrowHour, 0, 0, 0, time.UTC)
+	e.svc = application.New(application.Config{
+		Store: e.store, Clock: e.clock, IDs: ids.NewSequence("gap"), Lineage: lineage, Tokens: e.tokens,
+		Random: &counterReader{}, Version: version, BuildID: buildID, Publisher: e.hub,
+		Zones: loadedZones{"Test/Springing": springingAt(c, nine)},
+	})
+	c.Cleanup(e.svc.Close)
+	ch := e.channel("work-bot", func(cmd *application.AddChannel) { cmd.TimeZone = "Test/Springing" })
+	task := e.create("Send the synthetic report").Task()
+	alert := alertOf(e.mustSnooze(task.ID(), now.Add(time.Minute))[0])
+	e.clock.advance(2 * time.Minute)
+	got := e.press(ch, channelrouting.Action{
+		Kind: channelrouting.ActionSnoozeTomorrow, Occurrence: alert.Occurrence, Generation: alert.Generation,
+	})
+	c.Assert(got.Reply.Kind(), qt.Equals, channelrouting.KindResult)
+	c.Assert(e.reminders(task.ID())[0].SnoozedUntil().Equal(nine), qt.IsTrue,
+		qt.Commentf("until %s", e.reminders(task.ID())[0].SnoozedUntil()))
 }
 
 // TestChannelCommandsStopWithTheChannel: a command of a channel that was

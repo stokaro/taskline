@@ -254,7 +254,7 @@ func (s *Service) PruneEvidence(ctx context.Context, owner domain.PrincipalID, c
 	if cmd.Workspace.IsZero() {
 		return 0, domain.Invalid("workspace_id", domain.ReasonRequired, "the workspace ID is missing")
 	}
-	if retention < 0 {
+	if cmd.Retention < 0 {
 		return 0, domain.Invalid("retention", domain.ReasonInvalidValue, "the retention is negative")
 	}
 	if limit < 1 || limit > MaxEvidencePerPrune {

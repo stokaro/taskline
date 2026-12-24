@@ -276,6 +276,11 @@ func TestListContextItemsPages(t *testing.T) {
 	c.Assert(err, qt.IsNil)
 	c.Assert(dependents.Items, qt.HasLen, 1)
 	c.Assert(dependents.Items[0].Item.ID == cited.ID, qt.IsTrue)
+	e.mustRecord(target, fact("Cited twice", ref))
+	dependents, err = list(application.ListContextItems{Evidence: ref.Evidence, Limit: 1})
+	c.Assert(err, qt.IsNil)
+	c.Assert(dependents.Items, qt.HasLen, 1)
+	c.Assert(dependents.More, qt.IsTrue)
 	for _, bad := range []application.ListContextItems{
 		{Limit: -1}, {Limit: application.MaxContextItems + 1}, {Target: target, Evidence: ref.Evidence},
 	} {
@@ -293,6 +298,22 @@ func TestListContextItemsPages(t *testing.T) {
 	c.Assert(err, qt.ErrorIs, application.ErrNotFound)
 	_, err = e.svc.ListContextItems(t.Context(), stranger, application.ListContextItems{Workspace: e.ws})
 	c.Assert(err, qt.ErrorIs, application.ErrNotFound)
+}
+
+func TestContextChangesFillTheirPage(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newEnv(c)
+	target := domain.TaskContext(e.create("Prepare the briefing").Task().ID())
+	for _, text := range []string{"Ask Sam", "Ask Ada", "Ask Grace"} {
+		e.mustRecord(target, fact(text))
+	}
+	page := e.unseen(target, 2)
+	c.Assert(page.Changes, qt.HasLen, 2)
+	c.Assert(page.More, qt.IsTrue)
+	page = e.unseen(target, 3)
+	c.Assert(page.Changes, qt.HasLen, 3)
+	c.Assert(page.More, qt.IsFalse)
 }
 
 func TestContextChangesAreSeenOnce(t *testing.T) {
@@ -489,6 +510,14 @@ func TestReplayedContextResults(t *testing.T) {
 	mark := application.MarkContextSeen{Workspace: e.ws, Key: e.key(), Target: group, ChangeIDs: []int64{id}}
 	marked, err := e.svc.MarkContextSeen(t.Context(), e.actor, mark)
 	c.Assert(err, qt.IsNil)
+
+	// A mark of a context without a revision of its own reads back too.
+	unrevised, err := application.DecodeResult(application.CommandMarkContextSeen,
+		[]byte(`{"kind":"group","target_id":"`+e.root("Letters").ID().String()+`","change_ids":[3],"marked":0,"revision":0}`))
+	c.Assert(err, qt.IsNil)
+	seen, ok := unrevised.(application.ContextSeenEntity)
+	c.Assert(ok, qt.IsTrue)
+	c.Assert(seen.ChangeIDs, qt.DeepEquals, []int64{3})
 
 	replayRecord := func() (application.MutationResult, error) {
 		return e.svc.RecordContextItem(t.Context(), e.actor, record)

@@ -373,7 +373,7 @@ func (s *Service) SetCredentialBudget(ctx context.Context, actor Actor, cmd SetC
 		Window           int64  `json:"window_seconds"`
 		WindowTokens     int64  `json:"window_tokens"`
 		MaxInFlight      int    `json:"max_in_flight"`
-	}{cmd.ID.String(), int64(cmd.ExpectedRevision), int64(cmd.Window / time.Second), cmd.WindowTokens, cmd.MaxInFlight})
+	}{cmd.ID.String(), int64(cmd.ExpectedRevision), int64(cmd.Window.Seconds()), cmd.WindowTokens, cmd.MaxInFlight})
 	if err != nil {
 		return MutationResult{}, err
 	}

@@ -253,8 +253,6 @@ func changeReminders(
 		if touched, err = writeReminders(ctx, tx, task, target, change); err != nil {
 			return applied{}, err
 		}
-	}
-	if len(touched) > 0 {
 		if rs, err = tx.Reminders(ctx, ws, id, actor.Principal); err != nil {
 			return applied{}, err
 		}

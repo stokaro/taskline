@@ -96,6 +96,9 @@ func (tx *memTx) UpdateContact(_ context.Context, c domain.Contact, expected dom
 	if !ok || old.WorkspaceID() != c.WorkspaceID() || old.Revision() != expected {
 		return application.ErrRevisionConflict
 	}
+	if c.Revision() != expected+1 {
+		return errors.New("a contact is stored at its next revision only")
+	}
 	if tx.methodTaken(c) {
 		return application.ErrDuplicate
 	}

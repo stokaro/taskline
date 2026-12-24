@@ -129,7 +129,7 @@ func (s *Service) AddChannel(ctx context.Context, actor Actor, cmd AddChannel) (
 		Grace      patchArg[int64] `json:"grace_seconds,omitzero"`
 		Quiet      *quietArg       `json:"quiet_hours,omitzero"`
 		TimeZone   string          `json:"time_zone,omitzero"`
-		Audience   *audienceArg    `json:"audience,omitzero"`
+		Audience   audienceArg     `json:"audience,omitzero"`
 	}{
 		cmd.ID.String(), cmd.Name, string(cmd.Kind), string(cmd.Direction), string(cmd.Content), string(cmd.MinUrgency),
 		graceArg(cmd.Grace), quietArgOf(cmd.Quiet), cmd.TimeZone, audienceArgOf(cmd.Audience),
@@ -151,7 +151,7 @@ func graceArg(p domain.Patch[time.Duration]) patchArg[int64] {
 		return patchArg[int64]{domain.Clear[int64]()}
 	}
 	if d, ok := p.Value(); ok {
-		return patchArg[int64]{domain.Set(int64(d / time.Second))}
+		return patchArg[int64]{domain.Set(int64(d.Seconds()))}
 	}
 	return patchArg[int64]{}
 }
@@ -188,11 +188,8 @@ type audienceArg struct {
 	Organizations []string `json:"organizations,omitzero"`
 }
 
-func audienceArgOf(a domain.ChannelAudience) *audienceArg {
-	if a.Kind == "" && !a.Personal && len(a.Organizations) == 0 {
-		return nil
-	}
-	out := &audienceArg{Kind: string(a.Kind), Personal: a.Personal}
+func audienceArgOf(a domain.ChannelAudience) audienceArg {
+	out := audienceArg{Kind: string(a.Kind), Personal: a.Personal}
 	for _, id := range a.Organizations {
 		out.Organizations = append(out.Organizations, id.String())
 	}
@@ -281,7 +278,7 @@ func (s *Service) UpdateChannel(ctx context.Context, actor Actor, cmd UpdateChan
 		Grace            patchArg[int64]                   `json:"grace_seconds,omitzero"`
 		Quiet            patchArg[*quietArg]               `json:"quiet_hours,omitzero"`
 		TimeZone         patchArg[string]                  `json:"time_zone,omitzero"`
-		Audience         patchArg[*audienceArg]            `json:"audience,omitzero"`
+		Audience         patchArg[audienceArg]             `json:"audience,omitzero"`
 	}{
 		cmd.ID.String(), int64(cmd.ExpectedRevision),
 		patchArg[string]{p.Name},

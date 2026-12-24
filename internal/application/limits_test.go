@@ -1,6 +1,7 @@
 package application_test
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"strings"
@@ -119,6 +120,27 @@ func TestAFailureWithoutARandomSourceIsReported(t *testing.T) {
 	_, err = broken.SettleAttempt(t.Context(), e.ws, lease.Reservation, domain.AttemptUsage{Accounting: domain.UsageMeasured},
 		domain.CredentialOutcome{Failure: domain.FailureTransient})
 	c.Assert(err, qt.ErrorMatches, "read the backoff jitter: no entropy")
+}
+
+// TestABackoffStartsInsideItsWindow: the random source picks the point
+// between the shortest and the longest delay of the first backoff.
+func TestABackoffStartsInsideItsWindow(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newCredEnv(c)
+	m := e.mustAdd()
+	lease, err := e.lease(m.Control.ID())
+	c.Assert(err, qt.IsNil)
+	half := application.New(application.Config{
+		Store: e.store, Clock: e.clock, IDs: ids.NewSequence("half"), Lineage: lineage, Tokens: e.tokens,
+		Random: bytes.NewReader([]byte{0x80, 7: 0}), Version: version, BuildID: buildID, Publisher: e.hub, Secrets: e.secrets,
+	})
+	c.Cleanup(half.Close)
+	got, err := half.SettleAttempt(t.Context(), e.ws, lease.Reservation, domain.AttemptUsage{Accounting: domain.UsageMeasured},
+		domain.CredentialOutcome{Failure: domain.FailureTransient})
+	c.Assert(err, qt.IsNil)
+	policy, health := domain.DefaultHealthPolicy().Network, got.Health.Record()
+	c.Assert(health.NextRetryAt.Sub(health.LastFailureAt), qt.Equals, (policy.Lower+policy.Base)/2)
 }
 
 // TestOneCredentialIsTheOneNamed: an attempt is reserved with the

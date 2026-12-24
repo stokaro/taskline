@@ -533,13 +533,13 @@ func (s *Service) channelReply(ctx context.Context, in ChannelInbound, answer an
 func (s *Service) advanceOffset(ctx context.Context, in ChannelInbound) error {
 	return s.store.Update(ctx, func(ctx context.Context, tx Tx) error {
 		stored, err := tx.Channel(ctx, in.Workspace, in.Channel)
-		if errors.Is(err, ErrNotFound) || err == nil && stored.State.Offset >= in.Update.ID {
+		if errors.Is(err, ErrNotFound) {
 			return nil
 		}
 		if err != nil {
 			return err
 		}
-		stored.State.Offset = in.Update.ID
+		stored.State.Offset = max(stored.State.Offset, in.Update.ID)
 		return tx.SaveChannelState(ctx, in.Workspace, in.Channel, stored.State)
 	})
 }

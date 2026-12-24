@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -32,11 +33,12 @@ func (s AnalysisSelection) Resolve(notes []keyrouting.Note) (id, quote string, v
 	if s == (AnalysisSelection{}) {
 		return "", "", true
 	}
-	if s.NoteIndex < 1 || s.NoteIndex > len(notes) || s.Start < 0 || s.Start >= s.End {
+	if s.NoteIndex < 1 || s.NoteIndex > len(notes) {
 		return "", "", false
 	}
 	note := notes[s.NoteIndex-1]
-	if s.End > len(note.Content) || (s.Confidence != "low" && s.Confidence != "medium" && s.Confidence != "high") {
+	if !slices.IsSorted([]int{0, s.Start, s.End, len(note.Content)}) ||
+		!slices.Contains([]string{"low", "medium", "high"}, s.Confidence) {
 		return "", "", false
 	}
 	quote = note.Content[s.Start:s.End]

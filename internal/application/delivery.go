@@ -370,7 +370,7 @@ func (s *Service) RecoverChannelDeliveries(ctx context.Context, owner domain.Pri
 		err := s.store.Update(ctx, func(ctx context.Context, tx Tx) error {
 			now := s.now()
 			// The far future bounds nothing: every attempted row counts.
-			left, err := tx.OpenChannelDeliveries(ctx, ws, domain.DeliveryAttempted, now.Add(MaxAlertAge()*366), deliveryBatch)
+			left, err := tx.OpenChannelDeliveries(ctx, ws, domain.DeliveryAttempted, now.AddDate(366, 0, 0), deliveryBatch)
 			if err != nil {
 				return err
 			}
