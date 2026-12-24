@@ -191,6 +191,10 @@ private struct ParkConflict: View {
 }
 
 /// A resume note as text: its first lines, or that there is none.
+///
+/// It says itself what assistive technology reads. Combining its children
+/// left the note out: a text that can be selected is a view of its own,
+/// and only when the note was parked came through.
 struct ResumeNoteText: View {
     let note: String
     let updatedAt: Date?
@@ -199,21 +203,29 @@ struct ResumeNoteText: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             if note.isEmpty {
-                Text("No resume note yet.")
-                    .foregroundStyle(Color(.secondaryText))
+                empty.foregroundStyle(Color(.secondaryText))
             } else {
                 Text(note)
                     .lineLimit(lineLimit)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if let updatedAt, !note.isEmpty {
-                Text("Parked \(updatedAt, format: .relative(presentation: .named))")
+            if let parked {
+                parked
                     .font(.caption)
                     .foregroundStyle(Color(.secondaryText))
             }
         }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(note.isEmpty ? empty : Text(note))
+        .accessibilityValue(parked ?? Text(verbatim: ""))
         .accessibilityIdentifier("context.note")
+    }
+
+    private var empty: Text { Text("No resume note yet.") }
+
+    private var parked: Text? {
+        guard let updatedAt, !note.isEmpty else { return nil }
+        return Text("Parked \(updatedAt, format: .relative(presentation: .named))")
     }
 }
