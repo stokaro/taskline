@@ -16,6 +16,13 @@ final class TestApp {
         ProcessInfo.processInfo.environment["TASKLINE_UI_APP_ID"] ?? "com.stokaro.taskline.test.ui"
     }
 
+    /// Reports the failures of every test after the first TestApp.
+    private static let failures: FailureReport = {
+        let report = FailureReport()
+        XCTestObservationCenter.shared.addTestObserver(report)
+        return report
+    }()
+
     let app = XCUIApplication()
     let data: String
 
@@ -52,7 +59,7 @@ final class TestApp {
         _ name: String, welcomeShown: Bool = false, showsDockIcon: Bool = true, seed: Seed? = nil,
         keepsCompletedRows: Bool = false
     ) throws {
-        FailureReport.install()
+        _ = Self.failures
         let base = try XCTUnwrap(
             ProcessInfo.processInfo.environment["TASKLINE_UI_SCRATCH"].flatMap { $0.isEmpty ? nil : $0 },
             "TASKLINE_UI_SCRATCH names no scratch directory; run the UI tests with make native-ui")
