@@ -16,6 +16,7 @@ package schedule
 import (
 	"errors"
 	"hash/fnv"
+	"sort"
 	"strconv"
 	"time"
 )
@@ -167,28 +168,36 @@ func (p Plan) Due(now time.Time, last Slot) CatchUp {
 	}
 	var out CatchUp
 	cursor := last.At
-	for steps := 0; ; steps++ {
+	// take adds the next slot to out, and reports false once it is not due.
+	take := func() bool {
 		s, ok := p.cron.next(cursor, p.loc)
 		if !ok {
-			return out
+			return false
 		}
 		if s.At.After(now) {
 			out.Next = s
-			return out
+			return false
 		}
 		if !out.Slot.IsZero() {
 			out.Missed++
 		}
 		out.Slot, cursor = s, s.At
-		if steps == MaxCatchUpCount {
-			// Skip ahead: the slots of the last two days are enough to
-			// find the latest one due.
-			out.Truncated = true
-			if skip := now.Add(-48 * time.Hour); skip.After(cursor) {
-				cursor = skip
-			}
+		return true
+	}
+	for range MaxCatchUpCount + 1 {
+		if !take() {
+			return out
 		}
 	}
+	// Skip ahead: the slots of the last two days are enough to find the
+	// latest one due.
+	out.Truncated = true
+	if skip := now.Add(-48 * time.Hour); skip.After(cursor) {
+		cursor = skip
+	}
+	for take() {
+	}
+	return out
 }
 
 func (p Plan) intervalDue(now time.Time, last Slot) CatchUp {
@@ -248,17 +257,14 @@ func resolve(wall time.Time, loc *time.Location) time.Time {
 	}
 	// The wall time falls in a gap: find the transition between the two
 	// readings of it.
-	lo, hi := wall.Add(-time.Duration(max(before, after))*time.Second), wall.Add(-time.Duration(min(before, after))*time.Second)
-	_, start := lo.In(loc).Zone()
-	for hi.Sub(lo) > time.Second {
-		mid := lo.Add(hi.Sub(lo) / 2).Truncate(time.Second)
-		if _, off := mid.In(loc).Zone(); off == start {
-			lo = mid
-		} else {
-			hi = mid
-		}
-	}
-	return hi.UTC()
+	earliest := wall.Add(-time.Duration(max(before, after)) * time.Second)
+	_, start := earliest.In(loc).Zone()
+	gap := max(before, after) - min(before, after)
+	seconds := sort.Search(gap, func(s int) bool {
+		_, off := earliest.Add(time.Duration(s) * time.Second).In(loc).Zone()
+		return off != start
+	})
+	return earliest.Add(time.Duration(seconds) * time.Second).UTC()
 }
 
 func sameWall(t, wall time.Time) bool {
