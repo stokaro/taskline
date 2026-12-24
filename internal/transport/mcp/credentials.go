@@ -23,9 +23,11 @@ const (
 	ToolCredentialsSetBudget = "credentials_set_budget"
 )
 
-const credentialInstructions = "Use credentials_list to inspect redacted inference key status. Pass its observed revision " +
-	"when pausing, resuming, disabling, enabling, retrying, deleting, or setting a budget. " +
-	"Use the same idempotency key to retry a change. Leave key values in Taskline Settings or the local CLI."
+func credentialInstructions() string {
+	return "Use credentials_list to inspect redacted inference key status. Pass its observed revision " +
+		"when pausing, resuming, disabling, enabling, retrying, deleting, or setting a budget. " +
+		"Use the same idempotency key to retry a change. Leave key values in Taskline Settings or the local CLI."
+}
 
 func credentialTools() []tool {
 	return []tool{

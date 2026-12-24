@@ -31,36 +31,38 @@ const (
 
 // adminInstructions are the server instructions of a bridge whose client
 // holds the admin scope: it manages channels and reaches no task.
-const adminInstructions = "Taskline notifies the user of due tasks through notification channels, such as a Telegram bot. " +
-	"This client manages those channels and reaches no task. Use channels_list to read them with their pairing and health, " +
-	"channels_add to add one with its provider token, channels_pair to open the pairing code its peer answers, and " +
-	"channels_test to check its token. A provider token is a secret: pass one to channels_add or channels_set_token only " +
-	"when the user gave it to you for that, and repeat it nowhere else; no answer contains it. Give a pairing code to the " +
-	"user alone. Every change is recorded as made by this MCP client. Every answer and error of a change carries its " +
-	"idempotency_key. When you retry a change after an error or a timeout, send the same idempotency_key again, so the " +
-	"change happens once."
+func adminInstructions() string {
+	return "Taskline notifies the user of due tasks through notification channels, such as a Telegram bot. " +
+		"This client manages those channels and reaches no task. Use channels_list to read them with their pairing and health, " +
+		"channels_add to add one with its provider token, channels_pair to open the pairing code its peer answers, and " +
+		"channels_test to check its token. A provider token is a secret: pass one to channels_add or channels_set_token only " +
+		"when the user gave it to you for that, and repeat it nowhere else; no answer contains it. Give a pairing code to the " +
+		"user alone. Every change is recorded as made by this MCP client. Every answer and error of a change carries its " +
+		"idempotency_key. When you retry a change after an error or a timeout, send the same idempotency_key again, so the " +
+		"change happens once."
+}
 
 // instructionsFor returns the server instructions for a session with the
 // methods: those of the channels for an admin client, which has no task
 // method, and those of the tasks otherwise.
 func instructionsFor(methods []string) string {
 	if slices.Contains(methods, ipc.MethodTasksList) {
-		return instructions
+		return instructions()
 	}
 	const scheduleInstructions = "Use sources_set_schedule to change a configured source schedule. " +
 		"Pass the last observed schedule revision, or zero when creating a schedule."
 	var admin []string
 	if slices.Contains(methods, ipc.MethodChannelsList) {
-		admin = append(admin, adminInstructions)
+		admin = append(admin, adminInstructions())
 	}
 	if slices.Contains(methods, ipc.MethodSourcesSetSchedule) {
 		admin = append(admin, scheduleInstructions)
 	}
 	if slices.Contains(methods, ipc.MethodCredentialsList) {
-		admin = append(admin, credentialInstructions)
+		admin = append(admin, credentialInstructions())
 	}
 	if len(admin) == 0 {
-		return instructions
+		return instructions()
 	}
 	return strings.Join(admin, " ")
 }
