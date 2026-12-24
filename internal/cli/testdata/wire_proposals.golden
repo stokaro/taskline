@@ -1,0 +1,106 @@
+$ taskline proposal list
+> proposals.list {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","limit":50}
+ID                                    REVISION  STATE    SOURCE                  TITLE    EVIDENCE
+efc96f52-3bdc-4342-8c4f-2281f9ebea09  3         pending  "repo:example/project"  "Renew"  "Due Friday"
+7bed8af9-9780-4124-ba8e-ac522d2cbb5c  1         pending  "list"                  "Call"   ""
+Continue with --after 7bed8af9-9780-4124-ba8e-ac522d2cbb5c.
+exit 0
+
+$ taskline proposal list --state pending,accepted --after 7bed8af9-9780-4124-ba8e-ac522d2cbb5c --limit 2 --json
+> proposals.list {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","states":["pending","accepted"],"after_id":"7bed8af9-9780-4124-ba8e-ac522d2cbb5c","limit":2}
+{
+  "proposals": [
+    {
+      "proposal": {
+        "id": "efc96f52-3bdc-4342-8c4f-2281f9ebea09",
+        "revision": 3,
+        "kind": "",
+        "state": "pending",
+        "evidence_id": "",
+        "created_at": "0001-01-01T00:00:00Z",
+        "updated_at": "0001-01-01T00:00:00Z"
+      },
+      "evidence": {
+        "revision": 0,
+        "state": "",
+        "title": "Renew",
+        "excerpt": "Due Friday",
+        "changed_at": "0001-01-01T00:00:00Z"
+      },
+      "source": {
+        "connection_id": "",
+        "resource": "repo:example/project",
+        "provider": ""
+      }
+    },
+    {
+      "proposal": {
+        "id": "7bed8af9-9780-4124-ba8e-ac522d2cbb5c",
+        "revision": 1,
+        "kind": "",
+        "state": "pending",
+        "evidence_id": "",
+        "created_at": "0001-01-01T00:00:00Z",
+        "updated_at": "0001-01-01T00:00:00Z"
+      },
+      "evidence": {
+        "revision": 0,
+        "state": "",
+        "title": "Call",
+        "changed_at": "0001-01-01T00:00:00Z"
+      },
+      "source": {
+        "connection_id": "",
+        "resource": "list",
+        "provider": ""
+      }
+    }
+  ],
+  "more": true
+}
+exit 0
+
+$ taskline proposal list --state lost
+! taskline: unknown proposal state "lost"
+exit 1
+
+$ taskline proposal list --after 
+! taskline: --after: the flag needs an ID; leave it out instead
+exit 1
+
+$ taskline proposal attach efc96f52-3bdc-4342-8c4f-2281f9ebea09 3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f --revision 1 --task-revision 1
+> proposals.attach {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","idempotency_key":"d9080c31-d9ae-4fd1-80d9-623bf253ac0e","id":"efc96f52-3bdc-4342-8c4f-2281f9ebea09","expected_revision":1,"task_id":"3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f","expected_task_revision":1}
+efc96f52-3bdc-4342-8c4f-2281f9ebea09 pending, revision 1 -> 5 (applied)
+exit 0
+
+$ taskline proposal attach efc96f52-3bdc-4342-8c4f-2281f9ebea09 3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f --revision 0 --task-revision 1
+! taskline: --revision and --task-revision must be the reviewed revisions
+exit 1
+
+$ taskline proposal attach efc96f52-3bdc-4342-8c4f-2281f9ebea09 3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f --revision 1 --task-revision 0
+! taskline: --revision and --task-revision must be the reviewed revisions
+exit 1
+
+$ taskline proposal associate efc96f52-3bdc-4342-8c4f-2281f9ebea09 7bed8af9-9780-4124-ba8e-ac522d2cbb5c --revision 1 --anchor-revision 2
+> proposals.associate {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","idempotency_key":"f9d749a6-837b-4b72-a0c3-84252397c4e5","id":"efc96f52-3bdc-4342-8c4f-2281f9ebea09","expected_revision":1,"anchor_id":"7bed8af9-9780-4124-ba8e-ac522d2cbb5c","anchor_revision":2}
+efc96f52-3bdc-4342-8c4f-2281f9ebea09 pending, revision 1 -> 5 (applied)
+exit 0
+
+$ taskline proposal separate efc96f52-3bdc-4342-8c4f-2281f9ebea09 --revision 1
+> proposals.separate {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","idempotency_key":"4f09b52a-23c6-4e32-9a23-d8e9b74961f7","id":"efc96f52-3bdc-4342-8c4f-2281f9ebea09","expected_revision":1}
+efc96f52-3bdc-4342-8c4f-2281f9ebea09 pending, revision 1 -> 5 (applied)
+exit 0
+
+$ taskline proposal separate efc96f52-3bdc-4342-8c4f-2281f9ebea09 --revision 0
+! taskline: --revision must be the reviewed proposal revision
+exit 1
+
+$ taskline proposal accept efc96f52-3bdc-4342-8c4f-2281f9ebea09 --revision 2 --group 4a3b2c1d-0e9f-4a8b-b7c6-d5e4f3a2b1c0
+> proposals.accept {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","idempotency_key":"1574b6e2-753c-487f-9576-ebb77f1ad701","id":"efc96f52-3bdc-4342-8c4f-2281f9ebea09","expected_revision":2,"group_id":"4a3b2c1d-0e9f-4a8b-b7c6-d5e4f3a2b1c0"}
+efc96f52-3bdc-4342-8c4f-2281f9ebea09 pending, revision 2 -> 5 (applied)
+exit 0
+
+$ taskline proposal accept efc96f52-3bdc-4342-8c4f-2281f9ebea09 --revision 2 --group 
+! taskline: --group: the flag needs an ID; leave it out instead
+exit 1
+

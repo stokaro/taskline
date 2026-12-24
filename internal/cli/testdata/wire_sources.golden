@@ -1,0 +1,169 @@
+$ taskline source list
+> sources.list {"workspace_id":"7a1c0000-0000-4000-8000-000000000002"}
+SOURCE                                PROVIDER  ACCOUNT    RESOURCES
+0d8bcce3-3789-4dad-a51d-c5ec8b0b0281  github    "example"  "repo:example/project, repo:example/guide"
+
+CONNECTION                            RESOURCE                REVISION  NEXT                  REASON
+0d8bcce3-3789-4dad-a51d-c5ec8b0b0281  "repo:example/project"  4         2026-12-01T09:30:00Z  scheduled
+0d8bcce3-3789-4dad-a51d-c5ec8b0b0281  "repo:example/project"  4         2026-12-01T09:30:00Z  scheduled (source_changed)
+exit 0
+
+$ taskline source list --json
+> sources.list {"workspace_id":"7a1c0000-0000-4000-8000-000000000002"}
+{
+  "schedules": [
+    {
+      "connection_id": "0d8bcce3-3789-4dad-a51d-c5ec8b0b0281",
+      "resource": "repo:example/project",
+      "revision": 4,
+      "schedule": {
+        "kind": ""
+      },
+      "capability": "",
+      "enabled": false,
+      "next_at": "2026-12-01T09:30:00Z",
+      "reason": "scheduled",
+      "created_at": "0001-01-01T00:00:00Z",
+      "updated_at": "0001-01-01T00:00:00Z"
+    },
+    {
+      "connection_id": "0d8bcce3-3789-4dad-a51d-c5ec8b0b0281",
+      "resource": "repo:example/project",
+      "revision": 4,
+      "schedule": {
+        "kind": ""
+      },
+      "capability": "",
+      "enabled": false,
+      "next_at": "2026-12-01T09:30:00Z",
+      "reason": "scheduled",
+      "created_at": "0001-01-01T00:00:00Z",
+      "updated_at": "0001-01-01T00:00:00Z",
+      "adaptive_reason": "source_changed"
+    }
+  ],
+  "connections": [
+    {
+      "id": "0d8bcce3-3789-4dad-a51d-c5ec8b0b0281",
+      "revision": 0,
+      "provider": "github",
+      "account": "example",
+      "resources": [
+        "repo:example/project",
+        "repo:example/guide"
+      ],
+      "access_profile_id": "",
+      "created_at": "0001-01-01T00:00:00Z"
+    }
+  ]
+}
+exit 0
+
+$ taskline source runs 0d8bcce3-3789-4dad-a51d-c5ec8b0b0281 repo:example/project
+> sources.runs {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","connection_id":"0d8bcce3-3789-4dad-a51d-c5ec8b0b0281","resource":"repo:example/project","limit":50}
+STARTED               TRIGGER    STATE   COVERAGE  CHANGES  FAILURE
+2026-12-01T09:30:00Z  scheduled  failed  partial   12       rate_limited
+exit 0
+
+$ taskline source runs 0d8bcce3-3789-4dad-a51d-c5ec8b0b0281 repo:example/project --limit 2 --json
+> sources.runs {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","connection_id":"0d8bcce3-3789-4dad-a51d-c5ec8b0b0281","resource":"repo:example/project","limit":2}
+{
+  "runs": [
+    {
+      "id": "",
+      "connection_id": "",
+      "resource": "",
+      "occurrence_revision": 0,
+      "occurrence_slot": "",
+      "trigger": "scheduled",
+      "attempt": 0,
+      "state": "failed",
+      "started_at": "2026-12-01T09:30:00Z",
+      "lease_until": "0001-01-01T00:00:00Z",
+      "coverage": "partial",
+      "pages": 0,
+      "changes": 12,
+      "failure": "rate_limited"
+    }
+  ]
+}
+exit 0
+
+$ taskline source add github example repo:example/project repo:example/guide --capability search,delta
+> sources.add {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","idempotency_key":"d9080c31-d9ae-4fd1-80d9-623bf253ac0e","provider":"github","account":"example","resources":["repo:example/project","repo:example/guide"],"engine":"api","host":"local","capabilities":["search","delta"]}
+0d8bcce3-3789-4dad-a51d-c5ec8b0b0281 github "example", revision 1 (applied)
+exit 0
+
+$ taskline source set-token 0d8bcce3-3789-4dad-a51d-c5ec8b0b0281
+> sources.set_token {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","connection_id":"0d8bcce3-3789-4dad-a51d-c5ec8b0b0281","token":"synthetic-source-token"}
+Stored the token for source 0d8bcce3-3789-4dad-a51d-c5ec8b0b0281
+exit 0
+
+$ taskline source set-token 0d8bcce3-3789-4dad-a51d-c5ec8b0b0281 --json
+> sources.set_token {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","connection_id":"0d8bcce3-3789-4dad-a51d-c5ec8b0b0281","token":"synthetic-source-token"}
+{
+  "id": "0d8bcce3-3789-4dad-a51d-c5ec8b0b0281",
+  "revision": 0,
+  "provider": "github",
+  "account": "example",
+  "resources": [],
+  "access_profile_id": "",
+  "created_at": "0001-01-01T00:00:00Z"
+}
+exit 0
+
+$ taskline source set-token 0d8bcce3-3789-4dad-a51d-c5ec8b0b0281
+! taskline: the token is empty: pass it on standard input or name its file with --token-file
+exit 1
+
+$ taskline source schedule 0d8bcce3-3789-4dad-a51d-c5ec8b0b0281 repo:example/project --every 1s --revision 0
+> sources.set_schedule {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","idempotency_key":"f9d749a6-837b-4b72-a0c3-84252397c4e5","connection_id":"0d8bcce3-3789-4dad-a51d-c5ec8b0b0281","resource":"repo:example/project","expected_revision":0,"schedule":{"kind":"interval","every_seconds":1},"capability":"delta","enabled":true}
+0d8bcce3-3789-4dad-a51d-c5ec8b0b0281 "repo:example/project", scheduled, revision 4 (applied)
+exit 0
+
+$ taskline source schedule 0d8bcce3-3789-4dad-a51d-c5ec8b0b0281 repo:example/project --every 90m --adaptive-min 1s --adaptive-max 2h --jitter 0s --revision 3
+> sources.set_schedule {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","idempotency_key":"4f09b52a-23c6-4e32-9a23-d8e9b74961f7","connection_id":"0d8bcce3-3789-4dad-a51d-c5ec8b0b0281","resource":"repo:example/project","expected_revision":3,"schedule":{"kind":"interval","every_seconds":5400,"adaptive_min_seconds":1,"adaptive_max_seconds":7200},"capability":"delta","enabled":true}
+0d8bcce3-3789-4dad-a51d-c5ec8b0b0281 "repo:example/project", scheduled, revision 3 -> 4 (applied)
+exit 0
+
+$ taskline source schedule 0d8bcce3-3789-4dad-a51d-c5ec8b0b0281 repo:example/project --every 90m --adaptive-min 15m --adaptive-max 1s --paused --revision 3
+> sources.set_schedule {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","idempotency_key":"1574b6e2-753c-487f-9576-ebb77f1ad701","connection_id":"0d8bcce3-3789-4dad-a51d-c5ec8b0b0281","resource":"repo:example/project","expected_revision":3,"schedule":{"kind":"interval","every_seconds":5400,"adaptive_min_seconds":900,"adaptive_max_seconds":1},"capability":"delta","enabled":false}
+0d8bcce3-3789-4dad-a51d-c5ec8b0b0281 "repo:example/project", scheduled, revision 3 -> 4 (applied)
+exit 0
+
+$ taskline source schedule 0d8bcce3-3789-4dad-a51d-c5ec8b0b0281 repo:example/project --every 1h --revision -1
+! taskline: --revision must be the last schedule revision or 0 when creating it
+exit 1
+
+$ taskline source schedule 0d8bcce3-3789-4dad-a51d-c5ec8b0b0281 repo:example/project --every 1h --jitter -1s --revision 0
+! taskline: --jitter must be a nonnegative whole number of seconds
+exit 1
+
+$ taskline source schedule 0d8bcce3-3789-4dad-a51d-c5ec8b0b0281 repo:example/project --every 1h --jitter 1500ms --revision 0
+! taskline: --jitter must be a nonnegative whole number of seconds
+exit 1
+
+$ taskline source schedule 0d8bcce3-3789-4dad-a51d-c5ec8b0b0281 repo:example/project --every 999ms --revision 0
+! taskline: --every must be a positive whole number of seconds
+exit 1
+
+$ taskline source schedule 0d8bcce3-3789-4dad-a51d-c5ec8b0b0281 repo:example/project --every 1500ms --revision 0
+! taskline: --every must be a positive whole number of seconds
+exit 1
+
+$ taskline source schedule 0d8bcce3-3789-4dad-a51d-c5ec8b0b0281 repo:example/project --every 1h --adaptive-min 0s --adaptive-max 2h --revision 0
+! taskline: --adaptive-min and --adaptive-max must be positive whole numbers of seconds
+exit 1
+
+$ taskline source schedule 0d8bcce3-3789-4dad-a51d-c5ec8b0b0281 repo:example/project --every 1h --adaptive-min 1s --adaptive-max 0s --revision 0
+! taskline: --adaptive-min and --adaptive-max must be positive whole numbers of seconds
+exit 1
+
+$ taskline source schedule 0d8bcce3-3789-4dad-a51d-c5ec8b0b0281 repo:example/project --every 1h --adaptive-min 1500ms --adaptive-max 2h --revision 0
+! taskline: --adaptive-min and --adaptive-max must be positive whole numbers of seconds
+exit 1
+
+$ taskline source schedule 0d8bcce3-3789-4dad-a51d-c5ec8b0b0281 repo:example/project --every 1h --adaptive-min 1s --adaptive-max 2500ms --revision 0
+! taskline: --adaptive-min and --adaptive-max must be positive whole numbers of seconds
+exit 1
+

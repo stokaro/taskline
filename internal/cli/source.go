@@ -164,28 +164,32 @@ func (f *sourceScheduleFlags) register(cmd *cobra.Command) {
 }
 
 func (f *sourceScheduleFlags) schedule(cmd *cobra.Command) (ipc.Schedule, error) {
-	switch {
-	case f.revision < 0:
+	if f.revision < 0 {
 		return ipc.Schedule{}, errors.New("--revision must be the last schedule revision or 0 when creating it")
-	case f.jitter < 0 || f.jitter%time.Second != 0:
+	}
+	if f.jitter < 0 || f.jitter%time.Second != 0 {
 		return ipc.Schedule{}, errors.New("--jitter must be a nonnegative whole number of seconds")
-	case cmd.Flags().Changed("cron"):
+	}
+	if cmd.Flags().Changed("cron") {
 		if strings.TrimSpace(f.cron) == "" || strings.TrimSpace(f.zone) == "" {
 			return ipc.Schedule{}, errors.New("--cron requires a five-field expression and --zone")
 		}
 		return ipc.Schedule{Kind: "cron", Cron: f.cron, Zone: f.zone}, nil
-	case f.every < time.Second || f.every%time.Second != 0:
-		return ipc.Schedule{}, errors.New("--every must be a positive whole number of seconds")
-	case cmd.Flags().Changed("adaptive-min") &&
-		(f.adaptiveMin < time.Second || f.adaptiveMax < time.Second || f.adaptiveMin%time.Second != 0 || f.adaptiveMax%time.Second != 0):
-		return ipc.Schedule{}, errors.New("--adaptive-min and --adaptive-max must be positive whole numbers of seconds")
-	default:
-		return ipc.Schedule{
-			Kind: "interval", EverySeconds: int64(f.every / time.Second), Zone: f.zone,
-			AdaptiveMinSeconds: int64(f.adaptiveMin / time.Second), AdaptiveMaxSeconds: int64(f.adaptiveMax / time.Second),
-		}, nil
 	}
+	if !wholeSeconds(f.every) {
+		return ipc.Schedule{}, errors.New("--every must be a positive whole number of seconds")
+	}
+	if cmd.Flags().Changed("adaptive-min") && (!wholeSeconds(f.adaptiveMin) || !wholeSeconds(f.adaptiveMax)) {
+		return ipc.Schedule{}, errors.New("--adaptive-min and --adaptive-max must be positive whole numbers of seconds")
+	}
+	return ipc.Schedule{
+		Kind: "interval", EverySeconds: int64(f.every / time.Second), Zone: f.zone,
+		AdaptiveMinSeconds: int64(f.adaptiveMin / time.Second), AdaptiveMaxSeconds: int64(f.adaptiveMax / time.Second),
+	}, nil
 }
+
+// wholeSeconds reports whether d is a positive whole number of seconds.
+func wholeSeconds(d time.Duration) bool { return d > 0 && d%time.Second == 0 }
 
 func sourceRefreshCmd(env Env) *cobra.Command {
 	var flags mutationFlags

@@ -1,0 +1,163 @@
+$ taskline flow get refresh
+> flows.get {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","flow_id":"refresh"}
+{
+  "flow_id": "refresh",
+  "record_id": "7bed8af9-9780-4124-ba8e-ac522d2cbb5c",
+  "revision": 2,
+  "latest_version": 2,
+  "active_version": 1,
+  "previous_version": 0
+}
+exit 0
+
+$ taskline flow get refresh 2
+> flows.get {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","flow_id":"refresh","version":2}
+{
+  "flow_id": "refresh",
+  "record_id": "7bed8af9-9780-4124-ba8e-ac522d2cbb5c",
+  "revision": 2,
+  "latest_version": 2,
+  "active_version": 1,
+  "previous_version": 0
+}
+exit 0
+
+$ taskline flow get refresh 0
+! taskline: the flow version must be a positive integer
+exit 1
+
+$ taskline flow get refresh two
+! taskline: the flow version must be a positive integer
+exit 1
+
+$ taskline flow runs refresh
+> flows.runs {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","flow_id":"refresh","limit":50}
+{
+  "runs": []
+}
+exit 0
+
+$ taskline flow runs refresh --limit 5
+> flows.runs {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","flow_id":"refresh","limit":5}
+{
+  "runs": []
+}
+exit 0
+
+$ taskline flow draft DIR/flow.json DIR/event.json --revision 1
+> flows.define {"change":{"workspace_id":"7a1c0000-0000-4000-8000-000000000002","idempotency_key":"d9080c31-d9ae-4fd1-80d9-623bf253ac0e","flow_id":"refresh","version":2,"expected_revision":1},"definition":"{\"schema\":1,\"id\":\"refresh\",\"version\":2,\"start\":\"read\",\"permissions\":[\"refresh\"],\"steps\":[{\"id\":\"read\",\"op\":\"refresh\"}]}","fixture":{"id":"e-1","evidence_id":"proof-1","connection_id":"source-1","resource":"northwind/guide","title":"","excerpt":"","status":"","provider":"","kind":""}}
+{
+  "outcome": "applied",
+  "command": "",
+  "commit_seq": 7,
+  "affected": [],
+  "flow": {
+    "flow_id": "refresh",
+    "record_id": "7bed8af9-9780-4124-ba8e-ac522d2cbb5c",
+    "revision": 2,
+    "latest_version": 2,
+    "active_version": 1,
+    "previous_version": 0
+  }
+}
+exit 0
+
+$ taskline flow draft DIR/flow.json DIR/event.json --key 7a1c0000-3333-4222-8333-444455556666
+> flows.define {"change":{"workspace_id":"7a1c0000-0000-4000-8000-000000000002","idempotency_key":"7a1c0000-3333-4222-8333-444455556666","flow_id":"refresh","version":2,"expected_revision":0},"definition":"{\"schema\":1,\"id\":\"refresh\",\"version\":2,\"start\":\"read\",\"permissions\":[\"refresh\"],\"steps\":[{\"id\":\"read\",\"op\":\"refresh\"}]}","fixture":{"id":"e-1","evidence_id":"proof-1","connection_id":"source-1","resource":"northwind/guide","title":"","excerpt":"","status":"","provider":"","kind":""}}
+{
+  "outcome": "applied",
+  "command": "",
+  "commit_seq": 7,
+  "affected": [],
+  "flow": {
+    "flow_id": "refresh",
+    "record_id": "7bed8af9-9780-4124-ba8e-ac522d2cbb5c",
+    "revision": 2,
+    "latest_version": 2,
+    "active_version": 1,
+    "previous_version": 0
+  }
+}
+exit 0
+
+$ taskline flow activate refresh 1 --revision 1
+> flows.activate {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","idempotency_key":"f9d749a6-837b-4b72-a0c3-84252397c4e5","flow_id":"refresh","version":1,"expected_revision":1}
+{
+  "outcome": "applied",
+  "command": "",
+  "commit_seq": 7,
+  "affected": [],
+  "flow": {
+    "flow_id": "refresh",
+    "record_id": "7bed8af9-9780-4124-ba8e-ac522d2cbb5c",
+    "revision": 2,
+    "latest_version": 2,
+    "active_version": 1,
+    "previous_version": 0
+  }
+}
+exit 0
+
+$ taskline flow activate refresh 1 --revision 0
+! taskline: --revision must be the current flow revision
+exit 1
+
+$ taskline flow shadow refresh 1 709fbad7-bdf1-42ae-af33-5c45c2fb76d2 --revision 2
+> flows.shadow {"change":{"workspace_id":"7a1c0000-0000-4000-8000-000000000002","idempotency_key":"4f09b52a-23c6-4e32-9a23-d8e9b74961f7","flow_id":"refresh","version":1,"expected_revision":2},"evidence_id":"709fbad7-bdf1-42ae-af33-5c45c2fb76d2"}
+{
+  "outcome": "applied",
+  "command": "",
+  "commit_seq": 7,
+  "affected": [],
+  "flow": {
+    "flow_id": "refresh",
+    "record_id": "7bed8af9-9780-4124-ba8e-ac522d2cbb5c",
+    "revision": 2,
+    "latest_version": 2,
+    "active_version": 1,
+    "previous_version": 0
+  }
+}
+exit 0
+
+$ taskline flow suggest 3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f --model example --endpoint https://example.test
+> flows.suggest {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","task_ids":["3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f"],"model":"example","endpoint":"https://example.test"}
+{
+  "attempts": 0,
+  "charged_tokens": 0
+}
+exit 0
+
+$ taskline flow suggest 3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f --model example
+! taskline: --model and --endpoint are required
+exit 1
+
+$ taskline flow suggest 3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f --endpoint https://example.test
+! taskline: --model and --endpoint are required
+exit 1
+
+$ taskline analyze 3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f --model example --endpoint https://example.test
+> analysis.excerpt {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","task_ids":["3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f"],"model":"example","endpoint":"https://example.test"}
+3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f (high confidence): "Due Friday"
+exit 0
+
+$ taskline analyze 3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f --model example --endpoint https://example.test --json
+> analysis.excerpt {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","task_ids":["3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f"],"model":"example","endpoint":"https://example.test"}
+{
+  "state": "excerpt",
+  "task_id": "3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f",
+  "excerpt": "Due Friday",
+  "confidence": "high",
+  "attempts": 0,
+  "charged_tokens": 0
+}
+exit 0
+
+$ taskline analyze 3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f --model example
+! taskline: --model and --endpoint are required
+exit 1
+
+$ taskline analyze 3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f --endpoint https://example.test
+! taskline: --model and --endpoint are required
+exit 1
+

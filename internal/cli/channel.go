@@ -33,10 +33,12 @@ func channelCmd(env Env) *cobra.Command {
 }
 
 // tokenHelp says where a channel command takes the token from.
-const tokenHelp = " The token is read from standard input, or from the file --token-file names, which only you may read " +
-	"(mode 0600). It is never taken from an argument and never printed: pipe it in, as in " +
-	"`pbpaste | taskline channel add work-bot --kind telegram`. A terminal is refused as the input, since it would " +
-	"show the token as you type."
+func tokenHelp() string {
+	return " The token is read from standard input, or from the file --token-file names, which only you may read " +
+		"(mode 0600). It is never taken from an argument and never printed: pipe it in, as in " +
+		"`pbpaste | taskline channel add work-bot --kind telegram`. A terminal is refused as the input, since it would " +
+		"show the token as you type."
+}
 
 // readProviderToken reads the provider token from the file, or from
 // standard input when no file is named, without the white space around
@@ -56,10 +58,10 @@ func readProviderToken(env Env, file string) (ipc.Token, error) {
 		return "", err
 	}
 	token := strings.TrimSpace(string(b))
-	switch {
-	case token == "":
+	if token == "" {
 		return "", errors.New("the token is empty: pass it on standard input or name its file with --token-file")
-	case len(token) > ipc.MaxTokenLength:
+	}
+	if len(token) > ipc.MaxTokenLength {
 		return "", errors.New("the token is longer than " + strconv.Itoa(ipc.MaxTokenLength) + " bytes")
 	}
 	return ipc.Token(token), nil
@@ -339,7 +341,7 @@ func channelAddCmd(env Env) *cobra.Command {
 		Long: "Add a notification channel and store its provider token in the core's secret store. NAME is 1 to 64 " +
 			"lowercase letters, digits and hyphens. A setting left out takes its default: both directions, the title " +
 			"of a task, urgent tasks only, a grace of five minutes, no quiet hours and personal tasks only. The channel " +
-			"talks to nobody until it is paired: taskline channel pair NAME." + tokenHelp + " When the token cannot be " +
+			"talks to nobody until it is paired: taskline channel pair NAME." + tokenHelp() + " When the token cannot be " +
 			"stored, the channel exists without it and the error says so; taskline channel set-token NAME stores it.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -390,7 +392,7 @@ func channelSetTokenCmd(env Env) *cobra.Command {
 		Use:   "set-token NAME",
 		Short: "Replace the provider token of a channel",
 		Long: "Replace the provider token of a channel in the core's secret store. The channel keeps its pairing, and " +
-			"the actions of messages already sent keep working." + tokenHelp,
+			"the actions of messages already sent keep working." + tokenHelp(),
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			token, err := readProviderToken(env, file)
@@ -702,14 +704,13 @@ func pausedText(c *ipc.Channel) string {
 // since the last success with the number of failed calls, ok after a
 // success, or a dash before any call.
 func healthText(h ipc.ChannelHealth) string {
-	switch {
-	case h.Fault != "":
+	if h.Fault != "" {
 		return string(h.Fault) + " x" + strconv.Itoa(h.Failures)
-	case !h.LastOKAt.IsZero():
-		return "ok"
-	default:
-		return noValue
 	}
+	if !h.LastOKAt.IsZero() {
+		return "ok"
+	}
+	return noValue
 }
 
 // refusalsText lists the refused updates by reason, such as "spoofed 3,

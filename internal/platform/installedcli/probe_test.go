@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -64,7 +65,12 @@ func TestProbeFollowsCancellation(t *testing.T) {
 func executable(t *testing.T, body string) string {
 	t.Helper()
 	file := filepath.Join(t.TempDir(), "installed binary")
+	// A process that a parallel subtest forks while the file is open for
+	// writing inherits the descriptor until it execs, and starting the file
+	// then fails with ETXTBSY. No fork begins while the lock is held.
+	syscall.ForkLock.RLock()
 	err := os.WriteFile(file, []byte("#!/bin/sh\n"+body+"\n"), 0o700) // #nosec G306 -- owner-only executable test fixture
+	syscall.ForkLock.RUnlock()
 	qt.Assert(t, err, qt.IsNil)
 	return file
 }
