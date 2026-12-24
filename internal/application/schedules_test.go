@@ -361,6 +361,7 @@ func TestChangingTheSchedule(t *testing.T) {
 	c.Assert(s.Revision, qt.Equals, domain.Revision(2))
 	c.Assert(s.Reason, qt.Equals, application.RefreshPaused)
 	c.Assert(s.Run.IsZero(), qt.IsTrue)
+	c.Assert(s.Generation, qt.Equals, r.Generation+1, qt.Commentf("a fenced run's generation comes back to no other run"))
 	_, err = e.finish(r, application.RunOutcome{})
 	c.Assert(err, qt.ErrorIs, application.ErrRunFenced)
 	e.clock.advance(48 * time.Hour)
@@ -468,6 +469,7 @@ func TestRestartResumesPendingProgress(t *testing.T) {
 	resumed := claim()
 	c.Assert(resumed.Trigger, qt.Equals, application.RunContinue)
 	c.Assert(resumed.Occurrence, qt.Equals, first.Occurrence)
+	c.Assert(resumed.Generation, qt.Equals, first.Generation+2, qt.Commentf("the recovery and the claim each start a generation"))
 	k.maxPages = 0
 	rest := k.scan(run{})
 	c.Assert(rest.err, qt.IsNil)
