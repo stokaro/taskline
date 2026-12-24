@@ -166,9 +166,9 @@ struct GroupNameSheet: View {
         }
         .padding(20)
         .frame(width: 340)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(Text(verbatim: title))
-        .hostingViewLabel(title, namesWindow: true)
+        // The title names the sheet. The group in it would read "New Group,
+        // group", so it is named for what it holds.
+        .hostingViewLabel(String(localized: "Name"), window: title)
         .onAppear {
             if case .rename(let id) = sheet {
                 name = store.groupRow(id)?.name ?? ""

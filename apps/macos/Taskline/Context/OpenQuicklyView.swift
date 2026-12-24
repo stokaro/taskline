@@ -122,12 +122,14 @@ private struct OpenQuicklyList: View {
                             .id(item.id)
                         }
                     }
+                    // A lazy stack is an element of its own in the scroll
+                    // view, and has no name unless it gets one here.
+                    .accessibilityElement(children: .contain)
+                    .accessibilityLabel(Text("Search Results"))
                 }
                 .scrollBounceBehavior(.basedOnSize)
                 .frame(maxHeight: 360)
                 .fixedSize(horizontal: false, vertical: true)
-                .accessibilityElement(children: .contain)
-                .accessibilityLabel(Text("Search Results"))
                 .accessibilityIdentifier("openQuickly.list")
                 .onChange(of: list.selection) {
                     if let item = list.selectedItem { proxy.scrollTo(item.id) }

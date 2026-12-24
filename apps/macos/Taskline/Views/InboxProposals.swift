@@ -89,6 +89,8 @@ struct InboxProposals: View {
                         }
                     }
                     .padding(.trailing, 12)
+                    .accessibilityElement(children: .contain)
+                    .accessibilityLabel(Text("Capture Proposals"))
                 }
             }
             HStack {

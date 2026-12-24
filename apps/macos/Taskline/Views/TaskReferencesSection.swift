@@ -270,7 +270,7 @@ struct ReferenceForm: View {
         .frame(width: 320)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(formTitle))
-        .hostingViewLabel(String(localized: formTitle), namesWindow: true)
+        .hostingViewLabel(String(localized: formTitle), window: String(localized: formTitle))
         .onSubmit(save)
         .onAppear {
             if case .label(_, let current) = kind { label = current }

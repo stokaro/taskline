@@ -413,7 +413,7 @@ private struct TimeZoneList: View {
             .accessibilityLabel(Text("Time Zones"))
         }
         .frame(width: 300, height: 360)
-        .hostingViewLabel(String(localized: "Time Zones"), namesWindow: true)
+        .hostingViewLabel(String(localized: "Time Zones"), window: String(localized: "Time Zones"))
     }
 
     private var query: String { search.trimmingCharacters(in: .whitespaces) }

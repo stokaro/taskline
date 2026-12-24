@@ -42,12 +42,14 @@ struct MenuContent: View {
                         }
                     }
                     .animation(.default, value: rows)
+                    // A lazy stack is an element of its own in the scroll
+                    // view, and has no name unless it gets one here.
+                    .accessibilityElement(children: .contain)
+                    .accessibilityLabel(TaskSearch(model.menuSearch).isEmpty ? Text("Tasks") : Text("Search Results"))
                 }
                 .scrollBounceBehavior(.basedOnSize)
                 .frame(maxHeight: 320)
                 .fixedSize(horizontal: false, vertical: true)
-                .accessibilityElement(children: .contain)
-                .accessibilityLabel(TaskSearch(model.menuSearch).isEmpty ? Text("Tasks") : Text("Search Results"))
                 .accessibilityIdentifier("menu.list")
             }
 
@@ -83,7 +85,7 @@ struct MenuContent: View {
         }
         .padding(14)
         .frame(width: 360)
-        .hostingViewLabel(String(localized: "Taskline"), namesWindow: true)
+        .hostingViewLabel(String(localized: "Taskline"), window: String(localized: "Taskline"))
         .background {
             // The menu handles its own shortcuts, since the app may not be
             // active and has no menu bar then (docs/ux.md §2). Cmd+Return
