@@ -356,10 +356,7 @@ func (s *Store) ExportFile(ctx context.Context, dst string) (Manifest, error) {
 		return Manifest{}, errx.Wrap("create the export file", err)
 	}
 	m, err := s.Export(ctx, tmp)
-	if err == nil {
-		err = errx.Wrap("write the export", tmp.Sync())
-	}
-	err = errors.Join(err, errx.Wrap("write the export", tmp.Close()))
+	err = errors.Join(err, errx.Wrap("write the export", errors.Join(tmp.Sync(), tmp.Close())))
 	if err == nil {
 		err = errx.Wrap("publish the export", publish(tmp.Name(), dst, os.Link))
 	}

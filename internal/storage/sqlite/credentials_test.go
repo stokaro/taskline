@@ -113,6 +113,12 @@ func TestManagedCredentials(t *testing.T) {
 	_, err = svc.SettleAttempt(ctx, e.ws, first.Reservation, domain.AttemptUsage{Accounting: domain.UsageMeasured},
 		domain.CredentialOutcome{Success: true})
 	c.Assert(err, qt.ErrorIs, domain.ErrValidation, qt.Commentf("an attempt settles once"))
+	err = e.s.Update(ctx, func(ctx context.Context, tx application.Tx) error {
+		settled, rerr := tx.Reservation(ctx, e.ws, first.Reservation)
+		c.Check(rerr, qt.IsNil)
+		return tx.SettleReservation(ctx, settled)
+	})
+	c.Assert(err, qt.ErrorIs, application.ErrRevisionConflict, qt.Commentf("nor does the store settle it again"))
 	e.f.clock.advance(2 * time.Minute)
 	open, err := svc.ReserveAttempt(ctx, e.ws, application.AttemptRequest{Run: run.ID(), Credential: id, Tokens: 500})
 	c.Assert(err, qt.IsNil)

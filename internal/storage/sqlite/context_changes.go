@@ -17,10 +17,7 @@ func (t txn) AppendContextChange(ctx context.Context, item *domain.ContextItem) 
             (workspace_id, target_kind, target_id, item_id, item_revision, recorded_at)
           VALUES (?, ?, ?, ?, ?, ?)`, item.Workspace.String(), item.Target.Kind(), item.Target.ID(), item.ID.String(),
 		int64(item.Revision), formatTime(item.RecordedAt))
-	if err != nil {
-		return insertError("append a material context change", err)
-	}
-	return nil
+	return insertError("append a material context change", err)
 }
 
 func (t txn) AppendEvidenceContextChanges(ctx context.Context, ws domain.WorkspaceID, source domain.EvidenceRef, at time.Time) error {
@@ -78,10 +75,7 @@ func (t txn) ExposeContextChange(ctx context.Context, ws domain.WorkspaceID, p d
 	_, err := t.tx.ExecContext(ctx, `INSERT INTO context_change_reads (workspace_id, principal_id, change_sequence, exposed_at)
           VALUES (?, ?, ?, ?) ON CONFLICT (workspace_id, principal_id, change_sequence) DO NOTHING`,
 		ws.String(), p.String(), sequence, formatTime(at))
-	if err != nil {
-		return insertError("record the exposed context change", err)
-	}
-	return nil
+	return insertError("record the exposed context change", err)
 }
 
 func (t txn) MarkContextChangeSeen(ctx context.Context, q application.ContextChangeQuery, sequence int64, at time.Time) (bool, error) {

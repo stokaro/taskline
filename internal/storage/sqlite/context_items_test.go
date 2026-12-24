@@ -88,3 +88,31 @@ func recordSourceContextItem(c *qt.C, e *collectionEnv, external, text string, t
 	c.Assert(ok, qt.IsTrue)
 	return item.Item
 }
+
+// TestAContextItemKeepsEveryCitation: an item that cites two sources reads
+// back with both, and is a dependent of each.
+func TestAContextItemKeepsEveryCitation(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newCollectionEnv(c, fake.Config{})
+	e.put("a", "Review date December 10", 1)
+	e.put("b", "Release lead assigned", 2)
+	e.scan(c)
+	var refs []domain.EvidenceRef
+	for _, p := range e.proposals(c) {
+		refs = append(refs, domain.EvidenceRef{Evidence: p.Evidence.ID, Revision: p.Evidence.Revision})
+	}
+	c.Assert(refs, qt.HasLen, 2)
+	_, err := e.svc.RecordContextItem(bounded(c), e.owner, application.RecordContextItem{
+		Workspace: e.ws, Key: e.f.key(), Statement: domain.ContextStatement{
+			Kind: domain.ContextFact, State: domain.ContextCurrent, Text: "The lead reviews on December 10.", Evidence: refs,
+		},
+	})
+	c.Assert(err, qt.IsNil)
+	for _, ref := range refs {
+		page, err := e.svc.ListContextItems(bounded(c), e.owner, application.ListContextItems{Workspace: e.ws, Evidence: ref.Evidence})
+		c.Assert(err, qt.IsNil)
+		c.Assert(page.Items, qt.HasLen, 1)
+		c.Assert(page.Items[0].Item.Statement.Evidence, qt.HasLen, 2)
+	}
+}

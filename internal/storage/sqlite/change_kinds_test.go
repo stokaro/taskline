@@ -42,10 +42,10 @@ func TestEveryKindOfChangeReadsBack(t *testing.T) {
 	c.Assert(err, qt.IsNil)
 	source, ok := added.Entity.(application.SourceConnectionEntity)
 	c.Assert(ok, qt.IsTrue)
-	_, err = svc.ScheduleSource(ctx, e.owner, application.ScheduleSource{Key: e.f.key(), SetSourceSchedule: application.SetSourceSchedule{
-		Workspace: e.ws, Connection: source.Connection.ID(), Resource: "example/first", Capability: domain.CapabilitySearch,
-		Schedule: schedule.Schedule{Kind: schedule.KindInterval, Every: time.Hour}, Enabled: true,
-	}})
+	_, err = svc.ScheduleSource(ctx, e.owner, application.ScheduleSource{
+		Workspace: e.ws, Key: e.f.key(), Connection: source.Connection.ID(), Resource: "example/first",
+		Capability: domain.CapabilitySearch, Schedule: schedule.Schedule{Kind: schedule.KindInterval, Every: time.Hour}, Enabled: true,
+	})
 	c.Assert(err, qt.IsNil)
 	task := reviewTask(c, e, "Prepare the project briefing")
 	setTaskReview(c, e, task.ID(), 0, e.f.clock.Now().Add(time.Hour), true)
