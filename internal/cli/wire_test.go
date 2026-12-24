@@ -436,6 +436,25 @@ func TestProviderTokensHaveALimit(t *testing.T) {
 	h.env.Stdin = strings.NewReader(longest + "k")
 	c.Assert(h.fails("source", "set-token", sourceConnectionID), qt.Contains, "the token is longer than ")
 	c.Assert(w.take(), qt.HasLen, 0)
+
+	// The line end of a file is not part of the token it holds.
+	file := filepath.Join(c.TempDir(), "token")
+	c.Assert(os.WriteFile(file, []byte(longest+"\r\n"), 0o600), qt.IsNil)
+	h.ok("source", "set-token", "--token-file", file, sourceConnectionID)
+	c.Assert(strings.Join(w.take(), ""), qt.Contains, `"token":"`+longest+`"`)
+	c.Assert(os.WriteFile(file, []byte(longest+"k"), 0o600), qt.IsNil)
+	c.Assert(h.fails("source", "set-token", "--token-file", file, sourceConnectionID), qt.Contains, "the token is longer than ")
+}
+
+// TestQuietHoursAreCheckedWithoutACore: a mistake in the flag is reported
+// as such, whether or not a core runs.
+func TestQuietHoursAreCheckedWithoutACore(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	h := newHarness(c)
+	h.env.Stdin = strings.NewReader("synthetic-token")
+	c.Assert(h.fails("channel", "add", "late", "--kind", "telegram", "--quiet", "22:00"), qt.Contains,
+		"--quiet: the quiet hours are written HH:MM-HH:MM")
 }
 
 // TestRelationsGetTheGivenID: the ID that --id names, or a new one, is in
