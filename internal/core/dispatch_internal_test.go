@@ -7,6 +7,7 @@ package core
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -388,6 +389,39 @@ func TestDispatchMissingKeyNeedsAttention(t *testing.T) {
 	c.Assert(e.claude.seen(), qt.HasLen, 0)
 	c.Assert(e.gpt.seen(), qt.HasLen, 1)
 	c.Assert(e.standing(first.Control.ID()).Health.State(), qt.Equals, domain.HealthNeedsAttention)
+}
+
+// TestDispatchWithoutAnAdapterEndsTheRequest checks that a provider this
+// build has no adapter for is an error of the core, not of the key.
+func TestDispatchWithoutAnAdapterEndsTheRequest(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newDispatchEnv(c)
+	delete(e.d.adapters, domain.ProviderAnthropic)
+	first := e.add("First", domain.ProviderAnthropic, domain.OrganizationID{}, 0, "sk-first")
+	e.add("Second", domain.ProviderOpenAI, domain.OrganizationID{}, 1, "sk-second")
+	run := e.run(10000)
+	task := e.task("Call the dentist", domain.OrganizationID{})
+	_, err := e.send(run, task)
+	c.Assert(err, qt.ErrorMatches, "no adapter serves the provider anthropic")
+	c.Assert(e.gpt.seen(), qt.HasLen, 0)
+	c.Assert(e.standing(first.Control.ID()).Health.State(), qt.Not(qt.Equals), domain.HealthNeedsAttention)
+
+	// A secret store that fails is reported as it is.
+	broken := errors.New("the keychain is locked")
+	e.d.keys = credentialSecrets{store: failingSecrets{err: broken}, scope: e.keys.scope}
+	_, err = e.send(run, task)
+	c.Assert(err, qt.ErrorIs, broken)
+}
+
+// failingSecrets is a secret store whose reads fail.
+type failingSecrets struct {
+	secrets.Store
+	err error
+}
+
+func (f failingSecrets) Get(context.Context, secrets.Ref) (secrets.Value, error) {
+	return secrets.Value{}, f.err
 }
 
 // TestDispatchWithoutUsableCredential checks the refusal of a request no

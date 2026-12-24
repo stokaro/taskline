@@ -318,9 +318,7 @@ func serve(ctx context.Context, opts Options, ep *runtime.Endpoint) (target stri
 	}
 	// Use the core's namespaced secret store unless the caller supplies a
 	// separate store for the channels.
-	if opts.ChannelSecrets == nil && opts.Secrets != nil {
-		opts.ChannelSecrets = channelSecrets(opts.Secrets)
-	}
+	opts.ChannelSecrets = channelStore(opts)
 	chans := channelRunner(opts, svc, info.Owner)
 	srv := local.NewServer(local.Config{
 		Service: svc,
@@ -648,10 +646,10 @@ func Run(ctx context.Context, paths config.Paths, stdout, stderr io.Writer) erro
 	}
 	log := slog.New(logredact.Handler(slog.NewTextHandler(stderr, nil), domain.RedactClientTokens))
 	store, err := defaultSecrets()
-	switch {
-	case errors.Is(err, errNoSecretStore):
-		store = nil
-	case err != nil:
+	if errors.Is(err, errNoSecretStore) {
+		store, err = nil, nil
+	}
+	if err != nil {
 		return err
 	}
 	return ServeLocal(ctx, Options{
@@ -751,23 +749,28 @@ func hourlyPass(
 	}
 }
 
+// sourceAdapters returns the adapters of opts, or else those of this
+// build, which need a secret store for their keys.
+func sourceAdapters(opts Options) (collector.Adapters, error) {
+	if opts.Adapters != nil {
+		return opts.Adapters, nil
+	}
+	if opts.Secrets == nil {
+		return contract.NewRegistry()
+	}
+	keys := connectorSecrets(opts.Secrets)
+	return contract.NewRegistry(github.New(keys, nil), gmail.New(keys, nil), jira.New(keys, nil), linear.New(keys, nil),
+		slack.New(keys, nil))
+}
+
 // startSources starts the source scheduler under the request ID
 // boot-0-sources, which no request takes, with the adapters of opts.
 func startSources(
 	ctx context.Context, opts Options, svc *application.Service, owner domain.PrincipalID, boot string,
 ) (stop func(), err error) {
-	adapters := opts.Adapters
-	if adapters == nil {
-		var builtins []contract.Adapter
-		if opts.Secrets != nil {
-			keys := connectorSecrets(opts.Secrets)
-			builtins = append(builtins, github.New(keys, nil), gmail.New(keys, nil), jira.New(keys, nil),
-				linear.New(keys, nil), slack.New(keys, nil))
-		}
-		adapters, err = contract.NewRegistry(builtins...)
-		if err != nil {
-			return nil, err
-		}
+	adapters, err := sourceAdapters(opts)
+	if err != nil {
+		return nil, err
 	}
 	sources, err := newSourceScheduler(svc, adapters, owner, opts.Clock, opts.Logger)
 	if err != nil {

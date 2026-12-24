@@ -165,9 +165,10 @@ func (o ownedSecrets) Delete(ctx context.Context, ref string) error {
 // classify classifies an error of the secret store with the owner's
 // sentinels.
 func (o ownedSecrets) classify(err error) error {
-	switch {
-	case err == nil:
+	if err == nil {
 		return nil
+	}
+	switch {
 	case errors.Is(err, secrets.ErrNotFound):
 		return errx.Wrap("read the secret", err, o.notFound)
 	case errors.Is(err, secrets.ErrUnavailable):

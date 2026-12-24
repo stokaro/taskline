@@ -6,7 +6,9 @@ package core
 // minutes.
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"log/slog"
 	"path/filepath"
 	"slices"
@@ -24,6 +26,7 @@ import (
 	"github.com/stokaro/taskline/internal/connectors/fake"
 	"github.com/stokaro/taskline/internal/connectors/schedule"
 	"github.com/stokaro/taskline/internal/domain"
+	"github.com/stokaro/taskline/internal/keyrouting"
 	"github.com/stokaro/taskline/internal/platform/clock"
 	"github.com/stokaro/taskline/internal/platform/ids"
 	"github.com/stokaro/taskline/internal/platform/tz"
@@ -334,4 +337,168 @@ func TestRunSourcesLoopStops(t *testing.T) {
 		synctest.Wait()
 		stop()
 	})
+}
+
+// scriptedCore is a command layer whose answers a test sets, for what a
+// real store does not do on demand: endless due runs and failing calls.
+// Acquisition is refused, so each run ends at once without a source.
+type scriptedCore struct {
+	sourceCore
+	due       int
+	claims    int
+	finished  application.RunState
+	recovered int
+	pruned    int
+	prunes    int
+	next      time.Time
+
+	claimErr, finishErr, recoverErr, pruneErr, schedulesErr error
+	onClaim                                                 func()
+}
+
+func (*scriptedCore) Workspaces(context.Context, application.Actor) ([]domain.WorkspaceID, error) {
+	return make([]domain.WorkspaceID, 1), nil
+}
+
+func (s *scriptedCore) RecoverSourceRuns(context.Context, domain.PrincipalID, domain.WorkspaceID) (int, error) {
+	return s.recovered, s.recoverErr
+}
+
+func (s *scriptedCore) ClaimSourceRun(
+	context.Context, domain.PrincipalID, application.ClaimSourceRun,
+) (application.SourceRunClaim, bool, error) {
+	s.claims++
+	if s.onClaim != nil {
+		s.onClaim()
+	}
+	if s.claimErr != nil || s.claims > s.due {
+		return application.SourceRunClaim{}, false, s.claimErr
+	}
+	return application.SourceRunClaim{}, true, nil
+}
+
+func (*scriptedCore) RouteAcquisition(
+	context.Context, application.Actor, application.RouteAcquisition,
+) (keyrouting.AcquisitionGrant, error) {
+	return keyrouting.AcquisitionGrant{}, application.ErrForbidden
+}
+
+func (s *scriptedCore) FinishSourceRun(
+	context.Context, domain.PrincipalID, application.FinishSourceRun,
+) (application.SourceRun, error) {
+	return application.SourceRun{State: s.finished}, s.finishErr
+}
+
+func (s *scriptedCore) PruneEvidence(context.Context, domain.PrincipalID, application.PruneEvidence) (int, error) {
+	s.prunes++
+	return s.pruned, s.pruneErr
+}
+
+func (s *scriptedCore) SourceSchedules(
+	context.Context, domain.PrincipalID, domain.WorkspaceID,
+) ([]application.SourceSchedule, error) {
+	return []application.SourceSchedule{{Enabled: true, NextAt: s.next}}, s.schedulesErr
+}
+
+// scripted returns a scheduler over the core with its log.
+func scripted(c *qt.C, core *scriptedCore) (*sourceScheduler, *manualClock, *bytes.Buffer) {
+	c.Helper()
+	clk := &manualClock{now: time.Date(2026, time.December, 1, 9, 0, 0, 0, time.UTC)}
+	log, out := jsonLog()
+	owner, err := domain.ParsePrincipalID("00000000-0000-4000-8000-000000000001")
+	c.Assert(err, qt.IsNil)
+	s, err := newSourceScheduler(core, (*contract.Registry)(nil), owner, clk, log)
+	c.Assert(err, qt.IsNil)
+	return s, clk, out
+}
+
+// TestSourcePassIsBounded: a pass ends after [maxRunsPerPass] runs, and
+// the next one follows at once, however many are due.
+func TestSourcePassIsBounded(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	core := &scriptedCore{due: maxRunsPerPass + 5, finished: application.RunStateSucceeded}
+	s, _, log := scripted(c, core)
+	c.Assert(s.pass(c.Context()), qt.Equals, sourceMinWait)
+	c.Assert(core.claims, qt.Equals, maxRunsPerPass)
+	c.Assert(log.String(), qt.Equals, "", qt.Commentf("a run that succeeds is not news"))
+
+	core = &scriptedCore{due: maxRunsPerPass - 1, finished: application.RunStateSucceeded}
+	s, clk, _ := scripted(c, core)
+	core.next = clk.now.Add(20 * time.Second)
+	c.Assert(s.pass(c.Context()), qt.Equals, 20*time.Second, qt.Commentf("nothing more is due before the next slot"))
+	c.Assert(core.claims, qt.Equals, maxRunsPerPass)
+	core.schedulesErr = errors.New("no schedules")
+	c.Assert(s.pass(c.Context()), qt.Equals, sourcePoll)
+}
+
+// TestSourcePassReportsFailures: a failed run is a warning, and a failed
+// command ends the pass with an error in the log, unless the core stops.
+func TestSourcePassReportsFailures(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	run := func(ctx context.Context, core *scriptedCore) string {
+		s, _, log := scripted(c, core)
+		s.pass(ctx)
+		return log.String()
+	}
+	c.Check(run(c.Context(), &scriptedCore{due: 1, finished: application.RunStateFailed}), qt.Contains,
+		`{"level":"WARN","msg":"finished a source run"`)
+	broken := errors.New("the disk is full")
+	for _, core := range []*scriptedCore{{claimErr: broken}, {due: 3, finishErr: broken}} {
+		log := run(c.Context(), core)
+		c.Check(log, qt.Contains, `"msg":"the source scheduler stopped a pass"`)
+		c.Check(log, qt.Contains, "the disk is full")
+		c.Check(core.claims, qt.Equals, 1)
+	}
+	ctx, cancel := context.WithCancel(c.Context())
+	c.Check(run(ctx, &scriptedCore{claimErr: broken, onClaim: cancel}), qt.Equals, "", qt.Commentf("the core stops"))
+}
+
+func TestSourceRecoveryIsLogged(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	for _, tc := range []struct {
+		core scriptedCore
+		want string
+	}{
+		{scriptedCore{}, ""},
+		{scriptedCore{recovered: 2}, `"msg":"resumed source runs that an ended process left","runs":2`},
+		{scriptedCore{recoverErr: errors.New("no store")}, `"msg":"could not recover the source runs"`},
+	} {
+		s, _, log := scripted(c, &tc.core)
+		s.recover(c.Context())
+		c.Check(log.String() == "", qt.Equals, tc.want == "", qt.Commentf("%s", log))
+		c.Check(log.String(), qt.Contains, tc.want)
+	}
+}
+
+// TestExpiredEvidenceIsClearedHourly: once at start, then again when an
+// hour has passed or the clock was set back.
+func TestExpiredEvidenceIsClearedHourly(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	core := &scriptedCore{}
+	s, clk, log := scripted(c, core)
+	for _, step := range []struct {
+		advance time.Duration
+		prunes  int
+	}{
+		{0, 1}, {evidencePruneEvery - time.Second, 1}, {time.Second, 2}, {time.Minute, 2}, {-2 * time.Minute, 3},
+	} {
+		clk.advance(step.advance)
+		s.pass(c.Context())
+		c.Check(core.prunes, qt.Equals, step.prunes, qt.Commentf("after %v", step.advance))
+	}
+	c.Assert(log.String(), qt.Equals, "", qt.Commentf("nothing was cleared"))
+	core.pruned = 4
+	clk.advance(evidencePruneEvery)
+	s.pass(c.Context())
+	c.Assert(log.String(), qt.Contains, `"msg":"cleared the content of expired evidence","evidence":4`)
+	log.Reset()
+	core.pruneErr = errors.New("no store")
+	clk.advance(evidencePruneEvery)
+	s.pass(c.Context())
+	c.Assert(log.String(), qt.Contains, `"msg":"could not clear expired evidence"`)
+	c.Assert(log.String(), qt.Not(qt.Contains), `"msg":"cleared`)
 }

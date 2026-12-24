@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/stokaro/taskline/internal/application"
@@ -184,7 +185,7 @@ func outcomeOf(res collector.Result, err error) application.RunOutcome {
 		return out
 	}
 	out.RetryAfter, _ = contract.RetryAfter(err)
-	switch class := contract.ClassOf(err); {
+	switch {
 	case errors.Is(err, collector.ErrNoAdapter):
 		out.Failure, out.Blocked = "no_adapter", true
 	case errors.Is(err, application.ErrSourceMoved):
@@ -193,12 +194,16 @@ func outcomeOf(res collector.Result, err error) application.RunOutcome {
 		errors.Is(err, domain.ErrValidation), errors.Is(err, application.ErrNotFound):
 		// Acquisition routing refused the job, or its connection is gone.
 		out.Failure, out.Blocked = "refused", true
-	case class == contract.ClassAccessDenied, class == contract.ClassNeedsUserAction, class == contract.ClassUnavailable:
-		out.Failure, out.Blocked = string(class), true
 	default:
-		out.Failure = string(class)
+		class := contract.ClassOf(err)
+		out.Failure, out.Blocked = string(class), slices.Contains(blockedClasses(), class)
 	}
 	return out
+}
+
+// blockedClasses returns the failures that a retry alone does not end.
+func blockedClasses() []contract.Class {
+	return []contract.Class{contract.ClassAccessDenied, contract.ClassNeedsUserAction, contract.ClassUnavailable}
 }
 
 // prune clears the content of expired evidence of every workspace when

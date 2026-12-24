@@ -25,14 +25,32 @@ func channelRunner(opts Options, svc *application.Service, owner domain.Principa
 	if opts.ChannelSecrets == nil {
 		return nil
 	}
-	adapters := opts.ChannelAdapters
-	if adapters == nil {
-		adapters = []channels.Adapter{telegram.New(telegram.Config{})}
-	}
 	return runner.New(runner.Config{
-		Commands: svc, Secrets: opts.ChannelSecrets, Adapters: adapters, Clock: opts.Clock, Owner: owner,
+		Commands: svc, Secrets: opts.ChannelSecrets, Adapters: channelAdapters(opts), Clock: opts.Clock, Owner: owner,
 		Holder: opts.BuildID + "/" + strconv.Itoa(os.Getpid()), Random: rand.Reader, Logger: opts.Logger,
 	})
+}
+
+// channelAdapters returns the adapters of opts, or else those of this
+// build.
+func channelAdapters(opts Options) []channels.Adapter {
+	if opts.ChannelAdapters == nil {
+		return []channels.Adapter{telegram.New(telegram.Config{})}
+	}
+	return opts.ChannelAdapters
+}
+
+// channelStore returns the store of the channels' secrets: the one of
+// opts, or else the channels' part of the core's own secret store, or nil
+// without either.
+func channelStore(opts Options) channels.SecretStore {
+	if opts.ChannelSecrets != nil {
+		return opts.ChannelSecrets
+	}
+	if opts.Secrets == nil {
+		return nil
+	}
+	return channelSecrets(opts.Secrets)
 }
 
 // channelControl returns the runner as the keeper of the channel secrets
@@ -53,11 +71,8 @@ func runChannels(ctx context.Context, r *runner.Runner, log *slog.Logger) (stop 
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		// Run returns only when its context ends; any other error would
-		// mean the channels stopped while the core serves.
-		if err := r.Run(runCtx); err != nil && runCtx.Err() == nil {
-			log.WarnContext(ctx, "channel runner stopped", slog.String("error", err.Error()))
-		}
+		// Run returns only when its context ends, with that context's error.
+		_ = r.Run(runCtx)
 	}()
 	return func() {
 		cancel()

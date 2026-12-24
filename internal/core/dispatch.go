@@ -179,10 +179,10 @@ func (d *dispatcher) dispatch(ctx context.Context, req dispatchRequest) (dispatc
 	for i := range ranking.Usable {
 		g := &ranking.Usable[i]
 		resp, next, err := d.attempt(ctx, req, g, call, tokens)
-		switch {
-		case err == nil:
+		if err == nil {
 			return resp, nil
-		case !next:
+		}
+		if !next {
 			return dispatchResult{}, err
 		}
 		if dd, ok := errors.AsType[*domain.BudgetDeferredError](err); ok {
@@ -229,10 +229,10 @@ func (d *dispatcher) attempt(
 	key, err := d.keys.key(ctx, a.SecretRef)
 	if err != nil || adapter == nil {
 		o := domain.CredentialOutcome{}
-		switch {
-		case errors.Is(err, secrets.ErrNotFound):
+		if errors.Is(err, secrets.ErrNotFound) {
 			o = domain.CredentialOutcome{Failure: domain.FailureCredential, Reason: "the key is missing from the secret store"}
-		case err == nil:
+		}
+		if err == nil {
 			err = errors.New("no adapter serves the provider " + string(a.Provider))
 		}
 		_, serr := d.svc.SettleAttempt(settleCtx, req.Workspace, a.Reservation,

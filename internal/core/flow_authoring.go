@@ -50,15 +50,16 @@ func (a noteAnalyzer) SuggestFlow(
 		return out, err
 	}
 	cost := reservation(call)
-	if cost > analysisCallLimit {
-		return out, domain.Invalid("task_ids", domain.ReasonTooMany, "the selected notes exceed the draft budget")
+	err = checkCallCost(cost, "draft")
+	if err != nil {
+		return out, err
 	}
 	return a.draftFlow(ctx, req, cost)
 }
 
 func (a noteAnalyzer) draftFlow(ctx context.Context, req dispatchRequest, cost int64) (out ipc.FlowSuggestion, err error) {
 	run, err := a.svc.StartInferenceRun(ctx, req.Workspace, application.NewRun{
-		Purpose: domain.PurposeAnalysis, Duration: analysisDuration, MaxAttempts: analysisAttempts,
+		Purpose: domain.PurposeAnalysis, Duration: analysisDuration(), MaxAttempts: analysisAttempts,
 		MaxTokens: analysisAttempts * cost,
 	})
 	if err != nil {
@@ -73,7 +74,7 @@ func (a noteAnalyzer) draftFlow(ctx context.Context, req dispatchRequest, cost i
 		out.RunID, out.Attempts, out.ChargedTokens = run.ID().String(), final.Record().Attempts, final.Record().Spent
 	}()
 	req.Run = run.ID()
-	callCtx, cancel := context.WithTimeout(ctx, analysisDuration)
+	callCtx, cancel := context.WithTimeout(ctx, analysisDuration())
 	defer cancel()
 	response, err := a.dispatcher.dispatch(callCtx, req)
 	if err != nil {
