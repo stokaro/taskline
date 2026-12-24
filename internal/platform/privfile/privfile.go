@@ -106,10 +106,10 @@ func (s *Staged) Discard() error {
 func Remove(dir, name string) error {
 	path := filepath.Join(dir, name)
 	err := os.Remove(path)
-	switch {
-	case errors.Is(err, fs.ErrNotExist):
+	if errors.Is(err, fs.ErrNotExist) {
 		return nil
-	case err != nil:
+	}
+	if err != nil {
 		return errx.Wrap("remove "+path, err)
 	}
 	return syncDir(dir)
@@ -155,26 +155,28 @@ func ensureDir(dir string) error {
 	if err != nil {
 		return errx.Wrap("inspect "+dir, err)
 	}
-	if err := checkOwned(dir, fi, true); err != nil {
+	if err := checkOwned(dir, fi, fs.ModeDir); err != nil {
 		return err
 	}
 	return ClearACL(dir)
 }
 
-// checkOwned checks that fi describes a file of the wanted kind that only
-// the effective user of this process owns and may reach.
-func checkOwned(path string, fi fs.FileInfo, dir bool) error {
+// checkOwned checks that fi describes a file of the wanted kind,
+// [fs.ModeDir] or 0 for a regular file, that only the effective user of
+// this process owns and may reach.
+func checkOwned(path string, fi fs.FileInfo, want fs.FileMode) error {
 	st, ok := fi.Sys().(*syscall.Stat_t)
-	switch {
-	case fi.Mode()&fs.ModeSymlink != 0:
+	if fi.Mode()&fs.ModeSymlink != 0 {
 		return insecure(path, "is a symbolic link")
-	case dir && !fi.IsDir():
-		return insecure(path, "is not a directory")
-	case !dir && !fi.Mode().IsRegular():
-		return insecure(path, "is not a regular file")
-	case !ok || int(st.Uid) != os.Geteuid():
+	}
+	if fi.Mode().Type() != want {
+		kinds := map[fs.FileMode]string{fs.ModeDir: "directory", 0: "regular file"}
+		return insecure(path, "is not a "+kinds[want])
+	}
+	if !ok || int(st.Uid) != os.Geteuid() {
 		return insecure(path, "is owned by another user")
-	case fi.Mode().Perm()&0o077 != 0:
+	}
+	if fi.Mode().Perm()&0o077 != 0 {
 		return insecure(path, "is open to other users (mode "+strconv.FormatUint(uint64(fi.Mode().Perm()), 8)+")")
 	}
 	return nil
@@ -199,5 +201,5 @@ func checkOpened(f *os.File, path string) error {
 	if err != nil {
 		return errx.Wrap("inspect "+path, err)
 	}
-	return checkOwned(path, fi, false)
+	return checkOwned(path, fi, 0)
 }
