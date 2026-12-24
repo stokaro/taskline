@@ -4,6 +4,10 @@ import XCTest
 /// line at a time after "ui: ". CI copies those lines to its log
 /// (scripts/native-xcode.sh), so a failure on a runner can be read without
 /// the result bundle. TestApp installs it.
+///
+/// XCTest records the runtime warnings of Xcode the same way, marked
+/// "[Internal]". They fail no test, and one of them would take the place of
+/// the failure the report is for.
 @MainActor
 final class FailureReport: NSObject, XCTestObservation {
     private var reported = ""
@@ -15,7 +19,7 @@ final class FailureReport: NSObject, XCTestObservation {
     }
 
     private func report(_ name: String, _ failure: String) {
-        guard reported != name else { return }
+        guard reported != name, !failure.hasPrefix("[Internal]") else { return }
         reported = name
         print("ui: \(name): \(failure)")
         let app = XCUIApplication()

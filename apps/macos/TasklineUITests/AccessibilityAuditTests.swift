@@ -29,6 +29,9 @@ final class AccessibilityAuditTests: XCTestCase {
             case .covered:
                 print("\(finding): skipped, a popover covers it")
                 return true
+            case .scrolledOut:
+                print("\(finding): skipped, it is scrolled out of view")
+                return true
             case .measured(let measurement):
                 print("\(finding): skipped, measured from its pixels: \(measurement.description)")
                 return true
@@ -42,147 +45,6 @@ final class AccessibilityAuditTests: XCTestCase {
         }
     }
 
-    /// The findings that are not the app's: two that come from what AppKit
-    /// draws, contrast that the audit misreads, and contrast of text that a
-    /// popover covers.
-    ///
-    /// While a text field has the keyboard focus, AppKit's field editor
-    /// edits it, and the audit finds an element that is not among its
-    /// parent's children, without naming it. A plain SwiftUI text field in
-    /// a test window gives it once the field has the focus and not before,
-    /// and each surface here gives it exactly while one of its fields has
-    /// the focus. There is one field editor, so only one such finding is
-    /// skipped; a second fails the test.
-    ///
-    /// The title of a window with a toolbar is AppKit's text, which spans
-    /// the toolbar from the sidebar button to the inspector button. With
-    /// the inspector shown, that frame lies over two backgrounds, and the
-    /// audit compares the two backgrounds with each other instead of the
-    /// text with either; the title itself is the system's color on them.
-    ///
-    /// The contrast audit misreads small text whose frame starts between
-    /// two points (Xcode 27.2, macOS 27). In a probe window, "Opens Quick
-    /// Capture from any app." in the caption style, #5C5C5C on white
-    /// (6.7:1), passed with its frame on a whole point and failed with it
-    /// .25, .5 and .75 points lower; in the primary label color (about
-    /// 15:1) it failed the same way. A text of a whole-point width passed
-    /// at every offset. In the subheadline style, three of seven strings
-    /// failed at .75 points. For a static text of one or two such lines
-    /// whose frame starts between two points, the test therefore measures
-    /// the contrast from the element's own screenshot at 2x
-    /// (RenderedContrast, checked by RenderedContrastTests) and fails it
-    /// below 4.5:1; any other contrast finding fails as before. This goes
-    /// once Xcode measures such text correctly (docs/quality-and-testing.md
-    /// §5.1).
-    ///
-    /// On a display at 1x, such as a CI runner's, the audit misreads text
-    /// of any size: it failed "Renew the lease" in a selected row, whose
-    /// own pixels show #242424 on #DCDCDC (11:1), and "Due", black on
-    /// #F0F0F0. There the test measures every static text's contrast
-    /// finding from its screenshot at 1x. Most of a stroke is antialiased
-    /// at 1x, a mix of the text and background colors. Between grays the
-    /// measured ratio is then at most the real one, and a pass holds; when
-    /// the text or the background is colored, a mix can read higher, so
-    /// such text needs 5.5:1 (RenderedContrast.chromaticMinimum).
-    ///
-    /// A popover can cover text of the window below, as the time zone list
-    /// covers the inspector on a 1024x768 screen. The audit then reads the
-    /// popover's pixels within that text's frame. A text that cannot be hit,
-    /// lies within a popover and is not one of its texts is skipped; the
-    /// surface without the popover audits it.
-    @MainActor
-    private final class KnownFindings {
-        enum Verdict {
-            case appKit
-            case covered
-            case measured(RenderedContrast.Measurement)
-            case fails(RenderedContrast.Measurement?)
-        }
-
-        /// The line heights of one and two lines of the caption (10 pt)
-        /// and subheadline (11 pt) styles.
-        static let smallTextHeights: Set<CGFloat> = [13, 14, 26, 28]
-
-        private let app: XCUIApplication
-        private let editing: Bool
-        /// The title and toolbar frame of each window that has a toolbar.
-        private let titles: [(String, CGRect)]
-        /// The frame of each popover and the frames of its texts, from one
-        /// snapshot each rather than a query per text. They are taken at the
-        /// first text that cannot be hit, after the audit read the frames it
-        /// reports: taken before it, a popover still in its open animation,
-        /// or a list in it that scrolled since, would hold its texts at other
-        /// frames, and none of them would be recognized as the popover's.
-        private lazy var popovers: [(frame: CGRect, texts: [CGRect])] = app.popovers.allElementsBoundByIndex
-            .compactMap { popover in
-                // A popover without a snapshot covers nothing: its findings fail.
-                guard let snapshot = try? popover.snapshot() else { return nil }
-                return (snapshot.frame, Self.textFrames(in: snapshot))
-            }
-        private var fieldEditorSkipped = false
-
-        init(_ app: XCUIApplication) {
-            self.app = app
-            editing = app.textFields.matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch.exists
-            titles = app.windows.allElementsBoundByIndex.compactMap { window in
-                let toolbar = window.toolbars.firstMatch
-                return toolbar.exists ? (window.title, toolbar.frame) : nil
-            }
-        }
-
-        private static func textFrames(in snapshot: any XCUIElementSnapshot) -> [CGRect] {
-            snapshot.children.flatMap { child in
-                (child.elementType == .staticText ? [child.frame] : []) + textFrames(in: child)
-            }
-        }
-
-        func verdict(on issue: XCUIAccessibilityAuditIssue) -> Verdict {
-            switch issue.auditType {
-            case .parentChild:
-                guard editing, issue.element == nil, !fieldEditorSkipped else { return .fails(nil) }
-                fieldEditorSkipped = true
-                return .appKit
-            case .contrast:
-                guard let element = issue.element, element.elementType == .staticText else { return .fails(nil) }
-                let frame = element.frame
-                if element.identifier.isEmpty, let text = element.value as? String,
-                    titles.contains(where: { title, toolbar in title == text && toolbar.contains(frame) })
-                {
-                    return .appKit
-                }
-                if covered(element, frame) {
-                    return .covered
-                }
-                let shot = element.screenshot().image.cgImage(forProposedRect: nil, context: nil, hints: nil)
-                guard let shot, frame.width >= 1 else { return .fails(nil) }
-                // The screenshot has the pixels of the display the text is on.
-                let scale = (Double(shot.width) / frame.width).rounded()
-                let misread =
-                    scale == 1
-                    || scale == 2 && Self.smallTextHeights.contains(frame.height)
-                        && frame.minY != frame.minY.rounded(.down)
-                guard misread, abs(Double(shot.width) - scale * frame.width) <= 2,
-                    let measurement = RenderedContrast.measure(shot)
-                else { return .fails(nil) }
-                let minimum = RenderedContrast.minimum(for: measurement, scale: scale)
-                return measurement.ratio >= minimum ? .measured(measurement) : .fails(measurement)
-            default:
-                return .fails(nil)
-            }
-        }
-
-        /// Whether a popover covers the text at frame: the text cannot be
-        /// hit, lies within the popover and is none of the popover's texts.
-        /// A text of the popover is recognized by its frame alone, so a
-        /// covered text never passes for one by having the same words.
-        private func covered(_ element: XCUIElement, _ frame: CGRect) -> Bool {
-            guard !element.isHittable, !popovers.isEmpty else { return false }
-            return popovers.contains { popover in
-                popover.frame.contains(frame) && !popover.texts.contains(frame)
-            }
-        }
-    }
-
     @MainActor
     func testTheWelcomeWindow() throws {
         let taskline = try TestApp("audit-welcome")
@@ -190,6 +52,9 @@ final class AccessibilityAuditTests: XCTestCase {
         taskline.app.launch()
         XCTAssert(taskline.getStarted.waitForExistence(timeout: 15))
         try audit(taskline.app, "welcome window")
+        // The rest of the window, which a small screen shows only scrolled.
+        taskline.app.windows["welcome"].scrollViews.firstMatch.scroll(byDeltaX: 0, deltaY: -1000)
+        try audit(taskline.app, "end of the welcome window")
         taskline.quit()
     }
 
@@ -481,7 +346,14 @@ final class AccessibilityAuditTests: XCTestCase {
         app.menuItems["Date and Time"].click()
         XCTAssert(app.datePickers["inspector.deadline.date"].waitForExistence(timeout: 10), "no date field")
         try audit(app, "deadline editor")
-        app.buttons["inspector.deadline.zone"].click()
+        // A small screen shows the deadline's state, which stands above the
+        // reminders, only scrolled.
+        let inspector = app.descendants(matching: .any)["inspector"].firstMatch
+        taskline.reveal(app.descendants(matching: .any)["inspector.reminder.add"].firstMatch, in: inspector)
+        try audit(app, "deadline editor, scrolled")
+        let zone = app.buttons["inspector.deadline.zone"]
+        taskline.reveal(zone, in: inspector)
+        zone.click()
         let search = app.textFields["inspector.deadline.zoneSearch"]
         XCTAssert(search.waitForExistence(timeout: 5), "the time zone list did not open")
         try audit(app, "time zone list")

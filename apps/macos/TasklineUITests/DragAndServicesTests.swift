@@ -45,12 +45,13 @@ final class DragAndServicesTests: XCTestCase {
             taskline.waitForValue(taskline.windowCapture, "Check the soil first"),
             "text dropped on the list did not become the draft")
 
-        // A task dropped on the capture panel is its title.
+        // A task dropped on the capture panel is its title. The panel opens
+        // over the first rows of the list, so the drag starts further down.
         app.typeKey("j", modifierFlags: [.control, .shift, .command])
         XCTAssert(taskline.panelCapture.waitForExistence(timeout: 10), "the shortcut did not open the panel")
-        plumber.drag(to: taskline.panelCapture)
+        plants.drag(to: taskline.panelCapture)
         XCTAssert(
-            taskline.waitForValue(taskline.panelCapture, "Call the plumber"),
+            taskline.waitForValue(taskline.panelCapture, "Water the plants"),
             "the task dropped on the panel did not become its title")
         app.typeKey(.escape, modifierFlags: [])
         taskline.quit()
