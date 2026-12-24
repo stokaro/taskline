@@ -17,6 +17,9 @@ ZONE_PACKAGES := ./internal/domain/ ./internal/platform/tz/ ./internal/config/ .
 ZONE_TESTS := Deadline|^TestUpgradeFromSchema
 ZONE_TEST_PACKAGES := ./internal/storage/sqlite/ ./internal/core/ ./cmd/taskline/
 
+# Turns the race instrumentation off in these packages only.
+RACE_GCFLAGS := $(foreach p,modernc.org/sqlite/lib modernc.org/libc modernc.org/memory,-gcflags=$(p)=-race=false)
+
 .PHONY: check ci fmt lint lint-selftest shell test race fuzz-smoke arch mod vuln cross plan actions secrets spell mutation native-check native-check-full native-notifications-setup native-ui screenshots images native-helper native-project native-app native-run native-lint native-test hooks print-guarded release-migrations
 
 ## check: fast local loop (format check, lint, unit tests, planning)
@@ -54,8 +57,12 @@ test:
 	TZ=Pacific/Chatham $(GO) test -count=1 -shuffle=on $(ZONE_PACKAGES)
 	TZ=Pacific/Chatham $(GO) test -count=1 -shuffle=on -run '$(ZONE_TESTS)' $(ZONE_TEST_PACKAGES)
 
+## race: every test under the race detector. The SQLite engine and its C
+## runtime, which are generated from C and synchronize through their own
+## mutexes, are not instrumented: the store tests replay every migration
+## and would take over 25 minutes. The driver and all our code still are.
 race:
-	$(GO) test -count=1 -race -timeout=25m ./...
+	$(GO) test -count=1 -race -timeout=25m $(RACE_GCFLAGS) ./...
 
 ## fuzz-smoke: run every fuzz target briefly (FUZZTIME, default 10s each)
 fuzz-smoke:
