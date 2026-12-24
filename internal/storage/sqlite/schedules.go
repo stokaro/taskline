@@ -84,7 +84,7 @@ func (t txn) SourceTaskPriority(
 
 func (t txn) SaveSourceSchedule(ctx context.Context, s application.SourceSchedule) error {
 	if err := s.Check(); err != nil {
-		return errx.Wrap("save the source schedule of "+s.Connection.String(), err)
+		return wrapRow("save the source schedule of", s.Connection.String(), err)
 	}
 	var every sql.NullInt64
 	if s.Schedule.Kind == schedule.KindInterval {
@@ -114,7 +114,7 @@ func (t txn) SaveSourceSchedule(ctx context.Context, s application.SourceSchedul
 		nullableTime(s.LastAttemptAt), nullableTime(s.LastCompleteAt), formatTime(s.CreatedAt), formatTime(s.UpdatedAt),
 		int64(s.Cadence.Minimum/time.Second), int64(s.Cadence.Maximum/time.Second), int64(s.Cadence.Interval/time.Second),
 		s.Cadence.Changed, nullable(string(s.Cadence.Reason)))
-	return errx.Wrap("save the source schedule of "+s.Connection.String(), err)
+	return wrapRow("save the source schedule of", s.Connection.String(), err)
 }
 
 func scanSchedule(row scanner) (application.SourceSchedule, error) {
@@ -187,8 +187,7 @@ func (t txn) SourceRun(ctx context.Context, ws domain.WorkspaceID, id domain.Sou
 	r, err := scanRun(t.tx.QueryRowContext(ctx, `SELECT `+runColumns+` FROM source_runs WHERE workspace_id = ? AND id = ?`,
 		ws.String(), id.String()))
 	if errors.Is(err, sql.ErrNoRows) {
-		return application.SourceRun{}, errx.Classify(errors.New("the source run "+id.String()+" does not exist"),
-			application.ErrNotFound)
+		return application.SourceRun{}, noRow("source run", id.String())
 	}
 	return r, err
 }
@@ -203,7 +202,7 @@ func (t txn) SourceRuns(
 
 func (t txn) SaveSourceRun(ctx context.Context, r application.SourceRun) error {
 	if err := r.Check(); err != nil {
-		return errx.Wrap("save source run "+r.ID.String(), err)
+		return wrapRow("save source run", r.ID.String(), err)
 	}
 	_, err := t.tx.ExecContext(ctx, `INSERT INTO source_runs (`+runColumns+`)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -216,7 +215,7 @@ func (t txn) SaveSourceRun(ctx context.Context, r application.SourceRun) error {
 		string(r.Trigger), r.Attempt, r.Missed, r.MissedTruncated, r.Generation, string(r.State), formatTime(r.StartedAt),
 		formatTime(r.LeaseUntil), nullableTime(r.FinishedAt), nullable(string(r.Coverage)), r.Pages, r.Changes, r.Expirations,
 		r.InFlight, nullable(r.Failure), nullableTime(r.RetryAt))
-	return errx.Wrap("save source run "+r.ID.String(), err)
+	return wrapRow("save source run", r.ID.String(), err)
 }
 
 func (t txn) TrimSourceRuns(ctx context.Context, ws domain.WorkspaceID, c domain.SourceConnectionID, resource string, keep int) error {
@@ -224,7 +223,7 @@ func (t txn) TrimSourceRuns(ctx context.Context, ws domain.WorkspaceID, c domain
 		 WHERE workspace_id = ?1 AND connection_id = ?2 AND resource = ?3 AND state <> 'running'
 		   AND id NOT IN (SELECT id FROM source_runs WHERE workspace_id = ?1 AND connection_id = ?2 AND resource = ?3
 		                   ORDER BY started_at DESC, id DESC LIMIT ?4)`, ws.String(), c.String(), resource, keep)
-	return errx.Wrap("trim the source runs of "+c.String(), err)
+	return wrapRow("trim the source runs of", c.String(), err)
 }
 
 func scanRun(row scanner) (application.SourceRun, error) {
@@ -264,7 +263,7 @@ func scanRun(row scanner) (application.SourceRun, error) {
 	r.RetryAt, err = parseOptional(retryAt, parseTime)
 	errs = append(errs, err, r.Check())
 	if joined := errors.Join(errs...); joined != nil {
-		return application.SourceRun{}, corrupt("read source run "+id, joined)
+		return application.SourceRun{}, corruptRow("source run", id, joined)
 	}
 	return r, nil
 }

@@ -12,13 +12,15 @@ import (
 	"github.com/stokaro/taskline/internal/domain"
 )
 
-// managedColumns selects a credential control of the alias c and the
-// health h that belongs to it.
+// managedColumns selects a credential control of the alias c, and the
+// health h and the budget b that belong to it.
 const managedColumns = `c.credential_id, c.workspace_id, c.revision, c.generation, c.name, c.provider, c.priority,
        c.state, c.paused_until, c.secret_ref, c.created_at, c.created_by, c.updated_at, c.updated_by,
        h.revision, h.generation, h.state, h.consecutive_failures, h.backoff_attempt, h.last_attempt_at,
        h.last_success_at, h.last_failure_at, h.last_failure_class, h.last_failure_reason, h.next_retry_at,
-       h.retry_after_until, h.probe_until, h.updated_at, ` + budgetColumns
+       h.retry_after_until, h.probe_until, h.updated_at,
+       b.revision, b.window_seconds, b.window_tokens, b.max_in_flight, b.window_start, b.spent,
+       b.reserved, b.in_flight, b.updated_at`
 
 const managedFrom = ` FROM credential_controls c
   JOIN credential_health h ON h.workspace_id = c.workspace_id AND h.credential_id = c.credential_id
@@ -30,8 +32,7 @@ func (t txn) ManagedCredential(
 	m, err := scanManaged(t.tx.QueryRowContext(ctx,
 		`SELECT `+managedColumns+managedFrom+` WHERE c.workspace_id = ? AND c.credential_id = ?`, ws.String(), id.String()))
 	if errors.Is(err, sql.ErrNoRows) {
-		return application.ManagedCredential{}, errx.Classify(
-			errors.New("the credential "+id.String()+" does not exist"), application.ErrNotFound)
+		return application.ManagedCredential{}, noRow("credential", id.String())
 	}
 	return m, err
 }
@@ -66,13 +67,13 @@ func (t txn) InsertManagedCredential(ctx context.Context, m application.ManagedC
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		append([]any{h.WorkspaceID.String(), h.Credential.String()}, credentialHealthArgs(h)...)...)
 	if err != nil {
-		return insertError("insert credential health "+c.ID.String(), err)
+		return insertRow("credential health", c.ID.String(), err)
 	}
 	b := m.Budget.Record()
 	_, err = t.tx.ExecContext(ctx, `INSERT INTO credential_budgets (revision, window_seconds, window_tokens,
 		    max_in_flight, window_start, spent, reserved, in_flight, updated_at, workspace_id, credential_id)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, budgetArgs(b)...)
-	return insertError("insert credential budget "+c.ID.String(), err)
+	return insertRow("credential budget", c.ID.String(), err)
 }
 
 func controlArgs(c domain.CredentialControlRecord) []any {
@@ -181,7 +182,7 @@ func scanManaged(row scanner) (application.ManagedCredential, error) {
 		}
 	}
 	if joined := errors.Join(errs...); joined != nil {
-		return application.ManagedCredential{}, corrupt("read managed credential "+id, joined)
+		return application.ManagedCredential{}, corruptRow("managed credential", id, joined)
 	}
 	h.Credential, h.WorkspaceID = c.ID, c.WorkspaceID
 	ctl, err := domain.RestoreCredentialControl(c)

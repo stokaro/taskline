@@ -94,12 +94,9 @@ func (t txn) advanceContextItemHead(ctx context.Context, i domain.ContextItem) e
 	ws, id, previous := i.Workspace.String(), i.ID.String(), int64(i.Revision-1)
 	result, err := t.tx.ExecContext(ctx, `UPDATE context_items SET head_revision = ? WHERE workspace_id = ? AND id = ?
           AND head_revision = ?`, int64(i.Revision), ws, id, previous)
+	count, err := rowsOf(result, err)
 	if err != nil {
 		return errx.Wrap("advance context item head", err)
-	}
-	count, err := result.RowsAffected()
-	if err != nil {
-		return errx.Wrap("check context item head", err)
 	}
 	if count != 1 {
 		return application.ErrRevisionConflict
@@ -192,16 +189,17 @@ func readContextItemTimes(i *domain.ContextItem, from, until sql.NullString, obs
 }
 
 func restoreContextItems(ctx context.Context, tx *sql.Tx) error {
-	if err := eachRecord(ctx, tx, "context item", `SELECT i.id, `+contextItemColumns+`
+	err := eachRecord(ctx, tx, "context item", `SELECT i.id, `+contextItemColumns+`
           FROM context_items i JOIN context_item_versions v ON v.workspace_id = i.workspace_id AND v.item_id = i.id`,
 		func(row scanner) error {
 			_, err := readContextItem(ctx, tx, row)
 			return err
-		}); err != nil {
+		})
+	if err != nil {
 		return err
 	}
 	var invalid bool
-	err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM context_item_evidence e JOIN context_items i
+	err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM context_item_evidence e JOIN context_items i
         ON i.workspace_id = e.workspace_id AND i.id = e.item_id WHERE e.is_head <> (i.head_revision = e.item_revision))`).Scan(&invalid)
 	if err != nil {
 		return errx.Wrap("check context item evidence lookup", err)

@@ -12,10 +12,6 @@ import (
 	"github.com/stokaro/taskline/internal/domain"
 )
 
-// budgetColumns selects the credential budget of the alias b.
-const budgetColumns = `b.revision, b.window_seconds, b.window_tokens, b.max_in_flight, b.window_start, b.spent,
-       b.reserved, b.in_flight, b.updated_at`
-
 // storedBudget is a credential budget as its columns hold it.
 type storedBudget struct {
 	revision, window, tokens, spent, reserved int64
@@ -38,7 +34,7 @@ func (b *storedBudget) restore(ws domain.WorkspaceID, id domain.CredentialID) (d
 	start, serr := parseTime(b.start)
 	updated, uerr := parseTime(b.updatedAt)
 	if err := errors.Join(serr, uerr); err != nil {
-		return domain.CredentialBudget{}, corrupt("read credential budget "+id.String(), err)
+		return domain.CredentialBudget{}, corruptRow("credential budget", id.String(), err)
 	}
 	r.WindowStart, r.UpdatedAt = start, updated
 	budget, err := domain.RestoreCredentialBudget(r)
@@ -75,7 +71,7 @@ func (t txn) InferenceRun(ctx context.Context, ws domain.WorkspaceID, id domain.
 	r, err := scanInferenceRun(t.tx.QueryRowContext(ctx,
 		`SELECT `+inferenceRunColumns+` FROM inference_runs WHERE workspace_id = ? AND id = ?`, ws.String(), id.String()))
 	if errors.Is(err, sql.ErrNoRows) {
-		return domain.InferenceRun{}, errx.Classify(errors.New("the run "+id.String()+" does not exist"), application.ErrNotFound)
+		return domain.InferenceRun{}, noRow("run", id.String())
 	}
 	return r, err
 }
@@ -85,7 +81,7 @@ func (t txn) InsertInferenceRun(ctx context.Context, run domain.InferenceRun) er
 	_, err := t.tx.ExecContext(ctx, `INSERT INTO inference_runs (`+inferenceRunColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		r.WorkspaceID.String(), r.ID.String(), int64(r.Revision), string(r.Purpose), string(r.State), r.MaxAttempts,
 		r.MaxTokens, formatTime(r.Deadline), r.Attempts, r.Spent, r.Reserved, formatTime(r.CreatedAt), formatTime(r.UpdatedAt))
-	return insertError("insert inference run "+r.ID.String(), err)
+	return insertRow("inference run", r.ID.String(), err)
 }
 
 func (t txn) UpdateInferenceRun(ctx context.Context, run domain.InferenceRun, expected domain.Revision) error {
@@ -123,7 +119,7 @@ func scanInferenceRun(row scanner) (domain.InferenceRun, error) {
 	r.CreatedAt, errs[3] = parseTime(createdAt)
 	r.UpdatedAt, errs[4] = parseTime(updatedAt)
 	if parseErr := errors.Join(errs[:]...); parseErr != nil {
-		return domain.InferenceRun{}, corrupt("read inference run "+id, parseErr)
+		return domain.InferenceRun{}, corruptRow("inference run", id, parseErr)
 	}
 	run, err := domain.RestoreInferenceRun(r)
 	if err != nil {
@@ -140,8 +136,7 @@ func (t txn) Reservation(ctx context.Context, ws domain.WorkspaceID, id domain.R
 	r, err := scanReservation(t.tx.QueryRowContext(ctx,
 		`SELECT `+reservationColumns+` FROM inference_reservations WHERE workspace_id = ? AND id = ?`, ws.String(), id.String()))
 	if errors.Is(err, sql.ErrNoRows) {
-		return domain.Reservation{}, errx.Classify(
-			errors.New("the reservation "+id.String()+" does not exist"), application.ErrNotFound)
+		return domain.Reservation{}, noRow("reservation", id.String())
 	}
 	return r, err
 }
@@ -157,7 +152,7 @@ func (t txn) InsertReservation(ctx context.Context, res domain.Reservation) erro
 		`INSERT INTO inference_reservations (`+reservationColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		r.WorkspaceID.String(), r.ID.String(), r.Run.String(), r.Credential.String(), r.Generation, r.Probe, r.Tokens,
 		string(r.State), nullable(string(r.Accounting)), r.Charged, formatTime(r.CreatedAt), nullableTime(r.SettledAt))
-	return insertError("insert reservation "+r.ID.String(), err)
+	return insertRow("reservation", r.ID.String(), err)
 }
 
 func (t txn) SettleReservation(ctx context.Context, res domain.Reservation) error {
@@ -167,15 +162,12 @@ func (t txn) SettleReservation(ctx context.Context, res domain.Reservation) erro
 		  WHERE workspace_id = ? AND id = ? AND state = 'open'`,
 		string(r.State), nullable(string(r.Accounting)), r.Charged, nullableTime(r.SettledAt),
 		r.WorkspaceID.String(), r.ID.String())
+	n, err := rowsOf(result, err)
 	if err != nil {
-		return errx.Wrap("settle reservation "+r.ID.String(), err)
-	}
-	n, err := result.RowsAffected()
-	if err != nil {
-		return errx.Wrap("settle reservation "+r.ID.String(), err)
+		return wrapRow("settle reservation", r.ID.String(), err)
 	}
 	if n != 1 {
-		return errx.Classify(errors.New("the reservation "+r.ID.String()+" is not open"), application.ErrRevisionConflict)
+		return errx.Classify(errors.New("the reservation is not open: "+r.ID.String()), application.ErrRevisionConflict)
 	}
 	return nil
 }
@@ -209,7 +201,7 @@ func scanReservation(row scanner) (domain.Reservation, error) {
 		r.SettledAt, errs[5] = parseTime(settledAt.String)
 	}
 	if parseErr := errors.Join(errs[:]...); parseErr != nil {
-		return domain.Reservation{}, corrupt("read reservation "+id, parseErr)
+		return domain.Reservation{}, corruptRow("reservation", id, parseErr)
 	}
 	res, err := domain.RestoreReservation(r)
 	if err != nil {

@@ -85,8 +85,7 @@ func (t txn) Occurrence(ctx context.Context, ws domain.WorkspaceID, id domain.Oc
 	o, err := scanOccurrence(t.tx.QueryRowContext(ctx, `SELECT `+occurrenceColumns+occurrenceFrom+`
 		 WHERE o.workspace_id = ? AND o.id = ?`, ws.String(), id.String()))
 	if errors.Is(err, sql.ErrNoRows) {
-		return application.StoredOccurrence{}, errx.Classify(errors.New("the occurrence "+id.String()+" does not exist"),
-			application.ErrNotFound)
+		return application.StoredOccurrence{}, noRow("occurrence", id.String())
 	}
 	return o, err
 }
@@ -154,7 +153,7 @@ func scanOccurrenceWith(row scanner, more ...any) (application.StoredOccurrence,
 	o.OccurrenceRecord, err = occurrenceRecord(s)
 	errs = append(errs, err)
 	if joined := errors.Join(errs...); joined != nil {
-		return application.StoredOccurrence{}, corrupt("read occurrence "+s.id.String, joined)
+		return application.StoredOccurrence{}, corruptRow("occurrence", s.id.String, joined)
 	}
 	return o, nil
 }
@@ -281,11 +280,11 @@ func scanReminder(row scanner) (domain.Reminder, error) {
 	r.Current, err = occurrenceRecord(o)
 	errs = append(errs, err)
 	if joined := errors.Join(errs...); joined != nil {
-		return domain.Reminder{}, corrupt("read reminder "+id, joined)
+		return domain.Reminder{}, corruptRow("reminder", id, joined)
 	}
 	m, err := domain.NewReminder(r)
 	if err != nil {
-		return domain.Reminder{}, corrupt("read reminder "+id, err)
+		return domain.Reminder{}, corruptRow("reminder", id, err)
 	}
 	return m, nil
 }

@@ -39,7 +39,7 @@ func (t txn) SourceProgress(
 		return contract.Progress{}, nil
 	}
 	if err != nil {
-		return contract.Progress{}, errx.Wrap("read the source progress of "+c.String(), err)
+		return contract.Progress{}, wrapRow("read the source progress of", c.String(), err)
 	}
 	var errs []error
 	p.Through, err = parseOptional(through, parseTime)
@@ -49,7 +49,7 @@ func (t txn) SourceProgress(
 	p.Until, err = parseOptional(until, parseTime)
 	errs = append(errs, err)
 	if joined := errors.Join(errs...); joined != nil {
-		return contract.Progress{}, corrupt("read the source progress of "+c.String(), joined)
+		return contract.Progress{}, corruptRow("the source progress of", c.String(), joined)
 	}
 	p.Cursor, p.Scanning, p.Full = contract.Cursor(cursor), scanning != 0, full != 0
 	p.Pages, p.Summary = int(pages), contract.ScanSummary{Truncated: truncated != 0, Holes: int(holes)}
@@ -69,7 +69,7 @@ func (t txn) SaveSourceProgress(
 		ws.String(), c.String(), resource, string(p.Cursor), nullableTime(p.Through), p.Scanning, nullableTime(p.Since),
 		nullableTime(p.Until), p.Full, p.Generation, p.Pages, p.Summary.Truncated, p.Summary.Holes, p.Expirations,
 		formatTime(at))
-	return errx.Wrap("save the source progress of "+c.String(), err)
+	return wrapRow("save the source progress of", c.String(), err)
 }
 
 // evidenceColumns selects a piece of evidence.
@@ -132,8 +132,7 @@ func (t txn) Evidence(ctx context.Context, ws domain.WorkspaceID, id domain.Evid
 	e, err := scanEvidence(t.tx.QueryRowContext(ctx,
 		`SELECT `+evidenceColumns+` FROM source_evidence WHERE workspace_id = ? AND id = ?`, ws.String(), id.String()))
 	if errors.Is(err, sql.ErrNoRows) {
-		return application.Evidence{}, errx.Classify(errors.New("the evidence "+id.String()+" does not exist"),
-			application.ErrNotFound)
+		return application.Evidence{}, noRow("evidence", id.String())
 	}
 	return e, err
 }
@@ -208,10 +207,10 @@ func scanEvidence(row scanner) (application.Evidence, error) {
 		}),
 		scanEvidenceLists(&e, participants, attributes))
 	if joined := errors.Join(errs...); joined != nil {
-		return application.Evidence{}, corrupt("read evidence "+id, joined)
+		return application.Evidence{}, corruptRow("evidence", id, joined)
 	}
 	if err := application.CheckEvidence(e); err != nil {
-		return application.Evidence{}, corrupt("read evidence "+id, err)
+		return application.Evidence{}, corruptRow("evidence", id, err)
 	}
 	return e, nil
 }
@@ -290,7 +289,7 @@ func (t txn) InsertSourceOrigin(ctx context.Context, o domain.SourceOrigin) erro
 		r.ID.String(), r.WorkspaceID.String(), string(r.Kind), r.SourceRef, nullable(r.ExternalObjectID),
 		nullable(r.ExternalVersion), nullable(r.URL), formatTime(r.CapturedAt), string(r.Origin.Scope),
 		nullable(r.Origin.Organization.String()))
-	return insertError("insert source origin "+r.ID.String(), err)
+	return insertRow("source origin", r.ID.String(), err)
 }
 
 // proposalColumns selects a capture proposal.
@@ -304,7 +303,7 @@ func (t txn) InsertProposal(ctx context.Context, p domain.CaptureProposal) error
 		r.ID.String(), r.WorkspaceID.String(), int64(r.Revision), string(r.Kind), r.Evidence.String(), int64(r.EvidenceRevision),
 		string(r.State), nullable(string(r.Superseded)), nullable(r.Task.String()), r.DedupeKey, formatTime(r.CreatedAt),
 		formatTime(r.UpdatedAt), nullableTime(r.DecidedAt), nullable(r.DecidedBy.String()))
-	return insertError("insert capture proposal "+r.ID.String(), err)
+	return insertRow("capture proposal", r.ID.String(), err)
 }
 
 func (t txn) UpdateProposal(ctx context.Context, p domain.CaptureProposal, expected domain.Revision) error {
@@ -323,8 +322,7 @@ func (t txn) Proposal(ctx context.Context, ws domain.WorkspaceID, id domain.Prop
 	p, err := scanProposal(t.tx.QueryRowContext(ctx,
 		`SELECT `+proposalColumns+` FROM capture_proposals WHERE workspace_id = ? AND id = ?`, ws.String(), id.String()))
 	if errors.Is(err, sql.ErrNoRows) {
-		return domain.CaptureProposal{}, errx.Classify(errors.New("the proposal "+id.String()+" does not exist"),
-			application.ErrNotFound)
+		return domain.CaptureProposal{}, noRow("proposal", id.String())
 	}
 	return p, err
 }
@@ -397,7 +395,7 @@ func scanProposal(row scanner) (domain.CaptureProposal, error) {
 	r.DecidedAt, err = parseOptional(decidedAt, parseTime)
 	errs = append(errs, err)
 	if joined := errors.Join(errs...); joined != nil {
-		return domain.CaptureProposal{}, corrupt("read capture proposal "+id, joined)
+		return domain.CaptureProposal{}, corruptRow("capture proposal", id, joined)
 	}
 	p, err := domain.RestoreCaptureProposal(r)
 	if err != nil {

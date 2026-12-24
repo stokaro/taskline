@@ -205,10 +205,10 @@ func scanReview(row scanner) (domain.ReviewCondition, error) {
 	}
 	r.Evidence.Revision = domain.Revision(v.evidenceRevision.Int64)
 	if err := errors.Join(decodeReviewIDs(&r, v), decodeReviewTimes(&r, v)); err != nil {
-		return domain.ReviewCondition{}, corrupt("read review condition "+v.id, err)
+		return domain.ReviewCondition{}, corruptRow("review condition", v.id, err)
 	}
 	if err := r.Check(); err != nil {
-		return domain.ReviewCondition{}, corrupt("read review condition "+v.id, err)
+		return domain.ReviewCondition{}, corruptRow("review condition", v.id, err)
 	}
 	return r, nil
 }

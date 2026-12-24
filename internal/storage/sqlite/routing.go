@@ -8,7 +8,6 @@ import (
 
 	"github.com/go-extras/errx"
 
-	"github.com/stokaro/taskline/internal/application"
 	"github.com/stokaro/taskline/internal/domain"
 )
 
@@ -90,7 +89,7 @@ func scanProfile(row scanner) (domain.SourceAccessProfile, error) {
 	r.Capabilities, err = jsonList[domain.AcquisitionCapability](capabilities)
 	errs = append(errs, err)
 	if joined := errors.Join(errs...); joined != nil {
-		return domain.SourceAccessProfile{}, corrupt("read source access profile "+id, joined)
+		return domain.SourceAccessProfile{}, corruptRow("source access profile", id, joined)
 	}
 	p, err := domain.RestoreSourceAccessProfile(r)
 	if err != nil {
@@ -133,8 +132,7 @@ func (t txn) SourceConnection(ctx context.Context, ws domain.WorkspaceID, id dom
 	c, err := scanConnection(t.tx.QueryRowContext(ctx,
 		`SELECT `+connectionColumns+` FROM source_connections s WHERE s.workspace_id = ? AND s.id = ?`, ws.String(), id.String()))
 	if errors.Is(err, sql.ErrNoRows) {
-		return domain.SourceConnection{}, errx.Classify(errors.New("the source connection "+id.String()+" does not exist"),
-			application.ErrNotFound)
+		return domain.SourceConnection{}, noRow("source connection", id.String())
 	}
 	return c, err
 }
@@ -171,7 +169,7 @@ func scanConnection(row scanner) (domain.SourceConnection, error) {
 	r.Resources, err = jsonList[string](resources)
 	errs = append(errs, err)
 	if joined := errors.Join(errs...); joined != nil {
-		return domain.SourceConnection{}, corrupt("read source connection "+id, joined)
+		return domain.SourceConnection{}, corruptRow("source connection", id, joined)
 	}
 	c, err := domain.RestoreSourceConnection(r)
 	if err != nil {
@@ -257,7 +255,7 @@ func scanCredential(row scanner) (domain.CredentialEligibility, error) {
 	r.Endpoints, err = jsonList[string](endpoints)
 	errs = append(errs, err)
 	if joined := errors.Join(errs...); joined != nil {
-		return domain.CredentialEligibility{}, corrupt("read credential eligibility "+id, joined)
+		return domain.CredentialEligibility{}, corruptRow("credential eligibility", id, joined)
 	}
 	c, err := domain.RestoreCredentialEligibility(r)
 	if err != nil {

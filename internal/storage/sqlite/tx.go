@@ -116,13 +116,10 @@ func (t txn) IsMember(ctx context.Context, ws domain.WorkspaceID, p domain.Princ
 	err := t.tx.QueryRowContext(ctx,
 		`SELECT 1 FROM workspace_members WHERE workspace_id = ? AND principal_id = ? AND state = 'active'`,
 		ws.String(), p.String()).Scan(&one)
-	switch {
-	case errors.Is(err, sql.ErrNoRows):
+	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
-	case err != nil:
-		return false, errx.Wrap("read the membership", err)
 	}
-	return true, nil
+	return err == nil, errx.Wrap("read the membership", err)
 }
 
 func (t txn) Workspaces(ctx context.Context, p domain.PrincipalID) (out []domain.WorkspaceID, err error) {
@@ -375,7 +372,7 @@ func scanTaskWith(row scanner, extra ...any) (domain.Task, error) {
 	r.Resume, err = resume.restore()
 	errs = append(errs, err)
 	if joined := errors.Join(errs...); joined != nil {
-		return domain.Task{}, corrupt("read task "+id, joined)
+		return domain.Task{}, corruptRow("task", id, joined)
 	}
 	task, err := domain.RestoreTask(r)
 	if err != nil {
@@ -475,7 +472,7 @@ func (t txn) InsertTask(ctx context.Context, task domain.Task) error {
 		return errx.Wrap("insert task "+r.ID.String(), err, application.ErrPurged)
 	}
 	if err != nil {
-		return errx.Wrap("insert task "+r.ID.String(), err)
+		return wrapRow("insert task", r.ID.String(), err)
 	}
 	return nil
 }
@@ -496,17 +493,7 @@ func (t txn) UpdateTask(ctx context.Context, task domain.Task, expected domain.R
 			nullableTime(r.ArchivedAt), nullableTime(r.DeletedAt), r.ActivationSeq, r.Pinned,
 		}, deadlineArgs(r.Deadline), placeArgs(r), resumeArgs(r.Resume),
 			[]any{r.WorkspaceID.String(), r.ID.String(), int64(expected)})...)
-	if err != nil {
-		return errx.Wrap("update task "+r.ID.String(), err)
-	}
-	n, err := res.RowsAffected()
-	if err != nil {
-		return errx.Wrap("update task "+r.ID.String(), err)
-	}
-	if n != 1 {
-		return errx.Classify(errors.New("task "+r.ID.String()+" is not at revision "+expected.String()), application.ErrRevisionConflict)
-	}
-	return nil
+	return updated("task "+r.ID.String(), expected, res, err)
 }
 
 func (t txn) CommitSeq(ctx context.Context, ws domain.WorkspaceID) (int64, error) {

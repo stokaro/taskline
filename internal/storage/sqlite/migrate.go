@@ -116,7 +116,7 @@ func (s *Store) upgrade(ctx context.Context, pending []migrations.Migration, bui
 		return "", err
 	}
 	var rebuilt string
-	if err := s.update(ctx, func(tx *sql.Tx) error {
+	updateErr := s.update(ctx, func(tx *sql.Tx) error {
 		for _, m := range pending {
 			repaired, err := s.apply(ctx, tx, m, build)
 			if err != nil {
@@ -133,8 +133,9 @@ func (s *Store) upgrade(ctx context.Context, pending []migrations.Migration, bui
 			return nil
 		}
 		return restoreAll(ctx, tx)
-	}); err != nil {
-		return "", err
+	})
+	if updateErr != nil {
+		return "", updateErr
 	}
 	return rebuilt, nil
 }
@@ -171,12 +172,13 @@ func (s *Store) checkFormat(ctx context.Context) error {
 	var minReader, minWriter int
 	err := s.writer.QueryRowContext(ctx,
 		`SELECT min_reader_format, min_writer_format FROM store_metadata WHERE singleton = 1`).Scan(&minReader, &minWriter)
-	switch {
-	case errors.Is(err, sql.ErrNoRows):
+	if errors.Is(err, sql.ErrNoRows) {
 		return nil
-	case err != nil:
+	}
+	if err != nil {
 		return errx.Wrap("read the data format", err)
-	case minReader > readerFormat || minWriter > writerFormat:
+	}
+	if minReader > readerFormat || minWriter > writerFormat {
 		return errx.Classify(errors.New("the store needs data format "+strconv.Itoa(max(minReader, minWriter))+
 			", but this build supports "+strconv.Itoa(writerFormat)), ErrIncompatible)
 	}
@@ -234,10 +236,10 @@ func checkHistory(applied []appliedMigration, migs []migrations.Migration) error
 	}
 	for i, a := range applied {
 		m := migs[i]
-		switch {
-		case a.version != m.Version:
+		if a.version != m.Version {
 			return errx.Classify(errors.New("the migration history has a gap before version "+strconv.Itoa(a.version)), ErrCorrupt)
-		case a.name != m.Name || a.sum != m.Sum:
+		}
+		if a.name != m.Name || a.sum != m.Sum {
 			return errx.Classify(errors.New("migration "+m.File+" differs from the one recorded in the store"), ErrCorrupt)
 		}
 	}
@@ -256,13 +258,13 @@ func checkHistory(applied []appliedMigration, migs []migrations.Migration) error
 // It returns the findings that the rebuild cleared, or "".
 func (s *Store) apply(ctx context.Context, tx *sql.Tx, m migrations.Migration, build string) (string, error) {
 	if _, err := tx.ExecContext(ctx, m.SQL); err != nil {
-		return "", errx.Wrap("apply migration "+m.File, err)
+		return "", wrapRow("apply migration", m.File, err)
 	}
 	// The store is rolled back and stays intact, so the problem is the
 	// migration's, not corruption: the errors carry no class.
 	problem, repaired, err := inconsistency(ctx, tx, quickCheck, tx)
 	if err != nil {
-		return "", errx.Wrap("check migration "+m.File, err)
+		return "", wrapRow("check migration", m.File, err)
 	}
 	if problem != "" {
 		return "", errors.New("migration " + m.File + " leaves the store inconsistent: " + problem)
@@ -271,7 +273,7 @@ func (s *Store) apply(ctx context.Context, tx *sql.Tx, m migrations.Migration, b
 		`INSERT INTO schema_migrations (version, name, sha256, applied_at, applied_by_build) VALUES (?, ?, ?, ?, ?)`,
 		m.Version, m.Name, m.Sum, formatTime(s.clock.Now()), build)
 	if err != nil {
-		return "", errx.Wrap("record migration "+m.File, err)
+		return "", wrapRow("record migration", m.File, err)
 	}
 	// The first run creates the metadata row after migrating, in
 	// bootstrap; on later runs this records the upgrading build.
@@ -603,12 +605,9 @@ func (s *Store) bootstrap(ctx context.Context, opts Options) (Info, error) {
 		err := tx.QueryRowContext(ctx,
 			`SELECT store_id, authority_lineage, authority_epoch, restore_generation FROM store_metadata WHERE singleton = 1`).
 			Scan(&info.StoreID, &info.AuthorityLineage, &info.AuthorityEpoch, &generation)
-		switch {
-		case errors.Is(err, sql.ErrNoRows):
+		if errors.Is(err, sql.ErrNoRows) {
 			err = s.create(ctx, tx, opts, &info)
-		case err != nil:
-			return errx.Wrap("read the store metadata", err)
-		default:
+		} else if err = errx.Wrap("read the store metadata", err); err == nil {
 			err = loadOwner(ctx, tx, &info)
 		}
 		if err != nil {

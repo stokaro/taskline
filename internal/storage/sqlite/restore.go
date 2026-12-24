@@ -92,7 +92,7 @@ func Restore(ctx context.Context, src string, opts Options, fence Fence) (Restor
 	}
 	r, err := activate(ctx, src, stageDir, opts, fences{clients: fence, channels: true})
 	if err != nil {
-		return Restored{}, errors.Join(errx.Wrap("restore "+src, err), errx.Wrap("remove the staging directory", os.RemoveAll(stageDir)))
+		return Restored{}, errors.Join(wrapRow("restore", src, err), errx.Wrap("remove the staging directory", os.RemoveAll(stageDir)))
 	}
 	return r, nil
 }
@@ -171,7 +171,7 @@ func VerifyRestore(ctx context.Context, src, dir string, opts Options) (Manifest
 	r, err := stageAndCheck(ctx, src, filepath.Join(stageDir, stagedStore), opts, fences{clients: keepClients})
 	err = errors.Join(err, errx.Wrap("remove the staging directory", os.RemoveAll(stageDir)))
 	if err != nil {
-		return Manifest{}, errx.Wrap("verify the restore of "+src, err)
+		return Manifest{}, wrapRow("verify the restore of", src, err)
 	}
 	return r.Manifest, nil
 }
@@ -557,5 +557,5 @@ func removeStore(path string) error {
 	if errors.Is(err, fs.ErrNotExist) {
 		err = nil
 	}
-	return errors.Join(errx.Wrap("remove "+filepath.Base(path), err), removeLog(path))
+	return errors.Join(wrapRow("remove", filepath.Base(path), err), removeLog(path))
 }

@@ -21,7 +21,7 @@ func (t txn) Contact(ctx context.Context, ws domain.WorkspaceID, id domain.Conta
 	r, err := scanContactRecord(t.tx.QueryRowContext(ctx,
 		`SELECT `+contactColumns+` FROM contacts WHERE workspace_id = ? AND id = ?`, ws.String(), id.String()))
 	if errors.Is(err, sql.ErrNoRows) {
-		return domain.Contact{}, errx.Classify(errors.New("the contact "+id.String()+" does not exist"), application.ErrNotFound)
+		return domain.Contact{}, noRow("contact", id.String())
 	}
 	if err != nil {
 		return domain.Contact{}, err
@@ -98,7 +98,7 @@ func scanMethod(row scanner) (storedMethod, error) {
 	out.contact, err = domain.ParseContactID(contact)
 	errs = append(errs, err)
 	if joined := errors.Join(errs...); joined != nil {
-		return storedMethod{}, corrupt("read contact method "+id, joined)
+		return storedMethod{}, corruptRow("contact method", id, joined)
 	}
 	return out, nil
 }
@@ -109,7 +109,7 @@ func (t txn) InsertContact(ctx context.Context, c domain.Contact) error {
 		r.ID.String(), r.WorkspaceID.String(), int64(r.Revision), r.DisplayName, nullable(r.OrganizationName), nullable(r.Note),
 		formatTime(r.CreatedAt), r.CreatedBy.String(), formatTime(r.UpdatedAt), r.UpdatedBy.String())
 	if err != nil {
-		return insertError("insert contact "+r.ID.String(), err)
+		return insertRow("contact", r.ID.String(), err)
 	}
 	return t.insertMethods(ctx, r)
 }
@@ -127,7 +127,7 @@ func (t txn) UpdateContact(ctx context.Context, c domain.Contact, expected domai
 	_, err = t.tx.ExecContext(ctx, `DELETE FROM contact_methods WHERE workspace_id = ? AND contact_id = ?`,
 		r.WorkspaceID.String(), r.ID.String())
 	if err != nil {
-		return errx.Wrap("replace the methods of contact "+r.ID.String(), err)
+		return wrapRow("replace the methods of contact", r.ID.String(), err)
 	}
 	return t.insertMethods(ctx, r)
 }
@@ -138,7 +138,7 @@ func (t txn) ContactTaskCount(ctx context.Context, ws domain.WorkspaceID, id dom
 		`SELECT COUNT(DISTINCT task_id) FROM task_contacts WHERE workspace_id = ? AND contact_id = ?`,
 		ws.String(), id.String()).Scan(&n)
 	if err != nil {
-		return 0, errx.Wrap("count the tasks of contact "+id.String(), err)
+		return 0, wrapRow("count the tasks of contact", id.String(), err)
 	}
 	return n, nil
 }
@@ -147,7 +147,7 @@ func (t txn) DeleteContact(ctx context.Context, ws domain.WorkspaceID, id domain
 	_, err := t.tx.ExecContext(ctx, `DELETE FROM contact_methods WHERE workspace_id = ? AND contact_id = ?`,
 		ws.String(), id.String())
 	if err != nil {
-		return errx.Wrap("delete the methods of contact "+id.String(), err)
+		return wrapRow("delete the methods of contact", id.String(), err)
 	}
 	res, err := t.tx.ExecContext(ctx, `DELETE FROM contacts WHERE workspace_id = ? AND id = ? AND revision = ?`,
 		ws.String(), id.String(), int64(expected))
@@ -195,7 +195,7 @@ func scanContactRecord(row scanner) (domain.ContactRecord, error) {
 	r.UpdatedAt, err = parseTime(updatedAt)
 	errs = append(errs, err)
 	if joined := errors.Join(errs...); joined != nil {
-		return domain.ContactRecord{}, corrupt("read contact "+id, joined)
+		return domain.ContactRecord{}, corruptRow("contact", id, joined)
 	}
 	return r, nil
 }
@@ -223,29 +223,26 @@ func (t txn) InsertTaskContact(ctx context.Context, c domain.TaskContact) error 
 		r.ID.String(), r.WorkspaceID.String(), r.TaskID.String(), r.ContactID.String(), string(r.Role), string(r.SortKey),
 		r.Author.Principal.String(), string(r.Author.Kind), nullable(r.Author.Client.String()), nullable(r.Author.ClientName),
 		formatTime(r.CreatedAt))
-	return insertError("insert task contact "+r.ID.String(), err)
+	return insertRow("task contact", r.ID.String(), err)
 }
 
 func (t txn) PlaceTaskContact(ctx context.Context, c domain.TaskContact) error {
 	r := c.Record()
 	res, err := t.tx.ExecContext(ctx, `UPDATE task_contacts SET sort_key = ? WHERE workspace_id = ? AND id = ?`,
 		string(r.SortKey), r.WorkspaceID.String(), r.ID.String())
-	return oneRow("place task contact "+r.ID.String(), res, err)
+	return changedRow("place task contact", r.ID.String(), res, err)
 }
 
 func (t txn) DeleteTaskContact(ctx context.Context, ws domain.WorkspaceID, task domain.TaskID, id domain.TaskContactID) error {
 	res, err := t.tx.ExecContext(ctx, `DELETE FROM task_contacts WHERE workspace_id = ? AND task_id = ? AND id = ?`,
 		ws.String(), task.String(), id.String())
-	return oneRow("remove task contact "+id.String(), res, err)
+	return changedRow("remove task contact", id.String(), res, err)
 }
 
 // oneRow checks that a statement on the entity what changed one row: none
 // is [application.ErrNotFound].
 func oneRow(what string, res sql.Result, err error) error {
-	if err != nil {
-		return errx.Wrap(what, err)
-	}
-	n, err := res.RowsAffected()
+	n, err := rowsOf(res, err)
 	if err != nil {
 		return errx.Wrap(what, err)
 	}
@@ -253,6 +250,19 @@ func oneRow(what string, res sql.Result, err error) error {
 		return errx.Classify(errors.New(what+": no such row"), application.ErrNotFound)
 	}
 	return nil
+}
+
+// changedRow is [oneRow] for the row of an entity.
+func changedRow(what, id string, res sql.Result, err error) error {
+	return oneRow(what+" "+id, res, err)
+}
+
+// rowsOf returns how many rows a statement changed, or its error.
+func rowsOf(res sql.Result, err error) (int64, error) {
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
 }
 
 func scanTaskContact(row scanner) (domain.TaskContact, error) {
@@ -284,7 +294,7 @@ func scanTaskContact(row scanner) (domain.TaskContact, error) {
 	r.CreatedAt, err = parseTime(createdAt)
 	errs = append(errs, err)
 	if joined := errors.Join(errs...); joined != nil {
-		return domain.TaskContact{}, corrupt("read task contact "+id, joined)
+		return domain.TaskContact{}, corruptRow("task contact", id, joined)
 	}
 	c, err := domain.RestoreTaskContact(r)
 	if err != nil {
@@ -328,7 +338,7 @@ func (t txn) InsertTaskLink(ctx context.Context, l domain.TaskLink) error {
 		r.ID.String(), r.WorkspaceID.String(), r.TaskID.String(), string(r.Kind), r.Target, nullable(r.Label),
 		nullable(r.SourceOrigin.String()), string(r.SortKey), r.Author.Principal.String(), string(r.Author.Kind),
 		nullable(r.Author.Client.String()), nullable(r.Author.ClientName), formatTime(r.CreatedAt), formatTime(r.UpdatedAt))
-	return insertError("insert task link "+r.ID.String(), err)
+	return insertRow("task link", r.ID.String(), err)
 }
 
 func (t txn) UpdateTaskLink(ctx context.Context, l domain.TaskLink) error {
@@ -336,13 +346,13 @@ func (t txn) UpdateTaskLink(ctx context.Context, l domain.TaskLink) error {
 	res, err := t.tx.ExecContext(ctx,
 		`UPDATE task_links SET label = ?, sort_key = ?, updated_at = ? WHERE workspace_id = ? AND id = ?`,
 		nullable(r.Label), string(r.SortKey), formatTime(r.UpdatedAt), r.WorkspaceID.String(), r.ID.String())
-	return oneRow("update task link "+r.ID.String(), res, err)
+	return changedRow("update task link", r.ID.String(), res, err)
 }
 
 func (t txn) DeleteTaskLink(ctx context.Context, ws domain.WorkspaceID, task domain.TaskID, id domain.TaskLinkID) error {
 	res, err := t.tx.ExecContext(ctx, `DELETE FROM task_links WHERE workspace_id = ? AND task_id = ? AND id = ?`,
 		ws.String(), task.String(), id.String())
-	return oneRow("remove task link "+id.String(), res, err)
+	return changedRow("remove task link", id.String(), res, err)
 }
 
 func scanLink(row scanner) (domain.TaskLink, error) {
@@ -377,7 +387,7 @@ func scanLink(row scanner) (domain.TaskLink, error) {
 	r.UpdatedAt, err = parseTime(updatedAt)
 	errs = append(errs, err)
 	if joined := errors.Join(errs...); joined != nil {
-		return domain.TaskLink{}, corrupt("read task link "+id, joined)
+		return domain.TaskLink{}, corruptRow("task link", id, joined)
 	}
 	l, err := domain.RestoreTaskLink(r)
 	if err != nil {
@@ -390,7 +400,7 @@ func (t txn) SourceOrigin(ctx context.Context, ws domain.WorkspaceID, id domain.
 	o, err := scanOrigin(t.tx.QueryRowContext(ctx,
 		`SELECT `+originColumns+` FROM source_origins WHERE workspace_id = ? AND id = ?`, ws.String(), id.String()))
 	if errors.Is(err, sql.ErrNoRows) {
-		return domain.SourceOrigin{}, errx.Classify(errors.New("the source origin "+id.String()+" does not exist"), application.ErrNotFound)
+		return domain.SourceOrigin{}, noRow("source origin", id.String())
 	}
 	return o, err
 }

@@ -19,7 +19,7 @@ func (t txn) Organization(ctx context.Context, ws domain.WorkspaceID, id domain.
 	o, err := scanOrganization(t.tx.QueryRowContext(ctx,
 		`SELECT `+organizationColumns+` FROM organizations WHERE workspace_id = ? AND id = ?`, ws.String(), id.String()))
 	if errors.Is(err, sql.ErrNoRows) {
-		return domain.Organization{}, errx.Classify(errors.New("the organization "+id.String()+" does not exist"), application.ErrNotFound)
+		return domain.Organization{}, noRow("organization", id.String())
 	}
 	return o, err
 }
@@ -34,7 +34,7 @@ func (t txn) InsertOrganization(ctx context.Context, o domain.Organization) erro
 	_, err := t.tx.ExecContext(ctx, `INSERT INTO organizations (`+organizationColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		r.ID.String(), r.WorkspaceID.String(), int64(r.Revision), r.Name, o.NameKey(), r.PersonalSourcesAllowed,
 		formatTime(r.CreatedAt), r.CreatedBy.String(), formatTime(r.UpdatedAt), r.UpdatedBy.String())
-	return insertError("insert organization "+r.ID.String(), err)
+	return insertRow("organization", r.ID.String(), err)
 }
 
 func (t txn) UpdateOrganization(ctx context.Context, o domain.Organization, expected domain.Revision) error {
@@ -76,7 +76,7 @@ func scanOrganization(row scanner) (domain.Organization, error) {
 	r.UpdatedAt, err = parseTime(updatedAt)
 	errs = append(errs, err)
 	if joined := errors.Join(errs...); joined != nil {
-		return domain.Organization{}, corrupt("read organization "+id, joined)
+		return domain.Organization{}, corruptRow("organization", id, joined)
 	}
 	// The stored key is the one the name had when it was set, with the
 	// Unicode tables of the build that set it; it is not computed again.
@@ -94,7 +94,7 @@ func (t txn) Group(ctx context.Context, ws domain.WorkspaceID, id domain.GroupID
 	g, err := scanGroup(t.tx.QueryRowContext(ctx, `SELECT `+groupColumns+` FROM groups WHERE workspace_id = ? AND id = ?`,
 		ws.String(), id.String()))
 	if errors.Is(err, sql.ErrNoRows) {
-		return domain.Group{}, errx.Classify(errors.New("the group "+id.String()+" does not exist"), application.ErrNotFound)
+		return domain.Group{}, noRow("group", id.String())
 	}
 	return g, err
 }
@@ -130,7 +130,7 @@ func (t txn) InsertGroup(ctx context.Context, g domain.Group) error {
 			formatTime(r.CreatedAt), r.CreatedBy.String(), formatTime(r.UpdatedAt), r.UpdatedBy.String(),
 			nullableTime(r.ArchivedAt), nullableTime(r.DeletedAt),
 		}, resumeArgs(r.Resume))...)
-	return insertError("insert group "+r.ID.String(), err)
+	return insertRow("group", r.ID.String(), err)
 }
 
 func (t txn) UpdateGroup(ctx context.Context, g domain.Group, expected domain.Revision) error {
@@ -201,7 +201,7 @@ func scanGroup(row scanner) (domain.Group, error) {
 	r.Resume, err = resume.restore()
 	errs = append(errs, err)
 	if joined := errors.Join(errs...); joined != nil {
-		return domain.Group{}, corrupt("read group "+id, joined)
+		return domain.Group{}, corruptRow("group", id, joined)
 	}
 	g, err := domain.RestoreGroup(r)
 	if err != nil {
@@ -242,15 +242,15 @@ func insertError(what string, err error) error {
 	return errx.Wrap(what, err)
 }
 
+// insertRow is [insertError] for the row of an entity.
+func insertRow(kind, id string, err error) error { return insertError("insert "+kind+" "+id, err) }
+
 // updated checks the result of an update of the entity what at the
 // expected revision: one row, or a revision conflict.
 func updated(what string, expected domain.Revision, res sql.Result, err error) error {
+	n, err := rowsOf(res, err)
 	if err != nil {
-		return errx.Wrap("update "+what, err)
-	}
-	n, err := res.RowsAffected()
-	if err != nil {
-		return errx.Wrap("update "+what, err)
+		return wrapRow("update", what, err)
 	}
 	if n != 1 {
 		return errx.Classify(errors.New(what+" is not at revision "+expected.String()), application.ErrRevisionConflict)

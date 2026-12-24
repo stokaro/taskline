@@ -161,7 +161,7 @@ func (t txn) missingTask(ctx context.Context, ws domain.WorkspaceID, id domain.T
 	err := t.tx.QueryRowContext(ctx, `SELECT 1 FROM deleted_ids WHERE workspace_id = ? AND id = ?`, ws.String(), id.String()).
 		Scan(&one)
 	if errors.Is(err, sql.ErrNoRows) {
-		return errx.Classify(errors.New("the task "+id.String()+" does not exist"), application.ErrNotFound)
+		return noRow("task", id.String())
 	}
 	if err != nil {
 		return errx.Wrap("look up the task in the deleted-ID ledger", err)

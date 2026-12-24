@@ -26,6 +26,7 @@ import (
 	"github.com/go-extras/errx"
 	_ "modernc.org/sqlite" // registers the "sqlite" database/sql driver
 
+	"github.com/stokaro/taskline/internal/application"
 	"github.com/stokaro/taskline/internal/domain"
 	"github.com/stokaro/taskline/internal/storage/migrations"
 )
@@ -294,12 +295,13 @@ func prepareFile(path string) error {
 		return errx.Wrap("inspect the database file", err)
 	}
 	st, ok := fi.Sys().(*syscall.Stat_t)
-	switch {
-	case !fi.Mode().IsRegular():
+	if !fi.Mode().IsRegular() {
 		return errx.Classify(errors.New(path+" is not a regular file"), ErrCorrupt)
-	case !ok || int(st.Uid) != os.Geteuid():
+	}
+	if !ok || int(st.Uid) != os.Geteuid() {
 		return errx.Classify(errors.New(path+" is owned by another user"), ErrCorrupt)
-	case fi.Mode().Perm()&0o077 != 0:
+	}
+	if fi.Mode().Perm()&0o077 != 0 {
 		return errx.Classify(errors.New(path+" is accessible to other users (mode "+fi.Mode().Perm().String()+
 			"); restrict it with chmod 600"), ErrCorrupt)
 	}
@@ -372,7 +374,7 @@ func verifyPragmas(ctx context.Context, db *sql.DB, want map[string]string) erro
 	for name, value := range want {
 		var got string
 		if err := db.QueryRowContext(ctx, "PRAGMA "+name).Scan(&got); err != nil {
-			return errx.Wrap("read PRAGMA "+name, err)
+			return wrapRow("read PRAGMA", name, err)
 		}
 		if got != value {
 			return errx.Classify(errors.New("PRAGMA "+name+" is "+got+", want "+value), ErrCorrupt)
@@ -397,4 +399,15 @@ func parseTime(s string) (time.Time, error) {
 // reach the caller, who sent nothing wrong.
 func corrupt(what string, err error) error {
 	return errx.ClassifyNew(what+": "+err.Error(), ErrCorrupt)
+}
+
+// corruptRow is [corrupt] for reading the row of an entity.
+func corruptRow(kind, id string, err error) error { return corrupt("read "+kind+" "+id, err) }
+
+// wrapRow wraps the error of a statement on the row of an entity.
+func wrapRow(what, id string, err error) error { return errx.Wrap(what+" "+id, err) }
+
+// noRow is the [application.ErrNotFound] of an entity without a row.
+func noRow(kind, id string) error {
+	return errx.Classify(errors.New("the "+kind+" "+id+" does not exist"), application.ErrNotFound)
 }
