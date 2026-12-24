@@ -26,7 +26,8 @@ private struct SidebarDrop: ViewModifier {
             content
                 .onDrop(
                     of: [.tasklineTask],
-                    delegate: SidebarRowDrop(model: model, group: list.groupID, targeted: $targeted))
+                    delegate: SidebarRowDrop(
+                        model: model, group: list.groupID, targeted: $targeted))
                 .overlay {
                     if targeted {
                         RoundedRectangle(cornerRadius: 5)

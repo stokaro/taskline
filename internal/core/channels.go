@@ -68,15 +68,12 @@ func channelControl(r *runner.Runner) local.ChannelSecrets {
 // consumer leases, so the next core takes the channels at once.
 func runChannels(ctx context.Context, r *runner.Runner, log *slog.Logger) (stop func()) {
 	runCtx, cancel := context.WithCancel(ctx)
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		// Run returns only when its context ends, with that context's error.
-		_ = r.Run(runCtx)
-	}()
+	stopped := make(chan error, 1)
+	go func() { stopped <- r.Run(runCtx) }()
 	return func() {
 		cancel()
-		<-done
+		// Run returns only once its context ends, with that context's error.
+		<-stopped
 		// The serving context may have ended; the leases are released all
 		// the same.
 		if err := r.Release(context.WithoutCancel(ctx)); err != nil {

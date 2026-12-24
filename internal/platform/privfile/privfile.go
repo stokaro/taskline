@@ -155,23 +155,21 @@ func ensureDir(dir string) error {
 	if err != nil {
 		return errx.Wrap("inspect "+dir, err)
 	}
-	if err := checkOwned(dir, fi, fs.ModeDir); err != nil {
+	if err := checkOwned(dir, fi, fs.ModeDir, "directory"); err != nil {
 		return err
 	}
 	return ClearACL(dir)
 }
 
-// checkOwned checks that fi describes a file of the wanted kind,
-// [fs.ModeDir] or 0 for a regular file, that only the effective user of
-// this process owns and may reach.
-func checkOwned(path string, fi fs.FileInfo, want fs.FileMode) error {
+// checkOwned checks that fi describes a file of the type want, which kind
+// names, that only the effective user of this process owns and may reach.
+func checkOwned(path string, fi fs.FileInfo, want fs.FileMode, kind string) error {
 	st, ok := fi.Sys().(*syscall.Stat_t)
 	if fi.Mode()&fs.ModeSymlink != 0 {
 		return insecure(path, "is a symbolic link")
 	}
 	if fi.Mode().Type() != want {
-		kinds := map[fs.FileMode]string{fs.ModeDir: "directory", 0: "regular file"}
-		return insecure(path, "is not a "+kinds[want])
+		return insecure(path, "is not a "+kind)
 	}
 	if !ok || int(st.Uid) != os.Geteuid() {
 		return insecure(path, "is owned by another user")
@@ -201,5 +199,5 @@ func checkOpened(f *os.File, path string) error {
 	if err != nil {
 		return errx.Wrap("inspect "+path, err)
 	}
-	return checkOwned(path, fi, 0)
+	return checkOwned(path, fi, 0, "regular file")
 }
