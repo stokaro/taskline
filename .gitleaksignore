@@ -1,0 +1,29 @@
+# Findings of gitleaks that are no secrets. An entry names the commit, the
+# file, the rule and the line, so the same text anywhere else is reported.
+#
+# The first transcripts of the CLI wire tests held the synthetic UUIDs that
+# those tests draw for idempotency keys. The transcripts number the keys
+# now, but the scan also reads the history of the branch.
+15b759acaee68e090657e7b653e897b2286d61da:internal/cli/testdata/wire_context.golden:generic-api-key:96
+15b759acaee68e090657e7b653e897b2286d61da:internal/cli/testdata/wire_context.golden:generic-api-key:101
+15b759acaee68e090657e7b653e897b2286d61da:internal/cli/testdata/wire_context.golden:generic-api-key:148
+15b759acaee68e090657e7b653e897b2286d61da:internal/cli/testdata/wire_context.golden:generic-api-key:181
+15b759acaee68e090657e7b653e897b2286d61da:internal/cli/testdata/wire_context.golden:generic-api-key:186
+15b759acaee68e090657e7b653e897b2286d61da:internal/cli/testdata/wire_context.golden:generic-api-key:204
+15b759acaee68e090657e7b653e897b2286d61da:internal/cli/testdata/wire_credentials.golden:generic-api-key:67
+15b759acaee68e090657e7b653e897b2286d61da:internal/cli/testdata/wire_credentials.golden:generic-api-key:80
+15b759acaee68e090657e7b653e897b2286d61da:internal/cli/testdata/wire_credentials.golden:generic-api-key:85
+15b759acaee68e090657e7b653e897b2286d61da:internal/cli/testdata/wire_credentials.golden:generic-api-key:90
+15b759acaee68e090657e7b653e897b2286d61da:internal/cli/testdata/wire_credentials.golden:generic-api-key:111
+15b759acaee68e090657e7b653e897b2286d61da:internal/cli/testdata/wire_credentials.golden:generic-api-key:116
+15b759acaee68e090657e7b653e897b2286d61da:internal/cli/testdata/wire_flows.golden:generic-api-key:48
+15b759acaee68e090657e7b653e897b2286d61da:internal/cli/testdata/wire_flows.golden:generic-api-key:84
+15b759acaee68e090657e7b653e897b2286d61da:internal/cli/testdata/wire_flows.golden:generic-api-key:106
+15b759acaee68e090657e7b653e897b2286d61da:internal/cli/testdata/wire_proposals.golden:generic-api-key:72
+15b759acaee68e090657e7b653e897b2286d61da:internal/cli/testdata/wire_proposals.golden:generic-api-key:85
+15b759acaee68e090657e7b653e897b2286d61da:internal/cli/testdata/wire_proposals.golden:generic-api-key:90
+15b759acaee68e090657e7b653e897b2286d61da:internal/cli/testdata/wire_proposals.golden:generic-api-key:99
+15b759acaee68e090657e7b653e897b2286d61da:internal/cli/testdata/wire_sources.golden:generic-api-key:93
+15b759acaee68e090657e7b653e897b2286d61da:internal/cli/testdata/wire_sources.golden:generic-api-key:120
+15b759acaee68e090657e7b653e897b2286d61da:internal/cli/testdata/wire_sources.golden:generic-api-key:125
+15b759acaee68e090657e7b653e897b2286d61da:internal/cli/testdata/wire_sources.golden:generic-api-key:130
