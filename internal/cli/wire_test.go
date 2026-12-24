@@ -125,7 +125,9 @@ func (h *harness) wireTranscript(w *wireCore, script []line) string {
 		}
 		out.WriteString(rest)
 	}
-	return out.String()
+	// encoding/json/v2 picks one of two verbs at random in each process, so
+	// that nothing depends on its messages.
+	return strings.ReplaceAll(out.String(), "unable to unmarshal", "cannot unmarshal")
 }
 
 func mutationReply(member, entity string) string {
