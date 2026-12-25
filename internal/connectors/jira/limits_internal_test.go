@@ -77,7 +77,7 @@ func jiraPage(t *testing.T, req contract.Request, body string) (contract.Page, e
 		}
 		qt.Check(t, strings.HasSuffix(r.URL.Path, "/search/jql"), qt.IsTrue, qt.Commentf("read %s", r.URL.Path))
 		return reply(http.StatusOK, body)
-	})).Acquire(t.Context(), req)
+	})).read(t.Context(), req)
 }
 
 // someComments are n comments numbered from first.
@@ -263,7 +263,7 @@ func TestJiraFailuresAreClassified(t *testing.T) {
 		qt.Check(t, wait.Seconds() == 30, qt.Equals, want == contract.ClassRateLimited, qt.Commentf("HTTP %d", status))
 	}
 	run := func(ctx context.Context, tr fixtureTransport) error {
-		_, err := New(fixtureSecret{}, tr).Acquire(ctx, request(t))
+		_, err := New(fixtureSecret{}, tr).read(ctx, request(t))
 		return err
 	}
 	lost := func(*http.Request) (*http.Response, error) { return nil, io.ErrUnexpectedEOF }

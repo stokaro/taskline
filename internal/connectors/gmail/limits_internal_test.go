@@ -270,7 +270,7 @@ func TestGmailFailuresAreClassified(t *testing.T) {
 		qt.Check(t, wait == 30*time.Second, qt.Equals, tc.want == contract.ClassRateLimited, qt.Commentf("%s", name))
 	}
 	run := func(ctx context.Context, tr gmailTransport) error {
-		_, err := New(fixtureSecret{t}, tr).Acquire(ctx, readRequest(t))
+		_, err := New(fixtureSecret{t}, tr).read(ctx, readRequest(t))
 		return err
 	}
 	lost := func(*http.Request) (*http.Response, error) { return nil, io.ErrUnexpectedEOF }

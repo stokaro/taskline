@@ -76,7 +76,7 @@ func slackPage(t *testing.T, req contract.Request, body string) (contract.Page, 
 		qt.Check(t, r.Header.Get("Content-Type"), qt.Equals, "", qt.Commentf("a read sends no form"))
 		return reply(http.StatusOK, body)
 	}))
-	return a.Acquire(t.Context(), req)
+	return a.read(t.Context(), req)
 }
 
 func TestSlackPagesStayWithinTheirBounds(t *testing.T) {
@@ -159,7 +159,7 @@ func TestSlackConnectionFailures(t *testing.T) {
 	t.Parallel()
 	req := fixtureRequest(t, channel)
 	run := func(ctx context.Context, tr testTransport) contract.Class {
-		_, err := New(testSecret{}, tr).Acquire(ctx, req)
+		_, err := New(testSecret{}, tr).read(ctx, req)
 		return contract.ClassOf(err)
 	}
 	qt.Assert(t, run(t.Context(), func(*http.Request) (*http.Response, error) { return nil, io.ErrUnexpectedEOF }),
@@ -176,7 +176,7 @@ func TestSlackConnectionFailures(t *testing.T) {
 	_, err := New(testSecret{}, testTransport(func(*http.Request) (*http.Response, error) {
 		cancel()
 		return nil, io.ErrUnexpectedEOF
-	})).Acquire(ctx, req)
+	})).read(ctx, req)
 	qt.Assert(t, err, qt.ErrorIs, context.Canceled)
 }
 

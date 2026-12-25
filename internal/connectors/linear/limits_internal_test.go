@@ -70,7 +70,7 @@ func linearPage(t *testing.T, req contract.Request, body string) (contract.Page,
 			return reply(http.StatusOK, verified)
 		}
 		return reply(http.StatusOK, body)
-	})).Acquire(t.Context(), req)
+	})).read(t.Context(), req)
 }
 
 // issues is a page of the issues in nodes.
@@ -137,7 +137,7 @@ func TestLinearFailuresAreClassified(t *testing.T) {
 		qt.Check(t, wait.Seconds() == 30, qt.Equals, want == contract.ClassRateLimited, qt.Commentf("HTTP %d", status))
 	}
 	run := func(ctx context.Context, tr fixtureTransport) error {
-		_, err := New(fixtureSecret{}, tr).Acquire(ctx, request(t))
+		_, err := New(fixtureSecret{}, tr).read(ctx, request(t))
 		return err
 	}
 	lost := func(*http.Request) (*http.Response, error) { return nil, io.ErrUnexpectedEOF }
