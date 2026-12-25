@@ -34,18 +34,28 @@ struct ShelfRowView: View {
         .contentShape(.rect)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("task.row")
-        .contextMenu {
-            Button {
-                model.bringBack(row.id, from: shelf, undoManager: undoManager)
-            } label: {
-                Text(shelf.bringBackTitle)
-            }
-            if store.canArchive(row.id) {
-                Button("Archive") { model.archive(row.id, undoManager: undoManager) }
-            }
-            if store.canDelete(row.id) {
-                Button("Move to Recently Deleted") { model.moveToRecentlyDeleted(row.id, undoManager: undoManager) }
-            }
+    }
+}
+
+/// The commands for one task of a shelf, in its context menu.
+struct ShelfActions: View {
+    let row: TaskStore.Row
+    let shelf: Shelf
+    let undoManager: UndoManager?
+    @Environment(AppModel.self) private var model
+    @Environment(TaskStore.self) private var store
+
+    var body: some View {
+        Button {
+            model.bringBack(row.id, from: shelf, undoManager: undoManager)
+        } label: {
+            Text(shelf.bringBackTitle)
+        }
+        if store.canArchive(row.id) {
+            Button("Archive") { model.archive(row.id, undoManager: undoManager) }
+        }
+        if store.canDelete(row.id) {
+            Button("Move to Recently Deleted") { model.moveToRecentlyDeleted(row.id, undoManager: undoManager) }
         }
     }
 }

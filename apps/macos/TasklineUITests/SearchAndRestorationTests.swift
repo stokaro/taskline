@@ -44,6 +44,19 @@ final class SearchAndRestorationTests: XCTestCase {
         app.typeKey(.delete, modifierFlags: [])
         XCTAssert(taskline.rows("Pay the electricity bill").firstMatch.waitForExistence(timeout: 5))
         XCTAssertFalse(taskline.rows("Call the plumber").firstMatch.exists, "the cleared search kept its results")
+
+        // From a shelf the search finds the same open tasks: to complete, not
+        // to bring back.
+        app.descendants(matching: .any)["sidebar.archived"].click()
+        XCTAssert(
+            taskline.rows("Pay the electricity bill").firstMatch.waitForNonExistence(timeout: 5),
+            "Archived shows an open task")
+        app.typeKey("f", modifierFlags: .command)
+        app.typeText("plumber")
+        let found = taskline.rows("Call the plumber").firstMatch
+        XCTAssert(found.waitForExistence(timeout: 5), "a search from a shelf found nothing")
+        XCTAssert(found.buttons["task.complete"].exists, "the found task cannot be completed")
+        XCTAssertFalse(found.buttons["shelf.bringBack"].exists, "the found task is offered to be brought back")
         taskline.quit()
     }
 

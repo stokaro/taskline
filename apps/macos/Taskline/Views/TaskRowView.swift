@@ -3,7 +3,8 @@ import TasklineKit
 
 /// One task: the completion button, the title and its markers. Completing
 /// is the row's primary action (docs/ux.md §1); a row completed a moment ago
-/// offers Undo inline, and pinning is in the context menu.
+/// offers Undo inline, and pinning is in the context menu ([TaskActions]),
+/// which the list adds.
 struct TaskRowView: View {
     let row: TaskStore.Row
     @Environment(AppModel.self) private var model
@@ -72,7 +73,6 @@ struct TaskRowView: View {
         .contentShape(.rect)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("task.row")
-        .contextMenu { TaskActions(row: row) }
     }
 
     private var titleStyle: AnyShapeStyle {
@@ -121,9 +121,9 @@ struct DeadlineLabel: View {
 /// The commands for one task, in its context menu.
 struct TaskActions: View {
     let row: TaskStore.Row
+    let undoManager: UndoManager?
     @Environment(AppModel.self) private var model
     @Environment(TaskStore.self) private var store
-    @Environment(\.undoManager) private var undoManager
 
     var body: some View {
         Button("Complete Task") { model.complete(row.id, undoManager: undoManager) }

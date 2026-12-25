@@ -121,10 +121,11 @@ private struct TaskListPane: View {
     let search: TaskSearch
     @Environment(AppModel.self) private var model
     @Environment(TaskStore.self) private var store
+    @Environment(\.undoManager) private var undoManager
     @State private var dropTargeted = false
     /// How many of its rows a list shows, twice as many once the last of
-    /// them comes into view. The list compares and lays out every row it is
-    /// given, in view or not, and a key of a search can change them all.
+    /// them comes into view. The list compares every row it is given, in view
+    /// or not, and a key of a search can change them all.
     @State private var shownRows = Self.firstRows
     private static let firstRows = 50
 
@@ -160,23 +161,30 @@ private struct TaskListPane: View {
                     EmptyListView(list: list)
                 } else {
                     List(selection: $model.selection) {
-                        ForEach(rows) { row in
-                            if case .shelf(let shelf) = list {
+                        // The condition is around ForEach, not in it: SwiftUI
+                        // cannot tell how many rows an element with a
+                        // condition makes, and then it builds every row, in
+                        // view or not. A search finds open tasks, from a
+                        // shelf too.
+                        if case .shelf(let shelf) = list, search.isEmpty {
+                            ForEach(rows) { row in
                                 ShelfRowView(row: row, shelf: shelf)
-                                    .tag(row.id)
-                                    .onAppear {
-                                        if row.id == rows.last?.id { showMore(than: rows.count, of: all.count) }
-                                    }
-                            } else {
+                                    .onAppear { appeared(row, of: rows, all: all.count) }
+                            }
+                        } else {
+                            ForEach(rows) { row in
                                 TaskRowView(row: row)
                                     .modifier(TaskListDropTarget(row: row.id, list: list, textTargeted: $dropTargeted))
-                                    .tag(row.id)
                                     .itemProvider { TaskDrag.provider(for: row) }
-                                    .onAppear {
-                                        if row.id == rows.last?.id { showMore(than: rows.count, of: all.count) }
-                                    }
+                                    .onAppear { appeared(row, of: rows, all: all.count) }
                             }
                         }
+                    }
+                    // The list's menu, not one for each row: a row builds its
+                    // menu when it appears, and this one is built when it
+                    // opens.
+                    .contextMenu(forSelectionType: String.self) { ids in
+                        if let row = all.first(where: { ids.contains($0.id) }) { actions(for: row) }
                     }
                     // A search shows its results at once.
                     .transaction(value: search) { $0.animation = nil }
@@ -205,7 +213,9 @@ private struct TaskListPane: View {
         }
         .hostingViewLabel(String(localized: "Tasks"))
         .onChange(of: list) { shownRows = Self.firstRows }
-        .onChange(of: search) { shownRows = Self.firstRows }
+        // Not on every key: results that keep their last row in view would
+        // not get more, since that row does not appear again.
+        .onChange(of: search.isEmpty) { shownRows = Self.firstRows }
     }
 
     /// The first rows, down to the selected one at least: a list keeps no
@@ -216,8 +226,24 @@ private struct TaskListPane: View {
         return Array(all.prefix(max(shownRows, (selected ?? 0) + 1)))
     }
 
-    private func showMore(than shown: Int, of all: Int) {
-        if shown < all { shownRows = shown * 2 }
+    /// The menu of a row. It is built outside the window's views, so it gets
+    /// the models and the window's undo manager from here.
+    @ViewBuilder
+    private func actions(for row: TaskStore.Row) -> some View {
+        Group {
+            if case .shelf(let shelf) = list, search.isEmpty {
+                ShelfActions(row: row, shelf: shelf, undoManager: undoManager)
+            } else {
+                TaskActions(row: row, undoManager: undoManager)
+            }
+        }
+        .environment(model)
+        .environment(store)
+    }
+
+    /// Shows more rows once the last one shown comes into view.
+    private func appeared(_ row: TaskStore.Row, of rows: [TaskStore.Row], all: Int) {
+        if rows.count < all, row.id == rows.last?.id { shownRows = rows.count * 2 }
     }
 }
 

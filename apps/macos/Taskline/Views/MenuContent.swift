@@ -10,6 +10,7 @@ struct MenuContent: View {
     @Environment(TaskStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openSettings) private var openSettings
+    @Environment(\.undoManager) private var undoManager
 
     var body: some View {
         let rows = model.menuRows
@@ -39,6 +40,7 @@ struct MenuContent: View {
                     LazyVStack(alignment: .leading, spacing: 4) {
                         ForEach(rows) { row in
                             TaskRowView(row: row)
+                                .contextMenu { TaskActions(row: row, undoManager: undoManager) }
                         }
                     }
                     .animation(.default, value: rows)
