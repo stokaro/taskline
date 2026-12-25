@@ -28,6 +28,7 @@ import (
 
 	"github.com/stokaro/taskline/internal/application"
 	"github.com/stokaro/taskline/internal/domain"
+	"github.com/stokaro/taskline/internal/platform/clock"
 	"github.com/stokaro/taskline/internal/storage/migrations"
 )
 
@@ -259,9 +260,10 @@ func (s *Store) Info() Info { return s.info }
 
 // Close cancels the transactions that still run, which makes database/sql
 // roll them back whether or not the function that runs in them returns,
-// writes the high-water mark, synced, and closes all connections. The last connection to close checkpoints
-// the WAL into the database file; the connection of a transaction that
-// still runs closes once its rollback is done.
+// writes the high-water mark, synced, and closes all connections. The last
+// connection to close checkpoints the WAL into the database file and
+// removes it, which is the writer's: Close waits for the rollbacks
+// ([closePool]).
 func (s *Store) Close() error {
 	s.mu.Lock()
 	s.closed = true
@@ -274,9 +276,35 @@ func (s *Store) Close() error {
 		err = s.mark.close()
 	}
 	if s.reader != nil {
-		err = errors.Join(err, s.reader.Close())
+		err = errors.Join(err, closePool(s.reader))
 	}
-	return errors.Join(err, s.writer.Close())
+	return errors.Join(err, closePool(s.writer))
+}
+
+// closeWait bounds how long closePool waits, and closeStep is how often it
+// looks. A rollback takes milliseconds; a connection that is still not
+// back by then is left to end with the process.
+const (
+	closeWait = 2 * time.Second
+	closeStep = time.Millisecond
+)
+
+// closePool closes db and waits until its connections are closed.
+// [sql.DB.Close] closes the idle ones and returns; the connection of a
+// canceled transaction closes later, on another goroutine, once it rolled
+// back. Without the wait the file and its WAL stay open after Close.
+func closePool(db *sql.DB) error {
+	err := db.Close()
+	limit := clock.Real{}.NewTimer(closeWait)
+	defer limit.Stop()
+	for db.Stats().OpenConnections > 0 {
+		select {
+		case <-clock.Real{}.NewTimer(closeStep).C():
+		case <-limit.C():
+			return err
+		}
+	}
+	return err
 }
 
 // prepareFile creates the database file with owner-only permissions, which

@@ -3,6 +3,8 @@ package sqlite_test
 import (
 	"context"
 	"errors"
+	"io/fs"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -213,6 +215,50 @@ func TestCloseRollsBackAnUpdateThatDoesNotEnd(t *testing.T) {
 		c.Assert(err, qt.ErrorMatches, "commit: .*")
 	case <-bounded(t).Done():
 		c.Fatal("the update did not return once its function did")
+	}
+}
+
+// TestCloseLeavesNoLog checks that a closed store holds no file open: the
+// connections of the transactions that Close cancels are closed when it
+// returns, and the last one has removed the write-ahead log. A core that
+// hands its store to another build relies on that. The transactions do not
+// end by themselves, and each round is a new race between Close and their
+// rollbacks.
+func TestCloseLeavesNoLog(t *testing.T) {
+	t.Parallel()
+	const rounds, views = 20, 3
+	c := qt.New(t)
+	f := newFixture(c)
+	for range rounds {
+		s := f.open()
+		f.insert(s, f.newTask(s, "In the log"))
+		entered, release, done := make(chan struct{}, views), make(chan struct{}), make(chan error, views)
+		for range views {
+			go func() {
+				done <- s.View(t.Context(), func(ctx context.Context, tx application.ReadTx) error {
+					_, err := tx.CommitSeq(ctx, s.Info().Workspace)
+					entered <- struct{}{}
+					<-release
+					return err
+				})
+			}()
+		}
+		for range views {
+			select {
+			case <-entered:
+			case <-bounded(t).Done():
+				c.Fatal("a view did not begin")
+			}
+		}
+
+		err := s.Close()
+		_, left := os.Stat(f.path + "-wal")
+		close(release)
+		for range views {
+			c.Check(<-done, qt.IsNil)
+		}
+		c.Assert(err, qt.IsNil)
+		c.Assert(left, qt.ErrorIs, fs.ErrNotExist)
 	}
 }
 
