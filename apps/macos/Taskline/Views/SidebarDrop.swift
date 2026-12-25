@@ -44,10 +44,8 @@ private struct SidebarDrop: ViewModifier {
     }
 }
 
-/// It proposes a move. The rows of a list that reorders by a drag offer
-/// their tasks within Taskline to be moved and not to be copied, and the
-/// drop without a delegate proposes a copy, so a row of the sidebar refused
-/// every task of Inbox and of a group.
+/// It proposes a move, since the task leaves the list it was dragged from.
+/// A drop without a delegate proposes a copy.
 private struct SidebarRowDrop: DropDelegate {
     let model: AppModel
     let group: String?

@@ -164,8 +164,6 @@ private struct TaskListPane: View {
                                     .itemProvider { TaskDrag.provider(for: row) }
                             }
                         }
-                        // Inbox and groups reorder by a drag (AppModel+Lists.swift).
-                        .onMove(perform: model.canReorder ? { model.reorder($0, to: $1, in: rows) } : nil)
                     }
                     .animation(.default, value: rows)
                     .background {
