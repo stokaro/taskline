@@ -101,6 +101,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// notification action that launched the app reaches it, and applies
     /// the Dock icon setting before any window shows.
     func applicationWillFinishLaunching(_ notification: Notification) {
+        // The system guesses which fields take a contact or a code and
+        // hangs a list of suggestions below them. It guessed Open Quickly's
+        // search field at times: the list was empty, and it took the Escape
+        // that closes the panel. No field of Taskline wants a guess; one
+        // that takes a contact says so (textContentType).
+        UserDefaults.standard.register(defaults: ["NSAutoFillHeuristicControllerEnabled": false])
         model.startNotifications()
         model.applyDockPolicy()
         Metrics.start(

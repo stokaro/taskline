@@ -30,6 +30,7 @@ struct CaptureTextField: NSViewRepresentable {
         field.lineBreakMode = .byTruncatingTail
         field.cell?.isScrollable = true
         field.cell?.wraps = false
+        field.isAutomaticTextCompletionEnabled = false
         // Drops go to the panel's drop target and its rules.
         field.unregisterDraggedTypes()
         field.setAccessibilityIdentifier(identifier)
