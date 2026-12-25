@@ -277,12 +277,9 @@ func sameWall(t, wall time.Time) bool {
 // schedules of many connections do not all fire at the same second and a
 // restart does not move one.
 func Jitter(key string, bound time.Duration) time.Duration {
-	if bound < time.Second {
-		return 0
-	}
 	h := fnv.New64a()
 	_, _ = h.Write([]byte(key))
-	spread := int64(h.Sum64()>>1) % int64(bound/time.Second)
+	spread := int64(h.Sum64()>>1) % max(int64(bound/time.Second), 1)
 	return time.Duration(spread) * time.Second
 }
 
@@ -297,13 +294,9 @@ const (
 // [BackoffMax], spread by up to a quarter with jitter fixed for the key
 // and the attempt, and never before the wait the source asked for.
 func RetryAt(now time.Time, failures int, retryAfter time.Duration, key string) time.Time {
-	wait := BackoffMax
-	if failures < 1 {
-		failures = 1
-	}
-	if failures < 20 {
-		wait = min(BackoffBase<<(failures-1), BackoffMax)
-	}
+	failures = max(failures, 1)
+	// Twenty doublings are far beyond BackoffMax and do not overflow.
+	wait := min(BackoffBase<<(min(failures, 20)-1), BackoffMax)
 	wait += Jitter(key+"#"+strconv.Itoa(failures), wait/4)
 	return now.Add(max(wait, retryAfter))
 }

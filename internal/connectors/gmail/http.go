@@ -92,8 +92,8 @@ func quotaExceeded(raw []byte) bool {
 
 func retryAfter(h http.Header) time.Duration {
 	value := h.Get("Retry-After")
-	if seconds, err := strconv.ParseInt(value, 10, 32); err == nil && seconds > 0 {
-		return min(time.Duration(seconds)*time.Second, contract.MaxRetryAfter)
+	if wait := contract.RetrySeconds(value); wait > 0 {
+		return wait
 	}
 	then, err := http.ParseTime(value)
 	if err != nil {

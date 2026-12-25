@@ -80,6 +80,10 @@ func TestSecretRef(t *testing.T) {
 	ref, err := contract.SecretRef(id, "")
 	qt.Assert(t, err, qt.IsNil)
 	qt.Assert(t, ref, qt.Equals, "connector/"+connectionID)
+	for _, part := range []string{"a0", "z9", "_"} {
+		_, err = contract.SecretRef(id, part)
+		qt.Assert(t, err, qt.IsNil, qt.Commentf("%q", part))
+	}
 	ref, err = contract.SecretRef(id, "refresh_token")
 	qt.Assert(t, err, qt.IsNil)
 	qt.Assert(t, ref, qt.Equals, "connector/"+connectionID+"/refresh_token")
@@ -87,7 +91,7 @@ func TestSecretRef(t *testing.T) {
 	qt.Assert(t, err, qt.IsNil)
 	// The longest reference fits the store's limit of 128 bytes.
 	qt.Assert(t, len(ref) <= 128, qt.IsTrue)
-	for _, part := range []string{"Refresh", "a/b", "a b", "..", strings.Repeat("p", 33), "é"} {
+	for _, part := range []string{"Refresh", "a/b", "a:b", "a`b", "a{b", "a b", "..", strings.Repeat("p", 33), "é"} {
 		_, err = contract.SecretRef(id, part)
 		qt.Assert(t, err, qt.ErrorMatches, "the part of a connector secret is .*", qt.Commentf("%q", part))
 	}

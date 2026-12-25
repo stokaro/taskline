@@ -1,6 +1,8 @@
 package schedule_test
 
 import (
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 	_ "time/tzdata" // the zones of the tests, whatever the host has
@@ -233,4 +235,84 @@ func TestScheduleProperties(t *testing.T) {
 			rt.Fatalf("a clock set back made %v due", due.Slot)
 		}
 	})
+}
+
+// TestScheduleBounds accepts each value at its limit and refuses the next.
+func TestScheduleBounds(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	padded := func(size int) string {
+		const every = "* * * * *"
+		return every + strings.Repeat(" ", size-len(every))
+	}
+	for expr, ok := range map[string]bool{
+		"*/1 * * * *": true, "*/59 * * * *": true, "*/60 * * * *": false, "5-5 * * * *": true, "6-5 * * * *": false,
+		padded(schedule.MaxCronLength): true, padded(schedule.MaxCronLength + 1): false,
+	} {
+		_, err := schedule.ParseCron(expr)
+		c.Check(err == nil, qt.Equals, ok, qt.Commentf("%q", strings.TrimSpace(expr)))
+	}
+	for _, tc := range []struct {
+		every time.Duration
+		ok    bool
+	}{
+		{schedule.MinInterval, true},
+		{schedule.MinInterval - time.Second, false},
+		{schedule.MaxInterval, true},
+		{schedule.MaxInterval + time.Second, false},
+	} {
+		_, err := schedule.New(schedule.Schedule{Kind: schedule.KindInterval, Every: tc.every}, zones{})
+		c.Check(err == nil, qt.Equals, tc.ok, qt.Commentf("every %v", tc.every))
+	}
+	for zone, ok := range map[string]bool{"": true, "Europe/Berlin": true, "Local": false, "Mars/Olympus": false} {
+		_, err := schedule.New(schedule.Schedule{Kind: schedule.KindInterval, Every: time.Hour, Zone: zone}, zones{})
+		c.Check(err == nil, qt.Equals, ok, qt.Commentf("an interval shown in %q", zone))
+	}
+}
+
+// TestMissedIntervalsAreCounted up to the limit, which is no truncation yet.
+func TestMissedIntervalsAreCounted(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	p, err := schedule.New(schedule.Schedule{Kind: schedule.KindInterval, Every: time.Hour}, zones{})
+	c.Assert(err, qt.IsNil)
+	last := schedule.Slot{Local: "2026-11-01T00:00:00Z", At: utc(c, "2026-11-01T00:00:00Z")}
+	for _, tc := range []struct {
+		hours, missed int
+		truncated     bool
+	}{
+		{0, 0, false},
+		{1, 0, false},
+		{2, 1, false},
+		{schedule.MaxCatchUpCount + 1, schedule.MaxCatchUpCount, false},
+		{schedule.MaxCatchUpCount + 2, schedule.MaxCatchUpCount, true},
+	} {
+		due := p.Due(last.At.Add(time.Duration(tc.hours)*time.Hour), last)
+		c.Check([]any{due.Missed, due.Truncated, due.Slot.IsZero()}, qt.DeepEquals, []any{tc.missed, tc.truncated, tc.hours == 0},
+			qt.Commentf("after %d hours", tc.hours))
+	}
+}
+
+func TestBackoffGrowsToItsLimit(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	now := utc(c, "2026-11-29T14:00:00Z")
+	c.Assert(schedule.RetryAt(now, 0, 0, "k"), qt.Equals, schedule.RetryAt(now, 1, 0, "k"))
+	for failures, base := range map[int]time.Duration{
+		1: time.Minute, 2: 2 * time.Minute, 9: 256 * time.Minute, 10: schedule.BackoffMax, 19: schedule.BackoffMax,
+		20: schedule.BackoffMax, 21: schedule.BackoffMax, 1000: schedule.BackoffMax,
+	} {
+		wait := schedule.RetryAt(now, failures, 0, "k").Sub(now)
+		c.Check(wait >= base && wait < base+base/4, qt.IsTrue, qt.Commentf("%d failures wait %v", failures, wait))
+	}
+	c.Assert(schedule.RetryAt(now, 1, time.Hour, "k"), qt.Equals, now.Add(time.Hour))
+	for _, tc := range []struct{ bound, longest time.Duration }{
+		{0, 0}, {time.Second - 1, 0}, {time.Second, 0}, {2 * time.Second, time.Second}, {time.Minute, 59 * time.Second},
+	} {
+		var longest time.Duration
+		for i := range 2000 {
+			longest = max(longest, schedule.Jitter(strconv.Itoa(i), tc.bound))
+		}
+		c.Check(longest, qt.Equals, tc.longest, qt.Commentf("jitter within %v", tc.bound))
+	}
 }

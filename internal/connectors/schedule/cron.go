@@ -70,15 +70,23 @@ func parseCronField(f string, d cronField) (uint64, error) {
 		if why != "" {
 			return 0, errors.New("the " + d.name + " field " + strconv.Quote(f) + " " + why)
 		}
-		for v := r.lo; v <= r.hi; v += r.step {
-			set |= 1 << v
-		}
+		set |= r.set()
 	}
 	return set, nil
 }
 
 // cronRange is the values from lo to hi by step.
 type cronRange struct{ lo, hi, step int }
+
+// set returns the values of the range as bits. The zero range, which
+// names no step, has the value 0 alone.
+func (r cronRange) set() uint64 {
+	var set uint64
+	for v := r.lo; v <= r.hi; v += max(r.step, 1) {
+		set |= 1 << v
+	}
+	return set
+}
 
 // parseCronPart parses one element of a field's list, or says why it is
 // refused.

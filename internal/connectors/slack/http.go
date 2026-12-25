@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
-	"time"
 
 	"github.com/stokaro/taskline/internal/connectors/contract"
 )
@@ -64,7 +63,7 @@ func httpFailure(resp *http.Response) error {
 	cause := errors.New("Slack returned HTTP " + strconv.Itoa(code))
 	switch {
 	case code == http.StatusTooManyRequests:
-		return contract.RateLimited(waitHint(resp.Header), cause)
+		return contract.RateLimited(contract.RetrySeconds(resp.Header.Get("Retry-After")), cause)
 	case code == http.StatusUnauthorized:
 		return contract.Fail(contract.ClassNeedsUserAction, cause)
 	case code == http.StatusForbidden || code == http.StatusNotFound ||
@@ -80,7 +79,7 @@ func httpFailure(resp *http.Response) error {
 func slackFailure(code string, headers http.Header) error {
 	switch code {
 	case "ratelimited":
-		return contract.RateLimited(waitHint(headers), errors.New("the Slack read was rate limited"))
+		return contract.RateLimited(contract.RetrySeconds(headers.Get("Retry-After")), errors.New("the Slack read was rate limited"))
 	case "invalid_cursor":
 		return contract.Fail(contract.ClassCursorExpired, errors.New("the Slack cursor was rejected"))
 	case "invalid_auth", "token_expired", "token_revoked", "account_inactive", "not_authed":
@@ -92,11 +91,4 @@ func slackFailure(code string, headers http.Header) error {
 	default:
 		return contract.Fail(contract.ClassMalformed, errors.New("the Slack read was rejected"))
 	}
-}
-
-func waitHint(h http.Header) time.Duration {
-	if seconds, err := strconv.ParseInt(h.Get("Retry-After"), 10, 32); err == nil && seconds > 0 {
-		return min(time.Duration(seconds)*time.Second, contract.MaxRetryAfter)
-	}
-	return 0
 }

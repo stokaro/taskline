@@ -89,8 +89,8 @@ func responseError(resp *http.Response) error {
 }
 
 func retryHint(headers http.Header) time.Duration {
-	if seconds, err := strconv.ParseInt(headers.Get("Retry-After"), 10, 32); err == nil && seconds > 0 {
-		return min(time.Duration(seconds)*time.Second, contract.MaxRetryAfter)
+	if wait := contract.RetrySeconds(headers.Get("Retry-After")); wait > 0 {
+		return wait
 	}
 	// GitHub reports the reset in Unix seconds. Its HTTP Date provides the
 	// reference clock so differences on the local machine do not affect

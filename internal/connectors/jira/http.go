@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
-	"time"
 
 	"github.com/stokaro/taskline/internal/connectors/contract"
 )
@@ -51,11 +50,7 @@ func responseError(resp *http.Response) error {
 	cause := errors.New("the Jira server returned HTTP " + strconv.Itoa(code))
 	switch {
 	case code == http.StatusTooManyRequests:
-		seconds, err := strconv.ParseInt(resp.Header.Get("Retry-After"), 10, 32)
-		if err != nil {
-			seconds = 0
-		}
-		return contract.RateLimited(min(time.Duration(max(0, seconds))*time.Second, contract.MaxRetryAfter), cause)
+		return contract.RateLimited(contract.RetrySeconds(resp.Header.Get("Retry-After")), cause)
 	case code == http.StatusUnauthorized:
 		return contract.Fail(contract.ClassNeedsUserAction, cause)
 	case code == http.StatusBadRequest:
