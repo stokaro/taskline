@@ -28,8 +28,8 @@ private struct SidebarDrop: ViewModifier {
                 .contentShape(.rect)
                 .onDrop(
                     of: [.tasklineTask],
-                    delegate: SidebarRowDrop(
-                        model: model, group: list.groupID, targeted: $targeted))
+                    delegate: SidebarRowDrop(model: model, group: list.groupID, targeted: $targeted)
+                )
                 .overlay {
                     if targeted {
                         RoundedRectangle(cornerRadius: 5)
