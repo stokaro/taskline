@@ -291,6 +291,22 @@ func TestMissedIntervalsAreCounted(t *testing.T) {
 		c.Check([]any{due.Missed, due.Truncated, due.Slot.IsZero()}, qt.DeepEquals, []any{tc.missed, tc.truncated, tc.hours == 0},
 			qt.Commentf("after %d hours", tc.hours))
 	}
+
+	// A cron schedule counts the same way, slot by slot.
+	hourly, last := cronPlan(c, "0 * * * *", "UTC"), schedule.Slot{Local: "2026-11-01T00:00", At: last.At}
+	for _, tc := range []struct {
+		hours, missed int
+		truncated     bool
+	}{
+		{1, 0, false},
+		{schedule.MaxCatchUpCount, schedule.MaxCatchUpCount - 1, false},
+		{schedule.MaxCatchUpCount + 1, schedule.MaxCatchUpCount, false},
+		{schedule.MaxCatchUpCount + 2, schedule.MaxCatchUpCount, true},
+	} {
+		due := hourly.Due(last.At.Add(time.Duration(tc.hours)*time.Hour), last)
+		c.Check([]any{due.Missed, due.Truncated}, qt.DeepEquals, []any{tc.missed, tc.truncated}, qt.Commentf("after %d hours", tc.hours))
+		c.Check(due.Slot.At, qt.Equals, last.At.Add(time.Duration(tc.hours)*time.Hour))
+	}
 }
 
 func TestBackoffGrowsToItsLimit(t *testing.T) {

@@ -190,13 +190,14 @@ func (p Plan) Due(now time.Time, last Slot) CatchUp {
 		}
 	}
 	// Skip ahead: the slots of the last two days are enough to find the
-	// latest one due.
-	out.Truncated = true
+	// latest one due. Any of them is one more than the catch-up counts.
 	if skip := now.Add(-48 * time.Hour); skip.After(cursor) {
 		cursor = skip
 	}
 	for take() {
 	}
+	out.Truncated = out.Missed > MaxCatchUpCount
+	out.Missed = min(out.Missed, MaxCatchUpCount)
 	return out
 }
 
