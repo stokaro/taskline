@@ -95,6 +95,12 @@ func TestTheUpgradeScanReadsEveryRecord(t *testing.T) {
 			"context change", "context change disagrees with the source or cited evidence revision",
 			`UPDATE context_changes SET source_revision = 1 WHERE source_revision = 2`,
 		},
+		{
+			"context change", "context change disagrees with the source or cited evidence revision",
+			`UPDATE context_changes AS c SET source_revision = 1, recorded_at = (SELECT v.recorded_at
+				FROM context_item_versions AS v WHERE v.workspace_id = c.workspace_id AND v.item_id = c.item_id
+				AND v.revision = c.item_revision) WHERE source_revision = 2`,
+		},
 		{"context change acknowledgement", ".*soon.*", `UPDATE context_change_reads SET exposed_at = 'soon'`},
 		{"context change acknowledgement", ".*soon.*", `UPDATE context_change_reads SET seen_at = 'soon'`},
 		{
