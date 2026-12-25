@@ -76,6 +76,19 @@ func TestIdentifyBoundsTheNames(t *testing.T) {
 	c.Assert(got, qt.Equals, channels.Identity{ID: "7000000001", Name: "Taskline Test Bot"})
 }
 
+func TestIdentifyTakesOnlyTheIDOfABot(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	for id, want := range map[string]bool{
+		"0": false, "1": true, "-1": false, "4503599627370495": true, "4503599627370496": false,
+	} {
+		transport := newFake(t, answers(http.StatusOK, `{"ok":true,"result":{"id":`+id+`}}`))
+		got, err := transport.adapter().Identify(t.Context(), auth())
+		c.Check(err == nil, qt.Equals, want, qt.Commentf("bot %s: %v", id, err))
+		c.Check(got.ID == id, qt.Equals, want)
+	}
+}
+
 func TestSendRequest(t *testing.T) {
 	t.Parallel()
 	refs := references(7)

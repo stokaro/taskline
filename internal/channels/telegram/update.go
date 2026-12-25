@@ -7,7 +7,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
 	"unicode/utf16"
 
 	"github.com/stokaro/taskline/internal/domain"
@@ -206,17 +205,15 @@ func command(text string) (name string, args []string, ok bool) {
 	if !found {
 		return "", nil, false
 	}
-	head := rest
-	if i := strings.IndexFunc(rest, unicode.IsSpace); i >= 0 {
-		head, rest = rest[:i], rest[i:]
-	} else {
-		rest = ""
+	fields := strings.Fields(rest)
+	if len(fields) == 0 || !strings.HasPrefix(rest, fields[0]) {
+		return "", nil, false
 	}
-	name, bot, addressed := strings.Cut(head, "@")
+	name, bot, addressed := strings.Cut(fields[0], "@")
 	if !word(name) || addressed && !word(bot) {
 		return "", nil, false
 	}
-	return strings.ToLower(name), strings.Fields(rest), true
+	return strings.ToLower(name), fields[1:], true
 }
 
 // word reports whether s is 1 to [maxCommand] ASCII letters, digits or

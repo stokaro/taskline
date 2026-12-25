@@ -87,6 +87,8 @@ type adapter struct {
 	sent     []channels.Outgoing
 	fail     error
 	sendErr  error
+	// answerErr is what Answer returns.
+	answerErr error
 }
 
 func (*adapter) Kind() domain.ChannelKind { return domain.ChannelTelegram }
@@ -109,7 +111,7 @@ func (a *adapter) Receive(context.Context, channels.Credentials, int64, time.Dur
 
 func (a *adapter) Answer(_ context.Context, _ channels.Credentials, id, _ string) error {
 	a.answered = append(a.answered, id)
-	return nil
+	return a.answerErr
 }
 
 // testNow is the time of the tests' clock.

@@ -28,6 +28,9 @@ func TestMemorySecrets(t *testing.T) {
 	c.Assert(string(again), qt.Equals, "value", qt.Commentf("and returns one"))
 	c.Assert(m.Refs(), qt.DeepEquals, []string{"channel/a"})
 
+	longest := string(make([]byte, channels.MaxSecretRef))
+	c.Assert(m.Put(t.Context(), longest, make([]byte, channels.MaxSecretValue)), qt.IsNil)
+	c.Assert(m.Delete(t.Context(), longest), qt.IsNil)
 	c.Assert(m.Put(t.Context(), "", value), qt.IsNotNil)
 	c.Assert(m.Put(t.Context(), string(make([]byte, channels.MaxSecretRef+1)), value), qt.IsNotNil)
 	c.Assert(m.Put(t.Context(), "channel/b", make([]byte, channels.MaxSecretValue+1)), qt.IsNotNil)
