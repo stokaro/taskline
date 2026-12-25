@@ -69,7 +69,9 @@ final class ListOrderUITests: XCTestCase {
 
         // A drop on a group in the sidebar moves the task there.
         plants.drag(to: home)
-        XCTAssert(plants.waitForNonExistence(timeout: 10), "the task dropped on a group stayed in Inbox")
+        XCTAssert(
+            plants.waitForNonExistence(timeout: 10),
+            "the task dropped on a group stayed in Inbox; the drag held \(taskline.dragged)")
         home.click()
         XCTAssert(plants.waitForExistence(timeout: 10), "the group does not list the dropped task")
         app.typeKey("z", modifierFlags: .command)

@@ -49,10 +49,12 @@ final class DragAndServicesTests: XCTestCase {
         // over the first rows of the list, so the drag starts further down.
         app.typeKey("j", modifierFlags: [.control, .shift, .command])
         XCTAssert(taskline.panelCapture.waitForExistence(timeout: 10), "the shortcut did not open the panel")
+        let middle = app.windows["capture.panel"].frame.midX
+        XCTAssert(NSScreen.screens.contains { abs($0.frame.midX - middle) <= 2 }, "the panel opened off center")
         plants.drag(to: taskline.panelCapture)
         XCTAssert(
             taskline.waitForValue(taskline.panelCapture, "Water the plants"),
-            "the task dropped on the panel did not become its title")
+            "the task dropped on the panel did not become its title; the drag held \(taskline.dragged)")
         app.typeKey(.escape, modifierFlags: [])
         taskline.quit()
     }

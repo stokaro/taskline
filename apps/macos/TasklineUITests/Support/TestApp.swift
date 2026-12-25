@@ -127,6 +127,13 @@ final class TestApp {
         return XCTWaiter.wait(for: [expectation], timeout: timeout) == .completed
     }
 
+    /// The types on the pasteboard of the last drag, which stay there after
+    /// it ended, and its change count, for the message of a failed drop.
+    var dragged: String {
+        let board = NSPasteboard(name: .drag)
+        return "\(board.changeCount): \((board.types ?? []).map(\.rawValue))"
+    }
+
     /// Scrolls an existing control into its actual viewport on small screens.
     func reveal(_ element: XCUIElement, in container: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
         guard element.waitForExistence(timeout: 10), container.waitForExistence(timeout: 10) else {
