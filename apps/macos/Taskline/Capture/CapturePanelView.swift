@@ -1,6 +1,7 @@
 import CoreTransferable
 import SwiftUI
 import TasklineKit
+import UniformTypeIdentifiers
 
 /// The content of the quick capture panel: the capture field, the details
 /// that dropped content added, and a drop target for text and links.
@@ -59,14 +60,7 @@ struct CapturePanelView: View {
         .frame(width: CapturePanel.contentWidth)
         .fixedSize(horizontal: false, vertical: true)
         .hostingViewLabel(String(localized: "Quick Capture"))
-        // A drop is reported as taken only when it added something.
-        .dropDestination(for: CaptureDrop.self) { items, _ in
-            var added = false
-            for item in items where store.addToDraft(item.content, for: .panel) == .added { added = true }
-            return added
-        } isTargeted: {
-            dropTargeted = $0
-        }
+        .onDrop(of: [.url, .plainText], delegate: PanelDrop(store: store, targeted: $dropTargeted))
         .overlay {
             if dropTargeted {
                 RoundedRectangle(cornerRadius: 8)
@@ -189,5 +183,45 @@ struct CaptureDrop: Transferable {
     static var transferRepresentation: some TransferRepresentation {
         ProxyRepresentation(importing: { (url: URL) in Self(content: .url(url)) })
         ProxyRepresentation(importing: { (text: String) in Self(content: .text(text)) })
+    }
+}
+
+/// Text or a link dropped on the panel becomes part of its draft by the
+/// rules of docs/ux.md §3, "Drops and pastes"; content the draft refuses
+/// shows its message under the field.
+///
+/// A task of Taskline's lists is its title. Its provider offers a file
+/// promise next to the text, which a drop that takes any of its types reads
+/// as the link to a file, and the draft refuses that.
+private struct PanelDrop: DropDelegate {
+    let store: TaskStore
+    @Binding var targeted: Bool
+
+    func validateDrop(info: DropInfo) -> Bool { info.hasItemsConforming(to: [.url, .plainText]) }
+
+    func dropEntered(info: DropInfo) { targeted = true }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .copy) }
+
+    func dropExited(info: DropInfo) { targeted = false }
+
+    func performDrop(info: DropInfo) -> Bool {
+        targeted = false
+        let providers = info.itemProviders(for: [.url, .plainText])
+        let store = store
+        for provider in providers {
+            if provider.hasItemConformingToTypeIdentifier(UTType.tasklineTask.identifier) {
+                _ = provider.loadObject(ofClass: String.self) { title, _ in
+                    guard let title else { return }
+                    Task { @MainActor in store.addToDraft(.text(title), for: .panel) }
+                }
+            } else {
+                _ = provider.loadTransferable(type: CaptureDrop.self) { result in
+                    guard case .success(let drop) = result else { return }
+                    Task { @MainActor in store.addToDraft(drop.content, for: .panel) }
+                }
+            }
+        }
+        return !providers.isEmpty
     }
 }
