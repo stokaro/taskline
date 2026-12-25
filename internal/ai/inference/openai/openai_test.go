@@ -374,6 +374,13 @@ func TestPartialAttempts(t *testing.T) {
 	}
 }
 
+func TestAStreamThatEndsEarlySaysSo(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	_, err := serve(c, stream(role, content("Partial answ"))).complete(c.Context(), request())
+	c.Assert(err, qt.ErrorMatches, `.*the event stream ended before \[DONE\]`)
+}
+
 // hold answers with the frames, then holds the stream open until the
 // client goes away.
 func hold(frames ...string) http.HandlerFunc {

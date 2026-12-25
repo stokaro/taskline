@@ -250,3 +250,29 @@ func TestVendorToken(t *testing.T) {
 	e := &inference.Error{Class: inference.ClassRequest, Code: "bad code: with the request text"}
 	c.Assert(e.Error(), qt.Equals, "inference: request", qt.Commentf("a code that is no plain token is left out"))
 }
+
+// TestRequestsAreTakenUpToTheirLimits accepts each value at its limit and
+// refuses the next.
+func TestRequestsAreTakenUpToTheirLimits(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	for extra, ok := range map[int]bool{0: true, 1: false} {
+		r := valid()
+		r.System = strings.Repeat("s", inference.MaxRequestBytes-len(r.Messages[0].Text)+extra)
+		c.Check(r.Validate() == nil, qt.Equals, ok, qt.Commentf("%d bytes over the limit", extra))
+	}
+	for name, ok := range map[string]bool{
+		"azAZ09_-": true, strings.Repeat("n", 64): true, strings.Repeat("n", 65): false,
+		"`": false, "{": false, "@": false, "[": false, "/": false, ":": false, "ü": false,
+	} {
+		r := valid()
+		r.Schema = &inference.Schema{Name: name, JSON: titleSchema.JSON}
+		c.Check(r.Validate() == nil, qt.Equals, ok, qt.Commentf("schema %q", name))
+	}
+	longest := strings.Repeat("a", inference.MaxVendorToken)
+	c.Assert(inference.VendorToken(longest), qt.Equals, longest)
+	c.Assert(inference.VendorToken("azAZ09"), qt.Equals, "azAZ09")
+	for _, bad := range []string{"`", "{", "@", "["} {
+		c.Check(inference.VendorToken(bad), qt.Equals, "", qt.Commentf("%q", bad))
+	}
+}

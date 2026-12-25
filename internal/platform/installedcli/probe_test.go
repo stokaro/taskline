@@ -51,6 +51,21 @@ func TestProbeRejectsMismatchedAndUnboundedResponses(t *testing.T) {
 	}
 }
 
+// TestVersionsAreBounded: a pin and an answer of 80 bytes are the longest.
+func TestVersionsAreBounded(t *testing.T) {
+	t.Parallel()
+	version := func(size int) string { return "1.2.3-" + strings.Repeat("a", size-len("1.2.3-")) }
+	bin := executable(t, "printf '%s\\n' 'codex-cli "+version(80)+"'\n")
+	got, err := installedcli.Probe(t.Context(), "codex", bin, version(80))
+	qt.Assert(t, err, qt.IsNil)
+	qt.Assert(t, got.Version, qt.Equals, version(80))
+	_, err = installedcli.Probe(t.Context(), "codex", bin, version(81))
+	qt.Assert(t, err, qt.ErrorMatches, "the installed CLI needs an exact version pin")
+	longer := executable(t, "printf '%s\\n' 'codex-cli "+version(81)+"'\n")
+	_, err = installedcli.Probe(t.Context(), "codex", longer, version(80))
+	qt.Assert(t, err, qt.ErrorMatches, "the installed CLI returned an unrecognized version response")
+}
+
 func TestProbeFollowsCancellation(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
