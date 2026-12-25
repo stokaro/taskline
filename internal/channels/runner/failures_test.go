@@ -63,7 +63,8 @@ func (f *faulty) LeaseChannel(context.Context, domain.WorkspaceID, domain.Channe
 	return f.lease == nil, f.lease
 }
 
-func (f *faulty) ReceiveChannelUpdate(context.Context, application.ChannelInbound) (application.Received, error) {
+func (f *faulty) ReceiveChannelUpdate(_ context.Context, in application.ChannelInbound) (application.Received, error) {
+	f.received = append(f.received, in)
 	return f.reply, f.receive
 }
 
@@ -221,6 +222,78 @@ func TestAnswersAreSent(t *testing.T) {
 	c.Assert(cmd.released, qt.Equals, 1)
 	cmd.release = refused
 	c.Assert(run.Release(t.Context()), qt.ErrorIs, refused)
+}
+
+// TestActionsAreSealedAndOpened: an action is sent as a reference sealed
+// with the channel's key, and only a press that brings such a reference
+// back, under the current pairing, names the action to the command layer.
+// Without the key, nothing is sent and nothing is opened.
+func TestActionsAreSealedAndOpened(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	cmd := &faulty{}
+	f, run, _ := faultyRunner(c, cmd, fixedClock{})
+	id, rec := f.channel.Channel.ID(), f.channel.Channel.Record()
+	peer := domain.ChannelPeer{Conversation: "44", Sender: "44"}
+	cmd.consumed[0].State.Pairing = domain.ChannelPairing{Status: domain.PairingDone, Peer: peer, Generation: 1}
+	taskID, err := domain.ParseTaskID("3c000000-0000-4000-8000-000000000001")
+	c.Assert(err, qt.IsNil)
+	task, err := domain.CreateTask(domain.NewTask{
+		ID: taskID, WorkspaceID: rec.WorkspaceID, Title: "Call the plumber", At: testNow, By: rec.Owner,
+	})
+	c.Assert(err, qt.IsNil)
+	to := channelrouting.Target{Channel: f.channel.Channel, State: cmd.consumed[0].State}
+	delivery := application.ClaimedDelivery{
+		Key:  application.DeliveryKey{Workspace: rec.WorkspaceID, Channel: id},
+		Kind: domain.ChannelTelegram, Peer: peer, Pairing: 1,
+		Message: channelrouting.Captured(to, channelrouting.Subject{Task: task}, testNow).Message,
+	}
+	deliver := func() application.DeliveryOutcome {
+		cmd.deliveries, cmd.outcomes = []application.ClaimedDelivery{delivery}, nil
+		c.Assert(run.SendDue(t.Context()), qt.IsNil)
+		c.Assert(cmd.outcomes, qt.HasLen, 1)
+		return cmd.outcomes[0]
+	}
+	c.Assert(deliver(), qt.Equals, application.DeliveryOutcome{})
+	c.Assert(f.bot.sent, qt.HasLen, 1)
+	c.Assert(f.bot.sent[0].References, qt.HasLen, 1)
+	sealed := f.bot.sent[0].References[0]
+
+	press := func(reference string) application.ChannelInbound {
+		cmd.received = nil
+		f.bot.updates = []domain.ChannelUpdate{{ID: 1, Kind: domain.UpdateAction, ActionID: "cb-1", Reference: reference}}
+		c.Assert(run.Round(t.Context(), 0), qt.IsNil)
+		c.Assert(cmd.received, qt.HasLen, 1)
+		return cmd.received[0]
+	}
+	got := press(sealed)
+	c.Assert(got.Unopened, qt.Equals, domain.UpdateRefusal(""))
+	c.Assert(got.Action.Pairing, qt.Equals, int64(1))
+	c.Assert(got.Action.Action.Kind, qt.Equals, channelrouting.ActionUndo)
+	c.Assert(got.Action.Action.Task, qt.Equals, taskID)
+	forged := []byte(sealed)
+	forged[len(forged)/2] ^= 1
+	c.Assert(press(string(forged)).Unopened, qt.Equals, domain.RefusalForged)
+	cmd.consumed[0].State.Pairing.Generation = 2
+	c.Assert(press(sealed).Unopened, qt.Equals, domain.RefusalStale, qt.Commentf("the reference is of an earlier pairing"))
+	cmd.consumed[0].State.Pairing.Generation = 1
+
+	keyRef, tokenRef := channels.KeyRef(domain.ChannelTelegram, id), channels.TokenRef(domain.ChannelTelegram, id)
+	key, err := f.secrets.Get(t.Context(), keyRef)
+	c.Assert(err, qt.IsNil)
+	c.Assert(f.secrets.Put(t.Context(), keyRef, []byte("short")), qt.IsNil)
+	c.Assert(deliver(), qt.Equals, application.DeliveryOutcome{Fault: domain.FaultRejected}, qt.Commentf("the key seals nothing"))
+	c.Assert(f.secrets.Delete(t.Context(), keyRef), qt.IsNil)
+	c.Assert(deliver(), qt.Equals, application.DeliveryOutcome{Fault: domain.FaultSecretMissing})
+	c.Assert(press(sealed).Unopened, qt.Equals, domain.RefusalStale)
+	c.Assert(f.secrets.Put(t.Context(), keyRef, key), qt.IsNil)
+	c.Assert(f.secrets.Delete(t.Context(), tokenRef), qt.IsNil)
+	c.Assert(deliver(), qt.Equals, application.DeliveryOutcome{Fault: domain.FaultSecretMissing})
+	f.secrets.Unavailable = true
+	c.Assert(deliver(), qt.Equals, application.DeliveryOutcome{Fault: domain.FaultSecretUnavailable})
+	delivery.Kind = "pager"
+	c.Assert(deliver(), qt.Equals, application.DeliveryOutcome{Fault: domain.FaultRejected}, qt.Commentf("no adapter sends to it"))
+	c.Assert(f.bot.sent, qt.HasLen, 1)
 }
 
 // TestChannelTestsAreRecorded: the outcome of a test message is recorded,
