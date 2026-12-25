@@ -122,16 +122,16 @@ private struct TaskListPane: View {
     @Environment(AppModel.self) private var model
     @Environment(TaskStore.self) private var store
     @State private var dropTargeted = false
-    /// How many of its matches a search shows, more once the last of them
-    /// comes into view. A key can change thousands of matches, and the list
-    /// lays out and compares every row it is given.
-    @State private var shownMatches = Self.matchPage
-    private static let matchPage = 200
+    /// How many of its rows a list shows, twice as many once the last of
+    /// them comes into view. The list compares and lays out every row it is
+    /// given, and a key of a search can change thousands.
+    @State private var shownRows = Self.firstRows
+    private static let firstRows = 200
 
     var body: some View {
         @Bindable var model = model
-        let found = search.isEmpty ? store.rows(in: list) : store.rows(.all, matching: search)
-        let rows = search.isEmpty || found.count <= shownMatches ? found : Array(found.prefix(shownMatches))
+        let all = search.isEmpty ? store.rows(in: list) : store.rows(.all, matching: search)
+        let rows = shown(of: all)
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 8) {
                 CaptureField(
@@ -162,19 +162,25 @@ private struct TaskListPane: View {
                     List(selection: $model.selection) {
                         ForEach(rows) { row in
                             if case .shelf(let shelf) = list {
-                                ShelfRowView(row: row, shelf: shelf).tag(row.id)
+                                ShelfRowView(row: row, shelf: shelf)
+                                    .tag(row.id)
+                                    .onAppear {
+                                        if row.id == rows.last?.id { showMore(than: rows.count, of: all.count) }
+                                    }
                             } else {
                                 TaskRowView(row: row)
                                     .modifier(TaskListDropTarget(row: row.id, list: list, textTargeted: $dropTargeted))
                                     .tag(row.id)
                                     .itemProvider { TaskDrag.provider(for: row) }
                                     .onAppear {
-                                        if row.id == rows.last?.id { showMore(than: rows.count, of: found.count) }
+                                        if row.id == rows.last?.id { showMore(than: rows.count, of: all.count) }
                                     }
                             }
                         }
                     }
-                    .animation(search.isEmpty ? .default : nil, value: rows)
+                    // A search shows its results at once.
+                    .transaction(value: search) { $0.animation = nil }
+                    .animation(.default, value: rows)
                     .background {
                         TaskListDeleteKey {
                             guard model.canDeleteSelection else { return false }
@@ -184,10 +190,6 @@ private struct TaskListPane: View {
                     }
                     .accessibilityLabel(search.isEmpty ? Text(verbatim: listName) : Text("Search Results"))
                     .accessibilityIdentifier("task.list")
-                    // The results are a list of their own, so the first key
-                    // of a search does not take the rows of the whole list
-                    // out one by one.
-                    .id(search.isEmpty)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -202,11 +204,20 @@ private struct TaskListPane: View {
             }
         }
         .hostingViewLabel(String(localized: "Tasks"))
-        .onChange(of: search) { shownMatches = Self.matchPage }
+        .onChange(of: list) { shownRows = Self.firstRows }
+        .onChange(of: search) { shownRows = Self.firstRows }
     }
 
-    private func showMore(than shown: Int, of found: Int) {
-        if shown < found { shownMatches = shown + Self.matchPage }
+    /// The first rows, down to the selected one at least: a list keeps no
+    /// selection that it has no row for.
+    private func shown(of all: [TaskStore.Row]) -> [TaskStore.Row] {
+        guard all.count > shownRows else { return all }
+        let selected = model.selection.flatMap { id in all.firstIndex { $0.id == id } }
+        return Array(all.prefix(max(shownRows, (selected ?? 0) + 1)))
+    }
+
+    private func showMore(than shown: Int, of all: Int) {
+        if shown < all { shownRows = shown * 2 }
     }
 }
 

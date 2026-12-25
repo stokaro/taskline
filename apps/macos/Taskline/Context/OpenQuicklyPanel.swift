@@ -92,6 +92,10 @@ final class OpenQuicklyController {
     private(set) var problem: String?
     /// The park field of the card, while it is open.
     private(set) var parkEditor: ParkEditor?
+    /// Whether the card takes long enough for the panel to say so.
+    private var isCardLate = false
+    /// How long the list stays for a card that has not come.
+    private static let cardPatience: Duration = .milliseconds(200)
 
     private var excludedTaskLinks: Set<String>?
     @ObservationIgnored private var onChooseTask: ((ContextEntry) -> Void)?
@@ -124,6 +128,12 @@ final class OpenQuicklyController {
         if case .card(let ref, _) = list.mode { return ref }
         return nil
     }
+
+    /// Whether the card, or what became of it, takes the place of the list.
+    /// The core answers within a few milliseconds, so the list stays until
+    /// then: a notice in between would only flash by, and laying it out
+    /// would hold up the card.
+    var showsCard: Bool { cardRef != nil && (card != nil || problem != nil || isCardLate) }
 
     /// Shift+Cmd+O and the global shortcut: opens the panel with an empty
     /// query, or closes it when it is the key window.
@@ -266,6 +276,13 @@ final class OpenQuicklyController {
         self.problem = problem
         cardRequest += 1
         let request = cardRequest
+        isCardLate = !fromList
+        if fromList {
+            Task {
+                try? await Task.sleep(for: Self.cardPatience)
+                if request == cardRequest, card == nil { isCardLate = true }
+            }
+        }
         Task {
             let result = await store.card(for: ref)
             guard request == cardRequest, cardRef == ref else { return }

@@ -17,7 +17,7 @@ struct OpenQuicklyView: View {
                 label: searchLabel, identifier: "openQuickly.field",
                 focusRequest: controller.focusRequest, onSubmit: controller.activate, onPasteRest: { _ in },
                 onMove: controller.move)
-            if controller.cardRef != nil {
+            if controller.showsCard {
                 cardArea
             } else {
                 OpenQuicklyList(controller: controller)
@@ -72,7 +72,7 @@ struct OpenQuicklyView: View {
         let shortcut = model.context.shortcut
         Divider()
         HStack(spacing: 12) {
-            Text(controller.cardRef == nil ? listKeys : cardKeys)
+            Text(controller.showsCard ? cardKeys : listKeys)
                 .font(.caption)
                 .foregroundStyle(Color(.secondaryText))
             Spacer(minLength: 8)
