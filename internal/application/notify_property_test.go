@@ -307,8 +307,9 @@ func (m *feedMachine) check(t *rapid.T) {
 			continue
 		}
 		got := append(slices.Clone(w.applied), m.records(t, w.epoch, w.pos)...)
-		if diff := cmp.Diff(all, got, cmpopts.EquateComparable(domain.WorkspaceID{})); diff != "" {
-			t.Fatalf("watcher %d at %d differs from the feed (-stored +watcher):\n%s", i, w.pos, diff)
+		if !sameRecords(all, got) {
+			t.Fatalf("watcher %d at %d differs from the feed (-stored +watcher):\n%s", i, w.pos,
+				cmp.Diff(all, got, cmpopts.EquateComparable(domain.WorkspaceID{})))
 		}
 	}
 	var commits []application.Commit
@@ -321,9 +322,24 @@ func (m *feedMachine) check(t *rapid.T) {
 	}
 	// The machine runs one command at a time, so the service publishes in
 	// the order of the sequence.
-	if diff := cmp.Diff(commits, m.pub.published, cmpopts.EquateComparable(domain.WorkspaceID{})); diff != "" {
-		t.Fatalf("the published commits differ from the stored ones (-stored +published):\n%s", diff)
+	if !slices.EqualFunc(commits, m.pub.published, func(a, b application.Commit) bool {
+		return a.Workspace == b.Workspace && a.Seq == b.Seq && sameRecords(a.Changes, b.Changes)
+	}) {
+		t.Fatalf("the published commits differ from the stored ones (-stored +published):\n%s",
+			cmp.Diff(commits, m.pub.published, cmpopts.EquateComparable(domain.WorkspaceID{})))
 	}
+}
+
+// sameRecords tells whether a and b hold the same records in the same
+// order. The machine compares the whole feed after every step, and
+// cmp.Diff, which walks it by reflection, took most of the time of this
+// package's tests, so it only describes a difference.
+func sameRecords(a, b []application.ChangeRecord) bool {
+	return slices.EqualFunc(a, b, func(x, y application.ChangeRecord) bool {
+		at := x.CommittedAt.Equal(y.CommittedAt)
+		x.CommittedAt, y.CommittedAt = time.Time{}, time.Time{}
+		return at && x == y
+	})
 }
 
 // settle hands every waiting commit to the hub and makes every watcher
