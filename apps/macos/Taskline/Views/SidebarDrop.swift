@@ -24,6 +24,8 @@ private struct SidebarDrop: ViewModifier {
     @ViewBuilder func body(content: Content) -> some View {
         if list == .filter(.inbox) || list.groupID != nil {
             content
+                // The whole row takes a drop, not only its icon and title.
+                .contentShape(.rect)
                 .onDrop(
                     of: [.tasklineTask],
                     delegate: SidebarRowDrop(

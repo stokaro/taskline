@@ -158,9 +158,10 @@ private struct TaskListPane: View {
                             if case .shelf(let shelf) = list {
                                 ShelfRowView(row: row, shelf: shelf).tag(row.id)
                             } else {
-                                TaskRowView(row: row).tag(row.id)
-                                    .itemProvider { TaskDrag.provider(for: row) }
+                                TaskRowView(row: row)
                                     .modifier(TaskListDropTarget(row: row.id, list: list, textTargeted: $dropTargeted))
+                                    .tag(row.id)
+                                    .itemProvider { TaskDrag.provider(for: row) }
                             }
                         }
                         // Inbox and groups reorder by a drag (AppModel+Lists.swift).
