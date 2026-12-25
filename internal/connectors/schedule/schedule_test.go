@@ -99,6 +99,11 @@ func TestCronAcrossDaylightSavingTransitions(t *testing.T) {
 	s, _ = quarter.Next(s.At)
 	c.Assert(s, qt.DeepEquals, schedule.Slot{Local: "2026-03-29T03:15", At: utc(c, "2026-03-29T01:15:00Z")})
 
+	// West of UTC, 8 March 2026: 02:00 EST jumps to 03:00 EDT, at 07:00 UTC.
+	york := cronPlan(c, "30 2 * * *", "America/New_York")
+	s, _ = york.Next(utc(c, "2026-03-07T12:00:00Z"))
+	c.Assert(s, qt.DeepEquals, schedule.Slot{Local: "2026-03-08T02:30", At: utc(c, "2026-03-08T07:00:00Z")})
+
 	// A zone with a half-hour transition (Lord Howe, 2:00 to 2:30).
 	howe := cronPlan(c, "10 2 * * *", "Australia/Lord_Howe")
 	s, _ = howe.Next(utc(c, "2026-10-03T00:00:00Z"))

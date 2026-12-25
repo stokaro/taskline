@@ -143,6 +143,40 @@ func TestInspectHTTPFallsBackWhenDiscoveryIsSilent(t *testing.T) {
 	}
 }
 
+// TestAnInspectionReportsASessionItCannotClose: a legacy session is ended
+// with a request of its own; when that fails, the endpoint may still hold
+// the session, so the inspection fails too.
+func TestAnInspectionReportsASessionItCannotClose(t *testing.T) {
+	t.Parallel()
+	for _, closes := range []bool{true, false} {
+		sdk := mcpsdk.NewServer(&mcpsdk.Implementation{Name: "older-source", Version: "1"}, nil)
+		handler := mcpsdk.NewStreamableHTTPHandler(func(*http.Request) *mcpsdk.Server { return sdk },
+			&mcpsdk.StreamableHTTPOptions{JSONResponse: true})
+		var ended int
+		client := &http.Client{Transport: answer(func(r *http.Request) (*http.Response, error) {
+			if r.Method == http.MethodDelete {
+				ended++
+				if !closes {
+					return nil, errors.New("the connection broke")
+				}
+			}
+			w := httptest.NewRecorder()
+			handler.ServeHTTP(w, r)
+			return w.Result(), nil
+		})}
+		out, timedOut, err := inspectHTTPVersion(t.Context(), "https://example.test/mcp", client, legacyProtocol)
+		qt.Check(t, timedOut, qt.IsFalse)
+		qt.Check(t, ended, qt.Equals, 1)
+		if closes {
+			qt.Check(t, err, qt.IsNil)
+			qt.Check(t, out.ServerName, qt.Equals, "older-source")
+			continue
+		}
+		qt.Check(t, err, qt.ErrorMatches, "could not close the MCP session")
+		qt.Check(t, out, qt.DeepEquals, Inspection{})
+	}
+}
+
 type answer func(*http.Request) (*http.Response, error)
 
 func (f answer) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }

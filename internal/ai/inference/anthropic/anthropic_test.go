@@ -74,7 +74,7 @@ func ev(typ, data string) string { return "event: " + typ + "\ndata: " + data + 
 
 var (
 	start = ev("message_start", `{"type":"message_start","message":{"id":"msg_01","type":"message","role":"assistant",`+
-		`"usage":{"input_tokens":120,"cache_creation_input_tokens":0,"cache_read_input_tokens":30,"output_tokens":1}}}`)
+		`"usage":{"input_tokens":113,"cache_creation_input_tokens":7,"cache_read_input_tokens":30,"output_tokens":1}}}`)
 	ping      = ev("ping", `{"type":"ping"}`)
 	textStart = ev("content_block_start", `{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}`)
 	toolStart = ev("content_block_start", `{"type":"content_block_start","index":0,`+
