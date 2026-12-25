@@ -381,7 +381,8 @@ func TestReplayedScheduleResults(t *testing.T) {
 	e := newSchedEnv(c)
 	settings := application.SetSourceSchedule{
 		Workspace: e.ws, Connection: e.conn.ID(), Resource: sourceResource, Schedule: hourly(), Capability: domain.CapabilityDelta,
-		Enabled: true, Adaptive: application.AdaptiveBounds{Minimum: 30 * time.Minute, Maximum: 2 * time.Hour},
+		Jitter: 5 * time.Minute, Enabled: true,
+		Adaptive: application.AdaptiveBounds{Minimum: 30 * time.Minute, Maximum: 2 * time.Hour},
 	}
 	cmd := application.ScheduleSource{SetSourceSchedule: settings, Key: e.key()}
 	replay := func() (application.MutationResult, error) { return e.svc.ScheduleSource(t.Context(), e.actor, cmd) }
