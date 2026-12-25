@@ -500,7 +500,7 @@ func springingAt(c *qt.C, at time.Time) *time.Location {
 	for _, n := range []uint32{0, 0, 0, 1, 2, 4} { // one transition, two offsets, four bytes of names
 		data = binary.BigEndian.AppendUint32(data, n)
 	}
-	data = binary.BigEndian.AppendUint32(data, uint32(at.Unix())) //nolint:gosec // an instant of this century
+	data = binary.BigEndian.AppendUint32(data, uint32(at.Unix())) // #nosec G115 -- an instant of this century
 	data = append(data, 1, 0, 0, 0, 0, 0, 0)
 	data = binary.BigEndian.AppendUint32(data, 3600)
 	data = append(data, 1, 0, 'S', 'Y', 'N', 0)
