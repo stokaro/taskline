@@ -200,3 +200,8 @@ func TestGitHubRetryHint(t *testing.T) {
 		qt.Check(t, retryHint(headers), qt.Equals, tc.want, qt.Commentf("%s", name))
 	}
 }
+
+func TestCallsHaveADeadline(t *testing.T) {
+	t.Parallel()
+	qt.Assert(t, New(nil, nil).client.Timeout, qt.Equals, 30*time.Second)
+}

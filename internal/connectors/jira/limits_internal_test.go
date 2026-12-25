@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	qt "github.com/frankban/quicktest"
 
@@ -207,6 +208,11 @@ func TestJiraReadsNoMoreCommentsThanItTakes(t *testing.T) {
 		qt.Check(t, contract.ClassOf(err), qt.Equals, contract.ClassMalformed, qt.Commentf("%s", name))
 	}
 	qt.Assert(t, commentPage{Start: &zero, Total: &five, Comments: someComments(1, 4)}.check(0, 4, map[string]bool{}), qt.IsNil)
+	three := 3
+	last := commentPage{Start: &three, Total: &five, Comments: someComments(4, 2)}
+	qt.Assert(t, last.check(three, 2, map[string]bool{}), qt.IsNil)
+	last.Comments = someComments(4, 3)
+	qt.Assert(t, contract.ClassOf(last.check(three, 3, map[string]bool{})), qt.Equals, contract.ClassMalformed)
 }
 
 func TestJiraDocumentsAreBounded(t *testing.T) {
@@ -272,4 +278,9 @@ func TestJiraFailuresAreClassified(t *testing.T) {
 		err := run(t.Context(), func(*http.Request) (*http.Response, error) { return reply(http.StatusOK, sites) })
 		qt.Assert(t, contract.ClassOf(err), qt.Equals, contract.ClassAccessDenied)
 	}
+}
+
+func TestCallsHaveADeadline(t *testing.T) {
+	t.Parallel()
+	qt.Assert(t, New(nil, nil).client.Timeout, qt.Equals, 20*time.Second)
 }

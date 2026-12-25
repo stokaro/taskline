@@ -234,6 +234,8 @@ func TestGmailReadsOneHistoryRecordAtATime(t *testing.T) {
 			if err != nil {
 				return
 			}
+			// The profile was read before, then the history and each message.
+			qt.Assert(t, page.Usage.Requests, qt.Equals, 2+tc.items)
 			want, err := historyPosition(contract.Page{}, tc.next)
 			qt.Assert(t, err, qt.IsNil)
 			qt.Assert(t, page.Next, qt.Equals, want.Next)
@@ -302,4 +304,26 @@ func TestGmailRetryAfter(t *testing.T) {
 	for value, want := range map[string]uint64{"0": 0, "1": 1, "01": 0, "+1": 0, "-1": 0, strconv.FormatUint(1<<63, 10): 1 << 63} {
 		qt.Check(t, historyNumber(value), qt.Equals, want, qt.Commentf("history ID %q", value))
 	}
+}
+
+func TestCallsHaveADeadline(t *testing.T) {
+	t.Parallel()
+	qt.Assert(t, New(nil, nil).client.Timeout, qt.Equals, 15*time.Second)
+}
+
+// TestGmailReadsTheWholeWindow: Gmail compares whole seconds and leaves
+// both ends out.
+func TestGmailReadsTheWholeWindow(t *testing.T) {
+	t.Parallel()
+	req := readRequest(t)
+	from, to := strconv.FormatInt(req.Since.Unix()-1, 10), strconv.FormatInt(req.Until.Unix()+1, 10)
+	qt.Assert(t, messageQuery(req).Get("q"), qt.Equals, "(label:Planning) before:"+to+" after:"+from)
+	var asked string
+	a := New(fixtureSecret{t}, gmailTransport(func(r *http.Request) (*http.Response, error) {
+		asked = r.URL.Query().Get("q")
+		return gmailResponse(http.StatusOK, `{}`)
+	}))
+	_, err := a.bootstrapLabel(t.Context(), contract.NewSecret([]byte("synthetic")), req, historyCursor{Label: planningLabel, Base: 40})
+	qt.Assert(t, err, qt.IsNil)
+	qt.Assert(t, asked, qt.Equals, "after:"+from)
 }

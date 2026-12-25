@@ -92,6 +92,12 @@ func TestInputBoundCoversTheText(t *testing.T) {
 	r.Schema = titleSchema
 	text := len(r.System) + len(r.Messages[0].Text) + len(titleSchema.JSON)
 	c.Assert(r.InputBound() > int64(text), qt.IsTrue)
+	// The framing of the system text, the message and the schema.
+	const framing = 3 * 16
+	named := *titleSchema
+	named.Description = "A title"
+	r.Schema = &named
+	c.Assert(r.InputBound(), qt.Equals, int64(text+len(named.Name)+len(named.Description)+framing))
 	longer := r
 	longer.Messages = []inference.Message{{Role: inference.RoleUser, Text: strings.Repeat("ж", 1000)}}
 	c.Assert(longer.InputBound() > int64(2000), qt.IsTrue, qt.Commentf("bytes, not runes"))

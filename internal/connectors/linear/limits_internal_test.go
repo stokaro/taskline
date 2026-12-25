@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	qt "github.com/frankban/quicktest"
 
@@ -146,4 +147,9 @@ func TestLinearFailuresAreClassified(t *testing.T) {
 		cancel()
 		return nil, io.ErrUnexpectedEOF
 	}), qt.ErrorIs, context.Canceled)
+}
+
+func TestCallsHaveADeadline(t *testing.T) {
+	t.Parallel()
+	qt.Assert(t, New(nil, nil).client.Timeout, qt.Equals, 20*time.Second)
 }

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	qt "github.com/frankban/quicktest"
 
@@ -182,3 +183,20 @@ func TestSlackConnectionFailures(t *testing.T) {
 type errReader struct{}
 
 func (errReader) Read([]byte) (int, error) { return 0, io.ErrUnexpectedEOF }
+
+func TestCallsHaveADeadline(t *testing.T) {
+	t.Parallel()
+	qt.Assert(t, New(nil, nil).client.Timeout, qt.Equals, 20*time.Second)
+}
+
+// TestSlackReadsTheWholeWindow: Slack takes whole seconds and leaves the
+// last one out, and an ID names a message to the microsecond.
+func TestSlackReadsTheWholeWindow(t *testing.T) {
+	t.Parallel()
+	_, query := pageQuery(fixtureRequest(t, channel), sourceScope{channel: channel})
+	qt.Assert(t, []string{query.Get("oldest"), query.Get("latest"), query.Get("limit")}, qt.DeepEquals,
+		[]string{"1700000100", "1700003701", "4"})
+	at, ok := timestamp("1700000100.000001")
+	qt.Assert(t, ok, qt.IsTrue)
+	qt.Assert(t, at, qt.Equals, time.Unix(1_700_000_100, 1000).UTC())
+}
