@@ -219,6 +219,7 @@ struct ResumeNoteText: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(note.isEmpty ? empty : Text(note))
         .accessibilityValue(parked ?? Text(verbatim: ""))
+        .accessibilityAddTraits(.isStaticText)
         .accessibilityIdentifier("context.note")
     }
 
