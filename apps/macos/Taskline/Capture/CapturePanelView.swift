@@ -60,7 +60,7 @@ struct CapturePanelView: View {
         .frame(width: CapturePanel.contentWidth)
         .fixedSize(horizontal: false, vertical: true)
         .hostingViewLabel(String(localized: "Quick Capture"))
-        .onDrop(of: [.url, .plainText], delegate: PanelDrop(store: store, targeted: $dropTargeted))
+        .onDrop(of: PanelDrop.types, delegate: PanelDrop(store: store, targeted: $dropTargeted))
         .overlay {
             if dropTargeted {
                 RoundedRectangle(cornerRadius: 8)
@@ -190,36 +190,35 @@ struct CaptureDrop: Transferable {
 /// rules of docs/ux.md §3, "Drops and pastes"; content the draft refuses
 /// shows its message under the field.
 ///
-/// A task of Taskline's lists is its title. Its provider offers a file
-/// promise next to the text, which a drop that takes any of its types reads
-/// as the link to a file, and the draft refuses that.
+/// A task of Taskline's lists is its title. The drag of a list row is a
+/// file promise that carries the title and the task's identifier, and its
+/// title does not load as text or a link here, so the store gives it.
 private struct PanelDrop: DropDelegate {
+    static let types: [UTType] = [.tasklineTask, .url, .plainText]
+
     let store: TaskStore
     @Binding var targeted: Bool
 
-    func validateDrop(info: DropInfo) -> Bool { info.hasItemsConforming(to: [.url, .plainText]) }
+    func validateDrop(info: DropInfo) -> Bool { info.hasItemsConforming(to: Self.types) }
 
     func dropEntered(info: DropInfo) { targeted = true }
-
-    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .copy) }
 
     func dropExited(info: DropInfo) { targeted = false }
 
     func performDrop(info: DropInfo) -> Bool {
         targeted = false
-        let providers = info.itemProviders(for: [.url, .plainText])
         let store = store
+        if info.hasItemsConforming(to: [.tasklineTask]) {
+            return TaskDrag.take(info.itemProviders(for: [.tasklineTask])) { id in
+                guard let title = store.title(of: id) else { return }
+                store.addToDraft(.text(title), for: .panel)
+            }
+        }
+        let providers = info.itemProviders(for: [.url, .plainText])
         for provider in providers {
-            if provider.hasItemConformingToTypeIdentifier(UTType.tasklineTask.identifier) {
-                _ = provider.loadObject(ofClass: String.self) { title, _ in
-                    guard let title else { return }
-                    Task { @MainActor in store.addToDraft(.text(title), for: .panel) }
-                }
-            } else {
-                _ = provider.loadTransferable(type: CaptureDrop.self) { result in
-                    guard case .success(let drop) = result else { return }
-                    Task { @MainActor in store.addToDraft(drop.content, for: .panel) }
-                }
+            _ = provider.loadTransferable(type: CaptureDrop.self) { result in
+                guard case .success(let drop) = result else { return }
+                Task { @MainActor in store.addToDraft(drop.content, for: .panel) }
             }
         }
         return !providers.isEmpty
