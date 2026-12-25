@@ -258,6 +258,10 @@ public final class TaskStore {
     /// they were folded at (TaskSearch). A cache that a view fills while it
     /// draws, so it is not observed.
     @ObservationIgnored var searchTexts: [String: (revision: Int64, text: String)] = [:]
+    /// The rows a search goes through, until a change of them, and the count
+    /// of those changes (TaskStore+Search.swift).
+    @ObservationIgnored var keptSearchedRows: [SearchedRow]?
+    var searchedRowsChanges = 0
     /// The time Next is computed for (Attention.swift); a test sets its own.
     @ObservationIgnored public var attentionClock: @Sendable () -> Date = { DisplayClock.now }
     /// Counts the instants at which a deadline put a task into Next, so the

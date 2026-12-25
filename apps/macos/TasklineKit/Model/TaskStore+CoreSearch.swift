@@ -84,9 +84,9 @@ extension TaskStore {
         return Set(result.tasks.map(\.id))
     }
 
-    /// Whether the core found task for the search of surface.
-    func coreFound(_ id: String, for search: TaskSearch, from surface: Surface) -> Bool {
-        guard let matches = coreMatches[surface], matches.words == search.words else { return false }
-        return matches.ids.contains(id)
+    /// The tasks the core found for the search of surface.
+    func coreFound(for search: TaskSearch, from surface: Surface) -> Set<String> {
+        guard let matches = coreMatches[surface], matches.words == search.words else { return [] }
+        return matches.ids
     }
 }

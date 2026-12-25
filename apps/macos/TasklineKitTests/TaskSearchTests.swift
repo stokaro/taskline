@@ -1,5 +1,7 @@
 import CoreGraphics
 import Foundation
+import Observation
+import Synchronization
 import Testing
 
 @testable import TasklineKit
@@ -83,6 +85,46 @@ struct TaskStoreSearchTests {
         #expect(store.rows(.all, matching: TaskSearch("passport")).isEmpty)
         #expect(store.rows(.all, matching: TaskSearch("visa")).map(\.id) == [id])
         store.setVisible(.window, false)
+        await store.prepareForQuit()
+    }
+
+    /// The rows a search goes through are kept between searches, so a view
+    /// that read the kept ones must still learn of a change.
+    @Test func aKeptSearchTellsItsReadersOfAChange() async {
+        let id = core.external(title: "Renew the passport")
+        let store = await started()
+        store.setVisible(.window, true)
+        let search = TaskSearch("passport")
+        for title in ["Renew the visa", "Post the passport", "Water the plants"] {
+            let before = store.rows(.all, matching: search)
+            let told = Mutex(false)
+            let kept = withObservationTracking {
+                store.rows(.all, matching: search)
+            } onChange: {
+                told.withLock { $0 = true }
+            }
+            #expect(kept == before)
+            #expect(!told.withLock { $0 })
+            core.external(id) { $0.title = title }
+            await eventually("the title \(title) arrives") { store.task(id)?.title == title }
+            #expect(told.withLock { $0 }, "nothing told the reader of \(title)")
+            #expect(store.rows(.all, matching: search).map(\.title) == [title].filter { $0.contains("passport") })
+        }
+        store.setVisible(.window, false)
+        await store.prepareForQuit()
+    }
+
+    /// A completed task keeps its row in a search as in the list, and the
+    /// row shows the completion at once.
+    @Test func aSearchShowsACompletion() async {
+        let id = core.external(title: "Renew the passport")
+        let store = await started()
+        let search = TaskSearch("passport")
+        #expect(store.rows(.all, matching: search).map(\.state) == [.saved])
+        store.complete(id)
+        #expect(store.rows(.all, matching: search) == store.rows(.all))
+        #expect(store.rows(.all, matching: search).map(\.state) == [.completing])
+        await eventually { store.rows(.all, matching: search).map(\.state) == [.completed] }
         await store.prepareForQuit()
     }
 

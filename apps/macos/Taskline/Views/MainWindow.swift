@@ -122,10 +122,16 @@ private struct TaskListPane: View {
     @Environment(AppModel.self) private var model
     @Environment(TaskStore.self) private var store
     @State private var dropTargeted = false
+    /// How many of its matches a search shows, more once the last of them
+    /// comes into view. A key can change thousands of matches, and the list
+    /// lays out and compares every row it is given.
+    @State private var shownMatches = Self.matchPage
+    private static let matchPage = 200
 
     var body: some View {
         @Bindable var model = model
-        let rows = search.isEmpty ? store.rows(in: list) : store.rows(.all, matching: search)
+        let found = search.isEmpty ? store.rows(in: list) : store.rows(.all, matching: search)
+        let rows = search.isEmpty || found.count <= shownMatches ? found : Array(found.prefix(shownMatches))
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 8) {
                 CaptureField(
@@ -162,10 +168,13 @@ private struct TaskListPane: View {
                                     .modifier(TaskListDropTarget(row: row.id, list: list, textTargeted: $dropTargeted))
                                     .tag(row.id)
                                     .itemProvider { TaskDrag.provider(for: row) }
+                                    .onAppear {
+                                        if row.id == rows.last?.id { showMore(than: rows.count, of: found.count) }
+                                    }
                             }
                         }
                     }
-                    .animation(.default, value: rows)
+                    .animation(search.isEmpty ? .default : nil, value: rows)
                     .background {
                         TaskListDeleteKey {
                             guard model.canDeleteSelection else { return false }
@@ -175,6 +184,10 @@ private struct TaskListPane: View {
                     }
                     .accessibilityLabel(search.isEmpty ? Text(verbatim: listName) : Text("Search Results"))
                     .accessibilityIdentifier("task.list")
+                    // The results are a list of their own, so the first key
+                    // of a search does not take the rows of the whole list
+                    // out one by one.
+                    .id(search.isEmpty)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -189,6 +202,11 @@ private struct TaskListPane: View {
             }
         }
         .hostingViewLabel(String(localized: "Tasks"))
+        .onChange(of: search) { shownMatches = Self.matchPage }
+    }
+
+    private func showMore(than shown: Int, of found: Int) {
+        if shown < found { shownMatches = shown + Self.matchPage }
     }
 }
 

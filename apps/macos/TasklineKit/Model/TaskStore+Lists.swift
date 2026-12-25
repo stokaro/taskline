@@ -10,6 +10,10 @@ extension TaskStore {
     /// follow at the end of All and of the list that will hold them.
     public func rows(in list: TaskList) -> [Row] {
         if case .shelf(let shelf) = list { return shelfRows(shelf) }
+        // Every read of a property of the store is noted for the view that
+        // draws, so the loops over the tasks read copies.
+        let (tasks, recentlyCompleted, outbox) = (tasks, recentlyCompleted, state.outbox)
+        let changing = Set(outbox.map(\.taskID))
         var pool = Array(tasks.values)
         pool += recentlyCompleted.values.filter { tasks[$0.id] == nil }.map {
             Self.asWorking($0, status: statusBeforeEnd[$0.id])
@@ -18,7 +22,7 @@ extension TaskStore {
             let state: Row.State =
                 if recentlyCompleted[task.id] != nil && tasks[task.id] == nil {
                     .completed
-                } else if pendingLifecycle(task.id) == .completing {
+                } else if changing.contains(task.id) && pendingLifecycle(task.id) == .completing {
                     .completing
                 } else {
                     .saved
@@ -27,7 +31,7 @@ extension TaskStore {
                 id: task.id, title: task.title, pinned: task.pinned, urgency: task.urgency, state: state,
                 deadline: task.deadline, overdueAt: task.overdueAt?.date)
         }
-        for entry in state.outbox {
+        for entry in outbox {
             guard case .create(let params) = entry.kind, let id = params.id, tasks[id] == nil, revisions[id] == nil,
                 list.showsPending(params)
             else {
