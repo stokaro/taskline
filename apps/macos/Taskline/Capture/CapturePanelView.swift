@@ -56,7 +56,7 @@ struct CapturePanelView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
-        .frame(width: 520)
+        .frame(width: CapturePanel.contentWidth)
         .fixedSize(horizontal: false, vertical: true)
         .hostingViewLabel(String(localized: "Quick Capture"))
         // A drop is reported as taken only when it added something.

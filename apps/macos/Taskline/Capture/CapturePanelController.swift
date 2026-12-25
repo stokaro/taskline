@@ -115,10 +115,12 @@ final class CapturePanelController {
             return
         }
         let visible = screen.visibleFrame
-        let size = panel.frame.size
-        let origin = NSPoint(
-            x: visible.midX - size.width / 2,
-            y: visible.minY + visible.height * 0.72 - size.height / 2)
-        panel.setFrameOrigin(origin)
+        // Not the panel's own size: SwiftUI has not measured the content at
+        // the first show, and the panel opened with its left edge in the
+        // middle of the screen. Details grow it downward.
+        panel.setFrameTopLeftPoint(
+            NSPoint(
+                x: visible.midX - CapturePanel.contentWidth / 2,
+                y: visible.minY + visible.height * 0.72 + CapturePanel.contentHeight / 2))
     }
 }
