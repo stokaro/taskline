@@ -617,7 +617,11 @@ ui() {
 	# and linker's diagnostics: during the run XCTest prints warnings of its
 	# own, such as one per test that a method "should not be called on the
 	# main thread", which no code here can change.
-	xcb TasklineUITests "$dd" "$build_log" -configuration Debug TASKLINE_BUNDLE_ID="$ui_app_id" build-for-testing
+	# The code is optimized as in the release: the lane holds the searches
+	# and the cards to the budgets of docs/ux.md, and an unoptimized build
+	# would measure the compiler's checks.
+	xcb TasklineUITests "$dd" "$build_log" -configuration Debug TASKLINE_BUNDLE_ID="$ui_app_id" \
+		SWIFT_OPTIMIZATION_LEVEL=-O SWIFT_COMPILATION_MODE=wholemodule build-for-testing
 	check_warnings "$build_log"
 	# Again, since an app may have started while the lane built and seeded.
 	refuse_running_taskline
@@ -626,13 +630,16 @@ ui() {
 	stream=$!
 	background+=("$stream")
 	before=$(pgrep -f "$leftover" || true)
+	# ScreenshotTests belong to the screenshots lane. Here they would only
+	# report themselves as skipped, which fails the lane.
 	# CapturePanelTests takes the proposed quick capture shortcut, which the
 	# test app keeps in its defaults; each run starts from the proposal.
 	defaults delete "$ui_app_id" KeyboardShortcuts_quickCapture >/dev/null 2>&1 || true
 	select_ascii_layout
 	TEST_RUNNER_TASKLINE_UI_SCRATCH=$base TEST_RUNNER_TASKLINE_UI_APP_ID=$ui_app_id \
 		xcb TasklineUITests "$dd" "$log" -configuration Debug TASKLINE_BUNDLE_ID="$ui_app_id" \
-		-resultBundlePath "$bundle" ${ui_only[@]+"${ui_only[@]}"} test-without-building
+		-resultBundlePath "$bundle" ${ui_only[@]+"${ui_only[@]}"} \
+		-skip-testing:TasklineUITests/ScreenshotTests test-without-building
 	restore_layout
 	stop_background "$stream"
 	# A name that selects no test runs nothing, which -only-testing accepts.
