@@ -43,20 +43,22 @@ struct ReminderEditor: View {
                     snoozed(until)
                 }
             }
+            // The popover belongs to this row alone: on the section, each
+            // row would present its own.
             HStack {
                 addMenu
                 snoozeMenu
             }
+            .popover(item: $picking, arrowEdge: .leading) { picking in
+                ReminderTimePicker(picking: picking) { instant in
+                    set(picking, to: instant)
+                    self.picking = nil
+                } cancel: {
+                    self.picking = nil
+                }
+            }
         } header: {
             Text("Reminders")
-        }
-        .popover(item: $picking, arrowEdge: .leading) { picking in
-            ReminderTimePicker(picking: picking) { instant in
-                set(picking, to: instant)
-                self.picking = nil
-            } cancel: {
-                self.picking = nil
-            }
         }
     }
 

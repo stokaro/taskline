@@ -30,18 +30,20 @@ struct ReviewSection: View {
                 if task.reviewAt == nil { Text("Set Review…") } else { Text("Reschedule Review…") }
             }
             .accessibilityIdentifier("review.edit")
+            // On the section, each row would read the review and present
+            // the popover for itself.
+            .task(id: task.reviewAt) { await refreshReview() }
+            .popover(item: $editing) { draft in
+                ReviewEditor(taskID: task.id, draft: draft) { editing = nil }
+            }
+            .onChange(of: editing?.id) { _, editor in
+                if editor == nil { Task { await load() } }
+            }
             if let problem {
                 Text(problem).font(.caption).foregroundStyle(Color(.alertText))
             }
         }
         .disabled(busy)
-        .task(id: task.reviewAt) { await refreshReview() }
-        .popover(item: $editing) { draft in
-            ReviewEditor(taskID: task.id, draft: draft) { editing = nil }
-        }
-        .onChange(of: editing?.id) { _, editor in
-            if editor == nil { Task { await load() } }
-        }
     }
 
     private func startEditing() {

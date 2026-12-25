@@ -32,7 +32,8 @@ struct TaskReferencesSection: View {
                     content(references)
                 }
                 // Outside the fold, so adding is one step; the fold opens
-                // to show what was added.
+                // to show what was added. The popover belongs to this row
+                // alone: on the section, each row would present its own.
                 HStack {
                     Button("Add Link…") { editing = .reference(.link) }
                         .accessibilityIdentifier("inspector.addLink")
@@ -40,18 +41,20 @@ struct TaskReferencesSection: View {
                         .accessibilityIdentifier("inspector.addContact")
                 }
                 .controlSize(.small)
+                .popover(item: $editing, arrowEdge: .leading) { editor in editorForm(editor) }
             }
-            .popover(item: $editing, arrowEdge: .leading) { editor in
-                switch editor {
-                case .reference(let kind):
-                    ReferenceForm(task: task.id, kind: kind, chooseTask: chooseTask) { saved in
-                        editing = nil
-                        if saved { expanded = true }
-                    }
-                case .contact(let id):
-                    ContactEditor(id: id)
-                }
+        }
+    }
+
+    @ViewBuilder private func editorForm(_ editor: Editor) -> some View {
+        switch editor {
+        case .reference(let kind):
+            ReferenceForm(task: task.id, kind: kind, chooseTask: chooseTask) { saved in
+                editing = nil
+                if saved { expanded = true }
             }
+        case .contact(let id):
+            ContactEditor(id: id)
         }
     }
 
