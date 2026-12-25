@@ -699,6 +699,11 @@ ui() {
 			sort(w, nw)
 			printf "search warm p50 %.1f ms, p95 %.1f ms, max %.1f ms (%d searches)\n", p(w, nw, 0.5), p(w, nw, 0.95), w[nw], nw
 		}' >>"$summary"
+	# Each search in turn, so a slow one can be told by its place in a word
+	# and by what it found: its time, the time when the app got to the new
+	# text, and the number of tasks.
+	sed -nE 's/.*search ms=([0-9.]+) found=([0-9]+) seen=([0-9.]+).*/\1 (\3) \2/p' "$metrics" |
+		paste -sd ';' - | sed 's/;/; /g; s/^./search each, ms (seen) found: &/' >>"$summary"
 	# The searches and the cards of ContextPerformanceTests, counted as the
 	# searches are: the first in a launch is cold, the next three warm up.
 	local metric

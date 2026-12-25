@@ -124,9 +124,9 @@ private struct TaskListPane: View {
     @State private var dropTargeted = false
     /// How many of its rows a list shows, twice as many once the last of
     /// them comes into view. The list compares and lays out every row it is
-    /// given, and a key of a search can change thousands.
+    /// given, in view or not, and a key of a search can change them all.
     @State private var shownRows = Self.firstRows
-    private static let firstRows = 200
+    private static let firstRows = 50
 
     var body: some View {
         @Bindable var model = model
