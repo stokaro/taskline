@@ -139,12 +139,12 @@ private struct TaskListPane: View {
                 }
                 NoticeList()
                 ReminderBanner()
-                if list == .filter(.inbox), search.isEmpty {
-                    InboxProposals()
-                }
             }
             .padding([.horizontal, .top], 16)
             .padding(.bottom, 8)
+            if list == .filter(.inbox), search.isEmpty {
+                InboxProposals()
+            }
 
             Group {
                 if rows.isEmpty && !search.isEmpty {

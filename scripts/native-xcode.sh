@@ -609,6 +609,7 @@ ui() {
 	cp "$template_dir/taskline.sqlite" "$base/seeds/tasks-10000/"
 	# AccessibilityAuditTests audits the states a row can show.
 	seed_states "$base/seeds/states"
+	seed_proposal "$base/seeds/proposal"
 	rm -rf "$bundle"
 	# The log stream writes there before xcodebuild makes it.
 	mkdir -p "$results"
@@ -981,6 +982,73 @@ seed_states() {
 	wait "$core" || die "the seeding core failed to stop; see $base/core.log"
 	forget_background "$core"
 	[[ ! -e $base/data/taskline.sqlite-wal ]] || die "the seeding core left a write-ahead log"
+	mkdir -p "$dir"
+	cp "$base/data/taskline.sqlite" "$dir/"
+}
+
+# seed_proposal <dir>: writes to dir a store whose Inbox has a proposal to
+# review, for ProposalUITests (TestApp.Seed.proposal). Only a scan of a
+# connected source makes a proposal, and this lane reaches no source, so
+# the helper registers the source and, once its core stopped, a script
+# writes what the first scan of one issue would leave: the evidence with
+# its first revision and version, and the proposal of a new task
+# (internal/storage/migrations/0021_source_collection.sql).
+seed_proposal() {
+	local dir=$1 base core tries=0
+	new_scratch
+	base=$scratch_dir
+	mkdir -m 0700 "$base/data" "$base/run"
+	local cli=(env "TASKLINE_DATA_DIR=$base/data" "TASKLINE_RUNTIME_DIR=$base/run" "$root/$helper")
+	"${cli[@]}" core serve-local >"$base/core.log" 2>&1 &
+	core=$!
+	background+=("$core")
+	# Until the core listens, a command says that none runs.
+	until "${cli[@]}" task list >/dev/null 2>&1; do
+		((++tries < 100)) || die "the seeding core did not start; see $base/core.log"
+		sleep 0.1
+	done
+	"${cli[@]}" task add Water the plants >/dev/null
+	"${cli[@]}" source add github ada@example.org acme/web >/dev/null
+	kill -TERM "$core"
+	wait "$core" || die "the seeding core failed to stop; see $base/core.log"
+	forget_background "$core"
+	python3 -I - "$base/data/taskline.sqlite" "Fix the broken login link" <<'PY'
+import hashlib, sqlite3, sys, uuid
+
+path, title = sys.argv[1:]
+external_id, version, at = "acme/web#41", "2026-01-15T09:00:00Z", "2026-01-15T09:00:00.000000Z"
+store = sqlite3.connect(f"file:{path}?mode=rw", uri=True)
+store.execute("PRAGMA foreign_keys = ON")
+with store:
+    [(workspace, connection)] = store.execute("SELECT workspace_id, id FROM source_connections")
+    [(resource,)] = store.execute("SELECT resource FROM source_connection_resources")
+    evidence, fingerprint = str(uuid.uuid4()), hashlib.sha256(title.encode()).hexdigest()
+    # domain.NewTaskDedupeKey names the object, whatever its version.
+    dedupe_key = f"new_task:{connection}:{hashlib.sha256(external_id.encode()).hexdigest()}"
+
+    def insert(table, **values):
+        values["workspace_id"] = workspace
+        store.execute(
+            f"INSERT INTO {table} ({', '.join(values)}) VALUES ({', '.join('?' * len(values))})", tuple(values.values()))
+
+    insert(
+        "source_evidence", id=evidence, connection_id=connection, external_id=external_id, resource=resource, revision=1,
+        version=version, fingerprint=fingerprint, kind="issue", url="https://github.com/acme/web/issues/41", title=title,
+        body="A synthetic issue.", body_truncated=0, status="open", participants="[]", attributes="[]",
+        source_updated_at=at, state="present", engine="api", scope="personal", first_seen_at=at, observed_at=at,
+        changed_at=at, generation=1, verified_at=at)
+    insert(
+        "source_evidence_revisions", evidence_id=evidence, revision=1, version=version, fingerprint=fingerprint,
+        state="present", status="open", source_updated_at=at, observed_at=at, verified_at=at, recorded_at=at, change="new")
+    insert("source_evidence_versions", connection_id=connection, external_id=external_id, version=version, seen_at=at)
+    insert(
+        "capture_proposals", id=str(uuid.uuid4()), revision=1, kind="new_task", evidence_id=evidence, evidence_revision=1,
+        state="pending", dedupe_key=dedupe_key, created_at=at, updated_at=at)
+# A checkpoint leaves the whole store in its database file.
+store.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+store.close()
+PY
+	[[ ! -s $base/data/taskline.sqlite-wal ]] || die "the seeding script left a write-ahead log"
 	mkdir -p "$dir"
 	cp "$base/data/taskline.sqlite" "$dir/"
 }

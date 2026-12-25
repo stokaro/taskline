@@ -36,6 +36,9 @@ final class TestApp {
         /// the plumber" of high urgency. "Water the plants", for a test to
         /// complete, and "Book the dentist" are plain open tasks.
         case states
+        /// One open task, "Water the plants", and in Inbox the proposal of
+        /// a task from a source, "Fix the broken login link".
+        case proposal
         /// The demo store of the README screenshots in a language, en or ru
         /// (scripts/seed-store.py demo).
         case demo(String)
@@ -44,6 +47,7 @@ final class TestApp {
             switch self {
             case .tasks(let count): "tasks-\(count)"
             case .states: "states"
+            case .proposal: "proposal"
             case .demo(let language): "demo-\(language)"
             }
         }

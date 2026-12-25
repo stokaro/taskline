@@ -34,7 +34,10 @@ struct InboxProposals: View {
     @State private var decisionKeys: [PendingDecision: String] = [:]
 
     var body: some View {
-        Group {
+        // A stack, which is a view of its own when it is empty: the
+        // modifiers of an empty group belong to nothing, so its task would
+        // never look for the first proposal.
+        VStack(spacing: 0) {
             if !proposals.isEmpty {
                 Button {
                     issue = nil
@@ -45,6 +48,9 @@ struct InboxProposals: View {
                     Label("Review Proposals", systemImage: "tray")
                 }
                 .accessibilityIdentifier("inbox.reviewProposals")
+                .padding(.horizontal, 16)
+                .padding(.bottom, 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .sheet(isPresented: $reviewing) { review }
