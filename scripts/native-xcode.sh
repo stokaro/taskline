@@ -594,7 +594,7 @@ ui() {
 	local dd=$derived/ui log=$results/ui.log build_log=$results/ui-build.log bundle=$results/ui.xcresult base stream name
 	local app=$dd/Build/Products/Debug/Taskline.app
 	local bundled=$app/Contents/Helpers/taskline
-	local metrics=$results/ui-metrics.log summary=$results/ui-metrics.txt
+	local metrics=$results/ui-metrics.log summary=$results/ui-metrics.txt tests=0
 	local leftover="${bundled#/private} core serve-local" before warm
 	# A run that ends early, on SIGTERM or a failed launch, can leave them.
 	opened+=("${app#/private}/Contents/MacOS/Taskline( |$)" "$leftover")
@@ -639,7 +639,7 @@ ui() {
 	TEST_RUNNER_TASKLINE_UI_SCRATCH=$base TEST_RUNNER_TASKLINE_UI_APP_ID=$ui_app_id \
 		xcb TasklineUITests "$dd" "$log" -configuration Debug TASKLINE_BUNDLE_ID="$ui_app_id" \
 		-resultBundlePath "$bundle" ${ui_only[@]+"${ui_only[@]}"} \
-		-skip-testing:TasklineUITests/ScreenshotTests test-without-building
+		-skip-testing:TasklineUITests/ScreenshotTests test-without-building || tests=$?
 	restore_layout
 	stop_background "$stream"
 	# A name that selects no test runs nothing, which -only-testing accepts.
@@ -725,6 +725,8 @@ ui() {
 			}' >>"$summary"
 	done
 	sed 's/^/    /' "$summary"
+	# After the timings, which a failed test does not make worthless.
+	((tests == 0)) || die "xcodebuild failed ($tests); see $log"
 	# A run without a test proves nothing, and neither does a skipped one.
 	grep -qE 'Executed [1-9][0-9]* tests?, with 0 failures' "$log" || die "no passing XCTest run in $log"
 	if grep -E "Test Case '.*' skipped" "$log"; then
