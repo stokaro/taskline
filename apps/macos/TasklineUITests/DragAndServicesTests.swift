@@ -43,7 +43,7 @@ final class DragAndServicesTests: XCTestCase {
         editor.drag(to: plumber.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)), holding: 1)
         XCTAssert(
             taskline.waitForValue(taskline.windowCapture, "Check the soil first"),
-            "text dropped on the list did not become the draft")
+            "text dropped on the list did not become the draft; the drag held \(taskline.dragged)")
 
         // A task dropped on the capture panel is its title. The panel opens
         // over the first rows of the list, so the drag starts further down.

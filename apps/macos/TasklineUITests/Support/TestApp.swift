@@ -300,11 +300,12 @@ final class TestApp {
 /// only on a Touch Bar, so a drag starts with a click that is held. The move
 /// is slow and ends with a pause, because the window server and a drop
 /// target take the drag from the moves they see, and a runner sees few of a
-/// fast one.
+/// fast one. The pause is long enough for a loaded runner: a drop that comes
+/// before the target knows of the drag goes nowhere.
 extension XCUICoordinate {
     @MainActor
     func drag(to target: XCUICoordinate, holding duration: TimeInterval = 0.6) {
-        click(forDuration: duration, thenDragTo: target, withVelocity: .slow, thenHoldForDuration: 0.5)
+        click(forDuration: duration, thenDragTo: target, withVelocity: .slow, thenHoldForDuration: 1.5)
     }
 }
 
