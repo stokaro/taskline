@@ -204,15 +204,17 @@ var migrated = sync.OnceValues(func() ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	path := filepath.Join(dir, "taskline.sqlite")
-	s, err := sqlite.Open(context.Background(), sqlite.Options{Path: path, BuildID: build, Clock: newClock(), IDs: noIDs{}})
+	const name = "taskline.sqlite"
+	s, err := sqlite.Open(context.Background(), sqlite.Options{
+		Path: filepath.Join(dir, name), BuildID: build, Clock: newClock(), IDs: noIDs{},
+	})
 	if err == nil {
 		return nil, errors.Join(errors.New("a store opened without identifiers"), s.Close())
 	}
 	if !errors.Is(err, errNoIDs) {
 		return nil, err
 	}
-	raw, err := os.ReadFile(path)
+	raw, err := fs.ReadFile(os.DirFS(dir), name)
 	return raw, errors.Join(err, os.RemoveAll(dir))
 })
 
