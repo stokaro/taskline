@@ -115,7 +115,7 @@ These are release gates on the reference Mac with 10,000 synthetic tasks. Step c
 | Mark displayed context changes seen (1C) | One Mark Seen action from the context card | Local acknowledgement under 100 ms; no source/model call on the path |
 | Open a grouped conflict (1C) | One action from its Inbox row | Cached conflicting values and evidence references under 200 ms |
 
-Capture, complete, snooze, switch and park never open a modal dialog. A list of the main window shows its first 50 rows, down to the selected one at least, and more as the user scrolls to the last of them, so the budgets hold however many tasks there are. These budgets extend the performance budgets in [product](product.md) and are measured as described in [quality and testing](quality-and-testing.md).
+Capture, complete, snooze, switch and park never open a modal dialog. A list of the main window shows its first 30 rows, down to the selected one at least, and more as the user scrolls to the last of them, so the budgets hold however many tasks there are. These budgets extend the performance budgets in [product](product.md) and are measured as described in [quality and testing](quality-and-testing.md).
 
 Each increment validates only its introduced interactions. The 1C additions do not block an independently releasable 1A or 1B; background interpretation latency is measured separately from the local interface.
 

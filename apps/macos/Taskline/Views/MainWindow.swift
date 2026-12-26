@@ -127,7 +127,7 @@ private struct TaskListPane: View {
     /// them comes into view. The list compares every row it is given, in view
     /// or not, and a key of a search can change them all.
     @State private var shownRows = Self.firstRows
-    private static let firstRows = 50
+    private static let firstRows = 30
 
     var body: some View {
         @Bindable var model = model
@@ -226,8 +226,8 @@ private struct TaskListPane: View {
         return Array(all.prefix(max(shownRows, (selected ?? 0) + 1)))
     }
 
-    /// The menu of a row. It is built outside the window's views, so it gets
-    /// the models and the window's undo manager from here.
+    /// The menu of a row, with the models and the window's undo manager given
+    /// to it here: it does not rely on what a menu of a list inherits.
     @ViewBuilder
     private func actions(for row: TaskStore.Row) -> some View {
         Group {

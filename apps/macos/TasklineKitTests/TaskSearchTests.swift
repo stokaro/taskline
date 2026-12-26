@@ -17,6 +17,14 @@ struct TaskSearchTests {
             ("ＡＢ", "ab"),
             ("passport renew", "Renew the passport"),
             ("Мой", "мой отчёт"),
+            // The same characters, composed on one side only.
+            ("мой", "Мои\u{306} отчёт"),
+            ("\u{1112}\u{1161}\u{11AB}", "한국어 수업"),
+            ("한국", "\u{1112}\u{1161}\u{11AB}\u{1100}\u{116E}\u{11A8}어 수업"),
+            // At the start and at the end, and the whole text.
+            ("renew", "Renew the passport"),
+            ("port", "Renew the passport"),
+            ("a", "A"),
         ])
     func matches(query: String, text: String) {
         #expect(TaskSearch(query).matches(folded: TaskSearch.fold(text)))
@@ -25,6 +33,11 @@ struct TaskSearchTests {
     /// In Russian "й" and "и" make different words, such as "мой" and "мои".
     @Test("й stays apart from и", arguments: [("мои", "Мой отчёт"), ("и", "й"), ("й", "и")])
     func shortIStays(query: String, text: String) {
+        #expect(!TaskSearch(query).matches(folded: TaskSearch.fold(text)))
+    }
+
+    @Test("A word that is not there does not match", arguments: [("passports", "passport"), ("a", ""), ("ab", "a b")])
+    func noMatch(query: String, text: String) {
         #expect(!TaskSearch(query).matches(folded: TaskSearch.fold(text)))
     }
 

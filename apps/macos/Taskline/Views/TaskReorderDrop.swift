@@ -13,7 +13,7 @@ struct TaskListDropTarget: ViewModifier {
     let list: TaskList
     @Binding var textTargeted: Bool
     @Environment(AppModel.self) private var model
-    @State private var height: CGFloat = 0
+    @State private var height = RowHeight()
     @State private var place: VerticalEdge?
 
     func body(content: Content) -> some View {
@@ -21,7 +21,7 @@ struct TaskListDropTarget: ViewModifier {
             .onGeometryChange(for: CGFloat.self) {
                 $0.size.height
             } action: {
-                height = $0
+                height.value = $0
             }
             .onDrop(
                 of: [.tasklineTask, .url, .plainText],
@@ -37,11 +37,19 @@ struct TaskListDropTarget: ViewModifier {
     }
 }
 
+/// The height of a row, which only a drop reads. As a state of its own it
+/// would draw every row twice when it appears, the second time only since
+/// its height is known.
+@MainActor
+private final class RowHeight {
+    var value: CGFloat = 0
+}
+
 private struct TaskRowDrop: DropDelegate {
     let model: AppModel
     let row: String
     let list: TaskList
-    let height: CGFloat
+    let height: RowHeight
     let canReorder: Bool
     /// The edge of the row that the task would be dropped at.
     @Binding var place: VerticalEdge?
@@ -76,7 +84,7 @@ private struct TaskRowDrop: DropDelegate {
         }
     }
 
-    private func edge(_ info: DropInfo) -> VerticalEdge { info.location.y < height / 2 ? .top : .bottom }
+    private func edge(_ info: DropInfo) -> VerticalEdge { info.location.y < height.value / 2 ? .top : .bottom }
 
     private func isTask(_ info: DropInfo) -> Bool {
         info.hasItemsConforming(to: [.tasklineTask])

@@ -22,17 +22,40 @@ public struct TaskSearch: Hashable, Sendable {
     public var isEmpty: Bool { words.isEmpty }
 
     /// Whether folded, a text that fold made, contains every word.
+    ///
+    /// It compares UTF-8, which finds the same as comparing characters, as
+    /// fold gives equal texts equal bytes, and does not look for where each
+    /// character ends: every key of a search goes through all the titles.
     public func matches(folded text: String) -> Bool {
-        words.allSatisfy { text.contains($0) }
+        words.allSatisfy { Self.contains(text, $0) }
+    }
+
+    private static func contains(_ text: String, _ word: String) -> Bool {
+        var text = text
+        var word = word
+        return text.withUTF8 { text in
+            word.withUTF8 { word in
+                guard let start = text.baseAddress, let wanted = word.baseAddress else { return false }
+                return memmem(start, text.count, wanted, word.count) != nil
+            }
+        }
     }
 
     /// The text that search compares: case, width and diacritics folded
     /// away, so "ё" becomes "е", while "й" stays, set aside before the
-    /// folding as a character it leaves alone.
+    /// folding as a character it leaves alone. Characters are composed, so
+    /// that texts which are equal have the same UTF-8, in one piece.
     public static func fold(_ text: String) -> String {
-        guard text.contains(where: isShortI) else { return text.folding(options: folding, locale: nil) }
-        let kept = String(text.map { isShortI($0) ? placeholder : $0 })
-        return String(kept.folding(options: folding, locale: nil).map { $0 == placeholder ? "й" : $0 })
+        var folded: String
+        if text.contains(where: isShortI) {
+            let kept = String(text.map { isShortI($0) ? placeholder : $0 })
+            folded = String(kept.folding(options: folding, locale: nil).map { $0 == placeholder ? "й" : $0 })
+        } else {
+            folded = text.folding(options: folding, locale: nil)
+        }
+        folded = folded.precomposedStringWithCanonicalMapping
+        folded.makeContiguousUTF8()
+        return folded
     }
 
     private static let folding: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive, .widthInsensitive]
