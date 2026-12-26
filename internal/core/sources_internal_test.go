@@ -215,6 +215,51 @@ func TestSourcePassRunsDueSchedules(t *testing.T) {
 	c.Assert(runs[0].Changes, qt.Equals, 1)
 }
 
+func TestSelectiveDeltaNeverAdvancesLastComplete(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newSourcesEnv(c)
+	e.source = fake.New(fake.Config{Provider: "github", Selective: true})
+	e.put("a")
+	e.setHourly()
+	e.scheduler(e.withFake()).pass(c.Context())
+	runs := e.runs()
+	c.Assert(runs, qt.HasLen, 1)
+	c.Check(runs[0].Coverage, qt.Equals, application.CoveragePartial)
+	overview, err := e.svc.ListSourceOverview(t.Context(), application.Actor{Principal: e.info.Owner}, e.info.Workspace)
+	c.Assert(err, qt.IsNil)
+	c.Assert(overview.Scopes, qt.HasLen, 1)
+	c.Check(overview.Scopes[0].Schedule.LastCompleteAt.IsZero(), qt.IsTrue)
+}
+
+func TestReplayedWindowDoesNotSignalAChange(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newSourcesEnv(c)
+	e.source = fake.New(fake.Config{Provider: "github", Mode: fake.ModeWindow, Selective: true})
+	e.put("a")
+	_, err := e.svc.SetSourceSchedule(t.Context(), e.info.Owner, application.SetSourceSchedule{
+		Workspace: e.info.Workspace, Connection: e.conn.ID(), Resource: sourcesResource,
+		Schedule:   schedule.Schedule{Kind: schedule.KindInterval, Every: time.Hour},
+		Adaptive:   application.AdaptiveBounds{Minimum: 5 * time.Minute, Maximum: 2 * time.Hour},
+		Capability: domain.CapabilityFullScan, Enabled: true,
+	})
+	c.Assert(err, qt.IsNil)
+	s := e.scheduler(e.withFake())
+	s.pass(c.Context())
+	// The second scan includes the same object in its overlap.
+	e.clock.advance(6 * time.Minute)
+	s.pass(c.Context())
+	runs := e.runs()
+	c.Assert(runs, qt.HasLen, 2)
+	c.Assert(runs[1].Changes, qt.Equals, 1)
+	c.Check(runs[0].Changes, qt.Equals, 0)
+	overview, err := e.svc.ListSourceOverview(t.Context(), application.Actor{Principal: e.info.Owner}, e.info.Workspace)
+	c.Assert(err, qt.IsNil)
+	c.Assert(overview.Scopes, qt.HasLen, 1)
+	c.Check(overview.Scopes[0].Schedule.Cadence.Reason, qt.Equals, application.CadencePartial)
+}
+
 func TestSourceOverviewSeparatesAttemptedWindowAndReadWatermark(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)
@@ -286,6 +331,26 @@ func TestSourceRunWithoutAnAdapterIsBlocked(t *testing.T) {
 	c.Assert(runs[0].Failure, qt.Equals, "no_adapter")
 	c.Assert(runs[0].Coverage, qt.Equals, application.CoverageBlocked)
 	c.Assert(e.source.Requests(), qt.Equals, 0)
+}
+
+func TestOutcomeCountsOnlyMaterialChangesAndReportsMissingLimit(t *testing.T) {
+	t.Parallel()
+	result := collector.Result{
+		Pages: []application.SourcePage{{MissingTruncated: true}},
+		Changes: []application.EvidenceChange{
+			{Change: contract.ChangeNone},
+			{Change: contract.ChangeTouched},
+			{Change: contract.ChangeStale},
+			{Change: contract.ChangeNew},
+			{Change: contract.ChangeChanged},
+			{Change: contract.ChangeDeleted},
+			{Change: contract.ChangeRestored},
+			{Change: contract.ChangeMissing},
+		},
+	}
+	out := outcomeOf(result, nil)
+	qt.Assert(t, out.Changes, qt.Equals, 5)
+	qt.Assert(t, out.Truncated, qt.IsTrue)
 }
 
 // A failure of the source is classified, and a rate limit's wait is

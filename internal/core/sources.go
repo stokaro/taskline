@@ -174,11 +174,17 @@ func (s *sourceScheduler) runOne(ctx context.Context, ws domain.WorkspaceID) (bo
 // outcomeOf describes what a scan did for [application.Service.FinishSourceRun].
 func outcomeOf(res collector.Result, err error) application.RunOutcome {
 	out := application.RunOutcome{
-		Pages: len(res.Pages), Changes: len(res.Changes), Expirations: res.Expirations, InFlight: res.InFlight,
+		Pages: len(res.Pages), Expirations: res.Expirations, InFlight: res.InFlight, Selective: res.Selective,
+	}
+	for _, change := range res.Changes {
+		if change.Change.Material() {
+			out.Changes++
+		}
 	}
 	if n := len(res.Pages); n > 0 {
-		if p := res.Pages[n-1].Progress; !p.Scanning {
-			out.Holes, out.Truncated = p.Summary.Holes, p.Summary.Truncated
+		last := res.Pages[n-1]
+		if p := last.Progress; !p.Scanning {
+			out.Holes, out.Truncated = p.Summary.Holes, p.Summary.Truncated || last.MissingTruncated
 		}
 	}
 	if err == nil {

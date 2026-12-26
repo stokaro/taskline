@@ -140,6 +140,8 @@ func (s *Service) claimSource(
 // RunOutcome is what a run's scan did, as the core saw it.
 type RunOutcome struct {
 	Pages, Changes, Expirations int
+	// Selective reports a capability that the adapter does not declare exhaustive.
+	Selective bool
 	// InFlight reports that the scan used up its page budget.
 	InFlight bool
 	// Holes and Truncated describe the scan that ended: quarantined
@@ -340,7 +342,7 @@ func coverageOf(capability domain.AcquisitionCapability, o RunOutcome) Coverage 
 	if o.Failure != "" && o.Pages == 0 {
 		return CoverageUnknown
 	}
-	if o.Failure != "" || o.InFlight || o.Holes > 0 || o.Truncated {
+	if o.Failure != "" || o.InFlight || o.Holes > 0 || o.Truncated || o.Selective {
 		return CoveragePartial
 	}
 	// A selective search never claims its whole scope.

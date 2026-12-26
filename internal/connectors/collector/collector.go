@@ -125,6 +125,9 @@ type Result struct {
 	Pages []application.SourcePage
 	// Changes are the changes of the committed pages, in order.
 	Changes []application.EvidenceChange
+	// Selective means the adapter cannot enumerate the whole scope
+	// through the granted capability, even if it returns all its pages.
+	Selective bool
 	// Expirations counts the cursors the source expired during the scan;
 	// each one restarted the scan from its window.
 	Expirations int
@@ -249,6 +252,7 @@ func (s *scan) step(ctx context.Context, p contract.Progress) (contract.Progress
 		return contract.Progress{}, err
 	}
 	s.out.Pages, s.out.Changes = append(s.out.Pages, res), append(s.out.Changes, res.Changes...)
+	s.out.Selective = !manifest.Enumerates(s.access.Capability)
 	if s.job.Renew != nil {
 		if rerr := s.job.Renew(ctx); rerr != nil {
 			return contract.Progress{}, rerr
