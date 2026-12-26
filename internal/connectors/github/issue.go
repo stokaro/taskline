@@ -1,6 +1,9 @@
 package github
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json/v2"
 	"strconv"
 	"strings"
 	"time"
@@ -45,6 +48,14 @@ func (r *issue) item(repo string) (contract.Item, bool) {
 	if !strings.EqualFold(r.URL, canonical) {
 		return contract.Item{}, false
 	}
+	// updated_at orders observations but can be identical across edits.
+	// Include the full issue fields we read, before the contract cuts long
+	// bodies, so a second edit in the same second is not a replay.
+	raw, err := json.Marshal(r)
+	if err != nil {
+		return contract.Item{}, false
+	}
+	version := sha256.Sum256(raw)
 	var assignees []contract.Party
 	for _, person := range r.Assignees {
 		if person.Login != "" {
@@ -53,10 +64,20 @@ func (r *issue) item(repo string) (contract.Item, bool) {
 	}
 	return contract.Item{
 		ExternalID: r.NodeID, Kind: kind, URL: canonical, Title: r.Title, Body: r.Body, Status: status,
-		Version: r.UpdatedAt.UTC().Format(time.RFC3339Nano),
+		Version: hex.EncodeToString(version[:]),
 		Author:  contract.Party{Handle: r.Author.Login}, Participants: assignees,
 		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 	}, true
+}
+
+// A login can change. Only a single identified assignee establishes
+// ownership for comparison with the task's retained contacts.
+func (r *issue) assignment() []contract.Attribute {
+	if len(r.Assignees) != 1 || r.Assignees[0].ID < 1 {
+		return nil
+	}
+	owner := r.Assignees[0]
+	return contract.AssigneeAttributes(contract.Party{Handle: strconv.FormatInt(owner.ID, 10), Name: owner.Login})
 }
 
 func sourceStatus(state string) (contract.Status, bool) {

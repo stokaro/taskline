@@ -207,6 +207,8 @@ func (a *Adapter) readIssues(
 			if !included {
 				continue
 			}
+		} else {
+			item.Attributes = row.assignment()
 		}
 		out.Items = append(out.Items, item)
 	}

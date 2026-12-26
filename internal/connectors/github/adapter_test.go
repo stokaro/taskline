@@ -135,6 +135,62 @@ func TestAcquirePages(t *testing.T) {
 	qt.Assert(t, calls, qt.Equals, 6)
 }
 
+func TestIssueChangesWithinOneSecond(t *testing.T) {
+	t.Parallel()
+	req := request(t)
+	var row string
+	a := github.New(tokenStore{t: t}, transport(func(r *http.Request) (*http.Response, error) {
+		verifyGET(t, r)
+		if r.URL.Path == "/user" {
+			return (fixture{code: http.StatusOK, body: identity}).reply(r)
+		}
+		qt.Assert(t, r.URL.Path, qt.Equals, issuePath)
+		return (fixture{code: http.StatusOK, body: "[" + row + "]"}).reply(r)
+	}))
+	read := func(body string) contract.Observation {
+		t.Helper()
+		row = body
+		page, err := a.Acquire(t.Context(), req)
+		qt.Assert(t, err, qt.IsNil)
+		checked, err := contract.Check(a.URLPrefixes(req.Source), req, page)
+		qt.Assert(t, err, qt.IsNil)
+		qt.Assert(t, checked.Observations, qt.HasLen, 1)
+		return checked.Observations[0]
+	}
+
+	const first = `{"id":1,"login":"ada"}`
+	const second = `{"id":2,"login":"sam"}`
+	assigned := strings.Replace(issueJSON, `{"login":"reviewer"}`, first, 1)
+	changed := strings.Replace(assigned, first, second, 1)
+	before, after := read(assigned), read(changed)
+	qt.Assert(t, before.ExternalID, qt.Equals, after.ExternalID)
+	qt.Assert(t, before.UpdatedAt, qt.Equals, after.UpdatedAt)
+	qt.Assert(t, before.Version, qt.Not(qt.Equals), after.Version)
+	qt.Assert(t, contract.Assignee(before.Attributes), qt.Equals, contract.Party{Handle: "1", Name: "ada"})
+	qt.Assert(t, contract.Assignee(after.Attributes), qt.Equals, contract.Party{Handle: "2", Name: "sam"})
+	seen := map[string]bool{}
+	var known contract.Known
+	apply := func(obs contract.Observation) contract.Change {
+		known.Seen = seen[obs.Version]
+		seen[obs.Version] = true
+		var change contract.Change
+		known, change = contract.Apply(known, obs)
+		return change
+	}
+	qt.Assert(t, apply(before), qt.Equals, contract.ChangeNew)
+	qt.Assert(t, apply(after), qt.Equals, contract.ChangeChanged)
+	qt.Assert(t, apply(read(changed)), qt.Equals, contract.ChangeNone)
+	qt.Assert(t, apply(read(assigned)), qt.Equals, contract.ChangeNone)
+	qt.Assert(t, known.Version, qt.Equals, after.Version)
+	qt.Assert(t, apply(read(strings.Replace(changed, `"open"`, `"closed"`, 1))), qt.Equals, contract.ChangeChanged)
+
+	// No single owner can be inferred from several assignees or a login alone.
+	both := read(strings.Replace(assigned, first, first+","+second, 1))
+	qt.Assert(t, both.Participants, qt.HasLen, 2)
+	qt.Assert(t, contract.Assignee(both.Attributes), qt.Equals, contract.Party{})
+	qt.Assert(t, contract.Assignee(read(issueJSON).Attributes), qt.Equals, contract.Party{})
+}
+
 func TestConditionalReadBindsValidatorToTheSameWindow(t *testing.T) {
 	t.Parallel()
 	req := request(t)
@@ -233,7 +289,7 @@ func TestRequestedReviewerReadsAreBoundedAndKeepTheirOwnIdentity(t *testing.T) {
 			return (fixture{code: http.StatusOK, body: identity}).reply(r)
 		case issuePath:
 			qt.Assert(t, r.URL.Query().Get("per_page"), qt.Equals, "20")
-			open := strings.Replace(pullJSON, `"state":"closed"`, `"state":"open"`, 1)
+			open := strings.Replace(pullJSON, `"state":"closed"`, `"state":"open","assignees":[{"id":1,"login":"ada"}]`, 1)
 			return (fixture{
 				code: http.StatusOK, head: http.Header{"Etag": {`"pull-page"`}},
 				body: "[" + issueJSON + "," + open + "]",
@@ -261,6 +317,7 @@ func TestRequestedReviewerReadsAreBoundedAndKeepTheirOwnIdentity(t *testing.T) {
 	qt.Assert(t, strings.HasPrefix(item.ExternalID, "review_request:"), qt.IsTrue)
 	qt.Assert(t, item.Kind, qt.Equals, "review_request")
 	qt.Assert(t, item.Participants, qt.DeepEquals, []contract.Party{{Handle: "reviewer"}})
+	qt.Assert(t, contract.Assignee(item.Attributes), qt.Equals, contract.Party{})
 	qt.Assert(t, item.URL, qt.Equals, "https://github.com/"+repository+"/pull/2")
 	qt.Assert(t, page.Next, qt.Equals, contract.Cursor(""))
 	qt.Assert(t, page.Usage.Requests, qt.Equals, 3)
