@@ -23,6 +23,7 @@ func SummaryOf(e application.TaskEntity) TaskSummary {
 		Pinned:      r.Pinned,
 		Deadline:    DeadlineOf(r.Deadline),
 		OverdueAt:   r.Deadline.OverdueAt(),
+		ReviewAt:    e.ReviewAt,
 		CreatedAt:   r.CreatedAt,
 		CreatedBy:   r.CreatedBy.String(),
 		UpdatedAt:   r.UpdatedAt,
@@ -33,6 +34,8 @@ func SummaryOf(e application.TaskEntity) TaskSummary {
 		DeletedAt:   r.DeletedAt,
 
 		ActivationSeq: r.ActivationSeq,
+
+		CollectionGuide: r.CollectionGuide,
 
 		GroupID:                 r.GroupID.String(),
 		SortKey:                 string(r.SortKey),
@@ -73,13 +76,14 @@ func InputOf(s DeadlineSpec) domain.DeadlineInput {
 // TaskOf renders a complete task with the caller's reminders that it
 // carries, and the end of a snooze when it is after now.
 func TaskOf(e application.TaskEntity, now time.Time) Task {
+	summary := SummaryOf(e)
+	summary.SnoozedUntil = e.SnoozedUntil(now)
 	r := e.Task.Record()
 	return Task{
-		TaskSummary:     SummaryOf(e),
+		TaskSummary:     summary,
 		Details:         r.Details,
 		ResumeNote:      r.Resume.Text,
 		ResumeUpdatedAt: r.Resume.UpdatedAt,
-		SnoozedUntil:    e.SnoozedUntil(now),
 		Reminders:       RemindersOf(e.Reminders),
 	}
 }
@@ -109,7 +113,28 @@ func TaskDetailOf(d application.TaskDetail, now time.Time) TaskDetail {
 		l.TargetDeleted = slices.Contains(d.DeletedTargets, d.Links[i].ID())
 		out.Links = append(out.Links, l)
 	}
+	out.OrganizationAssignedBy = assignedByOf(d.OrganizationOverride)
 	return out
+}
+
+// assignedByOf renders the author of an organization override: an MCP
+// client by its name, and a local program as the user, since its name
+// proves nothing. The core never assigns an organization on its own, so
+// a system author has no rendering and the member is left out.
+func assignedByOf(o *domain.FieldOverride) *OrganizationAssignedBy {
+	if o == nil {
+		return nil
+	}
+	r := o.Record()
+	switch r.Author.Kind {
+	case domain.ClientMCP:
+		return &OrganizationAssignedBy{ActorKind: AssignerClient, ClientName: r.Author.ClientName, At: r.At}
+	case domain.ClientLocal, domain.ClientChannel:
+		// A channel acts for its owner, whose peer the core verified.
+		return &OrganizationAssignedBy{ActorKind: AssignerUser, At: r.At}
+	case domain.ClientSystem:
+	}
+	return nil
 }
 
 // MutationOf renders a command result, a task in it as [TaskOf] does.
@@ -119,13 +144,10 @@ func MutationOf(res application.MutationResult, now time.Time) MutationResult {
 		Replayed:  res.Replayed,
 		Command:   res.CommandType,
 		CommitSeq: res.CommitSeq,
-		Affected:  make([]Affected, 0, len(res.Affected)),
+		Affected:  affectedOf(res.Affected),
 
 		AffectedTruncated: res.AffectedTruncated,
 		StaleState:        staleStateOf(res),
-	}
-	for _, a := range res.Affected {
-		out.Affected = append(out.Affected, Affected{Kind: a.Kind, ID: a.ID, Revision: int64(a.Revision)})
 	}
 	// No entity at all is a replay whose stored result was pruned. The
 	// switch names every kind of entity, so a kind added later fails the
@@ -145,10 +167,48 @@ func MutationOf(res application.MutationResult, now time.Time) MutationResult {
 	case application.ContactEntity:
 		contact := ContactOf(e.Contact)
 		out.Contact = &contact
-	case *application.TaskEntity, *application.GroupEntity, *application.OrganizationEntity, *application.ContactEntity:
+	case application.ProposalEntity:
+		proposal := ProposalOf(e.Proposal)
+		out.Proposal = &proposal
+	case application.SourceScheduleEntity:
+		s := SourceScheduleOf(e.Schedule)
+		out.SourceSchedule = &s
+	case application.SourceConnectionEntity:
+		conn := SourceConnectionOf(e.Connection)
+		out.SourceConnection = &conn
+	case application.FlowEntity:
+		flow := FlowSelectionOf(e)
+		out.Flow = &flow
+	case application.ContextItemEntity:
+		item := ContextItemOf(e.Item)
+		out.ContextItem = &item
+	case application.ReviewEntity:
+		review := ReviewConditionOf(e.Review)
+		out.Review = &review
+	case application.ContextSeenEntity:
+		out.ContextSeen = &ContextSeen{
+			Kind: ContextKind(e.Target.Kind()), TargetID: e.Target.ID(), ChangeIDs: e.ChangeIDs, Marked: e.Marked,
+		}
+	case application.ChannelEntity:
+		channel := ChannelOf(e)
+		out.Channel = &channel
+	case application.CredentialEntity, *application.TaskEntity, *application.GroupEntity,
+		*application.OrganizationEntity, *application.ContactEntity,
+		*application.ProposalEntity, *application.ChannelEntity, *application.CredentialEntity,
+		*application.SourceScheduleEntity, *application.SourceConnectionEntity, *application.FlowEntity, *application.ContextItemEntity,
+		*application.ReviewEntity, *application.ContextSeenEntity:
+		// Credential methods have their own results.
 	}
 	for _, r := range res.Refetch {
 		out.Refetch = append(out.Refetch, Ref(r))
+	}
+	return out
+}
+
+func affectedOf(changes []application.Affected) []Affected {
+	out := make([]Affected, 0, len(changes))
+	for _, change := range changes {
+		out = append(out, Affected{Kind: change.Kind, ID: change.ID, Revision: int64(change.Revision)})
 	}
 	return out
 }

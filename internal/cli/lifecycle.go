@@ -47,6 +47,10 @@ type revisioned struct {
 	check func(cmd *cobra.Command, args []string) error
 	// current reads the entity's current revision.
 	current func(s *session, ctx context.Context, id string) (int64, error)
+	// resolve, when set, replaces current for an entity that the command
+	// names by something else than its ID, such as a channel by its name:
+	// it returns the ID and the current revision of what id picked.
+	resolve func(s *session, ctx context.Context, named string) (id string, revision int64, err error)
 	// params builds the request from the members every change sends and
 	// the arguments.
 	params func(ch changeMembers, args []string) any
@@ -94,6 +98,20 @@ func transitionCmd(env Env, tr transition) *cobra.Command {
 	return revisionedCmd(env, rc)
 }
 
+// lookup returns the ID of the entity the arguments name and, when the
+// command looks the revision up or resolves a name, its current revision.
+func (rc revisioned) lookup(ctx context.Context, s *session, args []string, exp expectation) (id string, revision int64, err error) {
+	id = rc.id(args)
+	if rc.resolve != nil {
+		return rc.resolve(s, ctx, id)
+	}
+	if !exp.lookedUp {
+		return id, 0, nil
+	}
+	revision, err = rc.current(s, ctx, id)
+	return id, revision, err
+}
+
 func revisionedCmd(env Env, rc revisioned) *cobra.Command {
 	var (
 		flags    mutationFlags
@@ -125,13 +143,13 @@ func revisionedCmd(env Env, rc revisioned) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			id := rc.id(args)
 			exp := expectation{revision: revision, lookedUp: !given}
+			id, current, err := rc.lookup(cmd.Context(), s, args, exp)
+			if err != nil {
+				return s.close(err)
+			}
 			if exp.lookedUp {
-				exp.revision, err = rc.current(s, cmd.Context(), id)
-				if err != nil {
-					return s.close(err)
-				}
+				exp.revision = current
 				// Standard output may be JSON for a script, so the note
 				// goes to standard error, in both modes.
 				if err := write(env.Stderr, "taskline: revision "+strconv.FormatInt(exp.revision, 10)+" looked up\n"); err != nil {

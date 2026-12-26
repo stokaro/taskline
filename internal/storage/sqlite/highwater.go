@@ -90,10 +90,9 @@ func (m *markFile) raise(seqs map[string]int64) {
 	defer m.mu.Unlock()
 	raised := false
 	for ws, seq := range seqs {
-		if seq > m.mark.Seqs[ws] {
-			m.mark.Seqs[ws] = seq
-			raised = true
-		}
+		before := m.mark.Seqs[ws]
+		m.mark.Seqs[ws] = max(before, seq)
+		raised = raised || m.mark.Seqs[ws] != before
 	}
 	if raised {
 		m.failed = m.write()

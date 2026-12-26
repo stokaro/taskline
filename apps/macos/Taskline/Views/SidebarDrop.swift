@@ -24,7 +24,12 @@ private struct SidebarDrop: ViewModifier {
     @ViewBuilder func body(content: Content) -> some View {
         if list == .filter(.inbox) || list.groupID != nil {
             content
-                .onDrop(of: [.tasklineTask], isTargeted: $targeted, perform: take)
+                // The whole row takes a drop, not only its icon and title.
+                .contentShape(.rect)
+                .onDrop(
+                    of: [.tasklineTask],
+                    delegate: SidebarRowDrop(model: model, group: list.groupID, targeted: $targeted)
+                )
                 .overlay {
                     if targeted {
                         RoundedRectangle(cornerRadius: 5)
@@ -37,20 +42,28 @@ private struct SidebarDrop: ViewModifier {
             content
         }
     }
+}
 
-    private func take(_ providers: [NSItemProvider]) -> Bool {
-        let type = UTType.tasklineTask.identifier
-        let tasks = providers.filter { $0.hasItemConformingToTypeIdentifier(type) }
-        let model = model
-        let group = list.groupID
-        for provider in tasks {
-            _ = provider.loadDataRepresentation(forTypeIdentifier: type) { data, _ in
-                guard let data, let id = String(data: data, encoding: .utf8) else { return }
-                Task { @MainActor in
-                    model.move(id, to: group, undoManager: NSApp.keyWindow?.undoManager)
-                }
-            }
+/// It proposes a move, since the task leaves the list it was dragged from.
+/// A drop without a delegate proposes a copy.
+private struct SidebarRowDrop: DropDelegate {
+    let model: AppModel
+    let group: String?
+    @Binding var targeted: Bool
+
+    func validateDrop(info: DropInfo) -> Bool { info.hasItemsConforming(to: [.tasklineTask]) }
+
+    func dropEntered(info: DropInfo) { targeted = true }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
+
+    func dropExited(info: DropInfo) { targeted = false }
+
+    func performDrop(info: DropInfo) -> Bool {
+        targeted = false
+        let (model, group) = (model, group)
+        return TaskDrag.take(info.itemProviders(for: [.tasklineTask])) { id in
+            model.move(id, to: group, undoManager: NSApp.keyWindow?.undoManager)
         }
-        return !tasks.isEmpty
     }
 }

@@ -101,19 +101,13 @@ func (s *Server) updateContact(ctx context.Context, actor application.Actor, par
 }
 
 func (s *Server) deleteContact(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error) {
-	var p ipc.DeleteContactParams
-	if err := decodeParams(params, &p); err != nil {
-		return nil, invalidParams(err)
+	change, err := decodeRevisionChange(params, domain.ParseContactID)
+	if err != nil {
+		return nil, err
 	}
-	cmd := application.DeleteContact{ExpectedRevision: domain.Revision(p.ExpectedRevision)}
-	var errs []error
-	cmd.Workspace, errs = parse(errs, "workspace_id", p.WorkspaceID, domain.ParseWorkspaceID)
-	cmd.Key, errs = parse(errs, "idempotency_key", p.IdempotencyKey, domain.ParseIdempotencyKey)
-	cmd.ID, errs = parse(errs, "id", p.ID, domain.ParseContactID)
-	if len(errs) > 0 {
-		return nil, domain.JoinInvalid(errs...)
-	}
-	return s.mutated(s.cfg.Service.DeleteContact(ctx, actor, cmd))
+	return s.mutated(s.cfg.Service.DeleteContact(ctx, actor, application.DeleteContact{
+		Workspace: change.workspace, Key: change.key, ID: change.id, ExpectedRevision: change.revision,
+	}))
 }
 
 // contactMethods converts the methods a client sends. An absent method ID

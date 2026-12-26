@@ -80,6 +80,10 @@ func TestSecretRef(t *testing.T) {
 	ref, err := contract.SecretRef(id, "")
 	qt.Assert(t, err, qt.IsNil)
 	qt.Assert(t, ref, qt.Equals, "connector/"+connectionID)
+	for _, part := range []string{"a0", "z9", "_"} {
+		_, err = contract.SecretRef(id, part)
+		qt.Assert(t, err, qt.IsNil, qt.Commentf("%q", part))
+	}
 	ref, err = contract.SecretRef(id, "refresh_token")
 	qt.Assert(t, err, qt.IsNil)
 	qt.Assert(t, ref, qt.Equals, "connector/"+connectionID+"/refresh_token")
@@ -87,7 +91,7 @@ func TestSecretRef(t *testing.T) {
 	qt.Assert(t, err, qt.IsNil)
 	// The longest reference fits the store's limit of 128 bytes.
 	qt.Assert(t, len(ref) <= 128, qt.IsTrue)
-	for _, part := range []string{"Refresh", "a/b", "a b", "..", strings.Repeat("p", 33), "é"} {
+	for _, part := range []string{"Refresh", "a/b", "a:b", "a`b", "a{b", "a b", "..", strings.Repeat("p", 33), "é"} {
 		_, err = contract.SecretRef(id, part)
 		qt.Assert(t, err, qt.ErrorMatches, "the part of a connector secret is .*", qt.Commentf("%q", part))
 	}
@@ -155,4 +159,26 @@ func TestLoadSecret(t *testing.T) {
 	_, err = contract.LoadSecret(t.Context(), stopped, "connector/x")
 	qt.Assert(t, contract.ClassOf(err), qt.Equals, contract.ClassCanceled)
 	qt.Assert(t, errors.Is(err, contract.ErrUnavailable), qt.IsFalse)
+}
+
+// TestSecretInAnUnexportedFieldDoesNotPrint checks a secret held in an
+// unexported field of another struct, where fmt and slog print by
+// reflection and never call the secret's own methods.
+func TestSecretInAnUnexportedFieldDoesNotPrint(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	holder := struct {
+		name   string
+		secret contract.Secret
+	}{"token", contract.NewSecret([]byte(token))}
+	for _, verb := range []string{"%v", "%+v", "%#v", "%s", "%q", "%x"} {
+		c.Check(strings.Contains(fmt.Sprintf(verb, holder), token), qt.IsFalse, qt.Commentf("verb %s", verb))
+		c.Check(strings.Contains(fmt.Sprintf(verb, &holder), token), qt.IsFalse, qt.Commentf("verb %s through a pointer", verb))
+	}
+	var buf bytes.Buffer
+	for _, h := range []slog.Handler{slog.NewTextHandler(&buf, nil), slog.NewJSONHandler(&buf, nil)} {
+		slog.New(h).Info("holder", slog.Any("h", holder), slog.Any("p", &holder))
+	}
+	c.Assert(strings.Contains(buf.String(), token), qt.IsFalse, qt.Commentf("%s", buf.String()))
+	c.Assert(string(holder.secret.Reveal()), qt.Equals, token)
 }

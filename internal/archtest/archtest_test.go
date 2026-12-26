@@ -106,6 +106,8 @@ func TestModuleObeysCallRules(t *testing.T) {
 				{"/internal/storage/sqlite/_test", "CredentialEligibilities"},
 				{"/internal/keyrouting/_test", "Redeem"},
 				{"/internal/connectors/contract/contracttest", "Acquire"},
+				{"/internal/connectors/collector", "Acquire"},
+				{"/internal/connectors/collector", "RouteAcquisition"},
 			} {
 				c.Assert(slices.Contains(calls[archtest.Module+want.pkg], want.method), qt.IsTrue,
 					qt.Commentf("the loader sees no call of %s in %s", want.method, want.pkg))
@@ -275,8 +277,12 @@ func loadCalls(
 ) (archtest.Calls, archtest.Uses, []string) {
 	c.Helper()
 	cfg := &packages.Config{
+		// Load dependency syntax so type checking does not share lazy
+		// export types across packages. Go 1.27.4 can expand one of
+		// those types during a range-over-function check while another
+		// checker reads it.
 		Mode: packages.NeedName | packages.NeedFiles | packages.NeedImports |
-			packages.NeedTypes | packages.NeedTypesInfo | packages.NeedSyntax,
+			packages.NeedTypes | packages.NeedTypesInfo | packages.NeedSyntax | packages.NeedDeps,
 		Dir: dir,
 		// As in loadGraph: the caller's environment with the build
 		// configuration on top.

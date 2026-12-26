@@ -86,7 +86,8 @@ func (s *session) put(k, title string, n int) string {
 // seed creates the scenario's objects k1 to k5 at the minutes 1 to 5.
 func (s *session) seed() {
 	s.tb.Helper()
-	for n := 1; n <= objects; n++ {
+	for i := range objects {
+		n := i + 1
 		s.put(key(n), "Task "+key(n), n)
 	}
 }
@@ -150,7 +151,8 @@ func initialImport(s *session) {
 	s.seed()
 	res := s.scan(10)
 	s.newOnce(res)
-	for n := 1; n <= objects; n++ {
+	for i := range objects {
+		n := i + 1
 		e := s.held(s.ids[key(n)])
 		s.Assert(e.current.Title, qt.Equals, "Task "+key(n))
 		s.Assert(e.current.Body, qt.Equals, "The body of Task "+key(n)+".")

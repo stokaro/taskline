@@ -110,3 +110,10 @@ func TestNoSignalBetweenTheExitAndTheReap(t *testing.T) {
 	case <-timer.C():
 	}
 }
+
+// TestWaitDelay: a process that left a child with its output open costs a
+// caller two seconds, not nothing and not a minute.
+func TestWaitDelay(t *testing.T) {
+	t.Parallel()
+	qt.Assert(t, waitDelay(), qt.Equals, 2000*time.Millisecond)
+}

@@ -54,16 +54,27 @@ const deleteOrphanOrigin = `DELETE FROM source_origins WHERE workspace_id = ?1 A
 // purgeSteps are the statements that remove the task, in order: first the
 // rows that refer to it, the occurrences of its reminders before the
 // reminders, then the task. The contacts the task relates stay: a contact
-// belongs to the workspace, not to one task.
+// belongs to the workspace, not to one task. So does the proposal the task
+// came from, without the task.
 func purgeSteps() []string {
 	return []string{
+		`UPDATE command_receipts SET result = NULL
+		    WHERE workspace_id = ?1 AND result IS NOT NULL
+		      AND json_extract(affected, '$[0].kind') = 'review_condition'
+		      AND json_extract(affected, '$[0].id') IN
+		        (SELECT id FROM review_conditions WHERE workspace_id = ?1 AND task_id = ?2)`,
+		`DELETE FROM review_conditions WHERE workspace_id = ?1 AND task_id = ?2`,
 		`DELETE FROM reminder_occurrences WHERE workspace_id = ?1
 		    AND reminder_id IN (SELECT id FROM reminders WHERE workspace_id = ?1 AND task_id = ?2)`,
 		`DELETE FROM reminders WHERE workspace_id = ?1 AND task_id = ?2`,
+		`DELETE FROM channel_deliveries WHERE workspace_id = ?1 AND task_id = ?2`,
 		`DELETE FROM task_contacts WHERE workspace_id = ?1 AND task_id = ?2`,
 		`DELETE FROM task_links WHERE workspace_id = ?1 AND task_id = ?2`,
 		`DELETE FROM field_overrides WHERE workspace_id = ?1 AND task_id = ?2`,
 		`DELETE FROM provenance_edges WHERE workspace_id = ?1 AND task_id = ?2`,
+		// The proposal that became the task stays accepted without it, so
+		// the source object is not proposed again.
+		`UPDATE capture_proposals SET task_id = NULL WHERE workspace_id = ?1 AND task_id = ?2`,
 		`DELETE FROM tasks WHERE workspace_id = ?1 AND id = ?2`,
 	}
 }
@@ -92,10 +103,8 @@ func (t txn) PurgeTasks(ctx context.Context, ws domain.WorkspaceID, tasks []doma
 	if err != nil {
 		return errx.Wrap("list the purged tasks", err)
 	}
-	if _, err := t.tx.ExecContext(ctx, pruneResults, ws.String(), string(list)); err != nil {
-		return errx.Wrap("drop the stored results of the purged tasks", err)
-	}
-	return nil
+	_, err = t.tx.ExecContext(ctx, pruneResults, ws.String(), string(list))
+	return errx.Wrap("drop the stored results of the purged tasks", err)
 }
 
 // purgeTask writes the ledger entry first, from the task row, and only for
@@ -150,7 +159,7 @@ func (t txn) missingTask(ctx context.Context, ws domain.WorkspaceID, id domain.T
 	err := t.tx.QueryRowContext(ctx, `SELECT 1 FROM deleted_ids WHERE workspace_id = ? AND id = ?`, ws.String(), id.String()).
 		Scan(&one)
 	if errors.Is(err, sql.ErrNoRows) {
-		return errx.Classify(errors.New("the task "+id.String()+" does not exist"), application.ErrNotFound)
+		return noRow("task", id.String())
 	}
 	if err != nil {
 		return errx.Wrap("look up the task in the deleted-ID ledger", err)

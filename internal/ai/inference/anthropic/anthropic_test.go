@@ -74,7 +74,7 @@ func ev(typ, data string) string { return "event: " + typ + "\ndata: " + data + 
 
 var (
 	start = ev("message_start", `{"type":"message_start","message":{"id":"msg_01","type":"message","role":"assistant",`+
-		`"usage":{"input_tokens":120,"cache_creation_input_tokens":0,"cache_read_input_tokens":30,"output_tokens":1}}}`)
+		`"usage":{"input_tokens":113,"cache_creation_input_tokens":7,"cache_read_input_tokens":30,"output_tokens":1}}}`)
 	ping      = ev("ping", `{"type":"ping"}`)
 	textStart = ev("content_block_start", `{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}`)
 	toolStart = ev("content_block_start", `{"type":"content_block_start","index":0,`+
@@ -382,6 +382,45 @@ func TestPartialAttempts(t *testing.T) {
 		})
 	}
 }
+
+// TestAnswerWithoutARequestID takes the ID of the message for one that the
+// headers do not name, and an input of a tool only from a tool's block.
+func TestAnswerWithoutARequestID(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	unnamed := func(frames ...string) http.HandlerFunc {
+		send := stream(frames...)
+		return func(w http.ResponseWriter, r *http.Request) {
+			send(headerless{w}, r)
+		}
+	}
+	resp, err := serve(c, unnamed(start, textStart, text("Hello"), blockStop, stop("end_turn", 12))).complete(c.Context(), request())
+	c.Assert(err, qt.IsNil)
+	c.Assert(resp.RequestID, qt.Equals, "msg_01")
+	nameless := strings.Replace(start, `"id":"msg_01",`, "", 1)
+	resp, err = serve(c, stream(nameless, textStart, text("Hello"), blockStop, stop("end_turn", 12))).complete(c.Context(), request())
+	c.Assert(err, qt.IsNil)
+	c.Assert(resp.RequestID, qt.Equals, "req_123")
+
+	whole := strings.Replace(toolStart, `"input":{}`, `"input":{"title":"Whole"}`, 1)
+	thinking := strings.NewReplacer("tool_use", "thinking", "Whole", "Guess").Replace(whole)
+	resp, err = serve(c, stream(start, whole, blockStop, thinking, blockStop, stop("tool_use", 12))).complete(c.Context(), schemaRequest())
+	c.Assert(err, qt.IsNil)
+	c.Assert(string(resp.Output), qt.Equals, `{"title":"Whole"}`)
+
+	_, err = serve(c, stream(start, textStart, text("Partial answ"))).complete(c.Context(), request())
+	c.Assert(err, qt.ErrorMatches, ".*the event stream ended before message_stop")
+}
+
+// headerless drops the request ID of an answer.
+type headerless struct{ http.ResponseWriter }
+
+func (h headerless) Write(b []byte) (int, error) {
+	h.Header().Del("Request-Id")
+	return h.ResponseWriter.Write(b)
+}
+
+func (h headerless) Unwrap() http.ResponseWriter { return h.ResponseWriter }
 
 // hold answers with the frames, then holds the stream open until the
 // client goes away.

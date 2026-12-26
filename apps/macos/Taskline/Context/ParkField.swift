@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import TasklineKit
 
@@ -13,22 +14,11 @@ struct ParkField: View {
     /// Called once the note is saved or the user kept the stored one, and on
     /// Escape.
     let onDone: () -> Void
-    @FocusState private var focused: Bool
-
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            TextField(
-                "Resume Note", text: $editor.draft, prompt: Text("Where you stopped and the next step"),
-                axis: .vertical
-            )
-            .lineLimit(1...5)
-            .textFieldStyle(.roundedBorder)
-            .focused($focused)
-            .disabled(editor.phase == .saving)
-            .onSubmit { save() }
-            .onExitCommand { onDone() }
-            .onChange(of: editor.draft) { editor.edited() }
-            .accessibilityIdentifier("park.field")
+            ParkNoteInput(text: draft, save: save, cancel: onDone)
+                .frame(height: 58)
+                .disabled(editor.phase == .saving)
             if let problem = editor.problem {
                 FieldProblemText(problem: problem, field: .details)
             }
@@ -52,7 +42,6 @@ struct ParkField: View {
                     .foregroundStyle(Color(.secondaryText))
             }
         }
-        .onAppear { focused = true }
         .onChange(of: editor.phase) {
             if editor.phase == .saved {
                 AccessibilityNotification.Announcement(String(localized: "Note saved")).post()
@@ -61,8 +50,100 @@ struct ParkField: View {
         }
     }
 
+    private var draft: Binding<String> {
+        Binding(
+            get: { editor.draft },
+            set: { next in
+                guard next != editor.draft else { return }
+                editor.draft = next
+                editor.edited()
+            })
+    }
+
     private func save() {
         Task { await editor.save(with: park) }
+    }
+}
+
+/// AppKit owns focus and text commands in both the nonactivating panel and
+/// the inspector. Plain Return saves; Option+Return keeps writing the note.
+private struct ParkNoteInput: NSViewRepresentable {
+    @Binding var text: String
+    let save: () -> Void
+    let cancel: () -> Void
+
+    func makeNSView(context: Context) -> InputScrollView {
+        let view = InputScrollView()
+        let field = NSTextView(frame: .zero)
+        field.string = text
+        field.setSelectedRange(NSRange(location: text.utf16.count, length: 0))
+        field.font = .systemFont(ofSize: NSFont.systemFontSize)
+        field.delegate = context.coordinator
+        field.isRichText = false
+        field.allowsUndo = true
+        field.isVerticallyResizable = true
+        field.isHorizontallyResizable = false
+        field.autoresizingMask = [.width]
+        field.textContainer?.size = NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude)
+        field.textContainer?.widthTracksTextView = true
+        field.textContainerInset = NSSize(width: 4, height: 4)
+        field.setAccessibilityLabel(String(localized: "Resume Note"))
+        field.setAccessibilityIdentifier("park.field")
+        view.borderType = .bezelBorder
+        view.hasVerticalScroller = true
+        view.autohidesScrollers = true
+        view.documentView = field
+        return view
+    }
+
+    func updateNSView(_ view: InputScrollView, context: Context) {
+        context.coordinator.input = self
+        guard let field = view.documentView as? NSTextView else { return }
+        field.isEditable = context.environment.isEnabled
+        if field.string != text, !field.hasMarkedText() { field.string = text }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    final class InputScrollView: NSScrollView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard let window, let documentView else { return }
+            Task { [weak self, weak window] in
+                guard let self, let window, self.window === window else { return }
+                window.makeFirstResponder(documentView)
+            }
+        }
+    }
+
+    final class Coordinator: NSObject, NSTextViewDelegate {
+        var input: ParkNoteInput
+
+        init(_ input: ParkNoteInput) {
+            self.input = input
+        }
+
+        func textDidChange(_ notification: Notification) {
+            guard let field = notification.object as? NSTextView else { return }
+            input.text = field.string
+        }
+
+        func textView(_ textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+            if textView.hasMarkedText() { return selector == #selector(NSResponder.cancelOperation(_:)) }
+            switch selector {
+            case #selector(NSResponder.insertNewline(_:)):
+                guard NSApp.currentEvent?.modifierFlags.contains(.option) != true else { return false }
+                guard textView.isEditable else { return true }
+                input.text = textView.string
+                input.save()
+                return true
+            case #selector(NSResponder.cancelOperation(_:)):
+                input.cancel()
+                return true
+            default:
+                return false
+            }
+        }
     }
 }
 
@@ -110,6 +191,10 @@ private struct ParkConflict: View {
 }
 
 /// A resume note as text: its first lines, or that there is none.
+///
+/// It says itself what assistive technology reads. Combining its children
+/// left the note out: a text that can be selected is a view of its own,
+/// and only when the note was parked came through.
 struct ResumeNoteText: View {
     let note: String
     let updatedAt: Date?
@@ -118,21 +203,30 @@ struct ResumeNoteText: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             if note.isEmpty {
-                Text("No resume note yet.")
-                    .foregroundStyle(Color(.secondaryText))
+                empty.foregroundStyle(Color(.secondaryText))
             } else {
                 Text(note)
                     .lineLimit(lineLimit)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if let updatedAt, !note.isEmpty {
-                Text("Parked \(updatedAt, format: .relative(presentation: .named))")
+            if let parked {
+                parked
                     .font(.caption)
                     .foregroundStyle(Color(.secondaryText))
             }
         }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(note.isEmpty ? empty : Text(note))
+        .accessibilityValue(parked ?? Text(verbatim: ""))
+        .accessibilityAddTraits(.isStaticText)
         .accessibilityIdentifier("context.note")
+    }
+
+    private var empty: Text { Text("No resume note yet.") }
+
+    private var parked: Text? {
+        guard let updatedAt, !note.isEmpty else { return nil }
+        return Text("Parked \(updatedAt, format: .relative(presentation: .named))")
     }
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"path/filepath"
 	"testing"
+	"testing/synctest"
 
 	qt "github.com/frankban/quicktest"
 
@@ -63,4 +64,26 @@ func TestEndedTransactionsAreForgotten(t *testing.T) {
 		c.Assert(during, qt.Equals, 1, qt.Commentf("%s is registered while it runs", tc.name))
 		c.Assert(running(), qt.Equals, 0, qt.Commentf("%s is forgotten once it ended", tc.name))
 	}
+}
+
+// TestCloseDoesNotWaitForever is a white-box test: a connection that never
+// comes back, which the store's API cannot produce, holds Close up for
+// closeWait and no longer.
+func TestCloseDoesNotWaitForever(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		c := qt.New(t)
+		s, err := Open(boundedPlan(t), Options{
+			Path: filepath.Join(c.TempDir(), "taskline.sqlite"), BuildID: "sha256:synthetic", Clock: clock.Real{},
+			IDs: ids.NewSequence(c.Name()),
+		})
+		c.Assert(err, qt.IsNil)
+		conn, err := s.reader.Conn(t.Context())
+		c.Assert(err, qt.IsNil)
+
+		began := clock.Real{}.Now()
+		c.Assert(s.Close(), qt.IsNil)
+		c.Assert(clock.Real{}.Now().Sub(began), qt.Equals, closeWait)
+		c.Assert(conn.Close(), qt.IsNil)
+	})
 }

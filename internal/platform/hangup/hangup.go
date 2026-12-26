@@ -78,9 +78,7 @@ func Wait(ctx context.Context, f *os.File) (err error) {
 		} else {
 			closeW = <-woken
 		}
-		if cerr := errors.Join(closeW, wakeR.Close(), unix.Close(fd)); cerr != nil {
-			err = errors.Join(err, errx.Wrap(what, cerr))
-		}
+		err = errors.Join(err, errx.Wrap(what, errors.Join(closeW, wakeR.Close(), unix.Close(fd))))
 	}()
 	// Fd puts wakeR into blocking mode, which does not matter, since it is
 	// only watched; it stays open until the deferred Close.
@@ -105,9 +103,10 @@ func watched(f *os.File) (int, error) {
 		fd     int
 		dupErr error
 	)
-	if err := rc.Control(func(raw uintptr) {
+	err = rc.Control(func(raw uintptr) {
 		fd, dupErr = unix.FcntlInt(raw, unix.F_DUPFD_CLOEXEC, 0)
-	}); err != nil {
+	})
+	if err != nil {
 		return 0, err
 	}
 	if dupErr != nil {

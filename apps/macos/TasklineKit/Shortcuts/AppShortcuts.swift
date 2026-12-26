@@ -75,6 +75,11 @@ extension AppShortcut {
     /// shortcut (docs/ux.md §3).
     public static let inspector = Self(
         "inspector", KeyCombo("i", [.option, .command]), .menuBar, standard: "Inspector")
+    /// The task list: Delete and Cmd+Delete move the selected task to
+    /// Recently Deleted (docs/ux.md §3). They are the list's own keys, not
+    /// the menu item's, so a text field keeps both for editing.
+    public static let deleteTask = Self("list.delete", KeyCombo(.delete), .list)
+    public static let commandDeleteTask = Self("list.commandDelete", KeyCombo(.delete, [.command]), .list)
     /// File > Open Quickly, as in Xcode (docs/ux.md §3).
     public static let openQuickly = Self("openQuickly", KeyCombo("o", [.shift, .command]), .menuBar)
     /// Context > Park and Context > Resume (docs/ux.md §4).
@@ -109,7 +114,8 @@ extension AppShortcut {
     public static let all: [Self] =
         [
             newTask, commandReturn, popoverCommandReturn, popoverUndo, panelSave, panelSaveAndShow, panelClose,
-            panelCut, panelCopy, panelPaste, panelSelectAll, panelUndo, panelRedo, inspector, openQuickly, park,
+            panelCut, panelCopy, panelPaste, panelSelectAll, panelUndo, panelRedo, inspector, deleteTask,
+            commandDeleteTask, openQuickly, park,
             resume, popoverPark, switcherOpen, switcherResume, switcherPark, switcherClose, switcherUp, switcherDown,
             switcherCut, switcherCopy, switcherPaste, switcherSelectAll, switcherUndo, switcherRedo,
         ] + switcherRecent

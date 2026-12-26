@@ -68,21 +68,38 @@ const maxSecretPart = 32
 // the structured log and a JSON encoding show a placeholder, so a secret
 // that reaches an error message or a log line by mistake stays out of
 // it. Only [Secret.Reveal] returns the value.
-type Secret struct{ value []byte }
+//
+// The value sits behind a pointer. A Secret held in an unexported field
+// of another struct is printed by fmt and slog through reflection,
+// without its methods; they then show the pointer's address, never the
+// value.
+type Secret struct{ p *secretBytes }
+
+type secretBytes struct{ value []byte }
 
 // redacted is what a [Secret] shows in place of its value.
 const redacted = "[secret]"
 
 // NewSecret wraps a secret value. It keeps the slice; the caller hands it
 // over.
-func NewSecret(value []byte) Secret { return Secret{value: value} }
+func NewSecret(value []byte) Secret {
+	if len(value) == 0 {
+		return Secret{}
+	}
+	return Secret{p: &secretBytes{value: value}}
+}
 
 // Reveal returns the secret value. The caller sends it to the source and
 // nowhere else.
-func (s Secret) Reveal() []byte { return s.value }
+func (s Secret) Reveal() []byte {
+	if s.p == nil {
+		return nil
+	}
+	return s.p.value
+}
 
 // IsZero reports whether the secret holds no value.
-func (s Secret) IsZero() bool { return len(s.value) == 0 }
+func (s Secret) IsZero() bool { return s.p == nil || len(s.p.value) == 0 }
 
 // String returns the placeholder.
 func (Secret) String() string { return redacted }

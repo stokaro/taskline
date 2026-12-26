@@ -183,6 +183,9 @@ func (c CredentialEligibility) Record() CredentialEligibilityRecord {
 // ID returns the credential's identifier.
 func (c CredentialEligibility) ID() CredentialID { return c.r.ID }
 
+// Revision is the version of this credential's eligibility.
+func (c CredentialEligibility) Revision() Revision { return c.r.Revision }
+
 // WorkspaceID returns the workspace the credential is bound to.
 func (c CredentialEligibility) WorkspaceID() WorkspaceID { return c.r.WorkspaceID }
 

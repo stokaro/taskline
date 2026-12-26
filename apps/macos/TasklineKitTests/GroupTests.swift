@@ -33,6 +33,22 @@ struct GroupTests {
 
     private func ids(_ store: TaskStore, _ list: TaskList) -> [String] { store.rows(in: list).map(\.id) }
 
+    @Test func groupOrganizationCanChangeWithoutARename() async throws {
+        let group = core.externalGroup("Research")
+        let store = await started()
+        let organization = "6028a4bd-2ba5-4a93-8319-5fa638c3f37a"
+        #expect(store.renameGroup(group, to: "Research", organizationID: .set(organization)) == .queued(groupID: group))
+        let pending = try #require(store.state.outbox.first)
+        guard case .group(.update(let params)) = pending.kind else {
+            Issue.record("the queue has no group update")
+            return
+        }
+        #expect(params.name == .absent)
+        #expect(params.organizationID == .set(organization))
+        #expect(params.expectedRevision > 0)
+        await store.prepareForQuit()
+    }
+
     /// Each root group by its key, followed by its subgroups by theirs;
     /// archived groups and the subgroups of archived root groups stay out
     /// of the sidebar but count for names.

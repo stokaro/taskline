@@ -3,6 +3,7 @@ package ipc_test
 import (
 	"encoding/json/v2"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -110,15 +111,29 @@ func TestLimitsAndMethods(t *testing.T) {
 		"groups.create", "groups.update", "groups.move", "groups.archive", "groups.unarchive", "groups.list", "groups.delete",
 		"contacts.create", "contacts.update", "contacts.delete", "contacts.list", "contacts.get",
 		"tasks.add_link", "tasks.update_link", "tasks.remove_link", "tasks.add_contact", "tasks.remove_contact",
-		"context.park", "context.resume", "context.get", "context.recent",
+		"context.park", "context.resume", "context.get", "context.recent", "context.changes", "context.mark_seen",
+		"context_items.get", "context_items.list", "context_items.record",
+		"reviews.list", "reviews.set", "reviews.resolve",
 		"tasks.snooze", "tasks.end_snooze", "reminders.acknowledge",
 		"reminders.create", "reminders.update", "reminders.delete", "alerts.list",
+		"channels.list", "channels.get", "channels.add", "channels.set_token", "channels.update", "channels.pause",
+		"channels.resume", "channels.pair", "channels.unpair", "channels.test", "channels.remove",
+		"sources.list", "sources.runs", "sources.set_schedule", "sources.refresh", "sources.add", "sources.set_token",
+		"proposals.list", "proposals.accept", "proposals.attach", "proposals.dismiss", "proposals.associate", "proposals.separate",
+		"analysis.excerpt",
+		"flows.define", "flows.shadow", "flows.activate", "flows.get", "flows.runs", "flows.suggest",
+		"credentials.list", "credentials.add",
+		"credentials.replace_secret", "credentials.pause", "credentials.resume", "credentials.disable", "credentials.enable",
+		"credentials.retry", "credentials.delete", "credentials.set_budget",
 		"store.backup", "store.export",
 	})
+	methods := ipc.Methods()
+	end := slices.Index(methods, ipc.MethodSourcesList)
+	c.Assert(methods[end-len(ipc.ChannelMethods()):end], qt.DeepEquals, ipc.ChannelMethods())
 	c.Assert(ipc.Notifications(), qt.DeepEquals, []string{"changes.committed", "changes.resync"})
 	c.Assert(ipc.Code("").Enum(), qt.DeepEquals, []string{
 		"validation_failed", "unauthenticated", "forbidden", "not_found", "revision_conflict", "idempotency_conflict", "incompatible_version",
-		"canceled", "temporarily_unavailable", "internal",
+		"canceled", "temporarily_unavailable", "internal", "secret_unavailable",
 	})
 	c.Assert(ipc.State("").Enum(), qt.DeepEquals, []string{"running", "draining"})
 	c.Assert(ipc.WorkspaceKind("").Enum(), qt.DeepEquals, []string{"local"})
@@ -141,7 +156,7 @@ func TestLimitsAndMethods(t *testing.T) {
 	c.Assert(ipc.ListOrder("").Enum(), qt.DeepEquals, []string{"created", "manual"})
 	c.Assert(ipc.SearchField("").Enum(), qt.DeepEquals, []string{"title", "excerpt", "details"})
 	c.Assert(ipc.ContextKind("").Enum(), qt.DeepEquals, []string{"task", "group"})
-	c.Assert(ipc.ClientKind("").Enum(), qt.DeepEquals, []string{"local", "mcp_client"})
+	c.Assert(ipc.ClientKind("").Enum(), qt.DeepEquals, []string{"local", "mcp_client", "channel"})
 }
 
 func id[T any](c *qt.C, parse func(uuid.UUID) (T, error)) T {
@@ -323,6 +338,52 @@ func TestTaskDetailOf(t *testing.T) {
 		c.Assert(err, qt.IsNil)
 		c.Assert(string(b), qt.Equals, tc.json, qt.Commentf("%s", tc.name))
 	}
+}
+
+// TestOrganizationAssignedBy renders the author of a task's explicit
+// organization: an MCP client by its name, a local program as the user
+// with no name, and the core itself not at all.
+func TestOrganizationAssignedBy(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	at := time.Date(2026, 11, 26, 10, 0, 0, 0, time.UTC)
+	task, err := domain.CreateTask(domain.NewTask{
+		ID: id(c, domain.TaskIDFrom), WorkspaceID: id(c, domain.WorkspaceIDFrom), Title: "Synthetic", At: at,
+		By: id(c, domain.PrincipalIDFrom),
+	})
+	c.Assert(err, qt.IsNil)
+	r := task.Record()
+	principal := id(c, domain.PrincipalIDFrom)
+	tests := []struct {
+		name   string
+		author domain.Author
+		json   string
+	}{
+		{
+			name:   "client",
+			author: domain.Author{Principal: principal, Kind: domain.ClientMCP, Client: id(c, domain.ClientIDFrom), ClientName: "claude-acme"},
+			json:   `{"actor_kind":"client","client_name":"claude-acme","at":"2026-11-26T10:05:00Z"}`,
+		},
+		{
+			name:   "user",
+			author: domain.Author{Principal: principal, Kind: domain.ClientLocal, ClientName: "taskline"},
+			json:   `{"actor_kind":"user","at":"2026-11-26T10:05:00Z"}`,
+		},
+		{name: "system", author: domain.Author{Principal: principal, Kind: domain.ClientSystem}, json: `null`},
+	}
+	for _, tc := range tests {
+		o, err := domain.NewFieldOverride(domain.FieldOverrideRecord{
+			WorkspaceID: r.WorkspaceID, TaskID: r.ID, Field: domain.FieldOrganization, Author: tc.author, Revision: 2,
+			At: at.Add(5 * time.Minute),
+		})
+		c.Assert(err, qt.IsNil)
+		got := ipc.TaskDetailOf(application.TaskDetail{Task: application.TaskEntity{Task: task}, OrganizationOverride: &o}, time.Time{})
+		b, err := json.Marshal(got.OrganizationAssignedBy)
+		c.Assert(err, qt.IsNil)
+		c.Assert(string(b), qt.Equals, tc.json, qt.Commentf("%s", tc.name))
+	}
+	got := ipc.TaskDetailOf(application.TaskDetail{Task: application.TaskEntity{Task: task}}, time.Time{})
+	c.Assert(got.OrganizationAssignedBy, qt.IsNil, qt.Commentf("no override, no member"))
 }
 
 // TestAMaximalNotificationFitsInAFrame encodes a changes.committed with

@@ -10,21 +10,26 @@ struct MenuContent: View {
     @Environment(TaskStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openSettings) private var openSettings
+    @Environment(\.undoManager) private var undoManager
 
     var body: some View {
-        let rows = store.rows(in: model.menuList)
+        let rows = model.menuRows
         VStack(alignment: .leading, spacing: 10) {
             CaptureField(surface: .menu)
             if let status = store.coreStatus {
                 StatusBanner(status: status)
             }
             NoticeList()
+            ReminderBanner()
             if let current = store.currentContext {
                 CurrentContextRow(current: current).id(current.ref)
                 Divider()
             }
 
-            MenuListChoice()
+            HStack(spacing: 8) {
+                MenuListChoice()
+                MenuSearchField()
+            }
             if rows.isEmpty {
                 emptyState
             } else {
@@ -35,9 +40,14 @@ struct MenuContent: View {
                     LazyVStack(alignment: .leading, spacing: 4) {
                         ForEach(rows) { row in
                             TaskRowView(row: row)
+                                .contextMenu { TaskActions(row: row, undoManager: undoManager) }
                         }
                     }
                     .animation(.default, value: rows)
+                    // A lazy stack is an element of its own in the scroll
+                    // view, and has no name unless it gets one here.
+                    .accessibilityElement(children: .contain)
+                    .accessibilityLabel(TaskSearch(model.menuSearch).isEmpty ? Text("Tasks") : Text("Search Results"))
                 }
                 .scrollBounceBehavior(.basedOnSize)
                 .frame(maxHeight: 320)
@@ -77,7 +87,7 @@ struct MenuContent: View {
         }
         .padding(14)
         .frame(width: 360)
-        .hostingViewLabel(String(localized: "Taskline"), namesWindow: true)
+        .hostingViewLabel(String(localized: "Taskline"), window: String(localized: "Taskline"))
         .background {
             // The menu handles its own shortcuts, since the app may not be
             // active and has no menu bar then (docs/ux.md §2). Cmd+Return
@@ -144,7 +154,7 @@ struct MenuContent: View {
             }
             .accessibilityElement(children: .combine)
         } else if store.hasLoaded {
-            Text(model.menuList.emptyMessage)
+            Text(TaskSearch(model.menuSearch).isEmpty ? model.menuList.emptyMessage : "No Results")
                 .accessibilityIdentifier("menu.empty")
         }
     }

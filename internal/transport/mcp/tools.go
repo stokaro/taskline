@@ -72,6 +72,12 @@ func toolsFor(methods []string) []tool {
 		{contextParkTool(), []string{ipc.MethodContextPark}, runContextPark},
 		{contextResumeTool(), []string{ipc.MethodContextResume}, runContextResume},
 	}
+	all = append(all, channelTools()...)
+	all = append(all, sourceTools()...)
+	all = append(all, proposalTools()...)
+	all = append(all, contextItemTools()...)
+	all = append(all, reviewTools()...)
+	all = append(all, credentialTools()...)
 	return slices.DeleteFunc(all, func(t tool) bool {
 		return slices.ContainsFunc(t.methods, func(m string) bool { return !slices.Contains(methods, m) })
 	})
@@ -337,6 +343,8 @@ type createInput struct {
 	Deadline       *ipc.DeadlineSpec `json:"deadline,omitzero"`
 	GroupID        ipc.Patch[string] `json:"group_id,omitzero"`
 	AfterID        ipc.Patch[string] `json:"after_id,omitzero"`
+
+	CollectionGuide bool `json:"collection_guide,omitzero"`
 }
 
 func runCreate(ctx context.Context, b *bridge, args jsontext.Value) (any, error) {
@@ -358,7 +366,8 @@ func runCreate(ctx context.Context, b *bridge, args jsontext.Value) (any, error)
 	return b.mutate(ctx, ipc.MethodTasksCreate, key, ipc.CreateTaskParams{
 		WorkspaceID: b.workspaceOr(in.WorkspaceID), IdempotencyKey: key,
 		Title: in.Title, Excerpt: in.Excerpt, Details: in.Details, Urgency: ipc.Urgency(in.Urgency), Pinned: in.Pinned,
-		Deadline: in.Deadline, GroupID: uuidArg(group), AfterID: uuidPatch(in.AfterID),
+		CollectionGuide: in.CollectionGuide,
+		Deadline:        in.Deadline, GroupID: uuidArg(group), AfterID: uuidPatch(in.AfterID),
 	})
 }
 
@@ -433,12 +442,13 @@ func runAssign(ctx context.Context, b *bridge, args jsontext.Value) (any, error)
 type updateInput struct {
 	changeInput
 
-	Title    ipc.Patch[string]           `json:"title,omitzero"`
-	Excerpt  ipc.Patch[string]           `json:"excerpt,omitzero"`
-	Details  ipc.Patch[string]           `json:"details,omitzero"`
-	Urgency  ipc.Patch[string]           `json:"urgency,omitzero"`
-	Pinned   ipc.Patch[bool]             `json:"pinned,omitzero"`
-	Deadline ipc.Patch[ipc.DeadlineSpec] `json:"deadline,omitzero"`
+	Title            ipc.Patch[string]           `json:"title,omitzero"`
+	Excerpt          ipc.Patch[string]           `json:"excerpt,omitzero"`
+	Details          ipc.Patch[string]           `json:"details,omitzero"`
+	Urgency          ipc.Patch[string]           `json:"urgency,omitzero"`
+	Pinned           ipc.Patch[bool]             `json:"pinned,omitzero"`
+	Deadline         ipc.Patch[ipc.DeadlineSpec] `json:"deadline,omitzero"`
+	DeadlineEvidence *ipc.ContextEvidenceRef     `json:"deadline_evidence,omitempty"`
 }
 
 func runUpdate(ctx context.Context, b *bridge, args jsontext.Value) (any, error) {
@@ -458,7 +468,7 @@ func runUpdate(ctx context.Context, b *bridge, args jsontext.Value) (any, error)
 	}
 	return b.mutate(ctx, ipc.MethodTasksUpdate, p.IdempotencyKey, ipc.UpdateTaskParams{
 		ChangeTaskParams: p, Title: in.Title, Excerpt: in.Excerpt, Details: in.Details, Urgency: urgency, Pinned: in.Pinned,
-		Deadline: in.Deadline,
+		Deadline: in.Deadline, DeadlineEvidence: in.DeadlineEvidence,
 	})
 }
 

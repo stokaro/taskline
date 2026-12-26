@@ -364,6 +364,43 @@ func TestCompleteFromANotification(t *testing.T) {
 // not alertable is made done at start, as the system, once; one whose
 // time is still ahead is left for the task's return. The task, whose
 // reminders changed, gets one derived change record.
+// TestReconcileRemindersInBatches: a pass goes on after a full batch until
+// it has read every passed reminder.
+func TestReconcileRemindersInBatches(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newEnv(c)
+	at := e.clock.Now().Add(time.Hour)
+	const n = application.ReconcileBatch + 1
+	for range n {
+		id := e.create("Synthetic").Task().ID()
+		e.mustSnooze(id, at)
+		_, err := e.transition(id, 1, domain.Transition{Action: domain.ActionComplete})
+		c.Assert(err, qt.IsNil)
+	}
+	e.clock.advance(2 * time.Hour)
+	done, err := e.svc.ReconcileReminders(t.Context(), e.actor.Principal)
+	c.Assert(err, qt.IsNil)
+	c.Assert(done, qt.Equals, n)
+}
+
+// TestTheAuditNamesTheRevisionsOfAReminder: a command that changes a
+// reminder records the revision it read and the one it wrote.
+func TestTheAuditNamesTheRevisionsOfAReminder(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newEnv(c)
+	task := e.create("Synthetic").Task()
+	first := e.mustSnooze(task.ID(), e.clock.Now().Add(time.Hour))[0]
+	second := e.mustSnooze(task.ID(), e.clock.Now().Add(2*time.Hour))[0]
+	c.Assert(second.ID(), qt.Equals, first.ID())
+	entries := e.lastAudit().Affected
+	entry := entries[len(entries)-1]
+	c.Assert(entry.Kind, qt.Equals, application.KindReminder)
+	c.Assert([]domain.Revision{entry.Before, entry.After}, qt.DeepEquals, []domain.Revision{first.Revision(), second.Revision()})
+	c.Assert(second.Revision(), qt.Equals, first.Revision()+1)
+}
+
 func TestReconcileReminders(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)

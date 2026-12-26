@@ -113,6 +113,11 @@ func (tx *memTx) DeleteChannel(_ context.Context, ws domain.WorkspaceID, id doma
 			delete(tx.s.refusals, k)
 		}
 	}
+	for k := range tx.s.deliveries {
+		if k.Channel == id {
+			delete(tx.s.deliveries, k)
+		}
+	}
 	return nil
 }
 
@@ -132,5 +137,34 @@ func (tx *memTx) CountChannelRefusal(
 		r.LastAt = at
 	}
 	tx.s.refusals[k] = r
+	return nil
+}
+
+func (tx *memTx) ChannelDelivery(_ context.Context, key application.DeliveryKey) (application.ChannelDelivery, bool, error) {
+	d, ok := tx.s.deliveries[key]
+	return d, ok, nil
+}
+
+func (tx *memTx) OpenChannelDeliveries(
+	_ context.Context, ws domain.WorkspaceID, state domain.DeliveryState, by time.Time, limit int,
+) ([]application.ChannelDelivery, error) {
+	var out []application.ChannelDelivery
+	for k := range tx.s.deliveries {
+		if d := tx.s.deliveries[k]; d.Workspace == ws && d.State == state && !d.NotBefore.After(by) {
+			out = append(out, d)
+		}
+	}
+	slices.SortFunc(out, func(a, b application.ChannelDelivery) int {
+		return cmp.Or(a.NotBefore.Compare(b.NotBefore), cmp.Compare(a.Channel.String(), b.Channel.String()),
+			cmp.Compare(a.Occurrence.String(), b.Occurrence.String()))
+	})
+	return out[:min(len(out), limit)], nil
+}
+
+func (tx *memTx) SaveChannelDelivery(_ context.Context, d application.ChannelDelivery) error {
+	if _, ok := tx.s.channels[d.Channel]; !ok {
+		return application.ErrNotFound
+	}
+	tx.s.deliveries[d.DeliveryKey] = d
 	return nil
 }

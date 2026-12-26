@@ -20,9 +20,13 @@ struct TaskInspector: View {
                 TaskFields(task: task).id(task.id)
             } else {
                 ContentUnavailableView {
-                    Label("No Task Selected", systemImage: "sidebar.right")
+                    Label {
+                        Text("No Task Selected").foregroundStyle(.primary)
+                    } icon: {
+                        Image(systemName: "sidebar.right").foregroundStyle(Color(.secondaryText))
+                    }
                 } description: {
-                    Text("Select a task to see and change it.")
+                    Text("Select a task to see and change it.").foregroundStyle(Color(.secondaryText))
                 }
                 .accessibilityIdentifier("inspector.empty")
             }
@@ -52,6 +56,9 @@ private struct TaskFields: View {
             }
             Section {
                 GroupField(task: task)
+                if task.organizationAssignment != nil {
+                    OrganizationField(task: task)
+                }
                 choice(
                     "Status",
                     PopUpChoice(
@@ -62,10 +69,17 @@ private struct TaskFields: View {
                     PopUpChoice(
                         label: String(localized: "Urgency"), options: IPC.Urgency.allCases, title: \.title,
                         selection: urgency, identifier: "inspector.urgency"))
-                Toggle("Pinned to Next", isOn: pinned)
-                    .accessibilityIdentifier("inspector.pinned")
+                Toggle(isOn: pinned) {
+                    Text("Pinned to Next").foregroundStyle(.primary)
+                }
+                .accessibilityIdentifier("inspector.pinned")
             }
             DeadlineEditor(task: task)
+            if task.collectionGuide == true {
+                CollectionGuideSection(task: task)
+            }
+            ReminderEditor(task: task)
+            if store.canPlanReviews { ReviewSection(task: task) }
             Section("Details") {
                 if let details = store.details(of: task.id) {
                     DetailsEditor(value: details) {
@@ -77,6 +91,7 @@ private struct TaskFields: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
+            TaskReferencesSection(task: task)
         }
         .formStyle(.grouped)
         // While a completion or a cancel waits, the task is on its way out.
@@ -106,6 +121,35 @@ private struct TaskFields: View {
 
     private var pinned: Binding<Bool> {
         Binding(get: { task.pinned }, set: { model.edit(task.id, .pinned($0), undoManager: undoManager) })
+    }
+}
+
+private struct CollectionGuideSection: View {
+    let task: IPC.TaskSummary
+    @Environment(TaskStore.self) private var store
+
+    var body: some View {
+        let references = store.references(of: task.id)
+        Section("Information to Collect") {
+            item("Source Link", collected: references?.links.contains { $0.kind != .taskReference })
+            item("Assignee", collected: references?.contacts.contains { $0.role == .assignee })
+            item("Deadline", collected: task.deadline.kind != .noDeadline)
+        }
+        .accessibilityIdentifier("inspector.collectionGuide")
+    }
+
+    private func item(_ title: LocalizedStringKey, collected: Bool?) -> some View {
+        LabeledContent(title) {
+            if let collected {
+                if collected {
+                    Text("Collected")
+                } else {
+                    Text("To Collect")
+                }
+            } else {
+                Text("Checking…")
+            }
+        }
     }
 }
 
@@ -394,6 +438,9 @@ extension TaskField {
         case .status: String(localized: "the status")
         case .deadline: String(localized: "the deadline")
         case .group: String(localized: "the group")
+        case .organization: String(localized: "the organization")
+        case .archived: String(localized: "archiving")
+        case .deleted: String(localized: "deleting")
         }
     }
 }

@@ -85,7 +85,7 @@ const (
 
 // Methods returns every method of this version in a fixed order.
 func Methods() []string {
-	return []string{
+	out := []string{
 		MethodHello, MethodDrain, MethodTasksCreate, MethodTasksUpdate, MethodTasksList, MethodTasksGet, MethodTasksSearch,
 		MethodTasksComplete,
 		MethodTasksCancel, MethodTasksReopen, MethodTasksSetStatus, MethodTasksArchive, MethodTasksUnarchive,
@@ -97,11 +97,21 @@ func Methods() []string {
 		MethodGroupsDelete,
 		MethodContactsCreate, MethodContactsUpdate, MethodContactsDelete, MethodContactsList, MethodContactsGet,
 		MethodTasksAddLink, MethodTasksUpdateLink, MethodTasksRemoveLink, MethodTasksAddContact, MethodTasksRemoveContact,
-		MethodContextPark, MethodContextResume, MethodContextGet, MethodContextRecent,
+		MethodContextPark, MethodContextResume, MethodContextGet, MethodContextRecent, MethodContextChanges, MethodContextMarkSeen,
+		MethodContextItemsGet, MethodContextItemsList, MethodContextItemsRecord,
+		MethodReviewsList, MethodReviewsSet, MethodReviewsResolve,
 		MethodTasksSnooze, MethodTasksEndSnooze, MethodRemindersAcknowledge,
 		MethodRemindersCreate, MethodRemindersUpdate, MethodRemindersDelete, MethodAlertsList,
-		MethodStoreBackup, MethodStoreExport,
+		MethodChannelsList, MethodChannelsGet, MethodChannelsAdd, MethodChannelsSetToken, MethodChannelsUpdate,
+		MethodChannelsPause, MethodChannelsResume, MethodChannelsPair, MethodChannelsUnpair, MethodChannelsTest,
+		MethodChannelsRemove,
+		MethodSourcesList, MethodSourcesRuns, MethodSourcesSetSchedule, MethodSourcesRefresh, MethodSourcesAdd, MethodSourcesSetToken,
+		MethodProposalsList, MethodProposalsAccept, MethodProposalsAttach, MethodProposalsDismiss,
+		MethodProposalsAssociate, MethodProposalsSeparate, MethodAnalyzeNotes,
+		MethodFlowsDefine, MethodFlowsShadow, MethodFlowsActivate, MethodFlowsGet, MethodFlowsRuns, MethodFlowsSuggest,
 	}
+	out = append(out, CredentialMethods()...)
+	return append(out, MethodStoreBackup, MethodStoreExport)
 }
 
 // Notifications returns every notification the core sends in this version,
@@ -184,6 +194,12 @@ const (
 	// CodeInternal reports a failure the server does not describe; the
 	// details are in its log.
 	CodeInternal Code = "internal"
+	// CodeSecretUnavailable reports that the core could not keep or
+	// remove a channel's secret. It is retryable when the secret store
+	// failed, and not when the core runs without one. The message says
+	// what took effect: after channels.add the channel exists without
+	// its token.
+	CodeSecretUnavailable Code = "secret_unavailable"
 )
 
 // Enum lists every code.
@@ -191,7 +207,7 @@ func (Code) Enum() []string {
 	return []string{
 		string(CodeValidationFailed), string(CodeUnauthenticated), string(CodeForbidden), string(CodeNotFound), string(CodeRevisionConflict),
 		string(CodeIdempotencyConflict), string(CodeIncompatibleVersion), string(CodeCanceled),
-		string(CodeTemporarilyUnavailable), string(CodeInternal),
+		string(CodeTemporarilyUnavailable), string(CodeInternal), string(CodeSecretUnavailable),
 	}
 }
 
@@ -205,12 +221,18 @@ type ErrorData struct {
 	Fields []FieldError `json:"fields,omitzero"`
 	// Current is the stored task of a revision_conflict error over a task,
 	// CurrentGroup the stored group, CurrentOrganization the stored
-	// organization and CurrentContact the stored contact of one over
-	// those.
+	// organization, CurrentContact the stored contact and CurrentChannel
+	// the stored channel of one over those.
 	Current             *Task         `json:"current,omitzero"`
 	CurrentGroup        *Group        `json:"current_group,omitzero"`
 	CurrentOrganization *Organization `json:"current_organization,omitzero"`
 	CurrentContact      *Contact      `json:"current_contact,omitzero"`
+	CurrentChannel      *Channel      `json:"current_channel,omitzero"`
+	// CurrentProposal is the stored proposal of a revision_conflict over
+	// a proposal: its evidence changed since the caller saw it.
+	CurrentProposal    *Proposal        `json:"current_proposal,omitzero"`
+	CurrentContextItem *ContextItem     `json:"current_context_item,omitzero"`
+	CurrentReview      *ReviewCondition `json:"current_review,omitzero"`
 	// ConflictingFields lists, for a revision_conflict over a task, the
 	// fields the request sets that an explicit edit changed after its
 	// expected_revision; absent when none is known to have changed.

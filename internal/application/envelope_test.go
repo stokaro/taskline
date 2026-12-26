@@ -320,12 +320,20 @@ func TestReceiptsDecodeByCommandType(t *testing.T) {
 		application.CommandCreateGroup, application.CommandUpdateGroup, application.CommandMoveGroup,
 		application.CommandArchiveGroup, application.CommandUnarchiveGroup,
 		application.CommandMoveTask, application.CommandDeleteGroup,
-		application.CommandParkContext, application.CommandResumeContext,
+		application.CommandParkContext, application.CommandResumeContext, application.CommandRecordContextItem,
+		application.CommandSetReview, application.CommandResolveReview, application.CommandMarkContextSeen,
 		application.CommandCreateContact, application.CommandUpdateContact, application.CommandDeleteContact,
 		application.CommandAddTaskLink, application.CommandUpdateTaskLink, application.CommandRemoveTaskLink,
 		application.CommandAddTaskContact, application.CommandRemoveTaskContact,
+		application.CommandAddCredential, application.CommandReplaceCredentialSecret, application.CommandPauseCredential,
+		application.CommandResumeCredential, application.CommandDisableCredential, application.CommandEnableCredential,
+		application.CommandRetryCredential, application.CommandDeleteCredential, application.CommandSetCredentialBudget,
+		application.CommandAcceptProposal, application.CommandAttachProposal, application.CommandDismissProposal,
+		application.CommandAssociateProposals, application.CommandSeparateProposal,
 		application.CommandAddChannel, application.CommandUpdateChannel, application.CommandPauseChannel,
 		application.CommandResumeChannel, application.CommandRemoveChannel, application.CommandUnpairChannel,
+		application.CommandSetSourceSchedule, application.CommandRefreshSource, application.CommandAddSource,
+		application.CommandDefineFlow, application.CommandShadowFlow, application.CommandActivateFlow,
 	})
 	slices.Sort(want)
 	c.Assert(application.ResultCommandTypes(), qt.DeepEquals, want)
@@ -333,10 +341,10 @@ func TestReceiptsDecodeByCommandType(t *testing.T) {
 		stored.CommandType = command
 		c.Assert(application.CheckReceipt(stored), qt.IsNil, qt.Commentf("%s", command))
 	}
-	stored.CommandType = "reviews.resolve"
+	stored.CommandType = "unknown.command"
 	err := application.CheckReceipt(stored)
 	c.Assert(err, qt.ErrorIs, domain.ErrCorruptRecord)
-	c.Assert(err, qt.ErrorMatches, `decode the receipt result: no result is stored for command type "reviews.resolve"`)
+	c.Assert(err, qt.ErrorMatches, `decode the receipt result: no result is stored for command type "unknown.command"`)
 	stored.Result = nil
 	c.Assert(application.CheckReceipt(stored), qt.IsNil, qt.Commentf("a pruned result is not decoded"))
 }
@@ -350,7 +358,7 @@ func TestAReceiptOfAnUnknownCommandDoesNotReplay(t *testing.T) {
 	c.Assert(err, qt.IsNil)
 	e.store.mu.Lock()
 	for k, r := range e.store.state.receipts {
-		r.CommandType = "reviews.resolve"
+		r.CommandType = "unknown.command"
 		e.store.state.receipts[k] = r
 	}
 	e.store.mu.Unlock()

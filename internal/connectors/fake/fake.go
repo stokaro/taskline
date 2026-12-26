@@ -124,6 +124,10 @@ type resourceKey struct{ account, resource string }
 
 type resource struct {
 	objects map[string]*object
+	// gone holds the last revision of each deleted object, so an object
+	// made again under its ID never repeats a version it had: a version
+	// names one state of an object, before and after a deletion.
+	gone map[string]int
 	// log holds every change in order; seq is the number of the last.
 	log    []event
 	seq    int64
@@ -198,10 +202,11 @@ func (s *Source) Put(account, res string, o Object) {
 	defer s.mu.Unlock()
 	r := s.resource(account, res)
 	cur, ok := r.objects[o.ID]
-	next := &object{Object: o, revision: 1, created: o.At}
+	next := &object{Object: o, revision: r.gone[o.ID] + 1, created: o.At}
 	if ok {
 		next.revision, next.created = cur.revision+1, cur.created
 	}
+	delete(r.gone, o.ID)
 	r.objects[o.ID] = next
 	r.record(*next)
 }
@@ -219,6 +224,7 @@ func (s *Source) Delete(account, res, id string, at time.Time) {
 	delete(r.objects, id)
 	gone := *cur
 	gone.revision, gone.deleted, gone.At = cur.revision+1, true, at
+	r.gone[id] = gone.revision
 	r.record(gone)
 }
 
@@ -283,7 +289,7 @@ func (s *Source) resource(account, res string) *resource {
 	key := resourceKey{account, res}
 	r, ok := s.resources[key]
 	if !ok {
-		r = &resource{objects: map[string]*object{}}
+		r = &resource{objects: map[string]*object{}, gone: map[string]int{}}
 		s.resources[key] = r
 	}
 	return r

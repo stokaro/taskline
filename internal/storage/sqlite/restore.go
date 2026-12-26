@@ -92,7 +92,7 @@ func Restore(ctx context.Context, src string, opts Options, fence Fence) (Restor
 	}
 	r, err := activate(ctx, src, stageDir, opts, fences{clients: fence, channels: true})
 	if err != nil {
-		return Restored{}, errors.Join(errx.Wrap("restore "+src, err), errx.Wrap("remove the staging directory", os.RemoveAll(stageDir)))
+		return Restored{}, errors.Join(wrapRow("restore", src, err), errx.Wrap("remove the staging directory", os.RemoveAll(stageDir)))
 	}
 	return r, nil
 }
@@ -171,7 +171,7 @@ func VerifyRestore(ctx context.Context, src, dir string, opts Options) (Manifest
 	r, err := stageAndCheck(ctx, src, filepath.Join(stageDir, stagedStore), opts, fences{clients: keepClients})
 	err = errors.Join(err, errx.Wrap("remove the staging directory", os.RemoveAll(stageDir)))
 	if err != nil {
-		return Manifest{}, errx.Wrap("verify the restore of "+src, err)
+		return Manifest{}, wrapRow("verify the restore of", src, err)
 	}
 	return r.Manifest, nil
 }
@@ -328,6 +328,17 @@ func (s *Store) unpairChannels(ctx context.Context) (unpaired []string, err erro
 		        paired_at = NULL, lease_owner = NULL, lease_until = NULL`)
 	if err != nil {
 		return nil, errx.Wrap("unpair the channels", err)
+	}
+	// A delivery the backup had as waiting is not sent after the restore,
+	// and one it had as in flight has an unknown outcome: neither is sent
+	// blindly to a peer the channel no longer has.
+	_, err = tx.ExecContext(ctx,
+		`UPDATE channel_deliveries
+		    SET reason = CASE state WHEN 'scheduled' THEN 'restored' ELSE reason END,
+		        state = CASE state WHEN 'scheduled' THEN 'canceled' ELSE 'unknown' END
+		  WHERE state IN ('scheduled', 'attempted')`)
+	if err != nil {
+		return nil, errx.Wrap("close the deliveries of the backup", err)
 	}
 	if err := tx.Commit(); err != nil {
 		return nil, errx.Wrap("commit the unpaired channels", err)
@@ -519,10 +530,7 @@ func copyFile(from, to string) (err error) {
 		return err
 	}
 	_, err = io.Copy(dst, src)
-	if err == nil {
-		err = dst.Sync()
-	}
-	err = errors.Join(err, dst.Close())
+	err = errors.Join(err, dst.Sync(), dst.Close())
 	if err != nil {
 		return errors.Join(err, os.Remove(to))
 	}
@@ -546,5 +554,5 @@ func removeStore(path string) error {
 	if errors.Is(err, fs.ErrNotExist) {
 		err = nil
 	}
-	return errors.Join(errx.Wrap("remove "+filepath.Base(path), err), removeLog(path))
+	return errors.Join(wrapRow("remove", filepath.Base(path), err), removeLog(path))
 }

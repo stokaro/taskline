@@ -7,6 +7,9 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/go-extras/errx"
+
+	"github.com/stokaro/taskline/internal/channelrouting"
 	"github.com/stokaro/taskline/internal/domain"
 )
 
@@ -126,7 +129,7 @@ func (s *Service) AddChannel(ctx context.Context, actor Actor, cmd AddChannel) (
 		Grace      patchArg[int64] `json:"grace_seconds,omitzero"`
 		Quiet      *quietArg       `json:"quiet_hours,omitzero"`
 		TimeZone   string          `json:"time_zone,omitzero"`
-		Audience   *audienceArg    `json:"audience,omitzero"`
+		Audience   audienceArg     `json:"audience,omitzero"`
 	}{
 		cmd.ID.String(), cmd.Name, string(cmd.Kind), string(cmd.Direction), string(cmd.Content), string(cmd.MinUrgency),
 		graceArg(cmd.Grace), quietArgOf(cmd.Quiet), cmd.TimeZone, audienceArgOf(cmd.Audience),
@@ -148,7 +151,7 @@ func graceArg(p domain.Patch[time.Duration]) patchArg[int64] {
 		return patchArg[int64]{domain.Clear[int64]()}
 	}
 	if d, ok := p.Value(); ok {
-		return patchArg[int64]{domain.Set(int64(d / time.Second))}
+		return patchArg[int64]{domain.Set(int64(d.Seconds()))}
 	}
 	return patchArg[int64]{}
 }
@@ -185,11 +188,8 @@ type audienceArg struct {
 	Organizations []string `json:"organizations,omitzero"`
 }
 
-func audienceArgOf(a domain.ChannelAudience) *audienceArg {
-	if a.Kind == "" && !a.Personal && len(a.Organizations) == 0 {
-		return nil
-	}
-	out := &audienceArg{Kind: string(a.Kind), Personal: a.Personal}
+func audienceArgOf(a domain.ChannelAudience) audienceArg {
+	out := audienceArg{Kind: string(a.Kind), Personal: a.Personal}
 	for _, id := range a.Organizations {
 		out.Organizations = append(out.Organizations, id.String())
 	}
@@ -278,7 +278,7 @@ func (s *Service) UpdateChannel(ctx context.Context, actor Actor, cmd UpdateChan
 		Grace            patchArg[int64]                   `json:"grace_seconds,omitzero"`
 		Quiet            patchArg[*quietArg]               `json:"quiet_hours,omitzero"`
 		TimeZone         patchArg[string]                  `json:"time_zone,omitzero"`
-		Audience         patchArg[*audienceArg]            `json:"audience,omitzero"`
+		Audience         patchArg[audienceArg]             `json:"audience,omitzero"`
 	}{
 		cmd.ID.String(), int64(cmd.ExpectedRevision),
 		patchArg[string]{p.Name},
@@ -584,6 +584,43 @@ func (s *Service) GetChannel(ctx context.Context, actor Actor, ws domain.Workspa
 		return ChannelEntity{}, err
 	}
 	return out, nil
+}
+
+// ChannelTestDelivery describes one synthetic ping to a configured peer.
+type ChannelTestDelivery struct {
+	ChannelID domain.ChannelID
+	Workspace domain.WorkspaceID
+	Kind      domain.ChannelKind
+	Peer      domain.ChannelPeer
+	Pairing   int64
+	Decision  channelrouting.Decision
+}
+
+// PlanChannelTest authorizes an explicit test of the selected channel
+// revision. It names no task or reminder.
+func (s *Service) PlanChannelTest(
+	ctx context.Context, actor Actor, ws domain.WorkspaceID, id domain.ChannelID, expected domain.Revision, pairingGeneration int64,
+) (ChannelTestDelivery, error) {
+	if expected < 1 {
+		return ChannelTestDelivery{}, domain.Invalid("expected_revision", domain.ReasonRequired, "the channel revision is required")
+	}
+	entity, err := s.GetChannel(ctx, actor, ws, id)
+	if err != nil {
+		return ChannelTestDelivery{}, err
+	}
+	if entity.Channel.Revision() != expected {
+		return ChannelTestDelivery{}, revisionConflict(expected, entity)
+	}
+	pairing := entity.State.Pairing
+	target := s.target(StoredChannel{Channel: entity.Channel, State: entity.State})
+	decision := channelrouting.Test(target)
+	if decision.Verdict == channelrouting.VerdictSend && pairing.Generation != pairingGeneration {
+		return ChannelTestDelivery{}, errx.ClassifyNew("the channel pairing changed", ErrRevisionConflict)
+	}
+	return ChannelTestDelivery{
+		ChannelID: id, Workspace: ws, Kind: entity.Channel.Record().Kind,
+		Peer: pairing.Peer, Pairing: pairing.Generation, Decision: decision,
+	}, nil
 }
 
 // channelEntity returns a stored channel as a query returns it, with the

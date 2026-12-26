@@ -124,7 +124,7 @@ func (a *Adapter) Complete(ctx context.Context, call inference.Call) (inference.
 			return
 		}
 	}()
-	requestID := resp.Header.Get("X-Request-ID")
+	requestID := inference.VendorToken(resp.Header.Get("X-Request-ID"))
 	if resp.StatusCode != http.StatusOK {
 		return inference.Response{}, a.statusError(ctx, resp, req.Purpose, requestID)
 	}
@@ -280,7 +280,7 @@ func (s *stream) apply(c chunk) *inference.Error {
 	}
 	s.started = true
 	if s.requestID == "" {
-		s.requestID = c.ID
+		s.requestID = inference.VendorToken(c.ID)
 	}
 	for _, ch := range c.Choices {
 		s.text.WriteString(ch.Delta.Content)

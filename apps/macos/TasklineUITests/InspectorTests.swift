@@ -41,9 +41,12 @@ final class InspectorTests: XCTestCase {
 
         let details = app.textViews["inspector.details"]
         XCTAssert(details.waitForExistence(timeout: 10), "the details did not load")
+        let form = app.descendants(matching: .any)["inspector"].firstMatch
+        taskline.reveal(details, in: form)
         details.click()
         app.typeText("Ask Anna about the dates")
         // Leaving the editor saves it.
+        taskline.reveal(title, in: form)
         title.click()
 
         choose("High", in: app.popUpButtons["inspector.urgency"], app: app)
@@ -74,6 +77,42 @@ final class InspectorTests: XCTestCase {
         XCTAssertEqual(pinned.value as? Int, 1, "pinning did not reach the core")
         XCTAssertEqual(status.value as? String, "Waiting")
         taskline.quit()
+    }
+
+    @MainActor
+    func testSetsAndClearsAReviewWithoutAddingADeadline() throws {
+        let taskline = try TestApp("review", welcomeShown: true)
+        addTeardownBlock { @MainActor in taskline.finish() }
+        let app = taskline.app
+        app.launch()
+        XCTAssert(taskline.windowCapture.waitForExistence(timeout: 15))
+
+        app.typeKey("n", modifierFlags: .command)
+        app.typeText("Review the proposal")
+        app.typeKey(.return, modifierFlags: .command)
+        XCTAssert(taskline.rows("Review the proposal").firstMatch.waitForExistence(timeout: 30))
+        app.typeKey("i", modifierFlags: [.option, .command])
+        let form = app.descendants(matching: .any)["inspector"].firstMatch
+        let edit = app.buttons["review.edit"]
+        let deadline = app.popUpButtons["inspector.deadline.kind"]
+        XCTAssert(deadline.waitForExistence(timeout: 10))
+        let originalDeadline = deadline.value as? String
+        XCTAssertNotNil(originalDeadline)
+
+        taskline.reveal(edit, in: form)
+        edit.click()
+        let save = app.buttons["review.save"]
+        XCTAssert(save.waitForExistence(timeout: 10))
+        save.click()
+        let resolve = app.buttons["review.resolve"]
+        XCTAssert(resolve.waitForExistence(timeout: 10), "the saved review is not in the inspector")
+        XCTAssertEqual(deadline.value as? String, originalDeadline, "review time changed the deadline")
+
+        taskline.reveal(resolve, in: form)
+        resolve.click()
+        XCTAssert(resolve.waitForNonExistence(timeout: 10), "the reviewed condition is still open")
+        XCTAssertEqual(app.popUpButtons["inspector.status"].value as? String, "Open")
+        XCTAssertEqual(deadline.value as? String, originalDeadline)
     }
 
     /// The inspector without the mouse: Option+Cmd+I shows it, Tab moves

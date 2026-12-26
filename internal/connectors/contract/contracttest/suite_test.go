@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"runtime"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -362,6 +363,15 @@ func breakages() []breakage {
 				return &mutant{Adapter: inner, prefixes: func([]string) []string { return []string{"https://"} }}
 			},
 			fails: []contracttest.Scenario{contracttest.InitialImport},
+		},
+		{
+			name: "names a prefix that admits a sibling path", mode: fake.ModeDelta,
+			wrap: func(inner contract.Adapter) contract.Adapter {
+				return &mutant{Adapter: inner, prefixes: func(p []string) []string {
+					return []string{strings.TrimSuffix(p[0], "/")}
+				}}
+			},
+			fails: []contracttest.Scenario{contracttest.InitialImport, contracttest.HostileContent},
 		},
 		{
 			name: "changes the source", mode: fake.ModeDelta, wrote: true,

@@ -394,3 +394,75 @@ func TestRestoreUnpairsChannels(t *testing.T) {
 	c.Assert(err, qt.IsNil)
 	c.Assert(again.Unpaired, qt.DeepEquals, r.Unpaired, qt.Commentf("the backup still holds its pairings"))
 }
+
+// TestChannelIsTheClientOfItsCommands: a task captured through a channel
+// is stored with the channel as its client, by kind, ID and name, in the
+// audit record, the creation edge and the override of the organization a
+// bound channel assigned; and the schema refuses a kind that is not in
+// client_kinds, and an ID that does not go with its kind.
+func TestChannelIsTheClientOfItsCommands(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	f := newFixture(c)
+	s := f.open()
+	svc := f.channelService(s)
+	owner := application.Actor{Principal: s.Info().Owner}
+	ws := s.Info().Workspace
+	acme := f.storedOrg(s, "Acme")
+	res, err := svc.AddChannel(bounded(c), owner, application.AddChannel{
+		Workspace: ws, Key: f.key(), Name: "acme-bot", Kind: domain.ChannelTelegram, Audience: domain.BoundAudience(acme),
+	})
+	c.Assert(err, qt.IsNil)
+	added, ok := res.Entity.(application.ChannelEntity)
+	c.Assert(ok, qt.IsTrue)
+	id := added.Channel.ID()
+	started, err := svc.PairChannel(bounded(c), owner, application.PairChannel{Workspace: ws, ID: id})
+	c.Assert(err, qt.IsNil)
+	peer := domain.ChannelPeer{Conversation: "4001", Sender: "4001"}
+	paired, err := svc.ReceiveChannelUpdate(bounded(c), application.ChannelInbound{Workspace: ws, Channel: id, Update: domain.ChannelUpdate{
+		ID: 1, Kind: domain.UpdatePairing, Peer: peer, Private: true, Code: started.Code.Reveal(),
+	}})
+	c.Assert(err, qt.IsNil)
+	c.Assert(paired.Refusal, qt.Equals, domain.UpdateRefusal(""))
+	got, err := svc.ReceiveChannelUpdate(bounded(c), application.ChannelInbound{Workspace: ws, Channel: id, Update: domain.ChannelUpdate{
+		ID: 2, Kind: domain.UpdateMessage, Peer: peer, Private: true, SentAt: f.clock.Now(), Text: "Review the Acme contract",
+	}})
+	c.Assert(err, qt.IsNil)
+	c.Assert(got.Reply.Text(), qt.Equals, "Added: Review the Acme contract")
+
+	want := "channel " + id.String() + " acme-bot"
+	for _, q := range []string{
+		`SELECT client_kind || ' ' || client_id || ' ' || client_name FROM audit_records WHERE command_type = 'tasks.create'`,
+		`SELECT client_kind || ' ' || client_id || ' ' || client_name FROM audit_records WHERE command_type = 'channels.paired'`,
+		`SELECT client_kind || ' ' || client_id || ' ' || client_name FROM provenance_edges`,
+		`SELECT client_kind || ' ' || client_id || ' ' || client_name FROM field_overrides WHERE field = 'organization'`,
+	} {
+		c.Assert(column[string](c, f.raw(), q), qt.DeepEquals, []string{want}, qt.Commentf("%s", q))
+	}
+	c.Assert(column[string](c, f.raw(), `SELECT kind || ' ' || identified FROM client_kinds ORDER BY kind`), qt.DeepEquals,
+		[]string{"channel 1", "local 0", "mcp_client 1", "system 0"})
+	// Every record reads back through the domain, as on the next open.
+	c.Assert(s.Close(), qt.IsNil)
+	again, err := sqlite.Open(bounded(c), f.options(nil))
+	c.Assert(err, qt.IsNil)
+	c.Assert(again.Close(), qt.IsNil)
+
+	// The foreign key on the kind and whether it has an ID, on a
+	// connection that enforces foreign keys as the store's do.
+	conn, err := f.raw().Conn(bounded(c))
+	c.Assert(err, qt.IsNil)
+	defer func() { c.Check(conn.Close(), qt.IsNil) }()
+	_, err = conn.ExecContext(bounded(c), `PRAGMA foreign_keys = ON`)
+	c.Assert(err, qt.IsNil)
+	for _, tc := range []struct{ name, query string }{
+		{"a kind that is no row of client_kinds", `UPDATE field_overrides SET client_kind = 'robot'`},
+		{"a local program with a client ID", `UPDATE field_overrides SET client_kind = 'local'`},
+		{"a channel without its ID", `UPDATE field_overrides SET client_id = NULL`},
+		{"a client ID without a name", `UPDATE field_overrides SET client_name = NULL`},
+	} {
+		_, execErr := conn.ExecContext(bounded(c), tc.query)
+		c.Assert(execErr, qt.IsNotNil, qt.Commentf("%s", tc.name))
+	}
+	_, err = conn.ExecContext(bounded(c), `UPDATE field_overrides SET client_kind = 'mcp_client'`)
+	c.Assert(err, qt.IsNil, qt.Commentf("another kind that has an ID passes"))
+}

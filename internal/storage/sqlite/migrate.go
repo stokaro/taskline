@@ -116,7 +116,7 @@ func (s *Store) upgrade(ctx context.Context, pending []migrations.Migration, bui
 		return "", err
 	}
 	var rebuilt string
-	if err := s.update(ctx, func(tx *sql.Tx) error {
+	updateErr := s.update(ctx, func(tx *sql.Tx) error {
 		for _, m := range pending {
 			repaired, err := s.apply(ctx, tx, m, build)
 			if err != nil {
@@ -133,8 +133,9 @@ func (s *Store) upgrade(ctx context.Context, pending []migrations.Migration, bui
 			return nil
 		}
 		return restoreAll(ctx, tx)
-	}); err != nil {
-		return "", err
+	})
+	if updateErr != nil {
+		return "", updateErr
 	}
 	return rebuilt, nil
 }
@@ -171,12 +172,13 @@ func (s *Store) checkFormat(ctx context.Context) error {
 	var minReader, minWriter int
 	err := s.writer.QueryRowContext(ctx,
 		`SELECT min_reader_format, min_writer_format FROM store_metadata WHERE singleton = 1`).Scan(&minReader, &minWriter)
-	switch {
-	case errors.Is(err, sql.ErrNoRows):
+	if errors.Is(err, sql.ErrNoRows) {
 		return nil
-	case err != nil:
+	}
+	if err != nil {
 		return errx.Wrap("read the data format", err)
-	case minReader > readerFormat || minWriter > writerFormat:
+	}
+	if minReader > readerFormat || minWriter > writerFormat {
 		return errx.Classify(errors.New("the store needs data format "+strconv.Itoa(max(minReader, minWriter))+
 			", but this build supports "+strconv.Itoa(writerFormat)), ErrIncompatible)
 	}
@@ -234,10 +236,10 @@ func checkHistory(applied []appliedMigration, migs []migrations.Migration) error
 	}
 	for i, a := range applied {
 		m := migs[i]
-		switch {
-		case a.version != m.Version:
+		if a.version != m.Version {
 			return errx.Classify(errors.New("the migration history has a gap before version "+strconv.Itoa(a.version)), ErrCorrupt)
-		case a.name != m.Name || a.sum != m.Sum:
+		}
+		if a.name != m.Name || a.sum != m.Sum {
 			return errx.Classify(errors.New("migration "+m.File+" differs from the one recorded in the store"), ErrCorrupt)
 		}
 	}
@@ -256,13 +258,13 @@ func checkHistory(applied []appliedMigration, migs []migrations.Migration) error
 // It returns the findings that the rebuild cleared, or "".
 func (s *Store) apply(ctx context.Context, tx *sql.Tx, m migrations.Migration, build string) (string, error) {
 	if _, err := tx.ExecContext(ctx, m.SQL); err != nil {
-		return "", errx.Wrap("apply migration "+m.File, err)
+		return "", wrapRow("apply migration", m.File, err)
 	}
 	// The store is rolled back and stays intact, so the problem is the
 	// migration's, not corruption: the errors carry no class.
 	problem, repaired, err := inconsistency(ctx, tx, quickCheck, tx)
 	if err != nil {
-		return "", errx.Wrap("check migration "+m.File, err)
+		return "", wrapRow("check migration", m.File, err)
 	}
 	if problem != "" {
 		return "", errors.New("migration " + m.File + " leaves the store inconsistent: " + problem)
@@ -271,7 +273,7 @@ func (s *Store) apply(ctx context.Context, tx *sql.Tx, m migrations.Migration, b
 		`INSERT INTO schema_migrations (version, name, sha256, applied_at, applied_by_build) VALUES (?, ?, ?, ?, ?)`,
 		m.Version, m.Name, m.Sum, formatTime(s.clock.Now()), build)
 	if err != nil {
-		return "", errx.Wrap("record migration "+m.File, err)
+		return "", wrapRow("record migration", m.File, err)
 	}
 	// The first run creates the metadata row after migrating, in
 	// bootstrap; on later runs this records the upgrading build.
@@ -305,81 +307,68 @@ func (r *refusal) Error() string {
 // nothing else in the row reads back. Effects have no reader in this
 // build, so nothing restores them.
 func restoreAll(ctx context.Context, tx *sql.Tx) error {
-	if err := eachRecord(ctx, tx, "task", `SELECT id, `+taskColumns+` FROM tasks`, restoreTask); err != nil {
-		return err
+	return inOrder(ctx, tx,
+		records("task", `SELECT id, `+taskColumns+` FROM tasks`, scanTask),
+		records("MCP client", `SELECT id, `+clientColumns+` FROM mcp_clients`, scanClient),
+		func(ctx context.Context, tx *sql.Tx) error {
+			return eachRecord(ctx, tx, "command receipt",
+				`SELECT idempotency_key, `+receiptColumns+` FROM command_receipts`, restoreReceipt)
+		},
+		records("organization", `SELECT id, `+organizationColumns+` FROM organizations`, scanOrganization),
+		records("group", `SELECT id, `+groupColumns+` FROM groups`, scanGroup),
+		records("change record",
+			`SELECT workspace_id || '/' || seq || '/' || ordinal, `+changeColumns+` FROM change_records`, scanChange),
+		restoreProvenance,
+		records("current context",
+			`SELECT workspace_id || '/' || principal_id, `+contextColumns+` FROM current_contexts`, scanContext),
+		restoreContextTargets, restoreReminders, restoreContacts, restoreRouting, restoreCollection, restoreChannels,
+		func(ctx context.Context, tx *sql.Tx) error {
+			return eachRecord(ctx, tx, "audit record",
+				`SELECT id, client_kind, outcome, ifnull(reason, '') FROM audit_records`, restoreAudit)
+		})
+}
+
+// restoreStep reads the records of some kinds as [restoreAll] does.
+type restoreStep func(ctx context.Context, tx *sql.Tx) error
+
+// inOrder runs the steps until one refuses a record.
+func inOrder(ctx context.Context, tx *sql.Tx, steps ...restoreStep) error {
+	for _, step := range steps {
+		if err := step(ctx, tx); err != nil {
+			return err
+		}
 	}
-	if err := eachRecord(ctx, tx, "MCP client", `SELECT id, `+clientColumns+` FROM mcp_clients`, restoreClient); err != nil {
-		return err
+	return nil
+}
+
+// records is the step that reads each row of query, whose first column is
+// the key ([eachRecord]), with scan.
+func records[T any](kind, query string, scan func(scanner) (T, error)) restoreStep {
+	return func(ctx context.Context, tx *sql.Tx) error {
+		return eachRecord(ctx, tx, kind, query, func(row scanner) error {
+			_, err := scan(row)
+			return err
+		})
 	}
-	err := eachRecord(ctx, tx, "command receipt",
-		`SELECT idempotency_key, `+receiptColumns+` FROM command_receipts`, restoreReceipt)
-	if err != nil {
-		return err
-	}
-	err = eachRecord(ctx, tx, "organization", `SELECT id, `+organizationColumns+` FROM organizations`, restoreOrganization)
-	if err != nil {
-		return err
-	}
-	err = eachRecord(ctx, tx, "group", `SELECT id, `+groupColumns+` FROM groups`, restoreGroup)
-	if err != nil {
-		return err
-	}
-	err = eachRecord(ctx, tx, "change record",
-		`SELECT workspace_id || '/' || seq || '/' || ordinal, `+changeColumns+` FROM change_records`, restoreChange)
-	if err != nil {
-		return err
-	}
-	err = restoreProvenance(ctx, tx)
-	if err != nil {
-		return err
-	}
-	err = eachRecord(ctx, tx, "current context",
-		`SELECT workspace_id || '/' || principal_id, `+contextColumns+` FROM current_contexts`, restoreContext)
-	if err != nil {
-		return err
-	}
-	if err := restoreContextTargets(ctx, tx); err != nil {
-		return err
-	}
-	if err := restoreReminders(ctx, tx); err != nil {
-		return err
-	}
-	if err := restoreContacts(ctx, tx); err != nil {
-		return err
-	}
-	if err := restoreRouting(ctx, tx); err != nil {
-		return err
-	}
-	if err := restoreChannels(ctx, tx); err != nil {
-		return err
-	}
-	return eachRecord(ctx, tx, "audit record",
-		`SELECT id, client_kind, outcome, ifnull(reason, '') FROM audit_records`, restoreAudit)
 }
 
 // restoreProvenance reads every source origin, provenance edge and field
 // override.
 func restoreProvenance(ctx context.Context, tx *sql.Tx) error {
-	err := eachRecord(ctx, tx, "source origin", `SELECT id, `+originColumns+` FROM source_origins`, restoreOrigin)
-	if err != nil {
-		return err
-	}
-	err = eachRecord(ctx, tx, "provenance edge", `SELECT id, `+edgeColumns+` FROM provenance_edges`, restoreEdge)
-	if err != nil {
-		return err
-	}
-	return eachRecord(ctx, tx, "field override",
-		`SELECT task_id || '/' || field, `+overrideColumns+` FROM field_overrides`, restoreOverride)
+	return inOrder(ctx, tx,
+		records("source origin", `SELECT id, `+originColumns+` FROM source_origins`, scanOrigin),
+		records("provenance edge", `SELECT id, `+edgeColumns+` FROM provenance_edges`, scanEdge),
+		records("field override", `SELECT task_id || '/' || field, `+overrideColumns+` FROM field_overrides`, scanOverride))
 }
 
 // restoreReminders reads every reminder with its latest occurrence, and
 // then every occurrence, the earlier generations included, which the
 // notification actions still read.
 func restoreReminders(ctx context.Context, tx *sql.Tx) error {
-	if err := eachRecord(ctx, tx, "reminder", `SELECT r.id, `+reminderColumns+reminderFrom, restoreReminder); err != nil {
-		return err
-	}
-	return eachRecord(ctx, tx, "occurrence", `SELECT o.id, `+occurrenceColumns+occurrenceFrom, restoreOccurrence)
+	return inOrder(ctx, tx,
+		records("reminder", `SELECT r.id, `+reminderColumns+reminderFrom, scanReminder),
+		records("occurrence", `SELECT o.id, `+occurrenceColumns+occurrenceFrom, scanOccurrence),
+		restoreReviewConditions, restoreReviewSourceChecks)
 }
 
 // restoreChannels reads every channel with its state and the
@@ -407,24 +396,20 @@ func restoreChannels(ctx context.Context, tx *sql.Tx) error {
 	return nil
 }
 
-func restoreReminder(row scanner) error {
-	_, err := scanReminder(row)
-	return err
-}
-
-func restoreOccurrence(row scanner) error {
-	_, err := scanOccurrence(row)
-	return err
-}
-
 // restoreContacts reads every contact with its methods, and every
 // contact and link of a task. The methods are read first, so no query is
 // open while another runs.
 func restoreContacts(ctx context.Context, tx *sql.Tx) error {
-	err := eachRecord(ctx, tx, "contact method", `SELECT id, `+methodColumns+` FROM contact_methods`, restoreMethod)
-	if err != nil {
-		return err
-	}
+	return inOrder(ctx, tx,
+		records("contact method", `SELECT id, `+methodColumns+` FROM contact_methods`, scanMethod),
+		restoreContactRecords,
+		records("task contact", `SELECT id, `+taskContactColumns+` FROM task_contacts`, scanTaskContact),
+		records("task link", `SELECT id, `+linkColumns+` FROM task_links`, scanLink))
+}
+
+// restoreContactRecords reads every contact with its methods, which have
+// been read once before.
+func restoreContactRecords(ctx context.Context, tx *sql.Tx) error {
 	methods, err := queryAll(ctx, tx, "read the migrated records", scanMethod,
 		`SELECT `+methodColumns+` FROM contact_methods ORDER BY contact_id, position`)
 	if err != nil {
@@ -434,7 +419,7 @@ func restoreContacts(ctx context.Context, tx *sql.Tx) error {
 	for _, m := range methods {
 		byContact[m.contact] = append(byContact[m.contact], m.method)
 	}
-	err = eachRecord(ctx, tx, "contact", `SELECT id, `+contactColumns+` FROM contacts`, func(row scanner) error {
+	return eachRecord(ctx, tx, "contact", `SELECT id, `+contactColumns+` FROM contacts`, func(row scanner) error {
 		r, scanErr := scanContactRecord(row)
 		if scanErr != nil {
 			return scanErr
@@ -443,44 +428,6 @@ func restoreContacts(ctx context.Context, tx *sql.Tx) error {
 		_, scanErr = restoreContactRecord(r)
 		return scanErr
 	})
-	if err != nil {
-		return err
-	}
-	err = eachRecord(ctx, tx, "task contact", `SELECT id, `+taskContactColumns+` FROM task_contacts`, restoreTaskContact)
-	if err != nil {
-		return err
-	}
-	return eachRecord(ctx, tx, "task link", `SELECT id, `+linkColumns+` FROM task_links`, restoreLink)
-}
-
-func restoreMethod(row scanner) error {
-	_, err := scanMethod(row)
-	return err
-}
-
-func restoreTaskContact(row scanner) error {
-	_, err := scanTaskContact(row)
-	return err
-}
-
-func restoreLink(row scanner) error {
-	_, err := scanLink(row)
-	return err
-}
-
-func restoreOrigin(row scanner) error {
-	_, err := scanOrigin(row)
-	return err
-}
-
-func restoreEdge(row scanner) error {
-	_, err := scanEdge(row)
-	return err
-}
-
-func restoreOverride(row scanner) error {
-	_, err := scanOverride(row)
-	return err
 }
 
 func restoreAudit(row scanner) error {
@@ -491,31 +438,6 @@ func restoreAudit(row scanner) error {
 	return application.CheckAuditRecord(application.AuditRecord{
 		ClientKind: application.ClientKind(kind), Outcome: application.Outcome(outcome), Reason: application.AuditReason(reason),
 	})
-}
-
-func restoreChange(row scanner) error {
-	_, err := scanChange(row)
-	return err
-}
-
-func restoreTask(row scanner) error {
-	_, err := scanTask(row)
-	return err
-}
-
-func restoreOrganization(row scanner) error {
-	_, err := scanOrganization(row)
-	return err
-}
-
-func restoreGroup(row scanner) error {
-	_, err := scanGroup(row)
-	return err
-}
-
-func restoreContext(row scanner) error {
-	_, err := scanContext(row)
-	return err
 }
 
 // restoreContextTargets refuses the first current context whose target
@@ -539,11 +461,6 @@ func missingTarget(row scanner) error {
 	var kind, id string
 	err := row.Scan(&kind, &id)
 	return cmp.Or(err, errors.New("its target, the "+kind+" "+id+", is missing or deleted"))
-}
-
-func restoreClient(row scanner) error {
-	_, err := scanClient(row)
-	return err
 }
 
 func restoreReceipt(row scanner) error {
@@ -594,12 +511,9 @@ func (s *Store) bootstrap(ctx context.Context, opts Options) (Info, error) {
 		err := tx.QueryRowContext(ctx,
 			`SELECT store_id, authority_lineage, authority_epoch, restore_generation FROM store_metadata WHERE singleton = 1`).
 			Scan(&info.StoreID, &info.AuthorityLineage, &info.AuthorityEpoch, &generation)
-		switch {
-		case errors.Is(err, sql.ErrNoRows):
+		if errors.Is(err, sql.ErrNoRows) {
 			err = s.create(ctx, tx, opts, &info)
-		case err != nil:
-			return errx.Wrap("read the store metadata", err)
-		default:
+		} else if err = errx.Wrap("read the store metadata", err); err == nil {
 			err = loadOwner(ctx, tx, &info)
 		}
 		if err != nil {

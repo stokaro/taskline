@@ -23,6 +23,12 @@ func (s *Server) updateTask(ctx context.Context, actor application.Actor, params
 		Pinned:   patchOf(p.Pinned, same[bool]),
 		Deadline: patchOf(p.Deadline, ipc.InputOf),
 	}
+	var proof *domain.EvidenceRef
+	if p.DeadlineEvidence != nil {
+		var id domain.EvidenceID
+		id, errs = parse(errs, "deadline_evidence.evidence_id", p.DeadlineEvidence.EvidenceID, domain.ParseEvidenceID)
+		proof = &domain.EvidenceRef{Evidence: id, Revision: domain.Revision(p.DeadlineEvidence.Revision)}
+	}
 	if len(errs) > 0 {
 		// The command layer never sees this request, so its other invalid
 		// members are reported here, with the identifiers
@@ -30,7 +36,7 @@ func (s *Server) updateTask(ctx context.Context, actor application.Actor, params
 		return nil, domain.JoinInvalid(append(errs, ch.revision.CheckExpected(), patch.Check(s.cfg.Zones))...)
 	}
 	res, err := s.cfg.Service.UpdateTask(ctx, actor, application.UpdateTask{
-		Workspace: ch.ws, Key: ch.key, ID: ch.id, ExpectedRevision: ch.revision, Patch: patch,
+		Workspace: ch.ws, Key: ch.key, ID: ch.id, ExpectedRevision: ch.revision, Patch: patch, DeadlineEvidence: proof,
 	})
 	if err != nil {
 		return nil, err

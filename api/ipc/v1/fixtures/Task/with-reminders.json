@@ -9,6 +9,7 @@
   "deadline": {
     "kind": "none"
   },
+  "snoozed_until": "2026-11-28T09:00:00Z",
   "created_at": "2026-11-27T09:01:00.123456Z",
   "created_by": "6a1d2c3b-4e5f-4a7b-8c9d-0e1f2a3b4c5d",
   "updated_at": "2026-11-27T09:09:00.123456Z",
@@ -16,7 +17,6 @@
   "activation_seq": 2,
   "sort_key": "V",
   "organization_assignment": "inherited",
-  "snoozed_until": "2026-11-28T09:00:00Z",
   "reminders": [
     {
       "id": "8b7a6958-4736-4251-b0f9-e8d7c6b5a493",

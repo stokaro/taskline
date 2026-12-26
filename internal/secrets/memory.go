@@ -2,6 +2,8 @@ package secrets
 
 import (
 	"context"
+	"slices"
+	"strings"
 	"sync"
 )
 
@@ -61,4 +63,21 @@ func (m *Memory) Delete(ctx context.Context, ref Ref) error {
 	defer m.mu.Unlock()
 	delete(m.values, ref)
 	return nil
+}
+
+// List returns the references under prefix, sorted.
+func (m *Memory) List(ctx context.Context, prefix string) ([]Ref, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []Ref
+	for ref := range m.values {
+		if strings.HasPrefix(string(ref), prefix) {
+			out = append(out, ref)
+		}
+	}
+	slices.Sort(out)
+	return out, nil
 }

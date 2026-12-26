@@ -1,0 +1,10 @@
+> sources.set_token {"workspace_id":"6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b","connection_id":"cccccccc-0000-4000-8000-000000000001","token":"synthetic-token"}
+  GetSourceConnection 6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b cccccccc-0000-4000-8000-000000000001
+< secret_unavailable: the core cannot save source tokens on this platform []
+
+> flows.suggest {"workspace_id":"6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b","task_ids":["bbbbbbbb-0000-4000-8000-000000000001"],"model":"example","endpoint":"https://example.test/v1"}
+< {"failure":"unavailable","attempts":0,"charged_tokens":0}
+
+> analysis.excerpt {"workspace_id":"6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b","task_ids":["bbbbbbbb-0000-4000-8000-000000000001"],"model":"example","endpoint":"https://example.test/v1"}
+< {"state":"unavailable","attempts":0,"charged_tokens":0}
+

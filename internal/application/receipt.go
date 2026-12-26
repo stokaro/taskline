@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"errors"
 	"slices"
 	"time"
 
@@ -77,6 +78,18 @@ const (
 	CommandRemoveTaskLink    = "tasks.remove_link"
 	CommandAddTaskContact    = "tasks.add_contact"
 	CommandRemoveTaskContact = "tasks.remove_contact"
+
+	// The credential commands (docs/ai-and-flows.md §3) run for the owner
+	// or an MCP client with the admin scope.
+	CommandAddCredential           = "credentials.add"
+	CommandReplaceCredentialSecret = "credentials.replace_secret"
+	CommandPauseCredential         = "credentials.pause"
+	CommandResumeCredential        = "credentials.resume"
+	CommandDisableCredential       = "credentials.disable"
+	CommandEnableCredential        = "credentials.enable"
+	CommandRetryCredential         = "credentials.retry"
+	CommandSetCredentialBudget     = "credentials.set_budget"
+	CommandDeleteCredential        = "credentials.delete"
 )
 
 // Entity kinds in [Affected], [Ref], [ChangeRecord] and [AuditEntry]
@@ -86,6 +99,9 @@ const (
 	KindGroup        = "group"
 	KindOrganization = "organization"
 	KindContact      = "contact"
+	// KindCredential names a managed inference credential; its revision
+	// is its control's.
+	KindCredential = "credential"
 	// KindCurrentContext names a principal's current context in a
 	// workspace by the principal's ID.
 	KindCurrentContext = "current_context"
@@ -265,6 +281,8 @@ type taskDoc struct {
 	// when the task has none.
 	ResumeNote      string    `json:"resume_note,omitzero"`
 	ResumeUpdatedAt time.Time `json:"resume_updated_at,omitzero"`
+
+	CollectionGuide bool `json:"collection_guide,omitzero"`
 }
 
 // deadlineDoc is the stored form of a deadline in a receipt result, with
@@ -328,6 +346,8 @@ func encodeTask(e TaskEntity) ([]byte, error) {
 		ArchivedAt:  r.ArchivedAt,
 		DeletedAt:   r.DeletedAt,
 
+		CollectionGuide: r.CollectionGuide,
+
 		ActivationSeq: r.ActivationSeq,
 		Deadline:      deadlineDocOf(r.Deadline),
 
@@ -366,7 +386,7 @@ func CheckReceipt(r Receipt) error {
 func decodeTask(b []byte) (TaskEntity, error) {
 	e, err := restoreTaskDoc(b)
 	if err != nil {
-		return TaskEntity{}, errx.ClassifyNew("decode the receipt result: "+err.Error(), domain.ErrCorruptRecord)
+		return TaskEntity{}, errCorruptResult(err)
 	}
 	return e, nil
 }
@@ -400,6 +420,8 @@ func restoreTaskDoc(b []byte) (TaskEntity, error) {
 		CanceledAt:  d.CanceledAt,
 		ArchivedAt:  d.ArchivedAt,
 		DeletedAt:   d.DeletedAt,
+
+		CollectionGuide: d.CollectionGuide,
 
 		ActivationSeq: d.ActivationSeq,
 		SortKey:       domain.SortKey(d.SortKey),
@@ -534,4 +556,16 @@ func staleOf(b []byte) string {
 		return ""
 	}
 	return d.StaleAction
+}
+
+// errCorruptResult classifies the failure to read a stored result.
+func errCorruptResult(err error) error {
+	return errx.ClassifyNew("decode the receipt result: "+err.Error(), domain.ErrCorruptRecord)
+}
+
+// errOfThisBuild is the refusal of a record that this build made of what it
+// had checked and stored: a bug of the build, not of the caller's input, so
+// the error carries no class.
+func errOfThisBuild(action, id string, err error) error {
+	return errors.New(action + " " + id + ": " + err.Error())
 }

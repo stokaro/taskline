@@ -163,3 +163,43 @@ func staging(c *qt.C, dir string) bool {
 	}
 	return false
 }
+
+// TestPrunePreRestore keeps the newest recovery copies and leaves nothing
+// of an older one, its write-ahead log and shared-memory index included.
+// Other files of the directory stay.
+func TestPrunePreRestore(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	dir := c.TempDir()
+	copies := []string{
+		"pre-restore-20261103T080000.000000Z.sqlite", "pre-restore-20261101T080000.000000Z.sqlite",
+		"pre-restore-20261104T080000.000000Z.sqlite", "pre-restore-20261102T080000.000000Z.sqlite",
+	}
+	files := []string{"daily-20261101.sqlite", "pre-restore-notes.txt"}
+	for _, name := range copies {
+		files = append(files, name, name+"-wal", name+"-shm")
+	}
+	for _, name := range files {
+		c.Assert(os.WriteFile(filepath.Join(dir, name), []byte("synthetic"), fileMode), qt.IsNil)
+	}
+	left := func() []string {
+		entries, err := os.ReadDir(dir)
+		c.Assert(err, qt.IsNil)
+		var names []string
+		for _, e := range entries {
+			if !strings.HasSuffix(e.Name(), "-wal") && !strings.HasSuffix(e.Name(), "-shm") {
+				names = append(names, e.Name())
+				continue
+			}
+			_, err := os.Stat(filepath.Join(dir, e.Name()[:len(e.Name())-len("-wal")]))
+			c.Assert(err, qt.IsNil, qt.Commentf("%s outlived its store", e.Name()))
+		}
+		return names
+	}
+	c.Assert(prunePreRestore(dir, len(copies)), qt.IsNil)
+	c.Assert(left(), qt.HasLen, len(copies)+2)
+	c.Assert(prunePreRestore(dir, 1), qt.IsNil)
+	c.Assert(left(), qt.DeepEquals, []string{
+		"daily-20261101.sqlite", "pre-restore-20261104T080000.000000Z.sqlite", "pre-restore-notes.txt",
+	})
+}

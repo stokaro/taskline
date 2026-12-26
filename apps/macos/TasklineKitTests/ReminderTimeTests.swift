@@ -50,6 +50,16 @@ struct ReminderTimeTests {
         #expect(ReminderTime.instant(of: plain, in: prague) == (try instant("2027-07-01T07:00:00Z")))
     }
 
+    /// Next week is seven calendar days on, at 09:00, also across a clock
+    /// change, where seven times 24 hours would land an hour off.
+    @Test func daysAheadCountCalendarDays() throws {
+        let prague = try zone("Europe/Prague")
+        let before = try instant("2027-03-25T22:30:00Z")
+        #expect(ReminderTime.daysAhead(7, after: before, in: prague) == (try instant("2027-04-01T07:00:00Z")))
+        #expect(
+            ReminderTime.daysAhead(1, after: before, in: prague) == ReminderTime.tomorrow(after: before, in: prague))
+    }
+
     @Test func quickSnoozesCountFromNow() throws {
         let now = try instant("2027-03-28T00:50:00Z")
         let prague = try zone("Europe/Prague")

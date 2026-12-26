@@ -114,7 +114,7 @@ func (a *Adapter) Complete(ctx context.Context, call inference.Call) (inference.
 			return
 		}
 	}()
-	requestID := resp.Header.Get("Request-Id")
+	requestID := inference.VendorToken(resp.Header.Get("Request-Id"))
 	if resp.StatusCode != http.StatusOK {
 		return inference.Response{}, a.statusError(ctx, resp, req.Purpose, requestID)
 	}
@@ -264,7 +264,7 @@ func (s *stream) apply(ev event) *inference.Error {
 	case "message_start":
 		s.started = true
 		if ev.Message.ID != "" && s.requestID == "" {
-			s.requestID = ev.Message.ID
+			s.requestID = inference.VendorToken(ev.Message.ID)
 		}
 		s.input, s.output = ev.Message.Usage.input(), ev.Message.Usage.OutputTokens
 	case "content_block_start":

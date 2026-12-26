@@ -248,9 +248,15 @@ type Usage struct {
 // "[redacted]" with every fmt verb, logs as "[redacted]" and refuses to be
 // encoded; an adapter reads it once, with [Key.Reveal], to set the
 // request's header.
+//
+// The bytes sit behind a pointer. A Key held in an unexported field of
+// another struct is printed by fmt and slog through reflection, without
+// its methods; they then show the pointer's address, never the bytes.
 type Key struct {
-	b []byte
+	p *keyBytes
 }
+
+type keyBytes struct{ b []byte }
 
 const redacted = "[redacted]"
 
@@ -258,13 +264,23 @@ const redacted = "[redacted]"
 var ErrNotEncodable = errors.New("inference: a key is not encodable")
 
 // NewKey returns a key that holds a copy of b.
-func NewKey(b []byte) Key { return Key{b: append([]byte(nil), b...)} }
+func NewKey(b []byte) Key {
+	if len(b) == 0 {
+		return Key{}
+	}
+	return Key{p: &keyBytes{b: append([]byte(nil), b...)}}
+}
 
 // Reveal returns the key's bytes as a string.
-func (k Key) Reveal() string { return string(k.b) }
+func (k Key) Reveal() string {
+	if k.p == nil {
+		return ""
+	}
+	return string(k.p.b)
+}
 
 // IsZero reports whether the key is empty.
-func (k Key) IsZero() bool { return len(k.b) == 0 }
+func (k Key) IsZero() bool { return k.p == nil || len(k.p.b) == 0 }
 
 // String returns "[redacted]".
 func (Key) String() string { return redacted }

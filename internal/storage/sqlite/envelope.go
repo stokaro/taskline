@@ -117,6 +117,19 @@ func changeKinds() map[string]func(string) error {
 		application.KindOrganization: checkID(domain.ParseOrganizationID),
 		application.KindReminder:     checkID(domain.ParseReminderID),
 		application.KindContact:      checkID(domain.ParseContactID),
+		application.KindProposal:     checkID(domain.ParseProposalID),
+		application.KindFlow:         checkID(domain.ParseFlowRecordID),
+		application.KindContextItem:  checkID(domain.ParseContextItemID),
+		application.KindReview:       checkID(domain.ParseReviewConditionID),
+		application.KindChannel:      checkID(domain.ParseChannelID),
+		application.KindCredential:   checkID(domain.ParseCredentialID),
+
+		application.KindSourceConnection:    checkID(domain.ParseSourceConnectionID),
+		application.KindSourceAccessProfile: checkID(domain.ParseSourceAccessProfileID),
+		// An acknowledgement and a schedule have no ID type of their own;
+		// their IDs have the form of any other.
+		application.KindContextSeen:    checkID(domain.ParseTaskID),
+		application.KindSourceSchedule: checkID(domain.ParseTaskID),
 		// A current context is named by its principal.
 		application.KindCurrentContext: checkID(domain.ParsePrincipalID),
 	}
@@ -178,7 +191,7 @@ func (t txn) InsertAudit(ctx context.Context, r application.AuditRecord) error {
 		string(r.ClientKind), client, nullable(r.ClientName), key, affected, nullable(r.RequestID),
 		nullable(r.Version), nullable(r.BuildID), created, created)
 	if err != nil {
-		return errx.Wrap("insert the audit record of "+r.CommandType, err)
+		return wrapRow("insert the audit record of", r.CommandType, err)
 	}
 	return nil
 }
@@ -222,7 +235,7 @@ func (t txn) RepeatDenial(ctx context.Context, r application.AuditRecord, since 
 		return domain.AuditID{}, false, nil
 	}
 	if err != nil {
-		return domain.AuditID{}, false, errx.Wrap("count a repeated denial of "+r.CommandType, err)
+		return domain.AuditID{}, false, wrapRow("count a repeated denial of", r.CommandType, err)
 	}
 	parsed, err := domain.ParseAuditID(id)
 	if err != nil {
@@ -243,7 +256,7 @@ func (t txn) CountDenials(ctx context.Context, id domain.AuditID, n int, last ti
 		rows, err = res.RowsAffected()
 	}
 	if err != nil {
-		return errx.Wrap("count the repeated denials of audit record "+id.String(), err)
+		return wrapRow("count the repeated denials of audit record", id.String(), err)
 	}
 	if rows == 0 {
 		return errx.Classify(errors.New("no denial has the audit record "+id.String()), application.ErrNotFound)
@@ -286,7 +299,7 @@ func (t txn) EnqueueEffect(ctx context.Context, e application.Effect) (bool, err
 		n, err = res.RowsAffected()
 	}
 	if err != nil {
-		return false, errx.Wrap("queue effect "+e.Kind, err)
+		return false, wrapRow("queue effect", e.Kind, err)
 	}
 	return n == 1, nil
 }

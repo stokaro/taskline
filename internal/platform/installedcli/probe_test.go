@@ -1,0 +1,91 @@
+package installedcli_test
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	qt "github.com/frankban/quicktest"
+
+	"github.com/stokaro/taskline/internal/platform/clock"
+	"github.com/stokaro/taskline/internal/platform/installedcli"
+)
+
+func TestProbeMatchesPinnedVersionWithoutInheritingEnvironment(t *testing.T) {
+	t.Setenv("TASKLINE_PROBE_TEST_HEADER", "parent-only")
+	const preamble = `test "$#" -eq 1 && test "$1" = --version || exit 3
+test -z "${TASKLINE_PROBE_TEST_HEADER-}" || exit 4
+case "$PWD" in */taskline-cli-probe-*) ;; *) exit 5;; esac
+`
+	for _, test := range []struct{ engine, output, pin string }{
+		{"claude", "2.1.82 (Claude Code)", "2.1.82"},
+		{"codex", "codex-cli 0.114.2", "0.114.2"},
+	} {
+		t.Run(test.engine, func(t *testing.T) {
+			bin := executable(t, preamble+"printf '%s\\n' '"+test.output+"'\n")
+			got, err := installedcli.Probe(t.Context(), test.engine, bin, test.pin)
+			qt.Assert(t, err, qt.IsNil)
+			qt.Assert(t, got, qt.Equals, installedcli.Version{Engine: test.engine, Version: test.pin})
+		})
+	}
+}
+
+func TestProbeRejectsMismatchedAndUnboundedResponses(t *testing.T) {
+	t.Parallel()
+	for name, test := range map[string]struct{ body, failure string }{
+		"updated": {`printf '%s\n' 'codex-cli 0.114.3'`, `installed codex version 0\.114\.3 differs from pinned version 0\.114\.2`},
+		"alien":   {`printf '%s\n' '2.1.82 (Claude Code)'`, `the installed CLI returned an unrecognized version response`},
+		"exits":   {`printf '%s\n' 'private fixture diagnostic' >&2; exit 2`, `the installed CLI version probe failed`},
+		"large":   {"printf '%s' '" + strings.Repeat("a", 2048) + "'", `the installed CLI version response exceeded its limit`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			got, err := installedcli.Probe(t.Context(), "codex", executable(t, test.body), "0.114.2")
+			qt.Assert(t, err, qt.ErrorMatches, test.failure)
+			qt.Assert(t, got, qt.Equals, installedcli.Version{})
+		})
+	}
+}
+
+// TestVersionsAreBounded: a pin and an answer of 80 bytes are the longest.
+func TestVersionsAreBounded(t *testing.T) {
+	t.Parallel()
+	version := func(size int) string { return "1.2.3-" + strings.Repeat("a", size-len("1.2.3-")) }
+	bin := executable(t, "printf '%s\\n' 'codex-cli "+version(80)+"'\n")
+	got, err := installedcli.Probe(t.Context(), "codex", bin, version(80))
+	qt.Assert(t, err, qt.IsNil)
+	qt.Assert(t, got.Version, qt.Equals, version(80))
+	_, err = installedcli.Probe(t.Context(), "codex", bin, version(81))
+	qt.Assert(t, err, qt.ErrorMatches, "the installed CLI needs an exact version pin")
+	longer := executable(t, "printf '%s\\n' 'codex-cli "+version(81)+"'\n")
+	_, err = installedcli.Probe(t.Context(), "codex", longer, version(80))
+	qt.Assert(t, err, qt.ErrorMatches, "the installed CLI returned an unrecognized version response")
+}
+
+func TestProbeFollowsCancellation(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
+	defer cancel()
+	wall := clock.Real{}
+	start := wall.Now()
+	_, err := installedcli.Probe(ctx, "codex", executable(t, "sleep 5 & wait\n"), "0.114.2")
+	qt.Assert(t, err, qt.ErrorIs, context.DeadlineExceeded)
+	qt.Assert(t, wall.Now().Sub(start) < 3*time.Second, qt.IsTrue)
+}
+
+func executable(t *testing.T, body string) string {
+	t.Helper()
+	file := filepath.Join(t.TempDir(), "installed binary")
+	// A process that a parallel subtest forks while the file is open for
+	// writing inherits the descriptor until it execs, and starting the file
+	// then fails with ETXTBSY. No fork begins while the lock is held.
+	syscall.ForkLock.RLock()
+	err := os.WriteFile(file, []byte("#!/bin/sh\n"+body+"\n"), 0o700) // #nosec G306 -- owner-only executable test fixture
+	syscall.ForkLock.RUnlock()
+	qt.Assert(t, err, qt.IsNil)
+	return file
+}

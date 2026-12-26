@@ -7,6 +7,10 @@ import TasklineKit
 /// own keys: the main menu does not get key equivalents while the app is
 /// inactive.
 final class CapturePanel: NSPanel, NSWindowDelegate {
+    static let contentWidth: CGFloat = 520
+    /// The height of the panel without details.
+    static let contentHeight: CGFloat = 120
+
     /// Cmd+Return: save and show the task in the main window.
     var onSaveAndShow: () -> Void = {}
     /// The field editor of the panel's text fields.
@@ -21,7 +25,7 @@ final class CapturePanel: NSPanel, NSWindowDelegate {
 
     init() {
         super.init(
-            contentRect: NSRect(x: 0, y: 0, width: 520, height: 120),
+            contentRect: NSRect(x: 0, y: 0, width: Self.contentWidth, height: Self.contentHeight),
             styleMask: [.nonactivatingPanel, .titled, .closable, .utilityWindow, .fullSizeContentView],
             backing: .buffered, defer: true)
         title = String(localized: "Quick Capture")

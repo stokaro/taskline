@@ -26,7 +26,9 @@ import (
 	"github.com/go-extras/errx"
 	_ "modernc.org/sqlite" // registers the "sqlite" database/sql driver
 
+	"github.com/stokaro/taskline/internal/application"
 	"github.com/stokaro/taskline/internal/domain"
+	"github.com/stokaro/taskline/internal/platform/clock"
 	"github.com/stokaro/taskline/internal/storage/migrations"
 )
 
@@ -258,9 +260,10 @@ func (s *Store) Info() Info { return s.info }
 
 // Close cancels the transactions that still run, which makes database/sql
 // roll them back whether or not the function that runs in them returns,
-// writes the high-water mark, synced, and closes all connections. The last connection to close checkpoints
-// the WAL into the database file; the connection of a transaction that
-// still runs closes once its rollback is done.
+// writes the high-water mark, synced, and closes all connections. The last
+// connection to close checkpoints the WAL into the database file and
+// removes it, which is the writer's: Close waits for the rollbacks
+// ([closePool]).
 func (s *Store) Close() error {
 	s.mu.Lock()
 	s.closed = true
@@ -273,9 +276,35 @@ func (s *Store) Close() error {
 		err = s.mark.close()
 	}
 	if s.reader != nil {
-		err = errors.Join(err, s.reader.Close())
+		err = errors.Join(err, closePool(s.reader))
 	}
-	return errors.Join(err, s.writer.Close())
+	return errors.Join(err, closePool(s.writer))
+}
+
+// closeWait bounds how long closePool waits, and closeStep is how often it
+// looks. A rollback takes milliseconds; a connection that is still not
+// back by then is left to end with the process.
+const (
+	closeWait = 2 * time.Second
+	closeStep = time.Millisecond
+)
+
+// closePool closes db and waits until its connections are closed.
+// [sql.DB.Close] closes the idle ones and returns; the connection of a
+// canceled transaction closes later, on another goroutine, once it rolled
+// back. Without the wait the file and its WAL stay open after Close.
+func closePool(db *sql.DB) error {
+	err := db.Close()
+	limit := clock.Real{}.NewTimer(closeWait)
+	defer limit.Stop()
+	for db.Stats().OpenConnections > 0 {
+		select {
+		case <-clock.Real{}.NewTimer(closeStep).C():
+		case <-limit.C():
+			return err
+		}
+	}
+	return err
 }
 
 // prepareFile creates the database file with owner-only permissions, which
@@ -294,12 +323,13 @@ func prepareFile(path string) error {
 		return errx.Wrap("inspect the database file", err)
 	}
 	st, ok := fi.Sys().(*syscall.Stat_t)
-	switch {
-	case !fi.Mode().IsRegular():
+	if !fi.Mode().IsRegular() {
 		return errx.Classify(errors.New(path+" is not a regular file"), ErrCorrupt)
-	case !ok || int(st.Uid) != os.Geteuid():
+	}
+	if !ok || int(st.Uid) != os.Geteuid() {
 		return errx.Classify(errors.New(path+" is owned by another user"), ErrCorrupt)
-	case fi.Mode().Perm()&0o077 != 0:
+	}
+	if fi.Mode().Perm()&0o077 != 0 {
 		return errx.Classify(errors.New(path+" is accessible to other users (mode "+fi.Mode().Perm().String()+
 			"); restrict it with chmod 600"), ErrCorrupt)
 	}
@@ -372,7 +402,7 @@ func verifyPragmas(ctx context.Context, db *sql.DB, want map[string]string) erro
 	for name, value := range want {
 		var got string
 		if err := db.QueryRowContext(ctx, "PRAGMA "+name).Scan(&got); err != nil {
-			return errx.Wrap("read PRAGMA "+name, err)
+			return wrapRow("read PRAGMA", name, err)
 		}
 		if got != value {
 			return errx.Classify(errors.New("PRAGMA "+name+" is "+got+", want "+value), ErrCorrupt)
@@ -397,4 +427,15 @@ func parseTime(s string) (time.Time, error) {
 // reach the caller, who sent nothing wrong.
 func corrupt(what string, err error) error {
 	return errx.ClassifyNew(what+": "+err.Error(), ErrCorrupt)
+}
+
+// corruptRow is [corrupt] for reading the row of an entity.
+func corruptRow(kind, id string, err error) error { return corrupt("read "+kind+" "+id, err) }
+
+// wrapRow wraps the error of a statement on the row of an entity.
+func wrapRow(what, id string, err error) error { return errx.Wrap(what+" "+id, err) }
+
+// noRow is the [application.ErrNotFound] of an entity without a row.
+func noRow(kind, id string) error {
+	return errx.Classify(errors.New("the "+kind+" "+id+" does not exist"), application.ErrNotFound)
 }

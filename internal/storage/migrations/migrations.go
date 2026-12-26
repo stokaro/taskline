@@ -165,12 +165,13 @@ func released(migs []Migration, sum []byte) (int, error) {
 			return 0, invalid("released.sum line " + strconv.Itoa(line) + " is not \"<file> <sha256>\"")
 		}
 		m, found := byFile[file]
-		switch {
-		case !found:
+		if !found {
 			return 0, invalid("the released migration " + file + " is missing")
-		case m.Sum != want:
+		}
+		if m.Sum != want {
 			return 0, invalid("the released migration " + file + " was changed; add a new migration instead")
-		case m.Version != n+1:
+		}
+		if m.Version != n+1 {
 			return 0, invalid("released.sum lists " + file + " out of order")
 		}
 		n++

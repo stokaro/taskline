@@ -45,6 +45,29 @@ struct DeadlineEditor: View {
             } label: {
                 Text("Deadline").accessibilityHidden(true)
             }
+            // On the section, each row would run these and ask the question
+            // for itself.
+            .onChange(of: task.deadline) { old, new in
+                // A change made elsewhere shows unless the person is changing
+                // the date; a save then finds it and keeps theirs in the banner.
+                if !focused || draft == Self.shown(old) { restore() }
+                if new.at?.date != shift?.now { shift = nil }
+            }
+            .confirmationDialog(
+                question.map(Self.title) ?? "", isPresented: questionShown, titleVisibility: .visible,
+                presenting: question
+            ) { question in
+                ForEach(question.candidates, id: \.self) { candidate in
+                    Button(Self.choice(candidate, of: question)) { answer(question, with: candidate) }
+                }
+                Button("Keep Editing", role: .cancel) {
+                    store.dismissDeadlineQuestion(of: task.id)
+                    instantBeforeQuestion = nil
+                    restore()
+                }
+            } message: { question in
+                Text(Self.explanation(question))
+            }
             if task.deadline.kind != .noDeadline {
                 dateField
                 zoneRow
@@ -53,26 +76,6 @@ struct DeadlineEditor: View {
             if let problem {
                 FieldProblemText(problem: problem, field: .deadline)
             }
-        }
-        .onChange(of: task.deadline) { old, new in
-            // A change made elsewhere shows unless the person is changing
-            // the date; a save then finds it and keeps theirs in the banner.
-            if !focused || draft == Self.shown(old) { restore() }
-            if new.at?.date != shift?.now { shift = nil }
-        }
-        .confirmationDialog(
-            question.map(Self.title) ?? "", isPresented: questionShown, titleVisibility: .visible, presenting: question
-        ) { question in
-            ForEach(question.candidates, id: \.self) { candidate in
-                Button(Self.choice(candidate, of: question)) { answer(question, with: candidate) }
-            }
-            Button("Keep Editing", role: .cancel) {
-                store.dismissDeadlineQuestion(of: task.id)
-                instantBeforeQuestion = nil
-                restore()
-            }
-        } message: { question in
-            Text(Self.explanation(question))
         }
     }
 
@@ -341,6 +344,7 @@ private struct DueNote: View {
                     .foregroundStyle(Color(.alertText))
             } else if now >= Self.dueToday(overdueAt) {
                 Label("Due today", systemImage: "clock")
+                    .foregroundStyle(Color(.secondaryText))
             }
         }
     }
@@ -412,7 +416,7 @@ private struct TimeZoneList: View {
             .accessibilityLabel(Text("Time Zones"))
         }
         .frame(width: 300, height: 360)
-        .hostingViewLabel(String(localized: "Time Zones"), namesWindow: true)
+        .hostingViewLabel(String(localized: "Time Zones"), window: String(localized: "Time Zones"))
     }
 
     private var query: String { search.trimmingCharacters(in: .whitespaces) }

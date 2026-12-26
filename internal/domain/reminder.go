@@ -353,6 +353,19 @@ func (m Reminder) Reschedule(at time.Time, occurrence OccurrenceID, task Task, n
 			Field: "reminder_id", Reason: ReasonInvalidTransition, Message: "the reminder was removed; add a new one",
 		}, ErrInvalidTransition)
 	}
+	return m.reschedule(at, occurrence, task, now)
+}
+
+// RearmReview gives a linked review its next generation on the same plan.
+// The command layer checks the link and recipient before calling it.
+func (m Reminder) RearmReview(at time.Time, occurrence OccurrenceID, task Task, now time.Time) (Reminder, bool, error) {
+	if err := checkAlertable(task, "takes a review reminder"); err != nil {
+		return m, false, err
+	}
+	return m.reschedule(at, occurrence, task, now)
+}
+
+func (m Reminder) reschedule(at time.Time, occurrence OccurrenceID, task Task, now time.Time) (Reminder, bool, error) {
 	if err := checkRemindAt(at, now); err != nil {
 		return m, false, err
 	}

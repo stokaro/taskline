@@ -26,7 +26,7 @@ func (t txn) InsertProvenanceEdge(ctx context.Context, e domain.ProvenanceEdge) 
 		nullable(r.Author.Client.String()), nullable(r.Author.ClientName), nullable(r.RunRef),
 		int64(r.InputRevision), int64(r.OutputRevision), assignment,
 		nullable(r.Assignment.ID.String()), formatTime(r.CreatedAt))
-	return insertError("insert provenance edge "+r.ID.String(), err)
+	return insertRow("provenance edge", r.ID.String(), err)
 }
 
 func (t txn) ProvenanceEdges(ctx context.Context, ws domain.WorkspaceID, task domain.TaskID) ([]domain.ProvenanceEdge, error) {
@@ -72,7 +72,7 @@ func scanEdge(row scanner) (domain.ProvenanceEdge, error) {
 	r.CreatedAt, err = parseTime(createdAt)
 	errs = append(errs, err)
 	if joined := errors.Join(errs...); joined != nil {
-		return domain.ProvenanceEdge{}, corrupt("read provenance edge "+id, joined)
+		return domain.ProvenanceEdge{}, corruptRow("provenance edge", id, joined)
 	}
 	e, err := domain.RestoreProvenanceEdge(r)
 	if err != nil {
@@ -190,7 +190,7 @@ func scanOrigin(row scanner) (domain.SourceOrigin, error) {
 	r.CapturedAt, err = parseTime(captured)
 	errs = append(errs, err)
 	if joined := errors.Join(errs...); joined != nil {
-		return domain.SourceOrigin{}, corrupt("read source origin "+id, joined)
+		return domain.SourceOrigin{}, corruptRow("source origin", id, joined)
 	}
 	o, err := domain.RestoreSourceOrigin(r)
 	if err != nil {

@@ -16,6 +16,13 @@ final class TestApp {
         ProcessInfo.processInfo.environment["TASKLINE_UI_APP_ID"] ?? "com.stokaro.taskline.test.ui"
     }
 
+    /// Reports the failures of every test after the first TestApp.
+    private static let failures: FailureReport = {
+        let report = FailureReport()
+        XCTestObservationCenter.shared.addTestObserver(report)
+        return report
+    }()
+
     let app = XCUIApplication()
     let data: String
 
@@ -29,6 +36,9 @@ final class TestApp {
         /// the plumber" of high urgency. "Water the plants", for a test to
         /// complete, and "Book the dentist" are plain open tasks.
         case states
+        /// One open task, "Water the plants", and in Inbox the proposal of
+        /// a task from a source, "Fix the broken login link".
+        case proposal
         /// The demo store of the README screenshots in a language, en or ru
         /// (scripts/seed-store.py demo).
         case demo(String)
@@ -37,6 +47,7 @@ final class TestApp {
             switch self {
             case .tasks(let count): "tasks-\(count)"
             case .states: "states"
+            case .proposal: "proposal"
             case .demo(let language): "demo-\(language)"
             }
         }
@@ -52,6 +63,7 @@ final class TestApp {
         _ name: String, welcomeShown: Bool = false, showsDockIcon: Bool = true, seed: Seed? = nil,
         keepsCompletedRows: Bool = false
     ) throws {
+        _ = Self.failures
         let base = try XCTUnwrap(
             ProcessInfo.processInfo.environment["TASKLINE_UI_SCRATCH"].flatMap { $0.isEmpty ? nil : $0 },
             "TASKLINE_UI_SCRATCH names no scratch directory; run the UI tests with make native-ui")
@@ -100,11 +112,46 @@ final class TestApp {
             .containing(NSPredicate(format: "label == %@ OR value == %@", title, title))
     }
 
+    /// Finds a group by the name exposed to accessibility, including a
+    /// subgroup whose name is followed by its parent's name.
+    func groupRow(_ name: String) -> XCUIElement {
+        let prefix = name + ", in "
+        return app.descendants(matching: .any).matching(identifier: "sidebar.group")
+            .matching(
+                NSPredicate(
+                    format: "label == %@ OR value == %@ OR label BEGINSWITH %@ OR value BEGINSWITH %@",
+                    name, name, prefix, prefix)
+            ).firstMatch
+    }
+
     /// Waits until the element's accessibility value is value.
     func waitForValue(_ element: XCUIElement, _ value: String, timeout: TimeInterval = 10) -> Bool {
         let expectation = XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "value == %@", value), object: element)
         return XCTWaiter.wait(for: [expectation], timeout: timeout) == .completed
+    }
+
+    /// The types on the pasteboard of the last drag, which stay there after
+    /// it ended, and its change count, for the message of a failed drop.
+    var dragged: String {
+        let board = NSPasteboard(name: .drag)
+        return "\(board.changeCount): \((board.types ?? []).map(\.rawValue))"
+    }
+
+    /// Scrolls an existing control into its actual viewport on small screens.
+    func reveal(_ element: XCUIElement, in container: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        guard element.waitForExistence(timeout: 10), container.waitForExistence(timeout: 10) else {
+            XCTFail("the control or its scroll container is missing", file: file, line: line)
+            return
+        }
+        for _ in 0..<8 {
+            let viewport = container.frame
+            let target = element.frame
+            if viewport.contains(CGPoint(x: target.midX, y: target.midY)), element.isHittable { return }
+            let step = max(80, viewport.height * 0.65)
+            container.scroll(byDeltaX: 0, deltaY: target.midY < viewport.midY ? step : -step)
+        }
+        XCTFail("the control did not scroll into view: \(element)", file: file, line: line)
     }
 
     func showAllTasks() {
@@ -132,10 +179,14 @@ final class TestApp {
     /// does not. It returns once the popover's field has the focus, so
     /// keys typed in front go to the field.
     func openMenu(over front: XCUIApplication) {
-        XCTAssert(statusItem.waitForExistence(timeout: 10), "no menu bar item")
-        let item = statusItem.frame
+        XCTAssert(front.wait(for: .runningForeground, timeout: 10), "the menu bar's app did not become active")
         let menuBar = front.menuBars.firstMatch
         XCTAssert(menuBar.waitForExistence(timeout: 10), "\(front) shows no menu bar")
+        XCTAssert(statusItem.waitForExistence(timeout: 10), "no menu bar item")
+        let item = statusItem.frame
+        XCTAssert(
+            menuBar.frame.contains(CGPoint(x: item.midX, y: item.midY)),
+            "the status item is outside the visible menu bar")
         menuBar.coordinate(withNormalizedOffset: .zero)
             .withOffset(CGVector(dx: item.midX - menuBar.frame.minX, dy: item.midY - menuBar.frame.minY))
             .click()
@@ -242,5 +293,26 @@ final class TestApp {
         _ = helperProcesses()
         if app.state != .notRunning { app.terminate() }
         for pid in helperProcesses() { kill(pid, SIGTERM) }
+    }
+}
+
+/// Drags with the pointer. The `press` gestures are touches, which macOS has
+/// only on a Touch Bar, so a drag starts with a click that is held. The move
+/// is slow and ends with a pause, because the window server and a drop
+/// target take the drag from the moves they see, and a runner sees few of a
+/// fast one. The pause is long enough for a loaded runner: a drop that comes
+/// before the target knows of the drag goes nowhere.
+extension XCUICoordinate {
+    @MainActor
+    func drag(to target: XCUICoordinate, holding duration: TimeInterval = 0.6) {
+        click(forDuration: duration, thenDragTo: target, withVelocity: .slow, thenHoldForDuration: 1.5)
+    }
+}
+
+extension XCUIElement {
+    @MainActor
+    func drag(to target: XCUIElement) {
+        let center = CGVector(dx: 0.5, dy: 0.5)
+        coordinate(withNormalizedOffset: center).drag(to: target.coordinate(withNormalizedOffset: center))
     }
 }

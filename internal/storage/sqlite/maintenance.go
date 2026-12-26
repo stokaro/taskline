@@ -442,7 +442,7 @@ func mappedURI(path string, q url.Values, size string) string {
 func syncPath(path string) error {
 	f, err := os.Open(filepath.Clean(path))
 	if err != nil {
-		return errx.Wrap("sync "+path, err)
+		return wrapRow("sync", path, err)
 	}
 	return errors.Join(errx.Wrap("sync "+path, f.Sync()), f.Close())
 }
