@@ -205,14 +205,18 @@ var migrated = sync.OnceValues(func() ([]byte, error) {
 		return nil, err
 	}
 	const name = "taskline.sqlite"
-	s, err := sqlite.Open(context.Background(), sqlite.Options{
+	// All callers wait for this one migration. Bound it too, in case a
+	// failed transaction never returns the single writer connection.
+	ctx, cancel := context.WithTimeout(context.Background(), opTimeout)
+	defer cancel()
+	s, err := sqlite.Open(ctx, sqlite.Options{
 		Path: filepath.Join(dir, name), BuildID: build, Clock: newClock(), IDs: noIDs{},
 	})
 	if err == nil {
-		return nil, errors.Join(errors.New("a store opened without identifiers"), s.Close())
+		return nil, errors.Join(errors.New("a store opened without identifiers"), s.Close(), os.RemoveAll(dir))
 	}
 	if !errors.Is(err, errNoIDs) {
-		return nil, err
+		return nil, errors.Join(err, os.RemoveAll(dir))
 	}
 	raw, err := fs.ReadFile(os.DirFS(dir), name)
 	return raw, errors.Join(err, os.RemoveAll(dir))

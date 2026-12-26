@@ -73,7 +73,7 @@ func TestCloseDoesNotWaitForever(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		c := qt.New(t)
-		s, err := Open(t.Context(), Options{
+		s, err := Open(boundedPlan(t), Options{
 			Path: filepath.Join(c.TempDir(), "taskline.sqlite"), BuildID: "sha256:synthetic", Clock: clock.Real{},
 			IDs: ids.NewSequence(c.Name()),
 		})
