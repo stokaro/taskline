@@ -60,6 +60,85 @@ final class SearchAndRestorationTests: XCTestCase {
         taskline.quit()
     }
 
+    /// The rows of a search stay in place from key to key and show the tasks
+    /// found now. Each one must act for the task it shows, and the selection
+    /// must stay with its task.
+    @MainActor
+    func testFoundRowsActForTheTasksTheyShow() throws {
+        let taskline = try TestApp("search-rows", welcomeShown: true, seed: .tasks(100))
+        addTeardownBlock { @MainActor in taskline.finish() }
+        let app = taskline.app
+        app.launch()
+        XCTAssert(taskline.windowCapture.waitForExistence(timeout: 15))
+        XCTAssert(app.descendants(matching: .any)["task.row"].firstMatch.waitForExistence(timeout: 30))
+
+        // A click selects the task that the row shows.
+        let task = "Renew the landlord #17"
+        search("renew", in: app)
+        let row = taskline.rows(task).firstMatch
+        XCTAssert(row.waitForExistence(timeout: 5), "the search did not find the task")
+        XCTAssertFalse(taskline.rows("Call the landlord #11").firstMatch.exists, "the search kept another task")
+        row.click()
+        app.typeKey("i", modifierFlags: [.option, .command])
+        let inspected = app.textFields["inspector.title"]
+        XCTAssert(inspected.waitForExistence(timeout: 10), "Option+Cmd+I did not show the inspector")
+        XCTAssert(taskline.waitForValue(inspected, task), "the click selected another task than the row shows")
+
+        // Another search finds the task too, among others.
+        search("landlord", in: app)
+        XCTAssert(taskline.rows("Call the landlord #11").firstMatch.waitForExistence(timeout: 5))
+        XCTAssert(taskline.waitForValue(inspected, task), "the selection left its task")
+        let list = app.descendants(matching: .any)["task.list"].firstMatch
+        let selected = list.descendants(matching: .any).matching(NSPredicate(format: "selected == true"))
+            .containing(NSPredicate(format: "label == %@ OR value == %@", task, task))
+        XCTAssert(
+            selected.firstMatch.waitForExistence(timeout: 5),
+            "the selected row is not the selected task's: \(list.debugDescription)")
+
+        // The menu of a row is that of the task it shows.
+        let other = taskline.rows("Email the landlord #12").firstMatch
+        other.rightClick()
+        app.windows["main"].menuItems["Archive"].click()
+        XCTAssert(other.waitForNonExistence(timeout: 10), "the menu archived another task")
+        XCTAssert(taskline.rows("Call the landlord #11").firstMatch.exists)
+        XCTAssert(taskline.waitForValue(inspected, task), "the menu changed the selection")
+        taskline.quit()
+    }
+
+    /// What a search finds starts at the top of the list, however far the
+    /// list was scrolled.
+    @MainActor
+    func testASearchStartsAtTheTop() throws {
+        let taskline = try TestApp("search-top", welcomeShown: true, seed: .tasks(100))
+        addTeardownBlock { @MainActor in taskline.finish() }
+        let app = taskline.app
+        app.launch()
+        XCTAssert(taskline.windowCapture.waitForExistence(timeout: 15))
+        taskline.showAllTasks()
+        XCTAssert(app.windows["All Tasks"].waitForExistence(timeout: 10), "All Tasks is not the selected list")
+        let list = app.descendants(matching: .any)["task.list"].firstMatch
+        let title = list.descendants(matching: .any).matching(identifier: "task.row").firstMatch.staticTexts.firstMatch
+        XCTAssert(title.waitForExistence(timeout: 30), "the list did not load")
+        // Every title has a "the", so the search finds the first task first.
+        let top = taskline.rows(title.label.isEmpty ? title.value as? String ?? "" : title.label).firstMatch
+        XCTAssert(top.isHittable, "the first row is not in view: \(title.debugDescription)")
+        for _ in 0..<5 where top.isHittable { list.scroll(byDeltaX: 0, deltaY: -1500) }
+        XCTAssertFalse(top.isHittable, "the list did not scroll")
+        search("the", in: app)
+        let shown = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: top)
+        XCTAssertEqual(
+            XCTWaiter().wait(for: [shown], timeout: 5), .completed, "what the search found does not start at the top")
+        taskline.quit()
+    }
+
+    /// Replaces what the search field holds with text, one key at a time.
+    @MainActor
+    private func search(_ text: String, in app: XCUIApplication) {
+        app.typeKey("f", modifierFlags: .command)
+        app.typeKey("a", modifierFlags: .command)
+        app.typeText(text)
+    }
+
     /// The list and the selected task come back after Quit and a new
     /// launch, and so does the window's place on the screen, which the
     /// system keeps with the window state that this launch does not ignore.

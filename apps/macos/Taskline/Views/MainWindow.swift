@@ -128,11 +128,13 @@ private struct TaskListPane: View {
     /// or not, and a key of a search can change them all.
     @State private var shownRows = Self.firstRows
     private static let firstRows = 30
+    /// The places of the rows, which a search keeps from key to key.
+    @State private var slots = RowSlots()
 
     var body: some View {
-        @Bindable var model = model
         let all = search.isEmpty ? store.rows(in: list) : store.rows(.all, matching: search)
         let rows = shown(of: all)
+        let entries = slots.show(rows, for: search, selection: model.selection)
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 8) {
                 CaptureField(
@@ -153,38 +155,41 @@ private struct TaskListPane: View {
                 InboxProposals()
             }
 
-            Group {
+            ScrollViewReader { scroll in
                 if rows.isEmpty && !search.isEmpty {
                     ContentUnavailableView.search(text: model.search)
                         .accessibilityIdentifier("search.empty")
                 } else if rows.isEmpty {
                     EmptyListView(list: list)
                 } else {
-                    List(selection: $model.selection) {
+                    List(selection: selectedSlot) {
                         // The condition is around ForEach, not in it: SwiftUI
                         // cannot tell how many rows an element with a
                         // condition makes, and then it builds every row, in
                         // view or not. A search finds open tasks, from a
                         // shelf too.
                         if case .shelf(let shelf) = list, search.isEmpty {
-                            ForEach(rows) { row in
-                                ShelfRowView(row: row, shelf: shelf)
-                                    .onAppear { appeared(row, of: rows, all: all.count) }
+                            ForEach(entries) { entry in
+                                ShelfRowView(row: entry.row, shelf: shelf)
+                                    .onAppear { appeared(entry.id, all: all.count) }
+                                    .onDisappear { slots.disappeared(entry.id) }
                             }
                         } else {
-                            ForEach(rows) { row in
+                            ForEach(entries) { entry in
+                                let row = entry.row
                                 TaskRowView(row: row)
                                     .modifier(TaskListDropTarget(row: row.id, list: list, textTargeted: $dropTargeted))
                                     .itemProvider { TaskDrag.provider(for: row) }
-                                    .onAppear { appeared(row, of: rows, all: all.count) }
+                                    .onAppear { appeared(entry.id, all: all.count) }
+                                    .onDisappear { slots.disappeared(entry.id) }
                             }
                         }
                     }
                     // The list's menu, not one for each row: a row builds its
                     // menu when it appears, and this one is built when it
                     // opens.
-                    .contextMenu(forSelectionType: String.self) { ids in
-                        if let row = all.first(where: { ids.contains($0.id) }) { actions(for: row) }
+                    .contextMenu(forSelectionType: RowSlots.Entry.ID.self) { ids in
+                        if let row = slots.row(in: ids.first) { actions(for: row) }
                     }
                     // A search shows its results at once.
                     .transaction(value: search) { $0.animation = nil }
@@ -198,6 +203,11 @@ private struct TaskListPane: View {
                     }
                     .accessibilityLabel(search.isEmpty ? Text(verbatim: listName) : Text("Search Results"))
                     .accessibilityIdentifier("task.list")
+                    .onChange(of: search) {
+                        // The rows stay in place, and so does the scroll
+                        // position; what was found starts at the top.
+                        if let first = slots.entries.first, !slots.isAtTop { scroll.scrollTo(first.id, anchor: .top) }
+                    }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -213,9 +223,10 @@ private struct TaskListPane: View {
         }
         .hostingViewLabel(String(localized: "Tasks"))
         .onChange(of: list) { shownRows = Self.firstRows }
-        // Not on every key: results that keep their last row in view would
-        // not get more, since that row does not appear again.
         .onChange(of: search.isEmpty) { shownRows = Self.firstRows }
+        // A row that stays in view does not appear again once it is the last.
+        .onChange(of: entries.last?.id) { showMoreAtTheEnd(of: all.count) }
+        .onChange(of: search) { showMoreAtTheEnd(of: all.count) }
     }
 
     /// The first rows, down to the selected one at least: a list keeps no
@@ -241,9 +252,23 @@ private struct TaskListPane: View {
         .environment(store)
     }
 
-    /// Shows more rows once the last one shown comes into view.
-    private func appeared(_ row: TaskStore.Row, of rows: [TaskStore.Row], all: Int) {
-        if rows.count < all, row.id == rows.last?.id { shownRows = rows.count * 2 }
+    /// The selected task under the place of its row.
+    private var selectedSlot: Binding<RowSlots.Entry.ID?> {
+        Binding {
+            slots.slot(of: model.selection)
+        } set: {
+            model.selection = slots.row(in: $0)?.id
+        }
+    }
+
+    private func appeared(_ slot: RowSlots.Entry.ID, all: Int) {
+        slots.appeared(slot)
+        showMoreAtTheEnd(of: all)
+    }
+
+    /// Shows more rows once the last one shown is in view.
+    private func showMoreAtTheEnd(of all: Int) {
+        if slots.entries.count < all, slots.isAtEnd { shownRows = slots.entries.count * 2 }
     }
 }
 

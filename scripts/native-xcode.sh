@@ -607,6 +607,10 @@ ui() {
 	seed_template 10000
 	mkdir -p "$base/seeds/tasks-10000"
 	cp "$template_dir/taskline.sqlite" "$base/seeds/tasks-10000/"
+	# SearchAndRestorationTests scrolls and searches a list of some screens.
+	seed_template 100
+	mkdir -p "$base/seeds/tasks-100"
+	cp "$template_dir/taskline.sqlite" "$base/seeds/tasks-100/"
 	# AccessibilityAuditTests audits the states a row can show.
 	seed_states "$base/seeds/states"
 	seed_proposal "$base/seeds/proposal"
