@@ -74,9 +74,9 @@ func TestGitHubRefusesAnotherSource(t *testing.T) {
 	} {
 		req := gitHubRequest(t)
 		tc.change(&req)
-		page, err := pageNumber(req)
+		pos, err := readPosition(req, repositoryScope{})
 		qt.Check(t, contract.ClassOf(err), qt.Equals, tc.class, qt.Commentf("%s", name))
-		qt.Check(t, page, qt.Equals, tc.page, qt.Commentf("%s", name))
+		qt.Check(t, pos.page, qt.Equals, tc.page, qt.Commentf("%s", name))
 	}
 }
 

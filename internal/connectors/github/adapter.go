@@ -1,4 +1,4 @@
-// Package github reads issue and pull request evidence from selected
+// Package github reads issue, pull request and discussion evidence from selected
 // repositories on GitHub.com.
 package github
 
@@ -23,8 +23,8 @@ const (
 )
 
 // Adapter reads selected repositories using a token scoped to the
-// connection. It only uses GET and verifies the token's account before
-// requesting repository contents.
+// connection. It verifies the token's account before reading repository
+// contents with REST GETs or fixed GraphQL queries.
 type Adapter struct {
 	secrets contract.SecretStore
 	client  *http.Client
@@ -61,14 +61,14 @@ func (*Adapter) URLPrefixes(src contract.Source) []string {
 	return []string{webBase + scope.repo + "/"}
 }
 
-// Acquire reads one page, resuming from a page number issued by this
+// Acquire reads one page, resuming from a cursor issued by this
 // adapter. The cursor can never replace the configured scope or API host.
 func (a *Adapter) Acquire(ctx context.Context, req contract.Request) (contract.Page, error) {
 	scope, ok := parseScope(req.Source.Resource)
 	if !ok {
 		return contract.Page{}, contract.Fail(contract.ClassMalformed, errors.New("invalid GitHub repository or filters"))
 	}
-	page, err := pageNumber(req)
+	pos, err := readPosition(req, scope)
 	if err != nil {
 		return contract.Page{}, err
 	}
@@ -83,28 +83,39 @@ func (a *Adapter) Acquire(ctx context.Context, req contract.Request) (contract.P
 	if err := a.verifyAccount(ctx, token, req); err != nil {
 		return contract.Page{}, err
 	}
-	return a.issues(ctx, token, req, page, scope)
+	if pos.prefix != "" {
+		return a.discussions(ctx, token, req, scope, pos)
+	}
+	return a.issues(ctx, token, req, pos.page, scope)
 }
 
-func pageNumber(req contract.Request) (int, error) {
+type position struct {
+	page          int
+	prefix, after string
+}
+
+func readPosition(req contract.Request, scope repositoryScope) (position, error) {
 	if err := req.Check(); err != nil {
-		return 0, contract.Fail(contract.ClassMalformed, err)
+		return position{}, contract.Fail(contract.ClassMalformed, err)
 	}
 	if req.Source.Provider != provider || req.Access.Engine != domain.EngineAPI || req.Access.Host != "local" ||
 		req.Access.Capability != domain.CapabilitySearch || req.Limit > maxPage {
-		return 0, contract.Fail(contract.ClassMalformed, errors.New("invalid GitHub capability or page size"))
+		return position{}, contract.Fail(contract.ClassMalformed, errors.New("invalid GitHub capability or page size"))
+	}
+	if scope.event == discussionKind || scope.event == commentKind {
+		return discussionPosition(req)
 	}
 	if req.Cursor == "" {
-		return 1, nil
+		return position{page: 1}, nil
 	}
 	if _, _, ok := cursorValidator(req.Cursor); ok {
-		return 1, nil
+		return position{page: 1}, nil
 	}
 	page, err := strconv.Atoi(string(req.Cursor))
 	if err != nil || page < 2 || strconv.Itoa(page) != string(req.Cursor) {
-		return 0, contract.Fail(contract.ClassCursorExpired, errors.New("invalid GitHub page cursor"))
+		return position{}, contract.Fail(contract.ClassCursorExpired, errors.New("invalid GitHub page cursor"))
 	}
-	return page, nil
+	return position{page: page}, nil
 }
 
 func validRepo(repo string) bool {

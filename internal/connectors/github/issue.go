@@ -51,11 +51,10 @@ func (r *issue) item(repo string) (contract.Item, bool) {
 	// updated_at orders observations but can be identical across edits.
 	// Include the full issue fields we read, before the contract cuts long
 	// bodies, so a second edit in the same second is not a replay.
-	raw, err := json.Marshal(r)
-	if err != nil {
+	version, ok := recordVersion(r)
+	if !ok {
 		return contract.Item{}, false
 	}
-	version := sha256.Sum256(raw)
 	var assignees []contract.Party
 	for _, person := range r.Assignees {
 		if person.Login != "" {
@@ -64,10 +63,19 @@ func (r *issue) item(repo string) (contract.Item, bool) {
 	}
 	return contract.Item{
 		ExternalID: r.NodeID, Kind: kind, URL: canonical, Title: r.Title, Body: r.Body, Status: status,
-		Version: hex.EncodeToString(version[:]),
+		Version: version,
 		Author:  contract.Party{Handle: r.Author.Login}, Participants: assignees,
 		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 	}, true
+}
+
+func recordVersion(record any) (string, bool) {
+	raw, err := json.Marshal(record)
+	if err != nil {
+		return "", false
+	}
+	version := sha256.Sum256(raw)
+	return hex.EncodeToString(version[:]), true
 }
 
 // A login can change. Only a single identified assignee establishes

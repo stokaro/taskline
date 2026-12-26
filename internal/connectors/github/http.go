@@ -26,14 +26,18 @@ func (a *Adapter) get(
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("X-Github-Api-Version", "2022-11-28")
+	return a.send(req, token, tag, out)
+}
+
+func (a *Adapter) send(req *http.Request, token contract.Secret, tag string, out any) (http.Header, bool, error) {
 	req.Header.Set("Authorization", "Bearer "+string(token.Reveal()))
 	if tag != "" {
 		req.Header.Set("If-None-Match", tag)
 	}
 	resp, err := a.client.Do(req)
 	if err != nil {
-		if ctx.Err() != nil {
-			return nil, false, ctx.Err()
+		if req.Context().Err() != nil {
+			return nil, false, req.Context().Err()
 		}
 		return nil, false, contract.Fail(contract.ClassTransient, errors.New("the GitHub request failed"))
 	}
