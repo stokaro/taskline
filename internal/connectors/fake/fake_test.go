@@ -180,6 +180,25 @@ func TestWindowMode(t *testing.T) {
 	})
 }
 
+// A timestamp can span several pages. Resume after the last ID at that
+// timestamp, even if an earlier page ended at exactly the same instant.
+func TestWindowPagesThroughTies(t *testing.T) {
+	t.Parallel()
+	s := fake.New(fake.Config{Mode: fake.ModeWindow})
+	for _, id := range []string{"c", "a", "b"} {
+		s.Put(account, resource, fake.Object{ID: id, Title: id, At: at(1)})
+	}
+	var cursor contract.Cursor
+	for _, id := range []string{"a", "b", "c"} {
+		p, err := s.Acquire(t.Context(), req(t, cursor, 1))
+		qt.Assert(t, err, qt.IsNil)
+		qt.Assert(t, ids(p), qt.DeepEquals, []string{id})
+		qt.Assert(t, p.More, qt.Equals, id != "c")
+		qt.Assert(t, p.Next == "", qt.Equals, !p.More)
+		cursor = p.Next
+	}
+}
+
 func TestItems(t *testing.T) {
 	t.Parallel()
 	s := fake.New(fake.Config{NoVersions: true})
