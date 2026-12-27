@@ -87,7 +87,10 @@ func TestReadStaysOnThePinnedEndpoint(t *testing.T) {
 	tool := &mcpsdk.Tool{Name: "list", InputSchema: map[string]any{"type": "object"}}
 	sdk.AddTool(tool, func(context.Context, *mcpsdk.CallToolRequest) (*mcpsdk.CallToolResult, error) {
 		calls.Add(1)
-		return &mcpsdk.CallToolResult{Content: []mcpsdk.Content{&mcpsdk.TextContent{Text: "ok"}}}, nil
+		return &mcpsdk.CallToolResult{
+			StructuredContent: map[string]any{"result": "ok"},
+			Content:           []mcpsdk.Content{&mcpsdk.TextContent{Text: "fallback"}},
+		}, nil
 	})
 	h := mcpsdk.NewStreamableHTTPHandler(func(*http.Request) *mcpsdk.Server { return sdk }, &mcpsdk.StreamableHTTPOptions{Stateless: true})
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -108,9 +111,25 @@ func TestReadStaysOnThePinnedEndpoint(t *testing.T) {
 	call.Classification = "read"
 	_, err = httpSession(t.Context(), server.URL, tr, call)
 	qt.Assert(t, err, qt.IsNil)
-	qt.Assert(t, string(call.result), qt.Equals, "ok")
+	qt.Assert(t, string(call.result), qt.Equals, `{"result":"ok"}`)
 	_, err = httpSession(t.Context(), server.URL+"/other", tr, call)
 	qt.Assert(t, err, qt.IsNotNil)
 	qt.Assert(t, calls.Load(), qt.Equals, int64(1))
 	qt.Assert(t, missing.Load(), qt.Equals, int64(0))
+}
+
+func TestReadsEnforceTransportAndResultBounds(t *testing.T) {
+	t.Parallel()
+	_, err := ReadHTTP(t.Context(), "http://example.test/mcp", "", Read{})
+	qt.Assert(t, err, qt.ErrorMatches, "select an HTTPS MCP endpoint.*")
+	call := &readCall{result: make([]byte, 128<<10)}
+	data, err := call.checked()
+	qt.Assert(t, err, qt.IsNil)
+	qt.Assert(t, data, qt.HasLen, 128<<10)
+	call.result = append(call.result, 'x')
+	_, err = call.checked()
+	qt.Assert(t, err, qt.IsNotNil)
+	call.result = nil
+	_, err = call.checked()
+	qt.Assert(t, err, qt.IsNotNil)
 }

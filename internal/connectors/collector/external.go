@@ -18,6 +18,11 @@ import (
 	"github.com/stokaro/taskline/internal/transport/mcpclient"
 )
 
+const (
+	slackProvider = "slack"
+	jiraProvider  = "jira"
+)
+
 // The profile lives in the connection's private Keychain entry. Nothing
 // loaded from a restored database can select a local program or endpoint.
 type externalProfile struct {
@@ -109,16 +114,16 @@ func (a *external) Manifest() contract.Manifest {
 		capability = domain.CapabilityModelAssisted
 	}
 	return contract.Manifest{
-		Engine: a.engine, Providers: []string{"slack", "jira"}, MaxPage: 25, ModelBacked: model,
+		Engine: a.engine, Providers: []string{slackProvider, jiraProvider}, MaxPage: 25, ModelBacked: model,
 		Capabilities: []domain.AcquisitionCapability{capability},
 	}
 }
 
 func (*external) URLPrefixes(src contract.Source) []string {
 	switch src.Provider {
-	case "slack":
+	case slackProvider:
 		return new(slack.Adapter).URLPrefixes(src)
-	case "jira":
+	case jiraProvider:
 		return new(jira.Adapter).URLPrefixes(src)
 	default:
 		return nil
@@ -206,7 +211,7 @@ func decodeExternal(data []byte, r contract.Request, prefixes []string) (contrac
 	out := contract.Page{Truncated: *answer.Truncated || len(answer.Items) == r.Limit, Usage: contract.Usage{Requests: 1}}
 	seen := map[string]bool{}
 	for _, it := range answer.Items {
-		if seen[it.ID] || it.Version == "" || !it.inWindow(r) {
+		if seen[it.ID] || it.Version == "" || !it.matches(r) {
 			return contract.Page{}, nil, bad
 		}
 		seen[it.ID] = true
@@ -222,6 +227,17 @@ func decodeExternal(data []byte, r contract.Request, prefixes []string) (contrac
 	return out, checked.Observations, nil
 }
 
-func (it externalItem) inWindow(r contract.Request) bool {
-	return !it.Updated.Before(r.Since) && !it.Updated.After(r.Until)
+func (it externalItem) matches(r contract.Request) bool {
+	if it.Updated.Before(r.Since) || it.Updated.After(r.Until) {
+		return false
+	}
+	src := r.Source
+	switch src.Provider {
+	case slackProvider:
+		return slack.MatchesPermalink(src, it.ID, it.URL)
+	case jiraProvider:
+		return jira.MatchesIssueLink(src, it.ID, it.URL)
+	default:
+		return false
+	}
 }

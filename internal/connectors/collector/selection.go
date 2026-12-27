@@ -79,9 +79,13 @@ func (a *external) runSelector(ctx context.Context, ws domain.WorkspaceID, id do
 		}
 		return nil, contract.Fail(contract.ClassUnavailable, nil)
 	}
-	indexes, callErr := cli.Select(ctx, items)
+	indexes, started, callErr := cli.Select(ctx, items)
+	usage := domain.AttemptUsage{Accounting: domain.UsageMeasured}
+	if started {
+		usage.Accounting = domain.UsageUnavailable
+	}
 	account, err := a.svc.SettleAttempt(context.WithoutCancel(ctx), ws, attempt.Reservation,
-		domain.AttemptUsage{Accounting: domain.UsageUnavailable}, domain.CredentialOutcome{})
+		usage, domain.CredentialOutcome{})
 	if err != nil || account.Control.Generation() != attempt.Generation {
 		return nil, contract.Fail(contract.ClassUnavailable, nil)
 	}

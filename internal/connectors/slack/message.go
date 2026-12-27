@@ -115,3 +115,28 @@ func (m *message) content(s sourceScope) (contract.Item, bool) {
 		CreatedAt: start, UpdatedAt: changed,
 	}, true
 }
+
+// MatchesPermalink binds an externally read item to the same channel,
+// timestamp and selected thread as the Slack API adapter.
+func MatchesPermalink(src contract.Source, id, link string) bool {
+	s, ok := parseSource(src)
+	channel, ts, found := strings.Cut(id, ":")
+	if !ok || !found || channel != s.channel {
+		return false
+	}
+	msg := message{ID: ts}
+	base, query, hasQuery := strings.Cut(link, "?")
+	if hasQuery {
+		q, err := url.ParseQuery(query)
+		if err != nil || len(q) != 2 || len(q["thread_ts"]) != 1 || len(q["cid"]) != 1 || q.Get("cid") != channel {
+			return false
+		}
+		msg.Thread = q.Get("thread_ts")
+		if msg.Thread == "" || msg.Thread == ts {
+			return false
+		}
+		link = base + "?" + q.Encode()
+	}
+	item, valid := msg.content(s)
+	return valid && link == item.URL
+}

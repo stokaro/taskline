@@ -52,6 +52,13 @@ func (s *Server) sourceHandler(method string) handlerFunc {
 		return s.addSource
 	case ipc.MethodSourcesSetToken:
 		return s.setSourceToken
+	default:
+		return s.proposalHandler(method)
+	}
+}
+
+func (s *Server) proposalHandler(method string) handlerFunc {
+	switch method {
 	case ipc.MethodProposalsList:
 		return s.listProposals
 	case ipc.MethodProposalsAccept:

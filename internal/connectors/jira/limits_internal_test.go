@@ -284,3 +284,17 @@ func TestCallsHaveADeadline(t *testing.T) {
 	t.Parallel()
 	qt.Assert(t, New(nil, nil).client.Timeout, qt.Equals, 20*time.Second)
 }
+
+func TestExternalIssueLinksStayOnTheSelectedSite(t *testing.T) {
+	t.Parallel()
+	src := contract.Source{Account: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/user/acme"}
+	const prefix = "https://acme.atlassian.net/browse/"
+	const issue = prefix + "PLAN-7"
+	qt.Assert(t, MatchesIssueLink(src, "42", issue), qt.IsTrue)
+	for _, id := range []string{"", "0", "042", "PLAN-7", "-2", "18446744073709551616"} {
+		qt.Check(t, MatchesIssueLink(src, id, issue), qt.IsFalse)
+	}
+	for _, link := range []string{prefix, prefix + "PLAN", issue + "?q=1", issue + "/other", "https://other.atlassian.net/browse/PLAN-7"} {
+		qt.Check(t, MatchesIssueLink(src, "42", link), qt.IsFalse)
+	}
+}

@@ -144,7 +144,8 @@ func TestSlackThreadRevisitsOlderEditsAndOnlyExplicitDeletions(t *testing.T) {
 	_, q := pageQuery(req, sourceScope{channel: channel, thread: rootID})
 	qt.Assert(t, q.Has("oldest"), qt.IsFalse)
 	page, err := slackPage(t, req, `{"ok":true,"messages":[
- {"type":"message","subtype":"message_changed","message":{"type":"message","ts":"`+replyID+`","thread_ts":"`+rootID+`",
+ {"type":"message","subtype":"message_changed","previous_message":{"ts":"`+replyID+`"},
+ "message":{"type":"message","ts":"`+replyID+`","thread_ts":"`+rootID+`",
  "edited":{"ts":"`+editID+`"},"text":"Changed"}},
  {"type":"message","subtype":"message_deleted","ts":"1700000110.000001","deleted_ts":"1700000101.000007",
  "previous_message":{"ts":"1700000101.000007","thread_ts":"`+rootID+`","text":"old body"}},
@@ -161,4 +162,16 @@ func TestSlackThreadRevisitsOlderEditsAndOnlyExplicitDeletions(t *testing.T) {
 	checked, err := contract.Check(new(Adapter).URLPrefixes(req.Source), req, page)
 	qt.Assert(t, err, qt.IsNil)
 	qt.Assert(t, checked.Observations, qt.HasLen, 2)
+}
+
+func TestChangedMessageRejectsAnUnrelatedPreviousVersion(t *testing.T) {
+	t.Parallel()
+	req := fixtureRequest(t, channel)
+	page, err := slackPage(t, req, `{"ok":true,"messages":[
+ {"type":"message","subtype":"message_changed","previous_message":{"ts":"`+rootID+`"},
+ "message":{"type":"message","ts":"`+replyID+`","edited":{"ts":"`+editID+`"},"text":"Changed"}}
+ ]}`)
+	qt.Assert(t, err, qt.IsNil)
+	qt.Assert(t, page.Items, qt.HasLen, 0)
+	qt.Assert(t, page.Skipped, qt.HasLen, 1)
 }

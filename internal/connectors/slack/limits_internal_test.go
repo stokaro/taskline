@@ -200,3 +200,34 @@ func TestSlackReadsTheWholeWindow(t *testing.T) {
 	qt.Assert(t, ok, qt.IsTrue)
 	qt.Assert(t, at, qt.Equals, time.Unix(1_700_000_100, 1000).UTC())
 }
+
+func TestExternalPermalinksRespectThreadAndIdentity(t *testing.T) {
+	t.Parallel()
+	src := contract.Source{Account: "TACME/UONE/acme", Resource: "CPLAN/1700000100.000001"}
+	const prefix = "https://acme.slack.com/archives/CPLAN/p"
+	const root = prefix + "1700000100000001"
+	const reply = prefix + "1700000100000002"
+	const id = "CPLAN:1700000100.000002"
+	const thread = "thread_ts=1700000100.000001"
+	qt.Assert(t, MatchesPermalink(src, "CPLAN:1700000100.000001", root), qt.IsTrue)
+	for link, want := range map[string]bool{
+		reply + "?" + thread + "&cid=CPLAN": true,
+		reply + "?cid=CPLAN&" + thread:      true,
+		root:                                false, reply: false, reply + "?" + thread: false,
+		reply + "?" + thread + "&cid=COTHER":             false,
+		reply + "?" + thread + "&cid=CPLAN&cid=CPLAN":    false,
+		reply + "?" + thread + "&cid=CPLAN&" + thread:    false,
+		reply + "?" + thread + "&cid=CPLAN&extra=1":      false,
+		reply + "?thread_ts=1700000100.000003&cid=CPLAN": false,
+		reply + "?thread_ts=1700000100.000002&cid=CPLAN": false,
+		reply + "?thread_ts=&cid=CPLAN":                  false,
+		reply + "?thread_ts=%&cid=CPLAN":                 false,
+	} {
+		qt.Check(t, MatchesPermalink(src, id, link), qt.Equals, want, qt.Commentf("%s", link))
+	}
+	src.Resource = "CPLAN"
+	qt.Assert(t, MatchesPermalink(src, id, reply), qt.IsTrue)
+	for _, other := range []string{"COTHER:1700000100.000002", "CPLAN", "CPLAN:1700000100.2", "CPLAN:1700000100.000001"} {
+		qt.Check(t, MatchesPermalink(src, other, reply), qt.IsFalse)
+	}
+}

@@ -588,3 +588,16 @@ func TestLocalProfileUsesASeparateSecret(t *testing.T) {
 	c.Assert(got, qt.Contains, recordedID+"/profile "+profile)
 	c.Assert(got, qt.Not(qt.Contains), recordedID+" "+encoded)
 }
+
+func TestSourceCountersCannotBeMixedWithAGatherQuery(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	r, s := recorded(c, func(*local.Config) {})
+	got := r.transcript(s, []exchange{
+		{ipc.MethodSourcesList, `,"include_metrics":true`},
+		{ipc.MethodSourcesList, `,"include_metrics":true,"gather_task_id":"` + taskA + `"`},
+	})
+	c.Assert(got, qt.Contains, `"metrics":{"pending":0,"accepted":2`)
+	c.Assert(got, qt.Contains, "review metrics apply to the entire workspace")
+	c.Assert(r.calls, qt.HasLen, 0)
+}

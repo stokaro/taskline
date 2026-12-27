@@ -116,7 +116,8 @@ echo '`
 				`{"version":1,"indexes":[1]}`, `{"version":2,"indexes":[]}`, `{"version":1,"indexes":[],"title":"forged"}`,
 			} {
 				p := installedcli.Profile{Home: home, Engine: engine, Version: "1.2.3", Executable: executable(t, script+answer+"'")}
-				indexes, err := p.Select(t.Context(), items)
+				indexes, started, err := p.Select(t.Context(), items)
+				qt.Assert(t, started, qt.IsTrue)
 				if strings.HasSuffix(answer, "[0]}") {
 					qt.Assert(t, err, qt.IsNil)
 					qt.Assert(t, indexes, qt.DeepEquals, []int{0})
@@ -127,4 +128,46 @@ echo '`
 			}
 		})
 	}
+}
+
+func TestLocalSelectionFailuresNeverStartTheModel(t *testing.T) {
+	t.Parallel()
+	p := installedcli.Profile{
+		Home: filepath.Join(t.TempDir(), "private"), Engine: "claude", Version: "1.2.3",
+		Executable: executable(t, "echo '9.9.9 (Claude Code)'"),
+	}
+	qt.Assert(t, os.Mkdir(p.Home, 0o700), qt.IsNil)
+	for _, items := range [][]installedcli.Candidate{
+		nil, {{Title: "valid input, wrong version"}}, {{Body: strings.Repeat("x", 48<<10)}},
+	} {
+		_, started, err := p.Select(t.Context(), items)
+		qt.Assert(t, err, qt.IsNotNil)
+		qt.Assert(t, started, qt.IsFalse)
+	}
+	p.Home = "."
+	_, started, err := p.Select(t.Context(), []installedcli.Candidate{{Title: "invalid home"}})
+	qt.Assert(t, err, qt.IsNotNil)
+	qt.Assert(t, started, qt.IsFalse)
+}
+
+func TestSelectionAcceptsTheExactItemAndByteLimits(t *testing.T) {
+	t.Parallel()
+	p := installedcli.Profile{
+		Home: filepath.Join(t.TempDir(), "private"), Engine: "claude", Version: "1.2.3",
+		Executable: executable(t, `if [ "$1" = --version ]; then echo "1.2.3 (Claude Code)"; exit; fi
+cat >/dev/null
+echo '{"version":1,"indexes":[]}'`),
+	}
+	qt.Assert(t, os.Mkdir(p.Home, 0o700), qt.IsNil)
+	const shell = `[{"title":"","body":""}]`
+	items := []installedcli.Candidate{{Body: strings.Repeat("x", (48<<10)-len(shell))}}
+	for _, batch := range [][]installedcli.Candidate{items, make([]installedcli.Candidate, 25)} {
+		indexes, started, err := p.Select(t.Context(), batch)
+		qt.Assert(t, err, qt.IsNil)
+		qt.Assert(t, started, qt.IsTrue)
+		qt.Assert(t, indexes, qt.HasLen, 0)
+	}
+	_, started, err := p.Select(t.Context(), make([]installedcli.Candidate, 26))
+	qt.Assert(t, err, qt.IsNotNil)
+	qt.Assert(t, started, qt.IsFalse)
 }

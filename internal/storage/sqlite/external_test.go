@@ -52,7 +52,8 @@ done
 `
 
 const readPage = `{"version":1,"account":"TACME/UONE/acme","resource":"CPLAN","truncated":false,"items":[
-{"id":"one","revision":"r1","url":"https://acme.slack.com/archives/CPLAN/p123","title":"Review","body":"Please review",
+{"id":"CPLAN:1796115900.000000","revision":"r1","url":"https://acme.slack.com/archives/CPLAN/p1796115900000000",
+"title":"Review","body":"Please review",
 "updated_at":"2026-12-01T09:05:00Z"}]}`
 
 func externalFixture(c *qt.C, e *provenanceEnv, budget string) (func(string) error, *externalStore, domain.SourceConnection) {
@@ -130,6 +131,7 @@ func TestPinnedReadReachesReviewOnlyInItsOwnScope(t *testing.T) {
 		strings.ReplaceAll(readPage, "TACME", "TOTHER"), strings.ReplaceAll(readPage, "CPLAN", "COTHER"),
 		strings.ReplaceAll(readPage, "acme.slack.com", "other.slack.com"), strings.ReplaceAll(readPage, "09:05", "09:15"),
 		strings.ReplaceAll(readPage, "truncated", "unknown"),
+		strings.ReplaceAll(readPage, "CPLAN:", "COTHER:"), strings.ReplaceAll(readPage, "/p1796", "/p1696"),
 	} {
 		c.Assert(scan(bad), qt.IsNotNil)
 	}
@@ -165,7 +167,20 @@ func TestInstalledSelectionReservesAndSettlesBeforeReplaying(t *testing.T) {
 		Workspace: e.ws, Key: e.f.key(), ID: ctl.ID(), ExpectedRevision: ctl.Revision(), Window: time.Hour, WindowTokens: 65536, MaxInFlight: 1,
 	})
 	c.Assert(err, qt.IsNil)
-	scan, _, _ := externalFixture(c, e, ctl.ID().String())
+	scan, secrets, _ := externalFixture(c, e, ctl.ID().String())
+	original := secrets.data
+	c.Assert(scan(strings.ReplaceAll(readPage, "CPLAN:", "COTHER:")), qt.IsNotNil)
+	totals, err := svc.SourceMetrics(ctx, e.owner, e.ws)
+	c.Assert(err, qt.IsNil)
+	c.Assert(totals.AcquisitionAttempts, qt.Equals, int64(0))
+	secrets.data = []byte(strings.ReplaceAll(string(original), "1.2.3", "1.2.4"))
+	c.Assert(scan(readPage), qt.IsNotNil)
+	totals, err = svc.SourceMetrics(ctx, e.owner, e.ws)
+	c.Assert(err, qt.IsNil)
+	c.Assert(totals.AcquisitionAttempts, qt.Equals, int64(1))
+	c.Assert(totals.AcquisitionCharged, qt.Equals, int64(0))
+	c.Assert(totals.UnmeasuredAttempts, qt.Equals, int64(0))
+	secrets.data = original
 	c.Assert(scan(readPage), qt.IsNil)
 	// The previous charge used the entire pool. A repeated read and a
 	// metadata-only revision must still succeed, while a changed body
@@ -185,7 +200,7 @@ func TestInstalledSelectionReservesAndSettlesBeforeReplaying(t *testing.T) {
 	metrics, err := svc.SourceMetrics(ctx, e.owner, e.ws)
 	c.Assert(err, qt.IsNil)
 	c.Assert(metrics, qt.Equals, application.ReviewMetrics{
-		Pending: 1, AcquisitionAttempts: 1, AcquisitionCharged: 65536, UnmeasuredAttempts: 1,
+		Pending: 1, AcquisitionAttempts: 2, AcquisitionCharged: 65536, UnmeasuredAttempts: 1,
 	})
 	env := &collectionEnv{provenanceEnv: e}
 	c.Assert(titlesOf(env.proposals(c)), qt.DeepEquals, []string{"Review"})
