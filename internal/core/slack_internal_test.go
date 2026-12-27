@@ -118,13 +118,20 @@ func (e *threadEnv) evidence(state domain.ProposalState) application.Evidence {
 	return page.Proposals[0].Evidence
 }
 
-// The reply predates the initial window by months. Only the edit is new.
+// The first read stores a September reply. The next hourly scan must
+// find the December edit even though the reply predates its overlap.
 func TestSelectedSlackThreadSurvivesInterruptions(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)
 	e := newThreadEnv(c)
+	initial := e.pass(threadPage{"", 200, `{"ok":true,"messages":[{"type":"message","ts":"` + slackReply + `",
+        "thread_ts":"` + slackRoot + `","text":"Original plan","user":"UMEMBER"}]}`})
+	c.Assert(initial.Changes, qt.Equals, 1)
+	original := e.evidence(domain.ProposalPending)
+	c.Assert(original.Version, qt.Equals, slackReply)
+	e.clock.advance(time.Hour)
 	const edited = `{"type":"message","ts":"` + slackReply + `","thread_ts":"` + slackRoot + `","user":"UMEMBER",
-        "text":"<@UMEMBER> Check the plan","edited":{"ts":"1796115599.000003"}}`
+        "text":"<@UMEMBER> Check the plan","edited":{"ts":"1796119199.000003"}}`
 	first := e.pass(threadPage{"", 200, `{"ok":true,"messages":[` + edited + `],"response_metadata":{"next_cursor":"rest"}}`},
 		threadPage{"rest", 429, "{}"})
 	c.Assert(first.State, qt.Equals, application.RunStateFailed)
@@ -133,10 +140,13 @@ func TestSelectedSlackThreadSurvivesInterruptions(t *testing.T) {
 	c.Assert(first.Coverage, qt.Equals, application.CoveragePartial)
 	c.Assert(first.RetryAt.Before(e.clock.Now().Add(3*time.Minute)), qt.IsFalse)
 	item := e.evidence(domain.ProposalPending)
+	c.Assert(item.ID, qt.Equals, original.ID)
+	c.Assert(item.Revision, qt.Equals, original.Revision+1)
+	c.Assert(item.Body, qt.Equals, "<@UMEMBER> Check the plan")
 	c.Assert(item.ExternalID, qt.Equals, "CPLAN:"+slackReply)
 	c.Assert(item.Thread, qt.Equals, "CPLAN:"+slackRoot)
 	c.Assert(item.URL, qt.Equals, "https://northwind.slack.com/archives/CPLAN/p1790000001000002?cid=CPLAN&thread_ts="+slackRoot)
-	c.Assert(item.Version, qt.Equals, "1796115599.000003")
+	c.Assert(item.Version, qt.Equals, "1796119199.000003")
 	e.clock.advance(179 * time.Second)
 	c.Assert(e.pass().ID, qt.Equals, first.ID)
 	e.clock.advance(first.RetryAt.Sub(e.clock.Now()))
@@ -154,7 +164,7 @@ func TestSelectedSlackThreadSurvivesInterruptions(t *testing.T) {
 
 	e.clock.advance(time.Hour)
 	removed := e.pass(threadPage{"", 200, `{"ok":true,"messages":[{"type":"message","subtype":"message_deleted",
-        "ts":"1796115900.000003","deleted_ts":"` + slackReply + `",
+        "ts":"1796119500.000003","deleted_ts":"` + slackReply + `",
         "previous_message":{"ts":"` + slackReply + `","thread_ts":"` + slackRoot + `"}}]}`})
 	c.Assert(removed.Changes, qt.Equals, 1)
 	gone := e.evidence(domain.ProposalSuperseded)

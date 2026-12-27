@@ -14,8 +14,9 @@ type message struct {
 	Channel   string `json:"channel"`
 	DeletedID string `json:"deleted_ts"`
 	Previous  *struct {
-		ID     string `json:"ts"`
-		Thread string `json:"thread_ts"`
+		Channel string `json:"channel"`
+		ID      string `json:"ts"`
+		Thread  string `json:"thread_ts"`
 	} `json:"previous_message"`
 	Changed *message `json:"message"`
 	Type    string   `json:"type"`
@@ -51,18 +52,22 @@ func digits(value string) bool {
 	return !strings.ContainsFunc(value, func(r rune) bool { return r < '0' || r > '9' })
 }
 
-// An update can repeat the thread in its envelope and previous
-// version. A matching inner message cannot override a contradiction.
-func (m *message) conflictsWithThread(thread string) bool {
-	if thread == "" {
+// A matching inner message cannot override conflicting metadata in
+// the event envelope or the previous version of the message.
+func (m *message) conflictsWithScope(s sourceScope) bool {
+	if m.Channel != "" && m.Channel != s.channel ||
+		m.Previous != nil && m.Previous.Channel != "" && m.Previous.Channel != s.channel {
+		return true
+	}
+	if s.thread == "" {
 		return false
 	}
-	return m.Thread != "" && m.Thread != thread ||
-		m.Previous != nil && m.Previous.Thread != "" && m.Previous.Thread != thread
+	return m.Thread != "" && m.Thread != s.thread ||
+		m.Previous != nil && m.Previous.Thread != "" && m.Previous.Thread != s.thread
 }
 
 func (m *message) item(s sourceScope) (contract.Item, bool) {
-	if m.Type != "message" || m.Channel != "" && m.Channel != s.channel || m.conflictsWithThread(s.thread) {
+	if m.Type != "message" || m.conflictsWithScope(s) {
 		return contract.Item{}, false
 	}
 	switch m.Subtype {

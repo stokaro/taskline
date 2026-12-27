@@ -202,3 +202,20 @@ func TestChannelIncludesRepliesFromDifferentThreads(t *testing.T) {
 	qt.Assert(t, page.Items, qt.HasLen, 2)
 	qt.Assert(t, page.Skipped, qt.HasLen, 0)
 }
+
+func TestChannelRejectsEventsWithAnotherPreviousChannel(t *testing.T) {
+	t.Parallel()
+	req := fixtureRequest(t, channel)
+	page, err := slackPage(t, req, `{"ok":true,"messages":[
+        {"type":"message","subtype":"message_changed","previous_message":{"ts":"`+replyID+`","channel":"COTHER"},
+         "message":{"type":"message","ts":"`+replyID+`","edited":{"ts":"`+editID+`"},"text":"Changed"}},
+        {"type":"message","subtype":"message_deleted","ts":"1700000110.000001","deleted_ts":"`+replyID+`",
+         "previous_message":{"ts":"`+replyID+`","channel":"COTHER"}},
+        {"type":"message","subtype":"message_deleted","ts":"1700000110.000003","deleted_ts":"`+rootID+`",
+         "previous_message":{"ts":"`+rootID+`","channel":"`+channel+`"}}
+    ]}`)
+	qt.Assert(t, err, qt.IsNil)
+	qt.Assert(t, page.Items, qt.HasLen, 1)
+	qt.Assert(t, page.Items[0].ExternalID, qt.Equals, channel+":"+rootID)
+	qt.Assert(t, page.Skipped, qt.HasLen, 2)
+}
