@@ -17,7 +17,7 @@ import (
 
 // newRecordsEnv returns a store with a record of every kind that Phase 1
 // added: evidence with its revisions, a proposal, a schedule with a run,
-// context items on a task and on a group with their changes, a review
+// context items with seen and deferred changes, a review
 // with a source check, a channel, and a credential with an attempt.
 func newRecordsEnv(c *qt.C) *collectionEnv {
 	c.Helper()
@@ -30,6 +30,13 @@ func newRecordsEnv(c *qt.C) *collectionEnv {
 	recordSourceContextItem(c, e, "a", "The review is December 10.", target)
 	recordContextChange(c, e.provenanceEnv, group, domain.ContextItem{}, "The office moves in May.")
 	markOnlyContextChange(c, e.provenanceEnv, group, changesOfContext(c, e.provenanceEnv, group))
+	page := changesOfContext(c, e.provenanceEnv, target)
+	c.Assert(page.Changes, qt.HasLen, 1)
+	_, err := e.svc.RecordContextFeedback(bounded(c), e.owner, application.ContextFeedback{
+		Workspace: e.ws, Key: e.f.key(), Target: target, ChangeIDs: []int64{page.Changes[0].Change.Sequence},
+		Decision: application.FeedbackDecision{Action: "defer", DeferSeconds: 3600},
+	})
+	c.Assert(err, qt.IsNil)
 	e.put("a", "Review date December 12", 11)
 	e.scan(c)
 
@@ -107,6 +114,10 @@ func TestTheUpgradeScanReadsEveryRecord(t *testing.T) {
 			"context change acknowledgement", "context acknowledgement precedes its exposure",
 			`UPDATE context_change_reads SET seen_at = ` + past,
 		},
+		// Keep the SQL ordering constraint intact so the restore scan checks each timestamp.
+		{"context feedback", ".*parse a stored time.*", `UPDATE context_feedback SET recorded_at = '0000-invalid'`},
+		{"context feedback", ".*parse a stored time.*", `UPDATE context_feedback SET defer_until = 'soon'`},
+		{"context feedback", "invalid feedback delay", `UPDATE context_feedback SET defer_until = substr(defer_until,1,19) || '.123456Z'`},
 		{"review condition", ".*soon.*", `UPDATE review_conditions SET updated_at = 'soon'`},
 		{
 			"review condition", "the active reminder must use the waiting review time",
