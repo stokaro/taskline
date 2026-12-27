@@ -182,7 +182,14 @@ func (s *Server) refreshSource(ctx context.Context, actor application.Actor, par
 	if len(errs) > 0 {
 		return nil, domain.JoinInvalid(errs...)
 	}
-	return s.mutated(s.cfg.Service.RefreshSource(ctx, actor, cmd))
+	result, err := s.cfg.Service.RefreshSource(ctx, actor, cmd)
+	if err == nil && !result.Replayed {
+		select {
+		case s.cfg.SourceWake <- struct{}{}:
+		default:
+		}
+	}
+	return s.mutated(result, err)
 }
 
 func (s *Server) listProposals(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error) {

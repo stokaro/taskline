@@ -54,6 +54,7 @@ type sourceScheduler struct {
 	owner     application.Actor
 	clock     clock.Clock
 	log       *slog.Logger
+	wake      <-chan struct{}
 	// pruned is when the last pass cleared expired evidence.
 	pruned time.Time
 }
@@ -251,6 +252,22 @@ func (s *sourceScheduler) wait(ctx context.Context, wss []domain.WorkspaceID) ti
 	return max(wait, sourceMinWait)
 }
 
+// waitForPass leaves schedule and retry authority with the next pass. A burst
+// of Gather requests can wake an idle scheduler, but can never make it
+// poll faster than sourceMinWait or bypass an existing backoff.
+func (s *sourceScheduler) waitForPass(ctx context.Context, delay time.Duration) error {
+	timer := s.clock.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return context.Cause(ctx)
+	case <-timer.C():
+		return nil
+	case <-s.wake:
+		return clock.Sleep(ctx, s.clock, sourceMinWait)
+	}
+}
+
 // runSources runs the scheduler's passes until ctx is done or the
 // returned function is called, which waits for a pass in progress. The
 // context is checked at the head of the loop and a failed sleep ends it,
@@ -264,7 +281,7 @@ func runSources(ctx context.Context, s *sourceScheduler) (stop func()) {
 		s.recover(ctx)
 		for ctx.Err() == nil {
 			wait := s.pass(ctx)
-			if clock.Sleep(ctx, s.clock, wait) != nil {
+			if s.waitForPass(ctx, wait) != nil {
 				return
 			}
 		}
