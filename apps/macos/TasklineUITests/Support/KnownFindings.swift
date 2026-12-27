@@ -105,7 +105,10 @@ final class KnownFindings {
 
     init(_ app: XCUIApplication) {
         self.app = app
-        editing = app.textFields.matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch.exists
+        let focused = NSPredicate(format: "hasKeyboardFocus == true")
+        editing =
+            app.textFields.matching(focused).firstMatch.exists
+            || app.searchFields.matching(focused)["openQuickly.field"].exists
         titles = app.windows.allElementsBoundByIndex.flatMap { window in
             var titles: [(String, CGRect)] = []
             let toolbar = window.toolbars.firstMatch
