@@ -1,15 +1,15 @@
 {
   "internal/ai/inference": {
-    "efficacy": 97.32,
-    "coverage": 67.42
+    "efficacy": 98.26,
+    "coverage": 78.54
   },
   "internal/ai/inference/anthropic": {
-    "efficacy": 93.33,
+    "efficacy": 96.67,
     "coverage": 85.71
   },
   "internal/ai/inference/internal/probe": {
-    "efficacy": 0,
-    "coverage": 0
+    "efficacy": 100,
+    "coverage": 95.83
   },
   "internal/ai/inference/internal/wire": {
     "efficacy": 100,
@@ -28,16 +28,16 @@
     "coverage": 100
   },
   "internal/channelrouting": {
-    "efficacy": 95.65,
+    "efficacy": 97.83,
     "coverage": 59.74
   },
   "internal/channels": {
     "efficacy": 100,
-    "coverage": 80.39
+    "coverage": 81.18
   },
   "internal/channels/runner": {
     "efficacy": 100,
-    "coverage": 81.03
+    "coverage": 84.48
   },
   "internal/channels/telegram": {
     "efficacy": 100,
@@ -45,15 +45,15 @@
   },
   "internal/cli": {
     "efficacy": 100,
-    "coverage": 99.54
+    "coverage": 99.65
   },
   "internal/config": {
     "efficacy": 100,
     "coverage": 100
   },
   "internal/connectors/collector": {
-    "efficacy": 0,
-    "coverage": 0
+    "efficacy": 100,
+    "coverage": 26.21
   },
   "internal/connectors/contract": {
     "efficacy": 97.84,
@@ -73,7 +73,7 @@
   },
   "internal/connectors/github": {
     "efficacy": 100,
-    "coverage": 89.29
+    "coverage": 91.53
   },
   "internal/connectors/gmail": {
     "efficacy": 100,
@@ -81,19 +81,19 @@
   },
   "internal/connectors/jira": {
     "efficacy": 100,
-    "coverage": 92.31
+    "coverage": 92.52
   },
   "internal/connectors/linear": {
     "efficacy": 100,
     "coverage": 86.05
   },
   "internal/connectors/schedule": {
-    "efficacy": 94.68,
+    "efficacy": 97.87,
     "coverage": 94
   },
   "internal/connectors/slack": {
     "efficacy": 100,
-    "coverage": 89.69
+    "coverage": 91.8
   },
   "internal/core": {
     "efficacy": 100,
@@ -101,7 +101,7 @@
   },
   "internal/domain": {
     "efficacy": 100,
-    "coverage": 97.06
+    "coverage": 97.33
   },
   "internal/flows": {
     "efficacy": 100,
@@ -116,15 +116,15 @@
     "coverage": 100
   },
   "internal/platform/hangup": {
-    "efficacy": 93.33,
-    "coverage": 68.18
+    "efficacy": 100,
+    "coverage": 68.42
   },
   "internal/platform/ids": {
     "efficacy": 100,
     "coverage": 100
   },
   "internal/platform/installedcli": {
-    "efficacy": 94.44,
+    "efficacy": 95.56,
     "coverage": 90
   },
   "internal/platform/logredact": {
@@ -133,15 +133,15 @@
   },
   "internal/platform/privfile": {
     "efficacy": 100,
-    "coverage": 82.46
+    "coverage": 83.33
   },
   "internal/platform/procexec": {
     "efficacy": 100,
-    "coverage": 95.45
+    "coverage": 100
   },
   "internal/platform/runtime": {
-    "efficacy": 99.01,
-    "coverage": 87.07
+    "efficacy": 100,
+    "coverage": 92
   },
   "internal/platform/tz": {
     "efficacy": 100,
@@ -153,26 +153,26 @@
   },
   "internal/storage/migrations": {
     "efficacy": 100,
-    "coverage": 92.16
+    "coverage": 96.88
   },
   "internal/storage/sqlite": {
     "efficacy": 100,
-    "coverage": 94.47
+    "coverage": 97.31
   },
   "internal/transport/local": {
     "efficacy": 100,
-    "coverage": 86.68
+    "coverage": 87.99
   },
   "internal/transport/local/ipc": {
     "efficacy": 100,
-    "coverage": 44.83
+    "coverage": 62.82
   },
   "internal/transport/mcp": {
     "efficacy": 100,
-    "coverage": 94.02
+    "coverage": 94.91
   },
   "internal/transport/mcpclient": {
-    "efficacy": 94.44,
-    "coverage": 97.3
+    "efficacy": 96.63,
+    "coverage": 97.8
   }
 }
