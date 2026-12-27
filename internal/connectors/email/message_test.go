@@ -1,6 +1,7 @@
 package email_test
 
 import (
+	"mime"
 	"testing"
 	"time"
 
@@ -18,7 +19,7 @@ func TestMailboxExcerpt(t *testing.T) {
 		ID: "first", ThreadID: "discussion", Revision: "r2", CreatedAt: at, UpdatedAt: at.Add(time.Hour),
 		URL: "https://mail.example.test/discussion", Snippet: "What changed?",
 		Headers: []email.Header{
-			{Name: "sUBJEct", Value: "=?UTF-8?Q?Caf=C3=A9?="},
+			{Name: "SUBJECT", Value: mime.QEncoding.Encode("UTF-8", "Café")},
 			{Name: "FROM", Value: "Example Sender <sender@example.test>"},
 			{Name: "To", Value: "recipient@example.test"},
 			{Name: "Message-ID", Value: "<another@example.test>"},
