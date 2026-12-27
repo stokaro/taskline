@@ -228,6 +228,71 @@ struct PanelDraftTests {
         await store.prepareForQuit()
     }
 
+    @Test func gatherWaitsForDurableCreationAndSendsOnlyIdentifiers() async throws {
+        core.state.withLock {
+            $0.hello.methods.append(IPC.Method.sourcesList.rawValue)
+            $0.invalidTitles.insert("Refused")
+        }
+        let store = await started()
+        store.openDraft(.panel)
+        store.setCaptureAssistance(.gather)
+        store.setDraft("Refused", for: .panel)
+        store.capture(from: .panel)
+        await eventually { store.pendingCount == 0 }
+        #expect(core.calls(.sourcesList).isEmpty)
+        #expect(core.tasks.isEmpty)
+
+        store.openDraft(.panel)
+        store.setDraft("Supplier plan", for: .panel)
+        store.setCaptureAssistance(.gather)
+        store.capture(from: .panel)
+        await eventually { core.calls(.sourcesList).count == 1 }
+        let saved = try #require(core.tasks.values.first)
+        #expect(saved.title == "Supplier plan")
+        #expect(core.calls(.sourcesList).first?.key == saved.id)
+
+        store.openDraft(.panel)
+        store.setCaptureAssistance(.remind)
+        store.setDraft("Another request", for: .panel)
+        store.capture(from: .panel)
+        await eventually { store.pendingCount == 0 }
+        #expect(core.tasks.count == 2)
+        #expect(core.calls(.sourcesList).count == 1)
+        await store.prepareForQuit()
+    }
+
+    @Test func gatherIsPerDestinationAndTravelsWithTheQueuedCapture() async throws {
+        let store = await started()
+        let group = "bff04280-4297-4ab4-9174-854a28aae8d4"
+        store.openDraft(.panel)
+        #expect(store.captureAssistance == .off)
+        store.setCaptureAssistance(.remind)
+        store.setCaptureGroup(group)
+        store.setCaptureAssistance(.gather)
+        store.includeSource("excluded", forGroup: group, enabled: false)
+        store.setCaptureGroup(nil)
+        #expect(store.captureAssistance == .remind)
+        #expect(store.includesSource("excluded", forGroup: nil))
+        store.setCaptureGroup(group)
+        store.setDraft("Review the launch plan", for: .panel)
+        await store.prepareForQuit()
+
+        let relaunched = await started()
+        #expect(relaunched.captureAssistance == .gather)
+        #expect(!relaunched.includesSource("excluded", forGroup: group))
+        relaunched.capture(from: .panel)
+        let entry = try #require(relaunched.state.outbox.first)
+        #expect(entry.gatherAfterSave == true)
+        guard case .create(let params) = entry.kind else {
+            Issue.record("the queued change must create a task")
+            return
+        }
+        #expect(params.collectionGuide == true)
+        #expect(params.title == "Review the launch plan")
+        #expect(TaskStore.terms("Plan, план 123!") == ["plan", "план"])
+        await relaunched.prepareForQuit()
+    }
+
     @Test func personalCaptureInAnOrganizationGroupSurvivesRelaunch() async throws {
         let store = await started()
         let group = "bff04280-4297-4ab4-9174-854a28aae8d4"

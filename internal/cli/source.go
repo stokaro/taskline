@@ -20,6 +20,7 @@ func sourceCmd(env Env) *cobra.Command {
 }
 
 func sourceListCmd(env Env) *cobra.Command {
+	var task string
 	var asJSON bool
 	cmd := &cobra.Command{
 		Use: listUse, Short: "List registered sources and schedules", Args: cobra.NoArgs,
@@ -29,12 +30,14 @@ func sourceListCmd(env Env) *cobra.Command {
 				return err
 			}
 			var out ipc.ListSourcesResult
-			if callErr := s.cl.Call(cmd.Context(), ipc.MethodSourcesList, ipc.ListSourcesParams{WorkspaceID: s.ws}, &out); callErr != nil {
+			in := ipc.ListSourcesParams{WorkspaceID: s.ws, GatherTaskID: task}
+			if callErr := s.cl.Call(cmd.Context(), ipc.MethodSourcesList, in, &out); callErr != nil {
 				return s.close(callErr)
 			}
 			return s.close(printer{env.Stdout, asJSON}.sourceSchedules(out))
 		},
 	}
+	cmd.Flags().StringVar(&task, "gather-task", "", "list only enabled scopes eligible for this saved task")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print the sources and schedules as JSON")
 	return cmd
 }
@@ -192,6 +195,7 @@ func (f *sourceScheduleFlags) schedule(cmd *cobra.Command) (ipc.Schedule, error)
 func wholeSeconds(d time.Duration) bool { return d > 0 && d%time.Second == 0 }
 
 func sourceRefreshCmd(env Env) *cobra.Command {
+	var task string
 	var flags mutationFlags
 	cmd := &cobra.Command{
 		Use: "refresh CONNECTION_ID RESOURCE", Short: "Request a refresh of one source resource", Args: cobra.ExactArgs(2),
@@ -204,11 +208,15 @@ func sourceRefreshCmd(env Env) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			params := ipc.RefreshSourceParams{WorkspaceID: s.ws, IdempotencyKey: k, ConnectionID: args[0], Resource: args[1]}
+			params := ipc.RefreshSourceParams{
+				GatherTaskID: task,
+				WorkspaceID:  s.ws, IdempotencyKey: k, ConnectionID: args[0], Resource: args[1],
+			}
 			return s.close(s.mutate(cmd.Context(), printer{env.Stdout, flags.asJSON}, expectation{}, ipc.MethodSourcesRefresh,
 				retryFlags(k), params))
 		},
 	}
+	cmd.Flags().StringVar(&task, "gather-task", "", "recheck this saved task against the source policy")
 	flags.register(cmd)
 	return cmd
 }

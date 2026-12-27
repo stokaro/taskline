@@ -16,6 +16,7 @@ import (
 // SourceService runs the client commands and queries of the source
 // scheduler and of capture proposals.
 type SourceService interface {
+	GatherSources(ctx context.Context, actor application.Actor, ws domain.WorkspaceID, id domain.TaskID) (application.SourceOverview, error)
 	AddSource(ctx context.Context, actor application.Actor, cmd application.AddSource) (application.MutationResult, error)
 	GetSourceConnection(
 		ctx context.Context, actor application.Actor, ws domain.WorkspaceID, id domain.SourceConnectionID,
@@ -71,7 +72,16 @@ func (s *Server) listSources(ctx context.Context, actor application.Actor, param
 	if err != nil {
 		return nil, err
 	}
-	overview, err := s.cfg.Service.ListSourceOverview(ctx, actor, ws)
+	var overview application.SourceOverview
+	if p.GatherTaskID != "" {
+		id, parseErr := domain.ParseTaskID(p.GatherTaskID)
+		if parseErr != nil {
+			return nil, invalidParams(parseErr)
+		}
+		overview, err = s.cfg.Service.GatherSources(ctx, actor, ws, id)
+	} else {
+		overview, err = s.cfg.Service.ListSourceOverview(ctx, actor, ws)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -152,6 +162,7 @@ func (s *Server) refreshSource(ctx context.Context, actor application.Actor, par
 	}
 	cmd := application.RefreshSource{Resource: p.Resource}
 	var errs []error
+	cmd.GatherTask, errs = parseOptional(errs, "gather_task_id", p.GatherTaskID, domain.ParseTaskID)
 	cmd.Workspace, errs = parse(errs, "workspace_id", p.WorkspaceID, domain.ParseWorkspaceID)
 	cmd.Key, errs = parse(errs, "idempotency_key", p.IdempotencyKey, domain.ParseIdempotencyKey)
 	cmd.Connection, errs = parse(errs, "connection_id", p.ConnectionID, domain.ParseSourceConnectionID)

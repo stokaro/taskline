@@ -2,11 +2,14 @@ package local
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json/jsontext"
 	"errors"
 	"log/slog"
+	"strings"
 
 	"github.com/stokaro/taskline/internal/application"
+	"github.com/stokaro/taskline/internal/connectors/collector"
 	"github.com/stokaro/taskline/internal/connectors/contract"
 	"github.com/stokaro/taskline/internal/domain"
 	"github.com/stokaro/taskline/internal/transport/local/ipc"
@@ -74,11 +77,23 @@ func (s *Server) setSourceToken(ctx context.Context, actor application.Actor, pa
 	if s.cfg.SourceTokens == nil {
 		return nil, &secretStoreError{msg: "the core cannot save source tokens on this platform"}
 	}
-	ref, err := contract.SecretRef(source.ID(), "")
+	value := []byte(p.Token.Reveal())
+	part := ""
+	if encoded, ok := strings.CutPrefix(p.Token.Reveal(), ipc.ProfilePrefix); ok {
+		if !actor.Client.IsZero() {
+			return nil, application.ErrForbidden
+		}
+		value, err = base64.RawStdEncoding.DecodeString(encoded)
+		if err != nil || collector.CheckProfile(value, source) != nil {
+			return nil, domain.Invalid("token", domain.ReasonInvalidValue, "invalid or mismatched private source profile")
+		}
+		part = "profile"
+	}
+	ref, err := contract.SecretRef(source.ID(), part)
 	if err != nil {
 		return nil, err
 	}
-	if err := s.cfg.SourceTokens.Put(ctx, ref, []byte(p.Token.Reveal())); err != nil {
+	if err := s.cfg.SourceTokens.Put(ctx, ref, value); err != nil {
 		return nil, &secretStoreError{cause: contract.ErrSecretUnavailable, msg: "could not save the source token"}
 	}
 	return ipc.SourceConnectionOf(source), nil

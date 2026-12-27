@@ -3,6 +3,7 @@ package mcpclient_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	qt "github.com/frankban/quicktest"
@@ -104,7 +105,35 @@ while IFS= read -r line; do
                 *) reply '"result":{"resultType":"complete","nextCursor":"more","tools":[{"name":"read_issue",'\
 '"inputSchema":{"type":"object"},"annotations":{"readOnlyHint":true,"destructiveHint":false}}]}' ;;
             esac ;;
-        *'"method":"tools/call"'*) printf 'tool called\n' >> "$launches"; exit 7 ;;
+        *'"method":"tools/call"'*) printf 'tool called\n' >> "$launches"
+            reply '"result":{"resultType":"complete","content":[{"type":"text","text":"read result"}]}' ;;
     esac
 done
 `
+
+func TestReadChecksTheCurrentToolBeforeCalling(t *testing.T) {
+	t.Parallel()
+	for _, mode := range []string{"modern", "legacy"} {
+		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
+			spec, launches := fakeStdio(t, mode)
+			inv, err := mcpclient.InspectStdio(t.Context(), spec)
+			qt.Assert(t, err, qt.IsNil)
+			for _, r := range []mcpclient.Read{
+				{Name: "read_issue", Definition: "changed"},
+				{Name: "write_issue", Definition: inv.Tools[1].Definition},
+				{Name: "read_issue", Definition: inv.Tools[0].Definition, Classification: "write"},
+			} {
+				_, err = mcpclient.ReadStdio(t.Context(), spec, r)
+				qt.Assert(t, err, qt.IsNotNil)
+			}
+			assertLaunches(t, launches, strings.Repeat("start\n", 4))
+			body, err := mcpclient.ReadStdio(t.Context(), spec, mcpclient.Read{
+				Name: "read_issue", Definition: inv.Tools[0].Definition, Arguments: map[string]any{},
+			})
+			qt.Assert(t, err, qt.IsNil)
+			qt.Assert(t, string(body), qt.Equals, "read result")
+			assertLaunches(t, launches, strings.Repeat("start\n", 5)+"tool called\n")
+		})
+	}
+}

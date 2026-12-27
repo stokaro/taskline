@@ -241,7 +241,8 @@ func SourceRunOf(r application.SourceRun) SourceRun {
 
 // ListSourcesParams asks for the schedules of a workspace.
 type ListSourcesParams struct {
-	WorkspaceID string `json:"workspace_id" jsonschema:"format=uuid"`
+	GatherTaskID string `json:"gather_task_id,omitzero" jsonschema:"format=uuid"`
+	WorkspaceID  string `json:"workspace_id" jsonschema:"format=uuid"`
 }
 
 // ListSourcesResult lists the schedules of the workspace by connection and
@@ -283,6 +284,7 @@ type SetSourceScheduleParams struct {
 // RefreshSourceParams asks for a refresh of a collection scope outside its
 // schedule.
 type RefreshSourceParams struct {
+	GatherTaskID   string `json:"gather_task_id,omitzero" jsonschema:"format=uuid"`
 	WorkspaceID    string `json:"workspace_id" jsonschema:"format=uuid"`
 	IdempotencyKey string `json:"idempotency_key" jsonschema:"format=uuid"`
 	ConnectionID   string `json:"connection_id" jsonschema:"format=uuid"`

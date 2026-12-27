@@ -79,3 +79,38 @@ func TestInspectHTTPReportsAuthorizationAndIgnoresRedirects(t *testing.T) {
 		qt.Assert(t, err, qt.ErrorMatches, "select an HTTPS MCP endpoint without credentials, a query or a fragment")
 	}
 }
+
+func TestReadStaysOnThePinnedEndpoint(t *testing.T) {
+	t.Parallel()
+	sdk := mcpsdk.NewServer(&mcpsdk.Implementation{Name: "fixture", Version: "1"}, nil)
+	var calls, missing atomic.Int64
+	tool := &mcpsdk.Tool{Name: "list", InputSchema: map[string]any{"type": "object"}}
+	sdk.AddTool(tool, func(context.Context, *mcpsdk.CallToolRequest) (*mcpsdk.CallToolResult, error) {
+		calls.Add(1)
+		return &mcpsdk.CallToolResult{Content: []mcpsdk.Content{&mcpsdk.TextContent{Text: "ok"}}}, nil
+	})
+	h := mcpsdk.NewStreamableHTTPHandler(func(*http.Request) *mcpsdk.Server { return sdk }, &mcpsdk.StreamableHTTPOptions{Stateless: true})
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer synthetic" {
+			missing.Add(1)
+		}
+		h.ServeHTTP(w, r)
+	}))
+	t.Cleanup(server.Close)
+	tr := authorizedTransport{endpoint: server.URL, bearer: "synthetic", base: server.Client().Transport}
+	inv, err := inspectHTTP(t.Context(), server.URL, tr)
+	qt.Assert(t, err, qt.IsNil)
+	request := Read{Name: "list", Definition: inv.Tools[0].Definition, Arguments: map[string]any{}}
+	call := &readCall{Read: request}
+	_, err = httpSession(t.Context(), server.URL, tr, call)
+	qt.Assert(t, err, qt.IsNotNil)
+	qt.Assert(t, calls.Load(), qt.Equals, int64(0))
+	call.Classification = "read"
+	_, err = httpSession(t.Context(), server.URL, tr, call)
+	qt.Assert(t, err, qt.IsNil)
+	qt.Assert(t, string(call.result), qt.Equals, "ok")
+	_, err = httpSession(t.Context(), server.URL+"/other", tr, call)
+	qt.Assert(t, err, qt.IsNotNil)
+	qt.Assert(t, calls.Load(), qt.Equals, int64(1))
+	qt.Assert(t, missing.Load(), qt.Equals, int64(0))
+}

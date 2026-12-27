@@ -14,6 +14,10 @@ const (
 	MethodSourcesSetToken = "sources.set_token"
 )
 
+// ProfilePrefix marks a base64-encoded local launcher profile on the
+// write-only source secret transport. An MCP session cannot install one.
+const ProfilePrefix = "taskline-profile-v1."
+
 // AcquisitionEngine identifies which implementation uses the identity.
 type AcquisitionEngine string
 

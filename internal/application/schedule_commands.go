@@ -211,6 +211,7 @@ func (s *Service) ScheduleSource(ctx context.Context, actor Actor, cmd ScheduleS
 // RefreshSource asks a client to refresh a collection scope outside its
 // schedule.
 type RefreshSource struct {
+	GatherTask domain.TaskID
 	Workspace  domain.WorkspaceID
 	Key        domain.IdempotencyKey
 	Connection domain.SourceConnectionID
@@ -235,7 +236,8 @@ func (s *Service) RefreshSource(ctx context.Context, actor Actor, cmd RefreshSou
 	hash, err := requestHash(CommandRefreshSource, cmd.Workspace, struct {
 		Connection string `json:"connection_id"`
 		Resource   string `json:"resource"`
-	}{cmd.Connection.String(), cmd.Resource})
+		GatherTask string `json:"gather_task_id,omitzero"`
+	}{cmd.Connection.String(), cmd.Resource, cmd.GatherTask.String()})
 	if err != nil {
 		return MutationResult{}, err
 	}
@@ -245,6 +247,9 @@ func (s *Service) RefreshSource(ctx context.Context, actor Actor, cmd RefreshSou
 			held, err := scheduleOf(ctx, tx, actor.Principal, cmd.Workspace, cmd.Connection, cmd.Resource)
 			if err != nil {
 				return applied{}, err
+			}
+			if refused := checkGatherRefresh(ctx, tx, cmd, &held); refused != nil {
+				return applied{}, refused
 			}
 			next, err := refreshed(held, now)
 			if err != nil {

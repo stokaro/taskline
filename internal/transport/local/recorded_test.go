@@ -416,6 +416,7 @@ func succeeding() []exchange {
 		{ipc.MethodContextItemsRecord, withKey + withTask + `,"expected_revision":1,"observed_at":"2026-12-01T09:00:00Z",
 			"statement":{"kind":"fact","state":"current","text":"Due Friday","evidence":[{"evidence_id":"` + recordedID + `","revision":2}]}`},
 		{ipc.MethodContextChanges, withTask + `,"after":3,"limit":5`},
+		{ipc.MethodContextFeedback, withKey + withTask + `,"change_ids":[4,5],"action":"suppress"`},
 		{ipc.MethodContextMarkSeen, withKey + withTask + `,"change_ids":[4,5]`},
 	}
 }
@@ -560,4 +561,10 @@ func TestStoredKeysReportASecretStoreFailure(t *testing.T) {
 	got = r.transcript(s, []exchange{{ipc.MethodSourcesSetToken, `,"connection_id":"` + recordedID + `","token":"synthetic-token"`}})
 	c.Assert(got, qt.Contains, "could not save the source token")
 	c.Assert(logs.find("source secret store call failed"), qt.HasLen, 1)
+}
+
+func (r *recorder) RecordContextFeedback(
+	_ context.Context, _ application.Actor, cmd application.ContextFeedback,
+) (application.MutationResult, error) {
+	return r.done("RecordContextFeedback", cmd)
 }

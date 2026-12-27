@@ -12,6 +12,7 @@ import (
 	qt "github.com/frankban/quicktest"
 
 	"github.com/stokaro/taskline/internal/ai/inference"
+	"github.com/stokaro/taskline/internal/application"
 	"github.com/stokaro/taskline/internal/channels"
 	"github.com/stokaro/taskline/internal/channels/runner"
 	"github.com/stokaro/taskline/internal/connectors/contract"
@@ -42,9 +43,9 @@ func TestChannelWiring(t *testing.T) {
 func TestSourceAdapterWiring(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)
-	builtins, err := sourceAdapters(Options{Secrets: new(secrets.Memory)})
+	builtins, err := sourceAdapters(Options{Secrets: new(secrets.Memory)}, new(application.Service))
 	c.Assert(err, qt.IsNil)
-	none, err := sourceAdapters(Options{})
+	none, err := sourceAdapters(Options{}, new(application.Service))
 	c.Assert(err, qt.IsNil)
 	for _, provider := range []string{"github", "gmail", "jira", "linear", "slack"} {
 		_, ok := builtins.Adapter(domain.EngineAPI, provider)
@@ -54,7 +55,7 @@ func TestSourceAdapterWiring(t *testing.T) {
 	}
 	given, err := contract.NewRegistry(fake.New(fake.Config{Provider: "notes"}))
 	c.Assert(err, qt.IsNil)
-	got, err := sourceAdapters(Options{Adapters: given, Secrets: new(secrets.Memory)})
+	got, err := sourceAdapters(Options{Adapters: given, Secrets: new(secrets.Memory)}, new(application.Service))
 	c.Assert(err, qt.IsNil)
 	_, ok := got.Adapter(domain.EngineAPI, "github")
 	c.Assert(ok, qt.IsFalse, qt.Commentf("the options replace the built-in adapters"))

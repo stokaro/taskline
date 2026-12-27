@@ -77,6 +77,7 @@ private struct TaskFields: View {
             DeadlineEditor(task: task)
             if task.collectionGuide == true {
                 CollectionGuideSection(task: task)
+                GatherSection(task: task)
             }
             ReminderEditor(task: task)
             if store.canPlanReviews { ReviewSection(task: task) }

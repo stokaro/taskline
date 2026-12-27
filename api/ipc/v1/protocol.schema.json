@@ -1656,6 +1656,17 @@
           "format": "date-time",
           "type": "string"
         },
+        "deferred_until": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "feedback": {
+          "type": "string"
+        },
+        "feedback_reason": {
+          "maxLength": 200,
+          "type": "string"
+        },
         "source": {
           "$ref": "#/$defs/ContextEvidenceRef"
         },
@@ -1684,6 +1695,9 @@
         "group_id": {
           "format": "uuid",
           "type": "string"
+        },
+        "held": {
+          "type": "boolean"
         },
         "limit": {
           "maximum": 20,
@@ -1814,6 +1828,55 @@
       "required": [
         "evidence_id",
         "revision"
+      ],
+      "type": "object"
+    },
+    "ContextFeedbackParams": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "change_ids": {
+          "items": {
+            "type": "integer"
+          },
+          "maxItems": 20,
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "defer_seconds": {
+          "maximum": 2592000,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "group_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "reason": {
+          "maxLength": 200,
+          "type": "string"
+        },
+        "task_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "idempotency_key",
+        "change_ids",
+        "action"
       ],
       "type": "object"
     },
@@ -3954,6 +4017,10 @@
     "ListSourcesParams": {
       "additionalProperties": false,
       "properties": {
+        "gather_task_id": {
+          "format": "uuid",
+          "type": "string"
+        },
         "workspace_id": {
           "format": "uuid",
           "type": "string"
@@ -5046,6 +5113,10 @@
       "additionalProperties": false,
       "properties": {
         "connection_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "gather_task_id": {
           "format": "uuid",
           "type": "string"
         },
@@ -7836,6 +7907,10 @@
       "context.changes": {
         "params": "#/$defs/ContextChangesParams",
         "result": "#/$defs/ContextChangesResult"
+      },
+      "context.feedback": {
+        "params": "#/$defs/ContextFeedbackParams",
+        "result": "#/$defs/MutationResult"
       },
       "context.get": {
         "params": "#/$defs/GetContextParams",

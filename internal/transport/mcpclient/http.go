@@ -24,6 +24,10 @@ func InspectHTTP(ctx context.Context, endpoint string) (Inspection, error) {
 }
 
 func inspectHTTP(ctx context.Context, endpoint string, httpTransport http.RoundTripper) (Inspection, error) {
+	return httpSession(ctx, endpoint, httpTransport, nil)
+}
+
+func httpSession(ctx context.Context, endpoint string, httpTransport http.RoundTripper, call *readCall) (Inspection, error) {
 	u, err := url.Parse(endpoint)
 	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.ForceQuery ||
 		u.RawQuery != "" || strings.Contains(endpoint, "#") {
@@ -35,9 +39,9 @@ func inspectHTTP(ctx context.Context, endpoint string, httpTransport http.RoundT
 	client := &http.Client{Transport: state, CheckRedirect: func(*http.Request, []*http.Request) error {
 		return http.ErrUseLastResponse
 	}}
-	out, timedOut, err := inspectHTTPVersion(ctx, u.String(), client, modernProtocol)
+	out, timedOut, err := inspectHTTPVersion(ctx, u.String(), client, modernProtocol, call)
 	if timedOut && ctx.Err() == nil && !state.authorizationRequired.Load() {
-		out, _, err = inspectHTTPVersion(ctx, u.String(), client, legacyProtocol)
+		out, _, err = inspectHTTPVersion(ctx, u.String(), client, legacyProtocol, call)
 	}
 	if err != nil && state.authorizationRequired.Load() {
 		return Inspection{}, ErrAuthorizationRequired
@@ -46,7 +50,7 @@ func inspectHTTP(ctx context.Context, endpoint string, httpTransport http.RoundT
 }
 
 func inspectHTTPVersion(
-	ctx context.Context, endpoint string, client *http.Client, version string,
+	ctx context.Context, endpoint string, client *http.Client, version string, call *readCall,
 ) (out Inspection, timedOut bool, err error) {
 	base := &mcpsdk.StreamableClientTransport{
 		Endpoint: endpoint, HTTPClient: client, DisableStandaloneSSE: true, MaxRetries: -1, MaxEventSize: 512 << 10,
@@ -64,7 +68,7 @@ func inspectHTTPVersion(
 			out, err = Inspection{}, errors.New("could not close the MCP session")
 		}
 	}()
-	return describeSession(ctx, session)
+	return describeSession(ctx, session, call)
 }
 
 type inspectionHTTPTransport struct {

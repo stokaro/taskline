@@ -171,6 +171,7 @@ func TestClientsCoexist(t *testing.T) {
 			ipc.MethodSourcesRefresh, ipc.MethodProposalsAccept, ipc.MethodProposalsAttach, ipc.MethodProposalsDismiss,
 			ipc.MethodProposalsAssociate, ipc.MethodProposalsSeparate, ipc.MethodContextItemsRecord,
 			ipc.MethodReviewsSet, ipc.MethodReviewsResolve, ipc.MethodContextMarkSeen,
+			ipc.MethodContextFeedback,
 		})
 	}
 	c.Assert(names(e.clients()), qt.DeepEquals, all)

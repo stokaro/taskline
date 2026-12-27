@@ -72,6 +72,10 @@ func (tx *memTx) UnseenContextChanges(_ context.Context, q application.ContextCh
 		if tx.s.collection.changeReads[memContextRead{q.Workspace, q.Principal, row.change.Sequence}] {
 			continue
 		}
+		until, held := tx.s.collection.feedback[memContextRead{q.Workspace, q.Principal, row.change.Sequence}]
+		if (held && (until.IsZero() || until.After(q.AsOf))) != q.Held {
+			continue
+		}
 		out = append(out, row.change)
 		if len(out) == q.Limit {
 			break
@@ -99,4 +103,26 @@ func (tx *memTx) MarkContextChangeSeen(_ context.Context, q application.ContextC
 	}
 	tx.s.collection.changeReads[key] = true
 	return !seen, nil
+}
+
+func (tx *memTx) RecordContextFeedback(_ context.Context, q application.ContextChangeQuery, id int64,
+	d application.FeedbackDecision, now time.Time,
+) error {
+	key := memContextRead{q.Workspace, q.Principal, id}
+	seen, exposed := tx.s.collection.changeReads[key]
+	if !exposed || seen || tx.s.collection.changes[id-1].target != q.Target {
+		return domain.Invalid("change_ids", domain.ReasonInvalidValue, "choose exposed, unseen changes in this context")
+	}
+	if tx.s.collection.feedback == nil {
+		tx.s.collection.feedback = map[memContextRead]time.Time{}
+	}
+	switch d.Action {
+	case "suppress":
+		tx.s.collection.feedback[key] = time.Time{}
+	case "defer":
+		tx.s.collection.feedback[key] = now.Add(time.Duration(d.DeferSeconds) * time.Second)
+	case "restore":
+		delete(tx.s.collection.feedback, key)
+	}
+	return nil
 }

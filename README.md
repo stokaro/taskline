@@ -11,7 +11,7 @@
 
 A native macOS task companion that keeps commitments visible, collects actionable work from the tools you already use, and maintains current project context as evidence changes.
 
-**Status: Phase 1A is in development. The macOS app builds from source ([CONTRIBUTING.md](CONTRIBUTING.md)); there is no released binary yet. Source collection, AI and the server are planned.**
+**Phase 1 is in development.** [Build the macOS app from source](CONTRIBUTING.md). Local tasks work without an account. [Source collection](docs/api-and-mcp.md) and optional AI processing are under development. The [verification and recovery notes](docs/measurements/phase-1.md) list tested paths and open release checks. There is no released binary yet.
 
 **Taskline is source-available, not open source.** You may read the code and use Taskline for free for personal and other noncommercial purposes. Selling it, sharing copies, changing it, reusing any part of it and any commercial use are prohibited without written permission from the author. See [License](#license). Taskline is a working name.
 

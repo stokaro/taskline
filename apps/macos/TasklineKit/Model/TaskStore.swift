@@ -181,6 +181,7 @@ public final class TaskStore {
     let stateStore: AppStateStore?
     let now: @Sendable () -> Date
     var state: AppState
+    var gathering: [String: Task<Void, Never>] = [:]
     var tasks: [String: IPC.TaskSummary] = [:]
     /// Every group the core has, archived ones included, as last loaded
     /// (TaskStore+Groups.swift).
@@ -557,8 +558,7 @@ public final class TaskStore {
                 params.organizationAssignment = .explicit
             case .inherited, nil: break
             }
-            state.outbox.append(
-                PendingMutation(id: draft.key, kind: .create(params), queuedAt: now(), origin: surface.rawValue))
+            queueCapture(params, key: draft.key, surface: surface)
             state.drafts[surface.rawValue] = Draft()
             feedback[surface] = (id, .saving(title: title))
             draftSave?.cancel()

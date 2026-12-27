@@ -16,11 +16,13 @@ extension IPC {
         }
 
         public struct Source: Decodable, Sendable {
+            public let connectionID: String?
             public let provider: String
             public let resource: String
             public let organizationID: String?
 
             enum CodingKeys: String, CodingKey {
+                case connectionID = "connection_id"
                 case provider, resource
                 case organizationID = "organization_id"
             }

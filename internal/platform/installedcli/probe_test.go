@@ -89,3 +89,40 @@ func executable(t *testing.T, body string) string {
 	qt.Assert(t, err, qt.IsNil)
 	return file
 }
+
+func TestSelectionSandboxAndReferences(t *testing.T) {
+	t.Parallel()
+	for _, engine := range []string{"claude", "codex"} {
+		t.Run(engine, func(t *testing.T) {
+			t.Parallel()
+			home := filepath.Join(t.TempDir(), "profile")
+			qt.Assert(t, os.Mkdir(home, 0o700), qt.IsNil)
+			output := "1.2.3 (Claude Code)"
+			checks := `test "$CLAUDE_CONFIG_DIR" = '` + home + `' && test "$1" = --print || exit 6`
+			if engine == "codex" {
+				output = "codex-cli 1.2.3"
+				checks = `test "$CODEX_HOME" = '` + home + `' && test "$1" = exec && test "$6" = read-only || exit 7`
+			}
+			script := `if [ "$1" = --version ]; then echo '` + output + `'; exit; fi
+` + checks + `
+test "$PWD" = "$HOME" || exit 9
+grep -q 'not an argument' || exit 8
+echo '`
+			items := []installedcli.Candidate{{Title: "not an argument"}}
+			for _, answer := range []string{
+				`{"version":1,"indexes":[0]}`, `{"version":1,"indexes":[0,0]}`, `{"version":1,"indexes":[null]}`,
+				`{"version":1,"indexes":[1]}`, `{"version":2,"indexes":[]}`, `{"version":1,"indexes":[],"title":"forged"}`,
+			} {
+				p := installedcli.Profile{Home: home, Engine: engine, Version: "1.2.3", Executable: executable(t, script+answer+"'")}
+				indexes, err := p.Select(t.Context(), items)
+				if strings.HasSuffix(answer, "[0]}") {
+					qt.Assert(t, err, qt.IsNil)
+					qt.Assert(t, indexes, qt.DeepEquals, []int{0})
+				} else {
+					qt.Assert(t, err, qt.IsNotNil)
+					qt.Assert(t, indexes, qt.IsNil)
+				}
+			}
+		})
+	}
+}

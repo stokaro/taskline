@@ -42,10 +42,13 @@ extension TaskStore {
             && methods.contains(IPC.Method.contextMarkSeen.rawValue)
     }
 
-    public func contextChanges(for ref: ContextRef, after: Int64? = nil) async throws -> IPC.ContextChangesResult {
+    public func contextChanges(
+        for ref: ContextRef, after: Int64? = nil, held: Bool = false
+    ) async throws -> IPC.ContextChangesResult {
         let session = try await settingsSession()
         let params = IPC.ContextChangesParams(
-            workspaceID: try workspace(session), taskID: ref.taskID, groupID: ref.groupID, after: after, limit: 6)
+            workspaceID: try workspace(session), taskID: ref.taskID, groupID: ref.groupID, after: after, limit: 6,
+            held: held ? true : nil)
         return try await session.call(
             .contextChanges, params, as: IPC.ContextChangesResult.self, timeout: IPC.defaultTimeout)
     }
@@ -57,6 +60,27 @@ extension TaskStore {
             taskID: ref.taskID, groupID: ref.groupID, changeIDs: ids)
         _ = try await session.call(
             .contextMarkSeen, params, as: IPC.MutationResult.self, timeout: IPC.defaultTimeout)
+        poke()
+    }
+}
+
+extension TaskStore {
+    public enum ReviewDecision: String, Sendable {
+        case later = "defer"
+        case suppress, restore
+    }
+
+    public var canDeferChanges: Bool {
+        session?.hello.methods.contains(IPC.Method.contextFeedback.rawValue) == true
+    }
+
+    public func reviewChanges(_ ids: [Int64], in ref: ContextRef, decision: ReviewDecision) async throws {
+        let session = try await settingsSession()
+        let input = IPC.ContextFeedbackParams(
+            workspaceID: try workspace(session), idempotencyKey: Self.newKey(),
+            taskID: ref.taskID, groupID: ref.groupID, changeIDs: ids,
+            action: decision.rawValue, deferSeconds: decision == .later ? 3600 : nil)
+        _ = try await session.call(.contextFeedback, input, as: IPC.MutationResult.self, timeout: IPC.defaultTimeout)
         poke()
     }
 }

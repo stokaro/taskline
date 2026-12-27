@@ -98,6 +98,7 @@ func Methods() []string {
 		MethodContactsCreate, MethodContactsUpdate, MethodContactsDelete, MethodContactsList, MethodContactsGet,
 		MethodTasksAddLink, MethodTasksUpdateLink, MethodTasksRemoveLink, MethodTasksAddContact, MethodTasksRemoveContact,
 		MethodContextPark, MethodContextResume, MethodContextGet, MethodContextRecent, MethodContextChanges, MethodContextMarkSeen,
+		MethodContextFeedback,
 		MethodContextItemsGet, MethodContextItemsList, MethodContextItemsRecord,
 		MethodReviewsList, MethodReviewsSet, MethodReviewsResolve,
 		MethodTasksSnooze, MethodTasksEndSnooze, MethodRemindersAcknowledge,

@@ -173,6 +173,13 @@ final class FakeCore: Sendable {
             if let result = try Self.shelfMethod(method, params, decoder, &state) { return result }
             if let result = try Self.referenceMethod(method, params, decoder, &state) { return result }
             switch method {
+            case IPC.Method.sourcesList.rawValue:
+                let query = try decoder.decode([String: String].self, from: params)
+                guard query.count == 2, query["workspace_id"] == Self.workspace,
+                    let id = query["gather_task_id"], state.tasks[id]?.collectionGuide == true
+                else { throw Self.refusal(method, "validation_failed") }
+                state.calls.append(Call(method: method, key: id))
+                return Data(#"{"schedules":[]}"#.utf8)
             case IPC.Method.tasksList.rawValue:
                 state.calls.append(Call(method: method))
                 let params = try decoder.decode(IPC.ListTasksParams.self, from: params)
@@ -242,6 +249,7 @@ final class FakeCore: Sendable {
                 var task = Self.newTask(id: params.id ?? UUID().uuidString.lowercased(), title: params.title)
                 task.pinned = params.pinned ?? false
                 task.groupID = params.groupID
+                task.collectionGuide = params.collectionGuide
                 state.order.append(task.id)
                 Self.commit(&state, &task, created: true)
                 return task

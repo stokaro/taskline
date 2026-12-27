@@ -74,7 +74,8 @@ struct SourceCoverageView: View {
                     $0.connectionID == selected.connection && $0.resource == selected.resource
                 }
                 ScopeCoverage(
-                    connection: selected.connection, resource: selected.resource, schedule: schedule, refresh: refresh)
+                    connection: selected.connection, resource: selected.resource, schedule: schedule, refresh: refresh,
+                    reload: load)
             } else {
                 Text("Choose a Source Scope")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -123,6 +124,7 @@ private struct ScopeCoverage: View {
     let resource: String
     let schedule: IPC.SourceSchedule?
     let refresh: Int
+    let reload: @MainActor () async -> Void
     @Environment(TaskStore.self) private var store
     @State private var run: IPC.SourceRun?
     @State private var historyUnavailable = false
@@ -134,6 +136,7 @@ private struct ScopeCoverage: View {
                     .font(.headline)
                     .textSelection(.enabled)
                 if let schedule {
+                    SourceControls(scope: schedule, reload: reload)
                     scheduleDetails(schedule)
                     if let progress = schedule.progress {
                         windowDetails(progress)

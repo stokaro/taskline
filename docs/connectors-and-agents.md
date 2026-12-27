@@ -88,6 +88,80 @@ Adapters discover a supported version, construct an argument array without shell
 
 Authentication and isolation differ by engine/version. In particular, do not assume Claude's bare execution mode supports a subscription/keychain identity, or that an arbitrary Codex profile syntax works across releases. API-key profiles may use supported bare operation; subscription/session profiles require a tested configuration that retains their authorized authentication. Store fixture-based capability checks and a supported-version matrix with each adapter. A profile can use only the resources and tools explicitly granted for its acquisition job; possession of a powerful installed CLI does not grant the server unrestricted shell execution.
 
+### Configuring a pinned external read
+
+The current local adapter supports a single normalized read tool for one selected Slack or Jira resource per connection. It accepts a direct MCP read or a read followed by a bounded installed CLI selection. The server must implement the input and result formats below. Merely listing a provider's tools does not give the adapter a mapping to their native schemas.
+
+Inspect a trusted launcher first. Copy the chosen tool's exact name and `definition_sha256` into an owner-only file. Use the same organization, account and resource as the connection. Omit `organization_id` for personal sources.
+
+```sh
+taskline source mcp-probe /absolute/path/reader --directory /private/work
+taskline source add slack TTEAM/UMEMBER/northwind CPLANNING --organization ORGANIZATION_ID --engine mcp --capability search
+taskline source set-token CONNECTION_ID --profile --token-file /private/reader.json
+taskline source schedule CONNECTION_ID CPLANNING --revision 0 --every 15m --capability search
+taskline source refresh CONNECTION_ID CPLANNING
+taskline source runs CONNECTION_ID CPLANNING
+```
+
+A profile template follows. Replace both placeholders. Only install a launcher you trust to run with your local privileges. The launcher is a program, and the process controls do not isolate it from the filesystem.
+
+```json
+{
+  "provider": "slack",
+  "organization_id": "ORGANIZATION_ID",
+  "account": "TTEAM/UMEMBER/northwind",
+  "resource": "CPLANNING",
+  "executable": "/absolute/path/reader",
+  "directory": "/private/work",
+  "arguments": [],
+  "env": [],
+  "tool": "read_messages",
+  "definition_sha256": "HASH_FROM_PROBE",
+  "classification": "read"
+}
+```
+
+Use `env` entries of the form `NAME=value` for a stdio launcher's private environment. Keep secrets out of the arguments. For HTTPS replace the four process fields with `endpoint` and an optional `bearer` obtained for that exact endpoint. Supply a URL without user information, query or fragment. The probe is unauthenticated. A protected deployment needs an independently verified definition pin. Interactive OAuth enrollment remains open.
+
+The local owner installs the profile through the write-only source secret command. The helper keeps it under the connection's private Keychain reference, outside the task database and export. Every execution checks the profile binding and the tool inventory in the session that makes the call. A changed pin, missing tool or explicit `write` setting stops execution. Omitting `classification` on a direct read requires a read-only hint at the pinned definition. Only an explicit `read` is eligible for the installed CLI path.
+
+The read arguments are `account`, `resource`, `since`, `until` and `limit`. Times are UTC RFC 3339 strings. The bounded response is either one JSON text block or structured content, for example
+
+```json
+{
+  "version": 1,
+  "account": "TTEAM/UMEMBER/northwind",
+  "resource": "CPLANNING",
+  "truncated": false,
+  "items": [{
+    "id": "CPLANNING:1700000100.000001",
+    "revision": "1700000100.000001",
+    "url": "https://northwind.slack.com/archives/CPLANNING/p1700000100000001",
+    "title": "Review the handoff",
+    "body": "Please review the handoff.",
+    "updated_at": "2023-11-14T22:15:00.000001Z"
+  }]
+}
+```
+
+Supply stable provider object IDs, revision IDs and source timestamps in the requested window. The adapter checks the echoed scope, window, page size, duplicate IDs, URL prefix and shared item contract. The reader remains responsible for the truth of the upstream response and applying the selected thread or query. Search is partial even on an empty page. Reaching the limit also flags truncation. No absence infers a deletion.
+
+For model-assisted filtering, use `--engine agent_cli --capability model_assisted` at registration and `--capability model_assisted` on the schedule. Add the following fields to the private profile, with a matching provider and organization budget, a dedicated owner-only vendor profile directory and an exact version from `source cli-probe`.
+
+```json
+{
+  "budget_id": "CREDENTIAL_ID",
+  "cli": {
+    "engine": "claude",
+    "executable": "/absolute/path/claude",
+    "version": "PINNED_VERSION",
+    "home": "/private/vendor-profile"
+  }
+}
+```
+
+The other engine is `codex`. The budget credential identifies an accounting pool only. The installed binary uses its own configured login. Each nonempty batch reserves one attempt and 65,536 tokens before launching. Missing usage consumes the reservation even on an invalid reply. A reservation is an accounting bound, not a measurement of vendor usage. The launcher sends up to 25 title/body pairs, 48 KiB total, over stdin. It accepts only distinct in-range indexes into the validated evidence. The CLI has no role in selecting URLs, changing task state or choosing the tool. A failed selector cannot switch providers or silently admit all input. The tests use fixture executables. Live CLI and vendor authentication compatibility remain unverified.
+
 ## 4. Remote enrollment and connection
 
 1. An authorized administrator creates an agent record, assigns permitted profiles/resources and receives a cryptographically random server-issued token. The record starts `awaiting_connection`.

@@ -11,6 +11,7 @@ import (
 
 // ContextChangeService reads and acknowledges exact scoped context changes.
 type ContextChangeService interface {
+	RecordContextFeedback(ctx context.Context, actor application.Actor, cmd application.ContextFeedback) (application.MutationResult, error)
 	ListContextChanges(ctx context.Context, actor application.Actor, q application.ContextChangeQuery) (application.ContextChangePage, error)
 	MarkContextSeen(ctx context.Context, actor application.Actor, cmd application.MarkContextSeen) (application.MutationResult, error)
 }
@@ -26,7 +27,7 @@ func (s *Server) contextChanges(ctx context.Context, actor application.Actor, pa
 		return nil, err
 	}
 	page, err := s.cfg.Service.ListContextChanges(ctx, actor, application.ContextChangeQuery{
-		Workspace: ws, Target: target, After: p.After, Limit: p.Limit,
+		Workspace: ws, Target: target, After: p.After, Limit: p.Limit, Held: p.Held,
 	})
 	if err != nil {
 		return nil, err
@@ -38,7 +39,8 @@ func (s *Server) contextChanges(ctx context.Context, actor application.Actor, pa
 		change := &page.Changes[i]
 		row := ipc.ContextChange{
 			ID: change.Change.Sequence, ChangedAt: change.Change.ChangedAt, Statement: ipc.ContextItemViewOf(change.View),
-			SourceURL: change.SourceURL,
+			SourceURL: change.SourceURL, Feedback: change.Change.Feedback,
+			FeedbackReason: change.Change.FeedbackReason, DeferredUntil: change.Change.DeferredUntil,
 		}
 		if ref := change.Change.Source; !ref.Evidence.IsZero() {
 			row.Source = &ipc.ContextEvidenceRef{EvidenceID: ref.Evidence.String(), Revision: int64(ref.Revision)}
@@ -61,5 +63,22 @@ func (s *Server) markContextSeen(ctx context.Context, actor application.Actor, p
 	}
 	return s.mutated(s.cfg.Service.MarkContextSeen(ctx, actor, application.MarkContextSeen{
 		Workspace: ws, Key: key, Target: target, ChangeIDs: p.ChangeIDs,
+	}))
+}
+
+func (s *Server) contextFeedback(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error) {
+	var p ipc.ContextFeedbackParams
+	if err := decodeParams(params, &p); err != nil {
+		return nil, invalidParams(err)
+	}
+	ws, errs := parse(nil, "workspace_id", p.WorkspaceID, domain.ParseWorkspaceID)
+	key, errs := parse(errs, "idempotency_key", p.IdempotencyKey, domain.ParseIdempotencyKey)
+	target, errs := parseTarget(errs, p.TaskID, p.GroupID)
+	if err := domain.JoinInvalid(errs...); err != nil {
+		return nil, err
+	}
+	return s.mutated(s.cfg.Service.RecordContextFeedback(ctx, actor, application.ContextFeedback{
+		Workspace: ws, Key: key, Target: target, ChangeIDs: p.ChangeIDs,
+		Decision: application.FeedbackDecision{Action: p.Action, DeferSeconds: p.DeferSeconds, Reason: p.Reason},
 	}))
 }

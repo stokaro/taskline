@@ -22,6 +22,7 @@ const memberContextStatement = "statement"
 func contextItemTools() []tool {
 	return []tool{
 		{contextChangesTool(), []string{ipc.MethodContextChanges}, runContextChanges},
+		{contextFeedbackTool(), []string{ipc.MethodContextFeedback}, runContextFeedback},
 		{contextMarkSeenTool(), []string{ipc.MethodContextMarkSeen}, runContextMarkSeen},
 		{contextItemGetTool(), []string{ipc.MethodContextItemsGet}, runContextItemGet},
 		{contextItemsListTool(), []string{ipc.MethodContextItemsList}, runContextItemsList},

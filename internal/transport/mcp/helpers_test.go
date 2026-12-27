@@ -52,8 +52,8 @@ var (
 	}
 	// The tools of a client with the read and write scopes, sorted.
 	readWriteTools = []string{
-		mcp.ToolContextChanges, mcp.ToolContextGet, mcp.ToolContextItemsGet, mcp.ToolContextItemsList, mcp.ToolContextItemsRecord,
-		mcp.ToolContextMarkSeen,
+		mcp.ToolContextChanges, mcp.ToolContextFeedback, mcp.ToolContextGet, mcp.ToolContextItemsGet, mcp.ToolContextItemsList,
+		mcp.ToolContextItemsRecord, mcp.ToolContextMarkSeen,
 		mcp.ToolContextPark, mcp.ToolContextResume, mcp.ToolGroupsList,
 		mcp.ToolProposalsAccept, mcp.ToolProposalsAssociate, mcp.ToolProposalsAttach, mcp.ToolProposalsDismiss, mcp.ToolProposalsList,
 		mcp.ToolProposalsSeparate,
@@ -72,6 +72,7 @@ var (
 		ipc.MethodProposalsAssociate, ipc.MethodProposalsSeparate,
 		ipc.MethodContextItemsGet, ipc.MethodContextItemsList, ipc.MethodContextItemsRecord,
 		ipc.MethodReviewsList, ipc.MethodContextChanges, ipc.MethodReviewsSet, ipc.MethodReviewsResolve, ipc.MethodContextMarkSeen,
+		ipc.MethodContextFeedback,
 	}
 )
 

@@ -18,6 +18,7 @@ const (
 )
 
 const (
+	memberGather     = "gather_task_id"
 	memberProvider   = "provider"
 	memberConnection = "connection_id"
 	memberResource   = "resource"
@@ -96,7 +97,7 @@ func sourcesListTool() *mcpsdk.Tool {
 	return &mcpsdk.Tool{
 		Name: ToolSourcesList, Title: "List source schedules",
 		Description: "Lists source scope, schedules, the next eligible refresh and stored collection watermarks.",
-		InputSchema: inputOf("source", schema{}),
+		InputSchema: inputOf("source", schema{memberGather: described(uuidString(), "Only enabled scopes eligible for this task.")}),
 		OutputSchema: object(schema{
 			"schedules": array(sourceScheduleSchema()), "connections": array(sourceConnectionSchema()),
 		}, "schedules"),
@@ -162,6 +163,7 @@ func sourceScheduleTool() *mcpsdk.Tool {
 
 func sourceRefreshTool() *mcpsdk.Tool {
 	args := sourceScopeArgs()
+	args[memberGather] = described(uuidString(), "Recheck the saved task against the source policy.")
 	args[memberKey] = idempotencyArg()
 	return &mcpsdk.Tool{
 		Name: ToolSourcesRefresh, Title: "Request a source refresh",
@@ -245,7 +247,8 @@ func runSourceSchedule(ctx context.Context, b *bridge, args jsontext.Value) (any
 func runSourceRefresh(ctx context.Context, b *bridge, args jsontext.Value) (any, error) {
 	var in struct {
 		sourceScopeInput
-		Key string `json:"idempotency_key,omitzero"`
+		Task string `json:"gather_task_id,omitzero"`
+		Key  string `json:"idempotency_key,omitzero"`
 	}
 	if err := decode(args, &in); err != nil {
 		return nil, err
@@ -255,6 +258,7 @@ func runSourceRefresh(ctx context.Context, b *bridge, args jsontext.Value) (any,
 		return nil, err
 	}
 	return b.mutate(ctx, ipc.MethodSourcesRefresh, key, ipc.RefreshSourceParams{
-		WorkspaceID: b.workspaceOr(in.WorkspaceID), IdempotencyKey: key, ConnectionID: uuidArg(in.ConnectionID), Resource: in.Resource,
+		GatherTaskID: uuidArg(in.Task),
+		WorkspaceID:  b.workspaceOr(in.WorkspaceID), IdempotencyKey: key, ConnectionID: uuidArg(in.ConnectionID), Resource: in.Resource,
 	})
 }

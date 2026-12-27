@@ -313,6 +313,25 @@ Use stable UUIDs, cursor pagination and deterministic sort tie-breakers. A list 
 
 Typed fields preserve null/unset distinction and date-only deadlines. Adding a link does not grant permission to fetch its contents. Relative paths, local files, redirects and source authorization are resolved by connector capabilities, never arbitrary model-requested network access.
 
+### Gather and context review
+
+Quick Capture remembers Off, Remind or Gather per destination. Gather becomes eligible after the helper acknowledges task creation. The native client asks `sources.list` for a plan using `gather_task_id`. It filters excluded connections and requests up to twelve ordinary scheduler refreshes. The command layer rechecks the saved note's current origins at enqueue time. Cancelling stops further requests. A queued scan may serve several callers and continues under its existing budget. The source receives the scope and time window. Task title and details stay local during matching.
+
+The inspector can review up to five matches from the first hundred pending proposals. It uses exact task matches and shared terms of at least four characters within eligible connection/resource pairs. Refresh the view after collection. Attachment requires an explicit decision at the displayed task and proposal revisions. Relevance is heuristic. Source settings expose pause, resume, manual refresh, adaptive intervals and per-destination exclusions.
+
+```sh
+taskline source list --gather-task TASK_ID --json
+taskline source refresh CONNECTION_ID RESOURCE --gather-task TASK_ID
+taskline context changes --task TASK_ID
+taskline context feedback --task TASK_ID 12 13 --action defer --defer-seconds 3600 --reason "Review after lunch"
+taskline context changes --task TASK_ID --held
+taskline context feedback --task TASK_ID 12 --action restore
+taskline context feedback --task TASK_ID 13 --action suppress
+taskline context mark-seen --task TASK_ID 12
+```
+
+Use the change IDs actually returned in this context. A group uses `--group GROUP_ID`. IPC `context.feedback` and MCP `context_feedback` accept up to 20 distinct exposed, unseen IDs. The batch is atomic. Only `defer` accepts a delay, from 1 to 2,592,000 seconds. A trimmed optional reason is limited to 200 characters. Reusing the idempotency key cannot extend a deferral. `context.changes` with `held` selects active delays and suppressions, including their latest feedback, reason and return time where present. A later meaningful source or statement change has its own identity. Feedback leaves task status, seen state and evidence untouched. Only an explicit mark-seen command acknowledges a change.
+
 ### Current context and refresh
 
 Increment 1C extends `context_get` with an authorized current snapshot, unresolved conflicts, due follow-ups and collection/interpretation/reconciliation coverage. These are additive fields; 1A cards and commands remain usable without the later tables or tools. `context_changes` paginates stable material-change IDs under an explicit context/scope revision. `context_mark_seen` accepts only IDs and revisions from a bounded presented result; Mark All Seen applies to that exposed set with its scope visible. Advancing a view, refresh or delivery cursor cannot silently acknowledge changes omitted by filtering, truncation, failed delivery or permission changes. User seen state and channel delivery receipts remain distinct.

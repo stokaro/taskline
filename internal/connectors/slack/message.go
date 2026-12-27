@@ -10,13 +10,21 @@ import (
 )
 
 type message struct {
-	Type   string `json:"type"`
-	Text   string `json:"text"`
-	User   string `json:"user"`
-	Bot    string `json:"bot_id"`
-	ID     string `json:"ts"`
-	Thread string `json:"thread_ts"`
-	Edited *struct {
+	Subtype   string `json:"subtype"`
+	Channel   string `json:"channel"`
+	DeletedID string `json:"deleted_ts"`
+	Previous  *struct {
+		ID     string `json:"ts"`
+		Thread string `json:"thread_ts"`
+	} `json:"previous_message"`
+	Changed *message `json:"message"`
+	Type    string   `json:"type"`
+	Text    string   `json:"text"`
+	User    string   `json:"user"`
+	Bot     string   `json:"bot_id"`
+	ID      string   `json:"ts"`
+	Thread  string   `json:"thread_ts"`
+	Edited  *struct {
 		ID string `json:"ts"`
 	} `json:"edited"`
 }
@@ -44,8 +52,37 @@ func digits(value string) bool {
 }
 
 func (m *message) item(s sourceScope) (contract.Item, bool) {
+	if m.Type != "message" || m.Channel != "" && m.Channel != s.channel {
+		return contract.Item{}, false
+	}
+	switch m.Subtype {
+	case "message_deleted":
+		return m.deletion(s)
+	case "message_changed":
+		if m.Changed == nil || m.Changed.Subtype == "message_changed" || m.Changed.Subtype == "message_deleted" ||
+			m.Changed.Edited == nil || m.Previous != nil && m.Previous.ID != m.Changed.ID {
+			return contract.Item{}, false
+		}
+		return m.Changed.item(s)
+	}
+	return m.content(s)
+}
+
+func (m *message) deletion(s sourceScope) (contract.Item, bool) {
+	start, ok := timestamp(m.DeletedID)
+	deleted, valid := timestamp(m.ID)
+	if !ok || !valid || deleted.Before(start) || m.Previous != nil && m.Previous.ID != m.DeletedID {
+		return contract.Item{}, false
+	}
+	if s.thread != "" && m.DeletedID != s.thread && (m.Previous == nil || m.Previous.Thread != s.thread) {
+		return contract.Item{}, false
+	}
+	return contract.Item{ExternalID: s.channel + ":" + m.DeletedID, Version: m.ID, UpdatedAt: deleted, Deleted: true}, true
+}
+
+func (m *message) content(s sourceScope) (contract.Item, bool) {
 	start, ok := timestamp(m.ID)
-	if !ok || m.Type != "message" || s.thread != "" && m.ID != s.thread && m.Thread != s.thread {
+	if !ok || s.thread != "" && m.ID != s.thread && m.Thread != s.thread {
 		return contract.Item{}, false
 	}
 	changed, version := start, m.ID

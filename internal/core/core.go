@@ -751,7 +751,7 @@ func hourlyPass(
 
 // sourceAdapters returns the adapters of opts, or else those of this
 // build, which need a secret store for their keys.
-func sourceAdapters(opts Options) (collector.Adapters, error) {
+func sourceAdapters(opts Options, svc *application.Service) (collector.Adapters, error) {
 	if opts.Adapters != nil {
 		return opts.Adapters, nil
 	}
@@ -760,7 +760,8 @@ func sourceAdapters(opts Options) (collector.Adapters, error) {
 	}
 	keys := connectorSecrets(opts.Secrets)
 	return contract.NewRegistry(github.New(keys, nil), gmail.New(keys, nil), jira.New(keys, nil), linear.New(keys, nil),
-		slack.New(keys, nil))
+		slack.New(keys, nil), collector.External(keys, domain.EngineMCP, svc),
+		collector.External(keys, domain.EngineAgentCLI, svc))
 }
 
 // startSources starts the source scheduler under the request ID
@@ -768,7 +769,7 @@ func sourceAdapters(opts Options) (collector.Adapters, error) {
 func startSources(
 	ctx context.Context, opts Options, svc *application.Service, owner domain.PrincipalID, boot string,
 ) (stop func(), err error) {
-	adapters, err := sourceAdapters(opts)
+	adapters, err := sourceAdapters(opts, svc)
 	if err != nil {
 		return nil, err
 	}
