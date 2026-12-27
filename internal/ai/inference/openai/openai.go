@@ -228,8 +228,8 @@ type chunk struct {
 		FinishReason string `json:"finish_reason"`
 	} `json:"choices"`
 	Usage *struct {
-		PromptTokens     int64 `json:"prompt_tokens"`
-		CompletionTokens int64 `json:"completion_tokens"`
+		PromptTokens     *uint32 `json:"prompt_tokens"`
+		CompletionTokens *uint32 `json:"completion_tokens"`
 	} `json:"usage"`
 	Error *apiError `json:"error"`
 }
@@ -289,8 +289,9 @@ func (s *stream) apply(c chunk) *inference.Error {
 			s.finish = ch.FinishReason
 		}
 	}
-	if c.Usage != nil {
-		s.measured, s.input, s.output = true, c.Usage.PromptTokens, c.Usage.CompletionTokens
+	// A compatible server may supply only a total or an empty object.
+	if u := c.Usage; u != nil && u.PromptTokens != nil && u.CompletionTokens != nil {
+		s.measured, s.input, s.output = true, int64(*u.PromptTokens), int64(*u.CompletionTokens)
 	}
 	return nil
 }

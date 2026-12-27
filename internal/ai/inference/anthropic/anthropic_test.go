@@ -657,3 +657,37 @@ func (e expiring) Err() error {
 }
 
 func (expiring) Value(any) any { return nil }
+
+// A completed message and a complete usage report are independent.
+func TestFinishedWithIncompleteCounts(t *testing.T) {
+	t.Parallel()
+	noCounts := ev("message_start", `{"type":"message_start","message":{"id":"msg_01"}}`)
+	unknown := unavailable()
+	unknown.Partial = false
+	estimate := estimated()
+	estimate.Partial = false
+	for _, tc := range []struct {
+		name, first, counts string
+		want                inference.Usage
+	}{
+		{"nothing reported", noCounts, "", unknown},
+		{"only output", noCounts, `,"usage":{"output_tokens":17}`, unknown},
+		{"missing final count", start, "", estimate},
+		{"empty final count", start, `,"usage":{}`, estimate},
+		{"null output", start, `,"usage":{"output_tokens":null}`, estimate},
+		{"explicit zero", start, `,"usage":{"output_tokens":0}`, measured(inference.PurposeAnalysis, 150, 0)},
+		{"both in delta", noCounts, `,"usage":{"input_tokens":11,"output_tokens":9}`, measured(inference.PurposeAnalysis, 11, 9)},
+		{"zero input", noCounts, `,"usage":{"input_tokens":0,"output_tokens":4}`, measured(inference.PurposeAnalysis, 0, 4)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			c := qt.New(t)
+			end := ev("message_delta", `{"type":"message_delta","delta":{"stop_reason":"end_turn"}`+tc.counts+`}`)
+			f := serve(c, stream(tc.first, textStart, text("Hi"), blockStop, end, ev("message_stop", `{"type":"message_stop"}`)))
+			resp, err := f.complete(c.Context(), request())
+			c.Assert(err, qt.IsNil)
+			c.Assert(resp.Text, qt.Equals, "Hi")
+			c.Assert(resp.Usage, qt.Equals, tc.want)
+		})
+	}
+}

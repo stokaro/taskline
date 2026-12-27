@@ -566,3 +566,31 @@ func (e expiring) Err() error {
 }
 
 func (expiring) Value(any) any { return nil }
+
+// Some compatible servers send a usage object without a final breakdown.
+func TestFinishedWithIncompleteCounts(t *testing.T) {
+	t.Parallel()
+	unknown := unavailable(inference.PurposeAnalysis, false)
+	for _, tc := range []struct {
+		name, counts string
+		want         inference.Usage
+	}{
+		{"empty", `{}`, unknown},
+		{"only total", `{"total_tokens":37}`, unknown},
+		{"only input", `{"prompt_tokens":12}`, unknown},
+		{"only output", `{"completion_tokens":9}`, unknown},
+		{"null output", `{"prompt_tokens":3,"completion_tokens":null}`, unknown},
+		{"explicit zero", `{"prompt_tokens":0,"completion_tokens":0}`, measured(inference.PurposeAnalysis, 0, 0)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			c := qt.New(t)
+			counts := data(`{"choices":[],"usage":` + tc.counts + `}`)
+			f := serve(c, stream(role, content("Hi"), finish("stop"), counts, done))
+			resp, err := f.complete(c.Context(), request())
+			c.Assert(err, qt.IsNil)
+			c.Assert(resp.Text, qt.Equals, "Hi")
+			c.Assert(resp.Usage, qt.Equals, tc.want)
+		})
+	}
+}

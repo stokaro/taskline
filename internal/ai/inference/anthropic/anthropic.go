@@ -191,15 +191,13 @@ func (a *Adapter) statusError(ctx context.Context, resp *http.Response, p infere
 	return e
 }
 
+// A missing count is different from an explicit zero. Individual wire
+// counts are unsigned and widened before adding the cached input.
 type usage struct {
-	InputTokens              int64 `json:"input_tokens"`
-	OutputTokens             int64 `json:"output_tokens"`
-	CacheCreationInputTokens int64 `json:"cache_creation_input_tokens"`
-	CacheReadInputTokens     int64 `json:"cache_read_input_tokens"`
-}
-
-func (u usage) input() int64 {
-	return u.InputTokens + u.CacheCreationInputTokens + u.CacheReadInputTokens
+	InputTokens              *uint32 `json:"input_tokens"`
+	OutputTokens             *uint32 `json:"output_tokens"`
+	CacheCreationInputTokens uint32  `json:"cache_creation_input_tokens"`
+	CacheReadInputTokens     uint32  `json:"cache_read_input_tokens"`
 }
 
 type delta struct {
@@ -229,31 +227,36 @@ type event struct {
 type stream struct {
 	req       inference.Request
 	requestID string
-	started   bool
+	hasInput  bool
 	input     int64
 	output    int64
 	stop      string
 	text      strings.Builder
 	toolJSON  strings.Builder
 	toolInput json.RawMessage
-	// final is a message_delta with a stop reason seen: its usage is the
-	// API's final count, though message_stop may not follow.
+	// A final output count can precede message_stop on a cut stream.
 	final bool
 	done  bool
 }
 
-// usage is the stream's usage: measured once the API sent its final count,
-// estimated with the output bound once it had counted the input, and
-// unavailable before.
+func (s *stream) countInput(u usage) {
+	if u.InputTokens != nil {
+		total := int64(*u.InputTokens) + int64(u.CacheCreationInputTokens) + int64(u.CacheReadInputTokens)
+		s.input = max(s.input, total)
+		s.hasInput = true
+	}
+}
+
+// Finishing the response does not imply the API sent both counts.
 func (s *stream) usage() inference.Usage {
-	u := inference.Usage{Purpose: s.req.Purpose, InputTokens: s.input, OutputTokens: s.output}
+	u := inference.Usage{Purpose: s.req.Purpose, Partial: !s.done}
 	switch {
-	case s.done || s.final:
-		u.Accounting, u.Partial = inference.AccountingMeasured, !s.done
-	case s.started:
-		u.Accounting, u.OutputTokens, u.Partial = inference.AccountingEstimated, int64(s.req.MaxOutputTokens), true
+	case !s.hasInput:
+		u.Accounting = inference.AccountingUnavailable
+	case s.final:
+		u.Accounting, u.InputTokens, u.OutputTokens = inference.AccountingMeasured, s.input, s.output
 	default:
-		u = inference.Usage{Purpose: s.req.Purpose, Accounting: inference.AccountingUnavailable, Partial: true}
+		u.Accounting, u.InputTokens, u.OutputTokens = inference.AccountingEstimated, s.input, int64(s.req.MaxOutputTokens)
 	}
 	return u
 }
@@ -262,11 +265,10 @@ func (s *stream) usage() inference.Usage {
 func (s *stream) apply(ev event) *inference.Error {
 	switch ev.Type {
 	case "message_start":
-		s.started = true
+		s.countInput(ev.Message.Usage)
 		if ev.Message.ID != "" && s.requestID == "" {
 			s.requestID = inference.VendorToken(ev.Message.ID)
 		}
-		s.input, s.output = ev.Message.Usage.input(), ev.Message.Usage.OutputTokens
 	case "content_block_start":
 		if ev.ContentBlock.Type == "tool_use" {
 			s.toolInput = ev.ContentBlock.Input
@@ -295,14 +297,16 @@ func (s *stream) content(d delta) {
 
 // messageDelta takes the stop reason and the cumulative usage.
 func (s *stream) messageDelta(d delta, u *usage) {
+	if u != nil {
+		s.countInput(*u)
+	}
 	if d.StopReason != "" {
-		s.stop, s.final = d.StopReason, u != nil
+		s.stop = d.StopReason
+		s.final = u != nil && u.OutputTokens != nil
+		if s.final {
+			s.output = int64(*u.OutputTokens)
+		}
 	}
-	if u == nil {
-		return
-	}
-	s.output = u.OutputTokens
-	s.input = max(s.input, u.input())
 }
 
 // readStream reads the answer. The caller closes the body.

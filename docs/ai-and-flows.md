@@ -100,6 +100,8 @@ Every failure is an `inference.Error` whose class maps to a row of the table abo
 | `estimated` | The attempt ended after the vendor started answering, before its final count | Messages: the input it counted at the start. Chat Completions, which counts only at the end: the request's bytes, a bound no tokenizer exceeds. Output: the request's output bound |
 | `unavailable` | The vendor had the whole request and reported nothing | None; a budget keeps the attempt's reservation instead of counting it as free |
 
+An end marker alone cannot establish measured usage. An explicit zero is a count. A missing or null field is unknown. Messages can combine input from the start with output from the final delta. With known input but no final output count, Messages estimates the output at the request bound. Without an input count it keeps the reservation. A completed Chat Completions stream needs both prompt and completion counts. An empty usage object or a total alone leaves usage unavailable. This applies even when the answer itself is usable.
+
 A request counts as never sent until the transport has taken its last byte. A refused connection or a failed handshake therefore bills nothing, and anything later may have been billed. `Partial` marks every attempt that ended before the vendor finished, including a canceled one.
 
 ## 4. Deterministic flow contract
