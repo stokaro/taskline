@@ -36,7 +36,12 @@ func TestLocalReviewJourney(t *testing.T) {
 	c.Assert(metrics, qt.IsNotNil)
 	c.Assert(metrics.Suppressed, qt.Equals, int64(1))
 	c.Assert(metrics.ChangesSeen, qt.Equals, int64(0))
-	c.Assert(br.fails(c, mcp.ToolSourcesList, map[string]any{"include_metrics": true}).Error.Code, qt.Equals, ipc.CodeForbidden)
+	w.ok("mcp", "register", "usage", "--admin")
+	admin := w.bridge("usage", "2025-11-25")
+	var totals ipc.SourceMetricsResult
+	admin.ok(c, mcp.ToolSourcesMetrics, map[string]any{}, &totals)
+	c.Assert(totals, qt.DeepEquals, *metrics)
+	c.Assert(admin.close(c), qt.Equals, 0)
 	backup := filepath.Join(t.TempDir(), "before.sqlite")
 	w.ok("store", "backup", backup)
 	var got ipc.Task

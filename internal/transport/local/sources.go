@@ -38,6 +38,8 @@ type SourceService interface {
 // nil for another method.
 func (s *Server) sourceHandler(method string) handlerFunc {
 	switch method {
+	case ipc.MethodSourcesMetrics:
+		return s.sourceMetrics
 	case ipc.MethodSourcesList:
 		return s.listSources
 	case ipc.MethodSourcesRuns:
@@ -65,6 +67,15 @@ func (s *Server) sourceHandler(method string) handlerFunc {
 	default:
 		return nil
 	}
+}
+
+func (s *Server) sourceMetrics(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error) {
+	var p ipc.SourceMetricsParams
+	ws, err := workspaceParams(params, &p, func() string { return p.WorkspaceID })
+	if err != nil {
+		return nil, err
+	}
+	return s.cfg.Service.SourceMetrics(ctx, actor, ws)
 }
 
 func (s *Server) listSources(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error) {

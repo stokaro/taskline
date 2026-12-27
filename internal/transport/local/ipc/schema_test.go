@@ -116,6 +116,7 @@ func methods() []method {
 		{ipc.MethodSourcesRefresh, reflect.TypeFor[ipc.RefreshSourceParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodSourcesAdd, reflect.TypeFor[ipc.AddSourceParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodSourcesSetToken, reflect.TypeFor[ipc.SetSourceTokenParams](), reflect.TypeFor[ipc.SourceConnection]()},
+		{ipc.MethodSourcesMetrics, reflect.TypeFor[ipc.SourceMetricsParams](), reflect.TypeFor[ipc.SourceMetricsResult]()},
 		{ipc.MethodProposalsList, reflect.TypeFor[ipc.ListProposalsParams](), reflect.TypeFor[ipc.ListProposalsResult]()},
 		{ipc.MethodProposalsAccept, reflect.TypeFor[ipc.AcceptProposalParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodProposalsAttach, reflect.TypeFor[ipc.AttachProposalParams](), reflect.TypeFor[ipc.MutationResult]()},

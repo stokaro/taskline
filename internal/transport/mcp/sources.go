@@ -12,6 +12,7 @@ import (
 // Tools for collection schedules and coverage.
 const (
 	ToolSourcesList        = "sources_list"
+	ToolSourcesMetrics     = "sources_metrics"
 	ToolSourcesRuns        = "sources_runs"
 	ToolSourcesSetSchedule = "sources_set_schedule"
 	ToolSourcesRefresh     = "sources_refresh"
@@ -30,6 +31,7 @@ const (
 
 func sourceTools() []tool {
 	return []tool{
+		{sourceMetricsTool(), []string{ipc.MethodSourcesMetrics}, runSourceMetrics},
 		{sourcesListTool(), []string{ipc.MethodSourcesList}, runSourcesList},
 		{sourceRunsTool(), []string{ipc.MethodSourcesRuns}, runSourceRuns},
 		{sourceScheduleTool(), []string{ipc.MethodSourcesSetSchedule}, runSourceSchedule},
@@ -107,17 +109,25 @@ func sourceMetricFields() schema {
 	return object(props, keys...)
 }
 
+func sourceMetricsTool() *mcpsdk.Tool {
+	return &mcpsdk.Tool{
+		Name: ToolSourcesMetrics, Title: "Review and model usage",
+		Description:  "Read workspace review and model usage counters without reading tasks or source content. Requires admin.",
+		InputSchema:  inputOf("review metrics", schema{}),
+		OutputSchema: sourceMetricFields(),
+		Annotations:  &mcpsdk.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: new(false)},
+	}
+}
+
 func sourcesListTool() *mcpsdk.Tool {
 	return &mcpsdk.Tool{
 		Name: ToolSourcesList, Title: "List source schedules",
 		Description: "Lists source scope, schedules, the next eligible refresh and stored collection watermarks.",
 		InputSchema: inputOf("source", schema{
-			memberGather:      described(uuidString(), "Only enabled scopes eligible for this task."),
-			"include_metrics": described(typed("boolean"), "Include workspace counters. Requires admin and cannot be combined with gather_task_id."),
+			memberGather: described(uuidString(), "Only enabled scopes eligible for this task."),
 		}),
 		OutputSchema: object(schema{
 			"schedules": array(sourceScheduleSchema()), "connections": array(sourceConnectionSchema()),
-			"metrics": sourceMetricFields(),
 		}, "schedules"),
 		Annotations: &mcpsdk.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: new(false)},
 	}
@@ -203,6 +213,17 @@ type sourceScopeInput struct {
 	WorkspaceID  string `json:"workspace_id,omitzero"`
 	ConnectionID string `json:"connection_id"`
 	Resource     string `json:"resource"`
+}
+
+func runSourceMetrics(ctx context.Context, b *bridge, args jsontext.Value) (any, error) {
+	var in ipc.SourceMetricsParams
+	if err := decode(args, &in); err != nil {
+		return nil, err
+	}
+	in.WorkspaceID = b.workspaceOr(in.WorkspaceID)
+	var out ipc.SourceMetricsResult
+	err := b.call(ctx, ipc.MethodSourcesMetrics, in, &out)
+	return out, err
 }
 
 func runSourcesList(ctx context.Context, b *bridge, args jsontext.Value) (any, error) {

@@ -6,7 +6,6 @@ import (
 	"encoding/json/jsontext"
 	"errors"
 	"log/slog"
-	"strings"
 
 	"github.com/stokaro/taskline/internal/application"
 	"github.com/stokaro/taskline/internal/connectors/collector"
@@ -74,20 +73,20 @@ func (s *Server) setSourceToken(ctx context.Context, actor application.Actor, pa
 	if err != nil {
 		return nil, err
 	}
-	if s.cfg.SourceTokens == nil {
-		return nil, &secretStoreError{msg: "the core cannot save source tokens on this platform"}
-	}
 	value := []byte(p.Token.Reveal())
 	part := ""
-	if encoded, ok := strings.CutPrefix(p.Token.Reveal(), ipc.ProfilePrefix); ok {
+	if p.Profile {
 		if !actor.Client.IsZero() {
 			return nil, application.ErrForbidden
 		}
-		value, err = base64.RawStdEncoding.DecodeString(encoded)
+		value, err = base64.RawStdEncoding.DecodeString(p.Token.Reveal())
 		if err != nil || collector.CheckProfile(value, source) != nil {
 			return nil, domain.Invalid("token", domain.ReasonInvalidValue, "invalid or mismatched private source profile")
 		}
 		part = "profile"
+	}
+	if s.cfg.SourceTokens == nil {
+		return nil, &secretStoreError{msg: "the core cannot save source tokens on this platform"}
 	}
 	ref, err := contract.SecretRef(source.ID(), part)
 	if err != nil {

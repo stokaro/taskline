@@ -2,6 +2,7 @@ package local_test
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
@@ -69,6 +70,11 @@ func (r *recorder) GetSourceConnection(
 	})
 	r.c.Assert(err, qt.IsNil)
 	return source, r.fail
+}
+
+func (r *recorder) SourceMetrics(_ context.Context, _ application.Actor, ws domain.WorkspaceID) (application.ReviewMetrics, error) {
+	r.note("SourceMetrics", ws)
+	return application.ReviewMetrics{Accepted: 2}, r.fail
 }
 
 func (r *recorder) ListSourceOverview(
@@ -378,6 +384,7 @@ func succeeding() []exchange {
 	model := `"model":"example","endpoint":"https://example.test/v1"`
 	return []exchange{
 		{ipc.MethodSourcesList, ""},
+		{ipc.MethodSourcesMetrics, ""},
 		{ipc.MethodSourcesRuns, withSource},
 		{ipc.MethodSourcesSetSchedule, scheduleParams("3600")},
 		{ipc.MethodSourcesRefresh, withKey + withSource},
@@ -458,7 +465,7 @@ func TestRequestsThatNeverReachACommand(t *testing.T) {
 	r, s := recorded(c, func(*local.Config) {})
 	calls := make([]exchange, 0, 2*len(succeeding()))
 	for _, x := range succeeding() {
-		if x.method != ipc.MethodCredentialsList && x.method != ipc.MethodSourcesList {
+		if x.method != ipc.MethodCredentialsList && x.method != ipc.MethodSourcesList && x.method != ipc.MethodSourcesMetrics {
 			calls = append(calls, exchange{x.method, badWorkspace})
 		}
 		calls = append(calls, exchange{x.method, unknown})
@@ -567,4 +574,17 @@ func (r *recorder) RecordContextFeedback(
 	_ context.Context, _ application.Actor, cmd application.ContextFeedback,
 ) (application.MutationResult, error) {
 	return r.done("RecordContextFeedback", cmd)
+}
+
+func TestLocalProfileUsesASeparateSecret(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	r, s := recorded(c, func(*local.Config) {})
+	profile := `{"account":"example","provider":"github","resource":"repo:example/project","endpoint":"https://example.test",` +
+		`"tool":"read","definition_sha256":"` + strings.Repeat("a", 64) + `"}`
+	encoded := base64.RawStdEncoding.EncodeToString([]byte(profile))
+	params := `,"connection_id":"` + recordedID + `","profile":true,"token":"` + encoded + `"`
+	got := r.transcript(s, []exchange{{ipc.MethodSourcesSetToken, params}})
+	c.Assert(got, qt.Contains, recordedID+"/profile "+profile)
+	c.Assert(got, qt.Not(qt.Contains), recordedID+" "+encoded)
 }

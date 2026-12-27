@@ -71,7 +71,7 @@ func sourceSetTokenCmd(env Env) *cobra.Command {
 				return err
 			}
 			if profile {
-				token = ipc.Token(ipc.ProfilePrefix + base64.RawStdEncoding.EncodeToString([]byte(token.Reveal())))
+				token = ipc.Token(base64.RawStdEncoding.EncodeToString([]byte(token.Reveal())))
 				if len(token.Reveal()) > ipc.MaxTokenLength {
 					return errors.New("the encoded profile exceeds the source secret limit")
 				}
@@ -81,7 +81,7 @@ func sourceSetTokenCmd(env Env) *cobra.Command {
 				return err
 			}
 			var out ipc.SourceConnection
-			p := ipc.SetSourceTokenParams{WorkspaceID: s.ws, ConnectionID: args[0], Token: token}
+			p := ipc.SetSourceTokenParams{WorkspaceID: s.ws, ConnectionID: args[0], Token: token, Profile: profile}
 			err = s.cl.Call(cmd.Context(), ipc.MethodSourcesSetToken, p, &out)
 			if err != nil {
 				return s.close(err)

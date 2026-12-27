@@ -6203,6 +6203,9 @@
           "format": "uuid",
           "type": "string"
         },
+        "profile": {
+          "type": "boolean"
+        },
         "token": {
           "maxLength": 16384,
           "minLength": 1,
@@ -6348,6 +6351,19 @@
         "resources",
         "access_profile_id",
         "created_at"
+      ],
+      "type": "object"
+    },
+    "SourceMetricsParams": {
+      "additionalProperties": false,
+      "properties": {
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id"
       ],
       "type": "object"
     },
@@ -8212,6 +8228,10 @@
       "sources.list": {
         "params": "#/$defs/ListSourcesParams",
         "result": "#/$defs/ListSourcesResult"
+      },
+      "sources.metrics": {
+        "params": "#/$defs/SourceMetricsParams",
+        "result": "#/$defs/ReviewMetrics"
       },
       "sources.refresh": {
         "params": "#/$defs/RefreshSourceParams",

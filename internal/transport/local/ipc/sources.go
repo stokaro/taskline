@@ -14,6 +14,7 @@ import (
 const (
 	MethodSourcesList        = "sources.list"
 	MethodSourcesRuns        = "sources.runs"
+	MethodSourcesMetrics     = "sources.metrics"
 	MethodSourcesSetSchedule = "sources.set_schedule"
 	MethodSourcesRefresh     = "sources.refresh"
 )
@@ -23,6 +24,7 @@ const (
 func SourceMethods() []string {
 	return []string{
 		MethodSourcesList, MethodSourcesRuns, MethodSourcesSetSchedule, MethodSourcesRefresh, MethodSourcesAdd, MethodSourcesSetToken,
+		MethodSourcesMetrics,
 	}
 }
 
@@ -238,6 +240,15 @@ func SourceRunOf(r application.SourceRun) SourceRun {
 		RetryAt: r.RetryAt,
 	}
 }
+
+// SourceMetricsParams requests counters only. Admin clients have no
+// read scope for schedules or task details.
+type SourceMetricsParams struct {
+	WorkspaceID string `json:"workspace_id" jsonschema:"format=uuid"`
+}
+
+// SourceMetricsResult contains the aggregate counts visible to admins.
+type SourceMetricsResult = application.ReviewMetrics
 
 // ListSourcesParams asks for the schedules of a workspace.
 type ListSourcesParams struct {

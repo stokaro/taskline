@@ -243,6 +243,7 @@ func TestSourceCommandsOnTheWire(t *testing.T) {
 		words("source runs " + sourceConnectionID + " " + sourceResource + " --limit 2 --json"),
 		words("source add github example repo:example/project repo:example/guide --capability search,delta"),
 		{stdin: "synthetic-source-token\n", args: strings.Fields("source set-token " + sourceConnectionID)},
+		{stdin: `{}`, args: strings.Fields("source set-token --profile " + sourceConnectionID)},
 		{stdin: "synthetic-source-token\n", args: strings.Fields("source set-token " + sourceConnectionID + " --json")},
 		{stdin: "  \n", args: strings.Fields("source set-token " + sourceConnectionID)},
 		words(schedule + "--every 1s --revision 0"),

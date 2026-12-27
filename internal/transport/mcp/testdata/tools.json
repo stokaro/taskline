@@ -7149,10 +7149,6 @@
           "format": "uuid",
           "type": "string"
         },
-        "include_metrics": {
-          "description": "Include workspace counters. Requires admin and cannot be combined with gather_task_id.",
-          "type": "boolean"
-        },
         "workspace_id": {
           "description": "The workspace of the source. Leave it out for the local workspace.",
           "format": "uuid",
@@ -7212,93 +7208,6 @@
             "type": "object"
           },
           "type": "array"
-        },
-        "metrics": {
-          "properties": {
-            "accepted": {
-              "minimum": 0,
-              "type": "integer"
-            },
-            "acquisition_attempts": {
-              "minimum": 0,
-              "type": "integer"
-            },
-            "acquisition_charged": {
-              "minimum": 0,
-              "type": "integer"
-            },
-            "analysis_attempts": {
-              "minimum": 0,
-              "type": "integer"
-            },
-            "analysis_charged": {
-              "minimum": 0,
-              "type": "integer"
-            },
-            "associations": {
-              "minimum": 0,
-              "type": "integer"
-            },
-            "changes_seen": {
-              "minimum": 0,
-              "type": "integer"
-            },
-            "deferred": {
-              "minimum": 0,
-              "type": "integer"
-            },
-            "dismissed": {
-              "minimum": 0,
-              "type": "integer"
-            },
-            "open_reservations": {
-              "minimum": 0,
-              "type": "integer"
-            },
-            "pending": {
-              "minimum": 0,
-              "type": "integer"
-            },
-            "reminder_occurrences": {
-              "minimum": 0,
-              "type": "integer"
-            },
-            "review_commands": {
-              "minimum": 0,
-              "type": "integer"
-            },
-            "separations": {
-              "minimum": 0,
-              "type": "integer"
-            },
-            "suppressed": {
-              "minimum": 0,
-              "type": "integer"
-            },
-            "unmeasured_attempts": {
-              "minimum": 0,
-              "type": "integer"
-            }
-          },
-          "required": [
-            "pending",
-            "accepted",
-            "dismissed",
-            "associations",
-            "separations",
-            "changes_seen",
-            "deferred",
-            "suppressed",
-            "reminder_occurrences",
-            "review_commands",
-            "acquisition_attempts",
-            "acquisition_charged",
-            "analysis_attempts",
-            "analysis_charged",
-            "unmeasured_attempts",
-            "open_reservations"
-          ],
-          "type": "object"
         },
         "schedules": {
           "items": {
