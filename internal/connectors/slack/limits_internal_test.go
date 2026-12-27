@@ -209,7 +209,9 @@ func TestExternalPermalinksRespectThreadAndIdentity(t *testing.T) {
 	const reply = prefix + "1700000100000002"
 	const id = "CPLAN:1700000100.000002"
 	const thread = "thread_ts=1700000100.000001"
-	qt.Assert(t, MatchesPermalink(src, "CPLAN:1700000100.000001", root), qt.IsTrue)
+	const rootID = "CPLAN:1700000100.000001"
+	qt.Assert(t, MatchesPermalink(src, rootID, root), qt.IsTrue)
+	qt.Assert(t, MatchesPermalink(src, rootID, root+"?thread_ts=1699999999.000001&cid=CPLAN"), qt.IsFalse)
 	for link, want := range map[string]bool{
 		reply + "?" + thread + "&cid=CPLAN": true,
 		reply + "?cid=CPLAN&" + thread:      true,

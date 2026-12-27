@@ -132,7 +132,7 @@ func MatchesPermalink(src contract.Source, id, link string) bool {
 			return false
 		}
 		msg.Thread = q.Get("thread_ts")
-		if msg.Thread == "" || msg.Thread == ts {
+		if msg.Thread == "" || msg.Thread == ts || ts == s.thread {
 			return false
 		}
 		link = base + "?" + q.Encode()

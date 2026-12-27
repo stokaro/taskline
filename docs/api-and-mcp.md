@@ -282,7 +282,7 @@ taskline source set-token CONNECTION_ID --token-file /path/to/private-token
 taskline source schedule CONNECTION_ID team/TEAM_UUID --every 15m --revision 0 --capability search
 ```
 
-MCP provides `sources_list`, `sources_runs`, `sources_refresh`, and the admin-only `sources_set_schedule`.
+MCP provides `sources_list`, `sources_runs`, `sources_refresh`, and the admin-only `sources_set_schedule` and `sources_metrics`.
 The `proposals_list`, `proposals_accept`, `proposals_attach`, and `proposals_dismiss` tools use the same evidence and revision checks.
 
 ## Notification channel administration
