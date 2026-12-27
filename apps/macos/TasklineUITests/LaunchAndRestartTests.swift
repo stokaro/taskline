@@ -47,6 +47,52 @@ final class LaunchAndRestartTests: XCTestCase {
         taskline.quit()
     }
 
+    /// A parked note and an unsubmitted capture are distinct. Opening
+    /// the task after relaunch must neither submit nor clear the draft.
+    @MainActor
+    func testParkedWorkAndAnUnsentDraftSurviveRelaunch() throws {
+        let taskline = try TestApp("restart-park", welcomeShown: true)
+        addTeardownBlock { @MainActor in taskline.finish() }
+        let app = taskline.app
+        app.launch()
+        XCTAssert(taskline.windowCapture.waitForExistence(timeout: 15))
+        taskline.capture(["Read the contract"])
+        taskline.resume("Read the contract")
+        taskline.openQuickly()
+        app.typeKey("1", modifierFlags: .command)
+        taskline.expectCard("Read the contract")
+        app.typeKey("l", modifierFlags: .command)
+        let field = app.descendants(matching: .any)["park.field"]
+        XCTAssert(field.waitForExistence(timeout: 10))
+        app.typeText("Continue on page three")
+        app.typeKey(.return, modifierFlags: [])
+        XCTAssert(field.waitForNonExistence(timeout: 10))
+        app.typeKey(.escape, modifierFlags: [])
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssert(taskline.openQuicklyField.waitForNonExistence(timeout: 10))
+        taskline.windowCapture.click()
+        app.typeText("Ask for the appendix")
+        XCTAssert(taskline.waitForValue(taskline.windowCapture, "Ask for the appendix"))
+        taskline.quit()
+
+        app.launch()
+        XCTAssert(taskline.windowCapture.waitForExistence(timeout: 15))
+        XCTAssert(taskline.waitForValue(taskline.windowCapture, "Ask for the appendix"))
+        taskline.openQuickly()
+        app.typeKey("1", modifierFlags: .command)
+        taskline.expectCard("Read the contract")
+        let note = app.descendants(matching: .any).matching(identifier: "context.note")
+            .matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "page three", "page three"))
+        XCTAssert(note.firstMatch.waitForExistence(timeout: 10))
+        app.typeKey(.escape, modifierFlags: [])
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssert(taskline.openQuicklyField.waitForNonExistence(timeout: 10))
+        XCTAssert(taskline.waitForValue(taskline.windowCapture, "Ask for the appendix"))
+        taskline.showAllTasks()
+        XCTAssertEqual(taskline.rows("Ask for the appendix").count, 0)
+        taskline.quit()
+    }
+
     /// The core is killed while the window shows the list: the list stays,
     /// marked as stale, and the app starts a new core and catches up
     /// (§5.2, "IPC failure").

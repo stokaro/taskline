@@ -328,6 +328,10 @@ public final class TaskNotifications {
     @ObservationIgnored private var reconcileAgain = false
     @ObservationIgnored private var timer: Task<Void, Never>?
     @ObservationIgnored private var stopped = false
+    @ObservationIgnored private var sleeping = false
+    // A center call may finish after both sleep and wake.
+    @ObservationIgnored private var sleepGeneration = 0
+    @ObservationIgnored private var submitting: [String] = []
 
     public init(
         center: any NotificationCenterClient, source: any AlertSource, texts: Texts,
@@ -366,14 +370,14 @@ public final class TaskNotifications {
     /// after launch, a wake, a change of the time zone or of the clock, and
     /// when the permission may have changed (docs/notifications.md).
     public func refresh() {
-        guard !stopped else { return }
+        guard !stopped, !sleeping else { return }
         source.refreshAlerts()
     }
 
     /// Makes the system's requests match the alert listing. Calls that
     /// arrive while one runs are folded into one more run after it.
     public func reconcile() async {
-        guard !stopped else { return }
+        guard !stopped, !sleeping else { return }
         guard !reconciling else {
             reconcileAgain = true
             return
@@ -383,15 +387,17 @@ public final class TaskNotifications {
         repeat {
             reconcileAgain = false
             await reconcileOnce()
-        } while reconcileAgain && !stopped
+        } while reconcileAgain && !stopped && !sleeping
     }
 
     private func reconcileOnce() async {
+        let generation = sleepGeneration
         let permission = await center.permission()
+        guard !stopped, generation == sleepGeneration else { return }
         self.permission = permission
-        guard let alerts = source.alerts else { return }
         let pending = await center.pendingIdentifiers()
         let delivered = await center.deliveredIdentifiers()
+        guard !stopped, generation == sleepGeneration, let alerts = source.alerts else { return }
         let time = now()
         var plan = planner.plan(
             alerts: alerts,
@@ -403,12 +409,21 @@ public final class TaskNotifications {
         center.removePendingNotificationRequests(withIdentifiers: plan.withdrawPending)
         center.removeDeliveredNotifications(withIdentifiers: plan.withdrawDelivered)
         var failed: Set<String> = []
+        defer { submitting.removeAll() }
         for post in plan.post {
+            if post.fireAt != nil { submitting.append(post.group.identifier) }
             do {
                 try await center.schedule(request(for: post))
             } catch {
                 failed.insert(post.group.identifier)
             }
+            // Sleep withdrew earlier requests. This one may have landed
+            // after the withdrawal, before a fresh listing can take over.
+            guard generation == sleepGeneration else {
+                center.removePendingNotificationRequests(withIdentifiers: [post.group.identifier])
+                return
+            }
+            guard !stopped else { return }
         }
         if let summary = plan.summary {
             try? await center.schedule(
@@ -416,6 +431,7 @@ public final class TaskNotifications {
                     identifier: AlertIdentifier.summary, title: texts.missedTitle(summary.count),
                     body: texts.missedBody(summary.titles, summary.count), category: Self.summaryCategory,
                     members: [], fireAt: nil))
+            guard !stopped, generation == sleepGeneration else { return }
         }
         // A request the system refused has no record, so the next
         // reconcile hands it over again.
@@ -508,14 +524,23 @@ public final class TaskNotifications {
     /// (docs/notifications.md). A Mac that never wakes the app again shows
     /// them at the next launch.
     public func prepareForSleep() {
-        guard !stopped else { return }
+        guard !stopped, !sleeping else { return }
+        sleeping = true
+        sleepGeneration += 1
+        reconcileAgain = false
+        timer?.cancel()
+        timer = nil
         var ledger = source.deliveryLedger
-        let ids = ledger.forgetScheduled()
+        let ids = ledger.forgetScheduled() + submitting
         guard !ids.isEmpty else { return }
         center.removePendingNotificationRequests(withIdentifiers: ids)
         source.deliveryLedger = ledger
-        timer?.cancel()
-        timer = nil
+    }
+
+    /// Ask for a fresh listing even if the sleep notification was missed.
+    public func wake() {
+        sleeping = false
+        refresh()
     }
 
     // MARK: Quit

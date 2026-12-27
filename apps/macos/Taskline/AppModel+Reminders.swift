@@ -49,6 +49,8 @@ extension AppModel {
             // alerts again.
             if name == NSWorkspace.willSleepNotification {
                 notifications.prepareForSleep()
+            } else if name == NSWorkspace.didWakeNotification {
+                notifications.wake()
             } else {
                 notifications.refresh()
             }

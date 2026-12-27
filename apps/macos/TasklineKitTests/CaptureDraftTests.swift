@@ -197,6 +197,33 @@ struct PanelDraftTests {
         await relaunched.prepareForQuit()
     }
 
+    /// Read the actual disk image without invoking the normal Quit path.
+    /// A burst of edits in another field must not postpone the first write.
+    @Test func continuousTypingKeepsTheFirstScheduledSave() async throws {
+        let store = await started()
+        store.openDraft(.panel)
+        let key = try #require(store.draftKey(.panel))
+        store.setDraft("Review", for: .panel)
+        let first = try #require(store.draftSave)
+        store.setDraft("Review the plan", for: .panel)
+        store.addToDraftDetails("Start on page two", for: .panel)
+        store.setDraft("Another draft", for: .window)
+        #expect(!first.isCancelled)
+        await first.value
+        let image = stateStore.load()
+        #expect(image.drafts["panel"]?.key == key)
+        #expect(image.drafts["panel"]?.text == "Review the plan")
+        #expect(image.drafts["panel"]?.details == "Start on page two")
+        #expect(image.drafts["window"]?.text == "Another draft")
+        #expect(image.outbox.isEmpty)
+
+        store.setDraft("New title", for: .panel)
+        let next = try #require(store.draftSave)
+        await next.value
+        #expect(stateStore.load().drafts["panel"]?.text == "New title")
+        await store.prepareForQuit()
+    }
+
     /// Dropped content reaches the task's details, and a refused capture
     /// gives the details back with the title.
     @Test func droppedContentIsSentAndComesBack() async throws {
