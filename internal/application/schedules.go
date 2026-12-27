@@ -1,6 +1,7 @@
 package application
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -125,8 +126,8 @@ var ErrRunFenced = errx.NewSentinel("the run was fenced", ErrRevisionConflict)
 
 // Occurrence is the durable identity of one logical scan: the schedule
 // revision and the intended slot ([schedule.Slot.Local]), or "requested:"
-// and the instant for a refresh asked for outside the schedule. Retries
-// and continuations keep it.
+// and the instant and initial generation of a manual refresh. Retries
+// and continuations keep it, including older slots without the generation.
 type Occurrence struct {
 	Revision domain.Revision
 	Slot     string
@@ -172,7 +173,7 @@ type SourceSchedule struct {
 	Run        domain.SourceRunID
 	LeaseUntil time.Time
 	// Dirty is the trailing dirty flag: a refresh asked for while a run
-	// was active or the schedule backed off, served by the next run.
+	// was active or the schedule backed off, served by the next occurrence.
 	Dirty          bool
 	LastAttemptAt  time.Time
 	LastCompleteAt time.Time
@@ -416,9 +417,15 @@ func replaceSchedule(
 ) (SourceSchedule, error) {
 	next := held
 	next.Revision++
-	next.Schedule, next.Capability, next.Jitter, next.Enabled, next.UpdatedAt = cmd.Schedule, cmd.Capability, cmd.Jitter,
-		cmd.Enabled, now
-	if cmd.Schedule != held.Schedule || cmd.Adaptive != held.Cadence.AdaptiveBounds || cmd.Capability != held.Capability {
+	next.Schedule = cmd.Schedule
+	if next.Schedule.Kind == schedule.KindInterval {
+		// A zone is for display on elapsed intervals. Changing it, or
+		// saving a legacy interval without one, keeps the learned cadence.
+		next.Schedule.Zone = cmp.Or(next.Schedule.Zone, "UTC")
+		held.Schedule.Zone = next.Schedule.Zone
+	}
+	next.Capability, next.Jitter, next.Enabled, next.UpdatedAt = cmd.Capability, cmd.Jitter, cmd.Enabled, now
+	if next.Schedule != held.Schedule || cmd.Adaptive != held.Cadence.AdaptiveBounds || cmd.Capability != held.Capability {
 		next.Cadence = AdaptiveCadence{AdaptiveBounds: cmd.Adaptive}
 		if cmd.Adaptive != (AdaptiveBounds{}) {
 			next.Cadence.Interval = cmd.Schedule.Every

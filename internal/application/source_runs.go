@@ -34,9 +34,9 @@ type SourceRunClaim struct {
 // slot of the schedule, which stands for every earlier missed one, so an
 // outage or a restart makes one catch-up and never one run per missed
 // slot; otherwise the refresh asked for. A clock set back makes no slot
-// due again. The claim raises the fencing generation, clears the dirty
-// flag and holds the scope for the lease. A run whose lease ended is
-// fenced first, and its occurrence is taken again.
+// due again. The claim raises the fencing generation and holds the scope
+// for the lease. Only a new occurrence clears the dirty flag. A run
+// whose lease ended is fenced first, and its occurrence is taken again.
 func (s *Service) ClaimSourceRun(ctx context.Context, owner domain.PrincipalID, cmd ClaimSourceRun) (SourceRunClaim, bool, error) {
 	lease := cmd.Lease
 	if lease == 0 {
@@ -113,7 +113,10 @@ func (s *Service) claimSource(
 		}
 		c.Last = catchUp.Slot
 	case c.Dirty:
-		run.Occurrence = Occurrence{Revision: c.Revision, Slot: "requested:" + now.Format(time.RFC3339Nano)}
+		// The clock may repeat an instant. The first claim's generation
+		// distinguishes the requests and stays in the slot on retry.
+		slot := "requested:" + now.Format(time.RFC3339Nano) + ":" + strconv.FormatInt(run.Generation, 10)
+		run.Occurrence = Occurrence{Revision: c.Revision, Slot: slot}
 		run.Attempt, run.Trigger = 1, RunRequested
 	default:
 		c.NextAt, c.Reason = eligibility(plan, c, now)
@@ -128,9 +131,14 @@ func (s *Service) claimSource(
 	if serr := tx.SaveSourceRun(ctx, run); serr != nil {
 		return SourceRunClaim{}, false, serr
 	}
+	// A continuation or retry can still be reading a snapshot taken
+	// before the request. Only a fresh occurrence serves that request.
+	if c.Pending.IsZero() {
+		c.Dirty = false
+	}
 	c.Pending, c.Attempts, c.Generation = run.Occurrence, run.Attempt, run.Generation
 	c.Run, c.LeaseUntil, c.NextAt, c.Reason = run.ID, run.LeaseUntil, run.LeaseUntil, RefreshRunning
-	c.Dirty, c.LastAttemptAt, c.UpdatedAt = false, now, now
+	c.LastAttemptAt, c.UpdatedAt = now, now
 	if serr := tx.SaveSourceSchedule(ctx, c); serr != nil {
 		return SourceRunClaim{}, false, serr
 	}

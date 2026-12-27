@@ -363,6 +363,41 @@ func TestAnExpiredCursorRestartsTheScan(t *testing.T) {
 	c.Assert(res.Expirations, qt.Equals, 1)
 	c.Assert(sizes(c, res), qt.HasLen, 3)
 	c.Assert(e.core.pos.Expirations, qt.Equals, int64(1))
+	c.Assert(e.core.pos.Summary.Truncated, qt.IsFalse)
+}
+
+func TestAnExpiredRebuildKeepsItsMissingPrefix(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newEnv(c, fake.Config{})
+	e.cfg.PageLimit = 1
+	e.cfg.Window = contract.Window{Rescan: time.Hour}
+	e.put(1)
+	_, err := e.scan(c)
+	c.Assert(err, qt.IsNil)
+	e.clock.now = minute(1200)
+	for _, id := range []string{"a", "b"} {
+		e.source.Put(account, resource, fake.Object{ID: id, Title: "Task " + id, At: minute(1190)})
+	}
+	e.source.ExpireCursors()
+	e.cfg.MaxPages = 2
+	first, err := e.scan(c)
+	c.Assert(err, qt.IsNil)
+	c.Assert(first.Expirations, qt.Equals, 1)
+	c.Assert(first.InFlight, qt.IsTrue)
+	c.Assert(e.core.pos.Since, qt.Equals, minute(1140))
+	c.Assert(e.core.pos.Summary.Truncated, qt.IsTrue)
+	e.source.ExpireCursors()
+	e.cfg.MaxPages = 0
+	second, err := e.scan(c)
+	c.Assert(err, qt.IsNil)
+	c.Assert(second.Expirations, qt.Equals, 1)
+	c.Assert(second.InFlight, qt.IsFalse)
+	c.Assert(e.core.pos.Summary.Truncated, qt.IsTrue)
+	e.job.Resync = true
+	_, err = e.scan(c)
+	c.Assert(err, qt.IsNil)
+	c.Assert(e.core.pos.Summary.Truncated, qt.IsFalse)
 }
 
 // TestAScanKeepsWhatItCommitted: whatever ends the scan, the error is the

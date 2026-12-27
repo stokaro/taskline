@@ -67,7 +67,11 @@ func TestSchedulesSurviveARestart(t *testing.T) {
 	// An hourly interval instead is due at once.
 	e.setSchedule(c, 1, schedule.Schedule{Kind: schedule.KindInterval, Every: time.Hour, Zone: "Europe/Paris"}, 0)
 	first := e.claimRun(c)
+	_, err := e.svc.RequestSourceRefresh(bounded(c), e.owner.Principal, e.ws, e.conn.ID(), e.resource)
+	c.Assert(err, qt.IsNil)
 	held := e.schedules(c)[0]
+	c.Assert(held.Schedule.Zone, qt.Equals, "Europe/Paris")
+	c.Assert(held.Dirty, qt.IsTrue)
 	c.Assert(held.Run, qt.Equals, first.ID)
 	c.Assert(held.Pending, qt.Equals, first.Occurrence)
 
@@ -96,6 +100,7 @@ func TestSchedulesSurviveARestart(t *testing.T) {
 	c.Assert(runs[1].State, qt.Equals, application.RunStateFenced)
 	s := e.schedules(c)[0]
 	c.Assert(s.Reason, qt.Equals, application.RefreshBackoff)
+	c.Assert(s.Dirty, qt.IsTrue, qt.Commentf("recovering the old scan consumed the new refresh"))
 	c.Assert(s.NextAt, qt.Equals, failed.RetryAt)
 	c.Assert(s.Failures, qt.Equals, 1)
 	_, due, err := e.svc.ClaimSourceRun(bounded(c), e.owner.Principal, application.ClaimSourceRun{Workspace: e.ws})
@@ -282,6 +287,40 @@ func TestAdaptiveSourceCadenceRechecksDisputedContextEvidence(t *testing.T) {
 	c.Assert(e.schedules(c)[0].Cadence.Interval, qt.Equals, preferred)
 }
 
+func TestSavingALegacyIntervalKeepsItsCadence(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newCollectionEnv(c, fake.Config{})
+	cmd := application.SetSourceSchedule{
+		Workspace: e.ws, Connection: e.conn.ID(), Resource: e.resource, Capability: e.access.Capability, Enabled: true,
+		Schedule: schedule.Schedule{Kind: schedule.KindInterval, Every: 10 * time.Minute},
+		Adaptive: application.AdaptiveBounds{Minimum: time.Minute, Maximum: time.Hour},
+	}
+	saved, err := e.svc.SetSourceSchedule(bounded(c), e.owner.Principal, cmd)
+	c.Assert(err, qt.IsNil)
+	c.Assert(saved.Schedule.Zone, qt.Equals, "UTC")
+	finishCadenceRun(c, e, e.claimRun(c), application.RunOutcome{Pages: 1})
+	// Earlier versions stored an omitted interval zone as NULL.
+	_, err = e.f.raw().ExecContext(bounded(c), "UPDATE source_schedules SET zone = NULL")
+	c.Assert(err, qt.IsNil)
+	legacy := e.schedules(c)[0]
+	c.Assert(legacy.Schedule.Zone, qt.Equals, "")
+	c.Assert(legacy.Cadence.Interval, qt.Equals, 20*time.Minute)
+	cmd.ExpectedRevision = legacy.Revision
+	updated, err := e.svc.SetSourceSchedule(bounded(c), e.owner.Principal, cmd)
+	c.Assert(err, qt.IsNil)
+	c.Assert(updated.Schedule.Zone, qt.Equals, "UTC")
+	c.Assert(updated.Cadence, qt.Equals, legacy.Cadence)
+	c.Assert(updated.NextAt, qt.Equals, legacy.NextAt)
+	cmd.ExpectedRevision = updated.Revision
+	cmd.Schedule.Zone = "Europe/Paris"
+	changed, err := e.svc.SetSourceSchedule(bounded(c), e.owner.Principal, cmd)
+	c.Assert(err, qt.IsNil)
+	c.Assert(changed.Schedule.Zone, qt.Equals, "Europe/Paris")
+	c.Assert(changed.Cadence, qt.Equals, legacy.Cadence)
+	c.Assert(changed.NextAt, qt.Equals, legacy.NextAt)
+}
+
 // The table checks hold the invariants a stored schedule keeps, beside
 // the checks of the command layer.
 func TestScheduleConstraints(t *testing.T) {
@@ -292,7 +331,7 @@ func TestScheduleConstraints(t *testing.T) {
 	e.claimRun(c)
 	raw := e.f.raw()
 	for name, stmt := range map[string]string{
-		"a cron schedule without a zone":      `UPDATE source_schedules SET kind = 'cron', every_seconds = NULL, cron = '0 9 * * *'`,
+		"a cron schedule without a zone":      `UPDATE source_schedules SET kind = 'cron', every_seconds = NULL, cron = '0 9 * * *', zone = NULL`,
 		"a run without a lease":               `UPDATE source_schedules SET lease_until = NULL`,
 		"an interval under a minute":          `UPDATE source_schedules SET every_seconds = 30`,
 		"an unknown reason":                   `UPDATE source_schedules SET reason = 'later'`,
