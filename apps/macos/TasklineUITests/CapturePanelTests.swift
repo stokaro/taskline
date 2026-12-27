@@ -110,6 +110,7 @@ final class CapturePanelTests: XCTestCase {
         row.click()
         app.typeKey("i", modifierFlags: [.option, .command])
         XCTAssert(app.staticTexts["Information to Collect"].waitForExistence(timeout: 10))
+        XCTAssert(app.staticTexts["No Eligible Sources"].waitForExistence(timeout: 10))
         XCTAssert(app.buttons["Gather"].waitForExistence(timeout: 10), "Gather must allow a retry")
         XCTAssertFalse(app.buttons["Attach Evidence"].exists, "no evidence is available without sources")
         taskline.quit()

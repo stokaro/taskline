@@ -59,18 +59,21 @@ extension TaskStore {
             defer { self.gathering[id] = nil }
             do {
                 guard let plan = try await sourceOverview(gathering: id) else { return }
-                var attempts = 0
+                var requested: [IPC.SourceSchedule] = []
                 var firstError: (any Error)?
                 for scope in plan.schedules {
                     try Task.checkCancellation()
-                    guard attempts < 12, let task = tasks[id], task.collectionGuide == true else { break }
+                    guard requested.count < 12, let task = tasks[id], task.collectionGuide == true else { break }
                     guard includesSource(scope.connectionID, forGroup: task.groupID) else { continue }
-                    attempts += 1
+                    requested.append(scope)
                     do {
                         try await requestCheck(scope, gathering: id)
                     } catch {
                         firstError = firstError ?? error
                     }
+                }
+                if !requested.isEmpty {
+                    try await followGather(id, requested: requested)
                 }
                 if let firstError { throw firstError }
             } catch {
@@ -82,6 +85,46 @@ extension TaskStore {
                 }
             }
         }
+    }
+
+    /// Recheck scheduler state only. A slower or deferred collection
+    /// stays visible and can be inspected later without queuing a retry.
+    private func followGather(_ id: String, requested: [IPC.SourceSchedule]) async throws {
+        for _ in 0..<6 {
+            try Task.checkCancellation()
+            guard let task = tasks[id], task.collectionGuide == true,
+                let plan = try await sourceOverview(gathering: id)
+            else { return }
+            let active = plan.schedules.contains { scope in
+                includesSource(scope.connectionID, forGroup: task.groupID)
+                    && requested.contains { $0.connectionID == scope.connectionID && $0.resource == scope.resource }
+                    && Self.pendingCheck(scope)
+            }
+            if !active { return }
+            try await Task.sleep(for: .seconds(2))
+        }
+    }
+
+    private static func pendingCheck(_ scope: IPC.SourceSchedule) -> Bool {
+        scope.refreshPending == true || scope.runID != nil || scope.progress?.inFlight == true
+    }
+
+    public enum GatherCoverage: Equatable, Sendable {
+        case noSources, pending, incomplete, checked
+    }
+
+    static func gatherCoverage(_ scopes: [IPC.SourceSchedule]) -> GatherCoverage {
+        if scopes.isEmpty { return .noSources }
+        if scopes.contains(where: pendingCheck) { return .pending }
+        if scopes.count > 12
+            || scopes.contains(where: {
+                $0.lastCompleteAt == nil || ($0.failures ?? 0) > 0 || $0.progress?.truncated == true
+                    || ($0.progress?.omitted ?? 0) > 0 || $0.pendingSlot != nil
+            })
+        {
+            return .incomplete
+        }
+        return .checked
     }
 
     public func requestCheck(_ scope: IPC.SourceSchedule, gathering id: String? = nil) async throws {
@@ -103,17 +146,24 @@ extension TaskStore {
 
     /// Ranking happens on this Mac. Only exact links and shared terms of
     /// at least four characters can suggest an attachment.
-    public func gatheredProposals(for task: IPC.TaskSummary) async throws -> [IPC.ListedProposal] {
-        guard let plan = try await sourceOverview(gathering: task.id) else { return [] }
+    public func gatheredProposals(
+        for task: IPC.TaskSummary
+    ) async throws -> (
+        items: [IPC.ListedProposal], coverage: GatherCoverage
+    ) {
+        guard let plan = try await sourceOverview(gathering: task.id) else { return ([], .incomplete) }
+        let eligible = plan.schedules.filter { includesSource($0.connectionID, forGroup: task.groupID) }
+        let coverage = Self.gatherCoverage(eligible)
+        guard !eligible.isEmpty else { return ([], coverage) }
         let words = Self.terms(task.title + " " + (details(of: task.id) ?? ""))
         var matches: [IPC.ListedProposal] = []
         var cursor: String?
         for _ in 0..<5 {
             try Task.checkCancellation()
-            guard let page = try await pendingProposals(after: cursor) else { break }
+            guard let page = try await pendingProposals(after: cursor) else { return (matches, .incomplete) }
             for item in page.proposals {
                 guard let source = item.source.connectionID, includesSource(source, forGroup: task.groupID),
-                    plan.schedules.contains(where: { $0.connectionID == source && $0.resource == item.source.resource }
+                    eligible.contains(where: { $0.connectionID == source && $0.resource == item.source.resource }
                     ),
                     item.candidate?.taskID == nil || item.candidate?.taskID == task.id
                 else { continue }
@@ -121,12 +171,12 @@ extension TaskStore {
                 if item.matchingTask?.id == task.id || !words.isDisjoint(with: Self.terms(text)) {
                     matches.append(item)
                 }
-                if matches.count == 5 { return matches }
+                if matches.count == 5 { return (matches, coverage) }
             }
             guard page.more, let last = page.proposals.last else { break }
             cursor = last.id
         }
-        return matches
+        return (matches, coverage)
     }
 
     static func terms(_ text: String) -> Set<String> {

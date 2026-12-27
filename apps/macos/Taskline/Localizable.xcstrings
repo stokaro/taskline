@@ -1,6 +1,36 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Source Coverage Is Incomplete" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Источники проверены не полностью"
+          }
+        }
+      }
+    },
+    "No Eligible Sources" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет доступных источников"
+          }
+        }
+      }
+    },
+    "Source Checks Are Pending" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверка источников ещё не завершена"
+          }
+        }
+      }
+    },
     "Linked Task" : {
       "localizations" : {
         "ru" : {

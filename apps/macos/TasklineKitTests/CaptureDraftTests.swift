@@ -273,6 +273,27 @@ struct PanelDraftTests {
         await store.prepareForQuit()
     }
 
+    @Test func gatherReportsGapsAndPendingChecks() throws {
+        let data = """
+            {
+                "connection_id": "test", "resource": "northwind/warehouse", "revision": 1,
+                "schedule": {"kind": "interval", "every_seconds": 300}, "capability": "search",
+                "enabled": true, "reason": "refresh", "created_at": "2026-11-30T09:00:00Z",
+                "updated_at": "2026-11-30T09:00:00Z"
+            }
+            """
+        var scope = try JSONDecoder().decode(IPC.SourceSchedule.self, from: Data(data.utf8))
+        #expect(TaskStore.gatherCoverage([]) == .noSources)
+        #expect(TaskStore.gatherCoverage([scope]) == .incomplete)
+        scope.refreshPending = true
+        #expect(TaskStore.gatherCoverage([scope]) == .pending)
+        scope.refreshPending = false
+        scope.lastCompleteAt = scope.updatedAt
+        #expect(TaskStore.gatherCoverage([scope]) == .checked)
+        scope.failures = 1
+        #expect(TaskStore.gatherCoverage([scope]) == .incomplete)
+    }
+
     @Test func gatherWaitsForDurableCreationAndSendsOnlyIdentifiers() async throws {
         core.state.withLock {
             $0.hello.methods.append(IPC.Method.sourcesList.rawValue)

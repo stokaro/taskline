@@ -2,9 +2,16 @@ import SwiftUI
 import TasklineKit
 
 struct GatherSection: View {
+    private struct Selection: Equatable {
+        let id: String
+        let revision: Int64
+        let gathering: Bool
+    }
+
     let task: IPC.TaskSummary
     @Environment(TaskStore.self) private var store
     @State private var matches: [IPC.ListedProposal] = []
+    @State private var coverage: TaskStore.GatherCoverage?
     @State private var loading = false
     @State private var failed = false
     @State private var deciding = false
@@ -14,6 +21,13 @@ struct GatherSection: View {
             Text("Searches up to 100 pending proposals locally. Results may be incomplete.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            if store.isGathering(task.id) || coverage == .pending {
+                Text("Source Checks Are Pending").foregroundStyle(.secondary)
+            } else if coverage == .noSources {
+                Text("No Eligible Sources").foregroundStyle(.secondary)
+            } else if coverage == .incomplete {
+                Text("Source Coverage Is Incomplete").foregroundStyle(.secondary)
+            }
             if failed {
                 Text("Could Not Load Evidence").foregroundStyle(Color(.alertText))
             }
@@ -47,7 +61,9 @@ struct GatherSection: View {
             }
         }
         .accessibilityIdentifier("inspector.gather")
-        .task(id: task.revision) { await load() }
+        .task(id: Selection(id: task.id, revision: task.revision, gathering: store.isGathering(task.id))) {
+            await load()
+        }
     }
 
     private func load() async {
@@ -56,10 +72,14 @@ struct GatherSection: View {
         defer { loading = false }
         do {
             let proposals = try await store.gatheredProposals(for: task)
-            if !Task.isCancelled { matches = proposals }
+            if !Task.isCancelled {
+                coverage = proposals.coverage
+                matches = proposals.items
+            }
         } catch {
             if !Task.isCancelled {
                 failed = true
+                coverage = nil
                 matches = []
             }
         }
