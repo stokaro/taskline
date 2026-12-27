@@ -32,6 +32,7 @@ final class FakeNotificationCenter: NotificationCenterClient {
         var removedDelivered: [String] = []
         /// Identifiers the system refuses to take.
         var refused: Set<String> = []
+        var beforeSchedule: (@MainActor @Sendable () -> Void)?
     }
 
     struct Refused: Error {}
@@ -68,6 +69,11 @@ final class FakeNotificationCenter: NotificationCenterClient {
     }
 
     func schedule(_ notification: TaskNotificationRequest) async throws {
+        let interrupt = state.withLock { state in
+            defer { state.beforeSchedule = nil }
+            return state.beforeSchedule
+        }
+        await interrupt?()
         try state.withLock { state in
             guard !state.refused.contains(notification.identifier) else { throw Refused() }
             state.scheduled.append(notification)
@@ -119,6 +125,11 @@ final class FakeAlertSource: AlertSource {
     var keys: [String] = []
 
     func refreshAlerts() { refreshes += 1 }
+
+    func refreshAfterWake() {
+        alerts = nil
+        refreshAlerts()
+    }
 
     func completeFromAlert(_ alert: AlertRef, key: String) {
         completed.append("\(alert.taskID)/\(alert.occurrenceID).\(alert.generation)")
@@ -306,6 +317,56 @@ struct NotificationAdapterTests {
         #expect(summary.request(now: now).trigger == nil)
     }
 
+    @Test func aRefusedSummaryKeepsEveryMissedAlertEligible() async {
+        let adapter = adapter()
+        center.state.withLock { $0.refused = [AlertIdentifier.summary] }
+        source.alerts = IPC.ListAlertsResult(
+            at: Timestamp(now), due: (1...5).map { alert("t-\($0)", "o-\($0)", in: -TimeInterval($0)) })
+        await adapter.reconcile()
+        #expect(adapter.failedRequests == 1)
+        #expect(adapter.hasPendingCheck)
+        #expect(source.deliveryLedger.isEmpty)
+        center.state.withLock { $0.refused = [] }
+        await adapter.reconcile()
+        await adapter.reconcile()
+        #expect(source.deliveryLedger.deliveries.count == 5)
+        #expect(center.state.withLock { $0.scheduled }.map(\.identifier) == [AlertIdentifier.summary])
+        #expect(!adapter.hasPendingCheck)
+    }
+
+    @Test func aRefusedTaskBannerKeepsAllItsOccurrencesEligible() async {
+        let adapter = adapter()
+        center.state.withLock { $0.refused = ["reminder.a.1"] }
+        source.alerts = IPC.ListAlertsResult(
+            at: Timestamp(now), due: [alert("first", "a", in: -60), alert("first", "b", in: -90)])
+        await adapter.reconcile()
+        #expect(source.deliveryLedger.isEmpty)
+        center.state.withLock { $0.refused = [] }
+        await adapter.reconcile()
+        #expect(source.deliveryLedger.deliveries.count == 2)
+        #expect(center.state.withLock { $0.scheduled.first?.members.count } == 2)
+    }
+
+    @Test func wakeOnlyRetriesTheMissedBannerThatWasNotSent() async {
+        let adapter = adapter()
+        let listing = IPC.ListAlertsResult(
+            at: Timestamp(now), due: [alert("first", "a", in: -60), alert("second", "b", in: -90)])
+        source.alerts = listing
+        center.state.withLock { state in
+            state.beforeSchedule = {
+                adapter.prepareForSleep()
+                adapter.wake()
+            }
+        }
+        await adapter.reconcile()
+        #expect(source.deliveryLedger.deliveries.count == 1)
+        #expect(source.alerts == nil)
+        source.alerts = listing
+        await adapter.reconcile()
+        #expect(source.deliveryLedger.deliveries.count == 2)
+        #expect(center.state.withLock { $0.scheduled }.map(\.identifier) == ["reminder.a.1", "reminder.b.1"])
+    }
+
     @Test func completeActsOnTheOccurrenceAndWithdrawsTheNotification() {
         let adapter = adapter()
         let response = TaskNotificationResponse(
@@ -438,12 +499,90 @@ struct NotificationAdapterTests {
         #expect(center.state.withLock { $0.pending }.isEmpty)
         #expect(source.deliveryLedger.isEmpty, "a withdrawn request keeps no record")
         #expect(!adapter.hasPendingCheck)
+        // A listing arriving while asleep cannot put the requests back.
+        await adapter.reconcile()
+        adapter.refresh()
+        #expect(source.refreshes == 0)
+        #expect(center.state.withLock { $0.pending }.isEmpty)
         // The wake: all five came due meanwhile, and one summary stands
         // for them.
+        adapter.wake()
+        #expect(source.refreshes == 1)
         source.alerts = IPC.ListAlertsResult(
             at: Timestamp(now), due: (1...5).map { alert("t-\($0)", "o-\($0)", in: -TimeInterval($0)) })
         await adapter.reconcile()
         #expect(center.state.withLock { $0.delivered } == [AlertIdentifier.summary])
+    }
+
+    @Test func wakeDiscardsBothCachedAndInFlightListings() async throws {
+        let core = FakeCore()
+        core.offerReminders()
+        core.setClock(now)
+        for index in 1...5 {
+            let task = core.external(title: "Reminder \(index)")
+            core.externalReminder(task, at: now.addingTimeInterval(60))
+        }
+        let store = TaskStore(provider: FakeProvider(core: core), stateStore: nil)
+        store.followsAlerts = true
+        let later = now.addingTimeInterval(120)
+        let adapter = TaskNotifications(center: center, source: store, texts: texts, now: { later })
+        try await store.loadAlerts(FakeSession(core: core))
+        #expect(store.alerts?.upcoming.count == 5)
+        store.refreshAlerts()
+        var published = 0
+        store.onAlerts = { published += 1 }
+        let delayed = FakeSession(core: core) {
+            adapter.prepareForSleep()
+            core.setClock(later)
+            adapter.wake()
+        }
+        try await store.loadAlerts(delayed)
+        #expect(published == 0)
+        #expect(store.alerts == nil)
+        await adapter.reconcile()
+        #expect(center.state.withLock { $0.scheduled }.isEmpty)
+
+        try await store.loadAlerts(FakeSession(core: core))
+        #expect(published == 1)
+        #expect(store.alerts?.due.count == 5)
+        await adapter.reconcile()
+        #expect(center.state.withLock { $0.scheduled }.map(\.identifier) == [AlertIdentifier.summary])
+    }
+
+    @Test func sleepDuringSubmissionDiscardsTheOldPlan() async {
+        let adapter = adapter()
+        source.alerts = IPC.ListAlertsResult(
+            at: Timestamp(now), upcoming: [alert("first", "a", in: 600), alert("second", "b", in: 900)])
+        center.state.withLock { state in
+            state.beforeSchedule = {
+                adapter.prepareForSleep()
+                adapter.wake()
+            }
+        }
+        await adapter.reconcile()
+        #expect(center.state.withLock { $0.scheduled.count } == 1)
+        #expect(center.state.withLock { $0.pending }.isEmpty)
+        #expect(source.deliveryLedger.isEmpty)
+        #expect(!adapter.hasPendingCheck)
+        #expect(source.refreshes == 1)
+
+        source.alerts = IPC.ListAlertsResult(at: Timestamp(now), upcoming: [alert("second", "b", in: 900)])
+        await adapter.reconcile()
+        #expect(center.state.withLock { $0.pending } == ["reminder.b.1"])
+    }
+
+    @Test func sleepCancelsARetryEvenWithoutPendingRequests() async {
+        let adapter = adapter()
+        center.state.withLock { $0.refused = ["reminder.a.1"] }
+        source.alerts = IPC.ListAlertsResult(at: Timestamp(now), upcoming: [alert("first", "a", in: 600)])
+        await adapter.reconcile()
+        #expect(adapter.hasPendingCheck)
+        #expect(source.deliveryLedger.isEmpty)
+        adapter.prepareForSleep()
+        #expect(!adapter.hasPendingCheck)
+        adapter.stop()
+        adapter.wake()
+        #expect(source.refreshes == 0)
     }
 
     /// The app's observers: each named notification reaches the handler,

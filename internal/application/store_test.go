@@ -158,9 +158,11 @@ func newMemStore() *memStore {
 	}}
 }
 
-// clone copies the state. Records are appended and never changed in
-// place, so a shallow copy of each slice is enough.
-func (s memState) clone() memState {
+// forUpdate copies the maps that a transaction may change. The store
+// holds its lock until commit or rollback. The append-only logs can use
+// their spare capacity because rollback keeps the old lengths. A writer
+// that edits existing records must first clone the log (see RepeatDenial).
+func (s memState) forUpdate() memState {
 	return memState{
 		members:  maps.Clone(s.members),
 		tasks:    maps.Clone(s.tasks),
@@ -168,9 +170,9 @@ func (s memState) clone() memState {
 		receipts: maps.Clone(s.receipts),
 		clients:  maps.Clone(s.clients),
 		floor:    maps.Clone(s.floor),
-		changes:  slices.Clone(s.changes),
-		audits:   slices.Clone(s.audits),
-		effects:  slices.Clone(s.effects),
+		changes:  s.changes,
+		audits:   s.audits,
+		effects:  s.effects,
 		orgs:     maps.Clone(s.orgs),
 		groups:   maps.Clone(s.groups),
 		routing:  s.routing.clone(),
@@ -179,12 +181,12 @@ func (s memState) clone() memState {
 		flowHeads:    maps.Clone(s.flowHeads),
 		flowVersions: maps.Clone(s.flowVersions),
 		flowBindings: maps.Clone(s.flowBindings),
-		flowRuns:     slices.Clone(s.flowRuns),
-		identities:   slices.Clone(s.identities),
+		flowRuns:     s.flowRuns,
+		identities:   s.identities,
 		candidates:   maps.Clone(s.candidates),
 		analyses:     maps.Clone(s.analyses),
 		priority:     s.priority,
-		edges:        slices.Clone(s.edges),
+		edges:        s.edges,
 		overrides:    maps.Clone(s.overrides),
 		origins:      maps.Clone(s.origins),
 		contacts:     maps.Clone(s.contacts),
@@ -275,7 +277,15 @@ func (m *memStore) setResults(change func(result []byte) []byte) {
 func (m *memStore) snapshot() memState {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return m.state.clone()
+	// Snapshots outlive the lock and can be edited by a test.
+	s := m.state.forUpdate()
+	s.changes = slices.Clone(s.changes)
+	s.audits = slices.Clone(s.audits)
+	s.effects = slices.Clone(s.effects)
+	s.flowRuns = slices.Clone(s.flowRuns)
+	s.identities = slices.Clone(s.identities)
+	s.edges = slices.Clone(s.edges)
+	return s
 }
 
 func (m *memStore) Update(ctx context.Context, fn func(ctx context.Context, tx application.Tx) error) error {
@@ -293,7 +303,7 @@ func (m *memStore) Update(ctx context.Context, fn func(ctx context.Context, tx a
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.runs++
-	next := m.state.clone()
+	next := m.state.forUpdate()
 	if err := fn(ctx, &memTx{s: &next, lookup: m.lookup}); err != nil {
 		return err
 	}
@@ -374,8 +384,10 @@ func (m *memStore) View(ctx context.Context, fn func(ctx context.Context, tx app
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	snap := m.state.clone()
-	if err := fn(ctx, &memTx{s: &snap, lookup: m.lookup}); err != nil {
+	// The lock already pins one consistent view. Expose only ReadTx,
+	// so even a type assertion cannot turn a read into an update.
+	view := struct{ application.ReadTx }{&memTx{s: &m.state, lookup: m.lookup}}
+	if err := fn(ctx, view); err != nil {
 		return err
 	}
 	if m.fail != nil {

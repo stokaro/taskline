@@ -412,7 +412,10 @@ final class FakeSession: CoreCalling {
     private let run: Int
     private let broken = Mutex(false)
 
-    init(core: FakeCore) {
+    private let beforeReply: (@MainActor @Sendable () -> Void)?
+
+    init(core: FakeCore, beforeReply: (@MainActor @Sendable () -> Void)? = nil) {
+        self.beforeReply = beforeReply
         self.core = core
         (run, hello) = core.state.withLock { ($0.run, $0.hello) }
     }
@@ -427,7 +430,9 @@ final class FakeSession: CoreCalling {
         guard !isBroken else { throw SessionError.transport(.closed) }
         let encoded = try JSONEncoder.ipc.encode(params)
         do {
-            return try JSONDecoder().decode(Result.self, from: try core.handle(method.rawValue, encoded))
+            let reply = try core.handle(method.rawValue, encoded)
+            await beforeReply?()
+            return try JSONDecoder().decode(Result.self, from: reply)
         } catch is FakeCore.LostReply {
             broken.withLock { $0 = true }
             throw SessionError.transport(.closed)

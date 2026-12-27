@@ -116,6 +116,12 @@ extension TaskStore: AlertSource {
         poke()
     }
 
+    public func refreshAfterWake() {
+        // A queued callback can run before the fresh listing arrives.
+        alerts = nil
+        refreshAlerts()
+    }
+
     /// A notification's Complete: it names the occurrence in place of a
     /// revision, so an edit made since does not refuse it, and a reopen made
     /// since makes it stale (docs/data-model.md §7). The task need not be
@@ -172,9 +178,12 @@ extension TaskStore: AlertSource {
         // again, and the next pass reads it once more.
         alertsStale = false
         do {
-            alerts = try await session.call(
+            let listing = try await session.call(
                 .alertsList, IPC.ListAlertsParams(workspaceID: workspace), as: IPC.ListAlertsResult.self,
                 timeout: IPC.defaultTimeout)
+            // A wake or another refresh invalidated the in-flight response.
+            guard !alertsStale else { return }
+            alerts = listing
         } catch {
             alertsStale = true
             throw error

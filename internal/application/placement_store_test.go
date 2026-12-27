@@ -15,7 +15,10 @@ import (
 
 // orderCompare orders two tasks of one list.
 func orderCompare(a, b domain.Task) int {
-	return cmp.Or(cmp.Compare(a.SortKey(), b.SortKey()), cmp.Compare(a.ID().String(), b.ID().String()))
+	if key := cmp.Compare(a.SortKey(), b.SortKey()); key != 0 {
+		return key
+	}
+	return cmp.Compare(a.ID().String(), b.ID().String())
 }
 
 // inList returns the tasks of a list after the position, in order.
@@ -43,11 +46,17 @@ func (tx *memTx) PlacedTasks(
 }
 
 func (tx *memTx) LastPlacedTask(_ context.Context, ws domain.WorkspaceID, group domain.GroupID) (domain.Task, bool, error) {
-	out := tx.inList(ws, group, application.OrderPosition{})
-	if len(out) == 0 {
-		return domain.Task{}, false, nil
+	// Creating a task only needs the maximum. Sorting the whole group
+	// at each insert dominates setup for the batch tests.
+	var last domain.Task
+	found := false
+	for id := range tx.s.tasks {
+		t := tx.s.tasks[id]
+		if t.WorkspaceID() == ws && t.GroupID() == group && (!found || orderCompare(t, last) > 0) {
+			last, found = t, true
+		}
 	}
-	return out[len(out)-1], true, nil
+	return last, found, nil
 }
 
 func (tx *memTx) InheritingTasks(_ context.Context, ws domain.WorkspaceID, group domain.GroupID) ([]application.Affected, error) {

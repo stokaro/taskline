@@ -367,6 +367,7 @@ public final class TaskStore {
         }
         exitWatcher?.cancel()
         draftSave?.cancel()
+        draftSave = nil
         persist()
         session?.close()
         session = nil
@@ -496,8 +497,7 @@ public final class TaskStore {
 
     public func captureFeedback(_ surface: Surface) -> CaptureFeedback? { feedback[surface]?.value }
 
-    /// Records the text of a capture field. It is written to disk shortly
-    /// after the last change, so it survives a crash or an accidental close.
+    /// Records a change to the text of a capture field.
     public func setDraft(_ text: String, for surface: Surface) {
         var draft = state.drafts[surface.rawValue] ?? Draft()
         guard draft.text != text else { return }
@@ -508,12 +508,13 @@ public final class TaskStore {
         saveDraftsSoon()
     }
 
-    /// Writes the state shortly after the last change of a draft.
+    /// Continuous typing must not postpone the pending write.
     func saveDraftsSoon() {
-        draftSave?.cancel()
+        guard draftSave == nil else { return }
         draftSave = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(300))
             guard !Task.isCancelled else { return }
+            self?.draftSave = nil
             self?.persist()
         }
     }
@@ -562,6 +563,7 @@ public final class TaskStore {
             state.drafts[surface.rawValue] = Draft()
             feedback[surface] = (id, .saving(title: title))
             draftSave?.cancel()
+            draftSave = nil
             persist()
             poke()
             return .queued(taskID: id)
