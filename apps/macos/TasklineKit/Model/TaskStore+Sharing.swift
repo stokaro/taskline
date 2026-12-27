@@ -13,10 +13,19 @@ extension TaskStore {
     public func sharePage(_ page: URL) {
         let target = page.absoluteString
         guard Self.linkProblem(target) == nil else { return }
-        let outcome = addToDraft(.url(page), for: .panel)
-        guard !outcome.isRefusal else { return }
         let key = Surface.panel.rawValue
-        state.drafts[key]?.rememberPages([target])
+        var draft = state.drafts[key] ?? Draft()
+        let outcome = draft.add(.url(page))
+        guard !outcome.isRefusal else {
+            problems[.panel] = .refused(outcome)
+            return
+        }
+        // Store the URL and the instruction to attach it in one write.
+        // A pasted address can already be in the details when shared.
+        draft.rememberPages([target])
+        guard state.drafts[key] != draft else { return }
+        problems[.panel] = nil
+        state.drafts[key] = draft
         persist()
     }
 
