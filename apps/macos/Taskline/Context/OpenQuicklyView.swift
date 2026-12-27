@@ -16,7 +16,7 @@ struct OpenQuicklyView: View {
                 text: query, placeholder: searchPlaceholder,
                 label: searchLabel, identifier: "openQuickly.field",
                 focusRequest: controller.focusRequest, onSubmit: controller.activate, onPasteRest: { _ in },
-                onMove: controller.move)
+                onMove: controller.move, isSearch: true)
             if controller.showsCard {
                 cardArea
             } else {

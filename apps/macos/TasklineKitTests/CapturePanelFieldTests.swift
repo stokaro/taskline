@@ -38,6 +38,28 @@ struct CapturePanelFieldTests {
         return view.subviews.lazy.compactMap { field(in: $0) }.first
     }
 
+    @Test func openQuicklyHasNoSavedSearchHistory() async throws {
+        let view = CaptureTextField(
+            text: .constant("Plan"), placeholder: "Find", label: "Find", identifier: "openQuickly.field",
+            focusRequest: 0, onSubmit: {}, onPasteRest: { _ in }, isSearch: true)
+        let panel = CapturePanel()
+        panel.contentViewController = NSHostingController(rootView: view)
+        func search(in root: NSView?) -> NSSearchField? {
+            guard let root else { return nil }
+            if let field = root as? NSSearchField { return field }
+            return root.subviews.lazy.compactMap { search(in: $0) }.first
+        }
+        await eventually("the panel has no search field") {
+            panel.contentView?.layoutSubtreeIfNeeded()
+            return search(in: panel.contentView) != nil
+        }
+        let query = try #require(search(in: panel.contentView))
+        #expect(query.stringValue == "Plan")
+        #expect(query.recentsAutosaveName == nil)
+        #expect(query.maximumRecents == 0)
+        #expect(!query.isAutomaticTextCompletionEnabled)
+    }
+
     /// The field is edited by the panel's field editor, which takes no
     /// drags, so a dropped file never reaches the title.
     @Test func thePanelsFieldEditorEditsTheField() async throws {

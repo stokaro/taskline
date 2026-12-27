@@ -215,7 +215,7 @@ final class OpenQuicklyTests: XCTestCase {
 }
 
 extension TestApp {
-    var openQuicklyField: XCUIElement { app.textFields["openQuickly.field"] }
+    var openQuicklyField: XCUIElement { app.searchFields["openQuickly.field"] }
 
     /// Sets ⌃⇧⌘K as the Open Quickly shortcut for the run, as
     /// useQuickCaptureShortcut sets ⌃⇧⌘J.
@@ -246,6 +246,7 @@ extension TestApp {
         let focused = XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "hasKeyboardFocus == true"), object: openQuicklyField)
         XCTAssertEqual(XCTWaiter().wait(for: [focused], timeout: 5), .completed, "the search field has no focus")
+        XCTAssertFalse(app.windows["SafariPlatformSupportAutoCompleteWindow"].exists, "AutoFill covered the search")
     }
 
     func openQuicklyCard(_ title: String) {
