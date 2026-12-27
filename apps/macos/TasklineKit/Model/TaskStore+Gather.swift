@@ -28,6 +28,7 @@ extension TaskStore {
     func queueCapture(_ params: IPC.CreateTaskParams, key: String, surface: Surface) {
         var entry = PendingMutation(id: key, kind: .create(params), queuedAt: now(), origin: surface.rawValue)
         if surface == .panel, captureAssistance == .gather { entry.gatherAfterSave = true }
+        entry.sharedPages = state.drafts[surface.rawValue]?.sharedPages
         state.outbox.append(entry)
     }
 

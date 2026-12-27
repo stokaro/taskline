@@ -32,18 +32,23 @@ struct ReviewMetricsView: View {
         }
         .padding(20)
         .frame(width: 440, height: 510, alignment: .topLeading)
+        .hostingViewLabel(String(localized: "Review and Model Usage"))
         .task { await load() }
     }
 
+    @ViewBuilder
     private func counts(_ value: IPC.ReviewMetrics) -> some View {
         Group {
             Text("Totals for retained workspace records. One batch counts as one review action.")
                 .font(.caption).foregroundStyle(.secondary)
+                .accessibilityIdentifier("sources.metrics.loaded")
             row("Pending Proposals", value.pending)
             row("Accepted Proposals", value.accepted)
             row("Dismissed Proposals", value.dismissed)
             row("Associations Recorded", value.associations)
             row("Separations Recorded", value.separations)
+        }
+        Group {
             row("Changes Marked Seen", value.changesSeen)
             row("Deferrals", value.deferred)
             row("Times Hidden", value.suppressed)

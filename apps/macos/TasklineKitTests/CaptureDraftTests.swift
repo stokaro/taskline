@@ -228,6 +228,51 @@ struct PanelDraftTests {
         await store.prepareForQuit()
     }
 
+    @Test func shareKeepsTheLinkAcrossRelaunchAndOnlyAttachesItAfterSave() async throws {
+        core.offerReferences()
+        let store = await started()
+        let page = try #require(URL(string: "https://example.com/a?tag=one&lang=en#details"))
+        let request = try #require(SharedPage.request(page, appID: "com.example.test"))
+        let url = try #require(SharedPage.read(request, appID: "com.example.test"))
+        #expect(page == url)
+        #expect(SharedPage.read(request, appID: "com.example.other") == nil)
+        let extra = try #require(URL(string: request.absoluteString + "&send=1"))
+        #expect(SharedPage.read(extra, appID: "com.example.test") == nil)
+        for text in ["file:///tmp/test", "https://user:pass@example.com/", "javascript:alert(1)", "https:///"] {
+            let unsafe = try #require(URL(string: text))
+            #expect(SharedPage.request(unsafe, appID: "com.example.test") == nil)
+        }
+        store.setDraft("Review the plan", for: .panel)
+        store.sharePage(url)
+        store.sharePage(url)
+        #expect(store.pendingCount == 0)
+        #expect(core.tasks.isEmpty)
+        await store.prepareForQuit()
+        let next = await started()
+        #expect(next.draftDetails(.panel) == page.absoluteString)
+        #expect(next.draft(.panel) == "Review the plan")
+        guard case .queued(let id) = next.capture(from: .panel) else {
+            Issue.record("shared draft was not queued")
+            return
+        }
+        await eventually { next.pendingCount == 0 }
+        #expect(core.links[id]?.map(\.target) == [page.absoluteString])
+        await next.prepareForQuit()
+    }
+
+    @Test func clearingASharedPageAlsoDropsItsPendingLink() async throws {
+        core.offerReferences()
+        let store = await started()
+        store.sharePage(try #require(URL(string: "https://example.com/page")))
+        store.clearDraftDetails(.panel)
+        store.setDraft("Empty note", for: .panel)
+        store.capture(from: .panel)
+        await eventually { store.pendingCount == 0 }
+        #expect(core.tasks.count == 1)
+        #expect(core.links.isEmpty)
+        await store.prepareForQuit()
+    }
+
     @Test func gatherWaitsForDurableCreationAndSendsOnlyIdentifiers() async throws {
         core.state.withLock {
             $0.hello.methods.append(IPC.Method.sourcesList.rawValue)

@@ -91,6 +91,7 @@ extension TaskStore {
                 continue
             }
             dequeue(entry)
+            queueSharedLinks(entry, session: session)
             // Any change of a task or of its reminders may change what
             // alerts.
             alertsStale = true
@@ -217,6 +218,7 @@ extension TaskStore {
             var draft = state.drafts[origin.rawValue] ?? Draft()
             if origin == .panel {
                 draft.restoreCaptureDestination(params)
+                draft.rememberPages(entry.sharedPages)
             }
             draft.text = draft.text.isEmpty ? params.title : draft.text + " " + params.title
             if let details = params.details { draft.restoreDetails(details) }

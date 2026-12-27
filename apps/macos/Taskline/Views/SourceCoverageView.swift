@@ -42,6 +42,7 @@ struct SourceCoverageView: View {
                 Button("Refresh") { Task { await load() } }
                     .disabled(loading)
                 Button("Review and Model Usage") { showingMetrics = true }
+                    .accessibilityIdentifier("sources.metrics")
                 Spacer()
                 Button("Done") { dismiss() }
                     .keyboardShortcut(.cancelAction)

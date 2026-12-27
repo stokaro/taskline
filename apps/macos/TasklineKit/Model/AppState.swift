@@ -55,6 +55,7 @@ public struct PendingMutation: Codable, Hashable, Sendable, Identifiable {
     /// left. Absent in files of earlier builds.
     public var rebasedFrom: Int64?
     public var gatherAfterSave: Bool?
+    var sharedPages: [String]?
 
     public init(id: String, kind: Kind, queuedAt: Date, origin: String? = nil, rebasedFrom: Int64? = nil) {
         self.id = id
@@ -191,6 +192,7 @@ public struct Draft: Codable, Hashable, Sendable {
     public var groupID: String?
     public var organization: OrganizationChoice?
     public var collectionGuide: Bool?
+    var sharedPages: [String]?
 
     public init(text: String = "", key: String = UUID().uuidString.lowercased(), details: String = "") {
         self.text = text
@@ -204,7 +206,7 @@ public struct Draft: Codable, Hashable, Sendable {
     var hasContent: Bool { !text.isEmpty || !details.isEmpty }
 
     public enum CodingKeys: String, CodingKey {
-        case text, key, details, groupID, organization, collectionGuide
+        case text, key, details, groupID, organization, collectionGuide, sharedPages
     }
 
     /// A draft written before details existed has none.
@@ -216,6 +218,7 @@ public struct Draft: Codable, Hashable, Sendable {
         groupID = try container.decodeIfPresent(String.self, forKey: .groupID)
         organization = try container.decodeIfPresent(OrganizationChoice.self, forKey: .organization)
         collectionGuide = try container.decodeIfPresent(Bool.self, forKey: .collectionGuide)
+        sharedPages = try container.decodeIfPresent([String].self, forKey: .sharedPages)
     }
 
     /// Details are written only when there are some, so a state without
@@ -228,6 +231,7 @@ public struct Draft: Codable, Hashable, Sendable {
         try container.encodeIfPresent(groupID, forKey: .groupID)
         try container.encodeIfPresent(organization, forKey: .organization)
         try container.encodeIfPresent(collectionGuide, forKey: .collectionGuide)
+        try container.encodeIfPresent(sharedPages, forKey: .sharedPages)
     }
 
     mutating func restoreCaptureDestination(_ params: IPC.CreateTaskParams) {

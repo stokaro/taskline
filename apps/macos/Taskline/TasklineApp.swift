@@ -122,6 +122,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSUpdateDynamicServices()
     }
 
+    /// Anyone can invoke a URL scheme. Show the complete proposed link
+    /// before touching the draft, even when the app is already running.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        guard urls.count == 1, let request = urls.first, let appID = Bundle.main.bundleIdentifier,
+            let page = SharedPage.read(request, appID: appID)
+        else { return }
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Add Link to Quick Capture?")
+        alert.informativeText = page.absoluteString
+        alert.addButton(withTitle: String(localized: "Add Link"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        model.store.sharePage(page)
+        model.capturePanel.show()
+    }
+
     /// Opening the app again from the Finder, Spotlight or the Dock shows
     /// the main window, so Taskline stays reachable when the system hides
     /// its menu bar item (docs/ux.md §2).

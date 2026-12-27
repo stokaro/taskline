@@ -491,6 +491,7 @@ public final class TaskStore {
     public func clearDraftDetails(_ surface: Surface) {
         guard var draft = state.drafts[surface.rawValue], !draft.details.isEmpty else { return }
         draft.details = ""
+        draft.sharedPages = nil
         state.drafts[surface.rawValue] = draft
         saveDraftsSoon()
     }
