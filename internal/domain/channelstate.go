@@ -462,6 +462,43 @@ func (c Channel) Takes(s ChannelState, now time.Time) bool {
 	return pending || c.r.Direction.Inbound() && s.Pairing.Status == PairingDone
 }
 
+// DeliveryState is the state of a delivery attempt record
+// (docs/data-model.md §7). The list is the one native and channel
+// delivery share.
+type DeliveryState string
+
+// Delivery states.
+const (
+	// DeliveryScheduled waits for its time: the grace, the end of quiet
+	// hours or the pause before a retry.
+	DeliveryScheduled DeliveryState = "scheduled"
+	// DeliveryQueued is handed to a system queue that sends it later.
+	DeliveryQueued DeliveryState = "queued"
+	// DeliveryAttempted is in flight: the provider is being called.
+	DeliveryAttempted DeliveryState = "attempted"
+	// DeliveryAccepted was accepted by the provider, which is no
+	// evidence that a person saw it.
+	DeliveryAccepted DeliveryState = "provider_accepted"
+	// DeliveryFailed was not sent and will not be.
+	DeliveryFailed DeliveryState = "failed"
+	// DeliveryUnknown may have been accepted: the answer was lost.
+	DeliveryUnknown DeliveryState = "unknown"
+	// DeliveryCanceled was not sent because it no longer applied when it
+	// was decided: the occurrence was closed or moved, or the channel
+	// does not carry it.
+	DeliveryCanceled DeliveryState = "canceled"
+)
+
+// DeliveryStates returns every delivery state.
+func DeliveryStates() []DeliveryState {
+	return []DeliveryState{
+		DeliveryScheduled, DeliveryQueued, DeliveryAttempted, DeliveryAccepted, DeliveryFailed, DeliveryUnknown, DeliveryCanceled,
+	}
+}
+
+// Valid reports whether s is one of the defined states.
+func (s DeliveryState) Valid() bool { return slices.Contains(DeliveryStates(), s) }
+
 // UpdateKind says what an update a channel received is.
 type UpdateKind string
 
@@ -513,7 +550,9 @@ type ChannelUpdate struct {
 	// Code is the code of an [UpdatePairing], as the peer sent it.
 	Code string
 	// Reference is the sealed reference of an [UpdateAction], and
-	// ActionID the provider's handle for answering it.
+	// ActionID the provider's handle for answering it. An [UpdateOther]
+	// that came from a pressed button the channel has no use for carries
+	// the handle too, so the peer's client can be told to stop waiting.
 	Reference string
 	ActionID  string
 }

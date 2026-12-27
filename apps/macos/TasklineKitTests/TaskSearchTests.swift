@@ -1,5 +1,7 @@
 import CoreGraphics
 import Foundation
+import Observation
+import Synchronization
 import Testing
 
 @testable import TasklineKit
@@ -15,6 +17,14 @@ struct TaskSearchTests {
             ("ＡＢ", "ab"),
             ("passport renew", "Renew the passport"),
             ("Мой", "мой отчёт"),
+            // The same characters, composed on one side only.
+            ("мой", "Мои\u{306} отчёт"),
+            ("\u{1112}\u{1161}\u{11AB}", "한국어 수업"),
+            ("한국", "\u{1112}\u{1161}\u{11AB}\u{1100}\u{116E}\u{11A8}어 수업"),
+            // At the start and at the end, and the whole text.
+            ("renew", "Renew the passport"),
+            ("port", "Renew the passport"),
+            ("a", "A"),
         ])
     func matches(query: String, text: String) {
         #expect(TaskSearch(query).matches(folded: TaskSearch.fold(text)))
@@ -23,6 +33,11 @@ struct TaskSearchTests {
     /// In Russian "й" and "и" make different words, such as "мой" and "мои".
     @Test("й stays apart from и", arguments: [("мои", "Мой отчёт"), ("и", "й"), ("й", "и")])
     func shortIStays(query: String, text: String) {
+        #expect(!TaskSearch(query).matches(folded: TaskSearch.fold(text)))
+    }
+
+    @Test("A word that is not there does not match", arguments: [("passports", "passport"), ("a", ""), ("ab", "a b")])
+    func noMatch(query: String, text: String) {
         #expect(!TaskSearch(query).matches(folded: TaskSearch.fold(text)))
     }
 
@@ -83,6 +98,46 @@ struct TaskStoreSearchTests {
         #expect(store.rows(.all, matching: TaskSearch("passport")).isEmpty)
         #expect(store.rows(.all, matching: TaskSearch("visa")).map(\.id) == [id])
         store.setVisible(.window, false)
+        await store.prepareForQuit()
+    }
+
+    /// The rows a search goes through are kept between searches, so a view
+    /// that read the kept ones must still learn of a change.
+    @Test func aKeptSearchTellsItsReadersOfAChange() async {
+        let id = core.external(title: "Renew the passport")
+        let store = await started()
+        store.setVisible(.window, true)
+        let search = TaskSearch("passport")
+        for title in ["Renew the visa", "Post the passport", "Water the plants"] {
+            let before = store.rows(.all, matching: search)
+            let told = Mutex(false)
+            let kept = withObservationTracking {
+                store.rows(.all, matching: search)
+            } onChange: {
+                told.withLock { $0 = true }
+            }
+            #expect(kept == before)
+            #expect(!told.withLock { $0 })
+            core.external(id) { $0.title = title }
+            await eventually("the title \(title) arrives") { store.task(id)?.title == title }
+            #expect(told.withLock { $0 }, "nothing told the reader of \(title)")
+            #expect(store.rows(.all, matching: search).map(\.title) == [title].filter { $0.contains("passport") })
+        }
+        store.setVisible(.window, false)
+        await store.prepareForQuit()
+    }
+
+    /// A completed task keeps its row in a search as in the list, and the
+    /// row shows the completion at once.
+    @Test func aSearchShowsACompletion() async {
+        let id = core.external(title: "Renew the passport")
+        let store = await started()
+        let search = TaskSearch("passport")
+        #expect(store.rows(.all, matching: search).map(\.state) == [.saved])
+        store.complete(id)
+        #expect(store.rows(.all, matching: search) == store.rows(.all))
+        #expect(store.rows(.all, matching: search).map(\.state) == [.completing])
+        await eventually { store.rows(.all, matching: search).map(\.state) == [.completed] }
         await store.prepareForQuit()
     }
 

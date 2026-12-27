@@ -223,6 +223,7 @@ func taskAddCmd(env Env) *cobra.Command {
 		flags                     mutationFlags
 		excerpt, details, urgency string
 		pin                       bool
+		collectionGuide           bool
 		due                       dueFlags
 		place                     taskPlaceFlags
 		group                     string
@@ -254,7 +255,8 @@ func taskAddCmd(env Env) *cobra.Command {
 			params := ipc.CreateTaskParams{
 				WorkspaceID: s.ws, IdempotencyKey: k, Title: strings.Join(args, " "),
 				Excerpt: excerpt, Details: details, Urgency: ipc.Urgency(urgency), Pinned: pin, Deadline: deadline,
-				GroupID: group, AfterID: place.patch(),
+				CollectionGuide: collectionGuide,
+				GroupID:         group, AfterID: place.patch(),
 			}
 			if org.org != "" || org.personal {
 				params.OrganizationAssignment, params.OrganizationID = assignmentExplicit, org.org
@@ -271,6 +273,7 @@ func taskAddCmd(env Env) *cobra.Command {
 	cmd.Flags().StringVar(&details, "details", "", "longer plain text")
 	cmd.Flags().StringVar(&urgency, "urgency", "", "low, normal, high or urgent (default normal)")
 	cmd.Flags().BoolVar(&pin, "pin", false, "pin the task to Next")
+	cmd.Flags().BoolVar(&collectionGuide, "collection-guide", false, "attach a local collection checklist")
 	cmd.Flags().StringVar(&group, "group", "", "the group the task goes to (default Inbox)")
 	place.register(cmd)
 	due.register(cmd)

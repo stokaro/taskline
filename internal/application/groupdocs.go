@@ -89,7 +89,7 @@ func encodeDoc(doc any) ([]byte, error) {
 func decodeOrganizationEntity(b []byte) (Entity, error) {
 	o, err := restoreOrganizationDoc(b)
 	if err != nil {
-		return nil, errx.ClassifyNew("decode the receipt result: "+err.Error(), domain.ErrCorruptRecord)
+		return nil, errCorruptResult(err)
 	}
 	return OrganizationEntity{Organization: o}, nil
 }
@@ -97,7 +97,7 @@ func decodeOrganizationEntity(b []byte) (Entity, error) {
 func decodeGroupEntity(b []byte) (Entity, error) {
 	e, err := restoreGroupDoc(b)
 	if err != nil {
-		return nil, errx.ClassifyNew("decode the receipt result: "+err.Error(), domain.ErrCorruptRecord)
+		return nil, errCorruptResult(err)
 	}
 	return e, nil
 }

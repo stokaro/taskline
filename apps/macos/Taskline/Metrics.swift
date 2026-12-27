@@ -115,17 +115,24 @@ enum Metrics {
     ///
     /// It also logs how many tasks the search found, counted after the time
     /// is taken, so the UI lane can tell a search that found nothing without
-    /// asking XCTest about thousands of rows.
+    /// asking XCTest about thousands of rows, and how much of the time had
+    /// passed when the app got to the new text, so a slow search tells
+    /// whether the app was busy before or took long to show the results.
     static func searchChanged(_ query: String, found: @escaping @MainActor () -> Int) {
         guard measuresSearch, !TaskSearch(query).isEmpty, let event = NSApp.currentEvent, event.type == .keyDown
         else { return }
         let typed = event.timestamp
+        let seen = (ProcessInfo.processInfo.systemUptime - typed) * 1e3
         Task { @MainActor in
             let elapsed = ProcessInfo.processInfo.systemUptime - typed
             guard elapsed >= 0, elapsed < 5 else { return }
             let ms = elapsed * 1e3
             let count = found()
-            log.info("search ms=\(ms, format: .fixed(precision: 1), privacy: .public) found=\(count, privacy: .public)")
+            log.info(
+                """
+                search ms=\(ms, format: .fixed(precision: 1), privacy: .public) found=\(count, privacy: .public) \
+                seen=\(seen, format: .fixed(precision: 1), privacy: .public)
+                """)
         }
     }
 

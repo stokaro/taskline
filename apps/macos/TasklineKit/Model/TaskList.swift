@@ -6,6 +6,9 @@ import Foundation
 public enum TaskList: Hashable, Sendable {
     case filter(TaskFilter)
     case group(String)
+    /// Completed, Archived or Recently Deleted, which the store loads from
+    /// the core while the window shows it.
+    case shelf(Shelf)
 
     /// The group the list shows, if it shows one.
     public var groupID: String? {
@@ -17,6 +20,7 @@ public enum TaskList: Hashable, Sendable {
         switch self {
         case .filter(let filter): filter.isManual
         case .group: true
+        case .shelf: false
         }
     }
 
@@ -30,6 +34,7 @@ public enum TaskList: Hashable, Sendable {
         switch self {
         case .filter(let filter): filter.includes(task, &time)
         case .group(let id): task.isWorking && task.groupID == id
+        case .shelf: false
         }
     }
 
@@ -38,6 +43,7 @@ public enum TaskList: Hashable, Sendable {
         switch self {
         case .filter(let filter): filter.apply(to: tasks, at: now)
         case .group(let id): tasks.filter { $0.isWorking && $0.groupID == id }.sorted(by: TaskFilter.manuallyPrecedes)
+        case .shelf: []
         }
     }
 
@@ -49,6 +55,7 @@ public enum TaskList: Hashable, Sendable {
         case .filter(.inbox): params.groupID == nil
         case .filter: false
         case .group(let id): params.groupID == id
+        case .shelf: false
         }
     }
 }

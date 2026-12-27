@@ -116,13 +116,10 @@ func (t txn) IsMember(ctx context.Context, ws domain.WorkspaceID, p domain.Princ
 	err := t.tx.QueryRowContext(ctx,
 		`SELECT 1 FROM workspace_members WHERE workspace_id = ? AND principal_id = ? AND state = 'active'`,
 		ws.String(), p.String()).Scan(&one)
-	switch {
-	case errors.Is(err, sql.ErrNoRows):
+	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
-	case err != nil:
-		return false, errx.Wrap("read the membership", err)
 	}
-	return true, nil
+	return err == nil, errx.Wrap("read the membership", err)
 }
 
 func (t txn) Workspaces(ctx context.Context, p domain.PrincipalID) (out []domain.WorkspaceID, err error) {
@@ -154,7 +151,7 @@ const taskColumns = `id, workspace_id, revision, title, excerpt, details, status
        created_at, created_by, updated_at, updated_by, completed_at, canceled_at,
        archived_at, deleted_at, activation_seq, pinned,
        deadline_kind, deadline_date, deadline_at, deadline_zone, deadline_overdue_at,
-       group_id, sort_key, organization_assignment, organization_id, resume_note, resume_updated_at`
+       group_id, sort_key, organization_assignment, organization_id, resume_note, resume_updated_at, collection_guide`
 
 func (t txn) Task(ctx context.Context, ws domain.WorkspaceID, id domain.TaskID) (domain.Task, error) {
 	row := t.tx.QueryRowContext(ctx, `SELECT `+taskColumns+` FROM tasks WHERE workspace_id = ? AND id = ?`,
@@ -244,6 +241,15 @@ func tasksQuery(ws domain.WorkspaceID, filter application.TaskFilter, after appl
 			args = append(args, g.String())
 		}
 	}
+	if !filter.SnoozedBy.IsZero() {
+		query += ` AND EXISTS (
+		    SELECT 1 FROM reminders r
+		    JOIN reminder_occurrences o ON o.workspace_id = r.workspace_id AND o.reminder_id = r.id
+		    WHERE r.workspace_id = tasks.workspace_id AND r.task_id = tasks.id AND r.recipient_id = ?
+		      AND o.state = 'snoozed' AND o.snoozed_until > ?
+		)`
+		args = append(args, filter.SnoozedBy.String(), formatTime(filter.SnoozedAt))
+	}
 	if filter.Order == application.OrderNext {
 		// The order of Next in the app (application.OrderNext); one page
 		// from the start.
@@ -301,6 +307,7 @@ func scanTaskWith(row scanner, extra ...any) (domain.Task, error) {
 		archivedAt, deletedAt          sql.NullString
 		revision, activation           int64
 		pinned                         bool
+		collectionGuide                bool
 		deadline                       storedDeadline
 		place                          storedPlace
 		resume                         storedResume
@@ -310,7 +317,7 @@ func scanTaskWith(row scanner, extra ...any) (domain.Task, error) {
 		&createdAt, &createdBy, &updatedAt, &updatedBy, &completedAt, &canceledAt,
 		&archivedAt, &deletedAt, &activation, &pinned,
 		&deadline.kind, &deadline.date, &deadline.at, &deadline.zone, &deadline.overdueAt,
-		&place.group, &place.key, &place.assignment, &place.organization, &resume.note, &resume.at,
+		&place.group, &place.key, &place.assignment, &place.organization, &resume.note, &resume.at, &collectionGuide,
 	}, extra...)
 	if err := row.Scan(dest...); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -327,6 +334,8 @@ func scanTaskWith(row scanner, extra ...any) (domain.Task, error) {
 		Urgency:       domain.Urgency(urgency),
 		Pinned:        pinned,
 		ActivationSeq: activation,
+
+		CollectionGuide: collectionGuide,
 	}
 	var errs []error
 	var err error
@@ -363,7 +372,7 @@ func scanTaskWith(row scanner, extra ...any) (domain.Task, error) {
 	r.Resume, err = resume.restore()
 	errs = append(errs, err)
 	if joined := errors.Join(errs...); joined != nil {
-		return domain.Task{}, corrupt("read task "+id, joined)
+		return domain.Task{}, corruptRow("task", id, joined)
 	}
 	task, err := domain.RestoreTask(r)
 	if err != nil {
@@ -448,13 +457,13 @@ func (t txn) InsertTask(ctx context.Context, task domain.Task) error {
 	r := task.Record()
 	_, err := t.tx.ExecContext(ctx,
 		`INSERT INTO tasks (`+taskColumns+`)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		slices.Concat([]any{
 			r.ID.String(), r.WorkspaceID.String(), int64(r.Revision), r.Title, nullable(r.Excerpt), nullable(r.Details),
 			string(r.Status), string(r.Urgency), formatTime(r.CreatedAt), r.CreatedBy.String(),
 			formatTime(r.UpdatedAt), r.UpdatedBy.String(), nullableTime(r.CompletedAt), nullableTime(r.CanceledAt),
 			nullableTime(r.ArchivedAt), nullableTime(r.DeletedAt), r.ActivationSeq, r.Pinned,
-		}, deadlineArgs(r.Deadline), placeArgs(r), resumeArgs(r.Resume))...)
+		}, deadlineArgs(r.Deadline), placeArgs(r), resumeArgs(r.Resume), []any{r.CollectionGuide})...)
 	if isUniqueViolation(err) {
 		return errx.Wrap("insert task "+r.ID.String(), err, application.ErrDuplicate)
 	}
@@ -463,7 +472,7 @@ func (t txn) InsertTask(ctx context.Context, task domain.Task) error {
 		return errx.Wrap("insert task "+r.ID.String(), err, application.ErrPurged)
 	}
 	if err != nil {
-		return errx.Wrap("insert task "+r.ID.String(), err)
+		return wrapRow("insert task", r.ID.String(), err)
 	}
 	return nil
 }
@@ -484,17 +493,7 @@ func (t txn) UpdateTask(ctx context.Context, task domain.Task, expected domain.R
 			nullableTime(r.ArchivedAt), nullableTime(r.DeletedAt), r.ActivationSeq, r.Pinned,
 		}, deadlineArgs(r.Deadline), placeArgs(r), resumeArgs(r.Resume),
 			[]any{r.WorkspaceID.String(), r.ID.String(), int64(expected)})...)
-	if err != nil {
-		return errx.Wrap("update task "+r.ID.String(), err)
-	}
-	n, err := res.RowsAffected()
-	if err != nil {
-		return errx.Wrap("update task "+r.ID.String(), err)
-	}
-	if n != 1 {
-		return errx.Classify(errors.New("task "+r.ID.String()+" is not at revision "+expected.String()), application.ErrRevisionConflict)
-	}
-	return nil
+	return updated("task "+r.ID.String(), expected, res, err)
 }
 
 func (t txn) CommitSeq(ctx context.Context, ws domain.WorkspaceID) (int64, error) {

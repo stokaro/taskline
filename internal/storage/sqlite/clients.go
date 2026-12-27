@@ -72,7 +72,7 @@ func (t txn) InsertClient(ctx context.Context, c application.Client) error {
 		return errx.Wrap("insert MCP client "+c.Name.String(), err, application.ErrDuplicate)
 	}
 	if err != nil {
-		return errx.Wrap("insert MCP client "+c.Name.String(), err)
+		return wrapRow("insert MCP client", c.Name.String(), err)
 	}
 	return nil
 }
@@ -85,12 +85,9 @@ func (t txn) UpdateClient(ctx context.Context, c application.Client) error {
 		  WHERE id = ?`,
 		c.Scopes.String(), string(c.State), tokenHash(c.TokenHash), formatTime(c.TokenIssuedAt),
 		nullableTime(c.LastUsedAt), nullableTime(c.RevokedAt), c.ID.String())
+	n, err := rowsOf(res, err)
 	if err != nil {
-		return errx.Wrap("update MCP client "+c.Name.String(), err)
-	}
-	n, err := res.RowsAffected()
-	if err != nil {
-		return errx.Wrap("update MCP client "+c.Name.String(), err)
+		return wrapRow("update MCP client", c.Name.String(), err)
 	}
 	if n != 1 {
 		return errx.Classify(errors.New("the MCP client "+c.Name.String()+" does not exist"), application.ErrNotFound)
@@ -148,7 +145,7 @@ func scanClient(row scanner) (application.Client, error) {
 		errs = append(errs, errors.New("unknown state "+state))
 	}
 	if joined := errors.Join(errs...); joined != nil {
-		return application.Client{}, corrupt("read MCP client "+id, joined)
+		return application.Client{}, corruptRow("MCP client", id, joined)
 	}
 	return c, nil
 }

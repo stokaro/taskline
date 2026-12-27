@@ -24,7 +24,8 @@ func CheckPeer(conn net.Conn, uid int) error {
 	}
 	var peer int
 	var credErr error
-	if err := raw.Control(func(fd uintptr) { peer, credErr = peerUID(int(fd)) }); err != nil {
+	err = raw.Control(func(fd uintptr) { peer, credErr = peerUID(int(fd)) })
+	if err != nil {
 		return errx.Wrap("inspect the peer", err)
 	}
 	if credErr != nil {

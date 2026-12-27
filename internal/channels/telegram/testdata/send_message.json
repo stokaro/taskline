@@ -1,0 +1,31 @@
+{
+  "ok": true,
+  "result": {
+    "message_id": 121,
+    "from": {
+      "id": 7000000001,
+      "is_bot": true,
+      "first_name": "Taskline Test Bot",
+      "username": "taskline_test_bot"
+    },
+    "chat": {
+      "id": 100000001,
+      "first_name": "Ada",
+      "last_name": "Example",
+      "username": "ada_example",
+      "type": "private"
+    },
+    "date": 1795000200,
+    "text": "Reminder: Buy oat milk",
+    "reply_markup": {
+      "inline_keyboard": [
+        [
+          {
+            "text": "Done",
+            "callback_data": "c3ludGhldGljLXJlZmVyZW5jZS1mb3ItYS10ZXN0LWZpeHR1cmUtMDAwMDAwMQ"
+          }
+        ]
+      ]
+    }
+  }
+}

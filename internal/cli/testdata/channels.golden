@@ -1,0 +1,244 @@
+$ taskline org add Acme
+47617d86-9761-49c1-b1af-a7e112cd61fb "Acme", revision 1 (applied)
+exit 0
+
+$ taskline channel list
+NAME  KIND  DIRECTION  STATE  PAIRING  RECEIVE  SEND  REFUSED
+exit 0
+
+$ taskline channel add home --kind telegram
+99e1a793-f80f-45ef-ade0-1ba835d6d569 "home", telegram, both, unpaired, revision 1 (applied)
+exit 0
+
+$ taskline channel add work-bot --kind telegram --direction outbound --content generic --min-urgency high --grace 90s --quiet 22:00-07:00 --bound Acme
+ea5b5c0d-f2bd-44b0-82c7-f76c07ac112b "work-bot", telegram, outbound, unpaired, revision 1 (applied)
+! taskline: the quiet hours are in Europe/Prague, the system time zone; pass --time-zone to choose another
+exit 0
+
+$ taskline channel add home --kind telegram
+! taskline: channels.add: name: another channel is named home (validation_failed)
+exit 1
+
+$ taskline channel add Bad Name --kind telegram
+! taskline: channels.add: name: a channel name uses lowercase letters a-z, digits and hyphens, and begins and ends with a letter or digit (validation_failed)
+exit 1
+
+$ taskline channel add late
+! taskline: pass --kind: the kind of channel, such as --kind telegram
+exit 1
+
+$ taskline channel add late --kind telegram --organizations Nobody
+! taskline: no organization is named "Nobody"; taskline org list shows the organizations
+exit 1
+
+$ taskline channel add late --kind telegram --with-personal
+! taskline: --with-personal needs --organizations
+exit 1
+
+$ taskline channel add late --kind telegram --quiet 22:00
+! taskline: --quiet: the quiet hours are written HH:MM-HH:MM, such as 22:00-07:00
+exit 1
+
+$ taskline channel add late --kind telegram --grace 1500ms
+! taskline: --grace: the grace is a whole number of seconds, 0 or more, such as 90s or 5m
+exit 1
+
+$ taskline channel list
+NAME      KIND      DIRECTION  STATE   PAIRING   RECEIVE  SEND  REFUSED
+home      telegram  both       active  unpaired  -        -     -
+work-bot  telegram  outbound   active  unpaired  -        -     -
+exit 0
+
+$ taskline channel show work-bot
+Name           work-bot
+ID             ea5b5c0d-f2bd-44b0-82c7-f76c07ac112b
+Revision       1
+Kind           telegram
+Direction      outbound
+State          active
+Content        generic
+Min urgency    high
+Grace          1m30s
+Quiet hours    22:00-07:00 Europe/Prague
+Audience       bound to organization 47617d86-9761-49c1-b1af-a7e112cd61fb
+Pairing        paired with conversation 4242, sender 77, since 2026-11-26T10:00:00Z
+Update offset  1207
+Receive        last success at 2026-11-26T10:01:00Z
+Send           rate_limited at 2026-11-26T10:02:00Z, 1 failed, next try at 2026-11-26T10:03:00Z; last success at 2026-11-26T10:00:00Z
+Refused        spoofed 3, first 2026-11-26T10:00:00Z, last 2026-11-26T10:01:00Z
+Refused        duplicate 1, first 2026-11-26T10:00:00Z, last 2026-11-26T10:00:00Z
+exit 0
+
+$ taskline channel list
+NAME      KIND      DIRECTION  STATE   PAIRING   RECEIVE  SEND             REFUSED
+home      telegram  both       active  unpaired  -        -                -
+work-bot  telegram  outbound   active  paired    ok       rate_limited x1  spoofed 3, duplicate 1
+exit 0
+
+$ taskline channel pair home
+Pairing code for home: STUVWXYZ23
+It expires at 2026-11-26T09:15:00Z and is not shown again.
+In Telegram, open a private chat with the bot and send: /start STUVWXYZ23
+exit 0
+
+$ taskline channel test home
+home: the token belongs to "Taskline work" (@taskline_work_bot), ID 4242
+exit 0
+
+$ taskline channel pause home
+99e1a793-f80f-45ef-ade0-1ba835d6d569 "home", telegram, both, paused, pending, revision 1 (looked up) -> 2 (applied)
+! taskline: revision 1 looked up
+exit 0
+
+$ taskline channel pair home
+! taskline: channels.pair: id: the channel is paused and takes no answer; resume it first (validation_failed)
+exit 1
+
+$ taskline channel resume --revision 1 home
+! taskline: channels.resume: expected revision 1, but the channel is at revision 2 (revision_conflict)
+exit 1
+
+$ taskline channel resume --revision 2 home
+99e1a793-f80f-45ef-ade0-1ba835d6d569 "home", telegram, both, pending, revision 2 -> 3 (applied)
+exit 0
+
+$ taskline channel update home
+! taskline: nothing to change: pass --name, --direction, --content, --min-urgency, --grace, --quiet, --no-quiet, --time-zone, --no-time-zone, --personal, --organizations or --bound
+exit 1
+
+$ taskline channel update home --name phone --organizations Acme --with-personal --quiet 23:00-06:30 --time-zone Europe/Berlin
+99e1a793-f80f-45ef-ade0-1ba835d6d569 "phone", telegram, both, pending, revision 3 (looked up) -> 4 (applied)
+! taskline: revision 3 looked up
+exit 0
+
+$ taskline channel update phone --no-quiet --no-time-zone --personal --json
+{
+  "outcome": "applied",
+  "command": "channels.update",
+  "commit_seq": 9,
+  "affected": [
+    {
+      "kind": "channel",
+      "id": "99e1a793-f80f-45ef-ade0-1ba835d6d569",
+      "revision": 5
+    }
+  ],
+  "channel": {
+    "id": "99e1a793-f80f-45ef-ade0-1ba835d6d569",
+    "workspace_id": "7a1c0000-0000-4000-8000-000000000002",
+    "revision": 5,
+    "name": "phone",
+    "kind": "telegram",
+    "direction": "both",
+    "paused": false,
+    "content_level": "title",
+    "min_urgency": "urgent",
+    "grace_seconds": 300,
+    "audience": {
+      "kind": "personal",
+      "organizations": []
+    },
+    "owner_id": "7a1c0000-0000-4000-8000-000000000001",
+    "created_at": "2026-11-26T09:01:00Z",
+    "updated_at": "2026-11-26T09:09:00Z",
+    "updated_by": "7a1c0000-0000-4000-8000-000000000001",
+    "pairing": {
+      "status": "pending",
+      "expires_at": "2026-11-26T09:15:00Z",
+      "generation": 1
+    },
+    "update_offset": 0,
+    "receive": {
+      "failures": 0
+    },
+    "send": {
+      "failures": 0
+    }
+  }
+}
+! taskline: revision 4 looked up
+exit 0
+
+$ taskline channel unpair phone
+99e1a793-f80f-45ef-ade0-1ba835d6d569 "phone", telegram, both, unpaired, revision 5 (looked up) -> 5 (applied)
+! taskline: revision 5 looked up
+exit 0
+
+$ taskline channel unpair phone
+99e1a793-f80f-45ef-ade0-1ba835d6d569 "phone", telegram, both, unpaired, revision 5 (looked up) -> 5 (unchanged)
+! taskline: revision 5 looked up
+exit 0
+
+$ taskline channel set-token phone
+Stored the token of phone; taskline channel test phone checks it
+exit 0
+
+$ taskline channel show phone
+Name           phone
+ID             99e1a793-f80f-45ef-ade0-1ba835d6d569
+Revision       5
+Kind           telegram
+Direction      both
+State          active
+Content        title
+Min urgency    urgent
+Grace          5m0s
+Quiet hours    none
+Audience       personal
+Pairing        unpaired
+Update offset  0
+Receive        no call yet
+Send           no call yet
+exit 0
+
+$ taskline channel show missing
+! taskline: no channel is named "missing"; taskline channel list shows the channels
+exit 1
+
+$ taskline channel remove work-bot
+ea5b5c0d-f2bd-44b0-82c7-f76c07ac112b "work-bot", telegram, outbound, paired, removed, revision 1 (looked up) -> 2 (applied)
+! taskline: revision 1 looked up
+exit 0
+
+$ taskline channel remove work-bot
+! taskline: no channel is named "work-bot"; taskline channel list shows the channels
+exit 1
+
+$ taskline channel list --json
+{
+  "channels": [
+    {
+      "id": "99e1a793-f80f-45ef-ade0-1ba835d6d569",
+      "workspace_id": "7a1c0000-0000-4000-8000-000000000002",
+      "revision": 5,
+      "name": "phone",
+      "kind": "telegram",
+      "direction": "both",
+      "paused": false,
+      "content_level": "title",
+      "min_urgency": "urgent",
+      "grace_seconds": 300,
+      "audience": {
+        "kind": "personal",
+        "organizations": []
+      },
+      "owner_id": "7a1c0000-0000-4000-8000-000000000001",
+      "created_at": "2026-11-26T09:01:00Z",
+      "updated_at": "2026-11-26T09:09:00Z",
+      "updated_by": "7a1c0000-0000-4000-8000-000000000001",
+      "pairing": {
+        "status": "unpaired",
+        "generation": 2
+      },
+      "update_offset": 0,
+      "receive": {
+        "failures": 0
+      },
+      "send": {
+        "failures": 0
+      },
+      "refusals": []
+    }
+  ]
+}
+exit 0

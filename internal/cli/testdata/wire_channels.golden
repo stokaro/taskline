@@ -1,0 +1,68 @@
+$ taskline channel list
+> channels.list {"workspace_id":"7a1c0000-0000-4000-8000-000000000002"}
+NAME      KIND      DIRECTION  STATE   PAIRING   RECEIVE          SEND  REFUSED
+work-bot  telegram  both       active  pending   unauthorized x3  ok    -
+phone     telegram  outbound   paused  unpaired  -                -     -
+exit 0
+
+$ taskline channel show work-bot
+> channels.list {"workspace_id":"7a1c0000-0000-4000-8000-000000000002"}
+Name           work-bot
+ID             7bed8af9-9780-4124-ba8e-ac522d2cbb5c
+Revision       4
+Kind           telegram
+Direction      both
+State          active
+Content        
+Min urgency    
+Grace          0s
+Quiet hours    none, time zone Europe/Prague
+Audience       organizations 4a3b2c1d-0e9f-4a8b-b7c6-d5e4f3a2b1c0, 3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f, and personal tasks
+Pairing        pending, the code expires at 2026-12-01T09:30:00Z
+Update offset  0
+Receive        unauthorized at 0001-01-01T00:00:00Z, 3 failed
+Send           last success at 2026-12-01T09:00:00Z
+exit 0
+
+$ taskline channel show phone
+> channels.list {"workspace_id":"7a1c0000-0000-4000-8000-000000000002"}
+Name           phone
+ID             3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f
+Revision       1
+Kind           telegram
+Direction      outbound
+State          paused
+Content        
+Min urgency    
+Grace          0s
+Quiet hours    none
+Audience       organizations 4a3b2c1d-0e9f-4a8b-b7c6-d5e4f3a2b1c0
+Pairing        unpaired
+Update offset  0
+Receive        no call yet
+Send           no call yet
+exit 0
+
+$ taskline channel test work-bot --deliver
+> channels.list {"workspace_id":"7a1c0000-0000-4000-8000-000000000002"}
+> channels.test {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","id":"7bed8af9-9780-4124-ba8e-ac522d2cbb5c","deliver":true,"expected_revision":4}
+work-bot: the provider accepts the token
+exit 0
+
+$ taskline channel test work-bot --deliver
+> channels.list {"workspace_id":"7a1c0000-0000-4000-8000-000000000002"}
+> channels.test {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","id":"7bed8af9-9780-4124-ba8e-ac522d2cbb5c","deliver":true,"expected_revision":4}
+work-bot: test message delivery could not be confirmed
+exit 0
+
+$ taskline channel test work-bot --deliver
+> channels.list {"workspace_id":"7a1c0000-0000-4000-8000-000000000002"}
+> channels.test {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","id":"7bed8af9-9780-4124-ba8e-ac522d2cbb5c","deliver":true,"expected_revision":4}
+work-bot: test message sent
+exit 0
+
+$ taskline channel update phone --quiet 22:00-07:00
+> channels.list {"workspace_id":"7a1c0000-0000-4000-8000-000000000002"}
+! taskline: /etc/localtime is missing; pass --time-zone, such as --time-zone Europe/Prague
+exit 1
+

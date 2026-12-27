@@ -113,9 +113,8 @@ func TestExportHoldsEveryTable(t *testing.T) {
 		[]any{info.StoreID, newest(c), map[string]int64{info.Workspace.String(): 6}})
 
 	tables := column[string](c, f.raw(), `SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite%' ORDER BY name`)
-	// The search index and the tables FTS5 keeps it in are derived: the
-	// store rebuilds them from tasks, so the export leaves them out.
-	derived := []string{"task_search", "task_search_config", "task_search_data", "task_search_docsize", "task_search_idx"}
+	// The search index and the analysis cache are derived from the store.
+	derived := []string{"analysis_cache", "task_search", "task_search_config", "task_search_data", "task_search_docsize", "task_search_idx"}
 	for _, table := range derived {
 		c.Assert(slices.Contains(tables, table), qt.IsTrue, qt.Commentf("the schema has no table %s", table))
 	}

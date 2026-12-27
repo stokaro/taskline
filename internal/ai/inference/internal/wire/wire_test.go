@@ -285,3 +285,48 @@ func TestReadBody(t *testing.T) {
 	_, err = wire.ReadBody(big)
 	c.Assert(err, qt.IsNotNil)
 }
+
+// TestAnswersAreReadUpToTheirLimits takes a body and a stream of exactly
+// the limit, and refuses the next byte.
+func TestAnswersAreReadUpToTheirLimits(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	b, err := wire.ReadBody(&http.Response{Body: io.NopCloser(strings.NewReader(strings.Repeat("x", wire.MaxBody)))})
+	c.Assert(err, qt.IsNil)
+	c.Assert(b, qt.HasLen, wire.MaxBody)
+
+	const event = "data: last\n\n"
+	line := ":" + strings.Repeat("x", 1<<16-2) + "\n"
+	fill := strings.Repeat(line, wire.MaxStream/len(line)-1)
+	fill += ":" + strings.Repeat("x", len(line)-len(event)-2) + "\n"
+	for extra, want := range map[int]error{0: nil, 1: wire.ErrStreamTooLarge} {
+		got, err := collect(strings.NewReader(strings.Repeat("\n", extra) + fill + event))
+		c.Check(errors.Is(err, want), qt.IsTrue, qt.Commentf("%d bytes over the limit: %v", extra, err))
+		c.Check(len(got), qt.Equals, 1)
+	}
+	h := http.Header{"Retry-After-Ms": {"0"}, "Retry-After": {"7"}}
+	c.Assert(wire.RetryAfter(h, time.Time{}), qt.Equals, 7*time.Second, qt.Commentf("no milliseconds are no hint"))
+}
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// TestARequestCutShortWasNotSent: only an attempt whose last byte left may
+// have been billed.
+func TestARequestCutShortWasNotSent(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	payload := []byte("{}")
+	for taken, want := range map[int]inference.Class{0: inference.ClassTransient, 1: inference.ClassTransient, 2: inference.ClassUncertain} {
+		client := &http.Client{Transport: roundTrip(func(r *http.Request) (*http.Response, error) {
+			if _, err := io.CopyN(io.Discard, r.Body, int64(taken)); err != nil {
+				return nil, err
+			}
+			return nil, errors.New("connection reset")
+		})}
+		_, e := post(c.Context(), c, client, "https://example.test/v1", http.Header{}, payload)
+		c.Assert(e, qt.IsNotNil)
+		c.Check(e.Class, qt.Equals, want, qt.Commentf("%d of %d bytes left", taken, len(payload)))
+	}
+}

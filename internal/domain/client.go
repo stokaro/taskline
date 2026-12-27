@@ -35,13 +35,14 @@ type ClientName struct{ s string }
 // without quoting.
 func ParseClientName(s string) (ClientName, error) {
 	const field = "name"
-	switch {
-	case s == "":
+	if s == "" {
 		return ClientName{}, Invalid(field, ReasonRequired, "the client name is empty")
-	case len(s) > MaxClientNameLength:
+	}
+	if len(s) > MaxClientNameLength {
 		return ClientName{}, Invalid(field, ReasonTooLong,
 			"a client name has at most "+strconv.Itoa(MaxClientNameLength)+" characters")
-	case !validClientName(s):
+	}
+	if !validClientName(s) {
 		return ClientName{}, Invalid(field, ReasonInvalidValue,
 			"a client name uses lowercase letters a-z, digits and hyphens, and begins and ends with a letter or digit")
 	}
@@ -203,7 +204,7 @@ func ParseClientToken(s string) (ClientToken, error) {
 	}
 	// The decoder skips CR and LF, so a body with them decodes to fewer
 	// bytes; a token is spelled in the base64url alphabet only.
-	if strings.IndexFunc(body, func(r rune) bool { return !isTokenChar(r) }) >= 0 {
+	if strings.ContainsFunc(body, func(r rune) bool { return !isTokenChar(r) }) {
 		return ClientToken{}, invalidToken()
 	}
 	if _, err := base64.RawURLEncoding.Strict().DecodeString(body); err != nil {

@@ -8,7 +8,6 @@ import (
 
 	"github.com/go-extras/errx"
 
-	"github.com/stokaro/taskline/internal/application"
 	"github.com/stokaro/taskline/internal/domain"
 )
 
@@ -90,7 +89,7 @@ func scanProfile(row scanner) (domain.SourceAccessProfile, error) {
 	r.Capabilities, err = jsonList[domain.AcquisitionCapability](capabilities)
 	errs = append(errs, err)
 	if joined := errors.Join(errs...); joined != nil {
-		return domain.SourceAccessProfile{}, corrupt("read source access profile "+id, joined)
+		return domain.SourceAccessProfile{}, corruptRow("source access profile", id, joined)
 	}
 	p, err := domain.RestoreSourceAccessProfile(r)
 	if err != nil {
@@ -133,8 +132,7 @@ func (t txn) SourceConnection(ctx context.Context, ws domain.WorkspaceID, id dom
 	c, err := scanConnection(t.tx.QueryRowContext(ctx,
 		`SELECT `+connectionColumns+` FROM source_connections s WHERE s.workspace_id = ? AND s.id = ?`, ws.String(), id.String()))
 	if errors.Is(err, sql.ErrNoRows) {
-		return domain.SourceConnection{}, errx.Classify(errors.New("the source connection "+id.String()+" does not exist"),
-			application.ErrNotFound)
+		return domain.SourceConnection{}, noRow("source connection", id.String())
 	}
 	return c, err
 }
@@ -171,7 +169,7 @@ func scanConnection(row scanner) (domain.SourceConnection, error) {
 	r.Resources, err = jsonList[string](resources)
 	errs = append(errs, err)
 	if joined := errors.Join(errs...); joined != nil {
-		return domain.SourceConnection{}, corrupt("read source connection "+id, joined)
+		return domain.SourceConnection{}, corruptRow("source connection", id, joined)
 	}
 	c, err := domain.RestoreSourceConnection(r)
 	if err != nil {
@@ -257,7 +255,7 @@ func scanCredential(row scanner) (domain.CredentialEligibility, error) {
 	r.Endpoints, err = jsonList[string](endpoints)
 	errs = append(errs, err)
 	if joined := errors.Join(errs...); joined != nil {
-		return domain.CredentialEligibility{}, corrupt("read credential eligibility "+id, joined)
+		return domain.CredentialEligibility{}, corruptRow("credential eligibility", id, joined)
 	}
 	c, err := domain.RestoreCredentialEligibility(r)
 	if err != nil {
@@ -277,33 +275,15 @@ func jsonList[S ~string](s string) ([]S, error) {
 }
 
 // restoreRouting reads every source access profile, source connection
-// and credential eligibility, each with its lists.
+// and credential eligibility, each with its lists, and every managed
+// credential with its health.
 func restoreRouting(ctx context.Context, tx *sql.Tx) error {
-	err := eachRecord(ctx, tx, "source access profile",
-		`SELECT p.id, `+profileColumns+` FROM source_access_profiles p`, restoreProfile)
-	if err != nil {
-		return err
-	}
-	err = eachRecord(ctx, tx, "source connection", `SELECT s.id, `+connectionColumns+` FROM source_connections s`,
-		restoreConnection)
-	if err != nil {
-		return err
-	}
-	return eachRecord(ctx, tx, "credential eligibility",
-		`SELECT e.id, `+eligibilityColumns+` FROM credential_eligibilities e`, restoreCredential)
-}
-
-func restoreProfile(row scanner) error {
-	_, err := scanProfile(row)
-	return err
-}
-
-func restoreConnection(row scanner) error {
-	_, err := scanConnection(row)
-	return err
-}
-
-func restoreCredential(row scanner) error {
-	_, err := scanCredential(row)
-	return err
+	return inOrder(ctx, tx,
+		records("source access profile", `SELECT p.id, `+profileColumns+` FROM source_access_profiles p`, scanProfile),
+		records("source connection", `SELECT s.id, `+connectionColumns+` FROM source_connections s`, scanConnection),
+		records("credential eligibility",
+			`SELECT e.id, `+eligibilityColumns+` FROM credential_eligibilities e`, scanCredential),
+		records("managed credential", `SELECT c.credential_id, `+managedColumns+managedFrom, scanManaged),
+		records("inference run", `SELECT id, `+inferenceRunColumns+` FROM inference_runs`, scanInferenceRun),
+		records("reservation", `SELECT id, `+reservationColumns+` FROM inference_reservations`, scanReservation))
 }

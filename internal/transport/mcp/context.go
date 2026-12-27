@@ -82,7 +82,37 @@ func cardSchema() schema {
 				"Absent when the task has none, and for a group. "+linkRule),
 		"contacts": described(array(taskContactSchema()).with("maxItems", domain.MaxTaskContacts),
 			"The people related to a task, in their order. Absent when the task has none, and for a group. "+contactRule),
+		"snapshot": contextSnapshotSchema(),
 	}, memberKind, "id", memberRevision, "current", "next_tasks", "recent")
+}
+
+func contextSnapshotSchema() schema {
+	obligation := object(schema{
+		memberTask: uuidString(), memberTitle: text(200), memberRevision: integer(1),
+		memberStatus: enum(ipc.Status("").Enum()), memberReviewAt: timestamp(),
+	}, memberTask, memberTitle, memberRevision, memberStatus)
+	return object(schema{
+		"version":        integer(1),
+		"knowledge":      array(contextItemViewSchema()).with("maxItems", application.MaxSnapshotItems),
+		"uncertain":      array(contextItemViewSchema()).with("maxItems", application.MaxSnapshotItems),
+		"actions":        array(obligation).with("maxItems", application.MaxSnapshotObligations),
+		"waiting":        array(obligation).with("maxItems", application.MaxSnapshotObligations),
+		"conflicts":      array(contextConflictSchema()).with("maxItems", application.MaxSnapshotConflicts),
+		"more_conflicts": typed("boolean"),
+		"more_items":     typed("boolean"), "more_tasks": typed("boolean"),
+	}, "version", "knowledge", "uncertain", "actions", "waiting", "more_items", "more_tasks")
+}
+
+func contextConflictSchema() schema {
+	ref := contextEvidenceRefSchema()
+	return object(schema{
+		memberTask: uuidString(), memberTitle: text(200), "task_revision": integer(1),
+		"field": enum(ipc.ConflictField("").Enum()), "accepted": ref, "observed": ref, "verified_at": timestamp(),
+		"source_url": str().with("format", "uri"), "task_due_date": str().with("format", "date"),
+		"source_due_date": str().with("format", "date"), "task_due_at": timestamp(), "source_due_at": timestamp(),
+		"task_assignees": array(str()).with("maxItems", application.MaxConflictAssignees), "more_assignees": typed("boolean"),
+		"source_assignee": text(500),
+	}, memberTask, memberTitle, "task_revision", "field", "accepted", "observed", "verified_at")
 }
 
 func contextGetTool() *mcpsdk.Tool {

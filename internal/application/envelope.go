@@ -85,6 +85,10 @@ const (
 	// the changed state belongs to, no client and no idempotency key, and
 	// give the reason of the change.
 	ClientSystem = domain.ClientSystem
+	// ClientChannel is a notification channel acting for its owner
+	// ([Service.ReceiveChannelUpdate]): its records name the channel by
+	// ID and by name.
+	ClientChannel = domain.ClientChannel
 )
 
 // AuditReason is the machine code of why a command did not apply as
@@ -114,6 +118,10 @@ const (
 	// passed while their task was not alertable
 	// ([Service.ReconcileReminders]).
 	ReasonReminderPassed AuditReason = "reminder_passed"
+	// ReasonSourceCollected: the core stored a page of a source, and the
+	// proposals that follow from it changed
+	// ([Service.CommitSourcePage]).
+	ReasonSourceCollected AuditReason = "source_collected"
 )
 
 // CheckAuditRecord checks the rules of r that the store's constraints
@@ -128,7 +136,7 @@ const (
 // records it cannot explain.
 func CheckAuditRecord(r AuditRecord) error {
 	switch r.ClientKind {
-	case ClientLocal, ClientMCP, ClientSystem:
+	case ClientLocal, ClientMCP, ClientSystem, ClientChannel:
 	default:
 		return errors.New("unknown client kind " + strconv.Quote(string(r.ClientKind)))
 	}
@@ -157,7 +165,8 @@ func CheckAuditRecord(r AuditRecord) error {
 // systemReason reports whether reason is one a change the core made on its
 // own gives.
 func systemReason(reason AuditReason) bool {
-	return reason == ReasonTZRulesChanged || reason == ReasonRetentionExpired || reason == ReasonReminderPassed
+	return reason == ReasonTZRulesChanged || reason == ReasonRetentionExpired || reason == ReasonReminderPassed ||
+		reason == ReasonSourceCollected
 }
 
 // AuditRecord is the accountability record of one accepted command, or of
@@ -246,6 +255,9 @@ type applied struct {
 	// stale is set when a notification action no longer applied: the
 	// state that made it stale. The command then changed nothing.
 	stale string
+	// source is the source origin that the task of an accepted proposal
+	// was copied from ([provenanceAcceptance]).
+	source domain.SourceOriginID
 }
 
 // touchTask describes what a command did to a task that was before and
@@ -367,6 +379,9 @@ type auditActor struct {
 // auditActorOf names the actor of a command: through the MCP client c,
 // which the command layer looked up, or directly through a local program.
 func auditActorOf(actor Actor, c Client) auditActor {
+	if ch := actor.channel; !ch.id.IsZero() {
+		return auditActor{principal: actor.Principal, kind: ClientChannel, client: domain.ChannelClient(ch.id), name: ch.name}
+	}
 	if c.ID.IsZero() {
 		return auditActor{principal: actor.Principal, kind: ClientLocal, name: actor.LocalClient}
 	}

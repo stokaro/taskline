@@ -111,6 +111,7 @@ final class FakeAlertSource: AlertSource {
     var alerts: IPC.ListAlertsResult?
     var deliveryLedger = DeliveryLedger()
     var answeredOccurrences: Set<String> = []
+    var leavingTasks: Set<String> = []
     var refreshes = 0
     var completed: [String] = []
     var snoozed: [String] = []
@@ -214,7 +215,11 @@ struct NotificationAdapterTests {
         let response = try #require(
             TaskNotificationResponse(
                 actionIdentifier: "complete", userInfo: request.content.userInfo, notificationID: request.identifier))
-        #expect(response == .init(action: .complete, members: scheduled.members, notificationID: "reminder.o-1.1"))
+        #expect(
+            response
+                == .init(
+                    action: .complete, members: scheduled.members, notificationID: "reminder.o-1.1",
+                    alertAt: now.addingTimeInterval(600)), "the action names the occurrences and the alert time")
         #expect(source.deliveryLedger.deliveries.map(\.id) == ["reminder.o-1.1"])
         #expect(adapter.hasPendingCheck, "it reads the listing again before the alert")
 
@@ -232,6 +237,8 @@ struct NotificationAdapterTests {
         #expect(trigger.dateComponents.timeZone == .gmt, "an instant, not a time on the local clock")
         var due = request
         due.fireAt = now.addingTimeInterval(0.5)
+        #expect(due.trigger(now: now).flatMap(Self.instant) == now.addingTimeInterval(1), "ahead, however little")
+        due.fireAt = now
         #expect(due.trigger(now: now) == nil, "a time that has come is shown at once")
         due.fireAt = nil
         #expect(due.trigger(now: now) == nil)
@@ -391,6 +398,70 @@ struct NotificationAdapterTests {
         #expect(other.idempotencyKey(for: member) != key)
         #expect(complete.idempotencyKey(for: ref("t-1", "o-1", 3)) != key, "another generation is another alert")
         #expect(complete.idempotencyKey(for: ref("t-1", "o-2", 2)) != key)
+    }
+
+    /// A snooze keeps the notification's identifier. The banner that fires
+    /// again at the new time is another alert: the same action on it has a
+    /// key of its own, or the core would refuse it as a reuse of the first.
+    @Test func aBannerThatFiredAgainHasKeysOfItsOwn() async throws {
+        let member = ref("t-1", "o-1")
+        var keys: Set<String> = []
+        for seconds in [600.0, 4200.0] {
+            source.alerts = IPC.ListAlertsResult(at: Timestamp(now), upcoming: [alert("t-1", "o-1", in: seconds)])
+            let center = FakeNotificationCenter()
+            await adapter(center).reconcile()
+            let request = try #require(center.state.withLock { $0.scheduled }.first).request(now: now)
+            #expect(request.identifier == "reminder.o-1.1", "the identifier is the same both times")
+            for action in ["snooze.15m", UNNotificationDefaultActionIdentifier] {
+                let response = try #require(
+                    TaskNotificationResponse(
+                        actionIdentifier: action, userInfo: request.content.userInfo,
+                        notificationID: request.identifier))
+                #expect(response.alertAt == now.addingTimeInterval(seconds))
+                keys.insert(response.idempotencyKey(for: member))
+            }
+            source.deliveryLedger = DeliveryLedger()
+        }
+        #expect(keys.count == 4, "two actions on each of two alert times")
+    }
+
+    /// Before the Mac sleeps the pending requests go, so the wake cannot
+    /// show a whole horizon at once: the reconcile after it coalesces what
+    /// came due (docs/notifications.md).
+    @Test func sleepWithdrawsThePendingRequests() async {
+        source.alerts = IPC.ListAlertsResult(
+            at: Timestamp(now), upcoming: (1...5).map { alert("t-\($0)", "o-\($0)", in: TimeInterval($0) * 600) })
+        let adapter = adapter()
+        await adapter.reconcile()
+        #expect(center.state.withLock { $0.pending }.count == 5)
+        adapter.prepareForSleep()
+        #expect(center.state.withLock { $0.pending }.isEmpty)
+        #expect(source.deliveryLedger.isEmpty, "a withdrawn request keeps no record")
+        #expect(!adapter.hasPendingCheck)
+        // The wake: all five came due meanwhile, and one summary stands
+        // for them.
+        source.alerts = IPC.ListAlertsResult(
+            at: Timestamp(now), due: (1...5).map { alert("t-\($0)", "o-\($0)", in: -TimeInterval($0)) })
+        await adapter.reconcile()
+        #expect(center.state.withLock { $0.delivered } == [AlertIdentifier.summary])
+    }
+
+    /// The app's observers: each named notification reaches the handler,
+    /// and none does after stop.
+    @Test func systemEventsReachTheirHandler() {
+        let first = NotificationCenter()
+        let second = NotificationCenter()
+        let wake = Notification.Name("test.wake")
+        let zone = Notification.Name("test.zone")
+        var seen: [Notification.Name] = []
+        let events = SystemEvents([(first, wake), (second, zone)]) { seen.append($0) }
+        first.post(name: wake, object: nil)
+        second.post(name: zone, object: nil)
+        first.post(name: zone, object: nil)
+        #expect(seen == [wake, zone], "each center reports only the names asked of it")
+        events.stop()
+        first.post(name: wake, object: nil)
+        #expect(seen.count == 2)
     }
 
     /// Quit stops the reconciling and leaves what the system holds

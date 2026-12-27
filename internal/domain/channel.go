@@ -312,10 +312,8 @@ func (q QuietHours) check() error {
 
 // covers reports whether the wall-clock minute m lies in the window.
 func (q QuietHours) covers(m DayMinute) bool {
-	if q.Start < q.End {
-		return q.Start <= m && m < q.End
-	}
-	return m >= q.Start || m < q.End
+	sinceStart := func(t DayMinute) DayMinute { return (t - q.Start + minutesPerDay) % minutesPerDay }
+	return sinceStart(m) < sinceStart(q.End)
 }
 
 // Quiet reports whether the wall clock of loc at the instant lies in the
@@ -383,13 +381,14 @@ type ChannelName struct{ s string }
 // lowercase ASCII letters, digits and hyphens, with a letter or a digit
 // first and last.
 func ParseChannelName(s string) (ChannelName, error) {
-	switch {
-	case s == "":
+	if s == "" {
 		return ChannelName{}, Invalid(fieldChannelName, ReasonRequired, "the channel name is empty")
-	case len(s) > MaxClientNameLength:
+	}
+	if len(s) > MaxClientNameLength {
 		return ChannelName{}, Invalid(fieldChannelName, ReasonTooLong,
 			"a channel name has at most "+strconv.Itoa(MaxClientNameLength)+" characters")
-	case !validClientName(s):
+	}
+	if !validClientName(s) {
 		return ChannelName{}, Invalid(fieldChannelName, ReasonInvalidValue,
 			"a channel name uses lowercase letters a-z, digits and hyphens, and begins and ends with a letter or digit")
 	}

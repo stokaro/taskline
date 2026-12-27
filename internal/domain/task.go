@@ -128,6 +128,9 @@ type TaskRecord struct {
 	Organization TaskOrganization
 	// Resume is the task's resume note, set only by [Task.Park].
 	Resume ResumeNote
+
+	// CollectionGuide attaches the local quick-note collection checklist.
+	CollectionGuide bool
 }
 
 // Task is a task aggregate whose fields satisfy every rule of this package.
@@ -161,6 +164,8 @@ type NewTask struct {
 	Organization TaskOrganization
 	At           time.Time
 	By           PrincipalID
+
+	CollectionGuide bool
 }
 
 // CreateTask returns a new open task at revision 1, with the organization
@@ -221,6 +226,8 @@ func CreateTask(in NewTask) (Task, error) {
 		GroupID:       in.Group.ID(),
 		SortKey:       key,
 		Organization:  org,
+
+		CollectionGuide: in.CollectionGuide,
 	}}, nil
 }
 
@@ -351,6 +358,7 @@ func (t Task) ChangedFields(next Task) []string {
 		{"organization_id", a.Organization.ID != b.Organization.ID},
 		{FieldResumeNote, a.Resume.Text != b.Resume.Text},
 		{FieldResumeUpdatedAt, !a.Resume.UpdatedAt.Equal(b.Resume.UpdatedAt)},
+		{"collection_guide", a.CollectionGuide != b.CollectionGuide},
 	}
 	var out []string
 	for _, f := range fields {

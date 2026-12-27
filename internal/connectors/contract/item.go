@@ -331,9 +331,6 @@ func cleanBody(s string) (body string, truncated, ok bool) {
 		return r
 	}, s)
 	s = strings.TrimFunc(s, unicode.IsSpace)
-	if utf8.RuneCountInString(s) <= MaxBodyLength {
-		return s, false, true
-	}
 	n := 0
 	for i := range s {
 		if n == MaxBodyLength {

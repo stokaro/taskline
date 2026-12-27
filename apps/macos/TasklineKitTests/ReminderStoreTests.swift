@@ -173,16 +173,24 @@ struct ReminderStoreTests {
         #expect(store.rows(.next).map(\.id) == [task])
     }
 
-    @Test func aNotificationsSnoozeAndClickNameTheirOccurrence() async throws {
+    /// A banner is snoozed, fires again at the new time and is snoozed
+    /// again, with the keys the responses derive: the second snooze is a
+    /// command of its own and applies. A click on the first banner, still
+    /// on screen, is stale and leaves the snooze.
+    @Test func aBannerSnoozedTwiceMovesTwice() async throws {
         let task = core.external(title: "Water the plants")
         let reminder = core.externalReminder(task, at: Date().addingTimeInterval(-60))
         let occurrence = try #require(reminder.occurrence)
         let alert = AlertRef(taskID: task, occurrenceID: occurrence.id, generation: occurrence.generation)
+        let identifier = AlertIdentifier.of(alert)
         let store = await started()
         await eventually { store.alerts?.due.count == 1 }
 
+        let first = TaskNotificationResponse(
+            action: .snooze(.fifteenMinutes), members: [alert], notificationID: identifier,
+            alertAt: occurrence.dueAt.date)
         let until = Date().addingTimeInterval(900)
-        store.snooze(alert, until: until, key: key("000000000003"))
+        store.snooze(alert, until: until, key: first.idempotencyKey(for: alert))
         #expect(store.answeredOccurrences == [occurrence.id])
         await eventually { store.pendingCount == 0 }
         await eventually { store.alerts?.upcoming.first?.state == .snoozed }
@@ -191,16 +199,68 @@ struct ReminderStoreTests {
 
         // A click on the old banner now: the alert's time is ahead again,
         // so the acknowledgement is stale and the snooze stays.
-        store.acknowledge(alert, key: key("000000000004"))
+        var click = first
+        click.action = .open
+        store.acknowledge(alert, key: click.idempotencyKey(for: alert))
         await eventually { store.pendingCount == 0 && core.calls(.remindersAcknowledge).count == 1 }
         #expect(core.reminders(of: task).first?.occurrence?.state == .snoozed)
 
-        // Once the time has come, the click acknowledges the alert.
+        // The time came: the banner fires again under the same identifier
+        // and is snoozed again, to another end.
         core.setClock(until.addingTimeInterval(1))
-        store.acknowledge(alert, key: key("000000000005"))
+        let again = TaskNotificationResponse(
+            action: .snooze(.fifteenMinutes), members: [alert], notificationID: identifier, alertAt: until)
+        #expect(again.idempotencyKey(for: alert) != first.idempotencyKey(for: alert))
+        let later = until.addingTimeInterval(900)
+        store.snooze(alert, until: later, key: again.idempotencyKey(for: alert))
+        await eventually { store.pendingCount == 0 && core.calls(.tasksSnooze).count == 2 }
+        let moved = try #require(core.reminders(of: task).first?.occurrence?.snoozedUntil)
+        #expect(abs(moved.date.timeIntervalSince(later)) < 0.001, "the second snooze applied")
+
+        // Once that time has come too, the click acknowledges the alert.
+        core.setClock(later.addingTimeInterval(1))
+        var seen = again
+        seen.action = .open
+        seen.alertAt = later
+        store.acknowledge(alert, key: seen.idempotencyKey(for: alert))
         await eventually { core.reminders(of: task).isEmpty && store.pendingCount == 0 }
         await eventually { store.alerts?.due.isEmpty == true && store.alerts?.upcoming.isEmpty == true }
         #expect(store.notices.isEmpty)
+    }
+
+    /// The core refuses a notification's action: the record of the banner
+    /// goes, so the alert, which is still due, is handed to the system
+    /// again (docs/notifications.md).
+    @Test func aRefusedActionForgetsTheBanner() async throws {
+        let task = core.external(title: "Refused")
+        let occurrence = try #require(core.externalReminder(task, at: Date().addingTimeInterval(-60)).occurrence)
+        let alert = AlertRef(taskID: task, occurrenceID: occurrence.id, generation: occurrence.generation)
+        let store = await started()
+        let shown = DeliveryLedger.Delivery(
+            id: AlertIdentifier.of(alert), at: occurrence.dueAt.date, signature: "s", state: .attempted,
+            members: [occurrence.id])
+        let other = DeliveryLedger.Delivery(
+            id: "reminder.other.1", at: occurrence.dueAt.date, signature: "s", state: .attempted, members: ["other"])
+        store.deliveryLedger = DeliveryLedger(deliveries: [shown, other])
+        // A snooze whose end has passed by the time the core sees it.
+        store.snooze(alert, until: Date().addingTimeInterval(-1), key: key("000000000009"))
+        await eventually { store.pendingCount == 0 }
+        #expect(store.deliveryLedger.deliveries == [other])
+        #expect(store.notices.isEmpty)
+        await eventually { store.alerts?.due.map(\.occurrenceID) == [occurrence.id] }
+    }
+
+    @Test func aQueuedCompletionEndsTheTasksAlerts() async throws {
+        let task = core.external(title: "Done soon")
+        let store = TaskStore(provider: FakeProvider(core: core, failure: .startTimedOut), stateStore: stateStore)
+        var asked = 0
+        store.onAlerts = { asked += 1 }
+        #expect(store.leavingTasks.isEmpty)
+        let occurrence = try #require(core.externalReminder(task, at: Date().addingTimeInterval(-60)).occurrence)
+        store.completeFromAlert(
+            AlertRef(taskID: task, occurrenceID: occurrence.id, generation: 1), key: key("00000000000a"))
+        #expect(store.leavingTasks == [task])
+        #expect(asked == 1, "the adapter reconciles at once")
     }
 
     /// An action whose occurrence the store no longer has, as after a

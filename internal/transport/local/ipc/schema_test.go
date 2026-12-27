@@ -83,6 +83,14 @@ func methods() []method {
 		{ipc.MethodContextResume, reflect.TypeFor[ipc.ResumeContextParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodContextGet, reflect.TypeFor[ipc.GetContextParams](), reflect.TypeFor[ipc.GetContextResult]()},
 		{ipc.MethodContextRecent, reflect.TypeFor[ipc.RecentContextsParams](), reflect.TypeFor[ipc.RecentContextsResult]()},
+		{ipc.MethodContextChanges, reflect.TypeFor[ipc.ContextChangesParams](), reflect.TypeFor[ipc.ContextChangesResult]()},
+		{ipc.MethodContextMarkSeen, reflect.TypeFor[ipc.MarkContextSeenParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodContextItemsGet, reflect.TypeFor[ipc.GetContextItemParams](), reflect.TypeFor[ipc.ContextItemView]()},
+		{ipc.MethodContextItemsList, reflect.TypeFor[ipc.ListContextItemsParams](), reflect.TypeFor[ipc.ListContextItemsResult]()},
+		{ipc.MethodContextItemsRecord, reflect.TypeFor[ipc.RecordContextItemParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodReviewsList, reflect.TypeFor[ipc.ListReviewsParams](), reflect.TypeFor[ipc.ListReviewsResult]()},
+		{ipc.MethodReviewsSet, reflect.TypeFor[ipc.SetReviewParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodReviewsResolve, reflect.TypeFor[ipc.ResolveReviewParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodTasksSnooze, reflect.TypeFor[ipc.SnoozeTaskParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodTasksEndSnooze, reflect.TypeFor[ipc.EndSnoozeParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodRemindersAcknowledge, reflect.TypeFor[ipc.AcknowledgeReminderParams](), reflect.TypeFor[ipc.MutationResult]()},
@@ -90,6 +98,46 @@ func methods() []method {
 		{ipc.MethodRemindersUpdate, reflect.TypeFor[ipc.UpdateReminderParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodRemindersDelete, reflect.TypeFor[ipc.DeleteReminderParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodAlertsList, reflect.TypeFor[ipc.ListAlertsParams](), reflect.TypeFor[ipc.ListAlertsResult]()},
+		{ipc.MethodChannelsList, reflect.TypeFor[ipc.ListChannelsParams](), reflect.TypeFor[ipc.ListChannelsResult]()},
+		{ipc.MethodChannelsGet, reflect.TypeFor[ipc.ChannelParams](), reflect.TypeFor[ipc.Channel]()},
+		{ipc.MethodChannelsAdd, reflect.TypeFor[ipc.AddChannelParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodChannelsSetToken, reflect.TypeFor[ipc.SetChannelTokenParams](), reflect.TypeFor[ipc.SetChannelTokenResult]()},
+		{ipc.MethodChannelsUpdate, reflect.TypeFor[ipc.UpdateChannelParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodChannelsPause, reflect.TypeFor[ipc.ChangeChannelParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodChannelsResume, reflect.TypeFor[ipc.ChangeChannelParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodChannelsPair, reflect.TypeFor[ipc.ChannelParams](), reflect.TypeFor[ipc.PairChannelResult]()},
+		{ipc.MethodChannelsUnpair, reflect.TypeFor[ipc.ChangeChannelParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodChannelsTest, reflect.TypeFor[ipc.TestChannelParams](), reflect.TypeFor[ipc.TestChannelResult]()},
+		{ipc.MethodChannelsRemove, reflect.TypeFor[ipc.ChangeChannelParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodSourcesList, reflect.TypeFor[ipc.ListSourcesParams](), reflect.TypeFor[ipc.ListSourcesResult]()},
+		{ipc.MethodSourcesRuns, reflect.TypeFor[ipc.SourceRunsParams](), reflect.TypeFor[ipc.SourceRunsResult]()},
+		{ipc.MethodSourcesSetSchedule, reflect.TypeFor[ipc.SetSourceScheduleParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodSourcesRefresh, reflect.TypeFor[ipc.RefreshSourceParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodSourcesAdd, reflect.TypeFor[ipc.AddSourceParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodSourcesSetToken, reflect.TypeFor[ipc.SetSourceTokenParams](), reflect.TypeFor[ipc.SourceConnection]()},
+		{ipc.MethodProposalsList, reflect.TypeFor[ipc.ListProposalsParams](), reflect.TypeFor[ipc.ListProposalsResult]()},
+		{ipc.MethodProposalsAccept, reflect.TypeFor[ipc.AcceptProposalParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodProposalsAttach, reflect.TypeFor[ipc.AttachProposalParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodProposalsDismiss, reflect.TypeFor[ipc.DismissProposalParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodProposalsAssociate, reflect.TypeFor[ipc.AssociateProposalParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodProposalsSeparate, reflect.TypeFor[ipc.DismissProposalParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodAnalyzeNotes, reflect.TypeFor[ipc.AnalysisParams](), reflect.TypeFor[ipc.AnalysisResult]()},
+		{ipc.MethodFlowsDefine, reflect.TypeFor[ipc.DefineFlowParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodFlowsShadow, reflect.TypeFor[ipc.ShadowFlowParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodFlowsActivate, reflect.TypeFor[ipc.FlowChangeParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodFlowsGet, reflect.TypeFor[ipc.GetFlowParams](), reflect.TypeFor[ipc.FlowSelection]()},
+		{ipc.MethodFlowsRuns, reflect.TypeFor[ipc.FlowRunsParams](), reflect.TypeFor[ipc.FlowRunsResult]()},
+		{ipc.MethodFlowsSuggest, reflect.TypeFor[ipc.AnalysisParams](), reflect.TypeFor[ipc.FlowSuggestion]()},
+		{ipc.MethodCredentialsList, reflect.TypeFor[ipc.ListCredentialsParams](), reflect.TypeFor[ipc.ListCredentialsResult]()},
+		{ipc.MethodCredentialsAdd, reflect.TypeFor[ipc.AddCredentialParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodCredentialsReplaceSecret, reflect.TypeFor[ipc.ReplaceCredentialSecretParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodCredentialsPause, reflect.TypeFor[ipc.PauseCredentialParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodCredentialsResume, reflect.TypeFor[ipc.EnableCredentialParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodCredentialsDisable, reflect.TypeFor[ipc.CredentialRevisionParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodCredentialsEnable, reflect.TypeFor[ipc.EnableCredentialParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodCredentialsRetry, reflect.TypeFor[ipc.CredentialRevisionParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodCredentialsDelete, reflect.TypeFor[ipc.CredentialRevisionParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodCredentialsSetBudget, reflect.TypeFor[ipc.SetCredentialBudgetParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodStoreBackup, reflect.TypeFor[ipc.StoreFileParams](), reflect.TypeFor[ipc.BackupResult]()},
 		{ipc.MethodStoreExport, reflect.TypeFor[ipc.StoreFileParams](), reflect.TypeFor[ipc.ExportResult]()},
 	}
@@ -238,7 +286,7 @@ func constrain(t *testing.T, s map[string]any, tag string) map[string]any {
 		switch k {
 		case "format", "const":
 			out[k] = v
-		case "minLength", "maxLength", "minimum", "maximum", "maxItems":
+		case "minLength", "maxLength", "minimum", "maximum", "minItems", "maxItems":
 			n, err := strconv.Atoi(v)
 			if err != nil {
 				t.Fatalf("jsonschema %s=%s: %v", k, v, err)
@@ -271,6 +319,8 @@ func generate(t *testing.T) []byte {
 	// depth.
 	g.strict[reflect.TypeFor[ipc.DeadlineSpec]()] = true
 	g.strict[reflect.TypeFor[ipc.ContactMethodSpec]()] = true
+	g.strict[reflect.TypeFor[ipc.QuietHoursSpec]()] = true
+	g.strict[reflect.TypeFor[ipc.AudienceSpec]()] = true
 	envelope := map[string]any{}
 	for _, part := range []struct {
 		name string
@@ -411,4 +461,26 @@ func TestSchemaCoversEveryMethodAndResolves(t *testing.T) {
 	c.Assert(string(doc.Defs["TaskSummary"]), qt.Not(qt.Contains), `"reminders"`, qt.Commentf("list pages carry no reminders"))
 	c.Assert(string(doc.Defs["MutationResult"]), qt.Contains, `"#/$defs/StaleState"`)
 	c.Assert(string(doc.Defs["Outcome"]), qt.Contains, `"stale_action"`)
+	// The quiet hours and the audience a client sets are decoded strictly;
+	// those a read carries are the core's to extend.
+	for _, name := range []string{"QuietHoursSpec", "AudienceSpec"} {
+		c.Assert(string(doc.Defs[name]), qt.Contains, closed, qt.Commentf("%s", name))
+	}
+	for _, name := range []string{"QuietHours", "ChannelAudience", "Channel"} {
+		c.Assert(string(doc.Defs[name]), qt.Not(qt.Contains), closed, qt.Commentf("%s", name))
+	}
+	// A channel carries no secret: neither the token, nor the pairing
+	// code or its hash.
+	for _, name := range []string{"Channel", "ChannelPairing", "SetChannelTokenResult", "TestChannelResult"} {
+		for _, member := range []string{`"token"`, `"code"`, `"code_hash"`} {
+			c.Assert(string(doc.Defs[name]), qt.Not(qt.Contains), member, qt.Commentf("%s", name))
+		}
+	}
+	c.Assert(string(doc.Defs["PairChannelResult"]), qt.Contains, `"code"`)
+	c.Assert(string(doc.Defs["MutationResult"]), qt.Contains, `"#/$defs/Channel"`)
+	var add struct {
+		Required []string `json:"required"`
+	}
+	c.Assert(json.Unmarshal(doc.Defs["AddChannelParams"], &add), qt.IsNil)
+	c.Assert(add.Required, qt.DeepEquals, []string{"workspace_id", "idempotency_key", "name", "kind", "token"})
 }

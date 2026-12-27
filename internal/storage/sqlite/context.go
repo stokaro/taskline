@@ -77,7 +77,7 @@ func scanContext(row scanner) (domain.CurrentContext, error) {
 		errs = append(errs, err)
 	}
 	if joined := errors.Join(errs...); joined != nil {
-		return domain.CurrentContext{}, corrupt("read the current context of "+principal, joined)
+		return domain.CurrentContext{}, corruptRow("the current context of", principal, joined)
 	}
 	c, err := domain.RestoreCurrentContext(r)
 	if err != nil {

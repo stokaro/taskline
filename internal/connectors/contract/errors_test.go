@@ -129,3 +129,14 @@ func TestRateLimitErrorText(t *testing.T) {
 	qt.Assert(t, (&contract.RateLimitError{Err: errors.New("429")}).Error(), qt.Equals, "rate limited by the source: 429")
 	qt.Assert(t, (&contract.RateLimitError{}).Unwrap(), qt.IsNil)
 }
+
+func TestRetrySeconds(t *testing.T) {
+	t.Parallel()
+	for value, want := range map[string]time.Duration{
+		"": 0, "soon": 0, "0": 0, "-5": 0, "1": time.Second, "90": 90 * time.Second,
+		"86400": contract.MaxRetryAfter, "86401": contract.MaxRetryAfter, "99999999999": 0,
+		"Sun, 29 Nov 2026 14:00:00 GMT": 0,
+	} {
+		qt.Check(t, contract.RetrySeconds(value), qt.Equals, want, qt.Commentf("Retry-After: %q", value))
+	}
+}

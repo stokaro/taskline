@@ -33,3 +33,6 @@ func (*Keychain) Get(context.Context, Ref) (Value, error) { return Value{}, errC
 
 // Delete refuses.
 func (*Keychain) Delete(context.Context, Ref) error { return errCrosscheck }
+
+// List refuses.
+func (*Keychain) List(context.Context, string) ([]Ref, error) { return nil, errCrosscheck }

@@ -1,0 +1,51 @@
+package cli_test
+
+import (
+	"context"
+	"strings"
+	"testing"
+
+	qt "github.com/frankban/quicktest"
+
+	"github.com/stokaro/taskline/internal/application"
+	"github.com/stokaro/taskline/internal/domain"
+	"github.com/stokaro/taskline/internal/transport/local"
+)
+
+type fakeCredentialRegistration struct {
+	local.CredentialService
+
+	requests chan application.AddCredential
+}
+
+func (f fakeCredentialRegistration) AddCredential(
+	_ context.Context, _ application.Actor, cmd application.AddCredential,
+) (application.MutationResult, error) {
+	cmd.Secret = append([]byte(nil), cmd.Secret...)
+	f.requests <- cmd
+	return application.MutationResult{
+		Outcome: application.OutcomeApplied, CommandType: application.CommandAddCredential,
+		Affected: []application.Affected{{Kind: application.KindCredential, ID: "285db84d-3ba0-42ad-8393-05a024fb7727", Revision: 1}},
+	}, nil
+}
+
+func TestCredentialCLIUsesPrivateInputAndKeepsOrganization(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	h := newHarness(c)
+	core := newFakeCore(c)
+	requests := make(chan application.AddCredential, 1)
+	core.CredentialService = fakeCredentialRegistration{requests: requests}
+	h.serve(core)
+	const secret = "synthetic-model-key"
+	h.env.Stdin = strings.NewReader(secret + "\r\n")
+	const organization = "fbcea08c-688a-41d4-9bc3-278a293d7220"
+	lines := h.ok("credential", "add", "openai", "Planning", "--organization", organization,
+		"--model", "example", "--endpoint", "https://example.test")
+	c.Assert(lines, qt.Contains, "285db84d-3ba0-42ad-8393-05a024fb7727")
+	c.Assert(lines, qt.Not(qt.Contains), secret)
+	cmd := <-requests
+	c.Assert(cmd.Provider, qt.Equals, domain.ProviderOpenAI)
+	c.Assert(cmd.Organization.String(), qt.Equals, organization)
+	c.Assert(string(cmd.Secret) == secret, qt.IsTrue)
+}

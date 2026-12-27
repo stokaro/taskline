@@ -193,10 +193,7 @@ func writeRecord(dir string, v VerifiedRestore) error {
 		return errx.Wrap(what, err)
 	}
 	_, err = tmp.Write(append(data, '\n'))
-	if err == nil {
-		err = tmp.Sync()
-	}
-	err = errors.Join(err, tmp.Close())
+	err = errors.Join(err, tmp.Sync(), tmp.Close())
 	if err == nil {
 		err = os.Rename(tmp.Name(), filepath.Join(dir, VerifiedRecord))
 	}

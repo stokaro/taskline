@@ -21,8 +21,8 @@ struct AttentionTime {
 
 // Next's rule (docs/data-model.md §4): a working task belongs in Next when
 // it is pinned, overdue, due today in its deadline's zone, has a datetime
-// deadline within the next 24 hours, or is urgent. Due reviews join it in
-// 1C. The core keeps no Next; the app applies the rule to the tasks it
+// deadline within the next 24 hours, is urgent, or has a due review.
+// The app applies the rule to the tasks it
 // holds, against DisplayClock's time, and the order stays the one the core
 // uses for Next on the context card (TaskFilter.precedes).
 extension IPC.TaskSummary {
@@ -39,6 +39,7 @@ extension IPC.TaskSummary {
         guard isWorking else { return false }
         if pinned || urgency == .urgent { return true }
         let now = time.now
+        if let reviewAt, reviewAt.date <= now { return true }
         if let overdueAt, overdueAt.date <= now { return true }
         switch deadline.kind {
         case .noDeadline:
@@ -62,17 +63,20 @@ extension IPC.TaskSummary {
         }
     }
 
-    /// The first instant after now at which the deadline alone puts the
-    /// task into Next, or nil when it is in Next already or never enters
-    /// it by its deadline. The lists show the change at that instant.
+    /// The next instant a deadline or review puts the task into Next.
     public func attentionStarts(after now: Date) -> Date? {
         var time = AttentionTime(now)
         return attentionStarts(&time)
     }
 
     func attentionStarts(_ time: inout AttentionTime) -> Date? {
-        guard isWorking, deadline.kind != .noDeadline, !needsAttention(&time) else { return nil }
-        let now = time.now
+        guard isWorking, !needsAttention(&time) else { return nil }
+        let deadlineStart = deadlineAttentionStarts(after: time.now)
+        guard let review = reviewAt?.date else { return deadlineStart }
+        return min(review, deadlineStart ?? review)
+    }
+
+    private func deadlineAttentionStarts(after now: Date) -> Date? {
         switch deadline.kind {
         case .noDeadline:
             return nil

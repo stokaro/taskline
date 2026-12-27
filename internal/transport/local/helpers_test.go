@@ -80,7 +80,17 @@ type fakeService struct {
 	// test that reaches one.
 	local.GroupService
 	local.ContextService
+	local.ContextItemService
+	local.ContextChangeService
+	local.ReviewService
 	local.ContactService
+	// ChannelService serves the channels methods.
+	local.ChannelService
+	// SourceService serves the sources and proposals methods.
+	local.SourceService
+	// CredentialService serves inference credential administration.
+	local.CredentialService
+	local.FlowService
 }
 
 func (f *fakeService) GetTaskDetail(ctx context.Context, a application.Actor, q application.GetTask) (application.TaskDetail, error) {

@@ -19,22 +19,29 @@ var ErrInvalidID = errx.NewSentinel("invalid identifier")
 type ID[K any] struct{ u uuid.UUID }
 
 type (
-	taskTag      struct{}
-	workspaceTag struct{}
-	principalTag struct{}
-	clientTag    struct{}
-	auditTag     struct{}
-	effectTag    struct{}
-	orgTag       struct{}
-	groupTag     struct{}
-	originTag    struct{}
-	edgeTag      struct{}
-	reminderTag  struct{}
-	occurTag     struct{}
-	contactTag   struct{}
-	methodTag    struct{}
-	relationTag  struct{}
-	linkTag      struct{}
+	taskTag        struct{}
+	workspaceTag   struct{}
+	principalTag   struct{}
+	clientTag      struct{}
+	auditTag       struct{}
+	effectTag      struct{}
+	orgTag         struct{}
+	groupTag       struct{}
+	originTag      struct{}
+	edgeTag        struct{}
+	reminderTag    struct{}
+	occurTag       struct{}
+	contactTag     struct{}
+	methodTag      struct{}
+	relationTag    struct{}
+	linkTag        struct{}
+	evidenceTag    struct{}
+	proposalTag    struct{}
+	candidateTag   struct{}
+	contextItemTag struct{}
+	reviewTag      struct{}
+	flowTag        struct{}
+	sourceRunTag   struct{}
 )
 
 // Identifier kinds. A distinct type per kind keeps a task ID from being
@@ -75,6 +82,20 @@ type (
 	TaskContactID = ID[relationTag]
 	// TaskLinkID identifies a link of a task.
 	TaskLinkID = ID[linkTag]
+	// EvidenceID identifies the evidence collected of one source object.
+	EvidenceID = ID[evidenceTag]
+	// ProposalID identifies a capture proposal.
+	ProposalID = ID[proposalTag]
+	// ProposalCandidateID identifies a reviewed set of proposals for one possible obligation.
+	ProposalCandidateID = ID[candidateTag]
+	// ContextItemID identifies a versioned fact or decision.
+	ContextItemID = ID[contextItemTag]
+	// ReviewConditionID identifies the review plan of a task for a recipient.
+	ReviewConditionID = ID[reviewTag]
+	// FlowRecordID identifies a versioned flow in the change feed.
+	FlowRecordID = ID[flowTag]
+	// SourceRunID identifies one attempt of a scheduled source scan.
+	SourceRunID = ID[sourceRunTag]
 )
 
 // String returns the lowercase canonical form, or "" for the zero ID.
@@ -262,3 +283,50 @@ func ParseOccurrenceID(s string) (OccurrenceID, error) { return parseID[occurTag
 // OccurrenceIDFrom checks that u is a UUIDv4 and returns it as an
 // occurrence ID.
 func OccurrenceIDFrom(u uuid.UUID) (OccurrenceID, error) { return idFrom[occurTag](u) }
+
+// ParseEvidenceID parses a lowercase canonical UUIDv4 string.
+func ParseEvidenceID(s string) (EvidenceID, error) { return parseID[evidenceTag](s) }
+
+// EvidenceIDFrom checks that u is a UUIDv4 and returns it as an evidence
+// ID.
+func EvidenceIDFrom(u uuid.UUID) (EvidenceID, error) { return idFrom[evidenceTag](u) }
+
+// ParseProposalID parses a lowercase canonical UUIDv4 string.
+func ParseProposalID(s string) (ProposalID, error) { return parseID[proposalTag](s) }
+
+// ProposalIDFrom checks that u is a UUIDv4 and returns it as a proposal
+// ID.
+func ProposalIDFrom(u uuid.UUID) (ProposalID, error) { return idFrom[proposalTag](u) }
+
+// ParseProposalCandidateID parses a lowercase canonical UUIDv4 string.
+func ParseProposalCandidateID(s string) (ProposalCandidateID, error) { return parseID[candidateTag](s) }
+
+// ProposalCandidateIDFrom checks and converts a UUIDv4.
+func ProposalCandidateIDFrom(u uuid.UUID) (ProposalCandidateID, error) {
+	return idFrom[candidateTag](u)
+}
+
+// ParseContextItemID parses a lowercase canonical UUIDv4 string.
+func ParseContextItemID(s string) (ContextItemID, error) { return parseID[contextItemTag](s) }
+
+// ContextItemIDFrom checks and converts a UUIDv4.
+func ContextItemIDFrom(u uuid.UUID) (ContextItemID, error) { return idFrom[contextItemTag](u) }
+
+// ParseReviewConditionID parses a lowercase canonical UUIDv4 string.
+func ParseReviewConditionID(s string) (ReviewConditionID, error) { return parseID[reviewTag](s) }
+
+// ReviewConditionIDFrom checks and converts a UUIDv4.
+func ReviewConditionIDFrom(u uuid.UUID) (ReviewConditionID, error) { return idFrom[reviewTag](u) }
+
+// ParseFlowRecordID parses a lowercase canonical UUIDv4 string.
+func ParseFlowRecordID(s string) (FlowRecordID, error) { return parseID[flowTag](s) }
+
+// FlowRecordIDFrom checks and converts a UUIDv4.
+func FlowRecordIDFrom(u uuid.UUID) (FlowRecordID, error) { return idFrom[flowTag](u) }
+
+// ParseSourceRunID parses a lowercase canonical UUIDv4 string.
+func ParseSourceRunID(s string) (SourceRunID, error) { return parseID[sourceRunTag](s) }
+
+// SourceRunIDFrom checks that u is a UUIDv4 and returns it as a source run
+// ID.
+func SourceRunIDFrom(u uuid.UUID) (SourceRunID, error) { return idFrom[sourceRunTag](u) }

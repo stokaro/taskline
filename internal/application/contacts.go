@@ -10,8 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/go-extras/errx"
-
 	"github.com/stokaro/taskline/internal/domain"
 )
 
@@ -408,7 +406,7 @@ func encodeContact(c domain.Contact) ([]byte, error) {
 func decodeContactEntity(b []byte) (Entity, error) {
 	c, err := restoreContactDoc(b)
 	if err != nil {
-		return nil, errx.ClassifyNew("decode the receipt result: "+err.Error(), domain.ErrCorruptRecord)
+		return nil, errCorruptResult(err)
 	}
 	return ContactEntity{Contact: c}, nil
 }

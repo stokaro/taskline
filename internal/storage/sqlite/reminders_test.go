@@ -273,7 +273,7 @@ func TestPassedRemindersPages(t *testing.T) {
 		after domain.ReminderID
 		pages int
 	)
-	for {
+	for pages < len(passed) {
 		p := page(after, 3)
 		c.Assert(len(p) <= 3, qt.IsTrue)
 		got = append(got, p...)

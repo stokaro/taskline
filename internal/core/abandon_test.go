@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"regexp"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -29,9 +30,9 @@ const grace = 300 * time.Millisecond
 // closing the store and, for a handoff, checking the binary again.
 const stopLimit = grace + 5*time.Second*testlimit.Scale
 
-// stuckStore holds the first write transaction after arm, once its
-// command has written, until the test ends, as a command that never
-// returns would. It does not look at its context.
+// stuckStore holds the first local request's write transaction after
+// arm, once its command has written, until the test ends. It ignores
+// cancellation to simulate a command that never returns.
 type stuckStore struct {
 	application.Store
 	armed   atomic.Bool
@@ -54,7 +55,10 @@ func stuckStoreOf(c *qt.C, opts *core.Options) *stuckStore {
 func (s *stuckStore) arm() { s.armed.Store(true) }
 
 func (s *stuckStore) Update(ctx context.Context, fn func(ctx context.Context, tx application.Tx) error) error {
-	if !s.armed.CompareAndSwap(true, false) {
+	// Local requests have a positive sequence. Background writes such
+	// as a source scan use the reserved zero sequence.
+	_, seq, localRequest := strings.Cut(application.RequestID(ctx), "-")
+	if !localRequest || strings.HasPrefix(seq, "0") || !s.armed.CompareAndSwap(true, false) {
 		return s.Store.Update(ctx, fn)
 	}
 	return s.Store.Update(ctx, func(ctx context.Context, tx application.Tx) error {

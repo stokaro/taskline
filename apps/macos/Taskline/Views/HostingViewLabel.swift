@@ -7,22 +7,22 @@ extension View {
     /// hosting view that VoiceOver and the accessibility audit see as a
     /// group, and SwiftUI gives it no label: an accessibility label in
     /// SwiftUI names an element inside the hosting view, never the view
-    /// itself. With namesWindow, a window without a title, such as the menu
-    /// bar popover, gets the name too.
-    func hostingViewLabel(_ label: String, namesWindow: Bool = false) -> some View {
-        background(HostingViewLabel(label: label, namesWindow: namesWindow))
+    /// itself. A window without a title, such as the menu bar popover, gets
+    /// the name window.
+    func hostingViewLabel(_ label: String, window: String? = nil) -> some View {
+        background(HostingViewLabel(label: label, windowLabel: window))
     }
 }
 
 private struct HostingViewLabel: NSViewRepresentable {
     let label: String
-    let namesWindow: Bool
+    let windowLabel: String?
 
     func makeNSView(context: Context) -> Marker { Marker() }
 
     func updateNSView(_ marker: Marker, context: Context) {
         marker.label = label
-        marker.namesWindow = namesWindow
+        marker.windowLabel = windowLabel
         marker.apply()
     }
 
@@ -30,7 +30,7 @@ private struct HostingViewLabel: NSViewRepresentable {
     /// window. It takes no clicks and is no element itself.
     final class Marker: NSView {
         var label = ""
-        var namesWindow = false
+        var windowLabel: String?
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
@@ -54,8 +54,8 @@ private struct HostingViewLabel: NSViewRepresentable {
                 }
                 view = current.superview
             }
-            if namesWindow, let window, window.title.isEmpty {
-                window.setAccessibilityLabel(label)
+            if let windowLabel, let window, window.title.isEmpty {
+                window.setAccessibilityLabel(windowLabel)
             }
         }
 

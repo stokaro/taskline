@@ -30,6 +30,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"syscall"
 
@@ -198,7 +199,7 @@ func checkBase(path string) error {
 	if !fi.IsDir() {
 		return insecure(path, "is not a directory")
 	}
-	if st.Uid != 0 && int(st.Uid) != os.Geteuid() {
+	if !slices.Contains([]int{0, os.Geteuid()}, int(st.Uid)) {
 		return insecure(path, "is owned by another user")
 	}
 	if fi.Mode().Perm()&0o022 != 0 && fi.Mode()&fs.ModeSticky == 0 {
@@ -212,14 +213,16 @@ func checkPrivateDir(path string) error {
 	if err != nil {
 		return err
 	}
-	switch {
-	case fi.Mode()&fs.ModeSymlink != 0:
+	if fi.Mode()&fs.ModeSymlink != 0 {
 		return insecure(path, "is a symbolic link")
-	case !fi.IsDir():
+	}
+	if !fi.IsDir() {
 		return insecure(path, "is not a directory")
-	case int(st.Uid) != os.Geteuid():
+	}
+	if int(st.Uid) != os.Geteuid() {
 		return insecure(path, "is owned by another user")
-	case fi.Mode().Perm()&0o077 != 0:
+	}
+	if fi.Mode().Perm()&0o077 != 0 {
 		return insecure(path, "is accessible to other users (mode "+fi.Mode().Perm().String()+")")
 	}
 	return nil

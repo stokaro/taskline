@@ -17,8 +17,8 @@ import (
 const (
 	channelColumns = `c.id, c.workspace_id, c.revision, c.name, c.kind, c.direction, c.paused, c.content_level, c.min_urgency,
        c.grace_seconds, c.quiet_start, c.quiet_end, c.time_zone, c.audience, c.audience_personal, c.owner_id, c.created_at,
-       c.updated_at, c.updated_by, ` + channelStateColumns
-	channelStateColumns = `s.pairing_status, s.pairing_code_hash, s.pairing_expires_at, s.peer_conversation, s.peer_sender,
+       c.updated_at, c.updated_by,
+       s.pairing_status, s.pairing_code_hash, s.pairing_expires_at, s.peer_conversation, s.peer_sender,
        s.paired_at, s.pairing_generation, s.update_offset, s.lease_owner, s.lease_until,
        s.receive_ok_at, s.receive_fault_at, s.receive_fault, s.receive_failures, s.receive_retry_at,
        s.send_ok_at, s.send_fault_at, s.send_fault, s.send_failures, s.send_retry_at`
@@ -29,7 +29,7 @@ func (t txn) Channel(ctx context.Context, ws domain.WorkspaceID, id domain.Chann
 	row, err := scanChannel(t.tx.QueryRowContext(ctx,
 		`SELECT `+channelColumns+channelFrom+` WHERE c.workspace_id = ? AND c.id = ?`, ws.String(), id.String()))
 	if errors.Is(err, sql.ErrNoRows) {
-		return application.StoredChannel{}, errx.Classify(errors.New("the channel "+id.String()+" does not exist"), application.ErrNotFound)
+		return application.StoredChannel{}, noRow("channel", id.String())
 	}
 	if err != nil {
 		return application.StoredChannel{}, err
@@ -82,7 +82,7 @@ func (t txn) InsertChannel(ctx context.Context, c domain.Channel) error {
 		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		append([]any{r.ID.String(), r.WorkspaceID.String()}, channelArgs(r)...)...)
 	if err != nil {
-		return insertError("insert channel "+r.ID.String(), err)
+		return insertRow("channel", r.ID.String(), err)
 	}
 	if orgErr := t.saveChannelOrganizations(ctx, r); orgErr != nil {
 		return orgErr
@@ -91,7 +91,7 @@ func (t txn) InsertChannel(ctx context.Context, c domain.Channel) error {
 		`INSERT INTO channel_states (workspace_id, channel_id, pairing_status, pairing_generation, update_offset, receive_failures,
 		        send_failures)
 		 VALUES (?, ?, ?, 0, 0, 0, 0)`, r.WorkspaceID.String(), r.ID.String(), string(domain.PairingNone))
-	return errx.Wrap("insert the state of channel "+r.ID.String(), err)
+	return wrapRow("insert the state of channel", r.ID.String(), err)
 }
 
 // channelArgs are the settings of a channel after its ID and workspace, in
@@ -130,13 +130,13 @@ func (t txn) UpdateChannel(ctx context.Context, c domain.Channel, expected domai
 func (t txn) saveChannelOrganizations(ctx context.Context, r domain.ChannelRecord) error {
 	ws, id := r.WorkspaceID.String(), r.ID.String()
 	if _, err := t.tx.ExecContext(ctx, `DELETE FROM channel_organizations WHERE workspace_id = ? AND channel_id = ?`, ws, id); err != nil {
-		return errx.Wrap("replace the organizations of channel "+id, err)
+		return wrapRow("replace the organizations of channel", id, err)
 	}
 	for _, org := range r.Audience.Organizations {
 		_, err := t.tx.ExecContext(ctx,
 			`INSERT INTO channel_organizations (workspace_id, channel_id, organization_id) VALUES (?, ?, ?)`, ws, id, org.String())
 		if err != nil {
-			return errx.Wrap("store the organizations of channel "+id, err)
+			return wrapRow("store the organizations of channel", id, err)
 		}
 	}
 	return nil
@@ -155,13 +155,7 @@ func (t txn) SaveChannelState(ctx context.Context, ws domain.WorkspaceID, id dom
 			nullable(p.Peer.Sender), nullableTime(p.PairedAt), p.Generation, s.Offset, nullable(s.Lease.Owner),
 			nullableTime(s.Lease.Until),
 		}, healthArgs(s.Receive)...), healthArgs(s.Send)...), ws.String(), id.String())...)
-	if err != nil {
-		return errx.Wrap("save the state of channel "+id.String(), err)
-	}
-	if n, err := res.RowsAffected(); err != nil || n != 1 {
-		return errx.Classify(errors.New("the channel "+id.String()+" does not exist"), application.ErrNotFound)
-	}
-	return nil
+	return changedRow("save the state of channel", id.String(), res, err)
 }
 
 func nullableHash(h domain.PairingCodeHash) sql.NullString {
@@ -177,23 +171,18 @@ func healthArgs(h domain.ChannelHealth) []any {
 
 func (t txn) DeleteChannel(ctx context.Context, ws domain.WorkspaceID, id domain.ChannelID, expected domain.Revision) error {
 	for _, query := range []string{
+		`DELETE FROM channel_deliveries WHERE workspace_id = ? AND channel_id = ?`,
 		`DELETE FROM channel_refusals WHERE workspace_id = ? AND channel_id = ?`,
 		`DELETE FROM channel_states WHERE workspace_id = ? AND channel_id = ?`,
 		`DELETE FROM channel_organizations WHERE workspace_id = ? AND channel_id = ?`,
 	} {
 		if _, err := t.tx.ExecContext(ctx, query, ws.String(), id.String()); err != nil {
-			return errx.Wrap("delete channel "+id.String(), err)
+			return wrapRow("delete channel", id.String(), err)
 		}
 	}
 	res, err := t.tx.ExecContext(ctx, `DELETE FROM channels WHERE workspace_id = ? AND id = ? AND revision = ?`,
 		ws.String(), id.String(), int64(expected))
-	if err != nil {
-		return errx.Wrap("delete channel "+id.String(), err)
-	}
-	if n, err := res.RowsAffected(); err != nil || n != 1 {
-		return errx.Classify(errors.New("channel "+id.String()+" is not at revision "+expected.String()), application.ErrRevisionConflict)
-	}
-	return nil
+	return updated("channel "+id.String(), expected, res, err)
 }
 
 func (t txn) CountChannelRefusal(
@@ -203,7 +192,7 @@ func (t txn) CountChannelRefusal(
 		`INSERT INTO channel_refusals (workspace_id, channel_id, reason, count, first_at, last_at) VALUES (?, ?, ?, 1, ?, ?)
 		 ON CONFLICT (workspace_id, channel_id, reason) DO UPDATE SET count = count + 1, last_at = max(last_at, excluded.last_at)`,
 		ws.String(), id.String(), string(reason), formatTime(at), formatTime(at))
-	return errx.Wrap("count a refused update of channel "+id.String(), err)
+	return wrapRow("count a refused update of channel", id.String(), err)
 }
 
 func (t txn) ChannelRefusals(ctx context.Context, ws domain.WorkspaceID, id domain.ChannelID) ([]application.RefusalCount, error) {
@@ -288,7 +277,7 @@ func scanChannel(row scanner) (channelRow, error) {
 // organizations its audience names, in ID order.
 func (r channelRow) restore(orgs []string) (application.StoredChannel, error) {
 	fail := func(err error) (application.StoredChannel, error) {
-		return application.StoredChannel{}, corrupt("read channel "+r.id, err)
+		return application.StoredChannel{}, corruptRow("channel", r.id, err)
 	}
 	rec, err := r.record(orgs)
 	if err != nil {

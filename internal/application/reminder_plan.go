@@ -117,7 +117,7 @@ func (s *Service) UpdateReminder(ctx context.Context, actor Actor, cmd UpdateRem
 	return s.planReminders(ctx, actor, CommandUpdateReminder, cmd.Workspace, cmd.Key, cmd.ID, hash,
 		func(ctx context.Context, tx ReadTx, now time.Time) reminderChange {
 			return func(task domain.Task, rs []domain.Reminder) ([]domain.Reminder, []domain.Reminder, error) {
-				m, err := ownReminder(ctx, tx, task, actor.Principal, cmd.Reminder)
+				m, err := editableReminder(ctx, tx, task, actor.Principal, cmd.Reminder)
 				if err != nil {
 					return nil, nil, err
 				}
@@ -158,7 +158,7 @@ func (s *Service) DeleteReminder(ctx context.Context, actor Actor, cmd DeleteRem
 	return s.planReminders(ctx, actor, CommandDeleteReminder, cmd.Workspace, cmd.Key, cmd.ID, hash,
 		func(ctx context.Context, tx ReadTx, now time.Time) reminderChange {
 			return func(task domain.Task, _ []domain.Reminder) ([]domain.Reminder, []domain.Reminder, error) {
-				m, err := ownReminder(ctx, tx, task, actor.Principal, cmd.Reminder)
+				m, err := editableReminder(ctx, tx, task, actor.Principal, cmd.Reminder)
 				if err != nil {
 					return nil, nil, err
 				}
@@ -218,6 +218,22 @@ func ownReminder(
 		err = errx.Classify(errors.New("the reminder "+id.String()+" is not one of the task's"), ErrNotFound)
 	}
 	return m, err
+}
+
+func editableReminder(ctx context.Context, tx ReadTx, task domain.Task, recipient domain.PrincipalID, id domain.ReminderID,
+) (domain.Reminder, error) {
+	m, err := ownReminder(ctx, tx, task, recipient, id)
+	if err != nil {
+		return m, err
+	}
+	_, linked, err := tx.ReviewForReminder(ctx, task.WorkspaceID(), id)
+	if err != nil {
+		return domain.Reminder{}, err
+	}
+	if linked {
+		return domain.Reminder{}, domain.Invalid("reminder_id", domain.ReasonInvalidTransition, "change this alert from its review")
+	}
+	return m, nil
 }
 
 // belowReminderCap refuses one more live reminder for a task that has

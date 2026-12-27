@@ -42,6 +42,9 @@ type CreateTask struct {
 	// inherits the organization of its group. An explicit organization
 	// must exist in the workspace.
 	Organization domain.TaskOrganization
+
+	// CollectionGuide requests the deterministic quick-note checklist.
+	CollectionGuide bool
 }
 
 // UpdateTask asks to edit the fields of a task that a person writes, at
@@ -53,6 +56,9 @@ type UpdateTask struct {
 	ID               domain.TaskID
 	ExpectedRevision domain.Revision
 	Patch            domain.TaskPatch
+	// DeadlineEvidence pins a deadline-only edit to a current, verified
+	// conflict from an accepted source on this task.
+	DeadlineEvidence *domain.EvidenceRef
 }
 
 // CompleteTask asks to complete a task.
@@ -83,6 +89,8 @@ type ListTasks struct {
 	Visibility domain.Visibility
 	// Statuses keeps the tasks in these statuses; empty keeps them all.
 	Statuses []domain.Status
+	// SnoozedOnly keeps tasks with a future snooze for the caller.
+	SnoozedOnly bool
 	// Inbox keeps the tasks in Inbox only.
 	Inbox bool
 	// Group keeps the tasks of one group only, and with Subgroups those
@@ -108,11 +116,16 @@ type TaskFilter struct {
 	Inbox      bool
 	Groups     []domain.GroupID
 	Order      ListOrder
+	SnoozedBy  domain.PrincipalID
+	SnoozedAt  time.Time
 }
 
 // TaskPage is one page of tasks in cursor order.
 type TaskPage struct {
 	Tasks []TaskEntity
+	// SnoozedAt is the time of a snoozed-only list. Its tasks carry their
+	// reminders so the response can give the earliest future snooze.
+	SnoozedAt time.Time
 	// More reports that tasks exist after the last one returned.
 	More bool
 }
@@ -163,9 +176,11 @@ func (s *Service) CreateTask(ctx context.Context, actor Actor, cmd CreateTask) (
 		Group    string           `json:"group_id,omitzero"`
 		After    patchArg[string] `json:"after_id,omitzero"`
 		Org      *assignmentArg   `json:"organization,omitzero"`
+
+		CollectionGuide bool `json:"collection_guide,omitzero"`
 	}{
 		cmd.ID.String(), cmd.Title, cmd.Excerpt, cmd.Details, string(cmd.Urgency), cmd.Pinned, deadlineArgOf(cmd.Deadline),
-		cmd.Group.String(), idPatchArg(cmd.After), assignmentArgOf(cmd.Organization),
+		cmd.Group.String(), idPatchArg(cmd.After), assignmentArgOf(cmd.Organization), cmd.CollectionGuide,
 	})
 	if err != nil {
 		return MutationResult{}, err
@@ -217,6 +232,8 @@ func (s *Service) createTask(ctx context.Context, tx Tx, actor Actor, cmd Create
 		Organization: cmd.Organization,
 		At:           now,
 		By:           actor.Principal,
+
+		CollectionGuide: cmd.CollectionGuide,
 	})
 	// Every invalid field is reported, the deadline's, the place's and the
 	// organization's with the others.
@@ -407,6 +424,18 @@ func (s *Service) UpdateTask(ctx context.Context, actor Actor, cmd UpdateTask) (
 		return MutationResult{}, domain.JoinInvalid(err, cmd.Patch.Check(s.zones))
 	}
 	p := cmd.Patch
+	fields := patchFields(p)
+	var proof *deadlineEvidenceArg
+	if cmd.DeadlineEvidence != nil {
+		ref := *cmd.DeadlineEvidence
+		if ref.Evidence.IsZero() || ref.Revision <= 0 {
+			return MutationResult{}, domain.Invalid("deadline_evidence", domain.ReasonInvalidValue, "an evidence ID and revision are required")
+		}
+		if len(fields) != 1 || p.Deadline.IsZero() || p.Deadline.Cleared() {
+			return MutationResult{}, domain.Invalid("deadline_evidence", domain.ReasonInvalidValue, "set only the verified deadline")
+		}
+		proof = &deadlineEvidenceArg{ID: ref.Evidence.String(), Revision: int64(ref.Revision)}
+	}
 	hash, err := requestHash(CommandUpdateTask, cmd.Workspace, struct {
 		ID               string                   `json:"id"`
 		ExpectedRevision int64                    `json:"expected_revision"`
@@ -416,6 +445,7 @@ func (s *Service) UpdateTask(ctx context.Context, actor Actor, cmd UpdateTask) (
 		Urgency          patchArg[domain.Urgency] `json:"urgency,omitzero"`
 		Pinned           patchArg[bool]           `json:"pinned,omitzero"`
 		Deadline         patchArg[deadlineArg]    `json:"deadline,omitzero"`
+		DeadlineEvidence *deadlineEvidenceArg     `json:"deadline_evidence,omitempty"`
 	}{
 		cmd.ID.String(), int64(cmd.ExpectedRevision),
 		patchArg[string]{p.Title},
@@ -424,6 +454,7 @@ func (s *Service) UpdateTask(ctx context.Context, actor Actor, cmd UpdateTask) (
 		patchArg[domain.Urgency]{p.Urgency},
 		patchArg[bool]{p.Pinned},
 		deadlinePatchArg(p.Deadline),
+		proof,
 	})
 	if err != nil {
 		return MutationResult{}, err
@@ -435,11 +466,21 @@ func (s *Service) UpdateTask(ctx context.Context, actor Actor, cmd UpdateTask) (
 		hash:      hash,
 		target:    taskTarget(cmd.ID),
 		apply: func(ctx context.Context, tx Tx, now time.Time) (applied, error) {
-			return changeTask(ctx, tx, cmd.Workspace, cmd.ID, cmd.ExpectedRevision, patchFields(p),
+			result, err := changeTask(ctx, tx, cmd.Workspace, cmd.ID, cmd.ExpectedRevision, fields,
 				func(task domain.Task) (domain.Task, bool, error) {
 					next, fields, err := task.Update(p, now, actor.Principal, s.zones)
+					if err == nil && cmd.DeadlineEvidence != nil {
+						err = checkDeadlineEvidence(ctx, tx, &task, next.Record().Deadline, *cmd.DeadlineEvidence)
+					}
 					return next, len(fields) > 0, err
 				})
+			if err == nil && proof != nil {
+				revision := domain.Revision(proof.Revision)
+				result.touched = append(result.touched, AuditEntry{
+					Kind: "evidence", ID: proof.ID, Before: revision, After: revision,
+				})
+			}
+			return result, err
 		},
 	})
 }
@@ -658,25 +699,49 @@ func (s *Service) ListTasks(ctx context.Context, actor Actor, q ListTasks) (Task
 		if cursorErr := checkManualCursor(ctx, tx, q); cursorErr != nil {
 			return cursorErr
 		}
-		// One extra row tells whether another page exists.
-		tasks, err := tx.Tasks(ctx, q.Workspace, filter, q.After, limit+1)
-		if err != nil {
-			return err
+		if q.SnoozedOnly {
+			filter.SnoozedBy, filter.SnoozedAt = actor.Principal, s.now()
 		}
-		if len(tasks) > limit {
-			tasks, page.More = tasks[:limit], true
-		}
-		cache := newGroupCache(tx)
-		page.Tasks = make([]TaskEntity, len(tasks))
-		for i := range tasks {
-			if page.Tasks[i], err = cache.entity(ctx, tasks[i]); err != nil {
-				return err
-			}
-		}
-		return nil
+		page, err = listTaskPage(ctx, tx, q, filter, actor.Principal, limit)
+		return err
 	})
 	if err != nil {
 		return TaskPage{}, err
+	}
+	return page, nil
+}
+
+func listTaskPage(ctx context.Context, tx ReadTx, q ListTasks, filter TaskFilter, recipient domain.PrincipalID,
+	limit int,
+) (TaskPage, error) {
+	// One extra row tells whether another page exists.
+	tasks, err := tx.Tasks(ctx, q.Workspace, filter, q.After, limit+1)
+	if err != nil {
+		return TaskPage{}, err
+	}
+	page := TaskPage{SnoozedAt: filter.SnoozedAt}
+	if len(tasks) > limit {
+		tasks, page.More = tasks[:limit], true
+	}
+	cache := newGroupCache(tx)
+	reviewAt, err := reviewTimesOf(ctx, tx, q.Workspace, recipient, tasks)
+	if err != nil {
+		return TaskPage{}, err
+	}
+	page.Tasks = make([]TaskEntity, len(tasks))
+	for i := range tasks {
+		entity, readErr := cache.entity(ctx, tasks[i])
+		if readErr != nil {
+			return TaskPage{}, readErr
+		}
+		if q.SnoozedOnly {
+			entity.Reminders, readErr = tx.Reminders(ctx, q.Workspace, tasks[i].ID(), filter.SnoozedBy)
+			if readErr != nil {
+				return TaskPage{}, readErr
+			}
+		}
+		entity.ReviewAt = reviewAt[entity.Task.ID()]
+		page.Tasks[i] = entity
 	}
 	return page, nil
 }
@@ -764,6 +829,9 @@ func filterOf(q ListTasks) (TaskFilter, error) {
 	if !f.Visibility.Valid() {
 		return TaskFilter{}, domain.Invalid("scope", domain.ReasonInvalidValue, "the scope must be working, archived or deleted")
 	}
+	if q.SnoozedOnly && f.Visibility != domain.VisibilityWorking {
+		return TaskFilter{}, domain.Invalid("snoozed_only", domain.ReasonInvalidValue, "the snoozed list requires the working scope")
+	}
 	if err := checkStatuses(f.Statuses); err != nil {
 		return TaskFilter{}, err
 	}
@@ -812,8 +880,7 @@ func (s *Service) GetTask(ctx context.Context, actor Actor, q GetTask) (TaskEnti
 		if e, err = taskEntity(ctx, tx, task); err != nil {
 			return err
 		}
-		e.Reminders, err = tx.Reminders(ctx, q.Workspace, q.ID, actor.Principal)
-		return err
+		return readTaskAttention(ctx, tx, &e, actor.Principal)
 	})
 	if err != nil {
 		return TaskEntity{}, err

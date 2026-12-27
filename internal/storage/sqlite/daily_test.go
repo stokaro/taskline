@@ -86,6 +86,55 @@ func TestDailyBackup(t *testing.T) {
 	c.Assert(s.Close(), qt.IsNil)
 }
 
+// dailyAt returns the time in the name of a daily backup.
+func dailyAt(c *qt.C, path string) time.Time {
+	c.Helper()
+	at, err := time.Parse("daily-20060102T150405.000000Z.sqlite", filepath.Base(path))
+	c.Assert(err, qt.IsNil)
+	return at
+}
+
+// TestDailyBackupOnTheDay: a backup is due a day after the last one to the
+// microsecond, and one that is seven days old stays one more day.
+func TestDailyBackupOnTheDay(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	f := newFixture(c)
+	s := f.open()
+	dir := filepath.Join(filepath.Dir(f.path), "backups")
+	first, err := s.DailyBackup(bounded(t), dir, f.options(nil))
+	c.Assert(err, qt.IsNil)
+	due := dailyAt(c, first.Path).Add(24 * time.Hour)
+	week := "daily-" + due.Add(-7*24*time.Hour).Format("20060102T150405.000000Z") + ".sqlite"
+	copyFile(c, first.Path, filepath.Join(dir, week))
+
+	f.clock.advance(due.Sub(f.clock.Now()) - time.Millisecond) // the clock moves by a millisecond before it tells the time
+	next, err := s.DailyBackup(bounded(t), dir, f.options(nil))
+	c.Assert(err, qt.IsNil)
+	c.Assert(dailyAt(c, next.Path).Equal(due), qt.IsTrue, qt.Commentf("%s, want %s", next.Path, due))
+	c.Assert(next.Pruned, qt.HasLen, 0)
+	c.Assert(s.Close(), qt.IsNil)
+}
+
+// TestDailyBackupWithoutItsRecord: a verified backup that cannot be
+// recorded is an error, and what was written of the record is removed.
+func TestDailyBackupWithoutItsRecord(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	f := newFixture(c)
+	s := f.open()
+	dir := filepath.Join(filepath.Dir(f.path), "backups")
+	c.Assert(os.MkdirAll(filepath.Join(dir, sqlite.VerifiedRecord, "inside"), 0o700), qt.IsNil)
+	_, err := s.DailyBackup(bounded(t), dir, f.options(nil))
+	c.Assert(err, qt.ErrorMatches, "write the record of the last verified restore: .*")
+	entries, err := os.ReadDir(dir)
+	c.Assert(err, qt.IsNil)
+	for _, e := range entries {
+		c.Assert(e.Name()[0] != '.', qt.IsTrue, qt.Commentf("left behind: %s", e.Name()))
+	}
+	c.Assert(s.Close(), qt.IsNil)
+}
+
 // TestDailyBackupThatFailsItsRestoreCheck: a backup whose data the
 // restore check refuses is removed, and the record and the older backups,
 // however old, stay.

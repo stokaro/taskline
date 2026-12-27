@@ -66,5 +66,9 @@
       "created_at": "2026-11-27T09:06:00.123456Z",
       "updated_at": "2026-11-27T09:06:00.123456Z"
     }
-  ]
+  ],
+  "organization_assigned_by": {
+    "actor_kind": "user",
+    "at": "2026-11-27T09:04:00.123456Z"
+  }
 }

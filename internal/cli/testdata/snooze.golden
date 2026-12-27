@@ -32,6 +32,7 @@ $ taskline task snooze --until 2026-12-04T09:00:00+01:00 --json 81e91378-001c-45
     "deadline": {
       "kind": "none"
     },
+    "snoozed_until": "2026-12-04T08:00:00Z",
     "created_at": "2026-11-26T09:01:00Z",
     "created_by": "7a1c0000-0000-4000-8000-000000000001",
     "updated_at": "2026-11-26T09:01:00Z",
@@ -39,7 +40,6 @@ $ taskline task snooze --until 2026-12-04T09:00:00+01:00 --json 81e91378-001c-45
     "activation_seq": 1,
     "sort_key": "V001",
     "organization_assignment": "inherited",
-    "snoozed_until": "2026-12-04T08:00:00Z",
     "reminders": [
       {
         "id": "4bf3b92f-6ae6-4a37-8348-043fb0a064e1",

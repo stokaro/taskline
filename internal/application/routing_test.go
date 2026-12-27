@@ -91,8 +91,8 @@ func TestRouteTasks(t *testing.T) {
 	n := route.Notes[0]
 	c.Assert(n.ID, qt.Equals, acmeTask.String())
 	c.Assert(n.Origins.Effective, qt.Equals, acme)
-	c.Assert(n.Content, qt.Equals, "Renew the contract\nBefore May\n\n"+
-		"link external_url https://acme.example/contract \ncontact requester Ada Lovelace\n")
+	c.Assert(n.Content, qt.Equals, "Renew the contract\nBefore May\n\n",
+		qt.Commentf("shared contacts and links are outside the selected note's text"))
 	for _, g := range route.Decision.Grants() {
 		c.Assert(g.Notes(), qt.DeepEquals, []string{acmeTask.String()})
 		c.Assert(g.Principal() == e.actor.Principal && g.Workspace() == e.ws, qt.IsTrue)
@@ -204,9 +204,15 @@ func (e *env) addSource(org domain.OrganizationID, engine domain.AcquisitionEngi
 	at := time.Date(2026, 11, 26, 8, 0, 0, 0, time.UTC)
 	pid, err := domain.SourceAccessProfileIDFrom(e.uuid())
 	e.c.Assert(err, qt.IsNil)
+	// Search is what the routing tests ask for; the collection tests read
+	// the fake source with the capabilities of its manifest.
+	caps := []domain.AcquisitionCapability{domain.CapabilitySearch, domain.CapabilityDelta, domain.CapabilityFullScan}
+	if engine == domain.EngineAgentCLI {
+		caps = []domain.AcquisitionCapability{domain.CapabilitySearch, domain.CapabilityModelAssisted}
+	}
 	p, err := domain.CreateSourceAccessProfile(domain.NewSourceAccessProfile{
 		ID: pid, WorkspaceID: e.ws, Engine: engine, Host: "work-laptop", SourceIdentity: "dev@acme.example",
-		Organization: org, Capabilities: []domain.AcquisitionCapability{domain.CapabilitySearch}, At: at, By: e.actor.Principal,
+		Organization: org, Capabilities: caps, At: at, By: e.actor.Principal,
 	})
 	e.c.Assert(err, qt.IsNil)
 	cid, err := domain.SourceConnectionIDFrom(e.uuid())

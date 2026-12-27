@@ -3,6 +3,7 @@ package contract
 import (
 	"context"
 	"errors"
+	"strconv"
 	"time"
 
 	"github.com/go-extras/errx"
@@ -76,6 +77,16 @@ var (
 // for. A longer hint is cut to it, so no answer of a source parks a
 // connection for good.
 const MaxRetryAfter = 24 * time.Hour
+
+// RetrySeconds reads a Retry-After header given in seconds: the wait it
+// asks for, at most [MaxRetryAfter], or 0 when it gives none.
+func RetrySeconds(value string) time.Duration {
+	seconds, err := strconv.ParseInt(value, 10, 32)
+	if err != nil {
+		return 0
+	}
+	return min(time.Duration(max(seconds, 0))*time.Second, MaxRetryAfter)
+}
 
 // Fail classifies cause as a failure of the class. A nil cause gets a
 // message that names the class. [ClassRateLimited] carries no hint this

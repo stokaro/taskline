@@ -25,7 +25,7 @@ import (
 
 // waitDelay bounds how long Wait keeps copying output after the process has
 // exited, for the case where a descendant still holds the pipes open.
-const waitDelay = 2 * time.Second
+func waitDelay() time.Duration { return 2 * time.Second }
 
 // Spec describes a child process.
 type Spec struct {
@@ -73,7 +73,7 @@ func Start(ctx context.Context, s Spec) (*Process, error) {
 	cmd.Stdout = s.Stdout
 	cmd.Stderr = s.Stderr
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.WaitDelay = waitDelay
+	cmd.WaitDelay = waitDelay()
 
 	p := &Process{cmd: cmd, done: make(chan struct{})}
 	cmd.Cancel = p.Kill

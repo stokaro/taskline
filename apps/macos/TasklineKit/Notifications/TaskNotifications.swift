@@ -47,11 +47,16 @@ public struct TaskNotificationResponse: Sendable, Equatable {
     public var members: [AlertRef]
     /// The identifier of the notification request.
     public var notificationID: String
+    /// The alert time the notification was made for. A snooze keeps the
+    /// identifier and moves the time, so the time tells the banner that
+    /// fired again from the one before.
+    public var alertAt: Date?
 
-    public init(action: Action, members: [AlertRef], notificationID: String) {
+    public init(action: Action, members: [AlertRef], notificationID: String, alertAt: Date? = nil) {
         self.action = action
         self.members = members
         self.notificationID = notificationID
+        self.alertAt = alertAt
     }
 
     /// The response for an action of a notification with userInfo, or nil
@@ -72,18 +77,24 @@ public struct TaskNotificationResponse: Sendable, Equatable {
             else { return nil }
             members.append(AlertRef(taskID: task, occurrenceID: occurrence, generation: generation))
         }
-        self.init(action: action, members: members, notificationID: notificationID)
+        let alertAt = (userInfo[TaskNotifications.alertAtKey] as? NSNumber).map {
+            Date(timeIntervalSince1970: $0.doubleValue)
+        }
+        self.init(action: action, members: members, notificationID: notificationID, alertAt: alertAt)
     }
 
     /// The idempotency key of the command the response asks for on one
-    /// member. It is derived from the notification, the action and the
-    /// occurrence, so the system delivering one response twice, also across
-    /// a relaunch, sends one command, which the core replays. A version 8
-    /// UUID (RFC 9562 §5.8) of the SHA-256 of those values.
+    /// member. It is derived from the notification, its alert time, the
+    /// action and the occurrence, so the system delivering one response
+    /// twice, also across a relaunch, sends one command, which the core
+    /// replays, while the same action on the banner of a later alert time,
+    /// after a snooze, is a command of its own. A version 8 UUID (RFC 9562
+    /// §5.8) of the SHA-256 of those values.
     public func idempotencyKey(for member: AlertRef) -> String {
+        let time = alertAt.map { String(Int64(($0.timeIntervalSince1970 * 1000).rounded())) } ?? ""
         let name = [
-            "taskline.notification-response", notificationID, action.identifier, member.taskID, member.occurrenceID,
-            String(member.generation),
+            "taskline.notification-response", notificationID, time, action.identifier, member.taskID,
+            member.occurrenceID, String(member.generation),
         ]
         var bytes = Array(SHA256.hash(data: Data(name.joined(separator: "\u{0}").utf8)).prefix(16))
         bytes[6] = (bytes[6] & 0x0F) | 0x80
@@ -129,9 +140,13 @@ public struct TaskNotificationRequest: Sendable, Equatable {
     /// When the system shows it; nil, or a time that has come, shows it at
     /// once.
     public var fireAt: Date?
+    /// The alert time the notification stands for, which its actions
+    /// carry back; nil for the summary.
+    public var alertAt: Date?
 
     public init(
-        identifier: String, title: String, body: String, category: String, members: [AlertRef], fireAt: Date?
+        identifier: String, title: String, body: String, category: String, members: [AlertRef], fireAt: Date?,
+        alertAt: Date? = nil
     ) {
         self.identifier = identifier
         self.title = title
@@ -139,6 +154,7 @@ public struct TaskNotificationRequest: Sendable, Equatable {
         self.category = category
         self.members = members
         self.fireAt = fireAt
+        self.alertAt = alertAt
     }
 
     /// The trigger for fireAt at the time now: the first whole second at or
@@ -147,7 +163,7 @@ public struct TaskNotificationRequest: Sendable, Equatable {
     /// the core would not take an acknowledgement yet. Nil for a time that
     /// has come.
     public func trigger(now: Date) -> UNCalendarNotificationTrigger? {
-        guard let fireAt, fireAt.timeIntervalSince(now) > 1 else { return nil }
+        guard let fireAt, fireAt > now else { return nil }
         let second = Date(timeIntervalSince1970: fireAt.timeIntervalSince1970.rounded(.up))
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .gmt
@@ -166,7 +182,7 @@ public struct TaskNotificationRequest: Sendable, Equatable {
         if let task = members.first?.taskID {
             // The alerts of one task stay together in Notification Center.
             content.threadIdentifier = task
-            content.userInfo = [
+            var info: [String: Any] = [
                 TaskNotifications.taskIDKey: task,
                 TaskNotifications.alertsKey: members.map {
                     [
@@ -175,6 +191,8 @@ public struct TaskNotificationRequest: Sendable, Equatable {
                     ] as [String: Any]
                 },
             ]
+            if let alertAt { info[TaskNotifications.alertAtKey] = NSNumber(value: alertAt.timeIntervalSince1970) }
+            content.userInfo = info
         }
         return UNNotificationRequest(identifier: identifier, content: content, trigger: trigger(now: now))
     }
@@ -229,6 +247,9 @@ public protocol AlertSource: AnyObject {
     /// The occurrences with an action of the person that the core has not
     /// acknowledged yet.
     var answeredOccurrences: Set<String> { get }
+    /// The tasks with a queued command that ends their alerts: a
+    /// completion, a cancel, an archive or a delete.
+    var leavingTasks: Set<String> { get }
     /// Lists the alerts again; the source tells its owner when it has.
     func refreshAlerts()
     func completeFromAlert(_ alert: AlertRef, key: String)
@@ -252,6 +273,7 @@ public final class TaskNotifications {
     nonisolated public static let completeAction = "complete"
     nonisolated static let taskIDKey = "task_id"
     nonisolated static let alertsKey = "alerts"
+    nonisolated static let alertAtKey = "alert_at"
     nonisolated static let occurrenceKey = "occurrence_id"
     nonisolated static let generationKey = "generation"
 
@@ -375,7 +397,8 @@ public final class TaskNotifications {
             alerts: alerts,
             current: .init(
                 pending: pending, delivered: delivered, ledger: source.deliveryLedger,
-                answered: source.answeredOccurrences, allowed: permission.allowsDelivery),
+                answered: source.answeredOccurrences, leaving: source.leavingTasks,
+                allowed: permission.allowsDelivery),
             now: time)
         center.removePendingNotificationRequests(withIdentifiers: plan.withdrawPending)
         center.removeDeliveredNotifications(withIdentifiers: plan.withdrawDelivered)
@@ -409,7 +432,7 @@ public final class TaskNotifications {
     private func request(for post: ReminderPlan.Post) -> TaskNotificationRequest {
         TaskNotificationRequest(
             identifier: post.group.identifier, title: post.group.title, body: texts.reminder,
-            category: Self.category, members: post.group.members, fireAt: post.fireAt)
+            category: Self.category, members: post.group.members, fireAt: post.fireAt, alertAt: post.group.at)
     }
 
     /// Lists the alerts again at the time, in place of an earlier wait.
@@ -474,6 +497,25 @@ public final class TaskNotifications {
         for member in response.members {
             source.acknowledge(member, key: response.idempotencyKey(for: member))
         }
+    }
+
+    // MARK: Sleep
+
+    /// Withdraws the pending requests before the Mac sleeps. The system
+    /// could show every request whose time passes during the sleep at
+    /// once on wake, up to the whole horizon; without them, the reconcile
+    /// after the wake finds those alerts missed and coalesces them
+    /// (docs/notifications.md). A Mac that never wakes the app again shows
+    /// them at the next launch.
+    public func prepareForSleep() {
+        guard !stopped else { return }
+        var ledger = source.deliveryLedger
+        let ids = ledger.forgetScheduled()
+        guard !ids.isEmpty else { return }
+        center.removePendingNotificationRequests(withIdentifiers: ids)
+        source.deliveryLedger = ledger
+        timer?.cancel()
+        timer = nil
     }
 
     // MARK: Quit

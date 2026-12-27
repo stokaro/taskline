@@ -33,6 +33,12 @@ final class ContextPerformanceTests: XCTestCase {
         // All pages of the list arrive within seconds; the searches start
         // once they are there.
         RunLoop.current.run(until: Date.now.addingTimeInterval(20))
+        // Before each key XCTest looks through the whole app for the element
+        // with the focus. Over the window's list of 10,000 rows that took it
+        // 12 s a key and the test 48 minutes. The panel searches the store,
+        // which keeps every task without the window.
+        app.typeKey("w", modifierFlags: .command)
+        XCTAssert(taskline.windowCapture.waitForNonExistence(timeout: 60), "Cmd+W did not close the window")
         app.typeKey("o", modifierFlags: [.shift, .command])
         pause(1)
         for word in Self.words {

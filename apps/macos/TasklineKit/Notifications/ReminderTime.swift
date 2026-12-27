@@ -39,6 +39,13 @@ public enum ReminderTime {
         morning(of: WallTime(now, in: zone).nextMidnight, in: zone)
     }
 
+    /// The default hour on the day that many calendar days after now's day
+    /// in zone.
+    public static func daysAhead(_ days: Int, after now: Date, in zone: TimeZone) -> Date {
+        let today = WallTime(now, in: zone).midnight
+        return morning(of: WallTime(clockSeconds: today.clockSeconds + Int64(days) * 86_400), in: zone)
+    }
+
     private static func seconds(_ zone: TimeZone, at clock: Int64) -> Int64 {
         Int64(zone.secondsFromGMT(for: Date(timeIntervalSince1970: TimeInterval(clock))))
     }

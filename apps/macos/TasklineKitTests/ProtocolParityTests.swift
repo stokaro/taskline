@@ -92,6 +92,8 @@ private let codecs: [String: @Sendable (Data) throws -> Data] = [
     "SearchTasksResult": roundTrip(IPC.SearchTasksResult.self),
     "Task": roundTrip(IPC.Task.self),
     "TaskDetail": roundTrip(IPC.TaskDetail.self),
+    "SetReviewParams": roundTrip(IPC.SetReviewParams.self),
+    "ListReviewsResult": roundTrip(IPC.ListReviewsResult.self),
     "MutationResult": roundTrip(IPC.MutationResult.self),
     "ListChangesParams": roundTrip(IPC.ListChangesParams.self),
     "ListChangesResult": roundTrip(IPC.ListChangesResult.self),
@@ -99,6 +101,8 @@ private let codecs: [String: @Sendable (Data) throws -> Data] = [
     "ResumeContextParams": roundTrip(IPC.ResumeContextParams.self),
     "GetContextParams": roundTrip(IPC.GetContextParams.self),
     "GetContextResult": roundTrip(IPC.GetContextResult.self),
+    "ContextChangesResult": roundTrip(IPC.ContextChangesResult.self),
+    "MarkContextSeenParams": roundTrip(IPC.MarkContextSeenParams.self),
     "RecentContextsParams": roundTrip(IPC.RecentContextsParams.self),
     "RecentContextsResult": roundTrip(IPC.RecentContextsResult.self),
     "ListGroupsParams": roundTrip(IPC.ListGroupsParams.self),
@@ -113,6 +117,17 @@ private let codecs: [String: @Sendable (Data) throws -> Data] = [
     "DeleteReminderParams": roundTrip(IPC.DeleteReminderParams.self),
     "ListAlertsParams": roundTrip(IPC.ListAlertsParams.self),
     "ListAlertsResult": roundTrip(IPC.ListAlertsResult.self),
+    "AddChannelParams": roundTrip(IPC.AddChannelParams.self),
+    "ChangeChannelParams": roundTrip(IPC.ChangeChannelParams.self),
+    "Channel": roundTrip(IPC.Channel.self),
+    "ChannelParams": roundTrip(IPC.ChannelParams.self),
+    "ListChannelsParams": roundTrip(IPC.ListChannelsParams.self),
+    "ListChannelsResult": roundTrip(IPC.ListChannelsResult.self),
+    "PairChannelResult": roundTrip(IPC.PairChannelResult.self),
+    "SetChannelTokenParams": roundTrip(IPC.SetChannelTokenParams.self),
+    "SetChannelTokenResult": roundTrip(IPC.SetChannelTokenResult.self),
+    "TestChannelResult": roundTrip(IPC.TestChannelResult.self),
+    "UpdateChannelParams": roundTrip(IPC.UpdateChannelParams.self),
 ]
 
 @Suite("Golden messages")
@@ -224,6 +239,30 @@ struct FixtureTests {
         }
         #expect(organized.organization?.name == "Acme")
         #expect(organized.organization?.revision == 2)
+    }
+
+    @Test func aFlowResultCarriesTheSelectionAndReplayProof() throws {
+        let data = try #require(Fixture.all.first { $0.testDescription == "MutationResult/applied" }).data
+        #expect(try JSONDecoder().decode(IPC.MutationResult.self, from: data).flow == nil)
+        let result = try Self.decode(IPC.MutationResult.self, from: data) { object in
+            object["task"] = nil
+            object["command"] = "flows.activate"
+            object["flow"] = [
+                "flow_id": "review", "record_id": "7e6d5c4b-3a29-4180-9f7e-6d5c4b3a2918", "revision": 5,
+                "latest_version": 2, "active_version": 1, "previous_version": 2,
+                "proof": [
+                    "version": 1, "rule_hash": String(repeating: "a", count: 64),
+                    "input_hash": String(repeating: "b", count: 64), "event_id": "review-1", "evidence_id": "release",
+                    "connection_id": "synthetic", "resource": "releases", "effect": "group", "group": "releases",
+                    "steps": ["is-release", "group"],
+                ],
+            ]
+        }
+        let selection = try #require(result.flow)
+        #expect(selection.activeVersion == 1)
+        #expect(selection.previousVersion == 2)
+        #expect(selection.proof?.steps == ["is-release", "group"])
+        #expect(selection.proof?.resource == "releases")
     }
 
     /// A revision conflict on a group or an organization carries its stored
@@ -442,95 +481,8 @@ struct SchemaTests {
 
     private func values(_ name: String) -> [String]? { defs[name]?["enum"] as? [String] }
 
-    private static func keys<K: CodingKey & CaseIterable>(_: K.Type) -> Set<String> {
-        Set(K.allCases.map(\.stringValue))
-    }
-
     @Test func membersMatch() throws {
-        let types: [(String, Set<String>)] = [
-            ("Request", Self.keys(IPC.Request<JSONValue>.CodingKeys.self)),
-            ("Response", Self.keys(IPC.Response<JSONValue>.CodingKeys.self)),
-            ("Error", Self.keys(IPC.RPCError.CodingKeys.self)),
-            ("ErrorData", Self.keys(IPC.ErrorData.CodingKeys.self)),
-            ("FieldError", Self.keys(IPC.FieldError.CodingKeys.self)),
-            ("Version", Self.keys(IPC.Version.CodingKeys.self)),
-            ("VersionRange", Self.keys(IPC.VersionRange.CodingKeys.self)),
-            ("HelloParams", Self.keys(IPC.HelloParams.CodingKeys.self)),
-            ("ClientInfo", Self.keys(IPC.ClientInfo.CodingKeys.self)),
-            ("HelloResult", Self.keys(IPC.HelloResult.CodingKeys.self)),
-            ("ServerInfo", Self.keys(IPC.ServerInfo.CodingKeys.self)),
-            ("StoreInfo", Self.keys(IPC.StoreInfo.CodingKeys.self)),
-            ("Actor", Self.keys(IPC.Actor.CodingKeys.self)),
-            ("ClientRef", Self.keys(IPC.ClientRef.CodingKeys.self)),
-            ("Workspace", Self.keys(IPC.Workspace.CodingKeys.self)),
-            ("Limits", Self.keys(IPC.Limits.CodingKeys.self)),
-            ("DrainParams", Self.keys(IPC.DrainParams.CodingKeys.self)),
-            ("DrainRefusal", Self.keys(IPC.DrainRefusal.CodingKeys.self)),
-            ("DrainResult", Self.keys(IPC.DrainResult.CodingKeys.self)),
-            ("Deadline", Self.keys(IPC.Deadline.CodingKeys.self)),
-            ("DeadlineSpec", Self.keys(IPC.DeadlineSpec.CodingKeys.self)),
-            ("TaskSummary", Self.keys(IPC.TaskSummary.CodingKeys.self)),
-            ("Task", IPC.Task.memberNames),
-            ("Reminder", Self.keys(IPC.Reminder.CodingKeys.self)),
-            ("Occurrence", Self.keys(IPC.Occurrence.CodingKeys.self)),
-            ("TaskDetail", IPC.TaskDetail.memberNames),
-            ("OriginSummary", Self.keys(IPC.OriginSummary.CodingKeys.self)),
-            ("Origin", Self.keys(IPC.Origin.CodingKeys.self)),
-            ("CreateTaskParams", Self.keys(IPC.CreateTaskParams.CodingKeys.self)),
-            ("CompleteTaskParams", Self.keys(IPC.CompleteTaskParams.CodingKeys.self)),
-            ("ReopenTaskParams", Self.keys(IPC.ReopenTaskParams.CodingKeys.self)),
-            ("ChangeTaskParams", Self.keys(IPC.ChangeTaskParams.CodingKeys.self)),
-            ("SetTaskStatusParams", Self.keys(IPC.SetTaskStatusParams.CodingKeys.self)),
-            ("UpdateTaskParams", Self.keys(IPC.UpdateTaskParams.CodingKeys.self)),
-            ("MoveTaskParams", Self.keys(IPC.MoveTaskParams.CodingKeys.self)),
-            ("AssignTaskOrganizationParams", Self.keys(IPC.AssignTaskOrganizationParams.CodingKeys.self)),
-            ("UpdateOrganizationParams", Self.keys(IPC.UpdateOrganizationParams.CodingKeys.self)),
-            ("GetTaskParams", Self.keys(IPC.GetTaskParams.CodingKeys.self)),
-            ("ListTasksParams", Self.keys(IPC.ListTasksParams.CodingKeys.self)),
-            ("ListTasksResult", Self.keys(IPC.ListTasksResult.CodingKeys.self)),
-            ("SearchTasksParams", Self.keys(IPC.SearchTasksParams.CodingKeys.self)),
-            ("SearchHit", IPC.SearchHit.memberNames),
-            ("SearchTasksResult", Self.keys(IPC.SearchTasksResult.CodingKeys.self)),
-            ("Affected", Self.keys(IPC.Affected.CodingKeys.self)),
-            ("Ref", Self.keys(IPC.Ref.CodingKeys.self)),
-            ("MutationResult", Self.keys(IPC.MutationResult.CodingKeys.self)),
-            ("ListChangesParams", Self.keys(IPC.ListChangesParams.CodingKeys.self)),
-            ("Change", Self.keys(IPC.Change.CodingKeys.self)),
-            ("ListChangesResult", Self.keys(IPC.ListChangesResult.CodingKeys.self)),
-            ("Group", Self.keys(IPC.Group.CodingKeys.self)),
-            ("ListGroupsParams", Self.keys(IPC.ListGroupsParams.CodingKeys.self)),
-            ("ListGroupsResult", Self.keys(IPC.ListGroupsResult.CodingKeys.self)),
-            ("CreateGroupParams", Self.keys(IPC.CreateGroupParams.CodingKeys.self)),
-            ("UpdateGroupParams", Self.keys(IPC.UpdateGroupParams.CodingKeys.self)),
-            ("MoveGroupParams", Self.keys(IPC.MoveGroupParams.CodingKeys.self)),
-            ("ChangeGroupParams", Self.keys(IPC.ChangeGroupParams.CodingKeys.self)),
-            ("DeleteGroupParams", Self.keys(IPC.DeleteGroupParams.CodingKeys.self)),
-            ("Organization", Self.keys(IPC.Organization.CodingKeys.self)),
-            ("ParkContextParams", Self.keys(IPC.ParkContextParams.CodingKeys.self)),
-            ("ResumeContextParams", Self.keys(IPC.ResumeContextParams.CodingKeys.self)),
-            ("GetContextParams", Self.keys(IPC.GetContextParams.CodingKeys.self)),
-            ("GetContextResult", Self.keys(IPC.GetContextResult.CodingKeys.self)),
-            ("ContextCard", Self.keys(IPC.ContextCard.CodingKeys.self)),
-            ("ContextActivity", Self.keys(IPC.ContextActivity.CodingKeys.self)),
-            ("RecentContextsParams", Self.keys(IPC.RecentContextsParams.CodingKeys.self)),
-            ("RecentContextsResult", Self.keys(IPC.RecentContextsResult.CodingKeys.self)),
-            ("RecentContext", Self.keys(IPC.RecentContext.CodingKeys.self)),
-            ("Contact", Self.keys(IPC.Contact.CodingKeys.self)),
-            ("ContactMethod", Self.keys(IPC.ContactMethod.CodingKeys.self)),
-            ("ContactSummary", Self.keys(IPC.ContactSummary.CodingKeys.self)),
-            ("ListContactsResult", Self.keys(IPC.ListContactsResult.CodingKeys.self)),
-            ("TaskContact", Self.keys(IPC.TaskContact.CodingKeys.self)),
-            ("TaskLink", Self.keys(IPC.TaskLink.CodingKeys.self)),
-            ("SnoozeTaskParams", Self.keys(IPC.SnoozeTaskParams.CodingKeys.self)),
-            ("EndSnoozeParams", Self.keys(IPC.EndSnoozeParams.CodingKeys.self)),
-            ("AcknowledgeReminderParams", Self.keys(IPC.AcknowledgeReminderParams.CodingKeys.self)),
-            ("CreateReminderParams", Self.keys(IPC.CreateReminderParams.CodingKeys.self)),
-            ("UpdateReminderParams", Self.keys(IPC.UpdateReminderParams.CodingKeys.self)),
-            ("DeleteReminderParams", Self.keys(IPC.DeleteReminderParams.CodingKeys.self)),
-            ("ListAlertsParams", Self.keys(IPC.ListAlertsParams.CodingKeys.self)),
-            ("Alert", Self.keys(IPC.Alert.CodingKeys.self)),
-            ("ListAlertsResult", Self.keys(IPC.ListAlertsResult.CodingKeys.self)),
-        ]
+        let types = ProtocolMembers.all
         for (name, swift) in types {
             let schema = try #require(properties(name), "the schema has no \(name)")
             #expect(swift == schema, "\(name): Swift \(swift.sorted()) against schema \(schema.sorted())")
@@ -673,6 +625,12 @@ struct SchemaTests {
             ("ListOrder", IPC.ListOrder.allCases.map(\.rawValue)),
             ("SearchField", IPC.SearchField.allCases.map(\.rawValue)),
             ("ContextKind", IPC.ContextKind.allCases.map(\.rawValue)),
+            ("ContextItemKind", IPC.ContextItemKind.allCases.map(\.rawValue)),
+            ("ContextItemState", IPC.ContextItemState.allCases.map(\.rawValue)),
+            ("ContextVerification", IPC.ContextVerification.allCases.map(\.rawValue)),
+            ("ReviewState", IPC.ReviewState.allCases.map(\.rawValue)),
+            ("ReviewSourceStatus", IPC.ReviewSourceStatus.allCases.map(\.rawValue)),
+            ("ReviewPredicateKind", IPC.ReviewPredicateKind.allCases.map(\.rawValue)),
             ("ClientKind", IPC.ClientKind.allCases.map(\.rawValue)),
             ("ContactMethodKind", IPC.ContactMethodKind.allCases.map(\.rawValue)),
             ("ContactRole", IPC.ContactRole.allCases.map(\.rawValue)),

@@ -1,0 +1,31 @@
+{
+  "reviews": [
+    {
+      "condition": {
+        "id": "69fc5626-e370-49f7-906e-03380e71a337",
+        "task_id": "3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f",
+        "revision": 2,
+        "state": "satisfied",
+        "review_at": "2026-11-27T09:10:00.123456Z",
+        "time_zone": "UTC",
+        "started_at": "2026-11-27T09:01:00.123456Z",
+        "updated_at": "2026-11-27T09:03:00.123456Z",
+        "predicate": {
+          "kind": "reply",
+          "connection_id": "3d2c1b0a-9f8e-4d7c-a6b5-4c3b2a190807",
+          "resource": "synthetic-mail",
+          "thread": "synthetic-thread",
+          "expected_actor": "vendor"
+        },
+        "reminder_id": "8b7a6958-4736-4251-b0f9-e8d7c6b5a493",
+        "evidence": {
+          "evidence_id": "4aa6cf2e-74e8-44c5-a1ce-9217422b455c",
+          "revision": 1
+        }
+      },
+      "current_state": "satisfied",
+      "alert_enabled": false
+    }
+  ],
+  "more": false
+}

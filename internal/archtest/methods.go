@@ -23,11 +23,19 @@ type MethodRule struct {
 	Method string
 	// AllowIn lists the package path prefixes that may call the method.
 	AllowIn []string
+	// Requires, when set, names a method that an allowed package must
+	// also call when it calls Method, such as the routing decision that
+	// selects what the call may use. A package under one of the prefixes
+	// of RequiresExempt need not, such as a test suite that calls Method
+	// on fixtures without a store.
+	Requires       string
+	RequiresExempt []string
 }
 
 // CheckMethods evaluates rules over the packages of module in calls and
 // returns the violations sorted by rule and package. The Import of a
-// violation names the method.
+// violation names the method, and the method it was required with when
+// the package calls Method without it.
 func CheckMethods(module string, calls Calls, rules []MethodRule) []Violation {
 	var out []Violation
 	for _, pkg := range sortedKeys(Graph(calls)) {
@@ -36,8 +44,15 @@ func CheckMethods(module string, calls Calls, rules []MethodRule) []Violation {
 		}
 		for i := range rules {
 			r := &rules[i]
-			if slices.Contains(calls[pkg], r.Method) && !matchesAny(pkg, r.AllowIn) {
+			if !slices.Contains(calls[pkg], r.Method) {
+				continue
+			}
+			if !matchesAny(pkg, r.AllowIn) {
 				out = append(out, Violation{Rule: r.Name, Package: pkg, Import: r.Method})
+				continue
+			}
+			if r.Requires != "" && !matchesAny(pkg, r.RequiresExempt) && !slices.Contains(calls[pkg], r.Requires) {
+				out = append(out, Violation{Rule: r.Name, Package: pkg, Import: r.Method + " without " + r.Requires})
 			}
 		}
 	}

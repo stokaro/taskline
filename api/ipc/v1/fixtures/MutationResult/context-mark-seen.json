@@ -1,0 +1,20 @@
+{
+  "outcome": "applied",
+  "command": "context.mark_seen",
+  "commit_seq": 13,
+  "affected": [
+    {
+      "kind": "context_seen",
+      "id": "4a3b2c1d-0e9f-4a8b-b7c6-d5e4f3a2b1c0",
+      "revision": 13
+    }
+  ],
+  "context_seen": {
+    "kind": "group",
+    "target_id": "4a3b2c1d-0e9f-4a8b-b7c6-d5e4f3a2b1c0",
+    "change_ids": [
+      12
+    ],
+    "marked": 1
+  }
+}

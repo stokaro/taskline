@@ -37,11 +37,15 @@ func (s *Server) handler(method string) handlerFunc {
 		return s.moveTask
 	case ipc.MethodTasksAssignOrganization:
 		return s.assignTaskOrganization
+	case ipc.MethodAnalyzeNotes:
+		return s.analyzeNotes
 	case ipc.MethodChangesList:
 		return s.listChanges
 	default:
 		for _, of := range []func(string) handlerFunc{
 			s.clientHandler, s.groupHandler, s.contextHandler, s.storeHandler, s.contactHandler, s.reminderHandler,
+			s.channelHandler,
+			s.sourceHandler, s.credentialHandler, s.flowHandler,
 		} {
 			if h := of(method); h != nil {
 				return h
@@ -60,7 +64,9 @@ func clientMethods(scopes domain.Scopes) []string {
 	if scopes.Has(domain.ScopeRead) {
 		out = append(out, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodTasksSearch, ipc.MethodChangesList,
 			ipc.MethodChangesSubscribe, ipc.MethodOrganizationsList, ipc.MethodGroupsList, ipc.MethodContactsList,
-			ipc.MethodContactsGet, ipc.MethodContextGet, ipc.MethodContextRecent, ipc.MethodAlertsList)
+			ipc.MethodContactsGet, ipc.MethodContextGet, ipc.MethodContextRecent, ipc.MethodAlertsList,
+			ipc.MethodSourcesList, ipc.MethodSourcesRuns, ipc.MethodProposalsList, ipc.MethodContextItemsGet, ipc.MethodContextItemsList,
+			ipc.MethodReviewsList, ipc.MethodContextChanges)
 	}
 	// Creating and renaming organizations, creating, editing and moving
 	// groups, and moving tasks and assigning their organizations are
@@ -84,7 +90,22 @@ func clientMethods(scopes domain.Scopes) []string {
 			ipc.MethodTasksAddContact, ipc.MethodTasksRemoveContact,
 			ipc.MethodContextPark, ipc.MethodContextResume,
 			ipc.MethodTasksSnooze, ipc.MethodTasksEndSnooze, ipc.MethodRemindersAcknowledge,
-			ipc.MethodRemindersCreate, ipc.MethodRemindersUpdate, ipc.MethodRemindersDelete)
+			ipc.MethodRemindersCreate, ipc.MethodRemindersUpdate, ipc.MethodRemindersDelete,
+			ipc.MethodSourcesRefresh, ipc.MethodProposalsAccept, ipc.MethodProposalsAttach, ipc.MethodProposalsDismiss,
+			ipc.MethodProposalsAssociate, ipc.MethodProposalsSeparate, ipc.MethodContextItemsRecord,
+			ipc.MethodReviewsSet, ipc.MethodReviewsResolve, ipc.MethodContextMarkSeen)
+	}
+	// A refresh reads what the schedule would read, only sooner, and
+	// accepting or dismissing a proposal is ordinary capture, both part
+	// of the write scope; accepting gives the task the source's
+	// organization with no approval step (docs/security-and-policy.md
+	// rule 6). A schedule decides how often the core reads a source and
+	// how, an administrative control.
+	// The admin scope also manages notification channels.
+	if scopes.Has(domain.ScopeAdmin) {
+		out = append(out, ipc.MethodSourcesSetSchedule, ipc.MethodSourcesAdd, ipc.MethodSourcesSetToken)
+		out = append(out, ipc.ChannelMethods()...)
+		out = append(out, ipc.CredentialMethods()...)
 	}
 	return out
 }
@@ -222,6 +243,7 @@ func (s *Server) createTask(ctx context.Context, actor application.Actor, params
 	}
 	cmd := application.CreateTask{
 		Title: p.Title, Excerpt: p.Excerpt, Details: p.Details, Urgency: domain.Urgency(p.Urgency), Pinned: p.Pinned,
+		CollectionGuide: p.CollectionGuide,
 	}
 	if p.Deadline != nil {
 		in := ipc.InputOf(*p.Deadline)
@@ -379,7 +401,7 @@ func (s *Server) listTasks(ctx context.Context, actor application.Actor, params 
 	}
 	q := application.ListTasks{
 		Limit: p.Limit, Visibility: domain.Visibility(p.Scope), Statuses: statusesOf(p.Statuses),
-		Inbox: p.Inbox, Subgroups: p.IncludeSubgroups, Order: application.ListOrder(p.Order),
+		Inbox: p.Inbox, Subgroups: p.IncludeSubgroups, Order: application.ListOrder(p.Order), SnoozedOnly: p.SnoozedOnly,
 	}
 	var errs []error
 	q.Workspace, errs = parse(errs, "workspace_id", p.WorkspaceID, domain.ParseWorkspaceID)
@@ -434,6 +456,9 @@ func pageOf(page application.TaskPage, q application.ListTasks, budget int) (ipc
 	more := page.More
 	for i := range page.Tasks {
 		summary := ipc.SummaryOf(page.Tasks[i])
+		if q.SnoozedOnly {
+			summary.SnoozedUntil = page.Tasks[i].SnoozedUntil(page.SnoozedAt)
+		}
 		b, err := json.Marshal(summary)
 		if err != nil {
 			return ipc.ListTasksResult{}, errx.Wrap("encode a task", err)
@@ -466,6 +491,31 @@ func parse[T any](errs []error, field, s string, fn func(string) (T, error)) (T,
 	return v, errs
 }
 
+type revisionChange[ID any] struct {
+	workspace domain.WorkspaceID
+	key       domain.IdempotencyKey
+	id        ID
+	revision  domain.Revision
+}
+
+func decodeRevisionChange[ID any](params jsontext.Value, parseID func(string) (ID, error)) (revisionChange[ID], error) {
+	var p ipc.ChangeTaskParams
+	if err := decodeParams(params, &p); err != nil {
+		return revisionChange[ID]{}, invalidParams(err)
+	}
+	cmd, errs := parseRevisionChange(p, parseID)
+	return cmd, domain.JoinInvalid(errs...)
+}
+
+func parseRevisionChange[ID any](p ipc.ChangeTaskParams, parseID func(string) (ID, error)) (revisionChange[ID], []error) {
+	cmd := revisionChange[ID]{revision: domain.Revision(p.ExpectedRevision)}
+	var errs []error
+	cmd.workspace, errs = parse(errs, "workspace_id", p.WorkspaceID, domain.ParseWorkspaceID)
+	cmd.key, errs = parse(errs, "idempotency_key", p.IdempotencyKey, domain.ParseIdempotencyKey)
+	cmd.id, errs = parse(errs, "id", p.ID, parseID)
+	return cmd, errs
+}
+
 // internalMessage replaces the text of an error that may describe server
 // internals.
 const internalMessage = "the server failed to handle the request; see its log"
@@ -474,7 +524,10 @@ const internalMessage = "the server failed to handle the request; see its log"
 // known class keep their message; anything else is logged and reported as
 // internal, because its text may describe server internals.
 func (s *Server) failed(ctx context.Context, req ipc.Request, rid string, err error) ipc.Response {
-	var rc *application.RevisionConflictError
+	var (
+		rc     *application.RevisionConflictError
+		secret *secretStoreError
+	)
 	r := failure(req.ID, ipc.RPCCommandFailed, rid, err.Error(), ipc.CodeInternal)
 	data := r.Error.Data
 	switch {
@@ -500,7 +553,10 @@ func (s *Server) failed(ctx context.Context, req ipc.Request, rid string, err er
 		data.Code = ipc.CodeRevisionConflict
 		current := ipc.MutationOf(application.MutationResult{Entity: rc.Current}, s.cfg.Clock.Now())
 		data.Current, data.CurrentGroup, data.CurrentOrganization = current.Task, current.Group, current.Organization
-		data.CurrentContact = current.Contact
+		data.CurrentContact, data.CurrentChannel = current.Contact, current.Channel
+		data.CurrentProposal = current.Proposal
+		data.CurrentContextItem = current.ContextItem
+		data.CurrentReview = current.Review
 		data.ConflictingFields = rc.ConflictingFields
 	case errors.Is(err, application.ErrIdempotencyConflict):
 		data.Code = ipc.CodeIdempotencyConflict
@@ -520,6 +576,14 @@ func (s *Server) failed(ctx context.Context, req ipc.Request, rid string, err er
 		r.Error.Code = ipc.RPCInternalError
 		s.log.ErrorContext(ctx, "write an MCP token file",
 			slog.String("request_id", rid), slog.String("method", req.Method), slog.String("error", err.Error()))
+	case errors.As(err, &secret):
+		// The message says what took effect and how to go on. The cause
+		// is the store's failure, which names no secret, and goes to the
+		// log alone.
+		data.Code, data.Retryable = ipc.CodeSecretUnavailable, secret.cause != nil
+		if secret.cause != nil {
+			s.logSecretFailure(ctx, req.Method, rid, secret.cause)
+		}
 	case errors.Is(err, context.DeadlineExceeded), errors.Is(err, context.Canceled):
 		r.Error.Message = "the request did not finish before its deadline"
 		data.Code, data.Retryable = ipc.CodeCanceled, true

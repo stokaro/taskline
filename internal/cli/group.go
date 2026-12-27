@@ -446,6 +446,28 @@ func entityText(res ipc.MutationResult) (string, int64) {
 		}
 		return line, c.Revision
 	}
+	if c := res.Channel; c != nil {
+		line := channelText(c)
+		if res.Command == ipc.MethodChannelsRemove {
+			line += ", removed"
+		}
+		return line, c.Revision
+	}
+	if schedule := res.SourceSchedule; schedule != nil {
+		return schedule.ConnectionID + " " + strconv.Quote(schedule.Resource) + ", " + string(schedule.Reason), schedule.Revision
+	}
+	if c := res.SourceConnection; c != nil {
+		return c.ID + " " + c.Provider + " " + strconv.Quote(c.Account), c.Revision
+	}
+	if proposal := res.Proposal; proposal != nil {
+		return proposal.ID + " " + string(proposal.State), proposal.Revision
+	}
+	if item := res.ContextItem; item != nil {
+		return item.ID + " " + string(item.Statement.State), item.Revision
+	}
+	if review := res.Review; review != nil {
+		return review.ID + " " + string(review.State), review.Revision
+	}
 	return "", 0
 }
 
@@ -456,7 +478,9 @@ func entityText(res ipc.MutationResult) (string, int64) {
 func prunedText(res ipc.MutationResult) (string, int64, bool) {
 	for _, a := range res.Affected {
 		switch a.Kind {
-		case application.KindTask, application.KindGroup, application.KindOrganization, application.KindContact:
+		case application.KindTask, application.KindGroup, application.KindOrganization, application.KindContact,
+			application.KindChannel, application.KindProposal, application.KindSourceSchedule, application.KindSourceConnection,
+			application.KindCredential, application.KindContextItem, application.KindReview:
 			return a.ID, a.Revision, true
 		}
 	}

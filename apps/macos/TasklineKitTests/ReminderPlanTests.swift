@@ -185,15 +185,94 @@ struct ReminderPlanTests {
 
     /// The person answered a banner and the command still waits in the
     /// outbox: the listing has the alert as due, and it is not shown again.
-    @Test func anAnsweredAlertIsNotAnnouncedWhileItsCommandWaits() {
+    /// When the core refuses the command, the store forgets the record and
+    /// the alert comes back at once.
+    @Test func aRefusedActionBringsTheAlertBack() {
         let due = [alert("t-1", "o-1", in: -60)]
-        let waiting = planner.plan(alerts: listing(due: due), current: .init(answered: ["o-1"]), now: now)
+        let shown = DeliveryLedger(deliveries: [
+            .init(id: id("o-1"), at: now.addingTimeInterval(-60), signature: "s", state: .attempted, members: ["o-1"])
+        ])
+        let waiting = planner.plan(
+            alerts: listing(due: due), current: .init(ledger: shown, answered: ["o-1"]), now: now)
         #expect(waiting.post.isEmpty)
-        #expect(waiting.ledger.isEmpty)
-        // The core refused the command, say a snooze whose end had passed:
-        // the alert is due and unanswered, so it comes back.
-        let back = planner.plan(alerts: listing(due: due), current: .init(), now: now)
+        #expect(waiting.ledger.deliveries.map(\.id) == [id("o-1")])
+        // Never shown and answered all the same, as after a lost state file.
+        let unknown = planner.plan(alerts: listing(due: due), current: .init(answered: ["o-1"]), now: now)
+        #expect(unknown.post.isEmpty)
+
+        var forgotten = waiting.ledger
+        forgotten.forget(occurrence: "o-1")
+        #expect(forgotten.isEmpty)
+        let back = planner.plan(alerts: listing(due: due), current: .init(ledger: forgotten), now: now)
         #expect(back.post.map(\.group.identifier) == [id("o-1")])
+        #expect(back.post.map(\.fireAt) == [nil])
+    }
+
+    /// Two occurrences of a task alerted together; the first was answered
+    /// alone, say through another channel. The rest has another identifier
+    /// and was shown all the same.
+    @Test func aGroupThatLosesItsFirstMemberIsNotShownAgain() {
+        let both = [alert("t-1", "o-a", in: 60), alert("t-1", "o-b", in: 60)]
+        let scheduled = planner.plan(alerts: listing(upcoming: both), current: .init(), now: now)
+        #expect(scheduled.ledger.deliveries.map(\.members) == [["o-a", "o-b"]])
+        let later = now.addingTimeInterval(120)
+        let rest = IPC.ListAlertsResult(at: Timestamp(later), due: [alert("t-1", "o-b", in: 60)])
+        let plan = planner.plan(
+            alerts: rest, current: .init(delivered: [id("o-a")], ledger: scheduled.ledger), now: later)
+        #expect(plan.post.isEmpty && plan.summary == nil)
+        #expect(plan.withdrawDelivered.isEmpty, "the banner still stands for the occurrence that is left")
+        #expect(plan.ledger.deliveries.contains { $0.id == id("o-b") && $0.state == .attempted })
+        // A record without members, from an earlier build, still matches by
+        // its identifier.
+        let old = DeliveryLedger(deliveries: [
+            .init(id: id("o-b"), at: now.addingTimeInterval(60), signature: "s", state: .attempted)
+        ])
+        #expect(planner.plan(alerts: rest, current: .init(ledger: old), now: later).post.isEmpty)
+    }
+
+    /// A listing that holds only the latest due alerts must not take the
+    /// banners of the earlier ones off the screen.
+    @Test func aCutDueListingKeepsTheBannersItDoesNotName() {
+        var cut = listing(due: [alert("t-1", "o-1", in: -60)])
+        cut.dueMore = true
+        let ledger = DeliveryLedger(deliveries: [
+            .init(id: id("o-1"), at: now.addingTimeInterval(-60), signature: "s", state: .attempted, members: ["o-1"])
+        ])
+        let plan = planner.plan(
+            alerts: cut, current: .init(delivered: [id("o-1"), id("o-old")], ledger: ledger), now: now)
+        #expect(plan.withdrawDelivered.isEmpty)
+        cut.dueMore = false
+        let whole = planner.plan(
+            alerts: cut, current: .init(delivered: [id("o-1"), id("o-old")], ledger: ledger), now: now)
+        #expect(whole.withdrawDelivered == [id("o-old")])
+    }
+
+    /// While a summary is on screen, a further missed alert renews it, and
+    /// the new one counts every task that is still due.
+    @Test func aSecondSummaryCountsEveryTaskStillDue() {
+        let due = (1...5).map { alert("t-\($0)", "o-\($0)", in: -TimeInterval($0) * 600) }
+        let first = planner.plan(alerts: listing(due: due), current: .init(), now: now)
+        #expect(first.summary?.count == 5)
+        let more = [alert("t-6", "o-6", in: -5)] + due
+        let second = planner.plan(
+            alerts: listing(due: more), current: .init(delivered: [AlertIdentifier.summary], ledger: first.ledger),
+            now: now)
+        #expect(second.post.isEmpty, "no single banner beside the summary")
+        #expect(second.summary == .init(count: 6, titles: ["Task t-6", "Task t-1", "Task t-2"]))
+    }
+
+    /// A completion waits in the outbox: the task's requests go at once,
+    /// before the core has answered.
+    @Test func aTaskThatIsLeavingHasNoRequests() {
+        let alerts = listing(due: [alert("t-1", "o-1", in: -60)], upcoming: [alert("t-1", "o-2", in: 600)])
+        let before = planner.plan(alerts: alerts, current: .init(), now: now)
+        let plan = planner.plan(
+            alerts: alerts,
+            current: .init(pending: [id("o-2")], delivered: [id("o-1")], ledger: before.ledger, leaving: ["t-1"]),
+            now: now)
+        #expect(plan.post.isEmpty)
+        #expect(plan.withdrawPending == [id("o-2")])
+        #expect(plan.withdrawDelivered == [id("o-1")])
     }
 
     @Test func withoutPermissionNothingIsScheduledOrCountedAsShown() {

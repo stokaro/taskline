@@ -137,6 +137,10 @@ extension IPC {
         public var currentOrganization: Organization?
         /// The stored contact of a revision_conflict error on a contact.
         public var currentContact: Contact?
+        public var currentChannel: Channel?
+        public var currentProposal: Proposal?
+        public var currentContextItem: ContextItem?
+        public var currentReview: ReviewCondition?
         /// The fields of a revision_conflict error on a task that an edit
         /// changed after the expected revision and that the request sets;
         /// absent when none is known to have changed.
@@ -147,7 +151,9 @@ extension IPC {
         public init(
             code: ErrorCode, retryable: Bool, requestID: String, fields: [FieldError]? = nil, current: Task? = nil,
             currentGroup: Group? = nil, currentOrganization: Organization? = nil, currentContact: Contact? = nil,
-            conflictingFields: [String]? = nil, supported: VersionRange? = nil
+            currentChannel: Channel? = nil, currentProposal: Proposal? = nil, currentContextItem: ContextItem? = nil,
+            currentReview: ReviewCondition? = nil, conflictingFields: [String]? = nil,
+            supported: VersionRange? = nil
         ) {
             self.code = code
             self.retryable = retryable
@@ -157,6 +163,10 @@ extension IPC {
             self.currentGroup = currentGroup
             self.currentOrganization = currentOrganization
             self.currentContact = currentContact
+            self.currentChannel = currentChannel
+            self.currentProposal = currentProposal
+            self.currentContextItem = currentContextItem
+            self.currentReview = currentReview
             self.conflictingFields = conflictingFields
             self.supported = supported
         }
@@ -168,6 +178,10 @@ extension IPC {
             case currentGroup = "current_group"
             case currentOrganization = "current_organization"
             case currentContact = "current_contact"
+            case currentChannel = "current_channel"
+            case currentProposal = "current_proposal"
+            case currentContextItem = "current_context_item"
+            case currentReview = "current_review"
             case conflictingFields = "conflicting_fields"
             case supported
         }
@@ -205,11 +219,12 @@ extension IPC {
         public static let canceled = Self(rawValue: "canceled")
         public static let temporarilyUnavailable = Self(rawValue: "temporarily_unavailable")
         public static let `internal` = Self(rawValue: "internal")
+        public static let secretUnavailable = Self(rawValue: "secret_unavailable")
 
         /// Every code of this version, in the schema's order.
         public static let known: [Self] = [
             .validationFailed, .unauthenticated, .forbidden, .notFound, .revisionConflict, .idempotencyConflict,
-            .incompatibleVersion, .canceled, .temporarilyUnavailable, .internal,
+            .incompatibleVersion, .canceled, .temporarilyUnavailable, .internal, .secretUnavailable,
         ]
     }
 
@@ -232,7 +247,10 @@ extension IPC {
         case tasksRestore = "tasks.restore"
         case tasksMove = "tasks.move"
         case tasksAssignOrganization = "tasks.assign_organization"
+        case organizationsCreate = "organizations.create"
+        case organizationsRename = "organizations.rename"
         case organizationsUpdate = "organizations.update"
+        case organizationsList = "organizations.list"
         case groupsList = "groups.list"
         case groupsCreate = "groups.create"
         case groupsUpdate = "groups.update"
@@ -245,6 +263,14 @@ extension IPC {
         case contextResume = "context.resume"
         case contextGet = "context.get"
         case contextRecent = "context.recent"
+        case contextItemsGet = "context_items.get"
+        case contextItemsList = "context_items.list"
+        case contextItemsRecord = "context_items.record"
+        case contextChanges = "context.changes"
+        case contextMarkSeen = "context.mark_seen"
+        case reviewsList = "reviews.list"
+        case reviewsSet = "reviews.set"
+        case reviewsResolve = "reviews.resolve"
         case tasksSnooze = "tasks.snooze"
         case tasksEndSnooze = "tasks.end_snooze"
         case remindersAcknowledge = "reminders.acknowledge"
@@ -252,5 +278,43 @@ extension IPC {
         case remindersUpdate = "reminders.update"
         case remindersDelete = "reminders.delete"
         case alertsList = "alerts.list"
+        case sourcesList = "sources.list"
+        case sourcesRuns = "sources.runs"
+        case proposalsList = "proposals.list"
+        case proposalsAccept = "proposals.accept"
+        case proposalsAttach = "proposals.attach"
+        case proposalsDismiss = "proposals.dismiss"
+        case proposalsAssociate = "proposals.associate"
+        case proposalsSeparate = "proposals.separate"
+        case channelsList = "channels.list"
+        case channelsGet = "channels.get"
+        case channelsAdd = "channels.add"
+        case channelsSetToken = "channels.set_token"
+        case channelsUpdate = "channels.update"
+        case channelsPause = "channels.pause"
+        case channelsResume = "channels.resume"
+        case channelsPair = "channels.pair"
+        case channelsUnpair = "channels.unpair"
+        case channelsTest = "channels.test"
+        case channelsRemove = "channels.remove"
+        case credentialsList = "credentials.list"
+        case credentialsAdd = "credentials.add"
+        case credentialsPause = "credentials.pause"
+        case credentialsResume = "credentials.resume"
+        case credentialsEnable = "credentials.enable"
+        case credentialsDisable = "credentials.disable"
+        case credentialsRetry = "credentials.retry"
+        case credentialsReplaceSecret = "credentials.replace_secret"
+        case credentialsDelete = "credentials.delete"
+        case credentialsSetBudget = "credentials.set_budget"
+        case contactsCreate = "contacts.create"
+        case contactsGet = "contacts.get"
+        case contactsList = "contacts.list"
+        case contactsUpdate = "contacts.update"
+        case tasksAddLink = "tasks.add_link"
+        case tasksUpdateLink = "tasks.update_link"
+        case tasksRemoveLink = "tasks.remove_link"
+        case tasksAddContact = "tasks.add_contact"
+        case tasksRemoveContact = "tasks.remove_contact"
     }
 }

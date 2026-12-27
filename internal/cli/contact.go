@@ -459,6 +459,7 @@ func taskLinkAddCmd(env Env) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			retry += " --id " + linkID
 			if !cmd.Flags().Changed("kind") {
 				kind = linkKind(args[1], sourced)
 			}
@@ -470,7 +471,7 @@ func taskLinkAddCmd(env Env) *cobra.Command {
 			return s.close(s.mutateAs(cmd.Context(), func(res ipc.MutationResult) error {
 				return p.added("link", linkID, linkAdded{linkID, res}, res, exp)
 			},
-				exp, ipc.MethodTasksAddLink, retry+" --id "+linkID, ipc.AddTaskLinkParams{
+				exp, ipc.MethodTasksAddLink, retry, ipc.AddTaskLinkParams{
 					WorkspaceID: s.ws, IdempotencyKey: k, TaskID: args[0], ExpectedRevision: present(exp.revision), ID: linkID,
 					Kind: ipc.LinkKind(kind), Target: args[1], Label: label, SourceOriginID: sourced, Position: at,
 				}))
@@ -595,6 +596,7 @@ func taskContactAddCmd(env Env) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			retry += " --id " + relationID
 			s, err := open(cmd.Context(), env)
 			if err != nil {
 				return err
@@ -604,7 +606,7 @@ func taskContactAddCmd(env Env) *cobra.Command {
 				func(res ipc.MutationResult) error {
 					return p.added("relation", relationID, relationAdded{relationID, res}, res, exp)
 				},
-				exp, ipc.MethodTasksAddContact, retry+" --id "+relationID, ipc.AddTaskContactParams{
+				exp, ipc.MethodTasksAddContact, retry, ipc.AddTaskContactParams{
 					WorkspaceID: s.ws, IdempotencyKey: k, TaskID: args[0], ExpectedRevision: present(exp.revision), ID: relationID,
 					ContactID: args[1], Role: ipc.ContactRole(role), Position: at,
 				}))

@@ -2,7 +2,6 @@ import AppKit
 import ServiceManagement
 import SwiftUI
 import TasklineKit
-import UserNotifications
 
 /// Settings: what can be set now (docs/ux.md §2, §3). The window switches
 /// the app to the regular activation policy while it is open, like the
@@ -11,7 +10,13 @@ struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @State private var loginItem = SMAppService.mainApp.status
     @State private var loginProblem: String?
-    @State private var notifications: UNAuthorizationStatus?
+    @State private var sheet: Sheet?
+
+    private enum Sheet: Identifiable {
+        case inferenceKeys, notificationChannels, organizations, sourceCoverage
+
+        var id: Self { self }
+    }
 
     var body: some View {
         Form {
@@ -57,16 +62,41 @@ struct SettingsView: View {
                         Text(notificationStatus)
                             .foregroundStyle(Color(.secondaryText))
                             .accessibilityIdentifier("settings.notifications")
-                        Button("Open Notification Settings") { openNotificationSettings() }
-                            .controlSize(.small)
+                        if model.notifications.permission == .notDetermined {
+                            // The system asks once; the person starts it.
+                            Button("Allow Notifications") { Task { await model.notifications.requestPermission() } }
+                                .controlSize(.small)
+                                .accessibilityIdentifier("settings.notifications.allow")
+                        } else {
+                            Button("Open Notification Settings") { model.openNotificationSettings() }
+                                .controlSize(.small)
+                                .accessibilityIdentifier("settings.notifications.open")
+                        }
                     }
                 }
+                if model.notifications.permission == .denied {
+                    Text("Reminders do not alert while notifications are off. They still show in Taskline.")
+                        .font(.caption)
+                        .foregroundStyle(Color(.secondaryText))
+                        .accessibilityIdentifier("settings.notifications.denied")
+                }
+                Button("Notification Channels…") { sheet = .notificationChannels }
+                    .accessibilityIdentifier("settings.notificationChannels")
+            }
+            Section {
+                Button("Organizations…") { sheet = .organizations }
+                    .accessibilityIdentifier("settings.organizations")
+                Button("AI Keys…") { sheet = .inferenceKeys }
+                    .accessibilityIdentifier("settings.inferenceKeys")
+                Button("Source Coverage…") { sheet = .sourceCoverage }
+                    .accessibilityIdentifier("settings.sourceCoverage")
             }
         }
         .formStyle(.grouped)
-        .frame(width: 480)
-        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityIdentifier("settings.form")
+        .frame(width: 480, height: WindowViewport.height(ideal: 700))
         .hostingViewLabel(String(localized: "Settings"))
+        .accessibilityHidden(sheet != nil)
         .onAppear {
             model.windowOpened(AppModel.settingsWindow)
             NSApp.activate()
@@ -79,7 +109,15 @@ struct SettingsView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             loginItem = SMAppService.mainApp.status
         }
-        .task { notifications = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus }
+        .task { await model.notifications.reconcile() }
+        .sheet(item: $sheet) { sheet in
+            switch sheet {
+            case .inferenceKeys: InferenceKeysView()
+            case .notificationChannels: NotificationChannelsView()
+            case .organizations: OrganizationsView()
+            case .sourceCoverage: SourceCoverageView()
+            }
+        }
     }
 
     private var showsContext: Binding<Bool> {
@@ -106,19 +144,11 @@ struct SettingsView: View {
     }
 
     private var notificationStatus: LocalizedStringKey {
-        switch notifications {
-        case .authorized, .provisional, .ephemeral: "Allowed"
+        switch model.notifications.permission {
+        case .authorized, .provisional: "Allowed"
         case .denied: "Not allowed"
         case .notDetermined: "Not asked yet"
         case nil: "Checking…"
-        @unknown default: "Unknown"
         }
-    }
-
-    private func openNotificationSettings() {
-        let id = Bundle.main.bundleIdentifier ?? ""
-        guard let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=\(id)")
-        else { return }
-        NSWorkspace.shared.open(url)
     }
 }

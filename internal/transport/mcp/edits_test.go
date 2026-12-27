@@ -61,6 +61,15 @@ func testUpdateTool(c *qt.C, rev string) {
 	c.Assert(calls[4].Params["title"], qt.IsNil)
 	_, sent := calls[4].Params["title"]
 	c.Assert(sent, qt.IsTrue, qt.Commentf("a null title goes to the core, which refuses it"))
+
+	proof := map[string]any{"evidence_id": "aaaaaaaa-0000-4000-8000-00000000000f", "revision": float64(4)}
+	deadline := map[string]any{"kind": "date", "date": "2026-12-12", "time_zone": "UTC"}
+	ok[mutation](c, b, mcp.ToolTasksUpdate, map[string]any{
+		"id": id, "expected_revision": 3, "deadline": deadline, "deadline_evidence": proof,
+	})
+	calls, _, _ = core.snapshot()
+	c.Assert(calls[5].Params["deadline_evidence"], qt.DeepEquals, proof)
+	c.Assert(calls[5].Params["deadline"], qt.DeepEquals, deadline)
 }
 
 // TestUpdateToolArguments refuses what the input schema refuses before any

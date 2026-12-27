@@ -163,6 +163,19 @@ struct NextTests {
         #expect(try auckland.attentionStarts(after: Self.instant("2026-12-09T12:00:00Z")) == nil)
     }
 
+    @Test func reviewBringsAnUndatedTaskIntoNextEvenWhenItsAlertIsSnoozed() throws {
+        let now = try Self.instant("2026-12-08T00:00:00Z")
+        let reviewAt = now.addingTimeInterval(3600)
+        var task = try Self.task()
+        task.reviewAt = Timestamp(reviewAt)
+        #expect(!task.needsAttention(at: now))
+        #expect(task.attentionStarts(after: now) == reviewAt)
+        task.snoozedUntil = Timestamp(reviewAt.addingTimeInterval(3600))
+        #expect(task.needsAttention(at: reviewAt))
+        task.reviewAt = nil
+        #expect(!task.needsAttention(at: reviewAt))
+    }
+
     /// The filter applies the rule at the time it is given and keeps the
     /// order of Next: pinned first, then by urgency, then by creation.
     @Test func theFilterTakesTheTime() throws {

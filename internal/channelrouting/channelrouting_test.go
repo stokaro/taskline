@@ -579,3 +579,31 @@ func TestMessageTextIsBounded(t *testing.T) {
 	c.Assert(strings.HasSuffix(text, "ж…"), qt.IsTrue, qt.Commentf("a cut text ends with an ellipsis, on a whole character"))
 	c.Assert(strings.HasPrefix(text, titleText+"\n\nжж"), qt.IsTrue)
 }
+
+// TestMessageAtTheLimitIsWhole: a text of exactly the limit is not cut,
+// and a digest of as many tasks as it lists by name counts none more.
+func TestMessageAtTheLimitIsWhole(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	w := newWorld(c)
+	details := strings.Repeat("ж", channelrouting.MaxText-len([]rune(titleText+"\n\n")))
+	task, err := domain.CreateTask(domain.NewTask{
+		ID: parse(c, domain.ParseTaskID, "0e000000-0000-4000-8000-000000000009"), WorkspaceID: w.ws,
+		Title: titleText, Details: details, At: created, By: w.alice,
+	})
+	c.Assert(err, qt.IsNil)
+	exact := channelrouting.Subject{Task: task, Origins: w.personal}
+	c.Assert(channelrouting.Opened(w.target(c, content(domain.ContentFull)), exact).Message.Text(), qt.Equals, titleText+"\n\n"+details)
+
+	const listed = 20
+	var items []channelrouting.Subject
+	for range listed + 2 {
+		items = append(items, w.subject(c, 1, domain.UrgencyLow, w.personal))
+	}
+	for more, last := range map[int]string{0: "\n- " + titleText, 1: "\nand 1 more", 2: "\nand 2 more"} {
+		digest := channelrouting.Digest{Recipient: w.alice, Items: items[:listed+more]}
+		text := channelrouting.DecideDigest(w.target(c), digest, created).Message.Text()
+		c.Check(strings.HasSuffix(text, last), qt.IsTrue, qt.Commentf("%d tasks: %q", listed+more, text))
+		c.Check(strings.Count(text, "\n- "), qt.Equals, listed)
+	}
+}

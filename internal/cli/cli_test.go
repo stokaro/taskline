@@ -254,13 +254,16 @@ func TestUnknownOutcome(t *testing.T) {
 	})
 
 	given := "7a1c0000-3333-4222-8333-444455556666"
+	const taskAA, linkBB = "7a1c0000-0000-4000-8000-0000000000aa", "7a1c0000-0000-4000-8000-0000000000bb"
 	for _, tc := range []struct {
 		args []string
 		key  string
 	}{
 		{args: []string{"task", "add", "Lost"}, key: key(c, 1)},
 		{args: []string{"task", "add", "--idempotency-key", given, "Lost"}, key: given},
-		{args: []string{"task", "complete", "--revision", "1", "7a1c0000-0000-4000-8000-0000000000aa"}, key: key(c, 2) + " --revision 1"},
+		{args: []string{"task", "complete", "--revision", "1", taskAA}, key: key(c, 2) + " --revision 1"},
+		{args: []string{"task", "link", "rm", "--idempotency-key", given, taskAA, linkBB}, key: given},
+		{args: []string{"task", "link", "rm", "--idempotency-key", given, "--revision", "1", taskAA, linkBB}, key: given + " --revision 1"},
 	} {
 		c.Assert(h.fails(tc.args...), qt.Matches,
 			"taskline: the outcome is unknown; repeat the command with --idempotency-key "+tc.key+": .*\n", qt.Commentf("%v", tc.args))

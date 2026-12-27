@@ -67,6 +67,21 @@ func (e *env) originsOf(id domain.TaskID) domain.NoteOrigins {
 	return n
 }
 
+// assignedBy renders the override of the task's organization that
+// tasks.get carries: its author's kind and client name and its revision,
+// or "-" when it has none.
+func (e *env) assignedBy(id domain.TaskID) string {
+	e.c.Helper()
+	d, err := e.svc.GetTaskDetail(e.c.Context(), e.actor, application.GetTask{Workspace: e.ws, ID: id})
+	e.c.Assert(err, qt.IsNil)
+	if d.OrganizationOverride == nil {
+		return "-"
+	}
+	r := d.OrganizationOverride.Record()
+	e.c.Assert(r.At.IsZero(), qt.IsFalse)
+	return fmt.Sprintf("%s %s %d", r.Author.Kind, r.Author.ClientName, r.Revision)
+}
+
 // keys returns which of the organizations' keys may process the note.
 func keys(n domain.NoteOrigins, orgs ...domain.Organization) []bool {
 	out := make([]bool, len(orgs))
@@ -90,6 +105,7 @@ func TestAssignTaskOrganizationRecordsProvenance(t *testing.T) {
 	c.Assert(edges, qt.DeepEquals, []string{"* manual inherited - 0-1 local "})
 	c.Assert(overrides, qt.IsNil)
 	c.Assert(keys(e.originsOf(id), acme, beta), qt.DeepEquals, []bool{false, false})
+	c.Assert(e.assignedBy(id), qt.Equals, "-", qt.Commentf("an inherited organization has no author"))
 
 	res, err := e.assignOrg(e.actor, id, 1, explicitOrg(acme.ID()))
 	c.Assert(err, qt.IsNil)
@@ -106,6 +122,7 @@ func TestAssignTaskOrganizationRecordsProvenance(t *testing.T) {
 	c.Assert(edges[1:], qt.DeepEquals, []string{"organization manual explicit " + acme.ID().String() + " 1-2 local "})
 	c.Assert(overrides, qt.DeepEquals, []string{"organization 2 local "})
 	c.Assert(keys(e.originsOf(id), acme, beta), qt.DeepEquals, []bool{true, false})
+	c.Assert(e.assignedBy(id), qt.Equals, "local  2")
 
 	res, err = e.assignOrg(e.actor, id, 2, explicitOrg(acme.ID()))
 	c.Assert(err, qt.IsNil)
@@ -122,12 +139,14 @@ func TestAssignTaskOrganizationRecordsProvenance(t *testing.T) {
 	n := e.originsOf(id)
 	c.Assert(n.Effective.IsZero(), qt.IsTrue, qt.Commentf("explicitly personal"))
 	c.Assert(keys(n, acme, beta), qt.DeepEquals, []bool{false, false})
+	c.Assert(e.assignedBy(id), qt.Equals, "local  3", qt.Commentf("an explicitly personal task has an author too"))
 
 	_, err = e.assignOrg(e.actor, id, 3, domain.Inherited())
 	c.Assert(err, qt.IsNil)
 	edges, overrides = e.provenanceOf(id)
 	c.Assert(edges[3:], qt.DeepEquals, []string{"organization manual inherited - 3-4 local "})
 	c.Assert(overrides, qt.IsNil, qt.Commentf("a reset to the group removes the override"))
+	c.Assert(e.assignedBy(id), qt.Equals, "-")
 }
 
 // TestAgentAssignsAtOnce: an MCP client assigns and resets with no
@@ -158,6 +177,7 @@ func TestAgentAssignsAtOnce(t *testing.T) {
 	edges, overrides := e.provenanceOf(task.ID())
 	c.Assert(edges[1:], qt.DeepEquals, []string{"organization manual explicit " + acme.ID().String() + " 2-3 mcp_client claude-acme"})
 	c.Assert(overrides, qt.DeepEquals, []string{"group_id 2 mcp_client claude-acme", "organization 3 mcp_client claude-acme"})
+	c.Assert(e.assignedBy(task.ID()), qt.Equals, "mcp_client claude-acme 3", qt.Commentf("tasks.get names the client"))
 
 	_, err = e.assignOrg(agent, task.ID(), 3, domain.Inherited())
 	c.Assert(err, qt.IsNil)

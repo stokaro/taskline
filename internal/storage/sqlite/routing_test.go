@@ -61,7 +61,7 @@ func (e *provenanceEnv) credential(c *qt.C, org domain.OrganizationID, principal
 	c.Helper()
 	in := domain.NewCredentialEligibility{
 		ID: newRoutingID(e.f, domain.ParseCredentialID), WorkspaceID: e.ws, Scope: domain.CredentialGeneral, Principal: principal,
-		Models: []string{"model-b", "model-a"}, Endpoints: []string{"https://api.example.test/v1"},
+		Models: []string{"model-b", "model-a"}, Endpoints: []string{"https://api.example.test/v1", "https://eu.example.test/v1"},
 		At: e.f.clock.Now(), By: e.owner.Principal,
 	}
 	if !org.IsZero() {
@@ -456,7 +456,7 @@ func TestStoreRefusesRoutingRecordsThatBreakTheSchema(t *testing.T) {
 	c.Assert(err, qt.IsNil)
 	for table, want := range map[string]int{
 		"source_connections": 2, "source_connection_resources": 4, "source_access_profile_capabilities": 4,
-		"credential_models": 4, "credential_endpoints": 2,
+		"credential_models": 4, "credential_endpoints": 4,
 	} {
 		c.Check(column[int](c, e.f.raw(), `SELECT count(*) FROM `+table), qt.DeepEquals, []int{want}, qt.Commentf("%s", table))
 	}

@@ -40,22 +40,38 @@ const realLimit = 2 * time.Second * testlimit.Scale
 var (
 	readOnly = []string{
 		ipc.MethodHello, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodTasksSearch, ipc.MethodOrganizationsList,
-		ipc.MethodGroupsList, ipc.MethodContextGet,
+		ipc.MethodGroupsList, ipc.MethodContextGet, ipc.MethodProposalsList, ipc.MethodSourcesList, ipc.MethodSourcesRuns,
+		ipc.MethodContextItemsGet, ipc.MethodContextItemsList,
+		ipc.MethodReviewsList, ipc.MethodContextChanges,
 	}
 	// The tools of a client with the read scope alone.
-	readOnlyTools = []string{mcp.ToolContextGet, mcp.ToolGroupsList, mcp.ToolTasksGet, mcp.ToolTasksList, mcp.ToolTasksSearch}
+	readOnlyTools = []string{
+		mcp.ToolContextChanges, mcp.ToolContextGet, mcp.ToolContextItemsGet, mcp.ToolContextItemsList, mcp.ToolGroupsList,
+		mcp.ToolProposalsList, mcp.ToolReviewsList, mcp.ToolSourcesList, mcp.ToolSourcesRuns,
+		mcp.ToolTasksGet, mcp.ToolTasksList, mcp.ToolTasksSearch,
+	}
 	// The tools of a client with the read and write scopes, sorted.
 	readWriteTools = []string{
-		mcp.ToolContextGet, mcp.ToolContextPark, mcp.ToolContextResume, mcp.ToolGroupsList, mcp.ToolTasksAssignOrganization,
+		mcp.ToolContextChanges, mcp.ToolContextGet, mcp.ToolContextItemsGet, mcp.ToolContextItemsList, mcp.ToolContextItemsRecord,
+		mcp.ToolContextMarkSeen,
+		mcp.ToolContextPark, mcp.ToolContextResume, mcp.ToolGroupsList,
+		mcp.ToolProposalsAccept, mcp.ToolProposalsAssociate, mcp.ToolProposalsAttach, mcp.ToolProposalsDismiss, mcp.ToolProposalsList,
+		mcp.ToolProposalsSeparate,
+		mcp.ToolReviewsList, mcp.ToolReviewsResolve, mcp.ToolReviewsSet,
+		mcp.ToolSourcesList, mcp.ToolSourcesRefresh, mcp.ToolSourcesRuns, mcp.ToolTasksAssignOrganization,
 		mcp.ToolTasksCancel, mcp.ToolTasksComplete, mcp.ToolTasksCreate, mcp.ToolTasksGet, mcp.ToolTasksList,
 		mcp.ToolTasksMove, mcp.ToolTasksReopen, mcp.ToolTasksSearch, mcp.ToolTasksSnooze, mcp.ToolTasksUpdate,
 	}
 	readWrite = []string{
 		ipc.MethodHello, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodTasksSearch, ipc.MethodOrganizationsList,
-		ipc.MethodGroupsList, ipc.MethodContextGet,
+		ipc.MethodGroupsList, ipc.MethodContextGet, ipc.MethodProposalsList, ipc.MethodSourcesList, ipc.MethodSourcesRuns,
 		ipc.MethodTasksCreate, ipc.MethodTasksUpdate, ipc.MethodTasksComplete, ipc.MethodTasksCancel, ipc.MethodTasksReopen,
 		ipc.MethodTasksSetStatus, ipc.MethodTasksMove, ipc.MethodTasksAssignOrganization, ipc.MethodContextPark,
 		ipc.MethodContextResume, ipc.MethodTasksSnooze, ipc.MethodTasksEndSnooze, ipc.MethodRemindersAcknowledge,
+		ipc.MethodProposalsAccept, ipc.MethodProposalsAttach, ipc.MethodProposalsDismiss, ipc.MethodSourcesRefresh,
+		ipc.MethodProposalsAssociate, ipc.MethodProposalsSeparate,
+		ipc.MethodContextItemsGet, ipc.MethodContextItemsList, ipc.MethodContextItemsRecord,
+		ipc.MethodReviewsList, ipc.MethodContextChanges, ipc.MethodReviewsSet, ipc.MethodReviewsResolve, ipc.MethodContextMarkSeen,
 	}
 )
 
@@ -691,6 +707,7 @@ type toolError struct {
 	Retryable      bool             `json:"retryable"`
 	Fields         []ipc.FieldError `json:"fields"`
 	Current        *ipc.Task        `json:"current"`
+	CurrentChannel *ipc.Channel     `json:"current_channel"`
 	RequestID      string           `json:"request_id"`
 	IdempotencyKey string           `json:"idempotency_key"`
 	Until          string           `json:"until"`

@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+	"uuid"
 
 	qt "github.com/frankban/quicktest"
 	"github.com/google/go-cmp/cmp/cmpopts"
@@ -193,8 +194,51 @@ func (f *fixture) options(migs []migrations.Migration) sqlite.Options {
 	return sqlite.Options{Path: f.path, BuildID: build, Clock: f.clock, IDs: f.ids, Migrations: migs}
 }
 
+// migrated is a store file with every built-in migration and no owner yet,
+// as a first open leaves it that was interrupted between the two. Most
+// tests start from a copy: 39 migrations, each its own transaction, took
+// ten times as long as the rest of an open, and the mutation sweep of this
+// package longer than a CI job may run.
+var migrated = sync.OnceValues(func() ([]byte, error) {
+	dir, err := os.MkdirTemp("", "taskline-migrated")
+	if err != nil {
+		return nil, err
+	}
+	const name = "taskline.sqlite"
+	// All callers wait for this one migration. Bound it too, in case a
+	// failed transaction never returns the single writer connection.
+	ctx, cancel := context.WithTimeout(context.Background(), opTimeout)
+	defer cancel()
+	s, err := sqlite.Open(ctx, sqlite.Options{
+		Path: filepath.Join(dir, name), BuildID: build, Clock: newClock(), IDs: noIDs{},
+	})
+	if err == nil {
+		return nil, errors.Join(errors.New("a store opened without identifiers"), s.Close(), os.RemoveAll(dir))
+	}
+	if !errors.Is(err, errNoIDs) {
+		return nil, errors.Join(err, os.RemoveAll(dir))
+	}
+	raw, err := fs.ReadFile(os.DirFS(dir), name)
+	return raw, errors.Join(err, os.RemoveAll(dir))
+})
+
+var errNoIDs = errors.New("no identifiers")
+
+// noIDs makes no identifier, so that an open ends before it creates the
+// owner.
+type noIDs struct{}
+
+func (noIDs) NewUUID() (uuid.UUID, error) { return uuid.UUID{}, errNoIDs }
+
+// open opens the store of f and closes it with the test. A new store of
+// the built-in migrations starts from a copy of [migrated].
 func (f *fixture) open() *sqlite.Store {
 	f.c.Helper()
+	if _, err := os.Stat(f.path); errors.Is(err, fs.ErrNotExist) && f.base == nil {
+		raw, err := migrated()
+		f.c.Assert(err, qt.IsNil)
+		f.c.Assert(os.WriteFile(f.path, raw, 0o600), qt.IsNil)
+	}
 	s, err := sqlite.Open(bounded(f.c), f.options(nil))
 	f.c.Assert(err, qt.IsNil)
 	f.c.Cleanup(func() { f.c.Check(s.Close(), qt.IsNil) })

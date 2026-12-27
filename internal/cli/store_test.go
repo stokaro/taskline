@@ -101,6 +101,7 @@ func TestStoreRestore(t *testing.T) {
 	c.Assert(h.ok("store", "restore", "/srv/backup/taskline.sqlite"), qt.Equals,
 		"Restored store "+storeID+" (schema version 10, 4 rows) from /srv/backup/taskline.sqlite\n")
 	report.RevokedClients = []string{"codex-personal"}
+	report.UnpairedChannels = []string{"work-bot"}
 	report.Organizations = []ipc.OrganizationSetting{{ID: "7a1c0000-0000-4000-8000-0000000000a1", Name: "Acme", PersonalSourcesAllowed: true}}
 	report.Unmerged = "database is locked"
 	report.SearchIndexRebuilt = "the index did not match the tasks: database disk image is malformed"
@@ -111,6 +112,7 @@ func TestStoreRestore(t *testing.T) {
 			"(the index did not match the tasks: database disk image is malformed)\n"+
 			"Revoked MCP client codex-personal: the backup held a token that is no longer in use; "+
 			"register it again with: taskline mcp register codex-personal\n"+
+			"Unpaired channel work-bot: the backup held the peer of its time; pair it again with: taskline channel pair work-bot\n"+
 			"Organization Acme (7a1c0000-0000-4000-8000-0000000000a1) has personal sources allowed on again, as in the backup\n")
 	var decoded ipc.RestoreReport
 	c.Assert(json.Unmarshal([]byte(h.ok("store", "restore", "--json", "backup.sqlite")), &decoded), qt.IsNil)

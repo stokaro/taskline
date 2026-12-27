@@ -88,10 +88,10 @@ func lockNow(f *os.File, path string) error {
 		return wrapLock(path, err)
 	}
 	err = flock(f, syscall.LOCK_SH|syscall.LOCK_NB)
-	switch {
-	case err == nil:
+	if err == nil {
 		return errx.Wrap("take the lock "+path, syscall.EWOULDBLOCK, ErrProbed)
-	case errors.Is(err, syscall.EWOULDBLOCK):
+	}
+	if errors.Is(err, syscall.EWOULDBLOCK) {
 		return errx.Wrap("take the lock "+path, err, ErrLocked)
 	}
 	return wrapLock(path, err)
@@ -129,10 +129,10 @@ func checkLockFile(f *os.File) error {
 		return errx.Wrap("inspect the lock file", err)
 	}
 	st, ok := fi.Sys().(*syscall.Stat_t)
-	switch {
-	case !fi.Mode().IsRegular():
+	if !fi.Mode().IsRegular() {
 		return insecure(f.Name(), "is not a regular file")
-	case !ok || int(st.Uid) != os.Geteuid():
+	}
+	if !ok || int(st.Uid) != os.Geteuid() {
 		return insecure(f.Name(), "is owned by another user")
 	}
 	return nil
@@ -150,10 +150,8 @@ func control(f *os.File, fn func(fd int) error) error {
 		return err
 	}
 	var fnErr error
-	if err := raw.Control(func(fd uintptr) { fnErr = fn(int(fd)) }); err != nil {
-		return err
-	}
-	return fnErr
+	err = raw.Control(func(fd uintptr) { fnErr = fn(int(fd)) })
+	return errors.Join(err, fnErr)
 }
 
 // Release releases the lock. The lock file stays in place. It unlocks the
@@ -212,10 +210,10 @@ func checkSocket(path string) (fs.FileMode, error) {
 	if err != nil {
 		return 0, err
 	}
-	switch {
-	case fi.Mode()&fs.ModeSocket == 0:
+	if fi.Mode()&fs.ModeSocket == 0 {
 		return 0, insecure(path, "is not a socket; remove it while no core runs")
-	case int(st.Uid) != os.Geteuid():
+	}
+	if int(st.Uid) != os.Geteuid() {
 		return 0, insecure(path, "is owned by another user")
 	}
 	return fi.Mode().Perm(), nil
