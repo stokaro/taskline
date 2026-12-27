@@ -51,8 +51,18 @@ func digits(value string) bool {
 	return !strings.ContainsFunc(value, func(r rune) bool { return r < '0' || r > '9' })
 }
 
+// An update can repeat the thread in its envelope and previous
+// version. A matching inner message cannot override a contradiction.
+func (m *message) conflictsWithThread(thread string) bool {
+	if thread == "" {
+		return false
+	}
+	return m.Thread != "" && m.Thread != thread ||
+		m.Previous != nil && m.Previous.Thread != "" && m.Previous.Thread != thread
+}
+
 func (m *message) item(s sourceScope) (contract.Item, bool) {
-	if m.Type != "message" || m.Channel != "" && m.Channel != s.channel {
+	if m.Type != "message" || m.Channel != "" && m.Channel != s.channel || m.conflictsWithThread(s.thread) {
 		return contract.Item{}, false
 	}
 	switch m.Subtype {

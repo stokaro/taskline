@@ -175,3 +175,30 @@ func TestChangedMessageRejectsAnUnrelatedPreviousVersion(t *testing.T) {
 	qt.Assert(t, page.Items, qt.HasLen, 0)
 	qt.Assert(t, page.Skipped, qt.HasLen, 1)
 }
+
+func TestThreadRejectsConflictingEventMetadata(t *testing.T) {
+	t.Parallel()
+	req := fixtureRequest(t, channel+"/"+rootID)
+	page, err := slackPage(t, req, `{"ok":true,"messages":[
+        {"type":"message","subtype":"message_changed","previous_message":{"ts":"`+replyID+`","thread_ts":"1700000100.000099"},
+         "message":{"type":"message","ts":"`+replyID+`","thread_ts":"`+rootID+`","edited":{"ts":"`+editID+`"},"text":"Changed"}},
+        {"type":"message","subtype":"message_deleted","ts":"1700000110.000001","deleted_ts":"`+replyID+`",
+         "thread_ts":"1700000100.000099","previous_message":{"ts":"`+replyID+`","thread_ts":"`+rootID+`"}},
+        {"type":"message","ts":"`+rootID+`","thread_ts":"1700000100.000099","text":"Unrelated"}
+    ]}`)
+	qt.Assert(t, err, qt.IsNil)
+	qt.Assert(t, page.Items, qt.HasLen, 0)
+	qt.Assert(t, page.Skipped, qt.HasLen, 3)
+}
+
+func TestChannelIncludesRepliesFromDifferentThreads(t *testing.T) {
+	t.Parallel()
+	req := fixtureRequest(t, channel)
+	page, err := slackPage(t, req, `{"ok":true,"messages":[
+        {"type":"message","ts":"`+replyID+`","thread_ts":"`+rootID+`","text":"First"},
+        {"type":"message","ts":"1700000110.000001","thread_ts":"1700000105.000001","text":"Second"}
+    ]}`)
+	qt.Assert(t, err, qt.IsNil)
+	qt.Assert(t, page.Items, qt.HasLen, 2)
+	qt.Assert(t, page.Skipped, qt.HasLen, 0)
+}
