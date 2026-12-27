@@ -42,7 +42,7 @@ type replayRow struct {
 	Important   []replayChange `json:"important_changes"`
 	Suggestions []replayChange `json:"suggestions"`
 	Alerts      []string       `json:"alerts"`
-	Steps       int            `json:"review_steps"`
+	Steps       int64          `json:"review_steps"`
 }
 
 // TestRecordContextBaseline exercises the real collector, SQLite review
@@ -120,13 +120,11 @@ func (s *replayScenario) record(c *qt.C) (row replayRow, gaps, requests int) {
 			})
 			c.Assert(err, qt.IsNil)
 			refs[accepted.Task().ID()] = ev.ID
-			row.Steps += 2
 		}
 		page := changesOfContext(c, e.provenanceEnv, target)
 		if len(page.Changes) != 0 {
 			row.Important = append(row.Important, replayChange{Event: ev.ID})
 			markOnlyContextChange(c, e.provenanceEnv, target, page)
-			row.Steps++
 		}
 	}
 	for id, ref := range refs {
@@ -134,6 +132,12 @@ func (s *replayScenario) record(c *qt.C) (row replayRow, gaps, requests int) {
 			row.Open = append(row.Open, ref)
 		}
 	}
+	metrics, err := e.svc.SourceMetrics(bounded(c), e.owner, e.ws)
+	c.Assert(err, qt.IsNil)
+	c.Assert(metrics.AcquisitionAttempts+metrics.AnalysisAttempts+metrics.ReminderOccurrences, qt.Equals, int64(0))
+	c.Assert(metrics.ChangesSeen, qt.Equals, int64(len(row.Important)))
+	c.Assert(metrics.Accepted, qt.Equals, int64(len(row.Suggestions)))
+	row.Steps = metrics.ReviewCommands
 	slices.Sort(row.Open)
 	return row, gaps, e.source.Requests()
 }

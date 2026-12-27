@@ -241,15 +241,17 @@ func SourceRunOf(r application.SourceRun) SourceRun {
 
 // ListSourcesParams asks for the schedules of a workspace.
 type ListSourcesParams struct {
-	GatherTaskID string `json:"gather_task_id,omitzero" jsonschema:"format=uuid"`
-	WorkspaceID  string `json:"workspace_id" jsonschema:"format=uuid"`
+	IncludeMetrics bool   `json:"include_metrics,omitzero"`
+	GatherTaskID   string `json:"gather_task_id,omitzero" jsonschema:"format=uuid"`
+	WorkspaceID    string `json:"workspace_id" jsonschema:"format=uuid"`
 }
 
 // ListSourcesResult lists the schedules of the workspace by connection and
 // resource, at most one per selected resource of each source connection.
 type ListSourcesResult struct {
-	Schedules   []SourceSchedule   `json:"schedules"`
-	Connections []SourceConnection `json:"connections,omitzero"`
+	Metrics     *application.ReviewMetrics `json:"metrics,omitzero"`
+	Schedules   []SourceSchedule           `json:"schedules"`
+	Connections []SourceConnection         `json:"connections,omitzero"`
 }
 
 // SourceRunsParams asks for the latest runs of a collection scope. Limit

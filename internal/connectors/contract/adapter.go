@@ -69,6 +69,7 @@ type Adapter interface {
 // Source names what one acquisition reads: a selected resource of one
 // exact provider account, through one source connection.
 type Source struct {
+	Owner        domain.PrincipalID
 	Workspace    domain.WorkspaceID
 	Organization domain.OrganizationID
 	Connection   domain.SourceConnectionID

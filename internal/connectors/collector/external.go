@@ -160,11 +160,11 @@ func (a *external) fetch(ctx context.Context, r contract.Request, p externalProf
 		}
 		return contract.Page{}, contract.Fail(contract.ClassUnavailable, nil)
 	}
-	page, err := decodeExternal(raw, r, a.URLPrefixes(r.Source))
+	page, observations, err := decodeExternal(raw, r, a.URLPrefixes(r.Source))
 	if err != nil || p.CLI == nil || len(page.Items) == 0 {
 		return page, err
 	}
-	return a.selectItems(ctx, r.Source, p, page)
+	return a.selectItems(ctx, r.Source, p, page, observations)
 }
 
 func (p *externalProfile) read(ctx context.Context, r contract.Request) ([]byte, error) {
@@ -190,7 +190,7 @@ type externalItem struct {
 	Updated time.Time `json:"updated_at"`
 }
 
-func decodeExternal(data []byte, r contract.Request, prefixes []string) (contract.Page, error) {
+func decodeExternal(data []byte, r contract.Request, prefixes []string) (contract.Page, []contract.Observation, error) {
 	var answer struct {
 		Version   int            `json:"version"`
 		Account   string         `json:"account"`
@@ -201,13 +201,13 @@ func decodeExternal(data []byte, r contract.Request, prefixes []string) (contrac
 	bad := contract.Fail(contract.ClassMalformed, errors.New("invalid scoped MCP result"))
 	if json.Unmarshal(data, &answer, json.RejectUnknownMembers(true)) != nil || answer.Version != 1 || answer.Truncated == nil ||
 		answer.Account != r.Source.Account || answer.Resource != r.Source.Resource || answer.Items == nil || len(answer.Items) > r.Limit {
-		return contract.Page{}, bad
+		return contract.Page{}, nil, bad
 	}
 	out := contract.Page{Truncated: *answer.Truncated || len(answer.Items) == r.Limit, Usage: contract.Usage{Requests: 1}}
 	seen := map[string]bool{}
 	for _, it := range answer.Items {
 		if seen[it.ID] || it.Version == "" || !it.inWindow(r) {
-			return contract.Page{}, bad
+			return contract.Page{}, nil, bad
 		}
 		seen[it.ID] = true
 		out.Items = append(out.Items, contract.Item{
@@ -217,9 +217,9 @@ func decodeExternal(data []byte, r contract.Request, prefixes []string) (contrac
 	}
 	checked, err := contract.Check(prefixes, r, out)
 	if err != nil || len(checked.Holes) != 0 {
-		return contract.Page{}, bad
+		return contract.Page{}, nil, bad
 	}
-	return out, nil
+	return out, checked.Observations, nil
 }
 
 func (it externalItem) inWindow(r contract.Request) bool {

@@ -460,3 +460,7 @@ func (tx *memTx) TrimSourceRuns(_ context.Context, ws domain.WorkspaceID, c doma
 	}
 	return nil
 }
+
+func (*memTx) ReviewMetrics(context.Context, domain.WorkspaceID, domain.PrincipalID) (application.ReviewMetrics, error) {
+	return application.ReviewMetrics{}, errors.New("metrics need the SQLite aggregates")
+}

@@ -16,6 +16,7 @@ import (
 // SourceService runs the client commands and queries of the source
 // scheduler and of capture proposals.
 type SourceService interface {
+	SourceMetrics(ctx context.Context, actor application.Actor, ws domain.WorkspaceID) (application.ReviewMetrics, error)
 	GatherSources(ctx context.Context, actor application.Actor, ws domain.WorkspaceID, id domain.TaskID) (application.SourceOverview, error)
 	AddSource(ctx context.Context, actor application.Actor, cmd application.AddSource) (application.MutationResult, error)
 	GetSourceConnection(
@@ -73,6 +74,9 @@ func (s *Server) listSources(ctx context.Context, actor application.Actor, param
 		return nil, err
 	}
 	var overview application.SourceOverview
+	if p.IncludeMetrics && p.GatherTaskID != "" {
+		return nil, domain.Invalid("include_metrics", domain.ReasonInvalidValue, "review metrics apply to the entire workspace")
+	}
 	if p.GatherTaskID != "" {
 		id, parseErr := domain.ParseTaskID(p.GatherTaskID)
 		if parseErr != nil {
@@ -85,7 +89,16 @@ func (s *Server) listSources(ctx context.Context, actor application.Actor, param
 	if err != nil {
 		return nil, err
 	}
+	var metrics *application.ReviewMetrics
+	if p.IncludeMetrics {
+		totals, metricsErr := s.cfg.Service.SourceMetrics(ctx, actor, ws)
+		if metricsErr != nil {
+			return nil, metricsErr
+		}
+		metrics = &totals
+	}
 	return ipc.ListSourcesResult{
+		Metrics:   metrics,
 		Schedules: convertAll(overview.Scopes, ipc.SourceScopeOf), Connections: convertAll(overview.Connections, ipc.SourceConnectionOf),
 	}, nil
 }

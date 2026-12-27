@@ -125,7 +125,45 @@ extension IPC {
         }
     }
 
+    public struct ReviewMetrics: Decodable, Sendable {
+        public let pending: Int64
+        public let accepted: Int64
+        public let dismissed: Int64
+        public let associations: Int64
+        public let separations: Int64
+        public let changesSeen: Int64
+        public let deferred: Int64
+        public let suppressed: Int64
+        public let reminderOccurrences: Int64
+        public let reviewCommands: Int64
+        public let acquisitionAttempts: Int64
+        public let acquisitionCharged: Int64
+        public let analysisAttempts: Int64
+        public let analysisCharged: Int64
+        public let unmeasuredAttempts: Int64
+        public let openReservations: Int64
+        enum CodingKeys: String, CodingKey {
+            case pending
+            case accepted
+            case dismissed
+            case associations
+            case separations
+            case changesSeen = "changes_seen"
+            case deferred
+            case suppressed
+            case reminderOccurrences = "reminder_occurrences"
+            case reviewCommands = "review_commands"
+            case acquisitionAttempts = "acquisition_attempts"
+            case acquisitionCharged = "acquisition_charged"
+            case analysisAttempts = "analysis_attempts"
+            case analysisCharged = "analysis_charged"
+            case unmeasuredAttempts = "unmeasured_attempts"
+            case openReservations = "open_reservations"
+        }
+    }
+
     public struct SourceOverview: Decodable, Sendable {
+        public let metrics: ReviewMetrics?
         public let connections: [SourceConnection]?
         public let schedules: [SourceSchedule]
     }

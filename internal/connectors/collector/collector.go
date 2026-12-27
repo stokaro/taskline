@@ -178,7 +178,7 @@ func (c *Collector) begin(ctx context.Context, job Job) (*scan, error) {
 	return &scan{
 		c: c, job: job, adapter: adapter,
 		src: contract.Source{
-			Workspace: conn.WorkspaceID(), Organization: conn.Organization(),
+			Owner: c.cfg.Owner.Principal, Workspace: conn.WorkspaceID(), Organization: conn.Organization(),
 			Connection: conn.ID(), Provider: conn.Record().Provider, Account: conn.Account(), Resource: grant.Resource(),
 		},
 		access: contract.Access{

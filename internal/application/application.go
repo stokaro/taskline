@@ -243,6 +243,8 @@ type ReadTx interface {
 	// Proposals returns up to limit proposals of ws that the filter
 	// selects, the latest created first and then by ID, descending.
 	Proposals(ctx context.Context, ws domain.WorkspaceID, filter ProposalFilter, limit int) ([]domain.CaptureProposal, error)
+	// ReviewMetrics counts review decisions and model budget charges.
+	ReviewMetrics(ctx context.Context, ws domain.WorkspaceID, principal domain.PrincipalID) (ReviewMetrics, error)
 	// SourceSchedule returns the schedule of the connection's resource,
 	// and whether it has one.
 	SourceSchedule(ctx context.Context, ws domain.WorkspaceID, c domain.SourceConnectionID, resource string) (SourceSchedule, bool, error)

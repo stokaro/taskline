@@ -105,7 +105,9 @@ func TestSelectionSandboxAndReferences(t *testing.T) {
 			}
 			script := `if [ "$1" = --version ]; then echo '` + output + `'; exit; fi
 ` + checks + `
-test "$PWD" = "$HOME" || exit 9
+# On macOS TMPDIR can start at /var, a symlink to /private/var.
+test . -ef "$HOME" || exit 9
+case "$HOME" in */taskline-select-*) ;; *) exit 10;; esac
 grep -q 'not an argument' || exit 8
 echo '`
 			items := []installedcli.Candidate{{Title: "not an argument"}}

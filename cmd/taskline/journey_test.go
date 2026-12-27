@@ -32,6 +32,11 @@ func TestLocalReviewJourney(t *testing.T) {
 	w.ok("mcp", "register", "reviewer")
 	br := w.bridge("reviewer", "2025-11-25")
 	sequence := w.holdDecision(br, id)
+	metrics := decode[ipc.ListSourcesResult](c, w.ok("source", "list", "--metrics")).Metrics
+	c.Assert(metrics, qt.IsNotNil)
+	c.Assert(metrics.Suppressed, qt.Equals, int64(1))
+	c.Assert(metrics.ChangesSeen, qt.Equals, int64(0))
+	c.Assert(br.fails(c, mcp.ToolSourcesList, map[string]any{"include_metrics": true}).Error.Code, qt.Equals, ipc.CodeForbidden)
 	backup := filepath.Join(t.TempDir(), "before.sqlite")
 	w.ok("store", "backup", backup)
 	var got ipc.Task

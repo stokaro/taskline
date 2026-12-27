@@ -93,13 +93,31 @@ func sourceConnectionSchema() schema {
 	}, "id", memberRevision, memberProvider, "account", "resources", "access_profile_id", memberCreatedAt)
 }
 
+func sourceMetricFields() schema {
+	keys := []string{
+		"pending", "accepted", "dismissed", "associations",
+		"separations", "changes_seen", "deferred", "suppressed",
+		"reminder_occurrences", "review_commands", "acquisition_attempts", "acquisition_charged",
+		"analysis_attempts", "analysis_charged", "unmeasured_attempts", "open_reservations",
+	}
+	props := schema{}
+	for _, key := range keys {
+		props[key] = integer(0)
+	}
+	return object(props, keys...)
+}
+
 func sourcesListTool() *mcpsdk.Tool {
 	return &mcpsdk.Tool{
 		Name: ToolSourcesList, Title: "List source schedules",
 		Description: "Lists source scope, schedules, the next eligible refresh and stored collection watermarks.",
-		InputSchema: inputOf("source", schema{memberGather: described(uuidString(), "Only enabled scopes eligible for this task.")}),
+		InputSchema: inputOf("source", schema{
+			memberGather:      described(uuidString(), "Only enabled scopes eligible for this task."),
+			"include_metrics": described(typed("boolean"), "Include workspace counters. Requires admin and cannot be combined with gather_task_id."),
+		}),
 		OutputSchema: object(schema{
 			"schedules": array(sourceScheduleSchema()), "connections": array(sourceConnectionSchema()),
+			"metrics": sourceMetricFields(),
 		}, "schedules"),
 		Annotations: &mcpsdk.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: new(false)},
 	}

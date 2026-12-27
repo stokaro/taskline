@@ -13,6 +13,7 @@ struct SourceCoverageView: View {
     @State private var overview: IPC.SourceOverview?
     @State private var selected: Scope?
     @State private var loading = false
+    @State private var showingMetrics = false
     @State private var refresh = 0
     @State private var issue: LocalizedStringKey?
 
@@ -40,6 +41,7 @@ struct SourceCoverageView: View {
             HStack {
                 Button("Refresh") { Task { await load() } }
                     .disabled(loading)
+                Button("Review and Model Usage") { showingMetrics = true }
                 Spacer()
                 Button("Done") { dismiss() }
                     .keyboardShortcut(.cancelAction)
@@ -49,6 +51,7 @@ struct SourceCoverageView: View {
         .frame(width: 650, height: 450)
         .hostingViewLabel(String(localized: "Source Coverage"))
         .task { await load() }
+        .sheet(isPresented: $showingMetrics) { ReviewMetricsView() }
     }
 
     private func scopes(_ connections: [IPC.SourceConnection], schedules: [IPC.SourceSchedule]) -> some View {

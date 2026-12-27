@@ -1,6 +1,206 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Open Reservations" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открытые резервы"
+          }
+        }
+      }
+    },
+    "Attempts Without Exact Usage" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Попытки без точных данных"
+          }
+        }
+      }
+    },
+    "Analysis Tokens Charged" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Токены, списанные за анализ"
+          }
+        }
+      }
+    },
+    "Analysis Attempts" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Попытки анализа"
+          }
+        }
+      }
+    },
+    "Acquisition Tokens Charged" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Токены, списанные за сбор"
+          }
+        }
+      }
+    },
+    "Acquisition Attempts" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Попытки сбора"
+          }
+        }
+      }
+    },
+    "Budget charges can include estimates and full reservations when usage is unknown." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Списания могут включать оценку или весь резерв, если расход неизвестен."
+          }
+        }
+      }
+    },
+    "Review Actions" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Действия при просмотре"
+          }
+        }
+      }
+    },
+    "Reminder Occurrences" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Срабатывания напоминаний"
+          }
+        }
+      }
+    },
+    "Times Hidden" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сколько раз скрыто"
+          }
+        }
+      }
+    },
+    "Deferrals" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сколько раз отложено"
+          }
+        }
+      }
+    },
+    "Changes Marked Seen" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Просмотренные изменения"
+          }
+        }
+      }
+    },
+    "Separations Recorded" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разделения предложений"
+          }
+        }
+      }
+    },
+    "Associations Recorded" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Объединения предложений"
+          }
+        }
+      }
+    },
+    "Dismissed Proposals" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отклонённые предложения"
+          }
+        }
+      }
+    },
+    "Accepted Proposals" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Принятые предложения"
+          }
+        }
+      }
+    },
+    "Pending Proposals" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Предложения на рассмотрении"
+          }
+        }
+      }
+    },
+    "Totals for retained workspace records. One batch counts as one review action." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "По сохранённым данным рабочего пространства. Групповое действие учитывается один раз."
+          }
+        }
+      }
+    },
+    "Usage Data Is Unavailable" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Статистика недоступна"
+          }
+        }
+      }
+    },
+    "Review and Model Usage" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Просмотр и расход моделей"
+          }
+        }
+      }
+    },
     "Hidden by You" : {
       "localizations" : {
         "ru" : {

@@ -16,22 +16,58 @@ import (
 const selectionTokens = 65536
 
 func (a *external) selectItems(
-	ctx context.Context, src contract.Source, p externalProfile, page contract.Page,
+	ctx context.Context, src contract.Source, p externalProfile, page contract.Page, rows []contract.Observation,
 ) (out contract.Page, err error) {
 	id, revision, err := a.account(ctx, src, p)
 	if err != nil {
 		return contract.Page{}, err
 	}
-	ws := src.Workspace
+	keep, err := a.svc.ReusableSelections(ctx, src, rows)
+	if err != nil {
+		return contract.Page{}, contract.Fail(contract.ClassUnavailable, nil)
+	}
+	var candidates []installedcli.Candidate
+	var positions []int
+	for i := range rows {
+		if !keep[i] {
+			candidates = append(candidates, installedcli.Candidate{Title: rows[i].Title, Body: rows[i].Body})
+			positions = append(positions, i)
+		}
+	}
+	if len(candidates) == 0 {
+		page.Usage.InputTokens = contract.Exactly(0)
+		page.Usage.OutputTokens = contract.Exactly(0)
+		return page, nil
+	}
+	indexes, err := a.runSelector(ctx, src.Workspace, id, revision, p.CLI, candidates)
+	if err != nil {
+		return contract.Page{}, err
+	}
+	for _, i := range indexes {
+		keep[positions[i]] = true
+	}
+	out.Usage = contract.Usage{Requests: 1, ModelCalls: 1}
+	out.Truncated = page.Truncated || len(indexes) < len(candidates)
+	for i, selected := range keep {
+		if selected {
+			out.Items = append(out.Items, page.Items[i])
+		}
+	}
+	return out, nil
+}
+
+func (a *external) runSelector(ctx context.Context, ws domain.WorkspaceID, id domain.CredentialID, revision domain.Revision,
+	cli *installedcli.Profile, items []installedcli.Candidate,
+) (out []int, err error) {
 	run, err := a.svc.StartInferenceRun(ctx, ws, application.NewRun{
 		Purpose: domain.PurposeAcquisition, Duration: time.Minute, MaxAttempts: 1, MaxTokens: selectionTokens,
 	})
 	if err != nil {
-		return contract.Page{}, contract.Fail(contract.ClassUnavailable, nil)
+		return nil, contract.Fail(contract.ClassUnavailable, nil)
 	}
 	defer func() {
 		if _, endErr := a.svc.EndInferenceRun(context.WithoutCancel(ctx), ws, run.ID()); endErr != nil {
-			out, err = contract.Page{}, contract.Fail(contract.ClassUnavailable, nil)
+			out, err = nil, contract.Fail(contract.ClassUnavailable, nil)
 		}
 	}()
 	attempt, err := a.svc.ReserveAttempt(ctx, ws, application.AttemptRequest{
@@ -39,31 +75,23 @@ func (a *external) selectItems(
 	})
 	if err != nil {
 		if errors.Is(err, domain.ErrBudgetDeferred) {
-			return contract.Page{}, contract.RateLimited(time.Minute, err)
+			return nil, contract.RateLimited(time.Minute, err)
 		}
-		return contract.Page{}, contract.Fail(contract.ClassUnavailable, nil)
+		return nil, contract.Fail(contract.ClassUnavailable, nil)
 	}
-	items := make([]installedcli.Candidate, len(page.Items))
-	for i := range page.Items {
-		items[i] = installedcli.Candidate{Title: page.Items[i].Title, Body: page.Items[i].Body}
-	}
-	indexes, callErr := p.CLI.Select(ctx, items)
+	indexes, callErr := cli.Select(ctx, items)
 	account, err := a.svc.SettleAttempt(context.WithoutCancel(ctx), ws, attempt.Reservation,
 		domain.AttemptUsage{Accounting: domain.UsageUnavailable}, domain.CredentialOutcome{})
 	if err != nil || account.Control.Generation() != attempt.Generation {
-		return contract.Page{}, contract.Fail(contract.ClassUnavailable, nil)
+		return nil, contract.Fail(contract.ClassUnavailable, nil)
 	}
 	if ctx.Err() != nil {
-		return contract.Page{}, ctx.Err()
+		return nil, ctx.Err()
 	}
 	if callErr != nil {
-		return contract.Page{}, contract.Fail(contract.ClassNeedsUserAction, nil)
+		return nil, contract.Fail(contract.ClassNeedsUserAction, nil)
 	}
-	out = contract.Page{Usage: contract.Usage{Requests: 1, ModelCalls: 1}, Truncated: page.Truncated || len(indexes) < len(items)}
-	for _, index := range indexes {
-		out.Items = append(out.Items, page.Items[index])
-	}
-	return out, nil
+	return indexes, nil
 }
 
 func (a *external) account(ctx context.Context, src contract.Source, p externalProfile) (domain.CredentialID, domain.Revision, error) {
@@ -78,7 +106,7 @@ func (a *external) account(ctx context.Context, src contract.Source, p externalP
 	for i := range candidates {
 		c := &candidates[i]
 		e := c.Eligibility
-		if e.ID().String() != p.Budget || e.Organization() != src.Organization {
+		if e.ID().String() != p.Budget || e.Organization() != src.Organization || e.Principal() != src.Owner {
 			continue
 		}
 		provider := c.Credential.Control.Provider()

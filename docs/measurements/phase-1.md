@@ -1,6 +1,8 @@
 # Phase 1 verification and recovery
 
-This is development evidence for [issue 1](https://github.com/stokaro/taskline/issues/1). The [roadmap exit journeys](../roadmap.md#phase-1-native-local-single-user-desktop) still require a supported Mac and a review of the individual work items. The [previous checkpoint](https://github.com/stokaro/taskline/pull/90) records the starting point. Its native results apply to that revision only.
+This is development evidence for [issue 1](https://github.com/stokaro/taskline/issues/1). The [roadmap exit journeys](../roadmap.md#phase-1-native-local-single-user-desktop) still require a supported Mac and a review of the individual work items. The subprocess test `TestLocalReviewJourney` creates an undated task with a group, contact and link, schedules a review, snoozes the task, parks and resumes context, records and hides a decision, then completes the task through MCP. It stops the helper, restores the earlier backup, verifies the original ID, links, contact and note, then returns the decision to review and acknowledges it.
+
+The [previous checkpoint](https://github.com/stokaro/taskline/pull/90) records the starting point. Its native results apply to that revision only.
 
 ## Replay of the unfiltered review queue
 
@@ -20,7 +22,7 @@ On 2026-12-27 the Linux amd64 run used Go 1.27.5, SQLite, the fake source, a det
 | Acquisition model calls / tokens / cost | 0 / 0 / 0 | 0 / 0 / 0 |
 | Interpretation model calls / tokens / cost | 0 / 0 / 0 | 0 / 0 / 0 |
 
-The simulated reviewer accepts each pending proposal, records its text as a group fact and marks each exposed change seen. Every exposed change counts as an important-change prediction. Each of these writes counts as one review command. A repeated record triggers a rescan with no new proposal or change. Sources are namespaced within a fixture connection. Revision order follows input order. An incomplete result supplies no object. The initial obligation is seeded from the input. No reminder delivery or model adapter participates.
+The simulated reviewer accepts each pending proposal, records its text as a group fact and marks each exposed change seen. Every exposed change counts as an important-change prediction. The recorder reads the applied review command count from the stored receipts and checks model attempts, reminder occurrences, accepted proposals and seen changes against the recorded stream. A repeated record triggers a rescan with no new proposal or change. Sources are namespaced within a fixture connection. Revision order follows input order. An incomplete result supplies no object. The initial obligation is seeded from the input. No reminder delivery or model adapter participates.
 
 In the held-out streams this policy retained all five expected open obligations but left eleven additional task rows. Three of the five important changes surfaced. The numbers quantify the burden of accepting everything. They cannot establish classification accuracy for a model, actual clicks, notification efficacy, human attention saved, end-to-end delay or live provider charges. Visibility delay is unmeasured. Model-backed acquisition with missing usage consumes a conservative reservation, as tested separately in `TestInstalledSelectionReservesAndSettlesBeforeReplaying`.
 

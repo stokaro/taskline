@@ -313,6 +313,14 @@ Use stable UUIDs, cursor pagination and deterministic sort tie-breakers. A list 
 
 Typed fields preserve null/unset distinction and date-only deadlines. Adding a link does not grant permission to fetch its contents. Relative paths, local files, redirects and source authorization are resolved by connector capabilities, never arbitrary model-requested network access.
 
+### Review and model usage
+
+Use **Review and Model Usage** in Source Coverage or run `taskline source list --metrics` for JSON. IPC `sources.list` and MCP `sources_list` take `include_metrics` in a workspace query with read and admin access. A Gather query cannot request these aggregates. Normal schedule queries do not scan review history.
+
+The snapshot counts retained proposal states, association and separation records, principal-specific seen changes, deferrals, suppressions, reminder occurrences and applied review commands. One batch counts as one command, even when it covers many changes or its client retries. Identity corrections count decisions, without estimating how many suggestions were duplicates. Occurrences do not prove delivery. Purging history can reduce totals.
+
+Acquisition and analysis have separate attempt and charged-token counts. An attempt is a reservation, including one still open. Open reservations and attempts with estimated or unavailable usage are counted separately. A charge represents a debit against a budget. It can include the entire reservation when the provider supplied no usage. These counters do not report a currency cost or a count of useful changes.
+
 ### Gather and context review
 
 Quick Capture remembers Off, Remind or Gather per destination. Gather becomes eligible after the helper acknowledges task creation. The native client asks `sources.list` for a plan using `gather_task_id`. It filters excluded connections and requests up to twelve ordinary scheduler refreshes. The command layer rechecks the saved note's current origins at enqueue time. Cancelling stops further requests. A queued scan may serve several callers and continues under its existing budget. The source receives the scope and time window. Task title and details stay local during matching.

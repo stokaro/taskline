@@ -167,7 +167,14 @@ func TestInstalledSelectionReservesAndSettlesBeforeReplaying(t *testing.T) {
 	c.Assert(err, qt.IsNil)
 	scan, _, _ := externalFixture(c, e, ctl.ID().String())
 	c.Assert(scan(readPage), qt.IsNil)
-	c.Assert(scan(readPage), qt.IsNotNil)
+	// The previous charge used the entire pool. A repeated read and a
+	// metadata-only revision must still succeed, while a changed body
+	// needs a new attempt and cannot bypass that limit.
+	c.Assert(scan(readPage), qt.IsNil)
+	touched := strings.ReplaceAll(readPage, "r1", "r2")
+	c.Assert(scan(touched), qt.IsNil)
+	changed := strings.ReplaceAll(strings.ReplaceAll(touched, "r2", "r3"), "Please review", "Please review again")
+	c.Assert(scan(changed), qt.IsNotNil)
 	accounts, err := svc.CredentialStandings(ctx, e.ws)
 	c.Assert(err, qt.IsNil)
 	c.Assert(accounts, qt.HasLen, 1)
@@ -175,6 +182,11 @@ func TestInstalledSelectionReservesAndSettlesBeforeReplaying(t *testing.T) {
 	c.Assert(budget.Spent, qt.Equals, int64(65536))
 	c.Assert(budget.Reserved, qt.Equals, int64(0))
 	c.Assert(budget.InFlight, qt.Equals, 0)
+	metrics, err := svc.SourceMetrics(ctx, e.owner, e.ws)
+	c.Assert(err, qt.IsNil)
+	c.Assert(metrics, qt.Equals, application.ReviewMetrics{
+		Pending: 1, AcquisitionAttempts: 1, AcquisitionCharged: 65536, UnmeasuredAttempts: 1,
+	})
 	env := &collectionEnv{provenanceEnv: e}
 	c.Assert(titlesOf(env.proposals(c)), qt.DeepEquals, []string{"Review"})
 }

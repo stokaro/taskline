@@ -21,7 +21,7 @@ func sourceCmd(env Env) *cobra.Command {
 
 func sourceListCmd(env Env) *cobra.Command {
 	var task string
-	var asJSON bool
+	var asJSON, metrics bool
 	cmd := &cobra.Command{
 		Use: listUse, Short: "List registered sources and schedules", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -30,13 +30,14 @@ func sourceListCmd(env Env) *cobra.Command {
 				return err
 			}
 			var out ipc.ListSourcesResult
-			in := ipc.ListSourcesParams{WorkspaceID: s.ws, GatherTaskID: task}
+			in := ipc.ListSourcesParams{WorkspaceID: s.ws, GatherTaskID: task, IncludeMetrics: metrics}
 			if callErr := s.cl.Call(cmd.Context(), ipc.MethodSourcesList, in, &out); callErr != nil {
 				return s.close(callErr)
 			}
-			return s.close(printer{env.Stdout, asJSON}.sourceSchedules(out))
+			return s.close(printer{env.Stdout, asJSON || metrics}.sourceSchedules(out))
 		},
 	}
+	cmd.Flags().BoolVar(&metrics, "metrics", false, "include retained workspace review and model budget counters as JSON")
 	cmd.Flags().StringVar(&task, "gather-task", "", "list only enabled scopes eligible for this saved task")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print the sources and schedules as JSON")
 	return cmd
