@@ -150,6 +150,7 @@ extension TaskStore {
     private func apply(
         _ result: IPC.MutationResult, of entry: PendingMutation, session: any CoreCalling, workspace: String
     ) async throws {
+        defer { finishSharedLink(entry, result: result) }
         if let task = result.task {
             if case .assign = entry.kind {
                 // The result carries the assignment but the author comes from task details.
@@ -176,7 +177,7 @@ extension TaskStore {
         {
             confirmCapture(params, on: origin)
             if origin == .panel, let task = result.task?.summary, task.id == params.id {
-                onPanelCaptureSaved?(
+                publishCapture(
                     PanelCaptureReceipt(taskID: task.id, revision: task.revision, groupID: task.groupID))
             }
         }
@@ -197,6 +198,7 @@ extension TaskStore {
     private func refused(
         _ entry: PendingMutation, _ refusal: Refusal, session: any CoreCalling, workspace: String
     ) async {
+        defer { finishSharedLink(entry) }
         if case .group(let mutation) = entry.kind {
             await refusedGroup(mutation, refusal, session: session)
             return

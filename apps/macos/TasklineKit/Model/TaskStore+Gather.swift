@@ -36,6 +36,10 @@ extension TaskStore {
         state.assistance.exclusions[group ?? ""]?.contains(connection) != true
     }
 
+    public func excludedSources(forGroup group: String?) -> Set<String> {
+        state.assistance.exclusions[group ?? ""] ?? []
+    }
+
     public func includeSource(_ connection: String, forGroup group: String?, enabled: Bool) {
         let key = group ?? ""
         if enabled {
@@ -53,7 +57,7 @@ extension TaskStore {
     /// The outbox calls this only after the core confirms creation. The
     /// scheduler owns any refresh another request may already share.
     public func gather(_ id: String) {
-        guard gathering[id] == nil else { return }
+        guard let loop, !loop.isCancelled, gathering[id] == nil else { return }
         gathering[id] = Task { [weak self] in
             guard let self else { return }
             defer { self.gathering[id] = nil }
@@ -168,7 +172,9 @@ extension TaskStore {
                     item.candidate?.taskID == nil || item.candidate?.taskID == task.id
                 else { continue }
                 let text = item.evidence.title + " " + (item.evidence.excerpt ?? "")
-                if item.matchingTask?.id == task.id || !words.isDisjoint(with: Self.terms(text)) {
+                if item.candidate?.taskID == task.id || item.matchingTask?.id == task.id
+                    || !words.isDisjoint(with: Self.terms(text))
+                {
                     matches.append(item)
                 }
                 if matches.count == 5 { return (matches, coverage) }

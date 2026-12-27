@@ -6,12 +6,16 @@ struct GatherSection: View {
         let id: String
         let revision: Int64
         let gathering: Bool
+        let details: String?
+        let exclusions: Set<String>
+        let refresh: UUID
     }
 
     let task: IPC.TaskSummary
     @Environment(TaskStore.self) private var store
     @State private var matches: [IPC.ListedProposal] = []
     @State private var coverage: TaskStore.GatherCoverage?
+    @State private var refresh = UUID()
     @State private var loading = false
     @State private var failed = false
     @State private var deciding = false
@@ -55,21 +59,28 @@ struct GatherSection: View {
                 } else {
                     Button("Gather") { store.gather(task.id) }
                 }
-                Button("Refresh") { Task { await load() } }
+                Button("Refresh") { refresh = UUID() }
                     .disabled(loading || deciding)
                 if loading { ProgressView().controlSize(.small) }
             }
         }
         .accessibilityIdentifier("inspector.gather")
-        .task(id: Selection(id: task.id, revision: task.revision, gathering: store.isGathering(task.id))) {
+        .task(
+            id: Selection(
+                id: task.id, revision: task.revision, gathering: store.isGathering(task.id),
+                details: store.details(of: task.id),
+                exclusions: store.excludedSources(forGroup: task.groupID), refresh: refresh)
+        ) {
             await load()
         }
     }
 
     private func load() async {
+        matches = []
+        coverage = nil
         loading = true
         failed = false
-        defer { loading = false }
+        defer { if !Task.isCancelled { loading = false } }
         do {
             let proposals = try await store.gatheredProposals(for: task)
             if !Task.isCancelled {

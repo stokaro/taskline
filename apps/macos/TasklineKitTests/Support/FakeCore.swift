@@ -53,6 +53,8 @@ final class FakeCore: Sendable {
         /// The workspace's organizations (FakeCore+Shelf.swift).
         var organizations: [IPC.Organization] = []
         var references = FakeReferences()
+        var sourcePlan = Data(#"{"schedules":[]}"#.utf8)
+        var pendingProposals = Data(#"{"proposals":[],"more":false}"#.utf8)
         /// The author of each explicit organization, by task.
         var assignedBy: [String: IPC.OrganizationAssignedBy] = [:]
         /// The params of every tasks.search request (FakeCore+Search.swift).
@@ -179,7 +181,9 @@ final class FakeCore: Sendable {
                     let id = query["gather_task_id"], state.tasks[id]?.collectionGuide == true
                 else { throw Self.refusal(method, "validation_failed") }
                 state.calls.append(Call(method: method, key: id))
-                return Data(#"{"schedules":[]}"#.utf8)
+                return state.sourcePlan
+            case IPC.Method.proposalsList.rawValue:
+                return state.pendingProposals
             case IPC.Method.tasksList.rawValue:
                 state.calls.append(Call(method: method))
                 let params = try decoder.decode(IPC.ListTasksParams.self, from: params)

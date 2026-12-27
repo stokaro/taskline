@@ -13,6 +13,33 @@ extension TaskStore {
         persist()
     }
 
+    private static let sharedLinkOrigin = "sharedPage"
+
+    // Hold the notice until every automatic link has either committed
+    // or failed. A revision gap leaves the receipt stale so that Undo
+    // cannot delete an edit from another client.
+    func publishCapture(_ receipt: PanelCaptureReceipt) {
+        if let next = state.outbox.first, next.origin == Self.sharedLinkOrigin, next.taskID == receipt.taskID {
+            sharedReceipt = receipt
+        } else {
+            sharedReceipt = nil
+            onPanelCaptureSaved?(receipt)
+        }
+    }
+
+    func finishSharedLink(_ entry: PendingMutation, result: IPC.MutationResult? = nil) {
+        guard entry.origin == Self.sharedLinkOrigin, let receipt = sharedReceipt, receipt.taskID == entry.taskID
+        else { return }
+        if let after = result?.affected.first(where: { $0.kind == "task" && $0.id == entry.taskID }),
+            after.revision == receipt.revision + 1
+        {
+            publishCapture(
+                PanelCaptureReceipt(taskID: receipt.taskID, revision: after.revision, groupID: receipt.groupID))
+        } else {
+            publishCapture(receipt)
+        }
+    }
+
     /// Replace the acknowledged create with ordinary link commands. Save
     /// their keys before a network call can succeed and lose its reply.
     func queueSharedLinks(_ entry: PendingMutation, session: any CoreCalling) {
@@ -24,7 +51,9 @@ extension TaskStore {
             let add = IPC.AddTaskLinkParams(
                 workspaceID: "", idempotencyKey: key, taskID: task, id: Self.newKey(), kind: .externalURL,
                 target: target, label: nil, position: nil)
-            state.outbox.insert(PendingMutation(id: key, kind: .reference(.addLink(add)), queuedAt: now()), at: 0)
+            state.outbox.insert(
+                PendingMutation(
+                    id: key, kind: .reference(.addLink(add)), queuedAt: now(), origin: Self.sharedLinkOrigin), at: 0)
         }
         persist()
     }

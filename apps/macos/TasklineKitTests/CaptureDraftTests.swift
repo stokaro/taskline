@@ -260,6 +260,33 @@ struct PanelDraftTests {
         await next.prepareForQuit()
     }
 
+    @Test(arguments: [false, true])
+    func sharedCaptureUndoFollowsOnlyItsOwnLinks(_ externalEdit: Bool) async throws {
+        core.offerReferences()
+        core.state.withLock { $0.references.editBeforeLink = externalEdit }
+        let store = await started()
+        var received: [TaskStore.PanelCaptureReceipt] = []
+        store.onPanelCaptureSaved = { received.append($0) }
+        store.setDraft("Review the plan", for: .panel)
+        store.sharePage(try #require(URL(string: "https://example.com/a")))
+        store.sharePage(try #require(URL(string: "https://example.com/b")))
+        store.capture(from: .panel)
+        await eventually { store.pendingCount == 0 && !received.isEmpty }
+        let receipt = try #require(received.first)
+        #expect(received.count == 1)
+        #expect(core.links[receipt.taskID]?.count == 2)
+        store.undoPanelCapture(receipt)
+        if externalEdit {
+            #expect(store.notices.last?.kind == .cannotUndo(title: "Edited elsewhere"))
+            #expect(core.calls(.tasksDelete).isEmpty)
+            #expect(core.tasks[receipt.taskID]?.deletedAt == nil)
+        } else {
+            #expect(receipt.revision == 3)
+            await eventually { core.tasks[receipt.taskID]?.deletedAt != nil && store.pendingCount == 0 }
+        }
+        await store.prepareForQuit()
+    }
+
     @Test func clearingASharedPageAlsoDropsItsPendingLink() async throws {
         core.offerReferences()
         let store = await started()
@@ -273,16 +300,51 @@ struct PanelDraftTests {
         await store.prepareForQuit()
     }
 
-    @Test func gatherReportsGapsAndPendingChecks() throws {
-        let data = """
-            {
-                "connection_id": "test", "resource": "northwind/warehouse", "revision": 1,
-                "schedule": {"kind": "interval", "every_seconds": 300}, "capability": "search",
-                "enabled": true, "reason": "refresh", "created_at": "2026-11-30T09:00:00Z",
-                "updated_at": "2026-11-30T09:00:00Z"
-            }
+    private let schedule = """
+        {
+            "connection_id": "test", "resource": "northwind/warehouse", "revision": 1,
+            "schedule": {"kind": "interval", "every_seconds": 300}, "capability": "search",
+            "enabled": true, "reason": "refresh", "created_at": "2026-11-30T09:00:00Z",
+            "updated_at": "2026-11-30T09:00:00Z"
+        }
+        """
+
+    @Test func gatherKeepsConfirmedAssociationsWithoutSharedTerms() async throws {
+        core.offers(.sourcesList, .proposalsList, .proposalsAccept, .proposalsDismiss)
+        let store = await started()
+        store.setDraft("Review the plan", for: .panel)
+        store.setCaptureAssistance(.remind)
+        store.capture(from: .panel)
+        await eventually { store.pendingCount == 0 }
+        let task = try #require(core.tasks.values.first)
+        let page = """
+            {"proposals":[{
+                "proposal": {
+                    "id":"p1","revision":1,"kind":"new_task","state":"pending","evidence_id":"e1",
+                    "created_at":"2026-11-30T09:00:00Z","updated_at":"2026-11-30T09:00:00Z"
+                },
+                "evidence":{"title":"X2"},
+                "source":{"connection_id":"test","provider":"github","resource":"northwind/warehouse"},
+                "candidate":{"id":"a","task_id":"\(task.id)"}
+            }],"more":false}
             """
-        var scope = try JSONDecoder().decode(IPC.SourceSchedule.self, from: Data(data.utf8))
+        let plan = #"{"schedules":[\#(schedule)]}"#
+        core.state.withLock {
+            $0.sourcePlan = Data(plan.utf8)
+            $0.pendingProposals = Data(page.utf8)
+        }
+        let matches = try await store.gatheredProposals(for: task)
+        #expect(matches.items.map(\.id) == ["p1"])
+        store.includeSource("test", forGroup: nil, enabled: false)
+        let excluded = try await store.gatheredProposals(for: task)
+        #expect(excluded.items.isEmpty && excluded.coverage == .noSources)
+        await store.prepareForQuit()
+        store.gather(task.id)
+        #expect(!store.isGathering(task.id))
+    }
+
+    @Test func gatherReportsGapsAndPendingChecks() throws {
+        var scope = try JSONDecoder().decode(IPC.SourceSchedule.self, from: Data(schedule.utf8))
         #expect(TaskStore.gatherCoverage([]) == .noSources)
         #expect(TaskStore.gatherCoverage([scope]) == .incomplete)
         scope.refreshPending = true
