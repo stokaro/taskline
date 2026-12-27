@@ -372,6 +372,7 @@ func TestQuietHoursUntil(t *testing.T) {
 	lunch := domain.QuietHours{Start: minute(c, "12:00"), End: minute(c, "13:00")}
 	small := domain.QuietHours{Start: minute(c, "01:30"), End: minute(c, "02:30")}
 	early := domain.QuietHours{Start: minute(c, "00:30"), End: minute(c, "02:30")}
+	almostAllDay := domain.QuietHours{Start: minute(c, "02:01"), End: minute(c, "02:00")}
 
 	for _, tc := range []struct {
 		name  string
@@ -390,6 +391,11 @@ func TestQuietHoursUntil(t *testing.T) {
 		// hour shorter, and a window that ends in the gap ends with it.
 		{"a night with a skipped hour", night, time.Date(2026, 3, 28, 23, 0, 0, 0, prague), time.Date(2026, 3, 29, 7, 0, 0, 0, prague)},
 		{"an end the clocks skip", small, time.Date(2026, 3, 29, 1, 45, 0, 0, prague), time.Date(2026, 3, 29, 3, 0, 0, 0, prague)},
+		// New York skips the only non-quiet minute on March 8.
+		{
+			"the clock skips the break", almostAllDay, time.Date(2026, 3, 8, 0, 0, 0, 0, time.UTC),
+			time.Date(2026, 3, 9, 2, 0, 0, 0, newYork),
+		},
 		// New York repeats 01:00 to 02:00 on 2026-11-01, at 06:00 UTC.
 		// The wall clock decides: a window that holds the whole hour is
 		// an hour longer, and one that begins at 01:30 ends when the
@@ -459,13 +465,15 @@ func TestQuietHoursUntilProperty(t *testing.T) {
 		if q.Quiet(until, loc) {
 			t.Fatalf("the window %+v in %s is still quiet at its end %s (asked at %s)", q, loc, until, at)
 		}
-		if until.Sub(at) > 26*time.Hour {
-			t.Fatalf("the window %+v in %s runs from %s to %s, more than a day", q, loc, at, until)
+		// Check the first non-quiet minute independently. In these zones
+		// the spring jump can skip the entire break once, never twice.
+		want := at.Truncate(time.Minute)
+		limit := want.Add(48 * time.Hour)
+		for want.Before(limit) && q.Quiet(want, loc) {
+			want = want.Add(time.Minute)
 		}
-		for m := at; m.Before(until); m = m.Add(time.Minute) {
-			if !q.Quiet(m, loc) {
-				t.Fatalf("the window %+v in %s has a hole at %s between %s and %s", q, loc, m, at, until)
-			}
+		if !want.Before(limit) || !until.Equal(want) {
+			t.Fatalf("the window %+v in %s ends at %s, want %s (asked at %s)", q, loc, until, want, at)
 		}
 	})
 }
