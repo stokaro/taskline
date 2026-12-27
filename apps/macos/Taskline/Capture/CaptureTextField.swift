@@ -4,8 +4,8 @@ import SwiftUI
 /// The title field of the capture panel: a plain AppKit text field, so the
 /// panel's field editor edits it (CaptureFieldEditor). A SwiftUI TextField
 /// brings a field editor of its own, which takes file drops and pastes
-/// every line into the title. Open Quickly's search field is one too, for
-/// its arrow keys.
+/// every line into the title. Open Quickly uses the same key handling
+/// with a native search field.
 struct CaptureTextField: NSViewRepresentable {
     @Binding var text: String
     var placeholder: String
@@ -19,13 +19,24 @@ struct CaptureTextField: NSViewRepresentable {
     var onPasteRest: (String) -> Void
     /// The up and down arrows, as -1 and 1; without it they move the cursor.
     var onMove: ((Int) -> Void)?
+    var isSearch = false
 
-    func makeNSView(context: Context) -> CaptureTitleField {
-        let field = CaptureTitleField(string: text)
+    func makeNSView(context: Context) -> NSTextField {
+        let field: NSTextField
+        if isSearch {
+            // Only Taskline's recent contexts belong in the history.
+            let search = QuickSearchField(frame: .zero)
+            search.recentsAutosaveName = nil
+            search.maximumRecents = 0
+            search.stringValue = text
+            field = search
+        } else {
+            field = CaptureTitleField(string: text)
+            field.bezelStyle = .roundedBezel
+        }
         field.delegate = context.coordinator
         field.controlSize = .large
         field.font = .systemFont(ofSize: NSFont.systemFontSize(for: .large))
-        field.bezelStyle = .roundedBezel
         field.usesSingleLineMode = true
         field.lineBreakMode = .byTruncatingTail
         field.cell?.isScrollable = true
@@ -37,9 +48,9 @@ struct CaptureTextField: NSViewRepresentable {
         return field
     }
 
-    func updateNSView(_ field: CaptureTitleField, context: Context) {
+    func updateNSView(_ field: NSTextField, context: Context) {
         context.coordinator.parent = self
-        field.onPasteRest = onPasteRest
+        (field as? CaptureTitleField)?.onPasteRest = onPasteRest
         field.placeholderString = placeholder
         field.setAccessibilityLabel(label)
         field.isEnabled = context.environment.isEnabled
@@ -48,18 +59,18 @@ struct CaptureTextField: NSViewRepresentable {
         if context.coordinator.focusRequest != focusRequest {
             context.coordinator.focusRequest = focusRequest
             // Not during the update: the field may not be in its window yet.
-            Task { field.focus() }
+            Task { (field as? any PanelInput)?.focus() }
         }
     }
 
-    func sizeThatFits(_ proposal: ProposedViewSize, nsView field: CaptureTitleField, context: Context) -> CGSize? {
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView field: NSTextField, context: Context) -> CGSize? {
         let width = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? 480
         return CGSize(width: width, height: field.intrinsicContentSize.height)
     }
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
-    final class Coordinator: NSObject, NSTextFieldDelegate {
+    final class Coordinator: NSObject, NSSearchFieldDelegate {
         var parent: CaptureTextField
         /// The last request the field followed; none at first, so the field
         /// takes the focus when it appears.
@@ -100,21 +111,34 @@ struct CaptureTextField: NSViewRepresentable {
     }
 }
 
+/// SwiftUI can request focus before attaching either field to its panel.
+@MainActor
+private protocol PanelInput: AnyObject {
+    var focusPending: Bool { get set }
+    func focus()
+}
+
+extension PanelInput where Self: NSTextField {
+    func focus() {
+        focusPending = window == nil
+        window?.makeFirstResponder(self)
+    }
+}
+
 /// The text field that the capture panel's field editor edits. The editor
 /// hands it the lines of a paste after the first one.
-final class CaptureTitleField: NSTextField {
+final class CaptureTitleField: NSTextField, PanelInput {
     var onPasteRest: (String) -> Void = { _ in }
-    private var focusPending = false
+    fileprivate var focusPending = false
 
-    /// Takes the keyboard focus now, or once the field is in a window.
-    func focus() {
-        guard let window else {
-            focusPending = true
-            return
-        }
-        focusPending = false
-        window.makeFirstResponder(self)
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if focusPending { focus() }
     }
+}
+
+private final class QuickSearchField: NSSearchField, PanelInput {
+    var focusPending = false
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
