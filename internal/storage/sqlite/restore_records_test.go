@@ -28,6 +28,13 @@ func newRecordsEnv(c *qt.C) *collectionEnv {
 	e.scan(c)
 	target, group := domain.TaskContext(task.ID()), domain.GroupContext(e.work)
 	recordSourceContextItem(c, e, "a", "The review is December 10.", target)
+	changes := changesOfContext(c, e.provenanceEnv, target)
+	c.Assert(changes.Changes, qt.HasLen, 1)
+	_, err := e.svc.RecordContextFeedback(bounded(c), e.owner, application.ContextFeedback{
+		Workspace: e.ws, Key: e.f.key(), Target: target, ChangeIDs: []int64{changes.Changes[0].Change.Sequence},
+		Decision: application.FeedbackDecision{Action: "defer", DeferSeconds: 3600, Reason: "After lunch"},
+	})
+	c.Assert(err, qt.IsNil)
 	recordContextChange(c, e.provenanceEnv, group, domain.ContextItem{}, "The office moves in May.")
 	markOnlyContextChange(c, e.provenanceEnv, group, changesOfContext(c, e.provenanceEnv, group))
 	e.put("a", "Review date December 12", 11)
@@ -106,6 +113,15 @@ func TestTheUpgradeScanReadsEveryRecord(t *testing.T) {
 		{
 			"context change acknowledgement", "context acknowledgement precedes its exposure",
 			`UPDATE context_change_reads SET seen_at = ` + past,
+		},
+		// Respect the table's string ordering constraint so each damaged
+		// timestamp reaches the domain restore check.
+		{"context feedback", ".*0invalid.*", `UPDATE context_feedback SET recorded_at = '0invalid'`},
+		{"context feedback", ".*soon.*", `UPDATE context_feedback SET defer_until = 'soon'`},
+		{
+			"context feedback", "invalid feedback delay",
+			`UPDATE context_feedback SET recorded_at = '2026-03-01T10:00:00.000000Z',
+				defer_until = '2026-03-01T10:01:00.000001Z'`,
 		},
 		{"review condition", ".*soon.*", `UPDATE review_conditions SET updated_at = 'soon'`},
 		{
