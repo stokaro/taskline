@@ -349,8 +349,9 @@ struct NotificationAdapterTests {
 
     @Test func wakeOnlyRetriesTheMissedBannerThatWasNotSent() async {
         let adapter = adapter()
-        source.alerts = IPC.ListAlertsResult(
+        let listing = IPC.ListAlertsResult(
             at: Timestamp(now), due: [alert("first", "a", in: -60), alert("second", "b", in: -90)])
+        source.alerts = listing
         center.state.withLock { state in
             state.beforeSchedule = {
                 adapter.prepareForSleep()
@@ -359,6 +360,8 @@ struct NotificationAdapterTests {
         }
         await adapter.reconcile()
         #expect(source.deliveryLedger.deliveries.count == 1)
+        #expect(source.alerts == nil)
+        source.alerts = listing
         await adapter.reconcile()
         #expect(source.deliveryLedger.deliveries.count == 2)
         #expect(center.state.withLock { $0.scheduled }.map(\.identifier) == ["reminder.a.1", "reminder.b.1"])
