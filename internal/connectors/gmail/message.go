@@ -3,8 +3,6 @@ package gmail
 import (
 	"context"
 	"errors"
-	"mime"
-	"net/mail"
 	"net/url"
 	"slices"
 	"strconv"
@@ -12,6 +10,7 @@ import (
 	"time"
 
 	"github.com/stokaro/taskline/internal/connectors/contract"
+	"github.com/stokaro/taskline/internal/connectors/email"
 )
 
 type messageRef struct {
@@ -27,13 +26,8 @@ type message struct {
 	Date      string   `json:"internalDate"`
 	Snippet   string   `json:"snippet"`
 	Payload   struct {
-		Headers []header `json:"headers"`
+		Headers []email.Header `json:"headers"`
 	} `json:"payload"`
-}
-
-type header struct {
-	Name  string `json:"name"`
-	Value string `json:"value"`
 }
 
 func validID(value string) bool {
@@ -57,29 +51,9 @@ func (a *Adapter) detail(ctx context.Context, token contract.Secret, account str
 		return contract.Item{}, errMissing
 	}
 	at := time.UnixMilli(date).UTC()
-	title, author := messageHeaders(msg.Payload.Headers)
-	return contract.Item{
-		ExternalID: msg.ID, Version: msg.HistoryID, Kind: "email_message", Thread: msg.Thread,
-		Title: title, Body: msg.Snippet, BodyTruncated: true, Author: author,
+	excerpt := email.Message{
+		ID: msg.ID, ThreadID: msg.Thread, Revision: msg.HistoryID, Headers: msg.Payload.Headers, Snippet: msg.Snippet,
 		URL: mailPrefix + url.PathEscape(account) + "/#all/" + msg.Thread, CreatedAt: at, UpdatedAt: at,
-	}, nil
-}
-
-func messageHeaders(headers []header) (string, contract.Party) {
-	var title string
-	var sender contract.Party
-	for _, h := range headers {
-		switch strings.ToLower(h.Name) {
-		case "subject":
-			title = h.Value
-			if decoded, err := new(mime.WordDecoder).DecodeHeader(title); err == nil {
-				title = decoded
-			}
-		case "from":
-			if address, err := mail.ParseAddress(h.Value); err == nil {
-				sender = contract.Party{Name: address.Name, Handle: address.Address}
-			}
-		}
 	}
-	return title, sender
+	return excerpt.Item(), nil
 }

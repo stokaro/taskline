@@ -165,7 +165,14 @@ func (a *Adapter) messages(
 		Next: contract.Cursor(listed.Next), More: listed.Next != "",
 		Usage: contract.Usage{Requests: 2, InputTokens: contract.Exactly(0), OutputTokens: contract.Exactly(0)},
 	}
-	for i := range listed.Messages {
+	// Skip only identical references. A conflicting thread for the same
+	// ID must still go through the detail response's identity check.
+	seen := make(map[messageRef]bool, len(listed.Messages))
+	for i, ref := range listed.Messages {
+		if seen[ref] {
+			continue
+		}
+		seen[ref] = true
 		if err := a.collectMessage(ctx, token, req, &listed.Messages[i], label, &out); err != nil {
 			return contract.Page{}, err
 		}
