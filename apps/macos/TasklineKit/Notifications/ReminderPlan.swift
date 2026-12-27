@@ -191,6 +191,8 @@ public struct ReminderPlan: Equatable, Sendable {
     public var withdrawDelivered: [String] = []
     /// The ledger after the plan was carried out.
     public var ledger = DeliveryLedger()
+    /// The banner or summary that must succeed for each missed alert.
+    var announcements: [DeliveryLedger.Delivery: String] = [:]
     /// When to list the alerts and reconcile again, or nil when only a
     /// change does that.
     public var nextCheck: Date?
@@ -276,7 +278,12 @@ public struct ReminderPlanner: Sendable {
         var kept: Set<String> = []
         let missed = missedGroups(due, current: current, records: &records, kept: &kept)
         announce(missed, of: due, summarized: current.delivered.contains(AlertIdentifier.summary), in: &plan)
-        records += missed.map { record($0, .attempted) }
+        for group in missed {
+            let delivery = record(group, .attempted)
+            let banner = plan.post.first { $0.fireAt == nil && $0.group.taskID == group.taskID }
+            plan.announcements[delivery] = banner?.group.identifier ?? AlertIdentifier.summary
+            records.append(delivery)
+        }
 
         let wantedIDs = Set(wanted.map(\.identifier))
         plan.withdrawPending = current.pending.filter { AlertIdentifier.isReminder($0) && !wantedIDs.contains($0) }
