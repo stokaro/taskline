@@ -18,6 +18,21 @@ struct SourceCoverageView: View {
     @State private var issue: LocalizedStringKey?
 
     var body: some View {
+        Group {
+            if showingMetrics {
+                ReviewMetricsView { showingMetrics = false }
+            } else {
+                coveragePanel
+            }
+        }
+        .frame(width: 650, height: 450)
+        .hostingViewLabel(
+            showingMetrics ? String(localized: "Review and Model Usage") : String(localized: "Source Coverage")
+        )
+        .task { await load() }
+    }
+
+    private var coveragePanel: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Source Coverage").font(.headline)
             if let issue {
@@ -49,10 +64,6 @@ struct SourceCoverageView: View {
             }
         }
         .padding(16)
-        .frame(width: 650, height: 450)
-        .hostingViewLabel(String(localized: "Source Coverage"))
-        .task { await load() }
-        .sheet(isPresented: $showingMetrics) { ReviewMetricsView() }
     }
 
     private func scopes(_ connections: [IPC.SourceConnection], schedules: [IPC.SourceSchedule]) -> some View {

@@ -3,7 +3,7 @@ import TasklineKit
 
 struct ReviewMetricsView: View {
     @Environment(TaskStore.self) private var store
-    @Environment(\.dismiss) private var dismiss
+    let dismiss: () -> Void
     @State private var metrics: IPC.ReviewMetrics?
     @State private var loading = false
     @State private var failed = false
@@ -31,8 +31,6 @@ struct ReviewMetricsView: View {
             }
         }
         .padding(20)
-        .frame(width: 440, height: 510, alignment: .topLeading)
-        .hostingViewLabel(String(localized: "Review and Model Usage"))
         .task { await load() }
     }
 
@@ -40,7 +38,7 @@ struct ReviewMetricsView: View {
     private func counts(_ value: IPC.ReviewMetrics) -> some View {
         Group {
             Text("Totals for retained workspace records. One batch counts as one review action.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.callout).foregroundStyle(.primary)
                 .accessibilityIdentifier("sources.metrics.loaded")
             row("Pending Proposals", value.pending)
             row("Accepted Proposals", value.accepted)
@@ -60,7 +58,7 @@ struct ReviewMetricsView: View {
     private func processing(_ value: IPC.ReviewMetrics) -> some View {
         Group {
             Text("Budget charges can include estimates and full reservations when usage is unknown.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.callout).foregroundStyle(.primary)
             row("Acquisition Attempts", value.acquisitionAttempts)
             row("Acquisition Tokens Charged", value.acquisitionCharged)
             row("Analysis Attempts", value.analysisAttempts)
@@ -72,7 +70,7 @@ struct ReviewMetricsView: View {
 
     private func row(_ title: LocalizedStringKey, _ count: Int64) -> some View {
         LabeledContent {
-            Text(count, format: .number).monospacedDigit()
+            Text(count, format: .number).monospacedDigit().foregroundStyle(.primary)
         } label: {
             Text(title)
         }
