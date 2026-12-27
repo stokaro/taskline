@@ -61,10 +61,29 @@ struct ReviewMetricsView: View {
                 .font(.callout).foregroundStyle(.primary)
             row("Acquisition Attempts", value.acquisitionAttempts)
             row("Acquisition Tokens Charged", value.acquisitionCharged)
+            if let usage = value.acquisitionUsage {
+                breakdown("Acquisition Details", usage)
+            }
             row("Analysis Attempts", value.analysisAttempts)
             row("Analysis Tokens Charged", value.analysisCharged)
+            if let usage = value.analysisUsage {
+                breakdown("Analysis Details", usage)
+            }
             row("Attempts Without Exact Usage", value.unmeasuredAttempts)
             row("Open Reservations", value.openReservations)
+        }
+    }
+
+    private func breakdown(_ title: LocalizedStringKey, _ usage: IPC.AttemptBreakdown) -> some View {
+        DisclosureGroup(title) {
+            row("Attempts with Exact Usage", usage.measured)
+            row("Measured Tokens", usage.measuredTokens)
+            row("Attempts with Estimated Usage", usage.estimated)
+            row("Estimated Tokens", usage.estimatedTokens)
+            row("Attempts with Unknown Usage", usage.unavailable)
+            row("Tokens Charged for Unknown Usage", usage.unavailableCharged)
+            row("Open Reservations", usage.open)
+            row("Tokens Reserved", usage.reservedTokens)
         }
     }
 

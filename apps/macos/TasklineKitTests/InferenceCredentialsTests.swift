@@ -28,3 +28,36 @@ struct InferenceCredentialsTests {
         #expect(key.budget.maxInFlight == 2)
     }
 }
+
+@Suite("Model usage")
+struct ModelUsageTests {
+    @Test func olderHelpersAndUnusedPurposesMayOmitDetails() throws {
+        let totals = """
+            "pending":0,"accepted":1,"dismissed":0,"associations":0,"separations":0,"changes_seen":0,
+            "deferred":0,"suppressed":0,"reminder_occurrences":0,"review_commands":1,
+            "acquisition_attempts":0,"acquisition_charged":0,"analysis_attempts":4,"analysis_charged":95,
+            "unmeasured_attempts":2,"open_reservations":1
+            """
+        let previous = try JSONDecoder().decode(IPC.ReviewMetrics.self, from: Data("{\(totals)}".utf8))
+        #expect(previous.analysisCharged == 95)
+        #expect(previous.analysisUsage == nil)
+        #expect(previous.acquisitionUsage == nil)
+
+        let sample = """
+            {"schedules":[],"metrics":{\(totals),"analysis_usage":{
+              "measured":1,"measured_tokens":23,"estimated":1,"estimated_tokens":29,
+              "unavailable":1,"unavailable_charged":43,"open":1,"reserved_tokens":103
+            }}}
+            """
+        let overview = try JSONDecoder().decode(IPC.SourceOverview.self, from: Data(sample.utf8))
+        let metrics = try #require(overview.metrics)
+        let usage = try #require(metrics.analysisUsage)
+        #expect(metrics.acquisitionUsage == nil)
+        #expect(usage.measuredTokens == 23)
+        #expect(usage.estimatedTokens == 29)
+        #expect(usage.unavailableCharged == 43)
+        #expect(usage.reservedTokens == 103)
+        #expect(usage.open == metrics.openReservations)
+        #expect(usage.estimated + usage.unavailable == metrics.unmeasuredAttempts)
+    }
+}

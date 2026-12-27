@@ -125,6 +125,25 @@ extension IPC {
         }
     }
 
+    public struct AttemptBreakdown: Decodable, Sendable {
+        public let measured: Int64
+        public let measuredTokens: Int64
+        public let estimated: Int64
+        public let estimatedTokens: Int64
+        public let unavailable: Int64
+        public let unavailableCharged: Int64
+        public let open: Int64
+        public let reservedTokens: Int64
+
+        enum CodingKeys: String, CodingKey, CaseIterable {
+            case measured, estimated, unavailable, open
+            case measuredTokens = "measured_tokens"
+            case estimatedTokens = "estimated_tokens"
+            case unavailableCharged = "unavailable_charged"
+            case reservedTokens = "reserved_tokens"
+        }
+    }
+
     public struct ReviewMetrics: Decodable, Sendable {
         public let pending: Int64
         public let accepted: Int64
@@ -142,7 +161,10 @@ extension IPC {
         public let analysisCharged: Int64
         public let unmeasuredAttempts: Int64
         public let openReservations: Int64
-        enum CodingKeys: String, CodingKey {
+        public let acquisitionUsage: AttemptBreakdown?
+        public let analysisUsage: AttemptBreakdown?
+
+        enum CodingKeys: String, CodingKey, CaseIterable {
             case pending
             case accepted
             case dismissed
@@ -159,6 +181,8 @@ extension IPC {
             case analysisCharged = "analysis_charged"
             case unmeasuredAttempts = "unmeasured_attempts"
             case openReservations = "open_reservations"
+            case acquisitionUsage = "acquisition_usage"
+            case analysisUsage = "analysis_usage"
         }
     }
 

@@ -187,6 +187,8 @@ enum ProtocolMembers {
 
     static let sources: [Entry] = [
         ("Proposal", keys(IPC.Proposal.CodingKeys.self)),
+        ("ReviewMetrics", keys(IPC.ReviewMetrics.CodingKeys.self)),
+        ("AttemptBreakdown", keys(IPC.AttemptBreakdown.CodingKeys.self)),
         ("Schedule", keys(IPC.Schedule.CodingKeys.self)),
         ("SourceSchedule", keys(IPC.SourceSchedule.CodingKeys.self)),
     ]

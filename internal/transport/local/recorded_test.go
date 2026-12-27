@@ -74,7 +74,10 @@ func (r *recorder) GetSourceConnection(
 
 func (r *recorder) SourceMetrics(_ context.Context, _ application.Actor, ws domain.WorkspaceID) (application.ReviewMetrics, error) {
 	r.note("SourceMetrics", ws)
-	return application.ReviewMetrics{Accepted: 2}, r.fail
+	return application.ReviewMetrics{
+		Accepted: 2, AnalysisAttempts: 1, AnalysisCharged: 31, UnmeasuredAttempts: 1,
+		AnalysisUsage: application.AttemptBreakdown{Estimated: 1, EstimatedTokens: 31},
+	}, r.fail
 }
 
 func (r *recorder) ListSourceOverview(

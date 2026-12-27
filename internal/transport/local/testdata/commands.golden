@@ -4,7 +4,7 @@
 
 > sources.metrics {"workspace_id":"6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b"}
   SourceMetrics 6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b
-< {"pending":0,"accepted":2,"dismissed":0,"associations":0,"separations":0,"changes_seen":0,"deferred":0,"suppressed":0,"reminder_occurrences":0,"review_commands":0,"acquisition_attempts":0,"acquisition_charged":0,"analysis_attempts":0,"analysis_charged":0,"unmeasured_attempts":0,"open_reservations":0}
+< {"pending":0,"accepted":2,"dismissed":0,"associations":0,"separations":0,"changes_seen":0,"deferred":0,"suppressed":0,"reminder_occurrences":0,"review_commands":0,"acquisition_attempts":0,"acquisition_charged":0,"analysis_attempts":1,"analysis_charged":31,"unmeasured_attempts":1,"open_reservations":0,"analysis_usage":{"measured":0,"measured_tokens":0,"estimated":1,"estimated_tokens":31,"unavailable":0,"unavailable_charged":0,"open":0,"reserved_tokens":0}}
 
 > sources.runs {"workspace_id":"6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b","connection_id":"cccccccc-0000-4000-8000-000000000001","resource":"repo:example/project"}
   ListSourceRuns {Workspace:6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b Connection:cccccccc-0000-4000-8000-000000000001 Resource:repo:example/project Limit:50}
