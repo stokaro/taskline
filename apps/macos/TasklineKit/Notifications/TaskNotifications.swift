@@ -252,6 +252,8 @@ public protocol AlertSource: AnyObject {
     var leavingTasks: Set<String> { get }
     /// Lists the alerts again; the source tells its owner when it has.
     func refreshAlerts()
+    /// Discards the cached listing and requests one taken after wake.
+    func refreshAfterWake()
     func completeFromAlert(_ alert: AlertRef, key: String)
     func snooze(_ alert: AlertRef, until: Date, key: String)
     func acknowledge(_ alert: AlertRef, key: String)
@@ -548,8 +550,9 @@ public final class TaskNotifications {
 
     /// Ask for a fresh listing even if the sleep notification was missed.
     public func wake() {
+        guard !stopped else { return }
         sleeping = false
-        refresh()
+        source.refreshAfterWake()
     }
 
     // MARK: Quit

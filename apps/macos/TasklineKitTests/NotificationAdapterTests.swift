@@ -126,6 +126,11 @@ final class FakeAlertSource: AlertSource {
 
     func refreshAlerts() { refreshes += 1 }
 
+    func refreshAfterWake() {
+        alerts = nil
+        refreshAlerts()
+    }
+
     func completeFromAlert(_ alert: AlertRef, key: String) {
         completed.append("\(alert.taskID)/\(alert.occurrenceID).\(alert.generation)")
         keys.append(key)
@@ -504,6 +509,41 @@ struct NotificationAdapterTests {
             at: Timestamp(now), due: (1...5).map { alert("t-\($0)", "o-\($0)", in: -TimeInterval($0)) })
         await adapter.reconcile()
         #expect(center.state.withLock { $0.delivered } == [AlertIdentifier.summary])
+    }
+
+    @Test func wakeDiscardsBothCachedAndInFlightListings() async throws {
+        let core = FakeCore()
+        core.offerReminders()
+        core.setClock(now)
+        for index in 1...5 {
+            let task = core.external(title: "Reminder \(index)")
+            core.externalReminder(task, at: now.addingTimeInterval(60))
+        }
+        let store = TaskStore(provider: FakeProvider(core: core), stateStore: nil)
+        store.followsAlerts = true
+        let later = now.addingTimeInterval(120)
+        let adapter = TaskNotifications(center: center, source: store, texts: texts, now: { later })
+        try await store.loadAlerts(FakeSession(core: core))
+        #expect(store.alerts?.upcoming.count == 5)
+        store.refreshAlerts()
+        var published = 0
+        store.onAlerts = { published += 1 }
+        let delayed = FakeSession(core: core) {
+            adapter.prepareForSleep()
+            core.setClock(later)
+            adapter.wake()
+        }
+        try await store.loadAlerts(delayed)
+        #expect(published == 0)
+        #expect(store.alerts == nil)
+        await adapter.reconcile()
+        #expect(center.state.withLock { $0.scheduled }.isEmpty)
+
+        try await store.loadAlerts(FakeSession(core: core))
+        #expect(published == 1)
+        #expect(store.alerts?.due.count == 5)
+        await adapter.reconcile()
+        #expect(center.state.withLock { $0.scheduled }.map(\.identifier) == [AlertIdentifier.summary])
     }
 
     @Test func sleepDuringSubmissionDiscardsTheOldPlan() async {
