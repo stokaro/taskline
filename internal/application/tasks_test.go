@@ -281,6 +281,33 @@ func TestFailedCommandsStoreNoReceipt(t *testing.T) {
 	c.Assert(res.Outcome, qt.Equals, application.OutcomeApplied)
 }
 
+// A failed append can leave entries beyond the end of a shared log.
+// Neither a subsequent transaction nor an old snapshot may see them.
+func TestStoreRollbackPreservesEarlierRecords(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newEnv(c)
+	e.create("First")
+	e.create("Second")
+	e.create("Third")
+	before := e.store.snapshot()
+	failed := errors.New("write failed")
+	e.store.fail = failed
+	_, err := e.svc.CreateTask(t.Context(), e.actor, application.CreateTask{
+		Workspace: e.ws, Key: e.key(), Title: "Rolled back",
+	})
+	c.Assert(err, qt.ErrorIs, failed)
+	c.Assert(e.store.snapshot(), qt.CmpEquals(cmpState...), before)
+
+	last := e.create("Committed").Task()
+	after := e.store.snapshot()
+	c.Assert(after.changes, qt.HasLen, len(before.changes)+1)
+	c.Assert(after.changes[len(before.changes)].ID, qt.Equals, last.ID().String())
+	c.Assert(after.audits, qt.HasLen, len(before.audits)+1)
+	before.changes[0].ID = "edited snapshot"
+	c.Assert(e.store.snapshot(), qt.CmpEquals(cmpState...), after)
+}
+
 func TestStoreFailureReturnsNoResult(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)
