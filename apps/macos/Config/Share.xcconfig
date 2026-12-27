@@ -1,0 +1,16 @@
+#include "Shared.xcconfig"
+
+PRODUCT_NAME = TasklineShare
+PRODUCT_MODULE_NAME = TasklineShare
+PRODUCT_BUNDLE_IDENTIFIER = $(TASKLINE_BUNDLE_ID).share
+MARKETING_VERSION = 0.1.0
+CURRENT_PROJECT_VERSION = 1
+GENERATE_INFOPLIST_FILE = YES
+INFOPLIST_FILE = Config/Share-Info.plist
+INFOPLIST_KEY_CFBundleDisplayName = Taskline
+INFOPLIST_KEY_LSMinimumSystemVersion = $(MACOSX_DEPLOYMENT_TARGET)
+LD_RUNPATH_SEARCH_PATHS = $(inherited) @executable_path/../Frameworks @executable_path/../../../../Frameworks
+APPLICATION_EXTENSION_API_ONLY = YES
+SKIP_INSTALL = YES
+CODE_SIGN_ENTITLEMENTS = Config/Share.entitlements
+ENABLE_APP_SANDBOX = YES

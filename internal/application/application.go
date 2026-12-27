@@ -243,6 +243,8 @@ type ReadTx interface {
 	// Proposals returns up to limit proposals of ws that the filter
 	// selects, the latest created first and then by ID, descending.
 	Proposals(ctx context.Context, ws domain.WorkspaceID, filter ProposalFilter, limit int) ([]domain.CaptureProposal, error)
+	// ReviewMetrics counts review decisions and model budget charges.
+	ReviewMetrics(ctx context.Context, ws domain.WorkspaceID, principal domain.PrincipalID) (ReviewMetrics, error)
 	// SourceSchedule returns the schedule of the connection's resource,
 	// and whether it has one.
 	SourceSchedule(ctx context.Context, ws domain.WorkspaceID, c domain.SourceConnectionID, resource string) (SourceSchedule, bool, error)
@@ -485,6 +487,7 @@ type Tx interface {
 	// ExposeContextChange records one exact result offered to its principal.
 	ExposeContextChange(ctx context.Context, ws domain.WorkspaceID, p domain.PrincipalID, sequence int64, at time.Time) error
 	// MarkContextChangeSeen acknowledges one exposed change in the selected scope.
+	RecordContextFeedback(ctx context.Context, q ContextChangeQuery, id int64, d FeedbackDecision, now time.Time) error
 	MarkContextChangeSeen(ctx context.Context, q ContextChangeQuery, sequence int64, at time.Time) (bool, error)
 	// SaveReview stores the next revision of a review condition.
 	SaveReview(ctx context.Context, r domain.ReviewCondition) error

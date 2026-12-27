@@ -113,6 +113,12 @@ final class AccessibilityAuditTests: XCTestCase {
         let sources = app.staticTexts["sources.empty"]
         XCTAssert(sources.waitForExistence(timeout: 10), "source coverage was unavailable in a local-only workspace")
         try audit(app, "source coverage settings")
+        app.buttons["sources.metrics"].click()
+        let totals = app.staticTexts["sources.metrics.loaded"]
+        XCTAssert(totals.waitForExistence(timeout: 10), "the local-only store did not report usage")
+        try audit(app, "review and model usage")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssert(totals.waitForNonExistence(timeout: 5))
         app.typeKey(.escape, modifierFlags: [])
         XCTAssert(sources.waitForNonExistence(timeout: 5))
         app.typeKey("w", modifierFlags: .command)

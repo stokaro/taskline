@@ -16,6 +16,8 @@ import (
 // SourceService runs the client commands and queries of the source
 // scheduler and of capture proposals.
 type SourceService interface {
+	SourceMetrics(ctx context.Context, actor application.Actor, ws domain.WorkspaceID) (application.ReviewMetrics, error)
+	GatherSources(ctx context.Context, actor application.Actor, ws domain.WorkspaceID, id domain.TaskID) (application.SourceOverview, error)
 	AddSource(ctx context.Context, actor application.Actor, cmd application.AddSource) (application.MutationResult, error)
 	GetSourceConnection(
 		ctx context.Context, actor application.Actor, ws domain.WorkspaceID, id domain.SourceConnectionID,
@@ -36,6 +38,8 @@ type SourceService interface {
 // nil for another method.
 func (s *Server) sourceHandler(method string) handlerFunc {
 	switch method {
+	case ipc.MethodSourcesMetrics:
+		return s.sourceMetrics
 	case ipc.MethodSourcesList:
 		return s.listSources
 	case ipc.MethodSourcesRuns:
@@ -48,6 +52,13 @@ func (s *Server) sourceHandler(method string) handlerFunc {
 		return s.addSource
 	case ipc.MethodSourcesSetToken:
 		return s.setSourceToken
+	default:
+		return s.proposalHandler(method)
+	}
+}
+
+func (s *Server) proposalHandler(method string) handlerFunc {
+	switch method {
 	case ipc.MethodProposalsList:
 		return s.listProposals
 	case ipc.MethodProposalsAccept:
@@ -65,17 +76,47 @@ func (s *Server) sourceHandler(method string) handlerFunc {
 	}
 }
 
+func (s *Server) sourceMetrics(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error) {
+	var p ipc.SourceMetricsParams
+	ws, err := workspaceParams(params, &p, func() string { return p.WorkspaceID })
+	if err != nil {
+		return nil, err
+	}
+	return s.cfg.Service.SourceMetrics(ctx, actor, ws)
+}
+
 func (s *Server) listSources(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error) {
 	var p ipc.ListSourcesParams
 	ws, err := workspaceParams(params, &p, func() string { return p.WorkspaceID })
 	if err != nil {
 		return nil, err
 	}
-	overview, err := s.cfg.Service.ListSourceOverview(ctx, actor, ws)
+	var overview application.SourceOverview
+	if p.IncludeMetrics && p.GatherTaskID != "" {
+		return nil, domain.Invalid("include_metrics", domain.ReasonInvalidValue, "review metrics apply to the entire workspace")
+	}
+	if p.GatherTaskID != "" {
+		id, parseErr := domain.ParseTaskID(p.GatherTaskID)
+		if parseErr != nil {
+			return nil, invalidParams(parseErr)
+		}
+		overview, err = s.cfg.Service.GatherSources(ctx, actor, ws, id)
+	} else {
+		overview, err = s.cfg.Service.ListSourceOverview(ctx, actor, ws)
+	}
 	if err != nil {
 		return nil, err
 	}
+	var metrics *application.ReviewMetrics
+	if p.IncludeMetrics {
+		totals, metricsErr := s.cfg.Service.SourceMetrics(ctx, actor, ws)
+		if metricsErr != nil {
+			return nil, metricsErr
+		}
+		metrics = &totals
+	}
 	return ipc.ListSourcesResult{
+		Metrics:   metrics,
 		Schedules: convertAll(overview.Scopes, ipc.SourceScopeOf), Connections: convertAll(overview.Connections, ipc.SourceConnectionOf),
 	}, nil
 }
@@ -152,13 +193,21 @@ func (s *Server) refreshSource(ctx context.Context, actor application.Actor, par
 	}
 	cmd := application.RefreshSource{Resource: p.Resource}
 	var errs []error
+	cmd.GatherTask, errs = parseOptional(errs, "gather_task_id", p.GatherTaskID, domain.ParseTaskID)
 	cmd.Workspace, errs = parse(errs, "workspace_id", p.WorkspaceID, domain.ParseWorkspaceID)
 	cmd.Key, errs = parse(errs, "idempotency_key", p.IdempotencyKey, domain.ParseIdempotencyKey)
 	cmd.Connection, errs = parse(errs, "connection_id", p.ConnectionID, domain.ParseSourceConnectionID)
 	if len(errs) > 0 {
 		return nil, domain.JoinInvalid(errs...)
 	}
-	return s.mutated(s.cfg.Service.RefreshSource(ctx, actor, cmd))
+	result, err := s.cfg.Service.RefreshSource(ctx, actor, cmd)
+	if err == nil && !result.Replayed {
+		select {
+		case s.cfg.SourceWake <- struct{}{}:
+		default:
+		}
+	}
+	return s.mutated(result, err)
 }
 
 func (s *Server) listProposals(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error) {

@@ -5,6 +5,7 @@ struct ContextChangesSection: View {
     let target: ContextRef
     @Environment(TaskStore.self) private var store
     @State private var expanded = false
+    @State private var held = false
     @State private var loaded = false
     @State private var changes: [IPC.ContextChange] = []
     @State private var nextAfter: Int64?
@@ -17,16 +18,31 @@ struct ContextChangesSection: View {
             if let problem {
                 Text(problem).font(.caption).foregroundStyle(Color(.alertText))
             }
+            if store.canDeferChanges {
+                Toggle("Deferred and Hidden Only", isOn: $held)
+                    .onChange(of: held) {
+                        changes = []
+                        nextAfter = nil
+                        loaded = false
+                        Task { await load() }
+                    }
+            }
             if loaded && coverageIncomplete {
                 Text("Context coverage is incomplete.").foregroundStyle(Color(.secondaryText))
             }
             if changes.isEmpty && loaded && nextAfter == nil && !coverageIncomplete && problem == nil {
-                Text("No new facts or decisions.").foregroundStyle(Color(.secondaryText))
+                if held {
+                    Text("No deferred or hidden changes.").foregroundStyle(Color(.secondaryText))
+                } else {
+                    Text("No changes in the review queue.").foregroundStyle(Color(.secondaryText))
+                }
             }
             if !changes.isEmpty {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 8) {
-                        ForEach(changes, content: changeRow)
+                        ForEach(groups) { group in
+                            relatedChanges(group)
+                        }
                     }
                 }
                 .frame(maxHeight: 230)
@@ -46,10 +62,49 @@ struct ContextChangesSection: View {
         .disabled(busy)
     }
 
+    private struct Related: Identifiable {
+        let id: String
+        let rows: [IPC.ContextChange]
+    }
+
+    private var groups: [Related] {
+        let grouped = Dictionary(grouping: changes) { $0.statement.id }
+        return grouped.map { Related(id: $0.key, rows: $0.value) }
+            .sorted { ($0.rows.first?.id ?? 0) < ($1.rows.first?.id ?? 0) }
+    }
+
+    private func relatedChanges(_ group: Related) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(group.rows, content: changeRow)
+            if group.rows.count > 1 && group.rows.count <= 20 {
+                Button("Mark These Changes Seen") {
+                    Task { await update(group.rows.map(\.id), decision: nil) }
+                }
+            }
+            Divider()
+        }
+    }
+
+    @ViewBuilder private func decisionDetails(_ change: IPC.ContextChange) -> some View {
+        if let until = change.deferredUntil?.date {
+            HStack {
+                if held { Text("Deferred Until") } else { Text("Returned to Review") }
+                Text(until, format: .dateTime.month().day().hour().minute())
+            }
+            .font(.caption)
+        } else if change.feedback == "suppress" {
+            Text("Hidden by You").font(.caption)
+        }
+        if let reason = change.feedbackReason {
+            Text(verbatim: reason).font(.caption).textSelection(.enabled)
+        }
+    }
+
     private func changeRow(_ change: IPC.ContextChange) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(verbatim: change.statement.item.statement.text).textSelection(.enabled)
             if let reason = change.statement.item.statement.reason { Text(verbatim: reason).font(.caption) }
+            decisionDetails(change)
             if change.source != nil {
                 if let sourceURL = change.sourceURL.flatMap(URL.init(string:)) {
                     Link("Source Evidence Changed", destination: sourceURL).font(.caption)
@@ -64,6 +119,17 @@ struct ContextChangesSection: View {
                 Text(change.changedAt.date, format: .dateTime.month().day().hour().minute())
                     .font(.caption).foregroundStyle(Color(.secondaryText))
                 Spacer()
+                if store.canDeferChanges {
+                    Menu("Review Later") {
+                        if held {
+                            Button("Return to Review") { Task { await mark(change, decision: .restore) } }
+                        } else {
+                            Button("In One Hour") { Task { await mark(change, decision: .later) } }
+                            Button("Hide This Change") { Task { await mark(change, decision: .suppress) } }
+                        }
+                    }
+                    .fixedSize()
+                }
                 Button("Mark Seen") { Task { await mark(change) } }
                     .accessibilityIdentifier("context.change.seen")
             }
@@ -76,7 +142,7 @@ struct ContextChangesSection: View {
         busy = true
         defer { busy = false }
         do {
-            let page = try await store.contextChanges(for: target, after: after)
+            let page = try await store.contextChanges(for: target, after: after, held: held)
             guard !Task.isCancelled else { return }
             changes = after == nil ? page.changes : changes + page.changes
             nextAfter = page.more ? page.changes.last?.id : nil
@@ -88,16 +154,29 @@ struct ContextChangesSection: View {
         }
     }
 
-    private func mark(_ change: IPC.ContextChange) async {
+    private func mark(_ change: IPC.ContextChange, decision: TaskStore.ReviewDecision? = nil) async {
+        await update([change.id], decision: decision)
+    }
+
+    private func update(_ ids: [Int64], decision: TaskStore.ReviewDecision?) async {
         guard !busy else { return }
         busy = true
         defer { busy = false }
         do {
-            try await store.markContextChanges([change.id], asSeenIn: target)
-            changes.removeAll { $0.id == change.id }
+            if let decision {
+                try await store.reviewChanges(ids, in: target, decision: decision)
+            } else {
+                try await store.markContextChanges(ids, asSeenIn: target)
+            }
+            changes.removeAll { ids.contains($0.id) }
             problem = nil
         } catch {
-            if !Task.isCancelled { problem = "Could not mark the change as seen." }
+            guard !Task.isCancelled else { return }
+            if decision == nil {
+                problem = "Could not mark the change as seen."
+            } else {
+                problem = "Could not update the review queue."
+            }
         }
     }
 }

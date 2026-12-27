@@ -157,3 +157,60 @@ func assertContextSeenRestores(c *qt.C, e *provenanceEnv) {
 	e.s = e.f.open()
 	e.svc = e.f.service(e.s)
 }
+
+func TestFeedbackNeverAcknowledgesChangesOrHidesLaterEvidence(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newProvenanceEnv(c)
+	task := reviewTask(c, e, "Review the rollout")
+	target := domain.TaskContext(task.ID())
+	item := recordContextChange(c, e, target, domain.ContextItem{}, "Review on Friday")
+	id := changesOfContext(c, e, target).Changes[0].Change.Sequence
+	held := func() application.ContextChangePage {
+		c.Helper()
+		page, err := e.svc.ListContextChanges(bounded(c), e.owner, application.ContextChangeQuery{Workspace: e.ws, Target: target, Held: true})
+		c.Assert(err, qt.IsNil)
+		return page
+	}
+	cmd := application.ContextFeedback{
+		Workspace: e.ws, Target: target, Key: e.f.key(), ChangeIDs: []int64{id, id + 1},
+		Decision: application.FeedbackDecision{Action: "defer", DeferSeconds: 3600, Reason: "After lunch"},
+	}
+	_, err := e.svc.RecordContextFeedback(bounded(c), e.owner, cmd)
+	c.Assert(err, qt.ErrorIs, domain.ErrValidation)
+	c.Assert(held().Changes, qt.HasLen, 0)
+	cmd.Key, cmd.ChangeIDs = e.f.key(), []int64{id}
+	_, err = e.svc.RecordContextFeedback(bounded(c), e.owner, cmd)
+	c.Assert(err, qt.IsNil)
+	e.f.clock.advance(59 * time.Minute)
+	replay, err := e.svc.RecordContextFeedback(bounded(c), e.owner, cmd)
+	c.Assert(err, qt.IsNil)
+	c.Assert(replay.Replayed, qt.IsTrue)
+	c.Assert(changesOfContext(c, e, target).Changes, qt.HasLen, 0)
+	deferred := held().Changes
+	c.Assert(deferred, qt.HasLen, 1)
+	c.Assert(deferred[0].Change.Feedback, qt.Equals, "defer")
+	c.Assert(deferred[0].Change.FeedbackReason, qt.Equals, "After lunch")
+	remaining := deferred[0].Change.DeferredUntil.Sub(e.f.clock.Now())
+	c.Assert(remaining > 59*time.Second && remaining <= time.Minute, qt.IsTrue)
+	e.f.clock.advance(time.Minute)
+	c.Assert(changesOfContext(c, e, target).Changes[0].Change.Sequence, qt.Equals, id)
+	cmd.Key, cmd.Decision = e.f.key(), application.FeedbackDecision{Action: "suppress"}
+	_, err = e.svc.RecordContextFeedback(bounded(c), e.owner, cmd)
+	c.Assert(err, qt.IsNil)
+	assertContextSeenRestores(c, e)
+	recordContextChange(c, e, target, item, "Review moved to Monday")
+	delta := changesOfContext(c, e, target)
+	c.Assert(delta.Changes, qt.HasLen, 1)
+	c.Assert(delta.Changes[0].Change.Sequence > id, qt.IsTrue)
+	c.Assert(held().Changes[0].Change.Sequence, qt.Equals, id)
+	cmd.Key, cmd.Decision.Action = e.f.key(), "restore"
+	_, err = e.svc.RecordContextFeedback(bounded(c), e.owner, cmd)
+	c.Assert(err, qt.IsNil)
+	markOnlyContextChange(c, e, target, changesOfContext(c, e, target))
+	cmd.Key = e.f.key()
+	_, err = e.svc.RecordContextFeedback(bounded(c), e.owner, cmd)
+	c.Assert(err, qt.ErrorIs, domain.ErrValidation)
+	c.Assert(held().Changes, qt.HasLen, 0)
+	c.Assert(readTaskWithReview(c, e, task.ID()).Task.Revision(), qt.Equals, task.Revision())
+}

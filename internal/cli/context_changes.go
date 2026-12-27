@@ -31,12 +31,14 @@ func contextChangesCmd(env Env) *cobra.Command {
 	}
 	target.register(cmd)
 	requireTarget(cmd)
+	cmd.Flags().BoolVar(&p.Held, "held", false, "show deferred and suppressed changes only")
 	cmd.Flags().Int64Var(&p.After, "after", 0, "the last change ID from the previous page")
 	cmd.Flags().IntVar(&p.Limit, "limit", 0, "maximum number of changes, up to 20")
 	return cmd
 }
 
-func contextMarkSeenCmd(env Env) *cobra.Command {
+func contextReviewCmd(env Env, method string) *cobra.Command {
+	var decision ipc.ContextFeedbackParams
 	var target targetFlags
 	var flags mutationFlags
 	cmd := &cobra.Command{
@@ -63,12 +65,24 @@ func contextMarkSeenCmd(env Env) *cobra.Command {
 				return err
 			}
 			p := ipc.MarkContextSeenParams{WorkspaceID: s.ws, IdempotencyKey: k, TaskID: target.task, GroupID: target.group, ChangeIDs: ids}
+			if method == ipc.MethodContextFeedback {
+				decision.MarkContextSeenParams = p
+				return s.close(s.mutate(cmd.Context(), printer{env.Stdout, flags.asJSON}, expectation{},
+					ipc.MethodContextFeedback, retryFlags(k), decision))
+			}
 			return s.close(s.mutate(cmd.Context(), printer{env.Stdout, flags.asJSON}, expectation{},
 				ipc.MethodContextMarkSeen, retryFlags(k), p))
 		},
 	}
 	target.register(cmd)
 	requireTarget(cmd)
+	if method == ipc.MethodContextFeedback {
+		cmd.Use = "feedback (--task ID | --group ID) CHANGE_ID... --action (defer | suppress | restore)"
+		cmd.Short = "Manage exposed changes without marking them seen"
+		cmd.Flags().StringVar(&decision.Action, "action", "", "defer, suppress or restore")
+		cmd.Flags().Int64Var(&decision.DeferSeconds, "defer-seconds", 0, "delay for defer, up to 30 days")
+		cmd.Flags().StringVar(&decision.Reason, "reason", "", "optional reason")
+	}
 	flags.register(cmd)
 	return cmd
 }

@@ -60,5 +60,8 @@ func SourceConnectionOf(c domain.SourceConnection) SourceConnection {
 type SetSourceTokenParams struct {
 	WorkspaceID  string `json:"workspace_id" jsonschema:"format=uuid"`
 	ConnectionID string `json:"connection_id" jsonschema:"format=uuid"`
-	Token        Token  `json:"token" jsonschema:"minLength=1,maxLength=16384"`
+	// Profile selects a separate owner-only secret. A pre-profile helper
+	// rejects this unknown field before writing an ordinary token.
+	Profile bool  `json:"profile,omitzero"`
+	Token   Token `json:"token" jsonschema:"minLength=1,maxLength=16384"`
 }

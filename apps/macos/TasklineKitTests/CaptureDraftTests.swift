@@ -255,6 +255,199 @@ struct PanelDraftTests {
         await store.prepareForQuit()
     }
 
+    @Test func shareKeepsTheLinkAcrossRelaunchAndOnlyAttachesItAfterSave() async throws {
+        core.offerReferences()
+        let store = await started()
+        let page = try #require(URL(string: "https://example.com/a?tag=one&lang=en#details"))
+        let request = try #require(SharedPage.request(page, appID: "com.example.test"))
+        let url = try #require(SharedPage.read(request, appID: "com.example.test"))
+        #expect(page == url)
+        #expect(SharedPage.read(request, appID: "com.example.other") == nil)
+        let extra = try #require(URL(string: request.absoluteString + "&send=1"))
+        #expect(SharedPage.read(extra, appID: "com.example.test") == nil)
+        for text in ["file:///tmp/test", "https://user:pass@example.com/", "javascript:alert(1)", "https:///"] {
+            let unsafe = try #require(URL(string: text))
+            #expect(SharedPage.request(unsafe, appID: "com.example.test") == nil)
+        }
+        store.setDraft("Review the plan", for: .panel)
+        store.sharePage(url)
+        store.sharePage(url)
+        #expect(store.pendingCount == 0)
+        #expect(core.tasks.isEmpty)
+        await store.prepareForQuit()
+        let next = await started()
+        #expect(next.draftDetails(.panel) == page.absoluteString)
+        #expect(next.draft(.panel) == "Review the plan")
+        guard case .queued(let id) = next.capture(from: .panel) else {
+            Issue.record("shared draft was not queued")
+            return
+        }
+        await eventually { next.pendingCount == 0 }
+        #expect(core.links[id]?.map(\.target) == [page.absoluteString])
+        await next.prepareForQuit()
+    }
+
+    @Test(arguments: [false, true])
+    func sharedCaptureUndoFollowsOnlyItsOwnLinks(_ externalEdit: Bool) async throws {
+        core.offerReferences()
+        core.state.withLock { $0.references.editBeforeLink = externalEdit }
+        let store = await started()
+        var received: [TaskStore.PanelCaptureReceipt] = []
+        store.onPanelCaptureSaved = { received.append($0) }
+        store.setDraft("Review the plan", for: .panel)
+        store.sharePage(try #require(URL(string: "https://example.com/a")))
+        store.sharePage(try #require(URL(string: "https://example.com/b")))
+        store.capture(from: .panel)
+        await eventually { store.pendingCount == 0 && !received.isEmpty }
+        let receipt = try #require(received.first)
+        #expect(received.count == 1)
+        #expect(core.links[receipt.taskID]?.count == 2)
+        store.undoPanelCapture(receipt)
+        if externalEdit {
+            #expect(store.notices.last?.kind == .cannotUndo(title: "Edited elsewhere"))
+            #expect(core.calls(.tasksDelete).isEmpty)
+            #expect(core.tasks[receipt.taskID]?.deletedAt == nil)
+        } else {
+            #expect(receipt.revision == 3)
+            await eventually { core.tasks[receipt.taskID]?.deletedAt != nil && store.pendingCount == 0 }
+        }
+        await store.prepareForQuit()
+    }
+
+    @Test func clearingASharedPageAlsoDropsItsPendingLink() async throws {
+        core.offerReferences()
+        let store = await started()
+        store.sharePage(try #require(URL(string: "https://example.com/page")))
+        store.clearDraftDetails(.panel)
+        store.setDraft("Empty note", for: .panel)
+        store.capture(from: .panel)
+        await eventually { store.pendingCount == 0 }
+        #expect(core.tasks.count == 1)
+        #expect(core.links.isEmpty)
+        await store.prepareForQuit()
+    }
+
+    private let schedule = """
+        {
+            "connection_id": "test", "resource": "northwind/warehouse", "revision": 1,
+            "schedule": {"kind": "interval", "every_seconds": 300}, "capability": "search",
+            "enabled": true, "reason": "refresh", "created_at": "2026-11-30T09:00:00Z",
+            "updated_at": "2026-11-30T09:00:00Z"
+        }
+        """
+
+    @Test func gatherKeepsConfirmedAssociationsWithoutSharedTerms() async throws {
+        core.offers(.sourcesList, .proposalsList, .proposalsAccept, .proposalsDismiss)
+        let store = await started()
+        store.setDraft("Review the plan", for: .panel)
+        store.setCaptureAssistance(.remind)
+        store.capture(from: .panel)
+        await eventually { store.pendingCount == 0 }
+        let task = try #require(core.tasks.values.first)
+        let page = """
+            {"proposals":[{
+                "proposal": {
+                    "id":"p1","revision":1,"kind":"new_task","state":"pending","evidence_id":"e1",
+                    "created_at":"2026-11-30T09:00:00Z","updated_at":"2026-11-30T09:00:00Z"
+                },
+                "evidence":{"title":"X2"},
+                "source":{"connection_id":"test","provider":"github","resource":"northwind/warehouse"},
+                "candidate":{"id":"a","task_id":"\(task.id)"}
+            }],"more":false}
+            """
+        let plan = #"{"schedules":[\#(schedule)]}"#
+        core.state.withLock {
+            $0.sourcePlan = Data(plan.utf8)
+            $0.pendingProposals = Data(page.utf8)
+        }
+        let matches = try await store.gatheredProposals(for: task)
+        #expect(matches.items.map(\.id) == ["p1"])
+        store.includeSource("test", forGroup: nil, enabled: false)
+        let excluded = try await store.gatheredProposals(for: task)
+        #expect(excluded.items.isEmpty && excluded.coverage == .noSources)
+        await store.prepareForQuit()
+        store.gather(task.id)
+        #expect(!store.isGathering(task.id))
+    }
+
+    @Test func gatherReportsGapsAndPendingChecks() throws {
+        var scope = try JSONDecoder().decode(IPC.SourceSchedule.self, from: Data(schedule.utf8))
+        #expect(TaskStore.gatherCoverage([]) == .noSources)
+        #expect(TaskStore.gatherCoverage([scope]) == .incomplete)
+        scope.refreshPending = true
+        #expect(TaskStore.gatherCoverage([scope]) == .pending)
+        scope.refreshPending = false
+        scope.lastCompleteAt = scope.updatedAt
+        #expect(TaskStore.gatherCoverage([scope]) == .checked)
+        scope.failures = 1
+        #expect(TaskStore.gatherCoverage([scope]) == .incomplete)
+    }
+
+    @Test func gatherWaitsForDurableCreationAndSendsOnlyIdentifiers() async throws {
+        core.state.withLock {
+            $0.hello.methods.append(IPC.Method.sourcesList.rawValue)
+            $0.invalidTitles.insert("Refused")
+        }
+        let store = await started()
+        store.openDraft(.panel)
+        store.setCaptureAssistance(.gather)
+        store.setDraft("Refused", for: .panel)
+        store.capture(from: .panel)
+        await eventually { store.pendingCount == 0 }
+        #expect(core.calls(.sourcesList).isEmpty)
+        #expect(core.tasks.isEmpty)
+
+        store.openDraft(.panel)
+        store.setDraft("Supplier plan", for: .panel)
+        store.setCaptureAssistance(.gather)
+        store.capture(from: .panel)
+        await eventually { core.calls(.sourcesList).count == 1 }
+        let saved = try #require(core.tasks.values.first)
+        #expect(saved.title == "Supplier plan")
+        #expect(core.calls(.sourcesList).first?.key == saved.id)
+
+        store.openDraft(.panel)
+        store.setCaptureAssistance(.remind)
+        store.setDraft("Another request", for: .panel)
+        store.capture(from: .panel)
+        await eventually { store.pendingCount == 0 }
+        #expect(core.tasks.count == 2)
+        #expect(core.calls(.sourcesList).count == 1)
+        await store.prepareForQuit()
+    }
+
+    @Test func gatherIsPerDestinationAndTravelsWithTheQueuedCapture() async throws {
+        let store = await started()
+        let group = "bff04280-4297-4ab4-9174-854a28aae8d4"
+        store.openDraft(.panel)
+        #expect(store.captureAssistance == .off)
+        store.setCaptureAssistance(.remind)
+        store.setCaptureGroup(group)
+        store.setCaptureAssistance(.gather)
+        store.includeSource("excluded", forGroup: group, enabled: false)
+        store.setCaptureGroup(nil)
+        #expect(store.captureAssistance == .remind)
+        #expect(store.includesSource("excluded", forGroup: nil))
+        store.setCaptureGroup(group)
+        store.setDraft("Review the launch plan", for: .panel)
+        await store.prepareForQuit()
+
+        let relaunched = await started()
+        #expect(relaunched.captureAssistance == .gather)
+        #expect(!relaunched.includesSource("excluded", forGroup: group))
+        relaunched.capture(from: .panel)
+        let entry = try #require(relaunched.state.outbox.first)
+        #expect(entry.gatherAfterSave == true)
+        guard case .create(let params) = entry.kind else {
+            Issue.record("the queued change must create a task")
+            return
+        }
+        #expect(params.collectionGuide == true)
+        #expect(params.title == "Review the launch plan")
+        #expect(TaskStore.terms("Plan, план 123!") == ["plan", "план"])
+        await relaunched.prepareForQuit()
+    }
+
     @Test func personalCaptureInAnOrganizationGroupSurvivesRelaunch() async throws {
         let store = await started()
         let group = "bff04280-4297-4ab4-9174-854a28aae8d4"

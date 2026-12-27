@@ -184,6 +184,9 @@ type Config struct {
 	// SourceTokens stores a source token independently of database state.
 	// Nil means the core cannot store new source tokens.
 	SourceTokens SourceTokenStore
+	// SourceWake nudges the existing scheduler after a refresh is committed.
+	// An outstanding nudge covers the whole queue. Nil keeps polling only.
+	SourceWake chan<- struct{}
 	// Analysis connects the selected-note operation to the core's dispatcher.
 	Analysis NoteAnalyzer
 }

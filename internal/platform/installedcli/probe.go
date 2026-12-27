@@ -15,6 +15,7 @@ import (
 )
 
 const (
+	claudeEngine     = "claude"
 	probeTimeout     = 5 * time.Second
 	probeOutputBytes = 1024
 )
@@ -30,7 +31,7 @@ type Version struct {
 // Probe invokes only --version using a clean environment and temporary
 // working directory. It never authenticates or submits a model request.
 func Probe(ctx context.Context, engine, executable, pin string) (Version, error) {
-	if engine != "claude" && engine != "codex" {
+	if engine != claudeEngine && engine != "codex" {
 		return Version{}, errors.New("the installed CLI must be claude or codex")
 	}
 	if !filepath.IsAbs(executable) {
@@ -87,7 +88,7 @@ func versionFromOutput(engine, output string) (string, error) {
 	line := strings.TrimSpace(output)
 	var token string
 	var matched bool
-	if engine == "claude" {
+	if engine == claudeEngine {
 		token, matched = strings.CutSuffix(line, " (Claude Code)")
 	} else {
 		token, matched = strings.CutPrefix(line, "codex-cli ")

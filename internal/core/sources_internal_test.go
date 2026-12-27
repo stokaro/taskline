@@ -379,6 +379,32 @@ func (f fakeWorkspaces) Workspaces(context.Context, application.Actor) ([]domain
 	return nil, nil
 }
 
+func TestRefreshWakesTheIdleSchedulerWithoutSpinning(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var calls atomic.Int32
+		owner, err := domain.ParsePrincipalID("00000000-0000-4000-8000-000000000001")
+		qt.Assert(t, err, qt.IsNil)
+		s, err := newSourceScheduler(fakeWorkspaces{passes: &calls}, (*contract.Registry)(nil), owner,
+			clock.Real{}, slog.New(slog.DiscardHandler))
+		qt.Assert(t, err, qt.IsNil)
+		wake := make(chan struct{}, 1)
+		s.wake = wake
+		stop := runSources(t.Context(), s)
+		defer stop()
+		synctest.Wait()
+		qt.Assert(t, calls.Load(), qt.Equals, int32(2))
+		wake <- struct{}{}
+		synctest.Wait()
+		qt.Assert(t, calls.Load(), qt.Equals, int32(2))
+		qt.Assert(t, clock.Sleep(t.Context(), clock.Real{}, sourceMinWait), qt.IsNil)
+		synctest.Wait()
+		qt.Assert(t, calls.Load(), qt.Equals, int32(3))
+		qt.Assert(t, clock.Sleep(t.Context(), clock.Real{}, sourcePoll/2), qt.IsNil)
+		synctest.Wait()
+		qt.Assert(t, calls.Load(), qt.Equals, int32(3))
+	})
+}
+
 // The loop runs a pass each poll interval and ends at once when stopped
 // or when its context ends.
 func TestRunSourcesLoopStops(t *testing.T) {

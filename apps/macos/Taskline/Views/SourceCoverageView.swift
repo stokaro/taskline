@@ -13,10 +13,26 @@ struct SourceCoverageView: View {
     @State private var overview: IPC.SourceOverview?
     @State private var selected: Scope?
     @State private var loading = false
+    @State private var showingMetrics = false
     @State private var refresh = 0
     @State private var issue: LocalizedStringKey?
 
     var body: some View {
+        Group {
+            if showingMetrics {
+                ReviewMetricsView { showingMetrics = false }
+            } else {
+                coveragePanel
+            }
+        }
+        .frame(width: 650, height: 450)
+        .hostingViewLabel(
+            showingMetrics ? String(localized: "Review and Model Usage") : String(localized: "Source Coverage")
+        )
+        .task { await load() }
+    }
+
+    private var coveragePanel: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Source Coverage").font(.headline)
             if let issue {
@@ -40,15 +56,14 @@ struct SourceCoverageView: View {
             HStack {
                 Button("Refresh") { Task { await load() } }
                     .disabled(loading)
+                Button("Review and Model Usage") { showingMetrics = true }
+                    .accessibilityIdentifier("sources.metrics")
                 Spacer()
                 Button("Done") { dismiss() }
                     .keyboardShortcut(.cancelAction)
             }
         }
         .padding(16)
-        .frame(width: 650, height: 450)
-        .hostingViewLabel(String(localized: "Source Coverage"))
-        .task { await load() }
     }
 
     private func scopes(_ connections: [IPC.SourceConnection], schedules: [IPC.SourceSchedule]) -> some View {
@@ -74,7 +89,8 @@ struct SourceCoverageView: View {
                     $0.connectionID == selected.connection && $0.resource == selected.resource
                 }
                 ScopeCoverage(
-                    connection: selected.connection, resource: selected.resource, schedule: schedule, refresh: refresh)
+                    connection: selected.connection, resource: selected.resource, schedule: schedule, refresh: refresh,
+                    reload: load)
             } else {
                 Text("Choose a Source Scope")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -123,6 +139,7 @@ private struct ScopeCoverage: View {
     let resource: String
     let schedule: IPC.SourceSchedule?
     let refresh: Int
+    let reload: @MainActor () async -> Void
     @Environment(TaskStore.self) private var store
     @State private var run: IPC.SourceRun?
     @State private var historyUnavailable = false
@@ -134,6 +151,7 @@ private struct ScopeCoverage: View {
                     .font(.headline)
                     .textSelection(.enabled)
                 if let schedule {
+                    SourceControls(scope: schedule, reload: reload)
                     scheduleDetails(schedule)
                     if let progress = schedule.progress {
                         windowDetails(progress)

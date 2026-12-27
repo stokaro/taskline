@@ -1,10 +1,13 @@
 import Foundation
 
 extension TaskStore {
-    public func sourceOverview() async throws -> IPC.SourceOverview? {
+    public func sourceOverview(
+        gathering taskID: String? = nil, metrics: Bool = false
+    ) async throws -> IPC.SourceOverview? {
         let session = try await settingsSession()
         guard session.hello.methods.contains(IPC.Method.sourcesList.rawValue) else { return nil }
-        let params = SourceWorkspace(workspaceID: try workspace(session))
+        let params = SourceWorkspace(
+            workspaceID: try workspace(session), gatherTaskID: taskID, includeMetrics: metrics ? true : nil)
         return try await session.call(
             .sourcesList, params, as: IPC.SourceOverview.self, timeout: IPC.defaultTimeout)
     }
@@ -22,8 +25,12 @@ extension TaskStore {
 
 private struct SourceWorkspace: Encodable {
     let workspaceID: String
+    let gatherTaskID: String?
+    let includeMetrics: Bool?
 
     enum CodingKeys: String, CodingKey {
         case workspaceID = "workspace_id"
+        case gatherTaskID = "gather_task_id"
+        case includeMetrics = "include_metrics"
     }
 }

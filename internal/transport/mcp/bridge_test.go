@@ -157,6 +157,7 @@ func TestToolsListSnapshot(t *testing.T) {
 	// Each input schema accepts a complete call and resolves.
 	full := map[string]map[string]any{
 		mcp.ToolContextChanges:  {"workspace_id": wsID, "task_id": wsID, "after": 2, "limit": 1},
+		mcp.ToolContextFeedback: {"workspace_id": wsID, "task_id": wsID, "change_ids": []any{3}, "idempotency_key": wsID, "action": "suppress"},
 		mcp.ToolContextMarkSeen: {"workspace_id": wsID, "task_id": wsID, "change_ids": []any{3}, "idempotency_key": wsID},
 		mcp.ToolReviewsList:     {"workspace_id": wsID, "task_id": wsID, "limit": 5, "after_id": wsID},
 		mcp.ToolReviewsResolve:  {"workspace_id": wsID, "task_id": wsID, "expected_revision": 3, "state": "satisfied"},

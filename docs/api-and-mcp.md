@@ -258,7 +258,7 @@ taskline source set-token CONNECTION_ID --token-file /path/to/private-token
 taskline source schedule CONNECTION_ID 'label:Planning' --every 15m --revision 0 --capability search
 ```
 
-For Slack, register the workspace ID, token's user ID, and workspace slug as `WORKSPACE_ID/USER_ID/SLUG`. A selected resource is a channel ID or `CHANNEL_ID/THREAD_TIMESTAMP`. The helper verifies all three account fields with Slack, then reads the selected channel or thread. Create an organization source with `--organization ID` when using that organization's access. Messages retain thread identities, edit timestamps when present in the read window, and message links. Coverage stays partial. Historical edits outside the window and deletion events are open. Verified 2026-11-30 against [Slack authentication](https://docs.slack.dev/reference/methods/auth.test/), [history](https://docs.slack.dev/reference/methods/conversations.history/), [thread replies](https://docs.slack.dev/reference/methods/conversations.replies/), and [message permalinks](https://docs.slack.dev/reference/methods/chat.getPermalink/).
+For Slack, register the workspace ID, token's user ID, and workspace slug as `WORKSPACE_ID/USER_ID/SLUG`. A selected resource is a channel ID or `CHANNEL_ID/THREAD_TIMESTAMP`. The helper verifies all three account fields with Slack, then reads the selected channel or thread. Create an organization source with `--organization ID` when using that organization's access. Messages retain thread identities, edit timestamps when present in the read window, and message links. Coverage stays partial. A selected thread is reread for edits to earlier messages. Explicit change and deletion records are handled when supplied. Channel history alone cannot recover every historical edit or deletion, and there is no event subscription. Verified 2026-11-30 against [Slack authentication](https://docs.slack.dev/reference/methods/auth.test/), [history](https://docs.slack.dev/reference/methods/conversations.history/), [thread replies](https://docs.slack.dev/reference/methods/conversations.replies/), and [message permalinks](https://docs.slack.dev/reference/methods/chat.getPermalink/).
 
 ```sh
 taskline source add slack TTEAM/UMEMBER/northwind CPLANNING --organization ORGANIZATION_ID
@@ -282,7 +282,7 @@ taskline source set-token CONNECTION_ID --token-file /path/to/private-token
 taskline source schedule CONNECTION_ID team/TEAM_UUID --every 15m --revision 0 --capability search
 ```
 
-MCP provides `sources_list`, `sources_runs`, `sources_refresh`, and the admin-only `sources_set_schedule`.
+MCP provides `sources_list`, `sources_runs`, `sources_refresh`, and the admin-only `sources_set_schedule` and `sources_metrics`.
 The `proposals_list`, `proposals_accept`, `proposals_attach`, and `proposals_dismiss` tools use the same evidence and revision checks.
 
 ## Notification channel administration
@@ -312,6 +312,33 @@ Agent commands support create, list/status, issue-or-reset-token, disable/enable
 Use stable UUIDs, cursor pagination and deterministic sort tie-breakers. A list cursor is opaque and bound to the list that issued it. `tasks.list` and `tasks_list` refuse it with `validation_failed` on `cursor` when it comes with another scope, status filter, list or order, or from an earlier cursor version; the client then starts the list again. A cursor in manual order is refused the same way, with the message "the order of this list changed; start again", once the task it continues after is no longer in the list under the key the cursor holds: the keys of the list spread again, or that task moved, left the list or is gone, and a position under the old key could repeat or skip tasks. Results include entity revisions; change events include a monotonic server cursor and tombstones. Offline clients store the acknowledged cursor separately from pending local commands. Pagination/query counts, search, errors and subscriptions apply the same membership filters as entity reads.
 
 Typed fields preserve null/unset distinction and date-only deadlines. Adding a link does not grant permission to fetch its contents. Relative paths, local files, redirects and source authorization are resolved by connector capabilities, never arbitrary model-requested network access.
+
+### Review and model usage
+
+Use **Review and Model Usage** in Source Coverage or run `taskline source list --metrics` for JSON. The local owner can include counters in IPC `sources.list` with `include_metrics`. Admin clients use IPC `sources.metrics` or MCP `sources_metrics` for the counters alone, without access to tasks or schedules. A Gather query cannot request these aggregates. Normal schedule queries do not scan review history.
+
+The snapshot counts retained proposal states, association and separation records, principal-specific seen changes, deferrals, suppressions, reminder occurrences and applied review commands. One batch counts as one command, even when it covers many changes or its client retries. Identity corrections count decisions, without estimating how many suggestions were duplicates. Occurrences do not prove delivery. Purging history can reduce totals.
+
+Acquisition and analysis have separate attempt and charged-token counts. An attempt is a reservation, including one still open. Open reservations and attempts with estimated or unavailable usage are counted separately. A charge represents a debit against a budget. It can include the entire reservation when the provider supplied no usage. These counters do not report a currency cost or a count of useful changes.
+
+### Gather and context review
+
+Quick Capture remembers Off, Remind or Gather per destination. Gather becomes eligible after the helper acknowledges task creation. The native client asks `sources.list` for a plan using `gather_task_id`. It filters excluded connections and requests up to twelve ordinary scheduler refreshes. The command layer rechecks the saved note's current origins at enqueue time. Cancelling stops further requests. A queued scan may serve several callers and continues under its existing budget. The source receives the scope and time window. Task title and details stay local during matching. A committed refresh wakes the existing scheduler. Pending wake requests coalesce. A refused or replayed request cannot wake it, and the next pass still observes cadence, backoff and quota limits. After submitting a batch, the app checks scheduler state up to six times at two-second intervals. The inspector re-reads proposals when that wait ends. It distinguishes missing connections, ongoing work and incomplete coverage. Use Refresh to read later results without starting another scan.
+
+The inspector can review up to five matches from the first hundred pending proposals. It uses exact task matches and shared terms of at least four characters within eligible connection/resource pairs. Refresh the view after collection. Attachment requires an explicit decision at the displayed task and proposal revisions. Relevance is heuristic. Source settings expose pause, resume, manual refresh, adaptive intervals and per-destination exclusions.
+
+```sh
+taskline source list --gather-task TASK_ID --json
+taskline source refresh CONNECTION_ID RESOURCE --gather-task TASK_ID
+taskline context changes --task TASK_ID
+taskline context feedback --task TASK_ID 12 13 --action defer --defer-seconds 3600 --reason "Review after lunch"
+taskline context changes --task TASK_ID --held
+taskline context feedback --task TASK_ID 12 --action restore
+taskline context feedback --task TASK_ID 13 --action suppress
+taskline context mark-seen --task TASK_ID 12
+```
+
+Use the change IDs actually returned in this context. A group uses `--group GROUP_ID`. IPC `context.feedback` and MCP `context_feedback` accept up to 20 distinct exposed, unseen IDs. The batch is atomic. Only `defer` accepts a delay, from 1 to 2,592,000 seconds. A trimmed optional reason is limited to 200 characters. Reusing the idempotency key cannot extend a deferral. `context.changes` with `held` selects active delays and suppressions, including their latest feedback, reason and return time where present. A later meaningful source or statement change has its own identity. Feedback leaves task status, seen state and evidence untouched. Only an explicit mark-seen command acknowledges a change.
 
 ### Current context and refresh
 

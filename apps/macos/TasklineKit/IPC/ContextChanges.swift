@@ -7,12 +7,13 @@ extension IPC {
         public var groupID: String?
         public var after: Int64?
         public var limit: Int?
+        public var held: Bool?
 
         public enum CodingKeys: String, CodingKey, CaseIterable {
             case workspaceID = "workspace_id"
             case taskID = "task_id"
             case groupID = "group_id"
-            case after, limit
+            case after, limit, held
         }
     }
 
@@ -22,12 +23,18 @@ extension IPC {
         public var statement: ContextItemView
         public var source: ContextEvidenceRef?
         public var sourceURL: String?
+        public var feedback: String?
+        public var feedbackReason: String?
+        public var deferredUntil: Timestamp?
 
         public enum CodingKeys: String, CodingKey, CaseIterable {
             case id = "change_id"
             case changedAt = "changed_at"
             case statement, source
             case sourceURL = "source_url"
+            case feedback
+            case feedbackReason = "feedback_reason"
+            case deferredUntil = "deferred_until"
         }
     }
 
@@ -68,6 +75,28 @@ extension IPC {
             case kind, marked
             case targetID = "target_id"
             case changeIDs = "change_ids"
+        }
+    }
+}
+
+extension IPC {
+    struct ContextFeedbackParams: Encodable, Sendable {
+        let workspaceID: String
+        let idempotencyKey: String
+        let taskID: String?
+        let groupID: String?
+        let changeIDs: [Int64]
+        let action: String
+        let deferSeconds: Int64?
+
+        enum CodingKeys: String, CodingKey {
+            case workspaceID = "workspace_id"
+            case idempotencyKey = "idempotency_key"
+            case taskID = "task_id"
+            case groupID = "group_id"
+            case changeIDs = "change_ids"
+            case action
+            case deferSeconds = "defer_seconds"
         }
     }
 }

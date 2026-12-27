@@ -380,3 +380,7 @@ These records ship with their capabilities; P1 does not need empty remote-worker
 Indexes should serve actual product queries: active tasks by workspace/group, status and due ordering; contact lookup; task-link target; provenance origin; reminder due time; command key; and change sequence. Search indexes are derived and rebuildable. Neither an index nor a materialized view such as Next is a separate source of task truth.
 
 See [migrations and sync](migrations-and-sync.md) for schema upgrades, backups, conversion, offline conflicts and tombstone retention. Those rules are part of the data model, not deployment notes to invent after users have data.
+
+### Review decisions on exposed changes
+
+Migration 0040 appends a local feedback history keyed to the workspace, principal and exact exposed change. The latest sequence for that tuple controls visibility at the transaction time. An active delay or suppression puts the change in the held queue. A restore or expiry returns it to ordinary review unless it was explicitly seen. New change sequences start without preferences. The store includes decisions in backup and export and validates their times, actions and reasons on restore. Decisions have no effect on a task's revision, originating evidence or delivery receipts. See [Gather and context review](api-and-mcp.md#gather-and-context-review).

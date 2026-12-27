@@ -138,3 +138,13 @@ func (w *adfText) add(n *adf, depth int) {
 		_ = w.WriteByte('\n')
 	}
 }
+
+// MatchesIssueLink accepts the canonical numeric issue ID and a browse
+// link to a single issue on the configured site. The selected reader owns
+// the upstream mapping between the stable ID and the mutable issue key.
+func MatchesIssueLink(src contract.Source, id, link string) bool {
+	s, valid := parseSite(src.Account)
+	n, err := strconv.ParseUint(id, 10, 64)
+	key, ok := strings.CutPrefix(link, s.webURL()+"/browse/")
+	return valid && err == nil && n > 0 && strconv.FormatUint(n, 10) == id && ok && issueKey(key)
+}

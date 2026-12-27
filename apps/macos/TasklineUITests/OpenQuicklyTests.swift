@@ -197,7 +197,7 @@ final class OpenQuicklyTests: XCTestCase {
         XCTAssert(seen.waitForExistence(timeout: 10), "the fact did not create an unread change")
         XCTAssert(app.staticTexts[fact].exists, "the unread change is a different fact")
         seen.click()
-        let empty = app.staticTexts["No new facts or decisions."]
+        let empty = app.staticTexts["No changes in the review queue."]
         XCTAssert(empty.waitForExistence(timeout: 10), "the change stayed unread")
         XCTAssert(app.buttons["context.start"].exists, "acknowledging the fact changed the task status")
 

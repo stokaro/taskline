@@ -330,6 +330,21 @@ CREATE TABLE context_changes (
         REFERENCES source_evidence_revisions (workspace_id, evidence_id, revision)
 ) STRICT;
 
+CREATE TABLE context_feedback (
+    sequence        INTEGER PRIMARY KEY AUTOINCREMENT CHECK (sequence >= 1),
+    workspace_id    TEXT NOT NULL,
+    principal_id    TEXT NOT NULL,
+    change_sequence INTEGER NOT NULL,
+    action          TEXT NOT NULL CHECK (action IN ('defer', 'suppress', 'restore')),
+    recorded_at     TEXT NOT NULL,
+    defer_until     TEXT,
+    reason          TEXT NOT NULL CHECK (length(reason) <= 200),
+    CHECK ((action = 'defer') = (defer_until IS NOT NULL)),
+    CHECK (defer_until IS NULL OR defer_until > recorded_at),
+    FOREIGN KEY (workspace_id, principal_id, change_sequence)
+        REFERENCES context_change_reads (workspace_id, principal_id, change_sequence)
+) STRICT;
+
 CREATE TABLE context_item_evidence (
     workspace_id      TEXT NOT NULL,
     item_id           TEXT NOT NULL,
@@ -1392,6 +1407,9 @@ CREATE UNIQUE INDEX context_changes_by_source_revision
     WHERE source_revision IS NOT NULL;
 
 CREATE INDEX context_changes_by_target ON context_changes (workspace_id, target_kind, target_id, sequence);
+
+CREATE INDEX context_feedback_by_change
+    ON context_feedback (workspace_id, principal_id, change_sequence, sequence DESC);
 
 CREATE INDEX context_item_evidence_reverse ON context_item_evidence (workspace_id, evidence_id, item_id) WHERE is_head = 1;
 

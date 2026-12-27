@@ -171,6 +171,7 @@ func TestClientsCoexist(t *testing.T) {
 			ipc.MethodSourcesRefresh, ipc.MethodProposalsAccept, ipc.MethodProposalsAttach, ipc.MethodProposalsDismiss,
 			ipc.MethodProposalsAssociate, ipc.MethodProposalsSeparate, ipc.MethodContextItemsRecord,
 			ipc.MethodReviewsSet, ipc.MethodReviewsResolve, ipc.MethodContextMarkSeen,
+			ipc.MethodContextFeedback,
 		})
 	}
 	c.Assert(names(e.clients()), qt.DeepEquals, all)
@@ -317,7 +318,7 @@ func TestAdminClient(t *testing.T) {
 	cl := e.as("keys")
 	h := cl.Hello()
 	c.Assert(h.Actor.Scopes, qt.DeepEquals, []ipc.Scope{"admin"})
-	admin := []string{ipc.MethodHello, ipc.MethodSourcesSetSchedule, ipc.MethodSourcesAdd, ipc.MethodSourcesSetToken}
+	admin := []string{ipc.MethodHello, ipc.MethodSourcesSetSchedule, ipc.MethodSourcesAdd, ipc.MethodSourcesSetToken, ipc.MethodSourcesMetrics}
 	c.Assert(h.Methods, qt.DeepEquals, append(append(admin, ipc.ChannelMethods()...), ipc.CredentialMethods()...))
 	c.Assert(h.Workspaces, qt.HasLen, 1)
 	c.Assert(h.Workspaces[0].ID, qt.Equals, e.ws)

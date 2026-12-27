@@ -1,6 +1,9 @@
 package cli
 
 import (
+	"encoding/base64"
+	"errors"
+
 	"github.com/spf13/cobra"
 
 	"github.com/stokaro/taskline/internal/transport/local/ipc"
@@ -58,7 +61,7 @@ func (f *sourceAddFlags) params(args []string, workspace, idempotency string) ip
 
 func sourceSetTokenCmd(env Env) *cobra.Command {
 	var file string
-	var asJSON bool
+	var asJSON, profile bool
 	cmd := &cobra.Command{
 		Use: "set-token CONNECTION_ID", Short: "Store a source token from standard input or a private file",
 		Args: cobra.ExactArgs(1),
@@ -67,12 +70,18 @@ func sourceSetTokenCmd(env Env) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if profile {
+				token = ipc.Token(base64.RawStdEncoding.EncodeToString([]byte(token.Reveal())))
+				if len(token.Reveal()) > ipc.MaxTokenLength {
+					return errors.New("the encoded profile exceeds the source secret limit")
+				}
+			}
 			s, err := open(cmd.Context(), env)
 			if err != nil {
 				return err
 			}
 			var out ipc.SourceConnection
-			p := ipc.SetSourceTokenParams{WorkspaceID: s.ws, ConnectionID: args[0], Token: token}
+			p := ipc.SetSourceTokenParams{WorkspaceID: s.ws, ConnectionID: args[0], Token: token, Profile: profile}
 			err = s.cl.Call(cmd.Context(), ipc.MethodSourcesSetToken, p, &out)
 			if err != nil {
 				return s.close(err)
@@ -83,6 +92,7 @@ func sourceSetTokenCmd(env Env) *cobra.Command {
 			return s.close(write(env.Stdout, "Stored the token for source "+out.ID+"\n"))
 		},
 	}
+	cmd.Flags().BoolVar(&profile, "profile", false, "store a private external MCP or installed CLI profile")
 	cmd.Flags().StringVar(&file, "token-file", "", "read the token from this private file instead of standard input")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print the source metadata as JSON")
 	return cmd

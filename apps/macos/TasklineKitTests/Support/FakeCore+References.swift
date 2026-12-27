@@ -6,6 +6,7 @@ import Synchronization
 /// The links and contacts of the tasks in the fake core, and the contacts
 /// of its workspace.
 struct FakeReferences {
+    var editBeforeLink = false
     var links: [String: [IPC.TaskLink]] = [:]
     var contacts: [String: [IPC.TaskContact]] = [:]
     var workspace: [IPC.ContactSummary] = []
@@ -37,6 +38,13 @@ extension FakeCore {
         }
     }
 
+    private static func editBeforeLink(_ state: inout State, task: inout IPC.TaskSummary) {
+        guard state.references.editBeforeLink else { return }
+        state.references.editBeforeLink = false
+        task.title = "Edited elsewhere"
+        commit(&state, &task)
+    }
+
     static func referenceMethod(
         _ method: String, _ params: Data, _ decoder: JSONDecoder, _ state: inout State
     ) throws -> Data? {
@@ -51,6 +59,7 @@ extension FakeCore {
             let params = try decoder.decode(IPC.AddTaskLinkParams.self, from: params)
             return try mutate(&state, method, params.idempotencyKey) { state in
                 var task = try relatedTask(state, method, params.taskID, params.expectedRevision)
+                editBeforeLink(&state, task: &task)
                 var links = state.references.links[task.id] ?? []
                 guard !links.contains(where: { $0.kind == params.kind && $0.target == params.target }) else {
                     throw refusal(method, "validation_failed")

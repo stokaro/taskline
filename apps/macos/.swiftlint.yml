@@ -5,6 +5,7 @@
 included:
   - Taskline
   - TasklineKit
+  - Share
   - TasklineKitTests
   - NotificationHost
   - NotificationTests

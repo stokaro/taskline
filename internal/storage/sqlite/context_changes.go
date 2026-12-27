@@ -40,21 +40,28 @@ func (t txn) AppendEvidenceContextChanges(ctx context.Context, ws domain.Workspa
 
 func (t txn) UnseenContextChanges(ctx context.Context, q application.ContextChangeQuery) ([]application.ContextChange, error) {
 	return queryAll(ctx, t.tx, "list unseen context changes", scanContextChange, `
-          SELECT c.sequence, c.item_id, c.item_revision, c.recorded_at, c.source_evidence_id, c.source_revision
+          SELECT c.sequence, c.item_id, c.item_revision, c.recorded_at, c.source_evidence_id, c.source_revision,
+                 COALESCE(f.action,''), COALESCE(f.reason,''), f.defer_until
           FROM context_changes AS c
+          LEFT JOIN context_feedback AS f ON f.sequence=(
+              SELECT latest.sequence FROM context_feedback AS latest
+              WHERE latest.workspace_id=c.workspace_id AND latest.principal_id=?
+                AND latest.change_sequence=c.sequence ORDER BY latest.sequence DESC LIMIT 1)
           WHERE c.workspace_id = ? AND c.target_kind = ? AND c.target_id = ? AND c.sequence > ?
             AND NOT EXISTS (SELECT 1 FROM context_change_reads AS r
               WHERE r.workspace_id = c.workspace_id AND r.change_sequence = c.sequence AND r.principal_id = ?
                 AND r.seen_at IS NOT NULL)
-          ORDER BY c.sequence LIMIT ?`, q.Workspace.String(), q.Target.Kind(), q.Target.ID(), q.After, q.Principal.String(), q.Limit)
+          AND COALESCE(f.action='suppress' OR (f.action='defer' AND f.defer_until>?),0)=?
+          ORDER BY c.sequence LIMIT ?`, q.Principal.String(), q.Workspace.String(), q.Target.Kind(), q.Target.ID(), q.After,
+		q.Principal.String(), formatTime(q.AsOf), q.Held, q.Limit)
 }
 
 func scanContextChange(row scanner) (application.ContextChange, error) {
 	var r application.ContextChange
 	var id, stamp string
-	var evidenceID sql.NullString
+	var evidenceID, until sql.NullString
 	var revision sql.NullInt64
-	if err := row.Scan(&r.Sequence, &id, &r.Revision, &stamp, &evidenceID, &revision); err != nil {
+	if err := row.Scan(&r.Sequence, &id, &r.Revision, &stamp, &evidenceID, &revision, &r.Feedback, &r.FeedbackReason, &until); err != nil {
 		return r, errx.Wrap("read a context change", err)
 	}
 	var idErr, stampErr error
@@ -65,7 +72,11 @@ func scanContextChange(row scanner) (application.ContextChange, error) {
 		r.Source.Evidence, evidenceErr = domain.ParseEvidenceID(evidenceID.String)
 		r.Source.Revision = domain.Revision(revision.Int64)
 	}
-	if err := errors.Join(idErr, stampErr, evidenceErr); err != nil {
+	var deferErr error
+	if until.Valid {
+		r.DeferredUntil, deferErr = parseTime(until.String)
+	}
+	if err := errors.Join(idErr, stampErr, evidenceErr, deferErr); err != nil {
 		return application.ContextChange{}, corrupt("read a context change", err)
 	}
 	return r, nil
@@ -126,6 +137,10 @@ func restoreContextChanges(ctx context.Context, tx *sql.Tx) error {
            LEFT JOIN source_evidence_revisions AS r ON r.workspace_id = c.workspace_id
               AND r.evidence_id = c.source_evidence_id AND r.revision = c.source_revision`, restoreContextChange)
 	if err != nil {
+		return err
+	}
+	if err := eachRecord(ctx, tx, "context feedback",
+		`SELECT sequence, action, recorded_at, defer_until, reason FROM context_feedback`, restoreContextFeedback); err != nil {
 		return err
 	}
 	return eachRecord(ctx, tx, "context change acknowledgement",

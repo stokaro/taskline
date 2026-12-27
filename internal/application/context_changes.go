@@ -22,15 +22,20 @@ const KindContextSeen = "context_seen"
 
 // ContextChange records an item edit or a source revision affecting an item.
 type ContextChange struct {
-	Sequence  int64
-	Item      domain.ContextItemID
-	Revision  domain.Revision
-	ChangedAt time.Time
-	Source    domain.EvidenceRef
+	Sequence       int64
+	Item           domain.ContextItemID
+	Revision       domain.Revision
+	ChangedAt      time.Time
+	Source         domain.EvidenceRef
+	Feedback       string
+	FeedbackReason string
+	DeferredUntil  time.Time
 }
 
 // ContextChangeQuery selects one principal's changes in one exact context.
 type ContextChangeQuery struct {
+	Held      bool
+	AsOf      time.Time
 	Workspace domain.WorkspaceID
 	Principal domain.PrincipalID
 	Target    domain.ContextTarget
@@ -79,6 +84,7 @@ func (s *Service) ListContextChanges(ctx context.Context, actor Actor, q Context
 }
 
 func exposeContextChanges(ctx context.Context, tx Tx, q ContextChangeQuery, at time.Time) (ContextChangePage, error) {
+	q.AsOf = at
 	want := q.Limit
 	q.Limit++
 	rows, err := tx.UnseenContextChanges(ctx, q)
@@ -90,7 +96,8 @@ func exposeContextChanges(ctx context.Context, tx Tx, q ContextChangeQuery, at t
 		return ContextChangePage{}, err
 	}
 	page := ContextChangePage{More: len(rows) > want, CoverageIncomplete: incomplete}
-	for _, change := range rows[:min(len(rows), want)] {
+	for i := range min(len(rows), want) {
+		change := &rows[i]
 		item, err := tx.ContextItem(ctx, q.Workspace, change.Item, change.Revision)
 		if err != nil {
 			return ContextChangePage{}, err
@@ -102,7 +109,7 @@ func exposeContextChanges(ctx context.Context, tx Tx, q ContextChangeQuery, at t
 		if err := tx.ExposeContextChange(ctx, q.Workspace, q.Principal, change.Sequence, at); err != nil {
 			return ContextChangePage{}, err
 		}
-		row := ContextChangeView{Change: change, View: view}
+		row := ContextChangeView{Change: *change, View: view}
 		if !change.Source.Evidence.IsZero() {
 			evidence, err := tx.Evidence(ctx, q.Workspace, change.Source.Evidence)
 			if err != nil {

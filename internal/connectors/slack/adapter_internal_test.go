@@ -136,3 +136,42 @@ func TestSlackRefusalPreservesCursorAndCoverage(t *testing.T) {
 		})
 	}
 }
+
+func TestSlackThreadRevisitsOlderEditsAndOnlyExplicitDeletions(t *testing.T) {
+	t.Parallel()
+	req := fixtureRequest(t, channel+"/"+rootID)
+	req.Since = req.Since.Add(2 * time.Second)
+	_, q := pageQuery(req, sourceScope{channel: channel, thread: rootID})
+	qt.Assert(t, q.Has("oldest"), qt.IsFalse)
+	page, err := slackPage(t, req, `{"ok":true,"messages":[
+ {"type":"message","subtype":"message_changed","previous_message":{"ts":"`+replyID+`"},
+ "message":{"type":"message","ts":"`+replyID+`","thread_ts":"`+rootID+`",
+ "edited":{"ts":"`+editID+`"},"text":"Changed"}},
+ {"type":"message","subtype":"message_deleted","ts":"1700000110.000001","deleted_ts":"1700000101.000007",
+ "previous_message":{"ts":"1700000101.000007","thread_ts":"`+rootID+`","text":"old body"}},
+ {"type":"message","subtype":"message_deleted","ts":"1700000111.000001","deleted_ts":"1700000101.000008"},
+ {"type":"message","subtype":"message_deleted","ts":"1700000112.000001","deleted_ts":"`+rootID+`","channel":"COTHER"}
+ ]}`)
+	qt.Assert(t, err, qt.IsNil)
+	qt.Assert(t, page.Skipped, qt.HasLen, 2)
+	qt.Assert(t, page.Items, qt.HasLen, 2)
+	qt.Assert(t, page.Items[0].Body, qt.Equals, "Changed")
+	qt.Assert(t, page.Items[1].ExternalID, qt.Equals, channel+":1700000101.000007")
+	qt.Assert(t, page.Items[1].Deleted, qt.IsTrue)
+	qt.Assert(t, page.Items[1].Body, qt.Equals, "")
+	checked, err := contract.Check(new(Adapter).URLPrefixes(req.Source), req, page)
+	qt.Assert(t, err, qt.IsNil)
+	qt.Assert(t, checked.Observations, qt.HasLen, 2)
+}
+
+func TestChangedMessageRejectsAnUnrelatedPreviousVersion(t *testing.T) {
+	t.Parallel()
+	req := fixtureRequest(t, channel)
+	page, err := slackPage(t, req, `{"ok":true,"messages":[
+ {"type":"message","subtype":"message_changed","previous_message":{"ts":"`+rootID+`"},
+ "message":{"type":"message","ts":"`+replyID+`","edited":{"ts":"`+editID+`"},"text":"Changed"}}
+ ]}`)
+	qt.Assert(t, err, qt.IsNil)
+	qt.Assert(t, page.Items, qt.HasLen, 0)
+	qt.Assert(t, page.Skipped, qt.HasLen, 1)
+}

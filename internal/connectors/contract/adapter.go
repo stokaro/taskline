@@ -69,7 +69,10 @@ type Adapter interface {
 // Source names what one acquisition reads: a selected resource of one
 // exact provider account, through one source connection.
 type Source struct {
-	Connection domain.SourceConnectionID
+	Owner        domain.PrincipalID
+	Workspace    domain.WorkspaceID
+	Organization domain.OrganizationID
+	Connection   domain.SourceConnectionID
 	// Provider names the kind of source, such as github or gmail.
 	Provider string
 	// Account is the exact provider account the connection reads.

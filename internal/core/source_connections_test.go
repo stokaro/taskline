@@ -43,5 +43,20 @@ func TestSourceRegistrationThroughLocalProtocol(t *testing.T) {
 	c.Assert(code(err), qt.Equals, ipc.CodeForbidden)
 	err = e.call(e.owner, ipc.MethodSourcesSetToken, token, &connection)
 	c.Assert(code(err), qt.Equals, ipc.CodeSecretUnavailable)
+	token.Profile = true
+	err = e.call(e.owner, ipc.MethodSourcesSetToken, token, &connection)
+	c.Assert(code(err), qt.Equals, ipc.CodeValidationFailed)
+	var issued ipc.IssuedClient
+	registration := ipc.RegisterClientParams{Name: "usage", Scopes: []ipc.Scope{"admin"}}
+	c.Assert(e.call(e.owner, ipc.MethodClientsRegister, registration, &issued), qt.IsNil)
+	admin := e.as("usage")
+	c.Assert(code(e.call(admin, ipc.MethodSourcesSetToken, token, &connection)), qt.Equals, ipc.CodeForbidden)
 	c.Assert(e.log.String(), qt.Not(qt.Contains), token.Token.Reveal())
+	var totals ipc.SourceMetricsResult
+	query := ipc.SourceMetricsParams{WorkspaceID: e.ws}
+	c.Assert(e.call(admin, ipc.MethodSourcesMetrics, query, &totals), qt.IsNil)
+	c.Assert(code(e.call(reader, ipc.MethodSourcesMetrics, query, &totals)), qt.Equals, ipc.CodeForbidden)
+	c.Assert(code(e.call(admin, ipc.MethodSourcesList, ipc.ListSourcesParams{WorkspaceID: e.ws}, &list)), qt.Equals, ipc.CodeForbidden)
+	combined := ipc.ListSourcesParams{WorkspaceID: e.ws, IncludeMetrics: true}
+	c.Assert(code(e.call(reader, ipc.MethodSourcesList, combined, &list)), qt.Equals, ipc.CodeForbidden)
 }

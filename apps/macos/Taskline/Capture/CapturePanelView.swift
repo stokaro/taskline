@@ -19,10 +19,11 @@ struct CapturePanelView: View {
             Picker(
                 "Assistance",
                 selection: Binding(
-                    get: { store.captureCollectionGuide }, set: store.setCaptureCollectionGuide)
+                    get: { store.captureAssistance }, set: store.setCaptureAssistance)
             ) {
-                Text("Off").tag(false)
-                Text("Remind").tag(true)
+                Text("Off").tag(TaskStore.Assistance.off)
+                Text("Remind").tag(TaskStore.Assistance.remind)
+                Text("Gather").tag(TaskStore.Assistance.gather)
             }
             .pickerStyle(.segmented)
             .fixedSize()

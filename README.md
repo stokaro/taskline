@@ -15,7 +15,7 @@ A native macOS task companion that keeps commitments visible, collects actionabl
 
 Capture, search, reminders, resume notes and Open Quickly work with local SQLite storage. The bundled Go helper also serves the CLI and MCP. No account or model key is required for daily tasks.
 
-Optional [source connections](docs/api-and-mcp.md) can read GitHub, Gmail, Slack, Jira and Linear. Collection coverage depends on the adapter and the selected scope. Inference adapters and reviewed proposals are in the tree. See the [Phase 1 review](docs/phase-one-review.md) for what has been tested and what remains, including Gather, installed CLI execution and release verification. The server and web app are planned for Phase 2.
+Optional [source connections](docs/api-and-mcp.md) can read GitHub, Gmail, Slack, Jira and Linear. Collection coverage depends on the adapter and the selected scope. Inference adapters and reviewed proposals are in the tree. The [Phase 1 review](docs/phase-one-review.md) records the implementation before PR #91. The [verification and recovery notes](docs/measurements/phase-1.md) cover Gather, installed CLI selection and the remaining release checks. The server and web app are planned for Phase 2.
 
 **Taskline is source-available, not open source.** You may read the code and use Taskline for free for personal and other noncommercial purposes. Selling it, sharing copies, changing it, reusing any part of it and any commercial use are prohibited without written permission from the author. See [License](#license). Taskline is a working name.
 

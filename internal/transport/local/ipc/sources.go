@@ -14,6 +14,7 @@ import (
 const (
 	MethodSourcesList        = "sources.list"
 	MethodSourcesRuns        = "sources.runs"
+	MethodSourcesMetrics     = "sources.metrics"
 	MethodSourcesSetSchedule = "sources.set_schedule"
 	MethodSourcesRefresh     = "sources.refresh"
 )
@@ -23,6 +24,7 @@ const (
 func SourceMethods() []string {
 	return []string{
 		MethodSourcesList, MethodSourcesRuns, MethodSourcesSetSchedule, MethodSourcesRefresh, MethodSourcesAdd, MethodSourcesSetToken,
+		MethodSourcesMetrics,
 	}
 }
 
@@ -239,16 +241,28 @@ func SourceRunOf(r application.SourceRun) SourceRun {
 	}
 }
 
+// SourceMetricsParams requests counters only. Admin clients have no
+// read scope for schedules or task details.
+type SourceMetricsParams struct {
+	WorkspaceID string `json:"workspace_id" jsonschema:"format=uuid"`
+}
+
+// SourceMetricsResult contains the aggregate counts visible to admins.
+type SourceMetricsResult = application.ReviewMetrics
+
 // ListSourcesParams asks for the schedules of a workspace.
 type ListSourcesParams struct {
-	WorkspaceID string `json:"workspace_id" jsonschema:"format=uuid"`
+	IncludeMetrics bool   `json:"include_metrics,omitzero"`
+	GatherTaskID   string `json:"gather_task_id,omitzero" jsonschema:"format=uuid"`
+	WorkspaceID    string `json:"workspace_id" jsonschema:"format=uuid"`
 }
 
 // ListSourcesResult lists the schedules of the workspace by connection and
 // resource, at most one per selected resource of each source connection.
 type ListSourcesResult struct {
-	Schedules   []SourceSchedule   `json:"schedules"`
-	Connections []SourceConnection `json:"connections,omitzero"`
+	Metrics     *application.ReviewMetrics `json:"metrics,omitzero"`
+	Schedules   []SourceSchedule           `json:"schedules"`
+	Connections []SourceConnection         `json:"connections,omitzero"`
 }
 
 // SourceRunsParams asks for the latest runs of a collection scope. Limit
@@ -283,6 +297,7 @@ type SetSourceScheduleParams struct {
 // RefreshSourceParams asks for a refresh of a collection scope outside its
 // schedule.
 type RefreshSourceParams struct {
+	GatherTaskID   string `json:"gather_task_id,omitzero" jsonschema:"format=uuid"`
 	WorkspaceID    string `json:"workspace_id" jsonschema:"format=uuid"`
 	IdempotencyKey string `json:"idempotency_key" jsonschema:"format=uuid"`
 	ConnectionID   string `json:"connection_id" jsonschema:"format=uuid"`

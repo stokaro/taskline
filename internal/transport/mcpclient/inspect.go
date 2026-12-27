@@ -43,18 +43,22 @@ type Inspection struct {
 // InspectStdio sends discovery and list requests. A server advertisement
 // cannot cause a tool call or enable any client capabilities.
 func InspectStdio(ctx context.Context, spec Stdio) (Inspection, error) {
+	return stdioSession(ctx, spec, nil)
+}
+
+func stdioSession(ctx context.Context, spec Stdio, call *readCall) (Inspection, error) {
 	ctx, cancel := context.WithTimeout(ctx, inspectTimeout)
 	defer cancel()
-	out, timedOut, err := inspectStdio(ctx, spec, modernProtocol)
+	out, timedOut, err := inspectStdio(ctx, spec, modernProtocol, call)
 	if timedOut && ctx.Err() == nil {
 		// Restart the explicitly selected launcher so a late discovery
 		// reply cannot become part of the legacy session.
-		out, _, err = inspectStdio(ctx, spec, legacyProtocol)
+		out, _, err = inspectStdio(ctx, spec, legacyProtocol, call)
 	}
 	return out, err
 }
 
-func inspectStdio(ctx context.Context, spec Stdio, version string) (out Inspection, timedOut bool, err error) {
+func inspectStdio(ctx context.Context, spec Stdio, version string, call *readCall) (out Inspection, timedOut bool, err error) {
 	process, err := startStdio(ctx, spec)
 	if err != nil {
 		return Inspection{}, false, err
@@ -78,7 +82,7 @@ func inspectStdio(ctx context.Context, spec Stdio, version string) (out Inspecti
 			out, err = Inspection{}, errors.New("could not close the MCP session")
 		}
 	}()
-	return describeSession(ctx, session)
+	return describeSession(ctx, session, call)
 }
 
 func inspectionClient() *mcpsdk.Client {
@@ -89,7 +93,7 @@ func inspectionClient() *mcpsdk.Client {
 	})
 }
 
-func describeSession(ctx context.Context, session *mcpsdk.ClientSession) (Inspection, bool, error) {
+func describeSession(ctx context.Context, session *mcpsdk.ClientSession, call *readCall) (Inspection, bool, error) {
 	init := session.InitializeResult()
 	if init == nil || init.ProtocolVersion != modernProtocol && init.ProtocolVersion != legacyProtocol {
 		return Inspection{}, false, errors.New("the MCP launcher negotiated an unsupported revision")
@@ -106,6 +110,9 @@ func describeSession(ctx context.Context, session *mcpsdk.ClientSession) (Inspec
 		return Inspection{}, false, err
 	}
 	out.Tools = tools
+	if call != nil {
+		return out, false, call.invoke(ctx, session, tools)
+	}
 	return out, false, nil
 }
 

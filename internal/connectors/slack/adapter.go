@@ -41,7 +41,7 @@ func New(secrets contract.SecretStore, transport http.RoundTripper) *Adapter {
 func (*Adapter) Manifest() contract.Manifest {
 	return contract.Manifest{
 		Engine: domain.EngineAPI, Providers: []string{provider},
-		Capabilities: []domain.AcquisitionCapability{domain.CapabilitySearch}, MaxPage: maxPage,
+		Capabilities: []domain.AcquisitionCapability{domain.CapabilitySearch}, MaxPage: maxPage, Tombstones: true,
 	}
 }
 
@@ -154,7 +154,9 @@ func pageQuery(req contract.Request, s sourceScope) (string, url.Values) {
 		"channel": {s.channel}, "limit": {strconv.Itoa(req.Limit)}, "inclusive": {"true"},
 		"latest": {strconv.FormatInt(req.Until.Unix()+1, 10)},
 	}
-	if !req.Since.IsZero() {
+	// Replies are filtered by creation time on the wire. Revisit the selected
+	// thread under the ordinary page budget to catch edits of older replies.
+	if s.thread == "" && !req.Since.IsZero() {
 		q.Set("oldest", strconv.FormatInt(req.Since.Unix(), 10))
 	}
 	if req.Cursor != "" {

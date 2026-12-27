@@ -111,7 +111,7 @@ func TestToolAnnotations(t *testing.T) {
 			c.Assert(a.ReadOnlyHint, qt.IsTrue, qt.Commentf("%s", name))
 		case mcp.ToolTasksCreate:
 			c.Assert([]any{a.ReadOnlyHint, *a.DestructiveHint, a.IdempotentHint}, qt.DeepEquals, []any{false, false, false})
-		case mcp.ToolContextResume, mcp.ToolContextItemsRecord, mcp.ToolReviewsSet, mcp.ToolContextMarkSeen:
+		case mcp.ToolContextResume, mcp.ToolContextItemsRecord, mcp.ToolReviewsSet, mcp.ToolContextFeedback, mcp.ToolContextMarkSeen:
 			c.Assert([]any{a.ReadOnlyHint, *a.DestructiveHint, a.IdempotentHint}, qt.DeepEquals, []any{false, false, true})
 		case mcp.ToolTasksSnooze:
 			// A snooze loses no planned alert, and with for or the default

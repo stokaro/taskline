@@ -139,13 +139,6 @@ public final class TaskStore {
         case saved(title: String)
     }
 
-    /// The acknowledged placement of a task created by Quick Capture.
-    public struct PanelCaptureReceipt: Equatable, Sendable {
-        public let taskID: String
-        let revision: Int64
-        public let groupID: String?
-    }
-
     /// Called once when the open panel's submitted draft is acknowledged.
     @ObservationIgnored public var onPanelCaptureSaved: (@MainActor (PanelCaptureReceipt) -> Void)?
 
@@ -181,6 +174,8 @@ public final class TaskStore {
     let stateStore: AppStateStore?
     let now: @Sendable () -> Date
     var state: AppState
+    @ObservationIgnored var sharedReceipt: PanelCaptureReceipt?
+    var gathering: [String: Task<Void, Never>] = [:]
     var tasks: [String: IPC.TaskSummary] = [:]
     /// Every group the core has, archived ones included, as last loaded
     /// (TaskStore+Groups.swift).
@@ -355,8 +350,8 @@ public final class TaskStore {
     /// Sends what is queued, briefly, and stops the core the app owns. What
     /// is still queued stays on disk for the next run.
     public func prepareForQuit() async {
-        // The loop may be flushing; it stops first, so no entry is sent by
-        // both.
+        for job in gathering.values { job.cancel() }
+        // Stop the loop before flushing so no entry is sent twice.
         if let loop {
             loop.cancel()
             _ = try? await withTimeout(.seconds(2)) { await loop.value }
@@ -491,6 +486,7 @@ public final class TaskStore {
     public func clearDraftDetails(_ surface: Surface) {
         guard var draft = state.drafts[surface.rawValue], !draft.details.isEmpty else { return }
         draft.details = ""
+        draft.sharedPages = nil
         state.drafts[surface.rawValue] = draft
         saveDraftsSoon()
     }
@@ -558,8 +554,7 @@ public final class TaskStore {
                 params.organizationAssignment = .explicit
             case .inherited, nil: break
             }
-            state.outbox.append(
-                PendingMutation(id: draft.key, kind: .create(params), queuedAt: now(), origin: surface.rawValue))
+            queueCapture(params, key: draft.key, surface: surface)
             state.drafts[surface.rawValue] = Draft()
             feedback[surface] = (id, .saving(title: title))
             draftSave?.cancel()
@@ -677,6 +672,7 @@ public final class TaskStore {
     }
 
     func settingsSession() async throws -> any CoreCalling {
+        try Task.checkCancellation()
         if let session { return session }
         return try await provider.session()
     }

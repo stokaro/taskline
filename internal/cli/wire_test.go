@@ -243,6 +243,7 @@ func TestSourceCommandsOnTheWire(t *testing.T) {
 		words("source runs " + sourceConnectionID + " " + sourceResource + " --limit 2 --json"),
 		words("source add github example repo:example/project repo:example/guide --capability search,delta"),
 		{stdin: "synthetic-source-token\n", args: strings.Fields("source set-token " + sourceConnectionID)},
+		{stdin: `{}`, args: strings.Fields("source set-token --profile " + sourceConnectionID)},
 		{stdin: "synthetic-source-token\n", args: strings.Fields("source set-token " + sourceConnectionID + " --json")},
 		{stdin: "  \n", args: strings.Fields("source set-token " + sourceConnectionID)},
 		words(schedule + "--every 1s --revision 0"),
@@ -435,6 +436,15 @@ func TestProviderTokensHaveALimit(t *testing.T) {
 	c.Assert(strings.Join(w.take(), ""), qt.Contains, `"token":"`+longest+`"`)
 	h.env.Stdin = strings.NewReader(longest + "k")
 	c.Assert(h.fails("source", "set-token", sourceConnectionID), qt.Contains, "the token is longer than ")
+	c.Assert(w.take(), qt.HasLen, 0)
+
+	// The write-only transport bounds the base64 representation.
+	profile := strings.Repeat("x", ipc.MaxTokenLength/4*3)
+	h.env.Stdin = strings.NewReader(profile)
+	h.ok("source", "set-token", "--profile", sourceConnectionID)
+	c.Assert(strings.Join(w.take(), ""), qt.Contains, `"profile":true`)
+	h.env.Stdin = strings.NewReader(profile + "x")
+	c.Assert(h.fails("source", "set-token", "--profile", sourceConnectionID), qt.Contains, "the encoded profile exceeds")
 	c.Assert(w.take(), qt.HasLen, 0)
 
 	// The line end of a file is not part of the token it holds.

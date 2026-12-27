@@ -28,6 +28,7 @@ type memCollection struct {
 	items       map[contextItemKey]domain.ContextItem
 	changes     []memContextChange
 	changeReads map[memContextRead]bool
+	feedback    map[memContextRead]time.Time
 	reviews     map[domain.ReviewConditionID]domain.ReviewCondition
 	checks      map[domain.ReviewConditionID]domain.Revision
 	versions    map[versionKey]bool
@@ -57,7 +58,7 @@ func (c memCollection) clone() memCollection {
 		progress: maps.Clone(c.progress), evidence: maps.Clone(c.evidence), versions: maps.Clone(c.versions),
 		revisions: maps.Clone(c.revisions), proposals: maps.Clone(c.proposals), schedules: maps.Clone(c.schedules),
 		runs: maps.Clone(c.runs), items: maps.Clone(c.items), reviews: maps.Clone(c.reviews), checks: maps.Clone(c.checks),
-		changes: slices.Clone(c.changes), changeReads: maps.Clone(c.changeReads),
+		changes: slices.Clone(c.changes), changeReads: maps.Clone(c.changeReads), feedback: maps.Clone(c.feedback),
 	}
 }
 
@@ -458,4 +459,8 @@ func (tx *memTx) TrimSourceRuns(_ context.Context, ws domain.WorkspaceID, c doma
 		}
 	}
 	return nil
+}
+
+func (*memTx) ReviewMetrics(context.Context, domain.WorkspaceID, domain.PrincipalID) (application.ReviewMetrics, error) {
+	return application.ReviewMetrics{}, errors.New("metrics need the SQLite aggregates")
 }

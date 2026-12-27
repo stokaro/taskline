@@ -1,6 +1,526 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Source Coverage Is Incomplete" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Источники проверены не полностью"
+          }
+        }
+      }
+    },
+    "No Eligible Sources" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет доступных источников"
+          }
+        }
+      }
+    },
+    "Source Checks Are Pending" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверка источников ещё не завершена"
+          }
+        }
+      }
+    },
+    "Linked Task" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Связанная задача"
+          }
+        }
+      }
+    },
+    "Possible Task Match" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Возможное совпадение с задачей"
+          }
+        }
+      }
+    },
+    "Add Link to Quick Capture?" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавить ссылку в быструю заметку?"
+          }
+        }
+      }
+    },
+    "Open Reservations" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открытые резервы"
+          }
+        }
+      }
+    },
+    "Attempts Without Exact Usage" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Попытки без точных данных"
+          }
+        }
+      }
+    },
+    "Analysis Tokens Charged" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Токены, списанные за анализ"
+          }
+        }
+      }
+    },
+    "Analysis Attempts" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Попытки анализа"
+          }
+        }
+      }
+    },
+    "Acquisition Tokens Charged" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Токены, списанные за сбор"
+          }
+        }
+      }
+    },
+    "Acquisition Attempts" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Попытки сбора"
+          }
+        }
+      }
+    },
+    "Budget charges can include estimates and full reservations when usage is unknown." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Списания могут включать оценку или весь резерв, если расход неизвестен."
+          }
+        }
+      }
+    },
+    "Review Actions" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Действия при просмотре"
+          }
+        }
+      }
+    },
+    "Reminder Occurrences" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Срабатывания напоминаний"
+          }
+        }
+      }
+    },
+    "Times Hidden" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сколько раз скрыто"
+          }
+        }
+      }
+    },
+    "Deferrals" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сколько раз отложено"
+          }
+        }
+      }
+    },
+    "Changes Marked Seen" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Просмотренные изменения"
+          }
+        }
+      }
+    },
+    "Separations Recorded" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разделения предложений"
+          }
+        }
+      }
+    },
+    "Associations Recorded" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Объединения предложений"
+          }
+        }
+      }
+    },
+    "Dismissed Proposals" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отклонённые предложения"
+          }
+        }
+      }
+    },
+    "Accepted Proposals" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Принятые предложения"
+          }
+        }
+      }
+    },
+    "Pending Proposals" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Предложения на рассмотрении"
+          }
+        }
+      }
+    },
+    "Totals for retained workspace records. One batch counts as one review action." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "По сохранённым данным рабочего пространства. Групповое действие учитывается один раз."
+          }
+        }
+      }
+    },
+    "Usage Data Is Unavailable" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Статистика недоступна"
+          }
+        }
+      }
+    },
+    "Review and Model Usage" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Просмотр и расход моделей"
+          }
+        }
+      }
+    },
+    "Hidden by You" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скрыто вами"
+          }
+        }
+      }
+    },
+    "Returned to Review" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вернулось в очередь"
+          }
+        }
+      }
+    },
+    "Deferred Until" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отложено до"
+          }
+        }
+      }
+    },
+    "Mark These Changes Seen" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отметить эти изменения как прочитанные"
+          }
+        }
+      }
+    },
+    "Could not update the review queue." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось обновить очередь просмотра."
+          }
+        }
+      }
+    },
+    "Hide This Change" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скрыть это изменение"
+          }
+        }
+      }
+    },
+    "Return to Review" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вернуть в очередь"
+          }
+        }
+      }
+    },
+    "Review Later" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Посмотреть позже"
+          }
+        }
+      }
+    },
+    "No changes in the review queue." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет изменений для просмотра."
+          }
+        }
+      }
+    },
+    "No deferred or hidden changes." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет отложенных или скрытых изменений."
+          }
+        }
+      }
+    },
+    "Deferred and Hidden Only" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Только отложенные и скрытые"
+          }
+        }
+      }
+    },
+    "Gather checks up to 12 eligible scopes. Note text stays on this Mac." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверяются до 12 разрешённых областей. Текст заметки остаётся на этом Mac."
+          }
+        }
+      }
+    },
+    "Include This Connection" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Использовать это подключение"
+          }
+        }
+      }
+    },
+    "Gather for" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Собирать для"
+          }
+        }
+      }
+    },
+    "Source Update Failed" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось обновить источник"
+          }
+        }
+      }
+    },
+    "Adaptive · 5 min to 7 days" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Автоматически · от 5 мин до 7 дней"
+          }
+        }
+      }
+    },
+    "Adaptive · 1 min to 1 day" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Автоматически · от 1 мин до 1 дня"
+          }
+        }
+      }
+    },
+    "Fixed Interval" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Фиксированный интервал"
+          }
+        }
+      }
+    },
+    "Cadence" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Частота"
+          }
+        }
+      }
+    },
+    "Pause" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Приостановить"
+          }
+        }
+      }
+    },
+    "Check Now" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверить сейчас"
+          }
+        }
+      }
+    },
+    "Stop Gathering" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Остановить сбор"
+          }
+        }
+      }
+    },
+    "Could Not Load Evidence" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось загрузить материалы"
+          }
+        }
+      }
+    },
+    "Searches up to 100 pending proposals locally. Results may be incomplete." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Локальный поиск среди 100 последних предложений. Результаты могут быть неполными."
+          }
+        }
+      }
+    },
+    "Related Evidence" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Связанные материалы"
+          }
+        }
+      }
+    },
+    "Gather" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Собрать"
+          }
+        }
+      }
+    },
     "%@" : {
       "comment" : "A task title as Shortcuts lists it.",
       "extractionState" : "manual",
@@ -3148,16 +3668,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Подходящих групп, задач и команд нет."
-          }
-        }
-      }
-    },
-    "No new facts or decisions." : {
-      "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Новых фактов и решений нет."
           }
         }
       }

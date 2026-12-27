@@ -63,3 +63,36 @@ extension TaskStore {
         poke()
     }
 }
+
+/// Presentation only. Never let a suggested match imply a confirmed
+/// association, even when both refer to the same task.
+public struct ProposalReviewGroup: Identifiable, Sendable {
+    public enum Key: Hashable, Sendable {
+        case linked(String)
+        case suggested(String)
+        case candidate(String)
+        case rule(String?)
+    }
+
+    public let id: Key
+    public let proposals: [IPC.ListedProposal]
+
+    public static func groups(_ items: [IPC.ListedProposal]) -> [Self] {
+        let grouped = Dictionary(grouping: items, by: key)
+        var seen: Set<Key> = []
+        return items.compactMap { proposal in
+            let id = key(proposal)
+            guard seen.insert(id).inserted, let members = grouped[id] else { return nil }
+            return Self(id: id, proposals: members)
+        }
+    }
+
+    private static func key(_ proposal: IPC.ListedProposal) -> Key {
+        if let candidate = proposal.candidate {
+            if let task = candidate.taskID { return .linked(task) }
+            return .candidate(candidate.id)
+        }
+        if let match = proposal.matchingTask { return .suggested(match.id) }
+        return .rule(proposal.reviewGroup)
+    }
+}

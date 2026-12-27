@@ -7,6 +7,19 @@
      The exported type marks a task dragged out of a list (TaskDrag.swift). -->
 <plist version="1.0">
 <dict>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>CFBundleURLName</key>
+			<string>$(TASKLINE_BUNDLE_ID).share</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>$(TASKLINE_BUNDLE_ID).share</string>
+			</array>
+		</dict>
+	</array>
 	<key>NSServices</key>
 	<array>
 		<dict>

@@ -320,6 +320,7 @@ func serve(ctx context.Context, opts Options, ep *runtime.Endpoint) (target stri
 	// separate store for the channels.
 	opts.ChannelSecrets = channelStore(opts)
 	chans := channelRunner(opts, svc, info.Owner)
+	wake := make(chan struct{}, 1)
 	srv := local.NewServer(local.Config{
 		Service: svc,
 		Actor:   application.Actor{Principal: info.Owner},
@@ -340,6 +341,7 @@ func serve(ctx context.Context, opts Options, ep *runtime.Endpoint) (target stri
 		// so the channels methods and the runner use one secret store.
 		ChannelSecrets: channelControl(chans),
 		SourceTokens:   sourceTokenWriter(opts.Secrets),
+		SourceWake:     wake,
 		Analysis:       newNoteAnalyzer(svc, opts.Secrets, info.StoreID),
 	})
 	log.InfoContext(ctx, "serving", slog.String("socket", ep.Socket), slog.String("store_id", info.StoreID))
@@ -347,7 +349,7 @@ func serve(ctx context.Context, opts Options, ep *runtime.Endpoint) (target stri
 		opts.Ready(ep.Socket)
 	}
 	stopPurging := every(ctx, opts.Clock, purgeMinutes*time.Minute, pass)
-	stopSources, err := startSources(ctx, opts, svc, info.Owner, boot)
+	stopSources, err := startSources(ctx, opts, svc, info.Owner, boot, wake)
 	if err != nil {
 		stopPurging()
 		svc.Close()
@@ -751,7 +753,7 @@ func hourlyPass(
 
 // sourceAdapters returns the adapters of opts, or else those of this
 // build, which need a secret store for their keys.
-func sourceAdapters(opts Options) (collector.Adapters, error) {
+func sourceAdapters(opts Options, svc *application.Service) (collector.Adapters, error) {
 	if opts.Adapters != nil {
 		return opts.Adapters, nil
 	}
@@ -760,15 +762,16 @@ func sourceAdapters(opts Options) (collector.Adapters, error) {
 	}
 	keys := connectorSecrets(opts.Secrets)
 	return contract.NewRegistry(github.New(keys, nil), gmail.New(keys, nil), jira.New(keys, nil), linear.New(keys, nil),
-		slack.New(keys, nil))
+		slack.New(keys, nil), collector.External(keys, domain.EngineMCP, svc),
+		collector.External(keys, domain.EngineAgentCLI, svc))
 }
 
 // startSources starts the source scheduler under the request ID
 // boot-0-sources, which no request takes, with the adapters of opts.
 func startSources(
-	ctx context.Context, opts Options, svc *application.Service, owner domain.PrincipalID, boot string,
+	ctx context.Context, opts Options, svc *application.Service, owner domain.PrincipalID, boot string, wake <-chan struct{},
 ) (stop func(), err error) {
-	adapters, err := sourceAdapters(opts)
+	adapters, err := sourceAdapters(opts, svc)
 	if err != nil {
 		return nil, err
 	}
@@ -776,5 +779,6 @@ func startSources(
 	if err != nil {
 		return nil, err
 	}
+	sources.wake = wake
 	return runSources(application.WithRequestID(ctx, boot+"-0-sources"), sources), nil
 }

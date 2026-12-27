@@ -93,7 +93,8 @@ func clientMethods(scopes domain.Scopes) []string {
 			ipc.MethodRemindersCreate, ipc.MethodRemindersUpdate, ipc.MethodRemindersDelete,
 			ipc.MethodSourcesRefresh, ipc.MethodProposalsAccept, ipc.MethodProposalsAttach, ipc.MethodProposalsDismiss,
 			ipc.MethodProposalsAssociate, ipc.MethodProposalsSeparate, ipc.MethodContextItemsRecord,
-			ipc.MethodReviewsSet, ipc.MethodReviewsResolve, ipc.MethodContextMarkSeen)
+			ipc.MethodReviewsSet, ipc.MethodReviewsResolve, ipc.MethodContextMarkSeen,
+			ipc.MethodContextFeedback)
 	}
 	// A refresh reads what the schedule would read, only sooner, and
 	// accepting or dismissing a proposal is ordinary capture, both part
@@ -103,7 +104,7 @@ func clientMethods(scopes domain.Scopes) []string {
 	// how, an administrative control.
 	// The admin scope also manages notification channels.
 	if scopes.Has(domain.ScopeAdmin) {
-		out = append(out, ipc.MethodSourcesSetSchedule, ipc.MethodSourcesAdd, ipc.MethodSourcesSetToken)
+		out = append(out, ipc.MethodSourcesSetSchedule, ipc.MethodSourcesAdd, ipc.MethodSourcesSetToken, ipc.MethodSourcesMetrics)
 		out = append(out, ipc.ChannelMethods()...)
 		out = append(out, ipc.CredentialMethods()...)
 	}

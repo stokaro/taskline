@@ -164,7 +164,7 @@ func TestAnInspectionReportsASessionItCannotClose(t *testing.T) {
 			handler.ServeHTTP(w, r)
 			return w.Result(), nil
 		})}
-		out, timedOut, err := inspectHTTPVersion(t.Context(), "https://example.test/mcp", client, legacyProtocol)
+		out, timedOut, err := inspectHTTPVersion(t.Context(), "https://example.test/mcp", client, legacyProtocol, nil)
 		qt.Check(t, timedOut, qt.IsFalse)
 		qt.Check(t, ended, qt.Equals, 1)
 		if closes {

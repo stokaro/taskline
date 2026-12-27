@@ -145,6 +145,12 @@ Taskline uses the system's own entry points so that capture and switching work f
 
 The main window supports dragging from empty background areas as well as native window chrome. [AppKit window dragging](https://developer.apple.com/documentation/appkit/nswindow/ismovablebywindowbackground), checked 2026-11-30.
 
+### Sharing a web page
+
+The [Share extension](https://developer.apple.com/library/archive/documentation/General/Conceptual/ExtensibilityPG/Share.html) accepts one web URL. It asks [NSWorkspace](https://developer.apple.com/documentation/appkit/nsworkspace/open(_:withapplicationat:configuration:completionhandler:)) to open the request in its containing Taskline app (Apple references checked 2026-12-27). The app treats all incoming URLs as untrusted. It accepts HTTP and HTTPS pages up to 2,048 bytes without embedded credentials. It displays the page address and asks before adding it to Quick Capture.
+
+The page joins the draft details without replacing typed text. Clearing those details removes the pending links too. Return queues the task. After the core accepts it, the outbox sends one link command per distinct shared page. A helper without link support keeps the address in the task details. Sharing alone cannot save a task, start Gather, choose an organization or open the page.
+
 ## 11. Current context and attention (increment 1C)
 
 These interactions implement [current context](current-context.md), with [incremental refresh](refresh-and-reconciliation.md) in the background. They use the existing list, detail and context surfaces; no additional mandatory planning dashboard is introduced.

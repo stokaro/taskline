@@ -99,6 +99,11 @@ $ taskline source set-token 0d8bcce3-3789-4dad-a51d-c5ec8b0b0281
 Stored the token for source 0d8bcce3-3789-4dad-a51d-c5ec8b0b0281
 exit 0
 
+$ taskline source set-token --profile 0d8bcce3-3789-4dad-a51d-c5ec8b0b0281
+> sources.set_token {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","connection_id":"0d8bcce3-3789-4dad-a51d-c5ec8b0b0281","profile":true,"token":"e30"}
+Stored the token for source 0d8bcce3-3789-4dad-a51d-c5ec8b0b0281
+exit 0
+
 $ taskline source set-token 0d8bcce3-3789-4dad-a51d-c5ec8b0b0281 --json
 > sources.set_token {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","connection_id":"0d8bcce3-3789-4dad-a51d-c5ec8b0b0281","token":"synthetic-source-token"}
 {

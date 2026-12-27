@@ -44,6 +44,16 @@ targets:
     sources:
       - path: TasklineKit
 
+  TasklineShare:
+    type: app-extension
+    platform: macOS
+    configFiles:
+      Debug: Config/Share.xcconfig
+      Release: Config/Share.xcconfig
+    sources:
+      - path: Share
+      - path: TasklineKit/Model/SharedPage.swift
+
   Taskline:
     type: application
     platform: macOS
@@ -55,6 +65,9 @@ targets:
     dependencies:
       - target: TasklineKit
       - package: KeyboardShortcuts
+      - target: TasklineShare
+        embed: true
+        link: false
     postBuildScripts:
       # Runs before Xcode signs the app, so the app's signature covers the
       # signed helper (docs/architecture.md §8).

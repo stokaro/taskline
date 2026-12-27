@@ -2,6 +2,7 @@ package local_test
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
@@ -69,6 +70,11 @@ func (r *recorder) GetSourceConnection(
 	})
 	r.c.Assert(err, qt.IsNil)
 	return source, r.fail
+}
+
+func (r *recorder) SourceMetrics(_ context.Context, _ application.Actor, ws domain.WorkspaceID) (application.ReviewMetrics, error) {
+	r.note("SourceMetrics", ws)
+	return application.ReviewMetrics{Accepted: 2}, r.fail
 }
 
 func (r *recorder) ListSourceOverview(
@@ -378,6 +384,7 @@ func succeeding() []exchange {
 	model := `"model":"example","endpoint":"https://example.test/v1"`
 	return []exchange{
 		{ipc.MethodSourcesList, ""},
+		{ipc.MethodSourcesMetrics, ""},
 		{ipc.MethodSourcesRuns, withSource},
 		{ipc.MethodSourcesSetSchedule, scheduleParams("3600")},
 		{ipc.MethodSourcesRefresh, withKey + withSource},
@@ -416,6 +423,7 @@ func succeeding() []exchange {
 		{ipc.MethodContextItemsRecord, withKey + withTask + `,"expected_revision":1,"observed_at":"2026-12-01T09:00:00Z",
 			"statement":{"kind":"fact","state":"current","text":"Due Friday","evidence":[{"evidence_id":"` + recordedID + `","revision":2}]}`},
 		{ipc.MethodContextChanges, withTask + `,"after":3,"limit":5`},
+		{ipc.MethodContextFeedback, withKey + withTask + `,"change_ids":[4,5],"action":"suppress"`},
 		{ipc.MethodContextMarkSeen, withKey + withTask + `,"change_ids":[4,5]`},
 	}
 }
@@ -457,7 +465,7 @@ func TestRequestsThatNeverReachACommand(t *testing.T) {
 	r, s := recorded(c, func(*local.Config) {})
 	calls := make([]exchange, 0, 2*len(succeeding()))
 	for _, x := range succeeding() {
-		if x.method != ipc.MethodCredentialsList && x.method != ipc.MethodSourcesList {
+		if x.method != ipc.MethodCredentialsList && x.method != ipc.MethodSourcesList && x.method != ipc.MethodSourcesMetrics {
 			calls = append(calls, exchange{x.method, badWorkspace})
 		}
 		calls = append(calls, exchange{x.method, unknown})
@@ -560,4 +568,36 @@ func TestStoredKeysReportASecretStoreFailure(t *testing.T) {
 	got = r.transcript(s, []exchange{{ipc.MethodSourcesSetToken, `,"connection_id":"` + recordedID + `","token":"synthetic-token"`}})
 	c.Assert(got, qt.Contains, "could not save the source token")
 	c.Assert(logs.find("source secret store call failed"), qt.HasLen, 1)
+}
+
+func (r *recorder) RecordContextFeedback(
+	_ context.Context, _ application.Actor, cmd application.ContextFeedback,
+) (application.MutationResult, error) {
+	return r.done("RecordContextFeedback", cmd)
+}
+
+func TestLocalProfileUsesASeparateSecret(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	r, s := recorded(c, func(*local.Config) {})
+	profile := `{"account":"example","provider":"github","resource":"repo:example/project","endpoint":"https://example.test",` +
+		`"tool":"read","definition_sha256":"` + strings.Repeat("a", 64) + `"}`
+	encoded := base64.RawStdEncoding.EncodeToString([]byte(profile))
+	params := `,"connection_id":"` + recordedID + `","profile":true,"token":"` + encoded + `"`
+	got := r.transcript(s, []exchange{{ipc.MethodSourcesSetToken, params}})
+	c.Assert(got, qt.Contains, recordedID+"/profile "+profile)
+	c.Assert(got, qt.Not(qt.Contains), recordedID+" "+encoded)
+}
+
+func TestSourceCountersCannotBeMixedWithAGatherQuery(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	r, s := recorded(c, func(*local.Config) {})
+	got := r.transcript(s, []exchange{
+		{ipc.MethodSourcesList, `,"include_metrics":true`},
+		{ipc.MethodSourcesList, `,"include_metrics":true,"gather_task_id":"` + taskA + `"`},
+	})
+	c.Assert(got, qt.Contains, `"metrics":{"pending":0,"accepted":2`)
+	c.Assert(got, qt.Contains, "review metrics apply to the entire workspace")
+	c.Assert(r.calls, qt.HasLen, 0)
 }

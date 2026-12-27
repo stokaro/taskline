@@ -1656,6 +1656,17 @@
           "format": "date-time",
           "type": "string"
         },
+        "deferred_until": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "feedback": {
+          "type": "string"
+        },
+        "feedback_reason": {
+          "maxLength": 200,
+          "type": "string"
+        },
         "source": {
           "$ref": "#/$defs/ContextEvidenceRef"
         },
@@ -1684,6 +1695,9 @@
         "group_id": {
           "format": "uuid",
           "type": "string"
+        },
+        "held": {
+          "type": "boolean"
         },
         "limit": {
           "maximum": 20,
@@ -1814,6 +1828,55 @@
       "required": [
         "evidence_id",
         "revision"
+      ],
+      "type": "object"
+    },
+    "ContextFeedbackParams": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "change_ids": {
+          "items": {
+            "type": "integer"
+          },
+          "maxItems": 20,
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "defer_seconds": {
+          "maximum": 2592000,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "group_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "reason": {
+          "maxLength": 200,
+          "type": "string"
+        },
+        "task_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "idempotency_key",
+        "change_ids",
+        "action"
       ],
       "type": "object"
     },
@@ -3954,6 +4017,13 @@
     "ListSourcesParams": {
       "additionalProperties": false,
       "properties": {
+        "gather_task_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "include_metrics": {
+          "type": "boolean"
+        },
         "workspace_id": {
           "format": "uuid",
           "type": "string"
@@ -3971,6 +4041,9 @@
             "$ref": "#/$defs/SourceConnection"
           },
           "type": "array"
+        },
+        "metrics": {
+          "$ref": "#/$defs/ReviewMetrics"
         },
         "schedules": {
           "items": {
@@ -5049,6 +5122,10 @@
           "format": "uuid",
           "type": "string"
         },
+        "gather_task_id": {
+          "format": "uuid",
+          "type": "string"
+        },
         "idempotency_key": {
           "format": "uuid",
           "type": "string"
@@ -5446,6 +5523,93 @@
         "time_zone",
         "started_at",
         "updated_at"
+      ],
+      "type": "object"
+    },
+    "ReviewMetrics": {
+      "properties": {
+        "accepted": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "acquisition_attempts": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "acquisition_charged": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "analysis_attempts": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "analysis_charged": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "associations": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "changes_seen": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "deferred": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "dismissed": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "open_reservations": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "pending": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "reminder_occurrences": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "review_commands": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "separations": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "suppressed": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "unmeasured_attempts": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "pending",
+        "accepted",
+        "dismissed",
+        "associations",
+        "separations",
+        "changes_seen",
+        "deferred",
+        "suppressed",
+        "reminder_occurrences",
+        "review_commands",
+        "acquisition_attempts",
+        "acquisition_charged",
+        "analysis_attempts",
+        "analysis_charged",
+        "unmeasured_attempts",
+        "open_reservations"
       ],
       "type": "object"
     },
@@ -6039,6 +6203,9 @@
           "format": "uuid",
           "type": "string"
         },
+        "profile": {
+          "type": "boolean"
+        },
         "token": {
           "maxLength": 16384,
           "minLength": 1,
@@ -6184,6 +6351,19 @@
         "resources",
         "access_profile_id",
         "created_at"
+      ],
+      "type": "object"
+    },
+    "SourceMetricsParams": {
+      "additionalProperties": false,
+      "properties": {
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id"
       ],
       "type": "object"
     },
@@ -7837,6 +8017,10 @@
         "params": "#/$defs/ContextChangesParams",
         "result": "#/$defs/ContextChangesResult"
       },
+      "context.feedback": {
+        "params": "#/$defs/ContextFeedbackParams",
+        "result": "#/$defs/MutationResult"
+      },
       "context.get": {
         "params": "#/$defs/GetContextParams",
         "result": "#/$defs/GetContextResult"
@@ -8044,6 +8228,10 @@
       "sources.list": {
         "params": "#/$defs/ListSourcesParams",
         "result": "#/$defs/ListSourcesResult"
+      },
+      "sources.metrics": {
+        "params": "#/$defs/SourceMetricsParams",
+        "result": "#/$defs/ReviewMetrics"
       },
       "sources.refresh": {
         "params": "#/$defs/RefreshSourceParams",

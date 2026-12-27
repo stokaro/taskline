@@ -47,6 +47,7 @@ func changeTools() []forwarded {
 		{mcp.ToolContextItemsRecord, ipc.MethodContextItemsRecord, `{"id":"ID","group_id":"ID","expected_revision":1,
 			"observed_at":"2026-12-01T09:00:00Z","statement":{"kind":"fact","state":"current","text":"Due Friday",
 			"evidence":[{"evidence_id":"ID","revision":2}]}}`},
+		{mcp.ToolContextFeedback, ipc.MethodContextFeedback, `{"task_id":"ID","change_ids":[4,5],"action":"suppress"}`},
 		{mcp.ToolContextMarkSeen, ipc.MethodContextMarkSeen, `{"task_id":"ID","change_ids":[4,5]}`},
 		{mcp.ToolReviewsSet, ipc.MethodReviewsSet, `{"task_id":"ID","expected_revision":1,"review_at":"2026-12-01T09:00:00Z",
 			"time_zone":"UTC","alert":true,"predicate":{"kind":"object_closed","connection_id":"ID","resource":"list","external_id":"42"}}`},

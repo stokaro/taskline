@@ -360,3 +360,34 @@ func TestRenewedLeaseInTheStore(t *testing.T) {
 	c.Assert(s.LeaseUntil, qt.Equals, until)
 	c.Assert(s.NextAt, qt.Equals, until)
 }
+
+func TestGatherRechecksTheSavedNoteWhenItQueuesWork(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newCollectionEnv(c, fake.Config{})
+	e.setSchedule(c, 0, schedule.Schedule{Kind: schedule.KindInterval, Every: time.Hour}, 0)
+	task := reviewTask(c, e.provenanceEnv, "Compare the rollout plans")
+	plan := func(n int) {
+		c.Helper()
+		got, err := e.svc.GatherSources(bounded(c), e.owner, e.ws, task.ID())
+		c.Assert(err, qt.IsNil)
+		c.Assert(got.Scopes, qt.HasLen, n)
+		c.Assert(got.Connections, qt.HasLen, n)
+	}
+	plan(0)
+	e.assign(c, task.ID(), 1, domain.TaskOrganization{Assignment: domain.AssignmentExplicit, ID: e.acme})
+	plan(1)
+	request := application.RefreshSource{Workspace: e.ws, Connection: e.conn.ID(), Resource: e.resource, GatherTask: task.ID(), Key: e.f.key()}
+	e.assign(c, task.ID(), 2, domain.TaskOrganization{Assignment: domain.AssignmentExplicit, ID: e.beta})
+	_, err := e.svc.RefreshSource(bounded(c), e.owner, request)
+	c.Assert(err, qt.ErrorIs, application.ErrForbidden)
+	plan(0)
+	e.assign(c, task.ID(), 3, domain.TaskOrganization{Assignment: domain.AssignmentExplicit, ID: e.acme})
+	request.Key = e.f.key()
+	_, err = e.svc.RefreshSource(bounded(c), e.owner, request)
+	c.Assert(err, qt.IsNil)
+	again, err := e.svc.RefreshSource(bounded(c), e.owner, request)
+	c.Assert(err, qt.IsNil)
+	c.Assert(again.Replayed, qt.IsTrue)
+	c.Assert(readTaskWithReview(c, e.provenanceEnv, task.ID()).Task.Revision(), qt.Equals, domain.Revision(4))
+}

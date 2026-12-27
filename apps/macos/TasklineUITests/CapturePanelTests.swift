@@ -88,6 +88,34 @@ final class CapturePanelTests: XCTestCase {
         taskline.quit()
     }
 
+    @MainActor
+    func testGatherKeepsTheNoteWithoutConfiguredSources() throws {
+        let taskline = try TestApp("panel-gather", welcomeShown: true)
+        addTeardownBlock { @MainActor in taskline.finish() }
+        taskline.useQuickCaptureShortcut()
+        let app = taskline.app
+        app.launch()
+        XCTAssert(taskline.windowCapture.waitForExistence(timeout: 15))
+        app.typeKey("w", modifierFlags: .command)
+        taskline.openPanel(from: taskline.bringFinderToFront())
+        let gather = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Gather")).firstMatch
+        XCTAssert(gather.waitForExistence(timeout: 10), "Quick Capture did not expose Gather")
+        gather.click()
+        taskline.panelCapture.click()
+        taskline.panelCapture.typeText("Review the launch plan\r")
+        XCTAssert(taskline.panelCapture.waitForNonExistence(timeout: 10))
+        taskline.showWindowWithAllTasks()
+        let row = taskline.rows("Review the launch plan").firstMatch
+        XCTAssert(row.waitForExistence(timeout: 30))
+        row.click()
+        app.typeKey("i", modifierFlags: [.option, .command])
+        XCTAssert(app.staticTexts["Information to Collect"].waitForExistence(timeout: 10))
+        XCTAssert(app.staticTexts["No Eligible Sources"].waitForExistence(timeout: 10))
+        XCTAssert(app.buttons["Gather"].waitForExistence(timeout: 10), "Gather must allow a retry")
+        XCTAssertFalse(app.buttons["Attach Evidence"].exists, "no evidence is available without sources")
+        taskline.quit()
+    }
+
     /// The shortcut Settings proposes, once taken, opens the panel over
     /// another app. The other tests set a shortcut of their own; this one
     /// registers the proposal, the first free one of

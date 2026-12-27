@@ -5,6 +5,35 @@ import Testing
 
 @Suite("Capture proposal wire format")
 struct ProposalFixtureTests {
+    @Test func aSuggestedLinkStaysSeparateFromReviewedAssociations() throws {
+        let fixture = """
+            {
+                "proposal": {
+                    "id": "p1", "revision": 3, "kind": "new_task", "state": "pending", "evidence_id": "e1",
+                    "created_at": "2026-11-30T09:00:00Z", "updated_at": "2026-11-30T12:00:00Z"
+                },
+                "evidence": {"title": "Identical title"},
+                "source": {"provider": "github", "resource": "northwind/warehouse"}
+            }
+            """
+        let base = try JSONDecoder().decode(IPC.ListedProposal.self, from: Data(fixture.utf8))
+        let task = IPC.ListedProposal.TaskMatch(id: "t1", revision: 1, title: "Packing list", status: .open)
+        func mention(_ id: String, candidate: String? = nil, suggest: Bool = false) -> IPC.ListedProposal {
+            var proposal = base.proposal
+            proposal.id = id
+            proposal.evidenceID = "e-" + id
+            return IPC.ListedProposal(
+                proposal: proposal, evidence: base.evidence, source: base.source, matchingTask: suggest ? task : nil,
+                reviewGroup: nil, candidate: candidate.map { .init(id: $0, taskID: task.id, task: task) })
+        }
+        let groups = ProposalReviewGroup.groups([
+            mention("p2", candidate: "a"), mention("p3", suggest: true), base,
+            mention("p4", candidate: "b"), mention("p5", suggest: true),
+        ])
+        #expect(groups.map(\.id) == [.linked("t1"), .suggested("t1"), .rule(nil)])
+        #expect(groups.map { $0.proposals.map(\.id) } == [["p2", "p4"], ["p3", "p5"], ["p1"]])
+    }
+
     @Test func showsTruncatedEvidenceWithTheSourceAndUsesTheDisplayedRevision() throws {
         let fixture = """
             {

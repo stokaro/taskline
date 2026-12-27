@@ -33,6 +33,8 @@ func (s *Server) contextHandler(method string) handlerFunc {
 		return s.recentContexts
 	case ipc.MethodContextChanges:
 		return s.contextChanges
+	case ipc.MethodContextFeedback:
+		return s.contextFeedback
 	case ipc.MethodContextMarkSeen:
 		return s.markContextSeen
 	case ipc.MethodContextItemsGet:

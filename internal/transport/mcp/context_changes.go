@@ -13,6 +13,7 @@ import (
 // Tools for reading and explicitly acknowledging one context's changes.
 const (
 	ToolContextChanges  = "context_changes"
+	ToolContextFeedback = "context_feedback"
 	ToolContextMarkSeen = "context_mark_seen"
 )
 
@@ -20,11 +21,14 @@ const memberContextChangeIDs = "change_ids"
 
 func contextChangesTool() *mcpsdk.Tool {
 	input := targetArgs()
+	input["held"] = described(typed("boolean"), "Show only deferred and suppressed changes.")
 	input["after"] = described(integerArg(1), "Continue after the last change ID from the previous page.")
 	input[memberLimit] = integerArg(1).with("maximum", application.MaxContextChanges)
 	row := object(schema{
 		"change_id": integer(1), "changed_at": timestamp(), memberContextStatement: contextItemViewSchema(),
 		"source": contextEvidenceRefSchema(), "source_url": str().with("format", "uri"),
+		"feedback": enum([]string{"defer", "suppress", "restore"}), "feedback_reason": str().with("maxLength", 200),
+		"deferred_until": timestamp(),
 	}, "change_id", "changed_at", memberContextStatement)
 	return &mcpsdk.Tool{
 		Name: ToolContextChanges, Title: "Read unseen context changes",
@@ -78,4 +82,34 @@ func runContextMarkSeen(ctx context.Context, b *bridge, args jsontext.Value) (an
 	p.WorkspaceID, p.IdempotencyKey = b.workspaceOr(p.WorkspaceID), key
 	p.TaskID, p.GroupID = uuidArg(p.TaskID), uuidArg(p.GroupID)
 	return b.mutate(ctx, ipc.MethodContextMarkSeen, key, p)
+}
+
+func contextFeedbackTool() *mcpsdk.Tool {
+	input := targetArgs()
+	ids := array(integerArg(1)).with("minItems", 1).with("maxItems", application.MaxContextChanges).with("uniqueItems", true)
+	input[memberContextChangeIDs], input[memberKey] = ids, idempotencyArg()
+	input["action"] = enum([]string{"defer", "suppress", "restore"})
+	input["defer_seconds"] = integerArg(1).with("maximum", 2592000)
+	input["reason"] = str().with("maxLength", 200)
+	return &mcpsdk.Tool{
+		Name: ToolContextFeedback, Title: "Manage the context review queue",
+		Description:  "Defer by defer_seconds, suppress or restore previously exposed changes without marking them seen. " + targetRule,
+		InputSchema:  inputOf("context", input, memberContextChangeIDs, "action"),
+		OutputSchema: contextMarkSeenTool().OutputSchema,
+		Annotations:  &mcpsdk.ToolAnnotations{DestructiveHint: new(false), IdempotentHint: true, OpenWorldHint: new(false)},
+	}
+}
+
+func runContextFeedback(ctx context.Context, b *bridge, args jsontext.Value) (any, error) {
+	var p ipc.ContextFeedbackParams
+	if err := decode(args, &p); err != nil {
+		return nil, err
+	}
+	key, err := b.keyOr(p.IdempotencyKey)
+	if err != nil {
+		return nil, err
+	}
+	p.WorkspaceID, p.IdempotencyKey = b.workspaceOr(p.WorkspaceID), key
+	p.TaskID, p.GroupID = uuidArg(p.TaskID), uuidArg(p.GroupID)
+	return b.mutate(ctx, ipc.MethodContextFeedback, key, p)
 }

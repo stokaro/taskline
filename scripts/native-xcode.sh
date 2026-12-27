@@ -89,7 +89,7 @@ helper=build/helper/taskline
 # Another build of the same source, which the upgrade tests install over the
 # bundled one; stripping the symbol table is enough to make it differ.
 helper_next=build/helper/taskline-next
-sources=("$app_dir/Taskline" "$app_dir/TasklineKit" "$app_dir/TasklineKitTests" "$app_dir/NotificationHost"
+sources=("$app_dir/Share" "$app_dir/Taskline" "$app_dir/TasklineKit" "$app_dir/TasklineKitTests" "$app_dir/NotificationHost"
 	"$app_dir/NotificationTests" "$app_dir/TasklineUITests" "$app_dir/Tools")
 # Every scheme, so a build covers every target: the app and its unit tests,
 # the notification smoke tests and the UI tests.
@@ -1300,6 +1300,7 @@ app() {
 	app_bundle=$dd/Build/Products/Release/Taskline.app
 	codesign --verify --deep --strict "$app_bundle"
 	codesign --verify --strict "$app_bundle/Contents/Helpers/taskline"
+	codesign --verify --strict "$app_bundle/Contents/PlugIns/TasklineShare.appex"
 	# What signed it, without the certificate's name, which names a person.
 	if codesign -dv "$app_bundle" 2>&1 | grep -q '^Signature=adhoc'; then
 		note "signed ad hoc (no DEVELOPMENT_TEAM in apps/macos/Config/Local.xcconfig)"

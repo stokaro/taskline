@@ -54,6 +54,8 @@ public struct PendingMutation: Codable, Hashable, Sendable, Identifiable {
     /// moved the change onto the revision the app's own earlier changes
     /// left. Absent in files of earlier builds.
     public var rebasedFrom: Int64?
+    public var gatherAfterSave: Bool?
+    var sharedPages: [String]?
 
     public init(id: String, kind: Kind, queuedAt: Date, origin: String? = nil, rebasedFrom: Int64? = nil) {
         self.id = id
@@ -190,6 +192,7 @@ public struct Draft: Codable, Hashable, Sendable {
     public var groupID: String?
     public var organization: OrganizationChoice?
     public var collectionGuide: Bool?
+    var sharedPages: [String]?
 
     public init(text: String = "", key: String = UUID().uuidString.lowercased(), details: String = "") {
         self.text = text
@@ -203,7 +206,7 @@ public struct Draft: Codable, Hashable, Sendable {
     var hasContent: Bool { !text.isEmpty || !details.isEmpty }
 
     public enum CodingKeys: String, CodingKey {
-        case text, key, details, groupID, organization, collectionGuide
+        case text, key, details, groupID, organization, collectionGuide, sharedPages
     }
 
     /// A draft written before details existed has none.
@@ -215,6 +218,7 @@ public struct Draft: Codable, Hashable, Sendable {
         groupID = try container.decodeIfPresent(String.self, forKey: .groupID)
         organization = try container.decodeIfPresent(OrganizationChoice.self, forKey: .organization)
         collectionGuide = try container.decodeIfPresent(Bool.self, forKey: .collectionGuide)
+        sharedPages = try container.decodeIfPresent([String].self, forKey: .sharedPages)
     }
 
     /// Details are written only when there are some, so a state without
@@ -227,6 +231,7 @@ public struct Draft: Codable, Hashable, Sendable {
         try container.encodeIfPresent(groupID, forKey: .groupID)
         try container.encodeIfPresent(organization, forKey: .organization)
         try container.encodeIfPresent(collectionGuide, forKey: .collectionGuide)
+        try container.encodeIfPresent(sharedPages, forKey: .sharedPages)
     }
 
     mutating func restoreCaptureDestination(_ params: IPC.CreateTaskParams) {
@@ -431,6 +436,7 @@ public struct AppState: Codable, Hashable, Sendable {
     public var drafts: [String: Draft] = [:]
     /// Destinations whose Quick Capture defaults to Remind. An empty ID is Inbox.
     public var collectionGuideGroups: [String] = []
+    var assistance = AssistancePreferences()
     public var outbox: [PendingMutation] = []
     public var window = WindowState()
     /// The list the menu popover shows; its selection is not used. Absent
@@ -444,6 +450,7 @@ public struct AppState: Codable, Hashable, Sendable {
     public init() {}
 
     public enum CodingKeys: String, CodingKey {
+        case assistance
         case version, welcomeShown, drafts, outbox, window, menu, deliveries, collectionGuideGroups
     }
 
@@ -453,6 +460,8 @@ public struct AppState: Codable, Hashable, Sendable {
         welcomeShown = (try? container.decodeIfPresent(Bool.self, forKey: .welcomeShown)) ?? false
         drafts = (try? container.decodeIfPresent([String: Draft].self, forKey: .drafts)) ?? [:]
         collectionGuideGroups = (try? container.decodeIfPresent([String].self, forKey: .collectionGuideGroups)) ?? []
+        assistance =
+            (try? container.decodeIfPresent(AssistancePreferences.self, forKey: .assistance)) ?? AssistancePreferences()
         window = (try? container.decodeIfPresent(WindowState.self, forKey: .window)) ?? WindowState()
         menu = (try? container.decodeIfPresent(WindowState.self, forKey: .menu)) ?? WindowState()
         deliveries = (try? container.decodeIfPresent(DeliveryLedger.self, forKey: .deliveries)) ?? DeliveryLedger()
@@ -469,6 +478,7 @@ public struct AppState: Codable, Hashable, Sendable {
         if !collectionGuideGroups.isEmpty {
             try container.encode(collectionGuideGroups, forKey: .collectionGuideGroups)
         }
+        if assistance != AssistancePreferences() { try container.encode(assistance, forKey: .assistance) }
         try container.encode(outbox, forKey: .outbox)
         // Written only once it differs from the default, so a file of a
         // version without it reads and writes back unchanged.
