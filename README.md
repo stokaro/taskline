@@ -11,7 +11,11 @@
 
 A native macOS task companion that keeps commitments visible, collects actionable work from the tools you already use, and maintains current project context as evidence changes.
 
-**Phase 1 is in development.** [Build the macOS app from source](CONTRIBUTING.md). Local tasks work without an account. [Source collection](docs/api-and-mcp.md) and optional AI processing are under development. The [verification and recovery notes](docs/measurements/phase-1.md) list tested paths and open release checks. There is no released binary yet.
+**The macOS app builds from source on Apple Silicon with macOS 26 or later.** [Build and run it](CONTRIBUTING.md#building-the-mac-app). There is no released binary yet.
+
+Capture, search, reminders, resume notes and Open Quickly work with local SQLite storage. The bundled Go helper also serves the CLI and MCP. No account or model key is required for daily tasks.
+
+Optional [source connections](docs/api-and-mcp.md) can read GitHub, Gmail, Slack, Jira and Linear. Collection coverage depends on the adapter and the selected scope. Inference adapters and reviewed proposals are in the tree. The [Phase 1 review](docs/phase-one-review.md) records the implementation before PR #91. The [verification and recovery notes](docs/measurements/phase-1.md) cover Gather, installed CLI selection and the remaining release checks. The server and web app are planned for Phase 2.
 
 **Taskline is source-available, not open source.** You may read the code and use Taskline for free for personal and other noncommercial purposes. Selling it, sharing copies, changing it, reusing any part of it and any commercial use are prohibited without written permission from the author. See [License](#license). Taskline is a working name.
 
@@ -117,19 +121,19 @@ The whole app is translated into Russian. Capture Task and Complete Task are App
 | 3 | OIDC users, scoped sharing, tenant isolation and CLI/MCP administration | [Multiuser and OIDC](https://github.com/stokaro/taskline/milestone/3) |
 | 4 | Administration UI over the established administrative commands | [Administration UI](https://github.com/stokaro/taskline/milestone/4) |
 
-## Proposed implementation shape
+## Architecture and plans
 
 SwiftUI/AppKit renders the desktop. A bundled Go executable owns task rules, persistence, policy, scheduling and integrations. In phase 1 it is a private local helper, not a server the user installs or configures. In phase 2 the same core can run as an optional server; a separate TypeScript web client uses its authenticated API. Remote workers run explicit, scoped jobs where authorized resources and credentials are available.
 
 SQLite is the local store. Server storage supports SQLite for a small single-user installation, with PostgreSQL introduced and verified before multiuser release. Storage choice does not change task identifiers or domain semantics.
 
-All capabilities described here are **planned** unless marked implemented. The initial automated check validates the planning artifacts only; application test obligations are specified in the quality plan.
+The [roadmap](docs/roadmap.md) describes the target product. The [implementation review](docs/phase-one-review.md) links to code, tests and open issues for each Phase 1 task.
 
 ## Development approach
 
 Start with the Phase 1A vertical slice in the [roadmap](docs/roadmap.md), then follow the dependency graph in [planning/backlog.json](planning/backlog.json). See [AGENTS.md](AGENTS.md) and [CONTRIBUTING.md](CONTRIBUTING.md). Do not replace the native desktop with a web view or require cloud setup to complete the first task.
 
-Validate the plan with: python3 scripts/validate_plan.py
+Run `make check` during development and `make ci` before pushing. Run `python3 scripts/validate_plan.py` to validate the plan alone. See [testing and release checks](docs/quality-and-testing.md) for the macOS and mutation suites.
 
 ## Costs and distribution
 
