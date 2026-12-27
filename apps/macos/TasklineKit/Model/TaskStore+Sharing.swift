@@ -1,6 +1,13 @@
 import Foundation
 
 extension TaskStore {
+    /// The acknowledged placement of a task created by Quick Capture.
+    public struct PanelCaptureReceipt: Equatable, Sendable {
+        public let taskID: String
+        let revision: Int64
+        public let groupID: String?
+    }
+
     /// The user still chooses the title and destination and sends the
     /// draft. Keep its page visible in the details even on an older core.
     public func sharePage(_ page: URL) {
