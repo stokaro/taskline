@@ -31,6 +31,10 @@ final class OpenQuicklyTests: XCTestCase {
             taskline.app.typeKey("\(index + 1)", modifierFlags: .command)
             taskline.expectCard(title)
             taskline.app.typeKey(.escape, modifierFlags: [])
+            // Returning to the list requests focus on the next AppKit update.
+            let row = taskline.app.buttons.matching(identifier: "openQuickly.row").firstMatch
+            XCTAssert(row.waitForExistence(timeout: 10), "Escape did not leave the card for \(title)")
+            taskline.expectOpenQuicklyFocus()
             taskline.app.typeKey(.escape, modifierFlags: [])
             XCTAssert(taskline.openQuicklyField.waitForNonExistence(timeout: 10), "Escape did not close the panel")
         }
@@ -235,6 +239,10 @@ extension TestApp {
     func openQuickly() {
         app.typeKey("o", modifierFlags: [.shift, .command])
         XCTAssert(openQuicklyField.waitForExistence(timeout: 10), "Shift+Cmd+O did not open Open Quickly")
+        expectOpenQuicklyFocus()
+    }
+
+    func expectOpenQuicklyFocus() {
         let focused = XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "hasKeyboardFocus == true"), object: openQuicklyField)
         XCTAssertEqual(XCTWaiter().wait(for: [focused], timeout: 5), .completed, "the search field has no focus")
