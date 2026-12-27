@@ -171,8 +171,11 @@ struct ContextChangesSection: View {
             changes.removeAll { ids.contains($0.id) }
             problem = nil
         } catch {
-            if !Task.isCancelled {
-                problem = decision == nil ? "Could not mark the change as seen." : "Could not update the review queue."
+            guard !Task.isCancelled else { return }
+            if decision == nil {
+                problem = "Could not mark the change as seen."
+            } else {
+                problem = "Could not update the review queue."
             }
         }
     }
