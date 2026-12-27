@@ -1,6 +1,26 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Linked Task" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Связанная задача"
+          }
+        }
+      }
+    },
+    "Possible Task Match" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Возможное совпадение с задачей"
+          }
+        }
+      }
+    },
     "Add Link to Quick Capture?" : {
       "localizations" : {
         "ru" : {

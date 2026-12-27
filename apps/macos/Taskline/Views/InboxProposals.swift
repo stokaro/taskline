@@ -10,16 +10,6 @@ struct InboxProposals: View {
         let decision: TaskStore.ProposalDecision
     }
 
-    private struct ReviewGroup: Identifiable {
-        enum Key: Hashable {
-            case candidate(String)
-            case rule(String?)
-        }
-
-        let id: Key
-        let proposals: [IPC.ListedProposal]
-    }
-
     @Environment(TaskStore.self) private var store
     @State private var proposals: [IPC.ListedProposal] = []
     @State private var more = false
@@ -82,12 +72,8 @@ struct InboxProposals: View {
             } else {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 12) {
-                        ForEach(reviewGroups) { group in
-                            groupTitle(group.id)
-                            ForEach(group.proposals) { proposal in
-                                proposalRow(proposal)
-                                Divider()
-                            }
+                        ForEach(ProposalReviewGroup.groups(proposals)) { group in
+                            reviewGroup(group)
                         }
                         if more {
                             Button("Load More") { Task { await load(after: proposals.last?.id) } }
@@ -116,28 +102,52 @@ struct InboxProposals: View {
         .accessibilityIdentifier("inbox.proposals")
     }
 
-    private var reviewGroups: [ReviewGroup] {
-        let grouped = Dictionary(grouping: proposals, by: reviewKey)
-        var seen: Set<ReviewGroup.Key> = []
-        return proposals.compactMap { proposal in
-            let group = reviewKey(proposal)
-            guard seen.insert(group).inserted, let members = grouped[group] else { return nil }
-            return ReviewGroup(id: group, proposals: members)
+    @ViewBuilder
+    private func reviewGroup(_ group: ProposalReviewGroup) -> some View {
+        switch group.id {
+        case .rule(let name):
+            if let name { Text(verbatim: name).font(.title3).accessibilityAddTraits(.isHeader) }
+            evidenceRows(group)
+        case .candidate, .linked, .suggested:
+            if group.proposals.count > 1 {
+                DisclosureGroup {
+                    evidenceRows(group)
+                } label: {
+                    groupTitle(group)
+                }
+            } else {
+                groupTitle(group)
+                evidenceRows(group)
+            }
         }
     }
 
-    private func reviewKey(_ proposal: IPC.ListedProposal) -> ReviewGroup.Key {
-        if let candidate = proposal.candidate { return .candidate(candidate.id) }
-        return .rule(proposal.reviewGroup)
+    private func evidenceRows(_ group: ProposalReviewGroup) -> some View {
+        ForEach(group.proposals) { item in
+            proposalRow(item)
+            Divider()
+        }
     }
 
-    @ViewBuilder
-    private func groupTitle(_ key: ReviewGroup.Key) -> some View {
-        switch key {
-        case .candidate:
-            Text("Related Proposals").font(.title3).accessibilityAddTraits(.isHeader)
-        case .rule(let name):
-            if let name { Text(verbatim: name).font(.title3).accessibilityAddTraits(.isHeader) }
+    private func groupTitle(_ group: ProposalReviewGroup) -> some View {
+        HStack {
+            VStack(alignment: .leading) {
+                switch group.id {
+                case .linked:
+                    Text("Linked Task")
+                    if let task = group.proposals.first?.candidate?.task { Text(verbatim: task.title) }
+                case .suggested:
+                    Text("Possible Task Match")
+                    if let task = group.proposals.first?.matchingTask { Text(verbatim: task.title) }
+                case .candidate, .rule:
+                    Text("Related Proposals")
+                }
+            }
+            .font(.headline)
+            Spacer()
+            Text(group.proposals.count, format: .number)
+                .accessibilityLabel(Text("Capture Proposals"))
+                .accessibilityValue(Text(group.proposals.count, format: .number))
         }
     }
 
