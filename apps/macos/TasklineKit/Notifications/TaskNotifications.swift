@@ -408,38 +408,47 @@ public final class TaskNotifications {
             now: time)
         center.removePendingNotificationRequests(withIdentifiers: plan.withdrawPending)
         center.removeDeliveredNotifications(withIdentifiers: plan.withdrawDelivered)
-        var failed: Set<String> = []
+        let requests = requests(for: plan)
+        var outstanding = Set(requests.map(\.identifier))
         defer { submitting.removeAll() }
-        for post in plan.post {
-            if post.fireAt != nil { submitting.append(post.group.identifier) }
+        for request in requests {
+            if request.fireAt != nil { submitting.append(request.identifier) }
             do {
-                try await center.schedule(request(for: post))
+                try await center.schedule(request)
+                outstanding.remove(request.identifier)
             } catch {
-                failed.insert(post.group.identifier)
-            }
-            // Sleep withdrew earlier requests. This one may have landed
-            // after the withdrawal, before a fresh listing can take over.
-            guard generation == sleepGeneration else {
-                center.removePendingNotificationRequests(withIdentifiers: [post.group.identifier])
-                return
+                // All occurrences of a refused banner or summary need another try.
             }
             guard !stopped else { return }
+            if generation != sleepGeneration {
+                // A request may have landed after sleep withdrew the others.
+                center.removePendingNotificationRequests(withIdentifiers: [request.identifier])
+                break
+            }
         }
+        let interrupted = generation != sleepGeneration
+        let announcements = plan.announcements
+        plan.ledger.deliveries.removeAll { delivery in
+            if let banner = announcements[delivery] { return outstanding.contains(banner) }
+            return delivery.state == .scheduled && (interrupted || outstanding.contains(delivery.id))
+        }
+        if source.deliveryLedger != plan.ledger { source.deliveryLedger = plan.ledger }
+        guard !interrupted else { return }
+        failedRequests = outstanding.count
+        let retry = outstanding.isEmpty ? nil : time.addingTimeInterval(Self.retryDelay)
+        schedule(check: [plan.nextCheck, retry].compactMap { $0 }.min(), from: time)
+    }
+
+    private func requests(for plan: ReminderPlan) -> [TaskNotificationRequest] {
+        var requests = plan.post.map { request(for: $0) }
         if let summary = plan.summary {
-            try? await center.schedule(
+            requests.append(
                 TaskNotificationRequest(
                     identifier: AlertIdentifier.summary, title: texts.missedTitle(summary.count),
                     body: texts.missedBody(summary.titles, summary.count), category: Self.summaryCategory,
                     members: [], fireAt: nil))
-            guard !stopped, generation == sleepGeneration else { return }
         }
-        // A request the system refused has no record, so the next
-        // reconcile hands it over again.
-        plan.ledger.deliveries.removeAll { failed.contains($0.id) }
-        failedRequests = failed.count
-        if source.deliveryLedger != plan.ledger { source.deliveryLedger = plan.ledger }
-        let retry = failed.isEmpty ? nil : time.addingTimeInterval(Self.retryDelay)
-        schedule(check: [plan.nextCheck, retry].compactMap { $0 }.min(), from: time)
+        return requests
     }
 
     /// How long after a request the system refused the adapter tries again.

@@ -312,6 +312,53 @@ struct NotificationAdapterTests {
         #expect(summary.request(now: now).trigger == nil)
     }
 
+    @Test func aRefusedSummaryKeepsEveryMissedAlertEligible() async {
+        let adapter = adapter()
+        center.state.withLock { $0.refused = [AlertIdentifier.summary] }
+        source.alerts = IPC.ListAlertsResult(
+            at: Timestamp(now), due: (1...5).map { alert("t-\($0)", "o-\($0)", in: -TimeInterval($0)) })
+        await adapter.reconcile()
+        #expect(adapter.failedRequests == 1)
+        #expect(adapter.hasPendingCheck)
+        #expect(source.deliveryLedger.isEmpty)
+        center.state.withLock { $0.refused = [] }
+        await adapter.reconcile()
+        await adapter.reconcile()
+        #expect(source.deliveryLedger.deliveries.count == 5)
+        #expect(center.state.withLock { $0.scheduled }.map(\.identifier) == [AlertIdentifier.summary])
+        #expect(!adapter.hasPendingCheck)
+    }
+
+    @Test func aRefusedTaskBannerKeepsAllItsOccurrencesEligible() async {
+        let adapter = adapter()
+        center.state.withLock { $0.refused = ["reminder.a.1"] }
+        source.alerts = IPC.ListAlertsResult(
+            at: Timestamp(now), due: [alert("first", "a", in: -60), alert("first", "b", in: -90)])
+        await adapter.reconcile()
+        #expect(source.deliveryLedger.isEmpty)
+        center.state.withLock { $0.refused = [] }
+        await adapter.reconcile()
+        #expect(source.deliveryLedger.deliveries.count == 2)
+        #expect(center.state.withLock { $0.scheduled.first?.members.count } == 2)
+    }
+
+    @Test func wakeOnlyRetriesTheMissedBannerThatWasNotSent() async {
+        let adapter = adapter()
+        source.alerts = IPC.ListAlertsResult(
+            at: Timestamp(now), due: [alert("first", "a", in: -60), alert("second", "b", in: -90)])
+        center.state.withLock { state in
+            state.beforeSchedule = {
+                adapter.prepareForSleep()
+                adapter.wake()
+            }
+        }
+        await adapter.reconcile()
+        #expect(source.deliveryLedger.deliveries.count == 1)
+        await adapter.reconcile()
+        #expect(source.deliveryLedger.deliveries.count == 2)
+        #expect(center.state.withLock { $0.scheduled }.map(\.identifier) == ["reminder.a.1", "reminder.b.1"])
+    }
+
     @Test func completeActsOnTheOccurrenceAndWithdrawsTheNotification() {
         let adapter = adapter()
         let response = TaskNotificationResponse(
