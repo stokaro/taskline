@@ -224,11 +224,11 @@ struct PanelDraftTests {
         #expect(restored.pendingCount == 0)
 
         restored.clearDraftDetails(.panel)
-        #expect(stateStore.load().drafts["panel"]?.details == "")
+        #expect(stateStore.load().drafts["panel"]?.details.isEmpty == true)
         restored.setDraft("Проверить план", for: .panel)
         #expect(stateStore.load().drafts["panel"]?.text == "Проверить план")
         restored.setDraft("", for: .panel)
-        #expect(stateStore.load().drafts["panel"]?.text == "")
+        #expect(stateStore.load().drafts["panel"]?.text.isEmpty == true)
     }
 
     @Test func unreadableEditsKeepTheLastSnapshot() throws {
@@ -272,7 +272,7 @@ struct PanelDraftTests {
         }
         // Simulate interruption just before the old edits are removed.
         try edits.write(to: stateStore.editsURL, options: .atomic)
-        #expect(stateStore.load().drafts["panel"]?.text == "")
+        #expect(stateStore.load().drafts["panel"]?.text.isEmpty == true)
         let queued = try Data(contentsOf: stateStore.url)
         store.setDraft("Next", for: .panel)
         store.setDraft("Next idea", for: .panel)
