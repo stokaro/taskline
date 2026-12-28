@@ -77,16 +77,36 @@ final class DragAndServicesTests: XCTestCase {
         app.launch()
         XCTAssert(taskline.windowCapture.waitForExistence(timeout: 15))
         taskline.showAllTasks()
-        let plants = taskline.rows("Water the plants").firstMatch
+        let expected = "Water the plants"
+        let plants = taskline.rows(expected).firstMatch
         XCTAssert(plants.waitForExistence(timeout: 30), "the store did not load")
         app.typeKey("j", modifierFlags: [.control, .shift, .command])
         XCTAssert(taskline.panelCapture.waitForExistence(timeout: 10), "the shortcut did not open the panel")
-        let middle = app.windows["capture.panel"].frame.midX
-        XCTAssert(NSScreen.screens.contains { abs($0.frame.midX - middle) <= 2 }, "the panel opened off center")
-        plants.drag(to: taskline.panelCapture)
-        XCTAssert(
-            taskline.waitForValue(taskline.panelCapture, "Water the plants"),
-            "the task dropped on the panel did not become its title; the drag held \(taskline.dragged)")
+        let panel = app.windows["capture.panel"].frame
+        XCTAssert(NSScreen.screens.contains { abs($0.frame.midX - panel.midX) <= 2 }, "the panel opened off center")
+        XCTAssertEqual(taskline.panelCapture.value as? String, "")
+
+        // Start on the visible title and travel diagonally so the first
+        // movement stays within the source row before crossing other rows.
+        let title = taskline.titles(expected).firstMatch
+        let start = title.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let end = taskline.panelCapture.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5))
+        XCTAssert(plants.frame.contains(start.screenPoint), "the title is outside its row")
+        XCTAssertFalse(panel.contains(start.screenPoint), "the panel covers the drag source")
+        XCTAssert(panel.contains(end.screenPoint), "the drop is outside the panel")
+
+        let board = NSPasteboard(name: .drag)
+        let before = board.changeCount
+        start.drag(to: end, holding: 1.5)
+        XCTAssertNotEqual(board.changeCount, before, "no task drag began")
+        // The source may have released its promised text at mouse-up.
+        // Check the actual drop even when that text is unavailable.
+        let offered = board.string(forType: .string)
+        let received = taskline.waitForValue(taskline.panelCapture, expected)
+        if let offered {
+            XCTAssertEqual(offered, expected, "the drag supplied the wrong task title")
+        }
+        XCTAssert(received, "the task dropped on the panel did not become its title. The drag held \(taskline.dragged)")
         app.typeKey(.escape, modifierFlags: [])
         taskline.quit()
     }
