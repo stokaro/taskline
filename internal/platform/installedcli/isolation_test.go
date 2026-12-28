@@ -54,7 +54,13 @@ esac
 echo "$HOME" > "$profile/started.tmp"
 mv "$profile/started.tmp" "$profile/started"
 if [ "$1" = --print ]; then wait; exit 5; fi
-while [ ! -f "$profile/release" ]; do sleep 0.02; done
+# Bound the fixture even if a mutation bypasses the launcher cleanup.
+ticks=0
+while [ ! -f "$profile/release" ]; do
+    test -d "$profile" && test -d "$HOME" && test "$ticks" -lt 1000 || exit 6
+    ticks=$((ticks+1))
+    sleep 0.02
+done
 echo '{"version":1,"indexes":[0]}'
 `
 
