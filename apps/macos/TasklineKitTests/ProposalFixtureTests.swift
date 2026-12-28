@@ -17,7 +17,8 @@ struct ProposalFixtureTests {
             }
             """
         let base = try JSONDecoder().decode(IPC.ListedProposal.self, from: Data(fixture.utf8))
-        let task = IPC.ListedProposal.TaskMatch(id: "t1", revision: 1, title: "Packing list", status: .open)
+        let task = IPC.ListedProposal.TaskMatch(
+            id: "t1", revision: 1, title: "Packing list", status: .open, urgency: .urgent)
         func mention(_ id: String, candidate: String? = nil, suggest: Bool = false) -> IPC.ListedProposal {
             var proposal = base.proposal
             proposal.id = id
@@ -32,6 +33,36 @@ struct ProposalFixtureTests {
         ])
         #expect(groups.map(\.id) == [.linked("t1"), .suggested("t1"), .rule(nil)])
         #expect(groups.map { $0.proposals.map(\.id) } == [["p2", "p4"], ["p3", "p5"], ["p1"]])
+    }
+
+    @Test func reviewUsesExplicitDatesAndTheUrgencyOfConfirmedLinksOnly() throws {
+        func item(_ id: String, urgency: String, due: Bool = false, linked: Bool = true) throws -> IPC.ListedProposal {
+            let task = """
+                {"id":"t-\(id)", "revision":1, "title":"Stored", "status":"open", "urgency":"\(urgency)"}
+                """
+            let match =
+                linked ? #""candidate":{"id":"a","task_id":"t-\#(id)","task":\#(task)}"# : #""matching_task":\#(task)"#
+            let when = due ? #","due_date":"2026-12-01""# : ""
+            let data = """
+                {
+                    "proposal": {
+                        "id":"\(id)", "revision":1, "kind":"new_task", "state":"pending", "evidence_id":"e-\(id)",
+                        "created_at":"2026-11-30T09:00:00Z", "updated_at":"2026-11-30T09:00:00Z"
+                    },
+                    "evidence":{"title":"Source"\(when)},
+                    "source":{"provider":"github", "resource":"northwind/warehouse"},
+                    \(match)
+                }
+                """
+            return try JSONDecoder().decode(IPC.ListedProposal.self, from: Data(data.utf8))
+        }
+        let items = try [
+            item("suggested", urgency: "urgent", linked: false), item("normal", urgency: "normal"),
+            item("dated", urgency: "normal", due: true), item("high", urgency: "high"),
+            item("urgent", urgency: "urgent"), item("low", urgency: "low"),
+        ]
+        let ordered = ProposalReviewGroup.groups(items).flatMap(\.proposals)
+        #expect(ordered.map(\.id) == ["urgent", "high", "dated", "suggested", "normal", "low"])
     }
 
     @Test func showsTruncatedEvidenceWithTheSourceAndUsesTheDisplayedRevision() throws {

@@ -5021,6 +5021,9 @@
         "title": {
           "maxLength": 200,
           "type": "string"
+        },
+        "urgency": {
+          "$ref": "#/$defs/Urgency"
         }
       },
       "required": [

@@ -191,6 +191,9 @@ struct InboxProposals: View {
             }
             if let linked = item.candidate?.task {
                 Label(linked.title, systemImage: "link").font(.caption)
+                if let urgency = linked.urgency {
+                    LabeledContent("Urgency", value: urgency.title).font(.caption)
+                }
             }
             HStack {
                 proposalActions(item)

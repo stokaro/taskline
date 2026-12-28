@@ -78,13 +78,24 @@ public struct ProposalReviewGroup: Identifiable, Sendable {
     public let proposals: [IPC.ListedProposal]
 
     public static func groups(_ items: [IPC.ListedProposal]) -> [Self] {
-        let grouped = Dictionary(grouping: items, by: key)
+        let ordered = items.sorted { priority($0) < priority($1) }
+        let grouped = Dictionary(grouping: ordered, by: key)
         var seen: Set<Key> = []
-        return items.compactMap { proposal in
+        return ordered.compactMap { proposal in
             let id = key(proposal)
             guard seen.insert(id).inserted, let members = grouped[id] else { return nil }
             return Self(id: id, proposals: members)
         }
+    }
+
+    // A suggested match has no authority over the proposal. Stable
+    // ordering preserves the source order for ties and existing groups.
+    private static func priority(_ proposal: IPC.ListedProposal) -> Int {
+        let urgency = proposal.candidate?.task?.urgency
+        if urgency == .urgent { return 0 }
+        if urgency == .high { return 1 }
+        if proposal.evidence.dueDate != nil || proposal.evidence.dueAt != nil { return 2 }
+        return urgency == .low ? 4 : 3
     }
 
     private static func key(_ proposal: IPC.ListedProposal) -> Key {

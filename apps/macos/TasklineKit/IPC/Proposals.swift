@@ -40,6 +40,7 @@ extension IPC {
             public let revision: Int64
             public let title: String
             public let status: TaskStatus
+            public let urgency: Urgency?
         }
 
         public struct Candidate: Decodable, Sendable {

@@ -96,6 +96,10 @@ func TestProposalAnalysisOnlyQuotesVisibleEvidence(t *testing.T) {
 	after, err := e.svc.GetTask(t.Context(), e.actor, application.GetTask{Workspace: e.ws, ID: task.Task.ID()})
 	c.Assert(err, qt.IsNil)
 	c.Assert(after.Task.Record(), qt.Equals, task.Task.Record())
+	view := ipc.ListedProposalOf(application.ProposalView{MatchingTask: after.Task})
+	c.Assert(view.Match, qt.IsNotNil)
+	c.Assert(view.Match.Urgency, qt.Equals, ipc.Urgency("urgent"))
+	c.Assert(view.Match.Revision, qt.Equals, int64(q.Proposal.ContextRevision))
 
 	editTitle(e.dispatchEnv, task.Task.ID(), "Edited context")
 	c.Assert(e.analyze(q).State, qt.Equals, ipc.AnalysisStale)

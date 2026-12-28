@@ -106,10 +106,11 @@ type ProposalCandidate struct {
 
 // ProposalTaskMatch is a task identified by an exact, unambiguous source link.
 type ProposalTaskMatch struct {
-	ID       string `json:"id" jsonschema:"format=uuid"`
-	Revision int64  `json:"revision" jsonschema:"minimum=1"`
-	Title    string `json:"title" jsonschema:"maxLength=200"`
-	Status   Status `json:"status"`
+	ID       string  `json:"id" jsonschema:"format=uuid"`
+	Revision int64   `json:"revision" jsonschema:"minimum=1"`
+	Title    string  `json:"title" jsonschema:"maxLength=200"`
+	Status   Status  `json:"status"`
+	Urgency  Urgency `json:"urgency,omitzero"`
 }
 
 // ProposalEvidence is the collected object of a proposal. Excerpt is the
@@ -175,7 +176,9 @@ func proposalTaskMatch(t domain.Task) *ProposalTaskMatch {
 		return nil
 	}
 	r := t.Record()
-	return &ProposalTaskMatch{ID: r.ID.String(), Revision: int64(r.Revision), Title: r.Title, Status: Status(r.Status)}
+	return &ProposalTaskMatch{
+		ID: r.ID.String(), Revision: int64(r.Revision), Title: r.Title, Status: Status(r.Status), Urgency: Urgency(r.Urgency),
+	}
 }
 
 // ListProposalsParams asks for one page of proposals in the given states,
