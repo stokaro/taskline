@@ -316,4 +316,25 @@ func TestDeliveryRetries(t *testing.T) {
 	e.remind("Old news", time.Minute)
 	e.clock.advance(25 * time.Hour)
 	c.Assert(e.plan(), qt.Equals, 0)
+	_, ok = e.claim()
+	c.Assert(ok, qt.IsFalse)
+	c.Assert(e.states()[1], qt.Equals, "work-bot canceled expired 1")
+}
+
+func TestDeliveryAgeIsCheckedAgainAtClaim(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newOutbound(c)
+	e.sender("work-bot")
+	e.remind("Expired during sleep", time.Minute)
+	e.remind("Exactly at the limit", 2*time.Minute)
+	e.clock.advance(time.Minute)
+	c.Assert(e.plan(), qt.Equals, 1)
+	e.clock.advance(time.Minute)
+	c.Assert(e.plan(), qt.Equals, 1)
+	e.clock.advance(application.MaxAlertAge())
+	d, ok := e.claim()
+	c.Assert(ok, qt.IsTrue)
+	c.Assert(d.Key.AlertAt, qt.Equals, e.clock.Now().Add(-application.MaxAlertAge()))
+	c.Assert(e.states(), qt.DeepEquals, []string{"work-bot canceled expired 0", "work-bot attempted  1"})
 }

@@ -171,7 +171,7 @@ func (s *Service) judgeUpdate(ctx context.Context, in ChannelInbound) (inboundPl
 				return err
 			}
 		}
-		if plan.refusal, plan.task, err = refusalOf(ctx, tx, in, stored, now); err != nil || plan.refusal == "" {
+		if plan.refusal, plan.task, err = s.refusalOf(ctx, tx, in, stored, now); err != nil || plan.refusal == "" {
 			return err
 		}
 		stored.State.Offset = u.ID
@@ -211,7 +211,7 @@ func (s *Service) commitPaired(ctx context.Context, tx Tx, c StoredChannel, now 
 // refusalOf returns why the channel does not take the update, or "" and,
 // for an action on an alert, the task of its occurrence. The checks run in
 // a fixed order, so the first rule an update breaks names its refusal.
-func refusalOf(
+func (s *Service) refusalOf(
 	ctx context.Context, tx ReadTx, in ChannelInbound, c StoredChannel, now time.Time,
 ) (domain.UpdateRefusal, domain.TaskID, error) {
 	r, p, u := c.Channel.Record(), c.State.Pairing, in.Update
@@ -231,7 +231,21 @@ func refusalOf(
 	case domain.UpdateMessage:
 		return messageRefusal(r, p, u, now), domain.TaskID{}, nil
 	case domain.UpdateAction:
-		return actionRefusal(ctx, tx, in, c)
+		refusal, task, err := actionRefusal(ctx, tx, in, c)
+		if err != nil || refusal != "" || u.ActionID == "" {
+			return refusal, task, err
+		}
+		// Before callback IDs were used, a crash between command and
+		// offset could leave a receipt under the update's original key.
+		legacy, err := updateKey(in.Channel, u.ID, string(in.Action.Action.Kind))
+		if err != nil {
+			return "", task, err
+		}
+		_, found, err := tx.Receipt(ctx, ReceiptKey{Lineage: s.lineage, Actor: r.Owner, Key: legacy})
+		if found {
+			return domain.RefusalDuplicate, task, err
+		}
+		return "", task, err
 	case domain.UpdatePairing, domain.UpdateOther:
 	}
 	return domain.RefusalMalformed, domain.TaskID{}, nil

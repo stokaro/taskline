@@ -34,6 +34,8 @@ const (
 	// DeliveryClosed: the occurrence was acknowledged, canceled or
 	// superseded, or its alert time moved, as a snooze moves it.
 	DeliveryClosed = "closed"
+	// DeliveryExpired: the alert aged out during sleep, grace or a retry.
+	DeliveryExpired = "expired"
 	// DeliveryGone: the task of the occurrence no longer exists.
 	DeliveryGone = "gone"
 )
@@ -246,6 +248,9 @@ func (s *Service) ClaimChannelDelivery(ctx context.Context, owner domain.Princip
 func (s *Service) decideDelivery(
 	ctx context.Context, tx Tx, d ChannelDelivery, stored StoredChannel, now time.Time,
 ) (channelrouting.Decision, error) {
+	if now.Sub(d.AlertAt) > MaxAlertAge() {
+		return channelrouting.Decision{Verdict: channelrouting.VerdictRefuse, Refusal: DeliveryExpired}, nil
+	}
 	o, err := tx.Occurrence(ctx, d.Workspace, d.Occurrence)
 	if errors.Is(err, ErrNotFound) {
 		return channelrouting.Decision{Verdict: channelrouting.VerdictRefuse, Refusal: DeliveryGone}, nil

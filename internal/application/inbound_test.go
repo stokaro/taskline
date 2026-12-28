@@ -581,3 +581,28 @@ func TestChannelSnoozeSurvivesOffsetFailure(t *testing.T) {
 	c.Assert(e.storedChannel(ch.ID()).State.Offset, qt.Equals, e.next)
 	c.Assert(e.receive(ch, e.message("Next task")).Reply.Text(), qt.Equals, "Added: Next task")
 }
+
+func TestChannelCallbackRecognizesLegacyUpdateReceipt(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newInbound(c)
+	ch := e.channel("work-bot")
+	task := e.create("Send the synthetic report").Task()
+	alert := alertOf(e.mustSnooze(task.ID(), e.clock.Now().Add(time.Minute))[0])
+	e.clock.advance(2 * time.Minute)
+	a := channelrouting.Action{Kind: channelrouting.ActionSnooze15, Occurrence: alert.Occurrence, Generation: alert.Generation}
+	// The earlier runner keyed callbacks by update ID alone.
+	e.press(ch, a)
+	until := e.reminders(task.ID())[0].SnoozedUntil()
+	e.editChannel(ch.ID(), func(s *domain.ChannelState) { s.Offset-- })
+	e.clock.advance(time.Minute)
+	got, err := e.svc.ReceiveChannelUpdate(t.Context(), application.ChannelInbound{
+		Workspace: e.ws, Channel: ch.ID(),
+		Update: domain.ChannelUpdate{ID: e.next, Kind: domain.UpdateAction, Peer: peer(), Private: true, ActionID: "cb-legacy"},
+		Action: channelrouting.Reference{Action: a, Pairing: e.storedChannel(ch.ID()).State.Pairing.Generation},
+	})
+	c.Assert(err, qt.IsNil)
+	c.Assert(got.Refusal, qt.Equals, domain.RefusalDuplicate)
+	c.Assert(e.reminders(task.ID())[0].SnoozedUntil(), qt.Equals, until)
+	c.Assert(e.storedChannel(ch.ID()).State.Offset, qt.Equals, e.next)
+}
