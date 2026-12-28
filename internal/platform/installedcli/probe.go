@@ -67,9 +67,7 @@ func probeVersion(ctx context.Context, engine, executable string) (version strin
 		return "", errors.New("could not create the CLI probe working directory")
 	}
 	defer func() {
-		if cleanupErr := os.RemoveAll(work); cleanupErr != nil && err == nil {
-			version, err = "", errors.New("could not remove the CLI probe working directory")
-		}
+		version, err = afterCleanup(version, err, os.RemoveAll(work), "could not remove the CLI probe working directory")
 	}()
 	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
 	defer cancel()
@@ -108,4 +106,14 @@ func versionFromOutput(engine, output string) (string, error) {
 		return "", errors.New("the installed CLI returned an unrecognized version response")
 	}
 	return token, nil
+}
+
+// Both probes and selections must discard an otherwise successful answer
+// if cleanup fails. Preserve an earlier failure, including cancellation.
+func afterCleanup[T any](result T, err, cleanupErr error, message string) (T, error) {
+	if cleanupErr == nil || err != nil {
+		return result, err
+	}
+	var zero T
+	return zero, errors.New(message)
 }

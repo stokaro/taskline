@@ -66,9 +66,7 @@ func (p Profile) Select(ctx context.Context, items []Candidate) (indexes []int, 
 		return nil, false, errors.New("could not create the CLI working directory")
 	}
 	defer func() {
-		if cleanup := os.RemoveAll(work); cleanup != nil && err == nil {
-			indexes, err = nil, errors.New("could not clean up the CLI working directory")
-		}
+		indexes, err = afterCleanup(indexes, err, os.RemoveAll(work), "could not clean up the CLI working directory")
 	}()
 	return p.invoke(ctx, work, data, len(items))
 }

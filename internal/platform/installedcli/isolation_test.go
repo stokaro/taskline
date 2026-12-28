@@ -178,3 +178,14 @@ func TestProfileCheckDoesNotLaunchOrRequireInstalledFiles(t *testing.T) {
 	qt.Assert(t, err, qt.ErrorMatches, "the installed CLI must be claude or codex")
 	qt.Assert(t, started, qt.IsFalse)
 }
+
+func TestCancelledProbeDoesNotReportAnInstallationProblem(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	bin := filepath.Join(t.TempDir(), "missing")
+	_, err := installedcli.Probe(ctx, "codex", bin, "1.2.3")
+	qt.Assert(t, err, qt.ErrorIs, context.Canceled)
+	_, err = installedcli.Probe(t.Context(), "codex", bin, "1.2.3")
+	qt.Assert(t, err, qt.ErrorMatches, "could not start the installed CLI")
+}
