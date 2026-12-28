@@ -74,6 +74,7 @@ func TestNormalizeTitleRejects(t *testing.T) {
 		{"201 code points", strings.Repeat("ж", 201), domain.ReasonTooLong},
 		{"combining marks count", strings.Repeat("é", 101), domain.ReasonTooLong},
 		{"invalid UTF-8", "bad \xff byte", domain.ReasonInvalidText},
+		{"control at the first byte", "\x00Title", domain.ReasonInvalidText},
 		{"lone surrogate encoding", "\xed\xa0\x80", domain.ReasonInvalidText},
 		{"inner line feed", "two\nlines", domain.ReasonInvalidText},
 		{"inner tab", "a\tb", domain.ReasonInvalidText},
