@@ -28,6 +28,7 @@ type issue struct {
 	Created     string `json:"createdAt"`
 	Updated     string `json:"updatedAt"`
 	Archived    string `json:"archivedAt"`
+	Trashed     bool   `json:"trashed"`
 	State       struct {
 		Type string `json:"type"`
 	} `json:"state"`
@@ -56,6 +57,14 @@ func (i *issue) item(w workspace) (contract.Item, bool) {
 	if err != nil || !canonicalUUID(i.ID) || i.Key == "" || key == i.URL ||
 		key != i.Key && !strings.HasPrefix(key, i.Key+"/") || strings.ContainsAny(key, "?#") {
 		return contract.Item{}, false
+	}
+	// A scoped trash observation can have the same timestamp as the
+	// last live revision. Never infer a deletion from archiving or absence.
+	if i.Trashed {
+		return contract.Item{
+			ExternalID: i.ID, Version: updated.UTC().Format(time.RFC3339Nano) + "-trashed",
+			UpdatedAt: updated, Deleted: true,
+		}, true
 	}
 	created, err := time.Parse(time.RFC3339Nano, i.Created)
 	if err != nil {
@@ -87,7 +96,7 @@ type issuesResponse struct {
 	Issues *struct {
 		Nodes    []issue `json:"nodes"`
 		PageInfo *struct {
-			More bool   `json:"hasNextPage"`
+			More *bool  `json:"hasNextPage"`
 			Next string `json:"endCursor"`
 		} `json:"pageInfo"`
 	} `json:"issues"`
@@ -139,14 +148,15 @@ func issueVariables(req contract.Request, selected scope) map[string]any {
 }
 
 func (r *issuesResponse) page(req contract.Request) (contract.Page, error) {
-	if r.Issues == nil || r.Issues.Nodes == nil || r.Issues.PageInfo == nil || len(r.Issues.Nodes) > req.Limit {
+	if r.Issues == nil || r.Issues.Nodes == nil || r.Issues.PageInfo == nil || r.Issues.PageInfo.More == nil ||
+		len(r.Issues.Nodes) > req.Limit {
 		return contract.Page{}, contract.Fail(contract.ClassMalformed, errors.New("invalid Linear issue page"))
 	}
 	p := r.Issues.PageInfo
-	page := contract.Page{More: p.More, Usage: contract.Usage{
+	page := contract.Page{More: *p.More, Usage: contract.Usage{
 		Requests: 2, InputTokens: contract.Exactly(0), OutputTokens: contract.Exactly(0),
 	}}
-	if !p.More {
+	if !page.More {
 		return page, nil
 	}
 	if p.Next == "" || p.Next == string(req.Cursor) {

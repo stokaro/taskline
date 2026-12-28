@@ -155,7 +155,7 @@ func (a *Adapter) verifyUser(ctx context.Context, token contract.Secret, selecte
 
 func (a *Adapter) issues(ctx context.Context, token contract.Secret, req contract.Request, selected site) (contract.Page, error) {
 	params := url.Values{
-		"jql": {req.Source.Resource}, "maxResults": {strconv.Itoa(req.Limit)},
+		"jql": {req.Source.Resource}, "maxResults": {strconv.Itoa(req.Limit)}, "expand": {"changelog"},
 		"fields": {"summary,description,status,assignee,reporter,duedate,updated,created,comment"},
 	}
 	if req.Cursor != "" {

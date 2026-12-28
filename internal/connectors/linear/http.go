@@ -15,6 +15,8 @@ import (
 
 const maxBody = 4 << 20
 
+var errCursorRejected = errors.New("the Linear cursor was rejected")
+
 func newClient(transport http.RoundTripper) *http.Client {
 	return &http.Client{
 		Transport: transport,
@@ -33,6 +35,7 @@ type graphqlRequest struct {
 type graphqlResponse struct {
 	Data   json.RawMessage `json:"data"`
 	Errors []struct {
+		Message    string `json:"message"`
 		Extensions struct {
 			Code string `json:"code"`
 		} `json:"extensions"`
@@ -58,7 +61,27 @@ func (a *Adapter) query(ctx context.Context, token contract.Secret, query string
 		}
 		return contract.Fail(contract.ClassTransient, errors.New("the Linear request failed"))
 	}
-	return decode(resp, out)
+	err = decode(resp, out)
+	if vars["after"] != nil && errors.Is(err, errCursorRejected) {
+		return contract.Fail(contract.ClassCursorExpired, errCursorRejected)
+	}
+	return err
+}
+
+// Cursor recovery is only for a rejected continuation. Never clear a
+// checkpoint on a mixed error, a partial result or an unrelated bad input.
+func (r *graphqlResponse) rejectsCursor() bool {
+	if len(r.Errors) != 1 || len(r.Data) != 0 && !bytes.Equal(r.Data, []byte("null")) {
+		return false
+	}
+	failure := r.Errors[0]
+	switch failure.Extensions.Code {
+	case "INVALID_CURSOR", "CURSOR_EXPIRED":
+		return true
+	case "BAD_USER_INPUT":
+		return failure.Message == "Invalid cursor"
+	}
+	return false
 }
 
 func decode(resp *http.Response, out any) error {
@@ -78,6 +101,9 @@ func decode(resp *http.Response, out any) error {
 		if parsed.Errors[i].Extensions.Code == "RATELIMITED" {
 			return contract.RateLimited(contract.RetrySeconds(resp.Header.Get("Retry-After")), errors.New("the Linear query was rate limited"))
 		}
+	}
+	if parsed.rejectsCursor() {
+		return contract.Fail(contract.ClassMalformed, errCursorRejected)
 	}
 	// Even usable data shares the failed page's cursor. Retrying from the
 	// previous committed position keeps partially authorized reads invisible.

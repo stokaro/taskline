@@ -48,19 +48,21 @@ func (a *Adapter) get(ctx context.Context, token contract.Secret, path string, q
 func responseError(resp *http.Response) error {
 	code := resp.StatusCode
 	cause := errors.New("the Jira server returned HTTP " + strconv.Itoa(code))
-	switch {
-	case code == http.StatusTooManyRequests:
+	if code == http.StatusTooManyRequests {
 		return contract.RateLimited(contract.RetrySeconds(resp.Header.Get("Retry-After")), cause)
-	case code == http.StatusUnauthorized:
-		return contract.Fail(contract.ClassNeedsUserAction, cause)
-	case code == http.StatusBadRequest:
-		return contract.Fail(contract.ClassMalformed, errBadRequest)
-	case code == http.StatusForbidden || code == http.StatusNotFound ||
-		code >= http.StatusMultipleChoices && code < http.StatusBadRequest:
-		return contract.Fail(contract.ClassAccessDenied, cause)
-	case code >= http.StatusInternalServerError:
-		return contract.Fail(contract.ClassTransient, cause)
-	default:
-		return contract.Fail(contract.ClassMalformed, cause)
 	}
+	if code == http.StatusUnauthorized {
+		return contract.Fail(contract.ClassNeedsUserAction, cause)
+	}
+	if code == http.StatusForbidden || code == http.StatusNotFound ||
+		code >= http.StatusMultipleChoices && code < http.StatusBadRequest {
+		return contract.Fail(contract.ClassAccessDenied, cause)
+	}
+	if code == http.StatusBadRequest {
+		return contract.Fail(contract.ClassMalformed, errBadRequest)
+	}
+	if code >= http.StatusInternalServerError {
+		return contract.Fail(contract.ClassTransient, cause)
+	}
+	return contract.Fail(contract.ClassMalformed, cause)
 }
