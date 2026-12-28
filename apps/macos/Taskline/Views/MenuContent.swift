@@ -53,6 +53,11 @@ struct MenuContent: View {
                 .frame(maxHeight: 320)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("menu.list")
+                .accessibilityRotor("Tasks") {
+                    ForEach(rows) { row in
+                        AccessibilityRotorEntry(Text(verbatim: row.title), id: row.id)
+                    }
+                }
             }
 
             Divider()

@@ -9,6 +9,30 @@ final class CaptureAndUndoTests: XCTestCase {
     }
 
     @MainActor
+    func testPinFromTheRowMenuSupportsUndoAndRedo() throws {
+        let taskline = try TestApp("undo-pin", welcomeShown: true)
+        addTeardownBlock { @MainActor in taskline.finish() }
+        let app = taskline.app
+        app.launch()
+        XCTAssert(taskline.windowCapture.waitForExistence(timeout: 15))
+        taskline.capture(["Buy stamps"])
+        let row = taskline.rows("Buy stamps").firstMatch
+        row.click()
+        row.rightClick()
+        let pin = app.windows["main"].menuItems["Pin to Next"]
+        XCTAssert(pin.waitForExistence(timeout: 5))
+        pin.click()
+        let mark = row.descendants(matching: .any)["task.pinned"]
+        XCTAssert(mark.waitForExistence(timeout: 10))
+        app.typeKey("z", modifierFlags: .command)
+        XCTAssert(mark.waitForNonExistence(timeout: 10))
+        XCTAssert(row.exists, "Undo removed the task instead of its pin")
+        app.typeKey("z", modifierFlags: [.command, .shift])
+        XCTAssert(mark.waitForExistence(timeout: 10))
+        taskline.quit()
+    }
+
+    @MainActor
     func testACaptureSurvivesAnUndoneCompletionAndARestart() throws {
         let taskline = try TestApp("undo-restart", welcomeShown: true)
         addTeardownBlock { @MainActor in taskline.finish() }

@@ -80,6 +80,16 @@ struct SettingsView: View {
                         .foregroundStyle(Color(.secondaryText))
                         .accessibilityIdentifier("settings.notifications.denied")
                 }
+                Text(
+                    """
+                    Closing the window keeps reminders running. After Quit, macOS may still deliver \
+                    scheduled alerts. Reopen Taskline to schedule more.
+                    """
+                )
+                .font(.caption)
+                .foregroundStyle(Color(.secondaryText))
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("settings.notifications.quit")
                 Button("Notification Channels…") { sheet = .notificationChannels }
                     .accessibilityIdentifier("settings.notificationChannels")
             }

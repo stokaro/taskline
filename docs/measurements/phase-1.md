@@ -47,6 +47,12 @@ done
 
 Use `make check` and `make ci` for the Go and repository lanes. On the supported macOS toolchain run `make native-check-full` and the hosted native UI and minimum-OS lanes. Follow the [gate matrix](../quality-and-testing.md) and [release operations](../release-operations.md) for a release. Keep the two hosted mutation baselines under independent review. This checkpoint does not freeze a release or authorize a baseline reduction.
 
+## Quick Capture typing
+
+Run `NATIVE_UI_ONLY=CaptureTypingPerformanceTests mise exec -- scripts/native-xcode.sh ui` on a dedicated Mac. The UI test takes over the keyboard and mouse. It starts with 10,000 synthetic tasks, opens Quick Capture over Finder and types one character per key event. XCTest sends isolated key events directly to the panel field and compares the final title with the typed string. This does not measure continuous typing or verify which app stays active. Only the test build with `TASKLINE_MEASURE_CAPTURE=1` logs `capture-edit` durations. No title or key value is logged.
+
+The UI summary reports the first sample separately, skips three warm-ups and requires at least 30 measured edits. Each interval starts at the key event timestamp and ends when the synchronous draft save callback returns. It includes main-thread queuing. This diagnostic has no separate threshold. It cannot certify frame presentation, successful recovery from disk, panel opening time or the core commit after Return. Record the machine and OS with the results. Hosted results cannot establish reference-Mac performance.
+
 ## Recovery
 
 1. Before upgrading, while the old core is serving the store, run `taskline store backup /absolute/private/before.sqlite` and `taskline store export /absolute/private/before.json` with new file names in an owner-only directory. Protect both as private task data. Keep the backup for restoration. The JSON export is for inspection.

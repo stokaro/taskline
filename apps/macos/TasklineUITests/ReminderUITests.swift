@@ -114,6 +114,11 @@ final class ReminderUITests: XCTestCase {
         XCTAssert(taskline.waitForValue(status, "Not allowed") || status.label == "Not allowed")
         XCTAssert(element("settings.notifications.denied", in: app).exists, "Settings does not explain the state")
         XCTAssert(element("settings.notifications.open", in: app).exists, "Settings offers no way to change it")
+        let lifecycle = element("settings.notifications.quit", in: app)
+        XCTAssert(lifecycle.waitForExistence(timeout: 5))
+        let explanation = lifecycle.label + " " + (lifecycle.value as? String ?? "")
+        XCTAssert(explanation.contains("After Quit"))
+        XCTAssert(explanation.contains("Reopen Taskline"))
         app.typeKey("w", modifierFlags: .command)
 
         taskline.openMenu()
