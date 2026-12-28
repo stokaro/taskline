@@ -17,7 +17,11 @@ final class CaptureTypingPerformanceTests: XCTestCase {
         app.launchEnvironment["TASKLINE_MEASURE_CAPTURE"] = "1"
         app.launch()
         XCTAssert(taskline.windowCapture.waitForExistence(timeout: 15))
+        // Allow the seeded pages to arrive as in ContextPerformanceTests.
+        // Closing the window keeps XCTest from walking 10,000 rows per key.
+        RunLoop.current.run(until: Date.now.addingTimeInterval(20))
         app.typeKey("w", modifierFlags: .command)
+        XCTAssert(taskline.windowCapture.waitForNonExistence(timeout: 60), "Cmd+W did not close the window")
         taskline.openPanel(from: taskline.bringFinderToFront())
         let field = taskline.panelCapture
         let title = "checkallthemonthlyinvoicesbeforefriday"

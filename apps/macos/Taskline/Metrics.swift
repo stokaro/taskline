@@ -188,15 +188,16 @@ enum Metrics {
     /// started with TASKLINE_MEASURE_SEARCH=1, as SearchPerformanceTests and
     /// ContextPerformanceTests do. Other tests use a small store, which
     /// would only blur the numbers.
-    private static let measuresSearch = measurementEnabled("TASKLINE_MEASURE_SEARCH")
-    private static let measuresCapture = measurementEnabled("TASKLINE_MEASURE_CAPTURE")
-
-    private static func measurementEnabled(_ key: String) -> Bool {
+    private static let measuresSearch: Bool = {
         guard let id = Bundle.main.bundleIdentifier, id != CorePaths.releaseBundleID,
             id != CorePaths.developmentBundleID
         else { return false }
-        return ProcessInfo.processInfo.environment[key] == "1"
-    }
+        return ProcessInfo.processInfo.environment["TASKLINE_MEASURE_SEARCH"] == "1"
+    }()
+
+    private static let measuresCapture =
+        Bundle.main.bundleIdentifier == "com.stokaro.taskline.test.ui"
+        && ProcessInfo.processInfo.environment["TASKLINE_MEASURE_CAPTURE"] == "1"
 
     /// The time since the kernel started this process.
     private static func millisecondsSinceProcessStart() -> Double? {
