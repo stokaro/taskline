@@ -66,6 +66,7 @@ struct TaskRowView: View {
                     .foregroundStyle(.secondary)
                     .rotationEffect(.degrees(45))
                     .accessibilityLabel(Text("Pinned"))
+                    .accessibilityIdentifier("task.pinned")
                     .help(Text("Pinned"))
             }
         }
@@ -73,6 +74,15 @@ struct TaskRowView: View {
         .contentShape(.rect)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("task.row")
+        .accessibilityActions {
+            if row.state == .saved {
+                Button("Complete Task") { model.complete(row.id, undoManager: undoManager) }
+                Button("Snooze 1 Hour") { model.snooze(row.id, .oneHour, undoManager: undoManager) }
+                Button(row.pinned ? "Unpin from Next" : "Pin to Next") {
+                    model.edit(row.id, .pinned(!row.pinned), undoManager: undoManager)
+                }
+            }
+        }
     }
 
     private var titleStyle: AnyShapeStyle {
@@ -128,8 +138,10 @@ struct TaskActions: View {
     var body: some View {
         Button("Complete Task") { model.complete(row.id, undoManager: undoManager) }
             .disabled(row.state != .saved)
-        Button(row.pinned ? "Unpin from Next" : "Pin to Next") { store.setPinned(row.id, !row.pinned) }
-            .disabled(row.state != .saved)
+        Button(row.pinned ? "Unpin from Next" : "Pin to Next") {
+            model.edit(row.id, .pinned(!row.pinned), undoManager: undoManager)
+        }
+        .disabled(row.state != .saved)
         MoveToGroupMenu(task: store.task(row.id), groups: store.groupRows) { group in
             model.move(row.id, to: group, undoManager: undoManager)
         }

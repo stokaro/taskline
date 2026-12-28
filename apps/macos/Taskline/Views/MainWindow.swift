@@ -178,6 +178,14 @@ private struct TaskListPane: View {
                             ForEach(entries) { entry in
                                 let row = entry.row
                                 TaskRowView(row: row)
+                                    .accessibilityActions {
+                                        if model.canMove(row.id, by: -1) {
+                                            Button("Move Up") { model.move(row.id, by: -1) }
+                                        }
+                                        if model.canMove(row.id, by: 1) {
+                                            Button("Move Down") { model.move(row.id, by: 1) }
+                                        }
+                                    }
                                     .modifier(TaskListDropTarget(row: row.id, list: list, textTargeted: $dropTargeted))
                                     .itemProvider { TaskDrag.provider(for: row) }
                                     .onAppear { appeared(entry.id, all: all.count) }
@@ -203,6 +211,11 @@ private struct TaskListPane: View {
                     }
                     .accessibilityLabel(search.isEmpty ? Text(verbatim: listName) : Text("Search Results"))
                     .accessibilityIdentifier("task.list")
+                    .accessibilityRotor("Tasks") {
+                        ForEach(entries) { entry in
+                            AccessibilityRotorEntry(Text(verbatim: entry.row.title), id: entry.id)
+                        }
+                    }
                     .onChange(of: search) {
                         // The rows stay in place, and so does the scroll
                         // position; what was found starts at the top.
