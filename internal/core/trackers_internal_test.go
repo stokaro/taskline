@@ -57,7 +57,7 @@ func (e *sourcesEnv) tracker(provider string) *trackerEnv {
 	c.Helper()
 	env := &trackerEnv{sourcesEnv: e, scope: "team/" + trackerTeam}
 	if provider == "jira" {
-		env.scope = "project = WORK"
+		env.scope = "project in (WORK, NEW)"
 	}
 	env.actor = application.Actor{Principal: env.info.Owner}
 	added, err := env.svc.AddSource(c.Context(), env.actor, application.AddSource{
@@ -185,6 +185,26 @@ const openJiraIssue = `{"issues":[{"key":"WORK-81","id":"404981","fields":{
    "updated":"2026-12-01T14:29:00.000+0530","summary":"Update the desk guide","duedate":"2026-12-03",
    "status":{"statusCategory":{"key":"new"}},"assignee":{"accountId":"first"}}}],"isLast":true}`
 
+func TestJiraMoveAloneRefreshesTheSameEvidence(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newSourcesEnv(c).tracker("jira")
+	c.Assert(e.pass(trackerPage{"", 200, openJiraIssue}).Changes, qt.Equals, 1)
+	original := e.proposal(domain.ProposalPending)
+	task := e.acceptAndEdit(original.Proposal)
+	e.clock.advance(time.Hour)
+	moved := strings.Replace(openJiraIssue, `"key":"WORK-81"`, `"key":"NEW-19","changelog":{"histories":[{"id":"71","items":[{"fieldId":"project"},{"fieldId":"key"}]}]}`, 1)
+	c.Assert(e.pass(trackerPage{"", 200, moved}).Changes, qt.Equals, 1)
+	after := e.proposal(domain.ProposalAccepted)
+	c.Assert(after.Evidence.ID == original.Evidence.ID, qt.IsTrue)
+	c.Assert(after.Evidence.URL, qt.Equals, "https://northwind.atlassian.net/browse/NEW-19")
+	c.Assert(after.Evidence.Revision, qt.Equals, original.Evidence.Revision+1)
+	e.clock.advance(time.Hour)
+	c.Assert(e.pass(trackerPage{"", 200, openJiraIssue}).Changes, qt.Equals, 0)
+	c.Assert(e.proposal(domain.ProposalAccepted).Evidence.URL, qt.Equals, after.Evidence.URL)
+	e.expectManualTask(task)
+}
+
 func TestJiraReconcilesClosureAndReassignmentWithoutReplacingManualFields(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)
@@ -196,7 +216,7 @@ func TestJiraReconcilesClosureAndReassignmentWithoutReplacingManualFields(t *tes
 	c.Assert(p.Evidence.Version, qt.Equals, "2026-12-01T08:59:00Z")
 	task := e.acceptAndEdit(p.Proposal)
 	e.clock.advance(time.Hour)
-	const closed = `{"issues":[{"key":"NEW-19","id":"404981","fields":{
+	const closed = `{"issues":[{"key":"WORK-81","id":"404981","fields":{
    "updated":"2026-12-01T14:29:00.000+0530","summary":"Updated by source","duedate":"2026-12-07",
    "status":{"statusCategory":{"key":"done"}},"assignee":{"accountId":"second","displayName":"Alex"}},
    "changelog":{"histories":[{"id":"72","items":[{"fieldId":"assignee"},{"fieldId":"status"},{"fieldId":"duedate"}]}]}}]}`
@@ -207,7 +227,7 @@ func TestJiraReconcilesClosureAndReassignmentWithoutReplacingManualFields(t *tes
 	c.Assert(rows[0].Field, qt.Equals, application.ContextConflictStatus)
 	c.Assert(rows[0].Observed.Evidence == p.Evidence.ID, qt.IsTrue)
 	c.Assert(rows[0].Observed.Revision, qt.Equals, p.Evidence.Revision+1)
-	c.Assert(rows[0].SourceURL, qt.Equals, "https://northwind.atlassian.net/browse/NEW-19")
+	c.Assert(rows[0].SourceURL, qt.Equals, "https://northwind.atlassian.net/browse/WORK-81")
 	c.Assert(rows[1].SourceAssignee, qt.Equals, "Alex")
 	c.Assert(rows[2].SourceDueDate, qt.Equals, "2026-12-07")
 	c.Assert(rows[2].TaskDueDate, qt.Equals, "2026-12-10")
@@ -280,4 +300,32 @@ func TestIdenticalTrackerKeysAndTitlesDoNotCombineEvidence(t *testing.T) {
 	c.Assert(next.Evidence.Connection == l.id, qt.IsTrue)
 	c.Assert(next.MatchingTask.ID().IsZero(), qt.IsTrue)
 	c.Assert(j.expectManualTask(task), qt.HasLen, 0)
+}
+
+func TestLinearRecoversTheNextPageInsideABoundedRescan(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newSourcesEnv(c).tracker("linear")
+	c.Assert(e.pass(trackerPage{"", 200, linearLastPage}).Changes, qt.Equals, 1)
+	accepted := e.proposal(domain.ProposalPending)
+	task := e.acceptAndEdit(accepted.Proposal)
+	e.clock.advance(40 * 24 * time.Hour)
+	const page = `{"data":{"issues":{"nodes":[],"pageInfo":{"hasNextPage":true,"endCursor":"old"}}}}`
+	fresh := strings.Replace(page, "old", "new", 1)
+	const nextID = "9a04cc73-a19e-4193-9cfc-339ccf58029a"
+	next := strings.NewReplacer(trackerIssue, nextID, "WORK-81", "WORK-82", "2026-12-01T08:59:00Z", "2027-01-10T08:59:00Z").Replace(linearLastPage)
+	run := e.pass(trackerPage{"", 200, page}, trackerPage{"old", 200, `{"errors":[{"extensions":{"code":"CURSOR_EXPIRED"}}]}`},
+		trackerPage{"", 200, fresh}, trackerPage{"new", 200, next})
+	c.Assert(run.State, qt.Equals, application.RunStateSucceeded)
+	c.Assert(run.Expirations, qt.Equals, 1)
+	c.Assert(run.Coverage, qt.Equals, application.CoveragePartial)
+	c.Assert(run.Changes, qt.Equals, 1)
+	c.Assert(e.windows, qt.HasLen, 5)
+	c.Assert(e.windows[1]["gte"], qt.Equals, "2026-12-01T08:50:00Z")
+	c.Assert(e.windows[3]["gte"], qt.Equals, "2026-12-11T09:00:00Z")
+	c.Assert(e.windows[3]["lte"], qt.Equals, "2027-01-10T09:00:00Z")
+	c.Assert(e.windows[4], qt.DeepEquals, e.windows[3])
+	c.Assert(e.proposal(domain.ProposalPending).Evidence.ExternalID, qt.Equals, nextID)
+	c.Assert(e.proposal(domain.ProposalAccepted).Evidence.State, qt.Equals, application.EvidencePresent)
+	e.expectManualTask(task)
 }

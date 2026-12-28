@@ -50,7 +50,7 @@ func TestOnlyRejectedLinearContinuationsRestartTheWindow(t *testing.T) {
 	reader := New(fixtureSecret{}, fixtureTransport(func(*http.Request) (*http.Response, error) {
 		return reply(http.StatusBadRequest, `{"errors":[`+invalid+`]}`)
 	}))
-	_, err := reader.Acquire(t.Context(), req)
+	_, err := reader.read(t.Context(), req)
 	qt.Assert(t, contract.ClassOf(err), qt.Equals, contract.ClassMalformed)
 }
 

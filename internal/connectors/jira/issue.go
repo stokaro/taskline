@@ -1,6 +1,7 @@
 package jira
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -48,7 +49,7 @@ func (h *issueHistory) version(at time.Time) string {
 		}
 		for _, change := range entry.Items {
 			switch change.FieldID {
-			case "assignee", "duedate", "status":
+			case "assignee", "duedate", "status", "project", "key", "summary", "description":
 				latest = max(latest, id)
 			}
 		}
@@ -137,7 +138,7 @@ func (i *issue) content(out *contract.Item) {
 	for j := range min(len(comments), maxComments) {
 		_ = body.WriteByte('\n')
 		body.add(&comments[j].Body, 0)
-		if p := comments[j].Author.party(); p != (contract.Party{}) {
+		if p := comments[j].Author.party(); p != (contract.Party{}) && !slices.Contains(out.Participants, p) {
 			out.Participants = append(out.Participants, p)
 		}
 	}

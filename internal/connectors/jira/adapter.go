@@ -205,6 +205,12 @@ func (a *Adapter) collectIssueEvidence(
 		}
 		count := len(issue.Fields.Comments.Comments)
 		page.Truncated = page.Truncated || issue.Fields.Comments.Total > count || count > maxComments
+		// The assignee comes first. If every comment has a different author,
+		// retain all the text and report that the participant list was cut.
+		if len(updated.Participants) > contract.MaxParticipants {
+			updated.Participants = updated.Participants[:contract.MaxParticipants]
+			page.Truncated = true
+		}
 		page.Items = append(page.Items, updated)
 	}
 	page.Usage.Requests += maxCommentRequests - commentBudget
