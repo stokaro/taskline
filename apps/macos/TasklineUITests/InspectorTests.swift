@@ -233,6 +233,9 @@ final class InspectorTests: XCTestCase {
         XCTAssert(taskline.waitForValue(kind, "Date and Time"), "Shift+Cmd+Z did not redo the deadline")
 
         let zone = app.buttons["inspector.deadline.zone"]
+        // Redo can scroll the time zone row above the visible form.
+        let form = app.descendants(matching: .any)["inspector"].firstMatch
+        taskline.reveal(zone, in: form)
         zone.click()
         let search = app.textFields["inspector.deadline.zoneSearch"]
         XCTAssert(search.waitForExistence(timeout: 5), "the time zone list did not open")

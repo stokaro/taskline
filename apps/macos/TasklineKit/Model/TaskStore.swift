@@ -246,7 +246,7 @@ public final class TaskStore {
     var loop: Task<Void, Never>?
     var exitWatcher: Task<Void, Never>?
     var backoff: Duration = .milliseconds(500)
-    var draftSave: Task<Void, Never>?
+    @ObservationIgnored private var draftBase: UUID?
     /// Whether the last save failed; the notice is shown once per failure.
     var saveFailed = false
     /// The folded title and summary of each task searched, at the revision
@@ -361,8 +361,6 @@ public final class TaskStore {
             _ = try? await withTimeout(.seconds(2)) { try await self.flush(session) }
         }
         exitWatcher?.cancel()
-        draftSave?.cancel()
-        draftSave = nil
         persist()
         session?.close()
         session = nil
@@ -473,7 +471,7 @@ public final class TaskStore {
         } else if outcome == .added {
             problems[surface] = nil
             state.drafts[surface.rawValue] = draft
-            saveDraftsSoon()
+            persistDrafts()
         }
         return outcome
     }
@@ -488,12 +486,13 @@ public final class TaskStore {
         draft.details = ""
         draft.sharedPages = nil
         state.drafts[surface.rawValue] = draft
-        saveDraftsSoon()
+        persistDrafts()
     }
 
     public func captureFeedback(_ surface: Surface) -> CaptureFeedback? { feedback[surface]?.value }
 
-    /// Records a change to the text of a capture field.
+    /// Save before returning to the field. Closing the app unexpectedly
+    /// must not lose the last keystrokes or their idempotency key.
     public func setDraft(_ text: String, for surface: Surface) {
         var draft = state.drafts[surface.rawValue] ?? Draft()
         guard draft.text != text else { return }
@@ -501,17 +500,20 @@ public final class TaskStore {
         state.drafts[surface.rawValue] = draft
         problems[surface] = nil
         if !text.isEmpty, case .saved? = feedback[surface]?.value { feedback[surface] = nil }
-        saveDraftsSoon()
+        persistDrafts()
     }
 
-    /// Continuous typing must not postpone the pending write.
-    func saveDraftsSoon() {
-        guard draftSave == nil else { return }
-        draftSave = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(300))
-            guard !Task.isCancelled else { return }
-            self?.draftSave = nil
-            self?.persist()
+    /// The first edit after launch establishes a base. If the smaller
+    /// write fails, fall back to a full save and its error reporting.
+    private func persistDrafts() {
+        guard let stateStore, let draftBase else {
+            persist()
+            return
+        }
+        do {
+            try stateStore.saveDrafts(state.drafts, base: draftBase)
+        } catch {
+            persist()
         }
     }
 
@@ -557,8 +559,6 @@ public final class TaskStore {
             queueCapture(params, key: draft.key, surface: surface)
             state.drafts[surface.rawValue] = Draft()
             feedback[surface] = (id, .saving(title: title))
-            draftSave?.cancel()
-            draftSave = nil
             persist()
             poke()
             return .queued(taskID: id)
@@ -684,9 +684,12 @@ public final class TaskStore {
     func persist() {
         guard let stateStore else { return }
         do {
-            try stateStore.save(state)
+            let base = UUID()
+            try stateStore.save(state, base: base)
+            draftBase = base
             saveFailed = false
         } catch {
+            draftBase = nil
             guard !saveFailed else { return }
             saveFailed = true
             notices.append(Notice(id: UUID(), kind: .saveFailed(reason: error.localizedDescription)))

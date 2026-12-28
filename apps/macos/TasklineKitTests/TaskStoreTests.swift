@@ -47,8 +47,8 @@ struct TaskStoreTests {
     @Test func captureIsSavedOnceWithTheDraftKey() async throws {
         let (store, _) = await started()
         store.setDraft("  Buy stamps ", for: .menu)
-        let saved = await stateStore.loadAfterDebounce(draftOf: .menu)
-        let key = try #require(saved?.drafts["menu"]?.key, "the draft and its key are on disk")
+        let saved = stateStore.load()
+        let key = try #require(saved.drafts["menu"]?.key, "the draft and its key are on disk")
         guard case .queued(let id) = store.capture(from: .menu) else {
             Issue.record("the capture was not queued")
             return
@@ -103,8 +103,6 @@ struct TaskStoreTests {
         store.setDraft(String(repeating: "й", count: 201), for: .window)
         #expect(store.capture(from: .window) == .tooLong(count: 201))
         #expect(store.pendingCount == 0)
-        // The draft's delayed save would otherwise recreate the scratch
-        // directory after the test removed it.
         await store.prepareForQuit()
     }
 

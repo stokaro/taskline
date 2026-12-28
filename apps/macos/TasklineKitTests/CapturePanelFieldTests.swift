@@ -77,6 +77,8 @@ struct CapturePanelFieldTests {
     /// and its other lines into the draft's details.
     @Test func aPasteSplitsBetweenTheTitleAndTheDetails() async throws {
         let store = TaskStore(provider: FakeProvider(core: core), stateStore: stateStore)
+        store.openDraft(.panel)
+        let key = try #require(store.draftKey(.panel))
         let (panel, field) = try await panel(store)
         let board = NSPasteboard(name: NSPasteboard.Name("taskline.tests.\(UUID().uuidString)"))
         defer { board.releaseGlobally() }
@@ -88,7 +90,11 @@ struct CapturePanelFieldTests {
         panel.fieldEditor.paste(nil)
         #expect(field.stringValue == "Call the bank about the card")
         #expect(store.draftDetails(.panel) == "Ask about the fee\nBefore Friday")
-        await eventually("the title did not reach the draft") { store.draft(.panel) == "Call the bank about the card" }
+        #expect(store.draft(.panel) == "Call the bank about the card")
+        let saved = try #require(stateStore.load().drafts["panel"])
+        #expect(saved.key == key)
+        #expect(saved.text == "Call the bank about the card")
+        #expect(saved.details == "Ask about the fee\nBefore Friday")
     }
 
     /// While an input method composes text, Return and Escape belong to it:
