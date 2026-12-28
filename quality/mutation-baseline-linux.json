@@ -93,7 +93,7 @@
   },
   "internal/connectors/slack": {
     "efficacy": 100,
-    "coverage": 89.69
+    "coverage": 92.37
   },
   "internal/core": {
     "efficacy": 100,
