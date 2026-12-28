@@ -76,10 +76,15 @@ const testEndpoint = "https://api.example.test"
 
 func newDispatchEnv(c *qt.C) *dispatchEnv {
 	c.Helper()
+	return newDispatchEnvAt(c, clock.Real{})
+}
+
+func newDispatchEnvAt(c *qt.C, clk clock.Clock) *dispatchEnv {
+	c.Helper()
 	ctx := c.Context()
 	dir := c.TempDir()
 	dbOpts := sqlite.Options{
-		Path: filepath.Join(dir, "store.db"), BuildID: "test", Clock: clock.Real{}, IDs: ids.Random(),
+		Path: filepath.Join(dir, "store.db"), BuildID: "test", Clock: clk, IDs: ids.Random(),
 	}
 	st, err := sqlite.Open(ctx, dbOpts)
 	c.Assert(err, qt.IsNil)
@@ -87,7 +92,7 @@ func newDispatchEnv(c *qt.C) *dispatchEnv {
 	mem := &secrets.Memory{}
 	keys := credentialSecrets{store: mem, scope: st.Info().StoreID}
 	svc := application.New(application.Config{
-		Store: st, Clock: clock.Real{}, IDs: ids.Random(), Lineage: st.Info().AuthorityLineage, Zones: tz.Database{},
+		Store: st, Clock: clk, IDs: ids.Random(), Lineage: st.Info().AuthorityLineage, Zones: tz.Database{},
 		Secrets: keys,
 	})
 	c.Cleanup(svc.Close)
