@@ -106,6 +106,17 @@ func sourceMetricFields() schema {
 	for _, key := range keys {
 		props[key] = integer(0)
 	}
+	for _, name := range []string{"acquisition_usage", "analysis_usage"} {
+		fields := []string{
+			"measured", "measured_tokens", "estimated", "estimated_tokens",
+			"unavailable", "unavailable_charged", "open", "reserved_tokens",
+		}
+		counters := schema{}
+		for _, field := range fields {
+			counters[field] = integer(0)
+		}
+		props[name] = object(counters, fields...)
+	}
 	return object(props, keys...)
 }
 

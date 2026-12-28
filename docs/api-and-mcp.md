@@ -319,7 +319,16 @@ Use **Review and Model Usage** in Source Coverage or run `taskline source list -
 
 The snapshot counts retained proposal states, association and separation records, principal-specific seen changes, deferrals, suppressions, reminder occurrences and applied review commands. One batch counts as one command, even when it covers many changes or its client retries. Identity corrections count decisions, without estimating how many suggestions were duplicates. Occurrences do not prove delivery. Purging history can reduce totals.
 
-Acquisition and analysis have separate attempt and charged-token counts. An attempt is a reservation, including one still open. Open reservations and attempts with estimated or unavailable usage are counted separately. A charge represents a debit against a budget. It can include the entire reservation when the provider supplied no usage. These counters do not report a currency cost or a count of useful changes.
+Acquisition and analysis have separate attempt and charged-token totals. Each reservation counts as an attempt. Expand **Acquisition Details** or **Analysis Details** for the breakdown. The optional JSON objects `acquisition_usage` and `analysis_usage` are absent on older helpers and omitted for a purpose with no attempts.
+
+| Attempt count | Tokens | Meaning |
+| --- | --- | --- |
+| `measured` | `measured_tokens` | Final usage or zero for an attempt canceled before sending |
+| `estimated` | `estimated_tokens` | Conservative estimate from a partial response |
+| `unavailable` | `unavailable_charged` | Entire reservation charged when usage is unknown, including recovery of abandoned attempts |
+| `open` | `reserved_tokens` | Still held and excluded from charged totals |
+
+For each purpose the first three token amounts add up to the budget charge. Cancellation after sending follows the available usage evidence. The combined `unmeasured_attempts` counts estimated and unavailable attempts across both purposes. Only unsettled attempts count toward `open_reservations`. These counters do not report a currency cost or a count of useful changes.
 
 ### Gather and context review
 

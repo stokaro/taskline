@@ -30,12 +30,36 @@ func (t txn) ReviewMetrics(ctx context.Context, ws domain.WorkspaceID, p domain.
          'proposals.separate','context_items.record','context.mark_seen','context.feedback','reviews.set','reviews.resolve')),
    count(*) FILTER (WHERE r.purpose='acquisition'),coalesce(sum(a.charged) FILTER (WHERE r.purpose='acquisition'),0),
    count(*) FILTER (WHERE r.purpose='analysis'),coalesce(sum(a.charged) FILTER (WHERE r.purpose='analysis'),0),
-   count(*) FILTER (WHERE a.accounting IN ('unavailable','estimated')),count(*) FILTER (WHERE a.state='open')
+   count(*) FILTER (WHERE a.accounting IN ('unavailable','estimated')),count(*) FILTER (WHERE a.state='open'),
+   count(*) FILTER (WHERE r.purpose='acquisition' AND a.accounting='measured'),
+   coalesce(sum(a.charged) FILTER (WHERE r.purpose='acquisition' AND a.accounting='measured'),0),
+   count(*) FILTER (WHERE r.purpose='acquisition' AND a.accounting='estimated'),
+   coalesce(sum(a.charged) FILTER (WHERE r.purpose='acquisition' AND a.accounting='estimated'),0),
+   count(*) FILTER (WHERE r.purpose='acquisition' AND a.accounting='unavailable'),
+   coalesce(sum(a.charged) FILTER (WHERE r.purpose='acquisition' AND a.accounting='unavailable'),0),
+   count(*) FILTER (WHERE r.purpose='acquisition' AND a.state='open'),
+   coalesce(sum(a.tokens) FILTER (WHERE r.purpose='acquisition' AND a.state='open'),0),
+   count(*) FILTER (WHERE r.purpose='analysis' AND a.accounting='measured'),
+   coalesce(sum(a.charged) FILTER (WHERE r.purpose='analysis' AND a.accounting='measured'),0),
+   count(*) FILTER (WHERE r.purpose='analysis' AND a.accounting='estimated'),
+   coalesce(sum(a.charged) FILTER (WHERE r.purpose='analysis' AND a.accounting='estimated'),0),
+   count(*) FILTER (WHERE r.purpose='analysis' AND a.accounting='unavailable'),
+   coalesce(sum(a.charged) FILTER (WHERE r.purpose='analysis' AND a.accounting='unavailable'),0),
+   count(*) FILTER (WHERE r.purpose='analysis' AND a.state='open'),
+   coalesce(sum(a.tokens) FILTER (WHERE r.purpose='analysis' AND a.state='open'),0)
  FROM inference_reservations a JOIN inference_runs r ON r.workspace_id=a.workspace_id AND r.id=a.run_id
  WHERE a.workspace_id=?1`, ws.String(), p.String()).Scan(
 		&out.Pending, &out.Accepted, &out.Dismissed, &out.Associations, &out.Separations, &out.ChangesSeen,
 		&out.Deferred, &out.Suppressed, &out.ReminderOccurrences, &out.ReviewCommands, &out.AcquisitionAttempts,
-		&out.AcquisitionCharged, &out.AnalysisAttempts, &out.AnalysisCharged, &out.UnmeasuredAttempts, &out.OpenReservations)
+		&out.AcquisitionCharged, &out.AnalysisAttempts, &out.AnalysisCharged, &out.UnmeasuredAttempts, &out.OpenReservations,
+		&out.AcquisitionUsage.Measured, &out.AcquisitionUsage.MeasuredTokens,
+		&out.AcquisitionUsage.Estimated, &out.AcquisitionUsage.EstimatedTokens,
+		&out.AcquisitionUsage.Unavailable, &out.AcquisitionUsage.UnavailableCharged,
+		&out.AcquisitionUsage.Open, &out.AcquisitionUsage.ReservedTokens,
+		&out.AnalysisUsage.Measured, &out.AnalysisUsage.MeasuredTokens,
+		&out.AnalysisUsage.Estimated, &out.AnalysisUsage.EstimatedTokens,
+		&out.AnalysisUsage.Unavailable, &out.AnalysisUsage.UnavailableCharged,
+		&out.AnalysisUsage.Open, &out.AnalysisUsage.ReservedTokens)
 	if err != nil {
 		return application.ReviewMetrics{}, errx.Wrap("read review and budget counters", err)
 	}

@@ -61,6 +61,96 @@
         }
       }
     },
+    "Acquisition Details" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подробности сбора"
+          }
+        }
+      }
+    },
+    "Analysis Details" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подробности анализа"
+          }
+        }
+      }
+    },
+    "Attempts with Exact Usage" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Попытки с точным расходом"
+          }
+        }
+      }
+    },
+    "Measured Tokens" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Измеренный расход токенов"
+          }
+        }
+      }
+    },
+    "Attempts with Estimated Usage" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Попытки с оценкой расхода"
+          }
+        }
+      }
+    },
+    "Estimated Tokens" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оценка расхода токенов"
+          }
+        }
+      }
+    },
+    "Attempts with Unknown Usage" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Попытки с неизвестным расходом"
+          }
+        }
+      }
+    },
+    "Tokens Charged for Unknown Usage" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Списано токенов при неизвестном расходе"
+          }
+        }
+      }
+    },
+    "Tokens Reserved" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зарезервировано токенов"
+          }
+        }
+      }
+    },
     "Open Reservations" : {
       "localizations" : {
         "ru" : {

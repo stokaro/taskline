@@ -1,11 +1,11 @@
 {
   "internal/ai/inference": {
-    "efficacy": 98.26,
-    "coverage": 78.54
+    "efficacy": 98.3,
+    "coverage": 78.92
   },
   "internal/ai/inference/anthropic": {
-    "efficacy": 96.67,
-    "coverage": 85.71
+    "efficacy": 96.88,
+    "coverage": 86.49
   },
   "internal/ai/inference/internal/probe": {
     "efficacy": 100,
@@ -16,8 +16,8 @@
     "coverage": 88.89
   },
   "internal/ai/inference/openai": {
-    "efficacy": 96.88,
-    "coverage": 78.05
+    "efficacy": 97.06,
+    "coverage": 79.07
   },
   "internal/application": {
     "efficacy": 100,

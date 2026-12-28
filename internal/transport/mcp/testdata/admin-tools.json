@@ -5297,6 +5297,53 @@
           "minimum": 0,
           "type": "integer"
         },
+        "acquisition_usage": {
+          "properties": {
+            "estimated": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "estimated_tokens": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "measured": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "measured_tokens": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "open": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "reserved_tokens": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "unavailable": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "unavailable_charged": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "measured",
+            "measured_tokens",
+            "estimated",
+            "estimated_tokens",
+            "unavailable",
+            "unavailable_charged",
+            "open",
+            "reserved_tokens"
+          ],
+          "type": "object"
+        },
         "analysis_attempts": {
           "minimum": 0,
           "type": "integer"
@@ -5304,6 +5351,53 @@
         "analysis_charged": {
           "minimum": 0,
           "type": "integer"
+        },
+        "analysis_usage": {
+          "properties": {
+            "estimated": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "estimated_tokens": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "measured": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "measured_tokens": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "open": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "reserved_tokens": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "unavailable": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "unavailable_charged": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "measured",
+            "measured_tokens",
+            "estimated",
+            "estimated_tokens",
+            "unavailable",
+            "unavailable_charged",
+            "open",
+            "reserved_tokens"
+          ],
+          "type": "object"
         },
         "associations": {
           "minimum": 0,

@@ -446,3 +446,43 @@ func TestDefaultAdaptersServeEveryProvider(t *testing.T) {
 		c.Check(d.adapters[p], qt.IsNotNil, qt.Commentf("%s", p))
 	}
 }
+
+// A canceled caller cannot prevent settlement of a partially billed reply.
+func TestDispatchCancellationReachesUsageReport(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newDispatchEnv(c)
+	key := e.add("First", domain.ProviderAnthropic, domain.OrganizationID{}, 0, "sk-first")
+	e.add("Second", domain.ProviderOpenAI, domain.OrganizationID{}, 1, "sk-second")
+	task := e.task("Review the plan", domain.OrganizationID{})
+	route, err := e.svc.RouteTasks(t.Context(), e.actor, application.RouteTasks{
+		Workspace: e.ws, Tasks: []domain.TaskID{task}, Principal: e.actor.Principal, Model: "model-a", Endpoint: testEndpoint,
+	})
+	c.Assert(err, qt.IsNil)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	e.claude.answer = func(call inference.Call) (inference.Response, error) {
+		cancel()
+		return inference.Response{}, &inference.Error{
+			Class: inference.ClassCanceled, Err: ctx.Err(),
+			Usage: inference.Usage{
+				Purpose: call.Request.Purpose, Accounting: inference.AccountingEstimated, Partial: true,
+				InputTokens: 17, OutputTokens: int64(call.Request.MaxOutputTokens),
+			},
+		}
+	}
+	_, err = e.d.dispatch(ctx, dispatchRequest{
+		Workspace: e.ws, Run: e.run(10000), Route: route, Model: "model-a", MaxOutputTokens: 100,
+	})
+	c.Assert(err, qt.ErrorIs, context.Canceled)
+	c.Assert(e.gpt.seen(), qt.HasLen, 0)
+	metrics, err := e.svc.SourceMetrics(t.Context(), e.actor, e.ws)
+	c.Assert(err, qt.IsNil)
+	c.Assert(metrics, qt.Equals, application.ReviewMetrics{
+		AnalysisAttempts: 1, AnalysisCharged: 117, UnmeasuredAttempts: 1,
+		AnalysisUsage: application.AttemptBreakdown{Estimated: 1, EstimatedTokens: 117},
+	})
+	budget := e.standing(key.Control.ID()).Budget.Record()
+	c.Assert(budget.Spent, qt.Equals, metrics.AnalysisCharged)
+	c.Assert(budget.Reserved, qt.Equals, int64(0))
+}

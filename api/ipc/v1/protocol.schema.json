@@ -678,6 +678,53 @@
       ],
       "type": "object"
     },
+    "AttemptBreakdown": {
+      "properties": {
+        "estimated": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "estimated_tokens": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "measured": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "measured_tokens": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "open": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "reserved_tokens": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "unavailable": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "unavailable_charged": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "measured",
+        "measured_tokens",
+        "estimated",
+        "estimated_tokens",
+        "unavailable",
+        "unavailable_charged",
+        "open",
+        "reserved_tokens"
+      ],
+      "type": "object"
+    },
     "AudienceKind": {
       "enum": [
         "personal",
@@ -5540,6 +5587,9 @@
           "minimum": 0,
           "type": "integer"
         },
+        "acquisition_usage": {
+          "$ref": "#/$defs/AttemptBreakdown"
+        },
         "analysis_attempts": {
           "minimum": 0,
           "type": "integer"
@@ -5547,6 +5597,9 @@
         "analysis_charged": {
           "minimum": 0,
           "type": "integer"
+        },
+        "analysis_usage": {
+          "$ref": "#/$defs/AttemptBreakdown"
         },
         "associations": {
           "minimum": 0,

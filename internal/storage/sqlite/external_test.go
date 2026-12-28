@@ -201,6 +201,7 @@ func TestInstalledSelectionReservesAndSettlesBeforeReplaying(t *testing.T) {
 	c.Assert(err, qt.IsNil)
 	c.Assert(metrics, qt.Equals, application.ReviewMetrics{
 		Pending: 1, AcquisitionAttempts: 2, AcquisitionCharged: 65536, UnmeasuredAttempts: 1,
+		AcquisitionUsage: application.AttemptBreakdown{Measured: 1, Unavailable: 1, UnavailableCharged: 65536},
 	})
 	env := &collectionEnv{provenanceEnv: e}
 	c.Assert(titlesOf(env.proposals(c)), qt.DeepEquals, []string{"Review"})
