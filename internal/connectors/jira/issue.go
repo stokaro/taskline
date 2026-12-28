@@ -1,6 +1,7 @@
 package jira
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -26,10 +27,45 @@ type issueComments struct {
 	Comments []issueComment `json:"comments"`
 }
 
+// Keep only change IDs and field IDs. History may include private text
+// and names which do not belong in the normalized record.
+type issueHistory struct {
+	Histories []struct {
+		ID    string `json:"id"`
+		Items []struct {
+			FieldID string `json:"fieldId"`
+		} `json:"items"`
+	} `json:"histories"`
+}
+
+// A second change in the same timestamp must not be deduplicated as the
+// first. A different history order must not create another version.
+func (h *issueHistory) version(at time.Time) string {
+	var latest uint64
+	for _, entry := range h.Histories {
+		id, err := strconv.ParseUint(entry.ID, 10, 64)
+		if err != nil {
+			continue
+		}
+		for _, change := range entry.Items {
+			switch change.FieldID {
+			case "assignee", "duedate", "status", "project", "key", "summary", "description":
+				latest = max(latest, id)
+			}
+		}
+	}
+	stamp := at.Format(time.RFC3339Nano)
+	if latest == 0 {
+		return stamp
+	}
+	return stamp + "-change-" + strconv.FormatUint(latest, 10)
+}
+
 type issue struct {
-	ID     string `json:"id"`
-	Key    string `json:"key"`
-	Fields struct {
+	Changelog issueHistory `json:"changelog"`
+	ID        string       `json:"id"`
+	Key       string       `json:"key"`
+	Fields    struct {
 		Summary     string `json:"summary"`
 		Description adf    `json:"description"`
 		Due         string `json:"duedate"`
@@ -48,12 +84,12 @@ type issue struct {
 
 func (i *issue) item(s site) (contract.Item, bool) {
 	updated, ok := parseTime(i.Fields.Updated)
-	if _, err := strconv.ParseUint(i.ID, 10, 64); err != nil || !ok || !issueKey(i.Key) {
+	if !validIssueID(i.ID) || !ok || !issueKey(i.Key) {
 		return contract.Item{}, false
 	}
 	created, _ := parseTime(i.Fields.Created)
 	out := contract.Item{
-		ExternalID: i.ID, Version: updated.Format(time.RFC3339Nano), Kind: "issue", Title: i.Fields.Summary,
+		ExternalID: i.ID, Version: i.Changelog.version(updated), Kind: "issue", Title: i.Fields.Summary,
 		URL: s.webURL() + "/browse/" + i.Key, CreatedAt: created, UpdatedAt: updated,
 		DueDate: i.Fields.Due, Author: i.Fields.Reporter.party(),
 		Attributes: []contract.Attribute{{Name: "issue_key", Value: i.Key}},
@@ -72,13 +108,17 @@ func (i *issue) item(s site) (contract.Item, bool) {
 	return out, true
 }
 
+func validIssueID(value string) bool {
+	n, err := strconv.ParseUint(value, 10, 64)
+	return err == nil && n > 0 && strconv.FormatUint(n, 10) == value
+}
+
 func issueKey(key string) bool {
 	prefix, num, ok := strings.Cut(key, "-")
 	if !ok || !safePart(prefix, "_") {
 		return false
 	}
-	n, err := strconv.ParseUint(num, 10, 64)
-	return err == nil && n > 0 && strconv.FormatUint(n, 10) == num
+	return validIssueID(num)
 }
 
 func parseTime(text string) (time.Time, bool) {
@@ -98,7 +138,7 @@ func (i *issue) content(out *contract.Item) {
 	for j := range min(len(comments), maxComments) {
 		_ = body.WriteByte('\n')
 		body.add(&comments[j].Body, 0)
-		if p := comments[j].Author.party(); p != (contract.Party{}) {
+		if p := comments[j].Author.party(); p != (contract.Party{}) && !slices.Contains(out.Participants, p) {
 			out.Participants = append(out.Participants, p)
 		}
 	}
@@ -144,7 +184,6 @@ func (w *adfText) add(n *adf, depth int) {
 // the upstream mapping between the stable ID and the mutable issue key.
 func MatchesIssueLink(src contract.Source, id, link string) bool {
 	s, valid := parseSite(src.Account)
-	n, err := strconv.ParseUint(id, 10, 64)
 	key, ok := strings.CutPrefix(link, s.webURL()+"/browse/")
-	return valid && err == nil && n > 0 && strconv.FormatUint(n, 10) == id && ok && issueKey(key)
+	return valid && validIssueID(id) && ok && issueKey(key)
 }

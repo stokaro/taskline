@@ -26,7 +26,7 @@ const verifyQuery = `query WorkspaceIdentity {
 const issuesQuery = `query SelectedIssues($filter: IssueFilter!, $first: Int!, $after: String) {
   issues(filter: $filter, first: $first, after: $after, orderBy: updatedAt, includeArchived: true) {
     nodes {
-      id identifier title description url createdAt updatedAt archivedAt dueDate
+      id identifier title description url createdAt updatedAt archivedAt trashed dueDate
       team { id }
       project { id }
       creator { id name }
@@ -52,7 +52,7 @@ func New(secrets contract.SecretStore, transport http.RoundTripper) *Adapter {
 func (*Adapter) Manifest() contract.Manifest {
 	return contract.Manifest{
 		Engine: domain.EngineAPI, Providers: []string{provider},
-		Capabilities: []domain.AcquisitionCapability{domain.CapabilitySearch}, MaxPage: maxPage,
+		Capabilities: []domain.AcquisitionCapability{domain.CapabilitySearch}, MaxPage: maxPage, Tombstones: true,
 	}
 }
 

@@ -155,7 +155,7 @@ func (a *Adapter) verifyUser(ctx context.Context, token contract.Secret, selecte
 
 func (a *Adapter) issues(ctx context.Context, token contract.Secret, req contract.Request, selected site) (contract.Page, error) {
 	params := url.Values{
-		"jql": {req.Source.Resource}, "maxResults": {strconv.Itoa(req.Limit)},
+		"jql": {req.Source.Resource}, "maxResults": {strconv.Itoa(req.Limit)}, "expand": {"changelog"},
 		"fields": {"summary,description,status,assignee,reporter,duedate,updated,created,comment"},
 	}
 	if req.Cursor != "" {
@@ -205,6 +205,12 @@ func (a *Adapter) collectIssueEvidence(
 		}
 		count := len(issue.Fields.Comments.Comments)
 		page.Truncated = page.Truncated || issue.Fields.Comments.Total > count || count > maxComments
+		// The assignee comes first. If every comment has a different author,
+		// retain all the text and report that the participant list was cut.
+		if len(updated.Participants) > contract.MaxParticipants {
+			updated.Participants = updated.Participants[:contract.MaxParticipants]
+			page.Truncated = true
+		}
 		page.Items = append(page.Items, updated)
 	}
 	page.Usage.Requests += maxCommentRequests - commentBudget

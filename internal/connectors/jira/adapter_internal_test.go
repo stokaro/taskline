@@ -71,6 +71,7 @@ func TestJiraReadsAndNormalizesAClosedIssue(t *testing.T) {
 		default:
 			qt.Assert(t, r.URL.Path, qt.Equals, rest+"/search/jql")
 			qt.Assert(t, r.URL.Query().Get("jql"), qt.Equals, query)
+			qt.Assert(t, r.URL.Query().Get("expand"), qt.Equals, "changelog")
 			qt.Assert(t, r.URL.Query().Get("fields"), qt.Contains, "comment")
 			if r.URL.Query().Get("nextPageToken") != "" {
 				qt.Assert(t, r.URL.Query().Get("nextPageToken"), qt.Equals, "next/1=")
