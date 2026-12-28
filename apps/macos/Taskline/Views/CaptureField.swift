@@ -12,6 +12,8 @@ struct CaptureField: View {
     var focusRequest = 0
     /// Reports whether the main window's field has the focus.
     var onFocusChange: (Bool) -> Void = { _ in }
+    /// Called immediately after the synchronous draft edit returns.
+    var onDraftEdit: () -> Void = {}
     /// Called with the new task's ID once a capture is queued.
     var onCapture: (String) -> Void = { _ in }
 
@@ -60,7 +62,7 @@ struct CaptureField: View {
             set: { value in
                 text = value
                 store.setDraft(value, for: surface)
-                if surface == .panel { Metrics.captureDraftChanged() }
+                onDraftEdit()
             })
     }
 

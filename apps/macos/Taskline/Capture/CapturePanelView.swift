@@ -14,6 +14,7 @@ struct CapturePanelView: View {
         VStack(alignment: .leading, spacing: 6) {
             CaptureField(
                 surface: .panel, focusRequest: controller.opens,
+                onDraftEdit: { Metrics.captureDraftChanged() },
                 onCapture: { id in controller.captured(id, show: false) })
             CaptureDestinationView()
             Picker(
