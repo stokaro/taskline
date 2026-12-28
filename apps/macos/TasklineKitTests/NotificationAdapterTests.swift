@@ -585,6 +585,31 @@ struct NotificationAdapterTests {
         #expect(source.refreshes == 0)
     }
 
+    @Test func tomorrowUsesTheZoneAtTheTimeOfTheAction() throws {
+        final class Zone: Sendable {
+            let current = Mutex<TimeZone>(.gmt)
+        }
+        let zone = Zone()
+        let now = now
+        let adapter = TaskNotifications(
+            center: center, source: source, texts: texts, now: { now },
+            zone: { zone.current.withLock { $0 } })
+        let events = NotificationCenter()
+        let observer = SystemEvents([(events, .NSSystemTimeZoneDidChange)]) { _ in adapter.refresh() }
+        defer { observer.stop() }
+        let tokyo = try #require(TimeZone(identifier: "Asia/Tokyo"))
+        zone.current.withLock { $0 = tokyo }
+        events.post(name: .NSSystemTimeZoneDidChange, object: nil)
+        #expect(source.refreshes == 1)
+        // 08:00 UTC is 17:00 in Tokyo. Tomorrow at 09:00 is 16 hours away.
+        adapter.handle(
+            .init(
+                action: .snooze(.tomorrow), members: [ref("t-1", "o-1", 3)],
+                notificationID: "reminder.o-1.3"))
+        #expect(source.snoozed == ["o-1.3@1800057600"])
+        #expect(source.completed.isEmpty)
+    }
+
     /// The app's observers: each named notification reaches the handler,
     /// and none does after stop.
     @Test func systemEventsReachTheirHandler() {

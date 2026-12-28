@@ -30,13 +30,7 @@ final class OpenQuicklyTests: XCTestCase {
             taskline.openQuickly()
             taskline.app.typeKey("\(index + 1)", modifierFlags: .command)
             taskline.expectCard(title)
-            taskline.app.typeKey(.escape, modifierFlags: [])
-            // Returning to the list requests focus on the next AppKit update.
-            let row = taskline.app.buttons.matching(identifier: "openQuickly.row").firstMatch
-            XCTAssert(row.waitForExistence(timeout: 10), "Escape did not leave the card for \(title)")
-            taskline.expectOpenQuicklyFocus()
-            taskline.app.typeKey(.escape, modifierFlags: [])
-            XCTAssert(taskline.openQuicklyField.waitForNonExistence(timeout: 10), "Escape did not close the panel")
+            taskline.closeOpenQuicklyCard()
         }
         // With no word the recent contexts come first, the latest on top:
         // Return alone opens its card.
@@ -123,8 +117,7 @@ final class OpenQuicklyTests: XCTestCase {
         let note = app.descendants(matching: .any).matching(identifier: "context.note")
             .matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "book the photo", "book the photo"))
         XCTAssert(note.firstMatch.waitForExistence(timeout: 10), "the card does not show the note")
-        app.typeKey(.escape, modifierFlags: [])
-        app.typeKey(.escape, modifierFlags: [])
+        taskline.closeOpenQuicklyCard()
 
         app.typeKey("w", modifierFlags: .command)
         taskline.openMenu()
@@ -240,6 +233,17 @@ extension TestApp {
         app.typeKey("o", modifierFlags: [.shift, .command])
         XCTAssert(openQuicklyField.waitForExistence(timeout: 10), "Shift+Cmd+O did not open Open Quickly")
         expectOpenQuicklyFocus()
+    }
+
+    /// The first Escape returns from a card to the list. Wait for the
+    /// search field to take the focus before sending the second Escape.
+    func closeOpenQuicklyCard() {
+        app.typeKey(.escape, modifierFlags: [])
+        let row = app.buttons.matching(identifier: "openQuickly.row").firstMatch
+        XCTAssert(row.waitForExistence(timeout: 10), "Escape did not leave the card")
+        expectOpenQuicklyFocus()
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssert(openQuicklyField.waitForNonExistence(timeout: 10), "Escape did not close the panel")
     }
 
     func expectOpenQuicklyFocus() {

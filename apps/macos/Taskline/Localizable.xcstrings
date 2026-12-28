@@ -1,6 +1,16 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Closing the window keeps reminders running. After Quit, macOS may still deliver scheduled alerts. Reopen Taskline to schedule more." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "При закрытии окна напоминания продолжают работать. После выхода macOS может показать уже запланированные уведомления. Откройте Taskline снова, чтобы запланировать новые."
+          }
+        }
+      }
+    },
     "Source Coverage Is Incomplete" : {
       "localizations" : {
         "ru" : {
