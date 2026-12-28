@@ -1,11 +1,11 @@
 {
   "internal/ai/inference": {
-    "efficacy": 97.32,
-    "coverage": 67.42
+    "efficacy": 98.3,
+    "coverage": 78.92
   },
   "internal/ai/inference/anthropic": {
-    "efficacy": 93.33,
-    "coverage": 85.71
+    "efficacy": 96.88,
+    "coverage": 86.49
   },
   "internal/ai/inference/internal/probe": {
     "efficacy": 0,
@@ -16,8 +16,8 @@
     "coverage": 88.89
   },
   "internal/ai/inference/openai": {
-    "efficacy": 96.88,
-    "coverage": 78.05
+    "efficacy": 97.06,
+    "coverage": 79.07
   },
   "internal/application": {
     "efficacy": 100,
@@ -33,11 +33,11 @@
   },
   "internal/channels": {
     "efficacy": 100,
-    "coverage": 80.39
+    "coverage": 81.18
   },
   "internal/channels/runner": {
     "efficacy": 100,
-    "coverage": 81.03
+    "coverage": 84.48
   },
   "internal/channels/telegram": {
     "efficacy": 100,
@@ -45,15 +45,15 @@
   },
   "internal/cli": {
     "efficacy": 100,
-    "coverage": 99.01
+    "coverage": 99.65
   },
   "internal/config": {
     "efficacy": 100,
     "coverage": 100
   },
   "internal/connectors/collector": {
-    "efficacy": 0,
-    "coverage": 0
+    "efficacy": 100,
+    "coverage": 26.21
   },
   "internal/connectors/contract": {
     "efficacy": 97.84,
@@ -157,19 +157,19 @@
   },
   "internal/storage/sqlite": {
     "efficacy": 100,
-    "coverage": 90.38
+    "coverage": 97.31
   },
   "internal/transport/local": {
     "efficacy": 100,
-    "coverage": 84.44
+    "coverage": 87.99
   },
   "internal/transport/local/ipc": {
     "efficacy": 100,
-    "coverage": 40.74
+    "coverage": 62.82
   },
   "internal/transport/mcp": {
     "efficacy": 100,
-    "coverage": 91.57
+    "coverage": 94.91
   },
   "internal/transport/mcpclient": {
     "efficacy": 94.44,
