@@ -582,6 +582,33 @@ func TestChannelSnoozeSurvivesOffsetFailure(t *testing.T) {
 	c.Assert(e.receive(ch, e.message("Next task")).Reply.Text(), qt.Equals, "Added: Next task")
 }
 
+func TestChannelSnoozeCallbackAtAnotherOffset(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newInbound(c)
+	ch := e.channel("work-bot", func(cmd *application.AddChannel) { cmd.TimeZone = "UTC" })
+	task := e.create("Send the synthetic report").Task()
+	alert := alertOf(e.mustSnooze(task.ID(), e.clock.Now().Add(time.Minute))[0])
+	e.clock.advance(2 * time.Minute)
+	until := e.clock.Now().Add(15 * time.Minute)
+	want := "Snoozed until " + until.UTC().Format("Jan 2 15:04") + ": Send the synthetic report"
+	action := channelrouting.Action{Kind: channelrouting.ActionSnooze15, Occurrence: alert.Occurrence, Generation: alert.Generation}
+	for range 2 {
+		e.next++
+		got, err := e.svc.ReceiveChannelUpdate(t.Context(), application.ChannelInbound{
+			Workspace: e.ws, Channel: ch.ID(),
+			Update: domain.ChannelUpdate{ID: e.next, Kind: domain.UpdateAction, Peer: peer(), Private: true, ActionID: "cb-one"},
+			Action: channelrouting.Reference{Action: action, Pairing: e.storedChannel(ch.ID()).State.Pairing.Generation},
+		})
+		c.Assert(err, qt.IsNil)
+		c.Assert(got.Refusal, qt.Equals, domain.UpdateRefusal(""))
+		c.Assert(got.Reply.Text(), qt.Equals, want)
+		c.Assert(e.reminders(task.ID())[0].SnoozedUntil().Equal(until), qt.IsTrue)
+		c.Assert(e.storedChannel(ch.ID()).State.Offset, qt.Equals, e.next)
+		e.clock.advance(2 * time.Minute)
+	}
+}
+
 func TestChannelCallbackRecognizesLegacyUpdateReceipt(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)
