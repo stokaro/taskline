@@ -31,15 +31,13 @@ type Version struct {
 // Probe invokes only --version using a clean environment and temporary
 // working directory. It never authenticates or submits a model request.
 func Probe(ctx context.Context, engine, executable, pin string) (Version, error) {
-	if engine != claudeEngine && engine != "codex" {
-		return Version{}, errors.New("the installed CLI must be claude or codex")
+	if err := checkPin(engine, executable, pin); err != nil {
+		return Version{}, err
 	}
-	if !filepath.IsAbs(executable) {
-		return Version{}, errors.New("the installed CLI executable needs an absolute path")
-	}
-	if len(pin) > 80 || !versionToken.MatchString(pin) {
-		return Version{}, errors.New("the installed CLI needs an exact version pin")
-	}
+	return probePinned(ctx, engine, executable, pin)
+}
+
+func probePinned(ctx context.Context, engine, executable, pin string) (Version, error) {
 	version, err := probeVersion(ctx, engine, executable)
 	if err != nil {
 		return Version{}, err
@@ -48,6 +46,19 @@ func Probe(ctx context.Context, engine, executable, pin string) (Version, error)
 		return Version{}, fmt.Errorf("installed %s version %s differs from pinned version %s", engine, version, pin)
 	}
 	return Version{Engine: engine, Version: version}, nil
+}
+
+func checkPin(engine, executable, pin string) error {
+	if engine != claudeEngine && engine != "codex" {
+		return errors.New("the installed CLI must be claude or codex")
+	}
+	if !filepath.IsAbs(executable) {
+		return errors.New("the installed CLI executable needs an absolute path")
+	}
+	if len(pin) > 80 || !versionToken.MatchString(pin) {
+		return errors.New("the installed CLI needs an exact version pin")
+	}
+	return nil
 }
 
 func probeVersion(ctx context.Context, engine, executable string) (version string, err error) {

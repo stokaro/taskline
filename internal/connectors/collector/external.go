@@ -63,7 +63,7 @@ func (p *externalProfile) valid() bool {
 		return false
 	}
 	if p.CLI != nil {
-		if _, err := domain.ParseCredentialID(p.Budget); err != nil || p.Classification != "read" {
+		if _, err := domain.ParseCredentialID(p.Budget); err != nil || p.Classification != "read" || p.CLI.Check() != nil {
 			return false
 		}
 	}

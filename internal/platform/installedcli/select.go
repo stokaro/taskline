@@ -21,6 +21,15 @@ type Profile struct {
 	Home       string `json:"home"`
 }
 
+// Check validates the configuration without accessing the profile or
+// launching a process. Select also checks permissions and the installed version.
+func (p Profile) Check() error {
+	if !filepath.IsAbs(p.Home) || filepath.Clean(p.Home) != p.Home || p.Home == "/" {
+		return errors.New("invalid CLI home")
+	}
+	return checkPin(p.Engine, p.Executable, p.Version)
+}
+
 // Candidate gives the model no control over evidence IDs, links or dates.
 type Candidate struct {
 	Title string `json:"title"`
@@ -40,8 +49,8 @@ func (p Profile) Select(ctx context.Context, items []Candidate) (indexes []int, 
 	if err != nil || len(data) > 48<<10 || len(items) == 0 || len(items) > 25 {
 		return nil, false, errors.New("invalid or oversized CLI input")
 	}
-	if !filepath.IsAbs(p.Home) || filepath.Clean(p.Home) != p.Home || p.Home == "/" {
-		return nil, false, errors.New("invalid CLI home")
+	if checkErr := p.Check(); checkErr != nil {
+		return nil, false, checkErr
 	}
 	info, err := os.Lstat(p.Home)
 	if err != nil || !info.IsDir() || info.Mode().Perm()&0o077 != 0 {
@@ -49,7 +58,7 @@ func (p Profile) Select(ctx context.Context, items []Candidate) (indexes []int, 
 	}
 	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
-	if _, err = Probe(ctx, p.Engine, p.Executable, p.Version); err != nil {
+	if _, err = probePinned(ctx, p.Engine, p.Executable, p.Version); err != nil {
 		return nil, false, err
 	}
 	work, err := os.MkdirTemp("", "taskline-select-")
