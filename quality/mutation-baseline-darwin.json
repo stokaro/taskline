@@ -85,11 +85,11 @@
   },
   "internal/connectors/jira": {
     "efficacy": 100,
-    "coverage": 92.52
+    "coverage": 100
   },
   "internal/connectors/linear": {
     "efficacy": 100,
-    "coverage": 86.05
+    "coverage": 86.81
   },
   "internal/connectors/schedule": {
     "efficacy": 97.87,
