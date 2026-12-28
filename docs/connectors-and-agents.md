@@ -168,6 +168,20 @@ The other engine is `codex`. The helper checks the engine, exact version pin and
 
 The budget credential identifies an accounting pool only. The installed binary uses its own configured login. The collector reuses a positive selection only for previously collected items with the same scope, URL and material fingerprint. Unselected evidence can be evaluated again. Each batch requiring selection reserves one attempt and 65,536 tokens before launching. A failed local check or launch settles zero tokens. Once the model process starts, missing usage consumes the reservation even on an invalid reply. A reservation is an accounting bound, not a measurement of vendor usage. The launcher sends up to 25 title/body pairs, 48 KiB total, over stdin. It accepts only distinct in-range indexes into the validated evidence. The CLI has no role in selecting URLs, changing task state or choosing the tool. A failed selector cannot switch providers or silently admit all input. The tests use fixture executables. Live CLI and vendor authentication compatibility remain unverified.
 
+### An installed profile as an inference provider
+
+The local owner can explicitly register the same CLI for analysis of saved notes. Register the connection with `--engine agent_cli --capability model_assisted` first. The credential command below creates an account for the installed login without reading an API token. Use its ID as `budget_id` in the private source profile above. For an organization profile, give both registrations the same `--organization`. Use `anthropic` for Claude and `openai` for Codex.
+
+```sh
+taskline credential add openai "Local planning" --cli-source CONNECTION_ID --model MODEL
+taskline source set-token CONNECTION_ID --profile --token-file /private/reader.json
+taskline analyze TASK_ID --model MODEL --endpoint taskline-cli://CONNECTION_ID
+```
+
+The `taskline-cli://` endpoint names exactly one canonical local source UUID. It has no network transport. Only the local owner can select this endpoint for excerpt analysis. A general account can analyze an organization's already stored notes without permission to use personal sources. An organization account still needs every note to belong to its organization. The ordinary router checks the endpoint, model, principal and all origins. Dispatch narrows that decision to the exact account in the private profile. It cannot fall back to another login or API key. The launcher receives reviewed notes over standard input, with no tool access or connector call. Taskline accepts only an exact quote or abstention. Profile changes invalidate reuse and the core checks the binding again after the version probe and after invocation.
+
+Acquisition and analysis share the account limit. Each model invocation reserves 65,536 tokens and a started invocation consumes the full reservation when usage is unavailable. The charge is a conservative accounting bound. The two purposes are recorded separately. An unavailable or incompatible binary, private profile or account leaves manual review available. This route does not generate flow drafts.
+
 ## 4. Remote enrollment and connection
 
 1. An authorized administrator creates an agent record, assigns permitted profiles/resources and receives a cryptographically random server-issued token. The record starts `awaiting_connection`.

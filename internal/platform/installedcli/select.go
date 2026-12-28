@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -49,6 +50,31 @@ func (p Profile) Select(ctx context.Context, items []Candidate) (indexes []int, 
 	if err != nil || len(data) > 48<<10 || len(items) == 0 || len(items) > 25 {
 		return nil, false, errors.New("invalid or oversized CLI input")
 	}
+	reply, started, err := p.run(ctx, "", instruction+string(data), nil)
+	if err != nil {
+		return nil, started, err
+	}
+	indexes, err = selection(string(reply), len(items))
+	return indexes, started, err
+}
+
+var modelName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,199}$`)
+
+// Analyze uses the isolated launcher without connector tools. The caller
+// checks the authorization again after the version probe and validates
+// the returned JSON against the input notes.
+func (p Profile) Analyze(
+	ctx context.Context, model, input string, authorize func(context.Context) error,
+) ([]byte, bool, error) {
+	if !modelName.MatchString(model) || len(input) > 48<<10 || authorize == nil {
+		return nil, false, errors.New("invalid or oversized CLI analysis request")
+	}
+	return p.run(ctx, model, input, authorize)
+}
+
+func (p Profile) run(
+	ctx context.Context, model, input string, authorize func(context.Context) error,
+) (reply []byte, started bool, err error) {
 	if checkErr := p.Check(); checkErr != nil {
 		return nil, false, checkErr
 	}
@@ -61,21 +87,26 @@ func (p Profile) Select(ctx context.Context, items []Candidate) (indexes []int, 
 	if _, err = probePinned(ctx, p.Engine, p.Executable, p.Version); err != nil {
 		return nil, false, err
 	}
+	if authorize != nil {
+		if authErr := authorize(ctx); authErr != nil {
+			return nil, false, authErr
+		}
+	}
 	work, err := os.MkdirTemp("", "taskline-select-")
 	if err != nil {
 		return nil, false, errors.New("could not create the CLI working directory")
 	}
 	defer func() {
-		indexes, err = afterCleanup(indexes, err, os.RemoveAll(work), "could not clean up the CLI working directory")
+		reply, err = afterCleanup(reply, err, os.RemoveAll(work), "could not clean up the CLI working directory")
 	}()
-	return p.invoke(ctx, work, data, len(items))
+	return p.invoke(ctx, work, model, input)
 }
 
-func (p Profile) invoke(ctx context.Context, work string, data []byte, n int) ([]int, bool, error) {
+func (p Profile) invoke(ctx context.Context, work, model, input string) ([]byte, bool, error) {
 	out := procexec.NewBuffer(32 << 10)
 	spec := procexec.Spec{
 		Path: p.Executable, Dir: work, Env: []string{"PATH=/usr/bin:/bin", "HOME=" + work, "LC_ALL=C"},
-		Stdin: strings.NewReader(instruction + string(data)), Stdout: out,
+		Stdin: strings.NewReader(input), Stdout: out,
 	}
 	if p.Engine == claudeEngine {
 		spec.Env = append(spec.Env, "CLAUDE_CONFIG_DIR="+p.Home)
@@ -87,8 +118,14 @@ func (p Profile) invoke(ctx context.Context, work string, data []byte, n int) ([
 		spec.Env = append(spec.Env, "CODEX_HOME="+p.Home)
 		spec.Args = []string{
 			"exec", "--ephemeral", "--ignore-user-config", "--skip-git-repo-check", "--sandbox", "read-only",
-			"-c", "features.shell_tool=false", "-c", "web_search=\"disabled\"", "-",
+			"-c", "features.shell_tool=false", "-c", "web_search=\"disabled\"",
 		}
+	}
+	if model != "" {
+		spec.Args = append(spec.Args, "--model", model)
+	}
+	if p.Engine != claudeEngine {
+		spec.Args = append(spec.Args, "-")
 	}
 	child, err := procexec.Start(ctx, spec)
 	if err != nil || child.Wait() != nil || out.Dropped() != 0 {
@@ -97,8 +134,7 @@ func (p Profile) invoke(ctx context.Context, work string, data []byte, n int) ([
 		}
 		return nil, child != nil, errors.New("the installed CLI selection failed or exceeded its output bound")
 	}
-	indexes, err := selection(out.String(), n)
-	return indexes, true, err
+	return []byte(out.String()), true, nil
 }
 
 func selection(raw string, n int) ([]int, error) {

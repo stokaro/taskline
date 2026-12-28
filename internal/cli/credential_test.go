@@ -49,3 +49,25 @@ func TestCredentialCLIUsesPrivateInputAndKeepsOrganization(t *testing.T) {
 	c.Assert(cmd.Organization.String(), qt.Equals, organization)
 	c.Assert(string(cmd.Secret) == secret, qt.IsTrue)
 }
+
+func TestInstalledCredentialUsesOneLocalEndpointWithoutAnAPIKey(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	h := newHarness(c)
+	core := newFakeCore(c)
+	requests := make(chan application.AddCredential, 1)
+	core.CredentialService = fakeCredentialRegistration{requests: requests}
+	h.serve(core)
+	const source = "0ea1026d-0000-4000-8000-000000000003"
+	args := []string{"credential", "add", "openai", "Planning", "--cli-source", source, "--model", "example"}
+	h.ok(args...)
+	cmd := <-requests
+	c.Assert(cmd.Endpoints, qt.DeepEquals, []string{"taskline-cli://" + source})
+	c.Assert(string(cmd.Secret), qt.Equals, "installed-cli")
+	h.fails(append(args, "--token-file", "/not/a/token")...)
+	h.fails(append(args, "--endpoint", "https://example.test")...)
+	for _, bad := range []string{"invalid", source + "/more", source + "?x", strings.ToUpper(source)} {
+		h.fails("credential", "add", "openai", "Invalid", "--cli-source", bad, "--model", "example")
+	}
+	c.Assert(len(requests), qt.Equals, 0)
+}

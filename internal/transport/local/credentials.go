@@ -106,6 +106,9 @@ func checkCredentialEndpoints(endpoints []string) error {
 }
 
 func safeCredentialEndpoint(endpoint string) bool {
+	if _, ok := ipc.InstalledSource(endpoint); ok {
+		return true
+	}
 	u, err := url.Parse(strings.TrimSpace(endpoint))
 	return err == nil && u.Scheme == "https" && u.User == nil && u.Hostname() != "" && !u.ForceQuery &&
 		u.RawQuery == "" && !strings.Contains(endpoint, "#") && u.Opaque == ""

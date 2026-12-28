@@ -71,7 +71,15 @@ func (a noteAnalyzer) AnalyzeNotes(
 	if err != nil {
 		return out, err
 	}
-	selection, hit, err := a.svc.RecallAnalysis(ctx, actor, query.Workspace, route, fingerprint)
+	if source, local := ipc.InstalledSource(query.Endpoint); local {
+		var bound bool
+		fingerprint, bound = bindInstalled(ctx, &a, actor, source, &req, fingerprint)
+		if !bound {
+			return ipc.AnalysisResult{State: ipc.AnalysisUnavailable}, nil
+		}
+		cost = installedTokens
+	}
+	selection, hit, err := a.svc.RecallAnalysis(ctx, actor, query.Workspace, req.Route, fingerprint)
 	if err != nil {
 		return out, err
 	}

@@ -41,9 +41,10 @@ type attemptService interface {
 
 // dispatcher sends one logical request to a model through key routing.
 type dispatcher struct {
-	svc      attemptService
-	keys     credentialSecrets
-	adapters map[domain.CredentialProvider]inference.Adapter
+	svc       attemptService
+	keys      credentialSecrets
+	adapters  map[domain.CredentialProvider]inference.Adapter
+	installed *installedAnalysis
 }
 
 // newDispatcher returns the dispatch over the command layer and the
@@ -176,6 +177,9 @@ func (d *dispatcher) dispatch(ctx context.Context, req dispatchRequest) (dispatc
 	ranking := keyrouting.Rank(decision.Grants(), standing)
 	failure := &noCredentialError{Refused: decision.Refusals(), Excluded: ranking.Excluded, NextRetry: ranking.NextRetry}
 	tokens := reservation(call)
+	if d.installed != nil {
+		tokens = installedTokens
+	}
 	for i := range ranking.Usable {
 		g := &ranking.Usable[i]
 		resp, next, err := d.attempt(ctx, req, g, call, tokens)
@@ -205,6 +209,9 @@ func (d *dispatcher) dispatch(ctx context.Context, req dispatchRequest) (dispatc
 func (d *dispatcher) attempt(
 	ctx context.Context, req dispatchRequest, g *keyrouting.Grant, call inference.Request, tokens int64,
 ) (dispatchResult, bool, error) {
+	if !d.servesEndpoint(g.Endpoint()) {
+		return dispatchResult{}, false, errNoCredential
+	}
 	cred, err := g.Redeem(req.Route.Notes)
 	if err != nil {
 		return dispatchResult{}, false, err
@@ -222,6 +229,9 @@ func (d *dispatcher) attempt(
 			return dispatchResult{}, !dd.Reason.Final(), err
 		}
 		return dispatchResult{}, errors.Is(err, application.ErrCredentialUnavailable), err
+	}
+	if d.installed != nil {
+		return d.installed.attempt(ctx, d.svc, req, call, a, cred)
 	}
 	// The attempt is settled whatever happens to ctx from here.
 	settleCtx := context.WithoutCancel(ctx)

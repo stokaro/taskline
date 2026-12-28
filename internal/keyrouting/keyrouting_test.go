@@ -469,3 +469,28 @@ func TestRedeemedCredentialIsNoCandidate(t *testing.T) {
 	var zero keyrouting.Credential
 	c.Assert(zero.IsZero(), qt.IsTrue)
 }
+
+func TestForCredentialCanOnlyNarrowAnExistingDecision(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	w := newWorld(c)
+	general := w.key(c, 1, domain.OrganizationID{})
+	acme := w.key(c, 2, w.acme)
+	req := w.request(typed(w.acme))
+	d, err := keyrouting.Decide([]domain.CredentialEligibility{general, acme}, req)
+	c.Assert(err, qt.IsNil)
+	c.Assert(d.Grants(), qt.HasLen, 2)
+	only := d.ForCredential(acme.ID())
+	c.Assert(only.Grants(), qt.HasLen, 1)
+	selected, err := only.Grants()[0].Redeem(req.Notes)
+	c.Assert(err, qt.IsNil)
+	c.Assert(selected.ID(), qt.Equals, acme.ID())
+	_, err = d.Grants()[1].Redeem(req.Notes)
+	c.Assert(err, qt.IsNotNil)
+	c.Assert(only.ForCredential(general.ID()).Grants(), qt.HasLen, 0)
+	d, err = keyrouting.Decide([]domain.CredentialEligibility{general, acme}, w.request(typed(domain.OrganizationID{})))
+	c.Assert(err, qt.IsNil)
+	refused := d.ForCredential(acme.ID())
+	c.Assert(refused.Grants(), qt.HasLen, 0)
+	c.Assert(refused.Refusals(), qt.HasLen, 1)
+}

@@ -195,3 +195,42 @@ func TestCancelledProbeDoesNotReportAnInstallationProblem(t *testing.T) {
 	_, err = installedcli.Probe(t.Context(), "codex", bin, "1.2.3")
 	qt.Assert(t, err, qt.ErrorMatches, "could not start the installed CLI")
 }
+
+func TestAnalysisUsesTheRegisteredModelAndRechecksAuthorization(t *testing.T) {
+	t.Parallel()
+	for _, engine := range []string{"claude", "codex"} {
+		t.Run(engine, func(t *testing.T) {
+			t.Parallel()
+			p := selectionProfile(t, engine, `
+case " $* " in
+*" --model test-1.0 "*) ;;
+*) exit 7;;
+esac
+test -n "$CLAUDE_CONFIG_DIR$CODEX_HOME" || exit 8
+cat
+`)
+			c := qt.New(t)
+			authorize := func(context.Context) error { return nil }
+			exact := strings.Repeat("x", 48<<10)
+			out, started, err := p.Analyze(t.Context(), "test-1.0", "approved", authorize)
+			c.Assert(err, qt.IsNil)
+			c.Assert(started, qt.IsTrue)
+			c.Assert(string(out), qt.Equals, "approved")
+			deny := func(context.Context) error { return context.Canceled }
+			_, started, err = p.Analyze(t.Context(), "test-1.0", exact, deny)
+			c.Assert(err, qt.ErrorIs, context.Canceled)
+			c.Assert(started, qt.IsFalse)
+			for _, model := range []string{"--help", "", "model\nnext", "model --tools"} {
+				_, started, err = p.Analyze(t.Context(), model, "private", authorize)
+				c.Assert(err, qt.IsNotNil)
+				c.Assert(started, qt.IsFalse)
+			}
+			_, started, err = p.Analyze(t.Context(), "test-1.0", exact+"x", authorize)
+			c.Assert(err, qt.IsNotNil)
+			c.Assert(started, qt.IsFalse)
+			_, started, err = p.Analyze(t.Context(), "test-1.0", "private", nil)
+			c.Assert(err, qt.IsNotNil)
+			c.Assert(started, qt.IsFalse)
+		})
+	}
+}

@@ -355,3 +355,14 @@ func refuse(c *domain.CredentialEligibility, req Request) (KeyReason, bool) {
 	}
 	return "", false
 }
+
+// ForCredential narrows the decision to one explicitly selected account.
+// The returned grant shares the original grant's single redemption.
+func (d Decision) ForCredential(id domain.CredentialID) Decision {
+	for index := range d.grants {
+		if d.grants[index].CredentialID() == id {
+			return Decision{grants: []Grant{d.grants[index]}, refusals: d.refusals}
+		}
+	}
+	return Decision{refusals: d.refusals}
+}
