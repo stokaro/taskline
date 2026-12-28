@@ -55,6 +55,10 @@ func TestCredentialBudgetWindow(t *testing.T) {
 
 	b, err := b.SetLimits(time.Hour, 1000, 2, created)
 	c.Assert(err, qt.IsNil)
+	_, err = b.Reserve(1001, created)
+	c.Assert(deferral(c, err).Until.IsZero(), qt.IsTrue)
+	_, err = b.Reserve(1000, created)
+	c.Assert(err, qt.IsNil)
 	b, err = b.Reserve(600, created)
 	c.Assert(err, qt.IsNil)
 	left, _ := b.Remaining(created)

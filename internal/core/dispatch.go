@@ -169,7 +169,7 @@ func (d *dispatcher) dispatch(ctx context.Context, req dispatchRequest) (dispatc
 	if validationErr := call.Validate(); validationErr != nil {
 		return dispatchResult{}, validationErr
 	}
-	ranking, err := d.rank(ctx, req)
+	ranking, keys, err := d.rank(ctx, req)
 	if err != nil {
 		return dispatchResult{}, err
 	}
@@ -200,30 +200,56 @@ func (d *dispatcher) dispatch(ctx context.Context, req dispatchRequest) (dispatc
 	// A provider failure can put a formerly usable credential into
 	// backoff. Only grants from this request may influence its retry.
 	if failure.Last != nil {
-		if current, rankErr := d.rank(ctx, req); rankErr == nil {
+		if current, updated, rankErr := d.rank(ctx, req); rankErr == nil {
+			keys = updated
 			failure.Excluded = current.Excluded
 		}
 	}
 	for i := range failure.Excluded {
 		item := &failure.Excluded[i]
-		failure.consider(string(item.Reason), item.Until)
+		failure.consider(retryForKey(item, keys[item.Credential], tokens))
 	}
 	return dispatchResult{}, errx.Classify(failure, errNoCredential)
 }
 
-func (d *dispatcher) rank(ctx context.Context, req dispatchRequest) (keyrouting.Ranking, error) {
+// retryForKey intersects a manual pause, the health cooldown and the budget
+// window of one credential before comparing it with alternative keys.
+func retryForKey(item *keyrouting.Excluded, key *application.ManagedCredential, tokens int64) (string, time.Time) {
+	reason, until := string(item.Reason), item.Until
+	if key == nil || until.IsZero() {
+		return reason, until
+	}
+	if after := domain.AvailabilityAt(key.Control, key.Health, until); !after.Usable {
+		reason, until = string(after.Reason), after.Until
+		if until.IsZero() {
+			return reason, until
+		}
+	}
+	// Reserve is a value operation. Discard its result, never write a hold.
+	_, err := key.Budget.Reserve(tokens, until)
+	if deferred, ok := errors.AsType[*domain.BudgetDeferredError](err); ok {
+		return string(deferred.Reason), deferred.Until
+	}
+	return reason, until
+}
+
+func (d *dispatcher) rank(ctx context.Context, req dispatchRequest) (
+	keyrouting.Ranking, map[domain.CredentialID]*application.ManagedCredential, error,
+) {
 	standings, err := d.svc.CredentialStandings(ctx, req.Workspace)
 	if err != nil {
-		return keyrouting.Ranking{}, err
+		return keyrouting.Ranking{}, nil, err
 	}
+	keys := make(map[domain.CredentialID]*application.ManagedCredential, len(standings))
 	standing := make(map[domain.CredentialID]keyrouting.Standing, len(standings))
 	for i := range standings {
 		st := &standings[i]
+		keys[st.Eligibility.ID()] = &st.Credential
 		standing[st.Eligibility.ID()] = keyrouting.Standing{
 			Availability: st.Availability, Priority: st.Credential.Control.Record().Priority,
 		}
 	}
-	return keyrouting.Rank(req.Route.Decision.Grants(), standing), nil
+	return keyrouting.Rank(req.Route.Decision.Grants(), standing), keys, nil
 }
 
 // attempt makes one attempt with the grant g. It reports whether the

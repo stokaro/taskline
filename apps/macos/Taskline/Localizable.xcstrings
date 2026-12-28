@@ -31,22 +31,22 @@
         }
       }
     },
-    "New requests will wait for a running request to finish." : {
+    "This key is at its concurrent request limit." : {
       "localizations" : {
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Новые запросы будут ждать завершения текущего запроса."
+            "value" : "Достигнут лимит одновременных запросов для этого ключа."
           }
         }
       }
     },
-    "New requests will wait for available tokens." : {
+    "No tokens are available on this key." : {
       "localizations" : {
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Новые запросы будут ждать, пока появятся доступные токены."
+            "value" : "У этого ключа нет доступных токенов."
           }
         }
       }

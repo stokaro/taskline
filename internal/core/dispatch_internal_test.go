@@ -533,8 +533,22 @@ func TestAnalysisAndDraftExposeAccountDeferral(t *testing.T) {
 	key := e.add("General", domain.ProviderAnthropic, domain.OrganizationID{}, 0, "sk-first")
 	_, err := e.svc.SetCredentialBudget(t.Context(), e.actor, application.SetCredentialBudget{
 		Workspace: e.ws, Key: e.key(), ID: key.Control.ID(), ExpectedRevision: key.Control.Revision(),
-		Window: time.Hour, WindowTokens: 1,
+		Window: time.Hour, WindowTokens: 10000,
 	})
+	c.Assert(err, qt.IsNil)
+	// An acquisition from the same account has spent this window.
+	run, err := e.svc.StartInferenceRun(t.Context(), e.ws, application.NewRun{
+		Purpose: domain.PurposeAcquisition, MaxAttempts: 1, MaxTokens: 10000, Duration: time.Minute,
+	})
+	c.Assert(err, qt.IsNil)
+	attempt, err := e.svc.ReserveAttempt(t.Context(), e.ws, application.AttemptRequest{
+		Run: run.ID(), Credential: key.Control.ID(), Tokens: 10000,
+	})
+	c.Assert(err, qt.IsNil)
+	_, err = e.svc.SettleAttempt(t.Context(), e.ws, attempt.Reservation,
+		domain.AttemptUsage{Accounting: domain.UsageUnavailable}, domain.CredentialOutcome{})
+	c.Assert(err, qt.IsNil)
+	_, err = e.svc.EndInferenceRun(t.Context(), e.ws, run.ID())
 	c.Assert(err, qt.IsNil)
 	task := e.task("Call the dentist", domain.OrganizationID{})
 	query := application.RouteTasks{
@@ -555,4 +569,51 @@ func TestAnalysisAndDraftExposeAccountDeferral(t *testing.T) {
 	c.Assert(draft.NextRetryAt, qt.Equals, analysis.NextRetryAt)
 	c.Assert(draft.Attempts, qt.Equals, 0)
 	c.Assert(e.claude.seen(), qt.HasLen, 0)
+	clk.advance(43 * time.Minute)
+	e.claude.answer = analysisNoAction
+	retry, err := a.AnalyzeNotes(t.Context(), e.actor, query)
+	c.Assert(err, qt.IsNil)
+	c.Assert(retry.State, qt.Equals, ipc.AnalysisNoAction)
+	c.Assert(e.claude.seen(), qt.HasLen, 1)
+}
+
+func TestDispatchWaitsForBothCooldownAndSpentTokens(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	clk := &manualClock{now: time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)}
+	e := newDispatchEnvAt(c, clk)
+	key := e.add("General", domain.ProviderAnthropic, domain.OrganizationID{}, 0, "sk-first")
+	task := e.task("Call the dentist", domain.OrganizationID{})
+	query := application.RouteTasks{
+		Workspace: e.ws, Principal: e.actor.Principal, Tasks: []domain.TaskID{task}, Model: "model-a", Endpoint: testEndpoint,
+	}
+	route, err := e.svc.RouteTasks(t.Context(), e.actor, query)
+	c.Assert(err, qt.IsNil)
+	call, err := (dispatchRequest{Workspace: e.ws, Route: route, Model: query.Model, MaxOutputTokens: 100}).modelRequest()
+	c.Assert(err, qt.IsNil)
+	_, err = e.svc.SetCredentialBudget(t.Context(), e.actor, application.SetCredentialBudget{
+		Workspace: e.ws, Key: e.key(), ID: key.Control.ID(), ExpectedRevision: key.Control.Revision(),
+		Window: time.Hour, WindowTokens: reservation(call),
+	})
+	c.Assert(err, qt.IsNil)
+	e.claude.answer = func(call inference.Call) (inference.Response, error) {
+		return inference.Response{}, &inference.Error{
+			Class: inference.ClassRateLimit, Status: 429, RetryAfter: 15 * time.Minute,
+			Usage: inference.Usage{Purpose: call.Request.Purpose, Accounting: inference.AccountingUnavailable},
+		}
+	}
+	until := clk.Now().Add(time.Hour)
+	for _, step := range []time.Duration{0, time.Minute, 14 * time.Minute} {
+		clk.advance(step)
+		_, err = e.send(e.run(10000), task)
+		reason, at := retryDetails(err)
+		c.Assert(at, qt.Equals, until)
+		c.Assert(reason, qt.Equals, "credential_budget")
+	}
+	c.Assert(e.claude.seen(), qt.HasLen, 1)
+	clk.advance(45 * time.Minute)
+	e.claude.answer = nil
+	_, err = e.send(e.run(10000), task)
+	c.Assert(err, qt.IsNil)
+	c.Assert(e.claude.seen(), qt.HasLen, 2)
 }

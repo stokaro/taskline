@@ -138,9 +138,9 @@ struct InferenceKeysView: View {
             VStack(alignment: .leading) {
                 switch reason {
                 case .busy:
-                    Text("New requests will wait for a running request to finish.")
+                    Text("This key is at its concurrent request limit.")
                 case .tokens(let reset):
-                    Text("New requests will wait for available tokens.")
+                    Text("No tokens are available on this key.")
                     if let reset {
                         LabeledContent("Next Budget Window", value: reset.formatted())
                     }
