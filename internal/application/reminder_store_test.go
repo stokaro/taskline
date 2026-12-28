@@ -126,3 +126,17 @@ func (tx *memTx) PendingAlerts(
 	})
 	return out[:min(len(out), limit)], nil
 }
+
+func (tx *memTx) UnplannedAlerts(ctx context.Context, ch domain.Channel, now time.Time, limit int) ([]application.PendingAlert, error) {
+	r := ch.Record()
+	all, err := tx.PendingAlerts(ctx, r.WorkspaceID, r.Owner, now, application.AlertsDue, len(tx.s.occurrences))
+	if err != nil {
+		return nil, err
+	}
+	out := slices.DeleteFunc(all, func(a application.PendingAlert) bool {
+		k := application.DeliveryKey{Workspace: r.WorkspaceID, Channel: r.ID, Occurrence: a.ID, AlertAt: a.Effective()}
+		_, found := tx.s.deliveries[k]
+		return found || now.Sub(a.Effective()) > application.MaxAlertAge()
+	})
+	return out[:min(len(out), limit)], nil
+}

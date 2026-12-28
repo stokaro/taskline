@@ -104,7 +104,7 @@ type inboundPlan struct {
 // an organization, with the channel as the client in its audit and
 // provenance records; an action runs the command a native notification
 // runs for it. The idempotency key of each command is derived from the
-// channel and the update, so an update that arrives again after a crash
+// channel and the callback or update, so an update received after a crash
 // replays its command instead of repeating it. The reply is decided by
 // internal/channelrouting from the channel, the task and its origins read
 // in one transaction. Only the channel runner calls it (internal/archtest).
@@ -361,11 +361,20 @@ func firstAffected(res MutationResult) string {
 	return res.Affected[0].ID
 }
 
+// A provider may redeliver the same callback in a new update. Scope its
+// handle to the channel and pairing. Other adapters use the update itself.
+func actionKey(in ChannelInbound) (domain.IdempotencyKey, error) {
+	if in.Update.ActionID == "" {
+		return updateKey(in.Channel, in.Update.ID, string(in.Action.Action.Kind))
+	}
+	return updateKey(in.Channel, in.Action.Pairing, "callback\x00"+in.Update.ActionID)
+}
+
 // act runs the command of an action and returns the answer that says what
 // it did.
 func (s *Service) act(ctx context.Context, actor Actor, in ChannelInbound, plan inboundPlan) (answerFunc, error) {
 	a := in.Action.Action
-	key, err := updateKey(in.Channel, in.Update.ID, string(a.Kind))
+	key, err := actionKey(in)
 	if err != nil {
 		return nil, err
 	}
@@ -387,7 +396,12 @@ func (s *Service) act(ctx context.Context, actor Actor, in ChannelInbound, plan 
 	case channelrouting.ActionSnooze15, channelrouting.ActionSnoozeHour, channelrouting.ActionSnoozeTomorrow:
 		outcome = channelrouting.OutcomeSnoozed
 		if until, err = s.snoozeEnd(a.Kind, plan.stored.Channel); err == nil {
-			res, err = s.SnoozeTask(ctx, actor, SnoozeTask{Workspace: in.Workspace, Key: key, ID: plan.task, Until: until, Alert: alert})
+			cmd := SnoozeTask{Workspace: in.Workspace, Key: key, ID: plan.task, Until: until, Alert: alert}
+			res, err = s.snoozeTask(ctx, actor, cmd, string(a.Kind))
+			until = recordedSnooze(res, alert)
+			if res.Outcome == OutcomeAlreadyApplied {
+				outcome = channelrouting.OutcomeUnavailable
+			}
 		}
 	case channelrouting.ActionUndo:
 		outcome = channelrouting.OutcomeUndone
@@ -404,6 +418,21 @@ func (s *Service) act(ctx context.Context, actor Actor, in ChannelInbound, plan 
 	return subjectAnswer(ctx, in.Workspace, plan.task, func(to channelrouting.Target, sub channelrouting.Subject) channelrouting.Decision {
 		return channelrouting.Answered(to, channelrouting.Result{Outcome: outcome, Subject: sub, Until: until})
 	}), nil
+}
+
+// A receipt holds the original end, including any longer snooze
+// that a native action had already set on this occurrence.
+func recordedSnooze(res MutationResult, alert Alert) time.Time {
+	entity, ok := res.Entity.(TaskEntity)
+	if !ok {
+		return time.Time{}
+	}
+	for i := range entity.Reminders {
+		if o := entity.Reminders[i].Record().Current; o.ID == alert.Occurrence {
+			return o.Effective()
+		}
+	}
+	return time.Time{}
 }
 
 // actionOutcome returns what an answer says of the action: done, the

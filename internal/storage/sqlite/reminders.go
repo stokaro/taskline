@@ -118,6 +118,19 @@ func (t txn) PendingAlerts(
 		ws.String(), recipient.String(), formatTime(at), limit)
 }
 
+func (t txn) UnplannedAlerts(ctx context.Context, ch domain.Channel, now time.Time, limit int) ([]application.PendingAlert, error) {
+	r := ch.Record()
+	return queryAll(ctx, t.tx, "list unplanned channel alerts", scanAlert,
+		`SELECT `+occurrenceColumns+`, t.title, r.by_snooze`+alertFrom+`
+		 WHERE o.workspace_id = ?1 AND o.state IN ('pending', 'snoozed') AND r.recipient_id = ?2
+		   AND `+alertAt+` BETWEEN ?3 AND ?4
+		   AND NOT EXISTS (SELECT 1 FROM channel_deliveries d
+		                   WHERE d.workspace_id = o.workspace_id AND d.channel_id = ?5
+		                     AND d.occurrence_id = o.id AND d.alert_at = `+alertAt+`)
+		 ORDER BY `+alertAt+` DESC, o.id DESC LIMIT ?6`,
+		r.WorkspaceID.String(), r.Owner.String(), formatTime(now.Add(-application.MaxAlertAge())), formatTime(now), r.ID.String(), limit)
+}
+
 func scanAlert(row scanner) (application.PendingAlert, error) {
 	var a application.PendingAlert
 	o, err := scanOccurrenceWith(row, &a.Title, &a.BySnooze)

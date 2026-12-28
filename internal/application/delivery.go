@@ -136,19 +136,16 @@ func (s *Service) planWorkspace(ctx context.Context, tx Tx, ws domain.WorkspaceI
 		if r.Paused || !r.Direction.Outbound() || channels[i].State.Pairing.Status != domain.PairingDone {
 			continue
 		}
-		alerts, err := tx.PendingAlerts(ctx, ws, r.Owner, now, AlertsDue, deliveryBatch)
+		alerts, err := tx.UnplannedAlerts(ctx, channels[i].Channel, now, deliveryBatch)
 		if err != nil {
 			return planned, err
 		}
 		to := s.target(channels[i])
 		for j := range alerts {
-			wrote, err := planAlert(ctx, tx, to, alerts[j], now)
-			if err != nil {
+			if err := planAlert(ctx, tx, to, alerts[j], now); err != nil {
 				return planned, err
 			}
-			if wrote {
-				planned++
-			}
+			planned++
 		}
 	}
 	return planned, nil
@@ -164,22 +161,14 @@ func (s *Service) target(c StoredChannel) channelrouting.Target {
 	return to
 }
 
-// planAlert writes the delivery of one due alert through one channel,
-// unless it has one or the alert is too old, and reports whether it did.
-func planAlert(ctx context.Context, tx Tx, to channelrouting.Target, a PendingAlert, now time.Time) (bool, error) {
-	at := a.Effective()
+// planAlert records one of the channel's unplanned alerts in the same transaction.
+func planAlert(ctx context.Context, tx Tx, to channelrouting.Target, a PendingAlert, now time.Time) error {
 	r := to.Channel.Record()
-	key := DeliveryKey{Workspace: r.WorkspaceID, Channel: r.ID, Occurrence: a.ID, AlertAt: at}
-	if now.Sub(at) > MaxAlertAge() {
-		return false, nil
-	}
-	if _, found, err := tx.ChannelDelivery(ctx, key); err != nil || found {
-		return false, err
-	}
+	key := DeliveryKey{Workspace: r.WorkspaceID, Channel: r.ID, Occurrence: a.ID, AlertAt: a.Effective()}
 	d := ChannelDelivery{DeliveryKey: key, Generation: a.Generation, Task: a.Task, NotBefore: now, CreatedAt: now, UpdatedAt: now}
 	decision, err := decideAlert(ctx, tx, to, a.StoredOccurrence, r.Owner, now)
 	if err != nil {
-		return false, err
+		return err
 	}
 	d.State, d.Reason = domain.DeliveryScheduled, ""
 	switch decision.Verdict {
@@ -189,7 +178,7 @@ func planAlert(ctx context.Context, tx Tx, to channelrouting.Target, a PendingAl
 		d.State, d.Reason = domain.DeliveryCanceled, string(decision.Refusal)
 	case channelrouting.VerdictSend:
 	}
-	return true, tx.SaveChannelDelivery(ctx, d)
+	return tx.SaveChannelDelivery(ctx, d)
 }
 
 // decideAlert routes the occurrence to the channel from the task and its

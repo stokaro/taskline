@@ -555,3 +555,29 @@ func TestChannelCommandsStopWithTheChannel(t *testing.T) {
 	c.Assert(stale.Refusal, qt.Equals, domain.RefusalStale, qt.Commentf("an Undo made under the pairing before is not the current peer's"))
 	c.Assert(e.tasks(), qt.HasLen, 1)
 }
+
+func TestChannelSnoozeSurvivesOffsetFailure(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newInbound(c)
+	ch := e.channel("work-bot")
+	task := e.create("Send the synthetic report").Task()
+	alert := alertOf(e.mustSnooze(task.ID(), e.clock.Now().Add(time.Minute))[0])
+	e.clock.advance(2 * time.Minute)
+	a := channelrouting.Action{Kind: channelrouting.ActionSnooze15, Occurrence: alert.Occurrence, Generation: alert.Generation}
+	first := e.press(ch, a)
+	until := e.clock.Now().Add(15 * time.Minute)
+	c.Assert(e.store.Update(t.Context(), func(ctx context.Context, tx application.Tx) error {
+		stored, err := tx.Channel(ctx, e.ws, ch.ID())
+		c.Assert(err, qt.IsNil)
+		stored.State.Offset--
+		return tx.SaveChannelState(ctx, e.ws, ch.ID(), stored.State)
+	}), qt.IsNil)
+	e.next--
+	e.clock.advance(2 * time.Minute)
+	replayed := e.press(ch, a)
+	c.Assert(replayed.Reply.Text(), qt.Equals, first.Reply.Text())
+	c.Assert(e.reminders(task.ID())[0].SnoozedUntil().Equal(until), qt.IsTrue)
+	c.Assert(e.storedChannel(ch.ID()).State.Offset, qt.Equals, e.next)
+	c.Assert(e.receive(ch, e.message("Next task")).Reply.Text(), qt.Equals, "Added: Next task")
+}

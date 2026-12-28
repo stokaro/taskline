@@ -114,3 +114,46 @@ func TestChannelDeliveries(t *testing.T) {
 		[]string{"home-bot unknown -", "work-bot provider_accepted -", "work-bot canceled restored"},
 		qt.Commentf("a restore sends nothing the backup had waiting, and does not know what was in flight"))
 }
+
+func TestChannelPlanningContinuesPastTheFirstBatch(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	f := newFixture(c)
+	s := f.open()
+	svc := f.channelService(s)
+	ws, owner := s.Info().Workspace, application.Actor{Principal: s.Info().Owner}
+	res, err := svc.AddChannel(t.Context(), owner, application.AddChannel{
+		Workspace: ws, Key: f.key(), Name: "work-bot", Kind: domain.ChannelTelegram,
+		MinUrgency: domain.UrgencyLow, Grace: domain.Set(time.Duration(0)),
+	})
+	c.Assert(err, qt.IsNil)
+	added, ok := res.Entity.(application.ChannelEntity)
+	c.Assert(ok, qt.IsTrue)
+	id := added.Channel.ID()
+	p, err := svc.PairChannel(t.Context(), owner, application.PairChannel{Workspace: ws, ID: id})
+	c.Assert(err, qt.IsNil)
+	received, err := svc.ReceiveChannelUpdate(t.Context(), application.ChannelInbound{
+		Workspace: ws, Channel: id, Update: domain.ChannelUpdate{
+			ID: 1, Kind: domain.UpdatePairing, Private: true,
+			Peer: domain.ChannelPeer{Conversation: "4001", Sender: "4001"}, Code: p.Code.Reveal(),
+		},
+	})
+	c.Assert(err, qt.IsNil)
+	c.Assert(received.Refusal, qt.Equals, domain.UpdateRefusal(""))
+	task := f.newTask(s, "Delivery backlog")
+	f.insert(s, task)
+	now := domain.Instant(f.clock.Now())
+	oldest := f.reminder(s, task, now.Add(-time.Hour), nil)
+	rs := []domain.Reminder{oldest, f.reminder(s, task, now.Add(-25*time.Hour), nil)}
+	for range 200 {
+		rs = append(rs, f.reminder(s, task, now.Add(-time.Minute), nil))
+	}
+	f.insertReminders(s, rs...)
+	for _, want := range []int{200, 1, 0} {
+		n, err := svc.PlanChannelDeliveries(t.Context(), owner.Principal)
+		c.Assert(err, qt.IsNil)
+		c.Assert(n, qt.Equals, want)
+	}
+	c.Assert(column[string](c, f.raw(), `SELECT occurrence_id FROM channel_deliveries ORDER BY alert_at LIMIT 1`),
+		qt.DeepEquals, []string{oldest.Record().Current.ID.String()})
+}
