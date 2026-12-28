@@ -197,7 +197,7 @@ An admin-scoped MCP client can use `credentials_list`, `credentials_pause`, `cre
 
 ## Selected-note analysis
 
-`analysis.excerpt` is available to the local owner. Running it sends the text of the selected notes to an eligible key at the registered model and HTTPS endpoint. Use the provider's base URL because the adapter appends the API path.
+`analysis.excerpt` is available to the local owner. It sends only the selected notes for analysis by the registered model. For an HTTPS endpoint use the provider's base URL because the adapter appends the API path. For an [installed profile](connectors-and-agents.md#an-installed-profile-as-an-inference-provider), use `taskline-cli://CONNECTION_ID`. That endpoint can use only the selected profile and its eligible account. It never uses the reader's tools or an HTTP fallback.
 
 ```sh
 taskline analyze TASK_ID --model example --endpoint https://example.com --json

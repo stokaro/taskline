@@ -206,7 +206,11 @@ case " $* " in
 *" --model test-1.0 "*) ;;
 *) exit 7;;
 esac
-test -n "$CLAUDE_CONFIG_DIR$CODEX_HOME" || exit 8
+case "$1" in
+--print) test "$#" = 15 && test "${15}" = test-1.0 && test -n "$CLAUDE_CONFIG_DIR" || exit 8;;
+exec) test "$#" = 13 && test "${13}" = - && test -n "$CODEX_HOME" || exit 9;;
+*) exit 10;;
+esac
 cat
 `)
 			c := qt.New(t)

@@ -166,3 +166,26 @@ func TestInstalledEndpointCannotUseTheHTTPDispatch(t *testing.T) {
 	c.Assert(err, qt.ErrorIs, application.ErrAnalysisStale)
 	c.Assert(f.standing(f.account).Budget.Record().Spent, qt.Equals, int64(0))
 }
+
+func TestInstalledAnalysisChargesBadRepliesAndDoesNotCacheThem(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	f := installedFixtureFor(newDispatchEnv(c), domain.OrganizationID{})
+	for index, response := range []string{"echo malformed", "exit 2"} {
+		script := `#!/bin/sh
+if [ "$1" = --version ]; then echo 'codex-cli 1.2.3'; exit; fi
+cat >/dev/null
+` + response
+		err := os.WriteFile(filepath.Join(f.dir, "codex"), []byte(script), 0o600)
+		c.Assert(err, qt.IsNil)
+		got := f.analyze()
+		c.Assert(got.State, qt.Equals, ipc.AnalysisIncomplete)
+		c.Assert(got.Excerpt, qt.Equals, "")
+		c.Assert(got.Attempts, qt.Equals, 1)
+		c.Assert(got.ChargedTokens, qt.Equals, int64(65536))
+		c.Assert(f.standing(f.account).Budget.Record().Spent, qt.Equals, int64(index+1)*65536)
+	}
+	f.configure("codex", f.account)
+	c.Assert(f.analyze().State, qt.Equals, ipc.AnalysisExcerpt)
+	c.Assert(f.analyze().Attempts, qt.Equals, 0)
+}
