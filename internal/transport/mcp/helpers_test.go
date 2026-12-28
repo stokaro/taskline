@@ -602,7 +602,15 @@ func startWith(c *qt.C, core *fakeCore, revision string, configure func(cfg *mcp
 	}
 	served := serveBridge(ctx, cfg, st)
 	client := mcpsdk.NewClient(&mcpsdk.Implementation{Name: "test", Version: "1"}, &mcpsdk.ClientOptions{
-		ToolListChangedHandler: func(context.Context, *mcpsdk.ToolListChangedRequest) { b.changed <- struct{}{} },
+		ToolListChangedHandler: func(context.Context, *mcpsdk.ToolListChangedRequest) {
+			// A burst during a reconnect can fill the buffer after the
+			// last assertion. Close waits for this handler, and cleanup
+			// has no reader. Keep every notification while the test runs.
+			select {
+			case b.changed <- struct{}{}:
+			case <-c.Context().Done():
+			}
+		},
 	})
 	transport := listenOn(ct)
 	cs, err := client.Connect(bounded(c), transport, &mcpsdk.ClientSessionOptions{ProtocolVersion: revision})
