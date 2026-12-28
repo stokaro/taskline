@@ -1,6 +1,126 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Last Successful Request" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Последний успешный запрос"
+          }
+        }
+      }
+    },
+    "Last Key Error" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Последняя ошибка ключа"
+          }
+        }
+      }
+    },
+    "Consecutive Failures" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ошибок подряд"
+          }
+        }
+      }
+    },
+    "New requests will wait for a running request to finish." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новые запросы будут ждать завершения текущего запроса."
+          }
+        }
+      }
+    },
+    "New requests will wait for available tokens." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новые запросы будут ждать, пока появятся доступные токены."
+          }
+        }
+      }
+    },
+    "Next Budget Window" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Начало следующего периода"
+          }
+        }
+      }
+    },
+    "Provider Quota Reached" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Квота провайдера исчерпана"
+          }
+        }
+      }
+    },
+    "Key Rejected" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ключ отклонён"
+          }
+        }
+      }
+    },
+    "Rate Limited" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Превышен лимит частоты запросов"
+          }
+        }
+      }
+    },
+    "Temporary Connection or Provider Error" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Временная ошибка подключения или провайдера"
+          }
+        }
+      }
+    },
+    "Request Outcome Unknown" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Результат запроса неизвестен"
+          }
+        }
+      }
+    },
+    "Unknown Key Error" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Неизвестная ошибка ключа"
+          }
+        }
+      }
+    },
     "Source Coverage Is Incomplete" : {
       "localizations" : {
         "ru" : {

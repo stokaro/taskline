@@ -22,10 +22,16 @@ public struct InferenceCredential: Decodable, Identifiable, Sendable {
         public var state: String
         public var usable: Bool
         public var nextRetryAt: Timestamp?
+        public var lastSuccessAt: Timestamp?
+        public var lastFailure: String?
+        public var failureCount: Int?
 
         enum CodingKeys: String, CodingKey {
             case state, usable
             case nextRetryAt = "next_retry_at"
+            case lastSuccessAt = "last_success_at"
+            case lastFailure = "last_failure"
+            case failureCount = "failure_count"
         }
     }
 
@@ -35,11 +41,38 @@ public struct InferenceCredential: Decodable, Identifiable, Sendable {
         public var maxInFlight: Int
         public var spent: Int64
         public var reserved: Int64
+        public var startedAt: Timestamp?
+        public var inFlight: Int?
+
+        public enum Deferral: Equatable, Sendable {
+            case busy
+            case tokens(reset: Date?)
+        }
+
+        // A read may return the last stored window. As in the core, expired
+        // charges roll off while open reservations carry across the boundary.
+        public func currentSpent(at now: Date) -> Int64 {
+            guard let start = startedAt?.date, windowSeconds > 0 else { return spent }
+            return now.timeIntervalSince(start) >= Double(windowSeconds) ? 0 : spent
+        }
+
+        public func deferral(at now: Date) -> Deferral? {
+            if maxInFlight > 0, let inFlight, inFlight >= maxInFlight { return .busy }
+            guard windowTokens > 0, max(0, reserved) >= windowTokens - max(0, currentSpent(at: now)) else {
+                return nil
+            }
+            guard let start = startedAt?.date, windowSeconds > 0 else { return .tokens(reset: nil) }
+            let window = Double(windowSeconds)
+            let elapsed = max(0, now.timeIntervalSince(start))
+            return .tokens(reset: start.addingTimeInterval((floor(elapsed / window) + 1) * window))
+        }
 
         enum CodingKeys: String, CodingKey {
             case windowSeconds = "window_seconds"
             case windowTokens = "window_tokens"
             case maxInFlight = "max_in_flight"
+            case startedAt = "started_at"
+            case inFlight = "in_flight"
             case spent, reserved
         }
     }

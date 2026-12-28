@@ -491,3 +491,68 @@ func TestDispatchCancellationReachesUsageReport(t *testing.T) {
 	c.Assert(budget.Spent, qt.Equals, metrics.AnalysisCharged)
 	c.Assert(budget.Reserved, qt.Equals, int64(0))
 }
+
+func TestDispatchReportsEarliestRetryAcrossBudgetAndProvider(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	clk := &manualClock{now: time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)}
+	e := newDispatchEnvAt(c, clk)
+	first := e.add("First", domain.ProviderAnthropic, domain.OrganizationID{}, 0, "sk-first")
+	second := e.add("Second", domain.ProviderOpenAI, domain.OrganizationID{}, 1, "sk-second")
+	_, err := e.svc.SetCredentialBudget(t.Context(), e.actor, application.SetCredentialBudget{
+		Workspace: e.ws, Key: e.key(), ID: second.Control.ID(), ExpectedRevision: second.Control.Revision(),
+		Window: time.Hour, WindowTokens: 1,
+	})
+	c.Assert(err, qt.IsNil)
+	e.claude.answer = func(call inference.Call) (inference.Response, error) {
+		return inference.Response{}, &inference.Error{
+			Class: inference.ClassRateLimit, Status: 429, RetryAfter: 15 * time.Minute,
+			Usage: inference.Usage{Purpose: call.Request.Purpose, Accounting: inference.AccountingMeasured},
+		}
+	}
+	task := e.task("Call the dentist", domain.OrganizationID{})
+	_, err = e.send(e.run(10000), task)
+	failed, ok := errors.AsType[*noCredentialError](err)
+	c.Assert(ok, qt.IsTrue)
+	until := e.standing(first.Control.ID()).Health.Record().NextRetryAt
+	c.Assert(until, qt.Equals, clk.Now().Add(15*time.Minute))
+	c.Assert(failed.NextRetry, qt.Equals, until)
+	_, err = e.send(e.run(10000), task)
+	failed, ok = errors.AsType[*noCredentialError](err)
+	c.Assert(ok, qt.IsTrue)
+	c.Assert(failed.NextRetry, qt.Equals, until)
+	c.Assert(e.claude.seen(), qt.HasLen, 1)
+	c.Assert(e.gpt.seen(), qt.HasLen, 0)
+}
+
+func TestAnalysisAndDraftExposeAccountDeferral(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	clk := &manualClock{now: time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)}
+	e := newDispatchEnvAt(c, clk)
+	key := e.add("General", domain.ProviderAnthropic, domain.OrganizationID{}, 0, "sk-first")
+	_, err := e.svc.SetCredentialBudget(t.Context(), e.actor, application.SetCredentialBudget{
+		Workspace: e.ws, Key: e.key(), ID: key.Control.ID(), ExpectedRevision: key.Control.Revision(),
+		Window: time.Hour, WindowTokens: 1,
+	})
+	c.Assert(err, qt.IsNil)
+	task := e.task("Call the dentist", domain.OrganizationID{})
+	query := application.RouteTasks{
+		Workspace: e.ws, Principal: e.actor.Principal, Tasks: []domain.TaskID{task}, Model: "model-a", Endpoint: testEndpoint,
+	}
+	a := noteAnalyzer{svc: e.svc, dispatcher: e.d}
+	analysis, err := a.AnalyzeNotes(t.Context(), e.actor, query)
+	c.Assert(err, qt.IsNil)
+	c.Assert(analysis.State, qt.Equals, ipc.AnalysisUnavailable)
+	c.Assert(analysis.DeferredReason, qt.Equals, "credential_budget")
+	c.Assert(analysis.NextRetryAt, qt.Equals, clk.Now().Add(time.Hour))
+	c.Assert(analysis.Attempts, qt.Equals, 0)
+	clk.advance(17 * time.Minute)
+	draft, err := a.SuggestFlow(t.Context(), e.actor, query)
+	c.Assert(err, qt.IsNil)
+	c.Assert(draft.Failure, qt.Equals, ipc.AnalysisUnavailable)
+	c.Assert(draft.DeferredReason, qt.Equals, analysis.DeferredReason)
+	c.Assert(draft.NextRetryAt, qt.Equals, analysis.NextRetryAt)
+	c.Assert(draft.Attempts, qt.Equals, 0)
+	c.Assert(e.claude.seen(), qt.HasLen, 0)
+}

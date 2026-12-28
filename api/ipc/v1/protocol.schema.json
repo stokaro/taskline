@@ -526,8 +526,15 @@
         "confidence": {
           "type": "string"
         },
+        "deferred_reason": {
+          "type": "string"
+        },
         "excerpt": {
           "maxLength": 320,
+          "type": "string"
+        },
+        "next_retry_at": {
+          "format": "date-time",
           "type": "string"
         },
         "run_id": {
@@ -3290,12 +3297,19 @@
         "charged_tokens": {
           "type": "integer"
         },
+        "deferred_reason": {
+          "type": "string"
+        },
         "definition": {
           "maxLength": 1048576,
           "type": "string"
         },
         "failure": {
           "$ref": "#/$defs/AnalysisState"
+        },
+        "next_retry_at": {
+          "format": "date-time",
+          "type": "string"
         },
         "run_id": {
           "format": "uuid",

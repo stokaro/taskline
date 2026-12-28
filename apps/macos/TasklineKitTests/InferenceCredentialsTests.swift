@@ -14,7 +14,10 @@ struct InferenceCredentialsTests {
               "provider": "future_vendor",
               "state": "enabled",
               "organization_id": "73b57cee-5bdd-4828-a099-a607c88524da",
-              "health": {"state": "backoff", "usable": false, "next_retry_at": "2026-12-01T09:00:00Z"},
+              "health": {
+                "state": "backoff", "usable": false, "next_retry_at": "2026-12-01T09:00:00Z",
+                "last_success_at": "2026-11-30T06:00:00Z", "last_failure": "rate_limit", "failure_count": 3
+              },
               "budget": {"window_seconds": 3600, "window_tokens": 3000, "max_in_flight": 2, "spent": 17, "reserved": 0}
             }
             """
@@ -24,6 +27,9 @@ struct InferenceCredentialsTests {
         #expect(key.organizationID != nil)
         #expect(key.health.usable == false)
         #expect(key.health.nextRetryAt?.text == "2026-12-01T09:00:00Z")
+        #expect(key.health.lastSuccessAt?.text == "2026-11-30T06:00:00Z")
+        #expect(key.health.lastFailure == "rate_limit")
+        #expect(key.health.failureCount == 3)
         #expect(key.budget.windowTokens == 3000)
         #expect(key.budget.maxInFlight == 2)
     }
@@ -59,5 +65,41 @@ struct ModelUsageTests {
         #expect(usage.reservedTokens == 103)
         #expect(usage.open == metrics.openReservations)
         #expect(usage.estimated + usage.unavailable == metrics.unmeasuredAttempts)
+    }
+}
+
+@Suite("Key budget visibility")
+struct KeyBudgetStatusTests {
+    private let start = Date(timeIntervalSince1970: 1_798_790_400)
+
+    @Test func reservationsCarryAcrossWindowBoundaries() throws {
+        let sample = """
+            {
+              "window_seconds": 3600, "window_tokens": 3000, "max_in_flight": 2,
+              "spent": 2000, "reserved": 1000, "in_flight": 1,
+              "started_at": "2027-01-01T00:00:00Z"
+            }
+            """
+        var budget = try JSONDecoder().decode(InferenceCredential.Budget.self, from: Data(sample.utf8))
+        let first = try #require(budget.startedAt?.date)
+        let next = first.addingTimeInterval(3600)
+        #expect(budget.deferral(at: first) == .tokens(reset: next))
+        #expect(budget.currentSpent(at: next) == 0)
+        #expect(budget.deferral(at: next) == nil)
+        budget.reserved = 3000
+        #expect(budget.deferral(at: next) == .tokens(reset: next.addingTimeInterval(3600)))
+        budget.inFlight = 2
+        #expect(budget.deferral(at: next) == .busy)
+        budget.windowTokens = 0
+        budget.maxInFlight = 0
+        #expect(budget.deferral(at: first) == nil)
+    }
+
+    @Test func oldHelperDoesNotInventAResetDate() throws {
+        let sample = """
+            {"window_seconds": 3600, "window_tokens": 3000, "max_in_flight": 1, "spent": 3000, "reserved": 0}
+            """
+        let budget = try JSONDecoder().decode(InferenceCredential.Budget.self, from: Data(sample.utf8))
+        #expect(budget.deferral(at: start) == .tokens(reset: nil))
     }
 }

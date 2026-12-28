@@ -2,6 +2,7 @@ package core
 
 import (
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -102,7 +103,7 @@ func TestSuggestedFlowNeedsExplicitApprovalOnTheCurrentRevision(t *testing.T) {
 	_, err = e.svc.ActivateFlow(ctx, e.actor, cmd(1, 2))
 	c.Assert(err, qt.IsNil)
 
-	const suggested = `{"schema":1,"id":"release-review","version":2,"start":"act","permissions":["group"],
+	const suggested = `{"schema":1,"id":"release-review","version":1,"start":"act","permissions":["group"],
 		"steps":[{"id":"act","op":"group","value":"release-review"}]}`
 	e.claude.answer = flowDraftReply(c, suggested)
 	task := e.task("Group release notes in the review list", domain.OrganizationID{})
@@ -113,7 +114,12 @@ func TestSuggestedFlowNeedsExplicitApprovalOnTheCurrentRevision(t *testing.T) {
 	c.Assert(err, qt.IsNil)
 	c.Assert(draft.Attempts, qt.Equals, 1)
 	c.Assert(draft.Failure, qt.Equals, ipc.AnalysisState(""))
-	_, err = e.svc.DefineFlow(ctx, e.actor, cmd(2, 3), draft.Definition, fixture)
+	// Suggestions start at version 1. Saving one verbatim must never
+	// replace an existing version. The owner edits the version and label.
+	_, err = e.svc.DefineFlow(ctx, e.actor, cmd(1, 3), draft.Definition, fixture)
+	c.Assert(err, qt.ErrorIs, domain.ErrValidation)
+	edited := strings.NewReplacer(`"version":1`, `"version":2`, `"value":"release-review"`, `"value":"edited-group"`).Replace(draft.Definition)
+	_, err = e.svc.DefineFlow(ctx, e.actor, cmd(2, 3), edited, fixture)
 	c.Assert(err, qt.IsNil)
 	_, err = e.svc.ActivateFlow(ctx, e.actor, cmd(2, 4))
 	c.Assert(err, qt.ErrorIs, domain.ErrValidation)
@@ -127,7 +133,7 @@ func TestSuggestedFlowNeedsExplicitApprovalOnTheCurrentRevision(t *testing.T) {
 	c.Assert(err, qt.IsNil)
 	grouped := scan("approved")
 	c.Assert(grouped, qt.HasLen, 2)
-	c.Assert(grouped[0].ReviewGroup, qt.Equals, "release-review")
+	c.Assert(grouped[0].ReviewGroup, qt.Equals, "edited-group")
 	rollback := cmd(1, 6)
 	_, err = e.svc.ActivateFlow(ctx, e.actor, rollback)
 	c.Assert(err, qt.IsNil)

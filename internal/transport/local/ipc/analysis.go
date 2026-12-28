@@ -1,5 +1,7 @@
 package ipc
 
+import "time"
+
 // MethodAnalyzeNotes explicitly selects notes for bounded extractive analysis.
 const MethodAnalyzeNotes = "analysis.excerpt"
 
@@ -31,11 +33,13 @@ func (AnalysisState) Enum() []string {
 // AnalysisResult carries a verified excerpt or an explicit reason no
 // excerpt is available. Usage is the conservative total across attempts.
 type AnalysisResult struct {
-	State         AnalysisState `json:"state"`
-	TaskID        string        `json:"task_id,omitzero" jsonschema:"format=uuid"`
-	Excerpt       string        `json:"excerpt,omitzero" jsonschema:"maxLength=320"`
-	Confidence    string        `json:"confidence,omitzero"`
-	RunID         string        `json:"run_id,omitzero" jsonschema:"format=uuid"`
-	Attempts      int           `json:"attempts"`
-	ChargedTokens int64         `json:"charged_tokens"`
+	State          AnalysisState `json:"state"`
+	TaskID         string        `json:"task_id,omitzero" jsonschema:"format=uuid"`
+	Excerpt        string        `json:"excerpt,omitzero" jsonschema:"maxLength=320"`
+	Confidence     string        `json:"confidence,omitzero"`
+	RunID          string        `json:"run_id,omitzero" jsonschema:"format=uuid"`
+	Attempts       int           `json:"attempts"`
+	ChargedTokens  int64         `json:"charged_tokens"`
+	DeferredReason string        `json:"deferred_reason,omitzero"`
+	NextRetryAt    time.Time     `json:"next_retry_at,omitzero"`
 }

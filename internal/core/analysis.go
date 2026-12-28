@@ -106,7 +106,9 @@ func (a noteAnalyzer) runAnalysis(
 	defer cancel()
 	resp, err := a.dispatcher.dispatch(callCtx, req)
 	if err != nil {
-		return ipc.AnalysisResult{State: analysisFailure(err)}, nil
+		out.State = analysisFailure(err)
+		out.DeferredReason, out.NextRetryAt = retryDetails(err)
+		return out, nil
 	}
 	selection, ok := checkedSelection(resp.Response, req.Route.Notes)
 	if !ok {
@@ -121,6 +123,18 @@ func (a noteAnalyzer) runAnalysis(
 		return ipc.AnalysisResult{State: analysisFailure(saveErr)}, nil
 	}
 	return out, nil
+}
+
+// retryDetails exposes only control codes and timestamps. Provider error
+// text and the identities of excluded keys stay inside the dispatcher.
+func retryDetails(err error) (string, time.Time) {
+	if failed, ok := errors.AsType[*noCredentialError](err); ok {
+		return failed.RetryReason, failed.NextRetry
+	}
+	if deferred, ok := errors.AsType[*domain.BudgetDeferredError](err); ok {
+		return string(deferred.Reason), deferred.Until
+	}
+	return "", time.Time{}
 }
 
 func analysisFailure(err error) ipc.AnalysisState {

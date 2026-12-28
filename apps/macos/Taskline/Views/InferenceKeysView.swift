@@ -83,7 +83,8 @@ struct InferenceKeysView: View {
     }
 
     private func row(_ credential: InferenceCredential) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
+        let now = Date.now
+        return VStack(alignment: .leading, spacing: 5) {
             HStack {
                 Text(verbatim: credential.name).fontWeight(.medium)
                 Text(verbatim: InferenceProvider(rawValue: credential.provider)?.title ?? credential.provider)
@@ -97,7 +98,9 @@ struct InferenceKeysView: View {
                 } else {
                     Text("General Key")
                 }
-                Text(status(credential))
+                if !credential.health.usable || credential.budget.deferral(at: now) == nil {
+                    Text(status(credential))
+                }
                 if let paused = credential.pausedUntil, credential.state == "paused" {
                     Text(paused.date, style: .relative)
                 } else if let retry = credential.health.nextRetryAt, !credential.health.usable {
@@ -106,15 +109,57 @@ struct InferenceKeysView: View {
             }
             .font(.caption)
             .foregroundStyle(.secondary)
-            LabeledContent("Tokens Used", value: credential.budget.spent.formatted())
+            keyDetails(credential, at: now)
                 .font(.caption)
-            if credential.budget.windowTokens > 0 {
-                LabeledContent("Token Limit", value: credential.budget.windowTokens.formatted())
-                    .font(.caption)
-            }
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("inference.key")
+    }
+
+    @ViewBuilder private func keyDetails(_ key: InferenceCredential, at now: Date) -> some View {
+        let budget = key.budget
+        if let success = key.health.lastSuccessAt {
+            LabeledContent("Last Successful Request", value: success.date.formatted())
+        }
+        if let failure = key.health.lastFailure {
+            LabeledContent("Last Key Error") { Text(failureLabel(failure)) }
+        }
+        if let count = key.health.failureCount, count > 0 {
+            LabeledContent("Consecutive Failures", value: count.formatted())
+        }
+        LabeledContent("Tokens Used", value: budget.currentSpent(at: now).formatted())
+        if budget.reserved > 0 {
+            LabeledContent("Tokens Reserved", value: budget.reserved.formatted())
+        }
+        if budget.windowTokens > 0 {
+            LabeledContent("Token Limit", value: budget.windowTokens.formatted())
+        }
+        if key.health.usable, let reason = budget.deferral(at: now) {
+            VStack(alignment: .leading) {
+                switch reason {
+                case .busy:
+                    Text("New requests will wait for a running request to finish.")
+                case .tokens(let reset):
+                    Text("New requests will wait for available tokens.")
+                    if let reset {
+                        LabeledContent("Next Budget Window", value: reset.formatted())
+                    }
+                }
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("inference.deferred")
+        }
+    }
+
+    private func failureLabel(_ code: String) -> LocalizedStringKey {
+        switch code {
+        case "quota": "Provider Quota Reached"
+        case "credential": "Key Rejected"
+        case "rate_limit": "Rate Limited"
+        case "transient": "Temporary Connection or Provider Error"
+        case "uncertain": "Request Outcome Unknown"
+        default: "Unknown Key Error"
+        }
     }
 
     private func status(_ credential: InferenceCredential) -> LocalizedStringKey {

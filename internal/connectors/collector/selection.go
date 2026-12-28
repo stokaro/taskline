@@ -74,8 +74,12 @@ func (a *external) runSelector(ctx context.Context, ws domain.WorkspaceID, id do
 		Run: run.ID(), Credential: id, EligibilityRevision: revision, Tokens: selectionTokens,
 	})
 	if err != nil {
-		if errors.Is(err, domain.ErrBudgetDeferred) {
-			return nil, contract.RateLimited(time.Minute, err)
+		if deferred, ok := errors.AsType[*domain.BudgetDeferredError](err); ok {
+			wait := time.Minute
+			if !deferred.Until.IsZero() {
+				wait = deferred.Until.Sub(run.Record().CreatedAt)
+			}
+			return nil, contract.RateLimited(wait, err)
 		}
 		return nil, contract.Fail(contract.ClassUnavailable, nil)
 	}
