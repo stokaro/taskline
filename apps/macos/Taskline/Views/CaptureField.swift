@@ -60,6 +60,7 @@ struct CaptureField: View {
             set: { value in
                 text = value
                 store.setDraft(value, for: surface)
+                if surface == .panel { Metrics.captureDraftChanged() }
             })
     }
 

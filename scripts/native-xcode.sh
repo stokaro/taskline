@@ -710,8 +710,9 @@ ui() {
 		paste -sd ';' - | sed 's/;/; /g; s/^./search each, ms (seen) found: &/' >>"$summary"
 	# The searches and the cards of ContextPerformanceTests, counted as the
 	# searches are: the first in a launch is cold, the next three warm up.
+	# CaptureTypingPerformanceTests uses the same sampling rule for edits.
 	local metric
-	for metric in open-quickly context-card; do
+	for metric in open-quickly context-card capture-edit; do
 		sed -nE "s/.*\[([0-9]+):[0-9a-f]+\].*$metric ms=([0-9.]+).*/\1 \2/p" "$metrics" | awk -v name="$metric" '
 			{ k = ++seen[$1] }
 			k == 1 { c[++nc] = $2; next }
@@ -763,6 +764,14 @@ ui() {
 		missed=$(grep -cE 'search ms=[0-9.]+' "$metrics" || true)
 		missed=$((missed - $(grep -cE 'search ms=[0-9.]+ found=[1-9]' "$metrics" || true)))
 		((missed == 0)) || die "$missed searches over 10,000 tasks found no task or logged no count ($metrics)"
+	fi
+	# The edit callback is a separate diagnostic from panel opening and
+	# the core acknowledgement after Return. It has no latency budget.
+	if grep -q "Test Case '-\[TasklineUITests\.CaptureTypingPerformanceTests " "$log"; then
+		local edits
+		edits=$(sed -nE 's/^capture-edit warm .*\(([0-9]+) samples\)$/\1/p' "$summary")
+		[[ ${edits:-0} -ge 30 ]] ||
+			die "CaptureTypingPerformanceTests logged ${edits:-0} of at least 30 measured edits ($metrics)"
 	fi
 	# Open Quickly is budgeted as Find any task, the card of a recent
 	# context at 150 ms (docs/ux.md, section 8), each over 30 samples.

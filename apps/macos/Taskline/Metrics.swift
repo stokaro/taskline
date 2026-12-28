@@ -14,6 +14,8 @@ import os
 ///   content shown, each time;
 /// - capture panel: from the global shortcut or the menu command to the
 ///   panel's content shown with the field focused, each time;
+/// - capture edit: from a title keystroke through the synchronous draft
+///   save callback in the Quick Capture performance test;
 /// - search: from the key typed in the main window's search field to the
 ///   list of its results laid out, each time the search has a word, in a
 ///   test build that SearchPerformanceTests starts;
@@ -108,6 +110,15 @@ enum Metrics {
         }
     }
 
+    /// The field calls this just after setDraft returns. Include time waiting
+    /// on the main thread. The event and the draft text stay out of the log.
+    static func captureDraftChanged() {
+        guard measuresCapture, let event = NSApp.currentEvent, event.type == .keyDown else { return }
+        let elapsed = ProcessInfo.processInfo.systemUptime - event.timestamp
+        guard elapsed >= 0 else { return }
+        log.info("capture-edit ms=\(elapsed * 1e3, format: .fixed(precision: 1), privacy: .public)")
+    }
+
     /// Records how long the search typed in the main window took to show
     /// its results. Called when the search text changed, it takes the
     /// time from the key event one main-actor turn later, after the list
@@ -177,12 +188,15 @@ enum Metrics {
     /// started with TASKLINE_MEASURE_SEARCH=1, as SearchPerformanceTests and
     /// ContextPerformanceTests do. Other tests use a small store, which
     /// would only blur the numbers.
-    private static let measuresSearch: Bool = {
+    private static let measuresSearch = measurementEnabled("TASKLINE_MEASURE_SEARCH")
+    private static let measuresCapture = measurementEnabled("TASKLINE_MEASURE_CAPTURE")
+
+    private static func measurementEnabled(_ key: String) -> Bool {
         guard let id = Bundle.main.bundleIdentifier, id != CorePaths.releaseBundleID,
             id != CorePaths.developmentBundleID
         else { return false }
-        return ProcessInfo.processInfo.environment["TASKLINE_MEASURE_SEARCH"] == "1"
-    }()
+        return ProcessInfo.processInfo.environment[key] == "1"
+    }
 
     /// The time since the kernel started this process.
     private static func millisecondsSinceProcessStart() -> Double? {
