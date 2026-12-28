@@ -19,6 +19,22 @@ type ProposalSelection struct {
 	ID               domain.ProposalID
 	Revision         domain.Revision
 	EvidenceRevision domain.Revision
+	ContextRevision  domain.Revision
+}
+
+func proposalNotes(ctx context.Context, tx ReadTx, q RouteTasks) ([]keyrouting.Note, error) {
+	source, err := analysisSource(ctx, tx, q.Workspace, q.Proposal)
+	if err != nil {
+		return nil, err
+	}
+	if len(q.Tasks) == 0 {
+		return []keyrouting.Note{source}, nil
+	}
+	contextNote, err := analysisContext(ctx, tx, q.Workspace, q.Tasks[0], q.Proposal.ContextRevision)
+	if err != nil {
+		return nil, err
+	}
+	return []keyrouting.Note{source, contextNote}, nil
 }
 
 func analysisSource(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, selection ProposalSelection) (keyrouting.Note, error) {
@@ -53,10 +69,15 @@ func analysisSource(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, selec
 	}, nil
 }
 
-func analysisContext(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, id domain.TaskID) (keyrouting.Note, error) {
+func analysisContext(
+	ctx context.Context, tx ReadTx, ws domain.WorkspaceID, id domain.TaskID, expected domain.Revision,
+) (keyrouting.Note, error) {
 	task, err := tx.Task(ctx, ws, id)
 	if err != nil {
 		return keyrouting.Note{}, err
+	}
+	if expected != 0 && task.Revision() != expected {
+		return keyrouting.Note{}, ErrAnalysisStale
 	}
 	n, err := readRoutedNote(ctx, tx, ws, id)
 	if err != nil {
@@ -84,7 +105,7 @@ func currentAnalysisNote(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, 
 		if err != nil {
 			return keyrouting.Note{}, err
 		}
-		return analysisContext(ctx, tx, ws, task)
+		return analysisContext(ctx, tx, ws, task, 0)
 	}
 	task, err := domain.ParseTaskID(id)
 	if err != nil {

@@ -448,6 +448,8 @@ func TestRequestsBecomeCommands(t *testing.T) {
 	c := qt.New(t)
 	r, s := recorded(c, func(*local.Config) {})
 	calls := slices.Concat(succeeding(), []exchange{
+		{ipc.MethodAnalyzeNotes, `,"task_ids":[],"model":"example","endpoint":"https://example.test",
+			"proposal_id":"` + recordedID + `","proposal_revision":1,"evidence_revision":2`},
 		{ipc.MethodSourcesRuns, withSource + `,"limit":2`},
 		{ipc.MethodSourcesSetSchedule, scheduleParams("0")},
 		{ipc.MethodSourcesSetSchedule, scheduleParams("315360000")},

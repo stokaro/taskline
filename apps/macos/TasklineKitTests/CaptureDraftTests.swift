@@ -416,7 +416,8 @@ struct PanelDraftTests {
                     "id":"p1","revision":4,"kind":"new_task","state":"pending","evidence_id":"e1",
                     "created_at":"2026-11-30T09:00:00Z","updated_at":"2026-11-30T09:00:00Z"
                 },
-                "evidence":{"title":"Archive", "excerpt":"Позвонить в архив", "revision":3,"due_date":"2026-12-01"},
+                "evidence":{"title":"Archive", "excerpt":"Позвонить в архив",
+                            "revision":3,"supports_analysis":true,"due_date":"2026-12-01"},
                 "source":{"connection_id":"test","provider":"github","resource":"northwind/warehouse"},
                 "candidate":{"id":"a","task_id":"t1","task":{"id":"t1","revision":8,"title":"Manual", "status":"open"}}
             }],"more":false}
@@ -432,7 +433,11 @@ struct PanelDraftTests {
         let pending = try await store.pendingProposals()
         let item = try #require(pending?.proposals.first)
         #expect(item.evidence.dueDate == "2026-12-01")
-        #expect(store.canAnalyzeProposals)
+        #expect(store.canAnalyzeProposal(item))
+        let legacy = page.replacingOccurrences(of: #""supports_analysis":true,"#, with: "")
+        let oldPage = try JSONDecoder().decode(IPC.ListProposalsResult.self, from: Data(legacy.utf8))
+        let unsupported = try #require(oldPage.proposals.first)
+        #expect(!store.canAnalyzeProposal(unsupported))
         #expect(core.state.withLock { $0.analysisRequests.isEmpty })
         let summary = try await store.analyzeProposal(
             item, model: "example", endpoint: "https://example.test", includeLinkedTask: false)
@@ -447,6 +452,7 @@ struct PanelDraftTests {
         }
         let sent = core.state.withLock { $0.analysisRequests }
         #expect(sent.map(\.taskIDs) == [[], ["t1"]])
+        #expect(sent.map(\.contextRevision) == [nil, 8])
         #expect(sent.allSatisfy { $0.proposalID == "p1" && $0.proposalRevision == 4 && $0.evidenceRevision == 3 })
         #expect(core.tasks.isEmpty)
         await store.prepareForQuit()

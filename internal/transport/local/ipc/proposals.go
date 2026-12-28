@@ -116,6 +116,7 @@ type ProposalTaskMatch struct {
 // start of its body, and ExcerptTruncated says the body goes on; an
 // accepted task gets the whole body as its details.
 type ProposalEvidence struct {
+	SupportsAnalysis bool          `json:"supports_analysis,omitzero"`
 	Revision         int64         `json:"revision" jsonschema:"minimum=1"`
 	State            EvidenceState `json:"state"`
 	Kind             string        `json:"kind,omitzero" jsonschema:"maxLength=100"`
@@ -149,7 +150,8 @@ func ListedProposalOf(v application.ProposalView) ListedProposal {
 	out := ListedProposal{
 		Proposal: ProposalOf(v.Proposal),
 		Evidence: ProposalEvidence{
-			Revision: int64(e.Revision), State: EvidenceState(e.State), Kind: e.Kind, Title: e.Title, Excerpt: string(excerpt),
+			SupportsAnalysis: v.Proposal.State() == domain.ProposalPending && e.State == application.EvidencePresent && e.ContentRemovedAt.IsZero(),
+			Revision:         int64(e.Revision), State: EvidenceState(e.State), Kind: e.Kind, Title: e.Title, Excerpt: string(excerpt),
 			ExcerptTruncated: truncated, URL: e.URL, DueDate: e.DueDate, DueAt: e.DueAt, UpdatedAt: e.UpdatedAt,
 			ChangedAt: e.ChangedAt,
 		},

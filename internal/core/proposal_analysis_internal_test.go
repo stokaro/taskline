@@ -74,6 +74,7 @@ func TestProposalAnalysisOnlyQuotesVisibleEvidence(t *testing.T) {
 	task, ok := created.Entity.(application.TaskEntity)
 	c.Assert(ok, qt.IsTrue)
 	q.Tasks = []domain.TaskID{task.Task.ID()}
+	q.Proposal.ContextRevision = task.Task.Revision()
 	e.claude.answer = func(call inference.Call) (inference.Response, error) {
 		c.Assert(strings.Contains(call.Request.Messages[0].Text, "unselected text"), qt.IsFalse)
 		c.Assert(call.Request.Messages[0].Text, qt.Contains, "Manual context")
@@ -97,6 +98,9 @@ func TestProposalAnalysisOnlyQuotesVisibleEvidence(t *testing.T) {
 	c.Assert(after.Task.Record(), qt.Equals, task.Task.Record())
 
 	editTitle(e.dispatchEnv, task.Task.ID(), "Edited context")
+	c.Assert(e.analyze(q).State, qt.Equals, ipc.AnalysisStale)
+	c.Assert(e.claude.seen(), qt.HasLen, 1, qt.Commentf("the reviewer has not seen the edited task"))
+	q.Proposal.ContextRevision++
 	e.claude.answer = func(call inference.Call) (inference.Response, error) {
 		resp, replyErr := analysisNoAction(call)
 		resp.Output = []byte(`{"note_index":2,"quote":"Edited context","confidence":"high"}`)
@@ -132,4 +136,46 @@ func TestProposalAnalysisRejectsLateEvidence(t *testing.T) {
 	c.Assert(updated.EvidenceRevision, qt.Equals, int64(2))
 	c.Assert(e.analyze(newer).Attempts, qt.Equals, 0)
 	c.Assert(e.claude.seen(), qt.HasLen, 2)
+}
+
+func TestProposalAnalysisNoActionCanSupportAReviewedFact(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newProposalAnalysisEnv(c)
+	e.claude.answer = analysisNoAction
+	const fact = "The archive is closed on Sundays."
+	q := e.collect(fact)
+	c.Assert(e.analyze(q).State, qt.Equals, ipc.AnalysisNoAction)
+	hit := e.analyze(q)
+	c.Assert(hit.State, qt.Equals, ipc.AnalysisNoAction)
+	c.Assert(hit.Attempts, qt.Equals, 0)
+	c.Assert(hit.ProposalID, qt.Equals, q.Proposal.ID.String())
+	id, err := domain.ParseEvidenceID(hit.EvidenceID)
+	c.Assert(err, qt.IsNil)
+	ref := domain.EvidenceRef{Evidence: id, Revision: domain.Revision(hit.EvidenceRevision)}
+	// Only the separate review command supplies a statement. No model
+	// output is accepted as evidence or turned into a task.
+	cmd := application.RecordContextItem{
+		Workspace: e.ws, Key: e.key(),
+		Statement: domain.ContextStatement{
+			Kind: domain.ContextFact, State: domain.ContextCurrent, Text: fact, Evidence: []domain.EvidenceRef{ref},
+		},
+	}
+	result, err := e.svc.RecordContextItem(t.Context(), e.actor, cmd)
+	c.Assert(err, qt.IsNil)
+	recorded, ok := result.Entity.(application.ContextItemEntity)
+	c.Assert(ok, qt.IsTrue)
+	c.Assert(recorded.Item.Statement.Kind, qt.Equals, domain.ContextFact)
+	c.Assert(recorded.Item.Statement.Text, qt.Equals, fact)
+	c.Assert(recorded.Item.Statement.Evidence, qt.HasLen, 1)
+	c.Assert(recorded.Item.Statement.Evidence[0], qt.Equals, ref)
+	page, err := e.svc.ListTasks(t.Context(), e.actor, application.ListTasks{Workspace: e.ws})
+	c.Assert(err, qt.IsNil)
+	c.Assert(page.Tasks, qt.HasLen, 0)
+
+	e.collect("The archive is open daily.")
+	cmd.Key = e.key()
+	_, err = e.svc.RecordContextItem(t.Context(), e.actor, cmd)
+	c.Assert(err, qt.ErrorIs, application.ErrRevisionConflict)
+	c.Assert(e.claude.seen(), qt.HasLen, 1)
 }

@@ -485,6 +485,10 @@
     "AnalysisParams": {
       "additionalProperties": false,
       "properties": {
+        "context_revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
         "endpoint": {
           "format": "uri",
           "type": "string"
@@ -4931,6 +4935,9 @@
         },
         "state": {
           "$ref": "#/$defs/EvidenceState"
+        },
+        "supports_analysis": {
+          "type": "boolean"
         },
         "title": {
           "maxLength": 200,

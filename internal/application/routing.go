@@ -88,17 +88,11 @@ func (s *Service) RouteTasks(ctx context.Context, actor Actor, q RouteTasks) (Ta
 
 func routedNotes(ctx context.Context, tx ReadTx, q RouteTasks) ([]keyrouting.Note, error) {
 	var notes []keyrouting.Note
-	read := readRoutedNote
 	if !q.Proposal.ID.IsZero() {
-		source, err := analysisSource(ctx, tx, q.Workspace, q.Proposal)
-		if err != nil {
-			return nil, err
-		}
-		notes = append(notes, source)
-		read = analysisContext
+		return proposalNotes(ctx, tx, q)
 	}
 	for _, id := range q.Tasks {
-		note, err := read(ctx, tx, q.Workspace, id)
+		note, err := readRoutedNote(ctx, tx, q.Workspace, id)
 		if err != nil {
 			return nil, err
 		}
@@ -218,7 +212,8 @@ func checkRouteTasks(q RouteTasks) error {
 		return domain.Invalid("workspace_id", domain.ReasonRequired, "the workspace ID is missing")
 	}
 	if !q.Proposal.ID.IsZero() {
-		if q.Proposal.Revision < 1 || q.Proposal.EvidenceRevision < 1 || len(q.Tasks) > 1 {
+		if q.Proposal.Revision < 1 || q.Proposal.EvidenceRevision < 1 || len(q.Tasks) > 1 ||
+			(len(q.Tasks) == 1) != (q.Proposal.ContextRevision > 0) {
 			return domain.Invalid("proposal_id", domain.ReasonInvalidValue, "select both revisions and at most one context task")
 		}
 		return checkTaskList(q.Tasks)

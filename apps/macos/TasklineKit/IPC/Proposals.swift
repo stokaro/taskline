@@ -4,6 +4,7 @@ extension IPC {
     /// The fields the Inbox needs to display and decide on a proposal.
     public struct ListedProposal: Decodable, Identifiable, Sendable {
         public struct Evidence: Decodable, Sendable {
+            public let supportsAnalysis: Bool?
             public let revision: Int64?
             public let dueDate: String?
             public let dueAt: Timestamp?
@@ -13,6 +14,7 @@ extension IPC {
             public let url: String?
 
             enum CodingKeys: String, CodingKey {
+                case supportsAnalysis = "supports_analysis"
                 case revision, title, excerpt, url
                 case dueDate = "due_date"
                 case dueAt = "due_at"

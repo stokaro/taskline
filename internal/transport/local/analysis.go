@@ -81,15 +81,17 @@ func analysisQuery(actor application.Actor, params jsontext.Value) (application.
 }
 
 func analysisProposal(p ipc.AnalysisParams) (application.ProposalSelection, error) {
-	if p.ProposalID == "" && p.ProposalRevision == 0 && p.EvidenceRevision == 0 {
+	if p.ProposalID == "" && p.ProposalRevision == 0 && p.EvidenceRevision == 0 && p.ContextRevision == 0 {
 		return application.ProposalSelection{}, nil
 	}
 	id, err := domain.ParseProposalID(p.ProposalID)
-	if err != nil || p.ProposalRevision < 1 || p.EvidenceRevision < 1 || len(p.TaskIDs) > 1 {
+	if err != nil || p.ProposalRevision < 1 || p.EvidenceRevision < 1 || len(p.TaskIDs) > 1 ||
+		p.ContextRevision < 0 || (len(p.TaskIDs) == 1) != (p.ContextRevision > 0) {
 		return application.ProposalSelection{}, domain.Invalid("proposal_id", domain.ReasonInvalidValue,
 			"select one proposal at the displayed revisions")
 	}
 	return application.ProposalSelection{
 		ID: id, Revision: domain.Revision(p.ProposalRevision), EvidenceRevision: domain.Revision(p.EvidenceRevision),
+		ContextRevision: domain.Revision(p.ContextRevision),
 	}, nil
 }

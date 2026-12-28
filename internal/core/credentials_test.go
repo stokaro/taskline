@@ -158,3 +158,33 @@ func TestAdminCredentialsThroughTheMCPBridge(t *testing.T) {
 	e.register("reader")
 	c.Assert(e.agent("reader", revisions[0]).tools(c), qt.Not(qt.Contains), mcp.ToolCredentialsList)
 }
+
+func TestProposalAnalysisRequiresReviewedInputs(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newClientEnv(c)
+	e.register("reader")
+	id := "0cf10954-90a1-440d-aa36-63d46baa10c3"
+	p := ipc.AnalysisParams{
+		WorkspaceID: e.ws, TaskIDs: []string{}, Model: "example", Endpoint: "https://example.test", ProposalID: id,
+		ProposalRevision: 1, EvidenceRevision: 2,
+	}
+	var result ipc.AnalysisResult
+	c.Assert(code(e.call(e.as("reader"), ipc.MethodAnalyzeNotes, p, &result)), qt.Equals, ipc.CodeForbidden)
+	c.Assert(code(e.call(e.owner, ipc.MethodFlowsSuggest, p, &ipc.FlowSuggestion{})), qt.Equals, ipc.CodeValidationFailed)
+	c.Assert(e.call(e.owner, ipc.MethodAnalyzeNotes, p, &result), qt.IsNil)
+	c.Assert(result.State, qt.Equals, ipc.AnalysisStale)
+	c.Assert(result.Attempts, qt.Equals, 0)
+	bad := func(q ipc.AnalysisParams) {
+		c.Helper()
+		c.Assert(code(e.call(e.owner, ipc.MethodAnalyzeNotes, q, &result)), qt.Equals, ipc.CodeValidationFailed)
+	}
+	p.EvidenceRevision = 0
+	bad(p)
+	p.EvidenceRevision = 2
+	p.TaskIDs = []string{id}
+	bad(p)
+	p.ContextRevision = 4
+	p.TaskIDs = append(p.TaskIDs, "eb822dcb-40df-4f64-98f6-35f67cb39078")
+	bad(p)
+}

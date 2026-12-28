@@ -172,14 +172,22 @@ struct InboxProposals: View {
             {
                 Link("View Source", destination: url)
             }
-            if let date = item.evidence.dueDate {
-                LabeledContent("Source Due Date", value: date)
+            if let date = item.evidence.dueDate,
+                let day = try? Date("\(date)T00:00:00Z", strategy: .iso8601)
+            {
+                LabeledContent(
+                    "Source Due Date",
+                    value: day.formatted(Date.FormatStyle(date: .long, time: .omitted, timeZone: .gmt)))
             } else if let due = item.evidence.dueAt {
                 LabeledContent("Source Due Date", value: due.date.formatted())
             }
-            if store.canAnalyzeProposals, let revision = item.evidence.revision {
+            if store.canAnalyzeProposal(item), let revision = item.evidence.revision {
+                let linked = item.candidate?.task
                 ProposalAnalysisView(item: item)
-                    .id("\(item.id)/\(item.proposal.revision)/\(revision)")
+                    .id([
+                        item.id, String(item.proposal.revision), String(revision), linked?.id ?? "",
+                        String(linked?.revision ?? 0),
+                    ])
             }
             if let linked = item.candidate?.task {
                 Label(linked.title, systemImage: "link").font(.caption)

@@ -114,11 +114,11 @@
 < {"runs":[{"connection_id":"","resource":"","version":3,"evidence_id":"","revision":0,"proof":{"version":0,"rule_hash":"","input_hash":"","event_id":"","evidence_id":"","connection_id":"","resource":"","effect":"","steps":[]},"outcome":"","observed_at":"0001-01-01T00:00:00Z"}]}
 
 > flows.suggest {"workspace_id":"6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b","task_ids":["bbbbbbbb-0000-4000-8000-000000000001"],"model":"example","endpoint":"https://example.test/v1"}
-  SuggestFlow {Workspace:6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b Tasks:[bbbbbbbb-0000-4000-8000-000000000001] Principal:0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d Model:example Endpoint:https://example.test/v1}
+  SuggestFlow {Workspace:6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b Tasks:[bbbbbbbb-0000-4000-8000-000000000001] Proposal:{ID: Revision:0 EvidenceRevision:0 ContextRevision:0} Principal:0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d Model:example Endpoint:https://example.test/v1}
 < {"failure":"unavailable","attempts":0,"charged_tokens":0}
 
 > analysis.excerpt {"workspace_id":"6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b","task_ids":["bbbbbbbb-0000-4000-8000-000000000001"],"model":"example","endpoint":"https://example.test/v1"}
-  AnalyzeNotes {Workspace:6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b Tasks:[bbbbbbbb-0000-4000-8000-000000000001] Principal:0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d Model:example Endpoint:https://example.test/v1}
+  AnalyzeNotes {Workspace:6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b Tasks:[bbbbbbbb-0000-4000-8000-000000000001] Proposal:{ID: Revision:0 EvidenceRevision:0 ContextRevision:0} Principal:0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d Model:example Endpoint:https://example.test/v1}
 < {"state":"excerpt","excerpt":"Due Friday","attempts":0,"charged_tokens":0}
 
 > reviews.list {"workspace_id":"6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b","task_id":"bbbbbbbb-0000-4000-8000-000000000001","after_id":"cccccccc-0000-4000-8000-000000000001","limit":2}
@@ -156,6 +156,10 @@
 > context.mark_seen {"workspace_id":"6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b","idempotency_key":"aaaaaaaa-0000-4000-8000-000000000001","task_id":"bbbbbbbb-0000-4000-8000-000000000001","change_ids":[4,5]}
   MarkContextSeen {Workspace:6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b Key:aaaaaaaa-0000-4000-8000-000000000001 Target:{task:{u:[187 187 187 187 0 0 64 0 128 0 0 0 0 0 0 1]} group:{u:[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0]}} ChangeIDs:[4 5]}
 < {"outcome":"applied","command":"MarkContextSeen","commit_seq":7,"affected":[]}
+
+> analysis.excerpt {"workspace_id":"6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b","task_ids":[],"model":"example","endpoint":"https://example.test","proposal_id":"cccccccc-0000-4000-8000-000000000001","proposal_revision":1,"evidence_revision":2}
+  AnalyzeNotes {Workspace:6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b Tasks:[] Proposal:{ID:cccccccc-0000-4000-8000-000000000001 Revision:1 EvidenceRevision:2 ContextRevision:0} Principal:0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d Model:example Endpoint:https://example.test}
+< {"state":"excerpt","excerpt":"Due Friday","attempts":0,"charged_tokens":0}
 
 > sources.runs {"workspace_id":"6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b","connection_id":"cccccccc-0000-4000-8000-000000000001","resource":"repo:example/project","limit":2}
   ListSourceRuns {Workspace:6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b Connection:cccccccc-0000-4000-8000-000000000001 Resource:repo:example/project Limit:2}

@@ -7,6 +7,7 @@ const MethodAnalyzeNotes = "analysis.excerpt"
 
 // AnalysisParams selects existing notes and an endpoint registered for a key.
 type AnalysisParams struct {
+	ContextRevision  int64    `json:"context_revision,omitzero" jsonschema:"minimum=1"`
 	ProposalID       string   `json:"proposal_id,omitzero" jsonschema:"format=uuid"`
 	ProposalRevision int64    `json:"proposal_revision,omitzero" jsonschema:"minimum=1"`
 	EvidenceRevision int64    `json:"evidence_revision,omitzero" jsonschema:"minimum=1"`
