@@ -60,7 +60,8 @@ func TestJiraKeepsAssigneeAndAllTwentyComments(t *testing.T) {
 		}
 		data, err := json.Marshal(issueComments{Total: maxComments, Comments: comments})
 		qt.Assert(t, err, qt.IsNil)
-		const prefix = `{"issues":[{"key":"WORK-81","id":"404981","fields":{"updated":"2026-11-29T14:30:00Z","summary":"Desk guide","assignee":{"accountId":"owner"},"comment":`
+		const prefix = `{"issues":[{"key":"WORK-81","id":"404981","fields":{"updated":"2026-11-29T14:30:00Z",
+            "summary":"Desk guide","assignee":{"accountId":"owner"},"comment":`
 		page, err := jiraPage(t, req, prefix+string(data)+`}}]}`)
 		qt.Assert(t, err, qt.IsNil)
 		checked, err := contract.Check(New(nil, nil).URLPrefixes(req.Source), req, page)

@@ -193,15 +193,15 @@ func TestJiraMoveAloneRefreshesTheSameEvidence(t *testing.T) {
 	original := e.proposal(domain.ProposalPending)
 	task := e.acceptAndEdit(original.Proposal)
 	e.clock.advance(time.Hour)
-	moved := strings.Replace(openJiraIssue, `"key":"WORK-81"`, `"key":"NEW-19","changelog":{"histories":[{"id":"71","items":[{"fieldId":"project"},{"fieldId":"key"}]}]}`, 1)
-	c.Assert(e.pass(trackerPage{"", 200, moved}).Changes, qt.Equals, 1)
+	moved := strings.NewReplacer(
+		`"isLast":true`, `"isLast":false,"nextPageToken":"next"`,
+		`"key":"WORK-81"`, `"key":"NEW-19","changelog":{"histories":[{"id":"71","items":[{"fieldId":"project"},{"fieldId":"key"}]}]}`,
+	).Replace(openJiraIssue)
+	c.Assert(e.pass(trackerPage{"", 200, moved}, trackerPage{"next", 200, openJiraIssue}).Changes, qt.Equals, 1)
 	after := e.proposal(domain.ProposalAccepted)
 	c.Assert(after.Evidence.ID == original.Evidence.ID, qt.IsTrue)
 	c.Assert(after.Evidence.URL, qt.Equals, "https://northwind.atlassian.net/browse/NEW-19")
 	c.Assert(after.Evidence.Revision, qt.Equals, original.Evidence.Revision+1)
-	e.clock.advance(time.Hour)
-	c.Assert(e.pass(trackerPage{"", 200, openJiraIssue}).Changes, qt.Equals, 0)
-	c.Assert(e.proposal(domain.ProposalAccepted).Evidence.URL, qt.Equals, after.Evidence.URL)
 	e.expectManualTask(task)
 }
 
@@ -313,7 +313,9 @@ func TestLinearRecoversTheNextPageInsideABoundedRescan(t *testing.T) {
 	const page = `{"data":{"issues":{"nodes":[],"pageInfo":{"hasNextPage":true,"endCursor":"old"}}}}`
 	fresh := strings.Replace(page, "old", "new", 1)
 	const nextID = "9a04cc73-a19e-4193-9cfc-339ccf58029a"
-	next := strings.NewReplacer(trackerIssue, nextID, "WORK-81", "WORK-82", "2026-12-01T08:59:00Z", "2027-01-10T08:59:00Z").Replace(linearLastPage)
+	next := strings.NewReplacer(
+		trackerIssue, nextID, "WORK-81", "WORK-82", "2026-12-01T08:59:00Z", "2027-01-10T08:59:00Z",
+	).Replace(linearLastPage)
 	run := e.pass(trackerPage{"", 200, page}, trackerPage{"old", 200, `{"errors":[{"extensions":{"code":"CURSOR_EXPIRED"}}]}`},
 		trackerPage{"", 200, fresh}, trackerPage{"new", 200, next})
 	c.Assert(run.State, qt.Equals, application.RunStateSucceeded)
