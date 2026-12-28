@@ -230,6 +230,25 @@ type labelChange struct {
 	Deleted bool
 }
 
+// A history record may mention the same message in several lists. Check
+// identity before merging them by ID, even across a page boundary.
+func (r *historyRecord) messageThreads() (map[string]string, bool) {
+	threads := map[string]string{}
+	for _, list := range [][]historyMessage{r.Added, r.LabelsAdded, r.LabelsRemoved, r.Deleted} {
+		for _, change := range list {
+			ref := change.Message
+			if ref.ID == "" || ref.Thread == "" {
+				continue
+			}
+			if prev := threads[ref.ID]; prev != "" && prev != ref.Thread {
+				return nil, false
+			}
+			threads[ref.ID] = ref.Thread
+		}
+	}
+	return threads, true
+}
+
 func (r *historyRecord) changes(label string) []labelChange {
 	byID := map[string]labelChange{}
 	for _, removal := range r.LabelsRemoved {
@@ -257,6 +276,10 @@ func (a *Adapter) collectHistory(
 	ctx context.Context, token contract.Secret, req contract.Request, cursor historyCursor, page contract.Page,
 	record *historyRecord, next string,
 ) (contract.Page, error) {
+	threads, ok := record.messageThreads()
+	if !ok {
+		return contract.Page{}, contract.Fail(contract.ClassMalformed, errors.New("conflicting Gmail threads in one history record"))
+	}
 	changes := record.changes(cursor.Label)
 	if cursor.Offset > len(changes) {
 		return contract.Page{}, expiredHistoryPage()
@@ -265,6 +288,9 @@ func (a *Adapter) collectHistory(
 	// A newly applied label can make an older message relevant.
 	req.Since = time.Time{}
 	for i := cursor.Offset; i < end; i++ {
+		// A later label addition can omit a thread already identified
+		// by the message addition in the same record.
+		changes[i].Ref.Thread = threads[changes[i].Ref.ID]
 		if err := a.collectChange(ctx, token, req, cursor.Label, record.ID, changes[i], &page); err != nil {
 			return contract.Page{}, err
 		}

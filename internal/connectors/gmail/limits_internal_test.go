@@ -89,6 +89,10 @@ func TestGmailPagesStayWithinTheirBounds(t *testing.T) {
 		next        contract.Cursor
 		class       contract.Class
 	}{
+		"same message in two threads": {
+			`{"messages":[{"id":"first","threadId":"thread"},{"id":"first","threadId":"other"}]}`, "", nil, "", contract.ClassMalformed,
+		},
+		"duplicates over the limit":  {listed("", "first", "first", "first"), "", nil, "", contract.ClassMalformed},
 		"a full page":                {listed("", "first", "last"), "", []string{"first", "last"}, "", ""},
 		"a full page with another":   {listed("next", "first", "last"), "", []string{"first", "last"}, "next", ""},
 		"outside the window":         {listed("", "early", "late"), "", nil, "", ""},
@@ -203,6 +207,23 @@ func TestGmailReadsOneHistoryRecordAtATime(t *testing.T) {
 		items  int
 		class  contract.Class
 	}{
+		"repeated addition": {scan, 200, answer(60, "", record(60, "a", "a")), done, 1, ""},
+		"conflicting threads": {
+			scan, 200, answer(60, "", strings.Replace(record(60, "a", "a"), `"thread"`, `"other"`, 1)),
+			historyCursor{},
+			0, contract.ClassMalformed,
+		},
+		"missing thread on later addition": {
+			scan, 200, answer(60, "", `{"id":"60","messagesAdded":[{"message":{"id":"a","threadId":"thread"}},{"message":{"id":"a"}}]}`),
+			done, 1, "",
+		},
+		"missing thread on label addition": {
+			scan, 200, answer(60, "", `{"id":"60","messagesAdded":[{"message":{"id":"a","threadId":"thread"}}],`+
+				`"labelsAdded":[{"message":{"id":"a"},"labelIds":["Label_42"]}]}`), done, 1, "",
+		},
+		"missing thread on earlier addition": {
+			scan, 200, answer(60, "", strings.Replace(record(60, "a", "a"), `"thread"`, `""`, 1)), done, 1, "",
+		},
 		"the last record":             {scan, 200, answer(60, "", record(60, "a")), done, 1, ""},
 		"a record after the scan":     {scan, 200, answer(61, "more", record(61, "a")), done, 0, ""},
 		"a record it began after":     {scan, 200, answer(60, "", record(40, "a")), historyCursor{}, 0, contract.ClassCursorExpired},
