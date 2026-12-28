@@ -7,10 +7,13 @@ const MethodAnalyzeNotes = "analysis.excerpt"
 
 // AnalysisParams selects existing notes and an endpoint registered for a key.
 type AnalysisParams struct {
-	WorkspaceID string   `json:"workspace_id" jsonschema:"format=uuid"`
-	TaskIDs     []string `json:"task_ids" jsonschema:"maxItems=12,uniqueItems=true"`
-	Model       string   `json:"model" jsonschema:"minLength=1,maxLength=200"`
-	Endpoint    string   `json:"endpoint" jsonschema:"format=uri"`
+	ProposalID       string   `json:"proposal_id,omitzero" jsonschema:"format=uuid"`
+	ProposalRevision int64    `json:"proposal_revision,omitzero" jsonschema:"minimum=1"`
+	EvidenceRevision int64    `json:"evidence_revision,omitzero" jsonschema:"minimum=1"`
+	WorkspaceID      string   `json:"workspace_id" jsonschema:"format=uuid"`
+	TaskIDs          []string `json:"task_ids" jsonschema:"maxItems=12,uniqueItems=true"`
+	Model            string   `json:"model" jsonschema:"minLength=1,maxLength=200"`
+	Endpoint         string   `json:"endpoint" jsonschema:"format=uri"`
 }
 
 // AnalysisState describes the result of one request, without vendor data.
@@ -33,13 +36,16 @@ func (AnalysisState) Enum() []string {
 // AnalysisResult carries a verified excerpt or an explicit reason no
 // excerpt is available. Usage is the conservative total across attempts.
 type AnalysisResult struct {
-	State          AnalysisState `json:"state"`
-	TaskID         string        `json:"task_id,omitzero" jsonschema:"format=uuid"`
-	Excerpt        string        `json:"excerpt,omitzero" jsonschema:"maxLength=320"`
-	Confidence     string        `json:"confidence,omitzero"`
-	RunID          string        `json:"run_id,omitzero" jsonschema:"format=uuid"`
-	Attempts       int           `json:"attempts"`
-	ChargedTokens  int64         `json:"charged_tokens"`
-	DeferredReason string        `json:"deferred_reason,omitzero"`
-	NextRetryAt    time.Time     `json:"next_retry_at,omitzero"`
+	ProposalID       string        `json:"proposal_id,omitzero" jsonschema:"format=uuid"`
+	EvidenceID       string        `json:"evidence_id,omitzero" jsonschema:"format=uuid"`
+	EvidenceRevision int64         `json:"evidence_revision,omitzero" jsonschema:"minimum=1"`
+	State            AnalysisState `json:"state"`
+	TaskID           string        `json:"task_id,omitzero" jsonschema:"format=uuid"`
+	Excerpt          string        `json:"excerpt,omitzero" jsonschema:"maxLength=320"`
+	Confidence       string        `json:"confidence,omitzero"`
+	RunID            string        `json:"run_id,omitzero" jsonschema:"format=uuid"`
+	Attempts         int           `json:"attempts"`
+	ChargedTokens    int64         `json:"charged_tokens"`
+	DeferredReason   string        `json:"deferred_reason,omitzero"`
+	NextRetryAt      time.Time     `json:"next_retry_at,omitzero"`
 }

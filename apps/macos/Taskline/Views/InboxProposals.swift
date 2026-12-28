@@ -172,6 +172,15 @@ struct InboxProposals: View {
             {
                 Link("View Source", destination: url)
             }
+            if let date = item.evidence.dueDate {
+                LabeledContent("Source Due Date", value: date)
+            } else if let due = item.evidence.dueAt {
+                LabeledContent("Source Due Date", value: due.date.formatted())
+            }
+            if store.canAnalyzeProposals, let revision = item.evidence.revision {
+                ProposalAnalysisView(item: item)
+                    .id("\(item.id)/\(item.proposal.revision)/\(revision)")
+            }
             if let linked = item.candidate?.task {
                 Label(linked.title, systemImage: "link").font(.caption)
             }

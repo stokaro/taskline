@@ -49,6 +49,9 @@ func (a noteAnalyzer) AnalyzeNotes(
 	ctx context.Context, actor application.Actor, query application.RouteTasks,
 ) (out ipc.AnalysisResult, err error) {
 	route, err := a.svc.RouteTasks(ctx, actor, query)
+	if !query.Proposal.ID.IsZero() && (errors.Is(err, application.ErrAnalysisStale) || errors.Is(err, application.ErrNotFound)) {
+		return ipc.AnalysisResult{State: ipc.AnalysisStale}, nil
+	}
 	if err != nil {
 		return out, err
 	}
@@ -57,6 +60,9 @@ func (a noteAnalyzer) AnalyzeNotes(
 	}
 	req := dispatchRequest{
 		Workspace: query.Workspace, Route: route, Model: query.Model, MaxOutputTokens: analysisOutput, mode: excerptMode,
+	}
+	if !query.Proposal.ID.IsZero() {
+		req.mode = proposalMode
 	}
 	call, err := req.modelRequest()
 	if err != nil {

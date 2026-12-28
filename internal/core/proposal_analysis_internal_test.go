@@ -1,0 +1,135 @@
+package core
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	qt "github.com/frankban/quicktest"
+
+	"github.com/stokaro/taskline/internal/ai/inference"
+	"github.com/stokaro/taskline/internal/application"
+	"github.com/stokaro/taskline/internal/connectors/fake"
+	"github.com/stokaro/taskline/internal/domain"
+	"github.com/stokaro/taskline/internal/platform/ids"
+	"github.com/stokaro/taskline/internal/transport/local/ipc"
+)
+
+type proposalAnalysisEnv struct {
+	*dispatchEnv
+	s       *sourcesEnv
+	scanner *sourceScheduler
+}
+
+func newProposalAnalysisEnv(c *qt.C) *proposalAnalysisEnv {
+	c.Helper()
+	clk := &manualClock{now: time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)}
+	e := newDispatchEnvAt(c, clk)
+	e.add("Org", domain.ProviderOpenAI, e.acme, 0, "sk-acme")
+	e.add("General", domain.ProviderAnthropic, domain.OrganizationID{}, 1, "sk-general")
+	source := &sourcesEnv{c: c, clock: clk, store: e.db, info: e.db.Info(), svc: e.svc, source: fake.New(fake.Config{Provider: "github"})}
+	source.conn = source.addConnection(ids.NewSequence("review"))
+	source.setHourly()
+	return &proposalAnalysisEnv{dispatchEnv: e, s: source, scanner: source.scheduler(source.withFake())}
+}
+
+func (e *proposalAnalysisEnv) collect(body string) application.RouteTasks {
+	e.c.Helper()
+	clk := e.s.clock
+	clk.advance(time.Hour)
+	e.s.source.Put(sourcesAccount, sourcesResource, fake.Object{
+		ID: "one", Title: "Review", Body: body, At: clk.Now().Add(-time.Minute),
+	})
+	e.scanner.pass(e.c.Context())
+	page, err := e.svc.ListProposals(e.c.Context(), e.actor, application.ListProposals{Workspace: e.ws})
+	e.c.Assert(err, qt.IsNil)
+	e.c.Assert(page.Proposals, qt.HasLen, 1)
+	item := page.Proposals[0]
+	return application.RouteTasks{
+		Workspace: e.ws, Principal: e.actor.Principal, Model: "model-a", Endpoint: testEndpoint,
+		Proposal: application.ProposalSelection{
+			ID: item.Proposal.ID(), Revision: item.Proposal.Revision(), EvidenceRevision: item.Evidence.Revision,
+		},
+	}
+}
+
+func (e *proposalAnalysisEnv) analyze(q application.RouteTasks) ipc.AnalysisResult {
+	e.c.Helper()
+	a := noteAnalyzer{svc: e.svc, dispatcher: e.d}
+	result, err := a.AnalyzeNotes(e.c.Context(), e.actor, q)
+	e.c.Assert(err, qt.IsNil)
+	return result
+}
+
+func TestProposalAnalysisOnlyQuotesVisibleEvidence(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newProposalAnalysisEnv(c)
+	q := e.collect("Позвонить в архив. " + strings.Repeat("x", 500) + "unselected text")
+	created, err := e.svc.CreateTask(t.Context(), e.actor, application.CreateTask{
+		Workspace: e.ws, Key: e.key(), Title: "Manual context", Urgency: domain.UrgencyUrgent,
+		Deadline: &domain.DeadlineInput{Kind: domain.DeadlineDatetime, Local: "2026-12-11T09:00", TimeZone: "UTC"},
+	})
+	c.Assert(err, qt.IsNil)
+	task, ok := created.Entity.(application.TaskEntity)
+	c.Assert(ok, qt.IsTrue)
+	q.Tasks = []domain.TaskID{task.Task.ID()}
+	e.claude.answer = func(call inference.Call) (inference.Response, error) {
+		c.Assert(strings.Contains(call.Request.Messages[0].Text, "unselected text"), qt.IsFalse)
+		c.Assert(call.Request.Messages[0].Text, qt.Contains, "Manual context")
+		resp, replyErr := analysisNoAction(call)
+		resp.Output = []byte(`{"note_index":1,"quote":"Позвонить в архив","confidence":"high"}`)
+		return resp, replyErr
+	}
+	got := e.analyze(q)
+	c.Assert(got.State, qt.Equals, ipc.AnalysisExcerpt)
+	c.Assert(got.Excerpt, qt.Equals, "Позвонить в архив")
+	c.Assert(got.TaskID, qt.Equals, "")
+	c.Assert(got.ProposalID, qt.Equals, q.Proposal.ID.String())
+	c.Assert(got.EvidenceRevision, qt.Equals, int64(1))
+	c.Assert(got.Confidence, qt.Equals, "high")
+	c.Assert(got.EvidenceID, qt.HasLen, 36)
+	c.Assert(e.analyze(q).Attempts, qt.Equals, 0)
+	c.Assert(e.gpt.seen(), qt.HasLen, 0)
+	c.Assert(e.claude.seen(), qt.HasLen, 1)
+	after, err := e.svc.GetTask(t.Context(), e.actor, application.GetTask{Workspace: e.ws, ID: task.Task.ID()})
+	c.Assert(err, qt.IsNil)
+	c.Assert(after.Task.Record(), qt.Equals, task.Task.Record())
+
+	editTitle(e.dispatchEnv, task.Task.ID(), "Edited context")
+	e.claude.answer = func(call inference.Call) (inference.Response, error) {
+		resp, replyErr := analysisNoAction(call)
+		resp.Output = []byte(`{"note_index":2,"quote":"Edited context","confidence":"high"}`)
+		return resp, replyErr
+	}
+	c.Assert(e.analyze(q).State, qt.Equals, ipc.AnalysisIncomplete)
+	e.claude.answer = analysisNoAction
+	c.Assert(e.analyze(q).State, qt.Equals, ipc.AnalysisNoAction)
+	c.Assert(e.analyze(q).Attempts, qt.Equals, 0)
+	c.Assert(e.claude.seen(), qt.HasLen, 3)
+}
+
+func TestProposalAnalysisRejectsLateEvidence(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newProposalAnalysisEnv(c)
+	q := e.collect("Call the archive")
+	var newer application.RouteTasks
+	e.claude.answer = func(call inference.Call) (inference.Response, error) {
+		newer = e.collect("Already done")
+		resp, replyErr := analysisNoAction(call)
+		resp.Output = []byte(`{"note_index":1,"quote":"Call the archive","confidence":"high"}`)
+		return resp, replyErr
+	}
+	got := e.analyze(q)
+	c.Assert(got.State, qt.Equals, ipc.AnalysisStale)
+	c.Assert(got.Excerpt, qt.Equals, "")
+	c.Assert(e.analyze(q).State, qt.Equals, ipc.AnalysisStale)
+	c.Assert(e.claude.seen(), qt.HasLen, 1)
+	e.claude.answer = analysisNoAction
+	updated := e.analyze(newer)
+	c.Assert(updated.State, qt.Equals, ipc.AnalysisNoAction)
+	c.Assert(updated.EvidenceRevision, qt.Equals, int64(2))
+	c.Assert(e.analyze(newer).Attempts, qt.Equals, 0)
+	c.Assert(e.claude.seen(), qt.HasLen, 2)
+}

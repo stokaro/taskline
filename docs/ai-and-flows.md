@@ -118,6 +118,14 @@ Lifecycle: draft → static validation → replay on synthetic/redacted fixtures
 
 Each run records input fingerprints, versions, policy context, selected branches, commands, costs and effects. Pin active runs to their starting version; activation affects later runs. Rollback selects a previous version for future work and does not silently undo already committed tasks. Replay defaults to no effects. Production reprocessing keeps event/action idempotency keys stable unless a user explicitly requests a new action. Bound steps, memory, fan-out, wall time and output size; quarantine repeatedly failing inputs so one event cannot block the queue.
 
+### Review source evidence in Inbox
+
+The owner can expand **Find an Action** on one pending proposal and explicitly choose a registered model and HTTPS endpoint. Opening the list, accepting a proposal and attaching evidence make no model call. The reviewed title and visible excerpt (at most 500 body code points) are the only source text sent. The reviewer may include one linked task as context, limited to 2,000 code points. The key must be eligible for all included content. Source ownership and the immutable capture origin are checked together.
+
+The helper accepts `analysis.excerpt` with `proposal_id`, `proposal_revision`, `evidence_revision`, and an empty `task_ids` list or one explicit context ID. Both displayed revisions must still match. Only a literal excerpt of the source may be quoted. The response binds it to the proposal, evidence ID and revision. An abstention (`no_action`) is cached under the same rules as an excerpt. Both are advisory. The review keeps the source title, explicit due date and source link visible. It never writes a deadline or priority from the response. A user can still decide on the original proposal when analysis is unavailable.
+
+The input digest includes material evidence and proposal revisions, the revision of any included task, bounded content and origins. Prompt, schema, policy, endpoint, principal and model qualify the cache. An accepted, dismissed, removed or changed selection cannot publish a late result. Cache entries contain offsets and confidence, without a second copy of the source body.
+
 ### Preview a deterministic rule
 
 `taskline flow validate FLOW.json` checks a version before use. `taskline flow replay FLOW.json EVENT.json` previews the matched path and one proposed effect, with the rule hash and the input evidence ID. Replay is local and uses no provider calls.

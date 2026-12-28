@@ -489,10 +489,22 @@
           "format": "uri",
           "type": "string"
         },
+        "evidence_revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
         "model": {
           "maxLength": 200,
           "minLength": 1,
           "type": "string"
+        },
+        "proposal_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "proposal_revision": {
+          "minimum": 1,
+          "type": "integer"
         },
         "task_ids": {
           "items": {
@@ -529,12 +541,24 @@
         "deferred_reason": {
           "type": "string"
         },
+        "evidence_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "evidence_revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
         "excerpt": {
           "maxLength": 320,
           "type": "string"
         },
         "next_retry_at": {
           "format": "date-time",
+          "type": "string"
+        },
+        "proposal_id": {
+          "format": "uuid",
           "type": "string"
         },
         "run_id": {

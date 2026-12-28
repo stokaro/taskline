@@ -32,7 +32,7 @@ func ProposalMethods() []string {
 // of its evidence's body, so the largest page fits a frame.
 const (
 	MaxProposalPage       = 50
-	ProposalExcerptLength = 500
+	ProposalExcerptLength = application.ProposalExcerptLength
 )
 
 // ProposalKind says what a proposal proposes.

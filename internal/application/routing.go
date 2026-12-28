@@ -21,6 +21,7 @@ const MaxRoutedTasks = 100
 type RouteTasks struct {
 	Workspace domain.WorkspaceID
 	Tasks     []domain.TaskID
+	Proposal  ProposalSelection
 	// Principal is the execution principal the call runs for.
 	Principal domain.PrincipalID
 	Model     string
@@ -65,13 +66,9 @@ func (s *Service) RouteTasks(ctx context.Context, actor Actor, q RouteTasks) (Ta
 		if _, err := authorize(ctx, tx, q.Workspace, actor, domain.ScopeRead); err != nil {
 			return err
 		}
-		notes := make([]keyrouting.Note, 0, len(q.Tasks))
-		for _, id := range q.Tasks {
-			note, err := readRoutedNote(ctx, tx, q.Workspace, id)
-			if err != nil {
-				return err
-			}
-			notes = append(notes, note)
+		notes, err := routedNotes(ctx, tx, q)
+		if err != nil {
+			return err
 		}
 		creds, err := tx.CredentialEligibilities(ctx, q.Workspace)
 		if err != nil {
@@ -87,6 +84,27 @@ func (s *Service) RouteTasks(ctx context.Context, actor Actor, q RouteTasks) (Ta
 		return TaskRoute{}, err
 	}
 	return out, nil
+}
+
+func routedNotes(ctx context.Context, tx ReadTx, q RouteTasks) ([]keyrouting.Note, error) {
+	var notes []keyrouting.Note
+	read := readRoutedNote
+	if !q.Proposal.ID.IsZero() {
+		source, err := analysisSource(ctx, tx, q.Workspace, q.Proposal)
+		if err != nil {
+			return nil, err
+		}
+		notes = append(notes, source)
+		read = analysisContext
+	}
+	for _, id := range q.Tasks {
+		note, err := read(ctx, tx, q.Workspace, id)
+		if err != nil {
+			return nil, err
+		}
+		notes = append(notes, note)
+	}
+	return notes, nil
 }
 
 // AnalysisBinding identifies the credential and generation that produced an
@@ -126,15 +144,11 @@ func (s *Service) verifyAnalysisResult(
 
 func verifyAnalysisNotes(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, notes []keyrouting.Note) error {
 	for _, sent := range notes {
-		id, err := domain.ParseTaskID(sent.ID)
+		now, err := currentAnalysisNote(ctx, tx, ws, sent.ID)
 		if err != nil {
 			return err
 		}
-		now, err := readRoutedNote(ctx, tx, ws, id)
-		if err != nil {
-			return err
-		}
-		if now.Content != sent.Content || now.Origins.Effective != sent.Origins.Effective ||
+		if now.ID != sent.ID || now.Content != sent.Content || now.Origins.Effective != sent.Origins.Effective ||
 			!slices.Equal(now.Origins.Origins.Origins(), sent.Origins.Origins.Origins()) {
 			return errx.ClassifyNew("the note changed since it was selected for analysis", ErrAnalysisStale)
 		}
@@ -202,6 +216,12 @@ func (s *Service) RouteAcquisition(ctx context.Context, actor Actor, q RouteAcqu
 func checkRouteTasks(q RouteTasks) error {
 	if q.Workspace.IsZero() {
 		return domain.Invalid("workspace_id", domain.ReasonRequired, "the workspace ID is missing")
+	}
+	if !q.Proposal.ID.IsZero() {
+		if q.Proposal.Revision < 1 || q.Proposal.EvidenceRevision < 1 || len(q.Tasks) > 1 {
+			return domain.Invalid("proposal_id", domain.ReasonInvalidValue, "select both revisions and at most one context task")
+		}
+		return checkTaskList(q.Tasks)
 	}
 	if len(q.Tasks) == 0 {
 		return domain.Invalid("tasks", domain.ReasonRequired, "the call carries no task")

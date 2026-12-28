@@ -407,6 +407,51 @@ struct PanelDraftTests {
         }
         """
 
+    @Test func proposalAnalysisUsesReviewedRevisionsAndExplicitContext() async throws {
+        core.offers(.analysisExcerpt, .proposalsList, .proposalsAccept, .proposalsDismiss)
+        let store = await started()
+        let page = """
+            {"proposals":[{
+                "proposal": {
+                    "id":"p1","revision":4,"kind":"new_task","state":"pending","evidence_id":"e1",
+                    "created_at":"2026-11-30T09:00:00Z","updated_at":"2026-11-30T09:00:00Z"
+                },
+                "evidence":{"title":"Archive", "excerpt":"Позвонить в архив", "revision":3,"due_date":"2026-12-01"},
+                "source":{"connection_id":"test","provider":"github","resource":"northwind/warehouse"},
+                "candidate":{"id":"a","task_id":"t1","task":{"id":"t1","revision":8,"title":"Manual", "status":"open"}}
+            }],"more":false}
+            """
+        let reply = """
+            {"state":"excerpt","proposal_id":"p1","evidence_id":"e1","evidence_revision":3,
+             "excerpt":"Позвонить в архив","confidence":"high"}
+            """
+        core.state.withLock {
+            $0.pendingProposals = Data(page.utf8)
+            $0.proposalAnalysis = Data(reply.utf8)
+        }
+        let pending = try await store.pendingProposals()
+        let item = try #require(pending?.proposals.first)
+        #expect(item.evidence.dueDate == "2026-12-01")
+        #expect(store.canAnalyzeProposals)
+        #expect(core.state.withLock { $0.analysisRequests.isEmpty })
+        let summary = try await store.analyzeProposal(
+            item, model: "example", endpoint: "https://example.test", includeLinkedTask: false)
+        #expect(summary.excerpt == "Позвонить в архив")
+        #expect(summary.confidence == "high")
+        core.state.withLock {
+            $0.proposalAnalysis = Data(reply.replacingOccurrences(of: "e1", with: "e2").utf8)
+        }
+        await #expect(throws: SessionError.self) {
+            _ = try await store.analyzeProposal(
+                item, model: "example", endpoint: "https://example.test", includeLinkedTask: true)
+        }
+        let sent = core.state.withLock { $0.analysisRequests }
+        #expect(sent.map(\.taskIDs) == [[], ["t1"]])
+        #expect(sent.allSatisfy { $0.proposalID == "p1" && $0.proposalRevision == 4 && $0.evidenceRevision == 3 })
+        #expect(core.tasks.isEmpty)
+        await store.prepareForQuit()
+    }
+
     @Test func gatherKeepsConfirmedAssociationsWithoutSharedTerms() async throws {
         core.offers(.sourcesList, .proposalsList, .proposalsAccept, .proposalsDismiss)
         let store = await started()

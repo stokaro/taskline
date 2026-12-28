@@ -1,6 +1,166 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Source Due Date" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Срок в источнике"
+          }
+        }
+      }
+    },
+    "Find an Action" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Найти действие"
+          }
+        }
+      }
+    },
+    "Registered Model" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зарегистрированная модель"
+          }
+        }
+      }
+    },
+    "Analyze This Proposal" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проанализировать предложение"
+          }
+        }
+      }
+    },
+    "Include the linked task as context" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавить связанную задачу для контекста"
+          }
+        }
+      }
+    },
+    "The model receives the title and visible excerpt. Analysis never changes tasks or deadlines." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Модель получит заголовок и видимый фрагмент. Анализ не меняет задачи и сроки."
+          }
+        }
+      }
+    },
+    "Up to 2,000 characters from the linked task will also be sent." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Дополнительно будет отправлено до 2 000 символов из связанной задачи."
+          }
+        }
+      }
+    },
+    "Review the source before acting. Coverage may be incomplete." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перед действием сверьтесь с источником. Данные могут быть неполными."
+          }
+        }
+      }
+    },
+    "No clear action was found." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Явное действие не найдено."
+          }
+        }
+      }
+    },
+    "Source changed. Refresh proposals." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Источник изменился. Обновите предложения."
+          }
+        }
+      }
+    },
+    "Analysis unavailable. Check the key and its limits in Settings." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Анализ недоступен. Проверьте ключ и его лимиты в настройках."
+          }
+        }
+      }
+    },
+    "Analysis could not verify an excerpt." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось подтвердить фрагмент из источника."
+          }
+        }
+      }
+    },
+    "Low confidence" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Низкая уверенность"
+          }
+        }
+      }
+    },
+    "Medium confidence" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Средняя уверенность"
+          }
+        }
+      }
+    },
+    "High confidence" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Высокая уверенность"
+          }
+        }
+      }
+    },
+    "Next Eligible Retry" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Следующая возможная попытка"
+          }
+        }
+      }
+    },
     "Last Successful Request" : {
       "localizations" : {
         "ru" : {
