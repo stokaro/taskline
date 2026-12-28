@@ -212,8 +212,8 @@ Read/write/admin are distinct scopes. A client holds read, read and write, or ad
 ## Scheduled collection and capture proposals
 
 `sources.list` reads the workspace's configured scopes and schedules with their collection positions. The last completed read watermark and the most recent attempted window are independent. The watermark says when the last finished scan stopped. A partial scan can advance it without covering the full resource. `sources.runs` reads the recent runs of one connection and resource, including state, coverage and retry time. A selective or model-assisted read never reports complete coverage. Source Coverage in the native Settings shows the same schedule, window and latest outcome.
-`sources.set_schedule` requires the admin scope. It takes the expected schedule revision, zero for a new schedule, and an interval or a five-field cron expression in an explicit IANA time zone.
-`sources.refresh` requires the write scope. It queues a refresh without changing the schedule revision. Requests that the same upcoming run can serve coalesce.
+`sources.set_schedule` requires the admin scope. It takes the expected schedule revision, zero for a new schedule, and an interval or a five-field cron expression. Cron requires an explicit IANA time zone. Interval schedules store UTC by default. Supplying another IANA zone leaves the elapsed interval unchanged.
+`sources.refresh` requires the write scope. It queues a refresh without changing the schedule revision. Requests for the same scope coalesce into one fresh scan. Continuing or retrying a previous scan leaves that request queued, including after a restart.
 
 `proposals.list` is available with read scope. It returns pending proposals by default, alongside the source and a bounded evidence excerpt.
 `matching_task` can identify one visible task at its current revision. Taskline checks exact HTTPS links in the source and in the evidence body against stored source references in the same workspace and origin scope. Competing matches remain unresolved. An exact match appears as an attachment choice in Inbox and is available in JSON output from CLI and MCP.
