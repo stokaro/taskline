@@ -130,6 +130,7 @@ func TestIntervalScheduleRunsAndCatchesUp(t *testing.T) {
 	start := e.clock.Now()
 	s := e.mustSet(0, hourly())
 	c.Assert(s.Revision, qt.Equals, domain.Revision(1))
+	c.Assert(s.Schedule.Zone, qt.Equals, "UTC")
 	c.Assert(s.NextAt, qt.Equals, start)
 
 	first := e.mustClaim()
@@ -277,6 +278,87 @@ func TestRefreshDuringARunCoalesces(t *testing.T) {
 	e.mustFinish(trailing, application.RunOutcome{})
 	_, more := e.claim(0)
 	c.Assert(more, qt.IsFalse, qt.Commentf("the dirty flag ran more than once"))
+}
+
+// A continuation may read only the remaining pages of an old snapshot.
+// Requests made since it started need one new scan after the final page.
+func TestRefreshWaitsForTheWholeOccurrence(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newSchedEnv(c)
+	e.mustSet(0, hourly())
+	first := e.mustClaim()
+	for range 3 {
+		_, err := e.svc.RequestSourceRefresh(c.Context(), e.actor.Principal, e.ws, e.conn.ID(), sourceResource)
+		c.Assert(err, qt.IsNil)
+	}
+	e.mustFinish(first, application.RunOutcome{Pages: 1, InFlight: true})
+	next := e.mustClaim()
+	c.Assert(next.Occurrence, qt.Equals, first.Occurrence)
+	c.Assert(next.Trigger, qt.Equals, application.RunContinue)
+	c.Assert(e.schedule().Dirty, qt.IsTrue)
+
+	failed := e.mustFinish(next, application.RunOutcome{Failure: "rate_limited", RetryAfter: time.Minute})
+	_, early := e.claim(0)
+	c.Assert(early, qt.IsFalse)
+	e.clock.set(failed.RetryAt)
+	retry := e.mustClaim()
+	c.Assert(retry.Trigger, qt.Equals, application.RunRetry)
+	c.Assert(retry.Occurrence, qt.Equals, first.Occurrence)
+	e.mustFinish(retry, application.RunOutcome{Pages: 1})
+	c.Assert(e.schedule().Reason, qt.Equals, application.RefreshRequested)
+	fresh := e.mustClaim()
+	c.Assert(fresh.Occurrence, qt.Not(qt.Equals), first.Occurrence)
+	c.Assert(fresh.Trigger, qt.Equals, application.RunRequested)
+	c.Assert(e.schedule().Dirty, qt.IsFalse)
+	e.mustFinish(fresh, application.RunOutcome{Pages: 1})
+	_, extra := e.claim(0)
+	c.Assert(extra, qt.IsFalse)
+}
+
+func TestTwoManualRefreshesAtTheSameInstantAreDistinct(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newSchedEnv(c)
+	e.mustSet(0, hourly())
+	e.mustFinish(e.mustClaim(), application.RunOutcome{Pages: 1})
+	request := func() {
+		c.Helper()
+		_, err := e.svc.RequestSourceRefresh(c.Context(), e.actor.Principal, e.ws, e.conn.ID(), sourceResource)
+		c.Assert(err, qt.IsNil)
+	}
+	request()
+	first := e.mustClaim()
+	request()
+	e.mustFinish(first, application.RunOutcome{Pages: 1})
+	second := e.mustClaim()
+	c.Assert(second.StartedAt, qt.Equals, first.StartedAt)
+	c.Assert(second.Occurrence, qt.Not(qt.Equals), first.Occurrence)
+	failed := e.mustFinish(second, application.RunOutcome{Failure: "transient"})
+	e.clock.set(failed.RetryAt)
+	c.Assert(e.mustClaim().Occurrence, qt.Equals, second.Occurrence)
+}
+
+func TestCatchUpAlsoServesAQueuedRefresh(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newSchedEnv(c)
+	e.mustSet(0, hourly())
+	first := e.mustClaim()
+	failed := e.mustFinish(first, application.RunOutcome{Failure: "rate_limited", RetryAfter: 3 * time.Hour})
+	_, err := e.svc.RequestSourceRefresh(c.Context(), e.actor.Principal, e.ws, e.conn.ID(), sourceResource)
+	c.Assert(err, qt.IsNil)
+	e.clock.set(failed.RetryAt)
+	retry := e.mustClaim()
+	c.Assert(retry.Trigger, qt.Equals, application.RunRetry)
+	c.Assert(e.schedule().Dirty, qt.IsTrue)
+	e.mustFinish(retry, application.RunOutcome{Pages: 1})
+	fresh := e.mustClaim()
+	c.Assert(fresh.Trigger, qt.Equals, application.RunCatchUp)
+	c.Assert(e.schedule().Dirty, qt.IsFalse)
+	e.mustFinish(fresh, application.RunOutcome{Pages: 1})
+	_, extra := e.claim(0)
+	c.Assert(extra, qt.IsFalse)
 }
 
 // A failed run keeps its occurrence and backs off; a refresh asked for in

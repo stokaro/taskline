@@ -27,8 +27,7 @@ struct CaptureField: View {
             field
                 // Without a store nothing typed could be kept; the status says why.
                 .disabled(!store.canCapture)
-                .onChange(of: text) { _, new in
-                    store.setDraft(new, for: surface)
+                .onChange(of: text) {
                     if replaced {
                         replaced = false
                         if focused { TypingUndo.forget(in: windowState) }
@@ -53,6 +52,17 @@ struct CaptureField: View {
         }
     }
 
+    // Persist the edit in the field's callback. A SwiftUI update can arrive
+    // after Return, after a multiline paste or after the panel has closed.
+    private var input: Binding<String> {
+        Binding(
+            get: { text },
+            set: { value in
+                text = value
+                store.setDraft(value, for: surface)
+            })
+    }
+
     /// The panel's field is an AppKit one, so the panel's field editor
     /// edits it: a drop reaches the panel's drop target, and a paste puts
     /// only its first line into the title (CaptureFieldEditor).
@@ -60,11 +70,11 @@ struct CaptureField: View {
         let id = "capture.\(surface.rawValue)"
         if surface == .panel {
             CaptureTextField(
-                text: $text, placeholder: prompt, label: String(localized: "New Task"), identifier: id,
+                text: input, placeholder: prompt, label: String(localized: "New Task"), identifier: id,
                 focusRequest: focusRequest, onSubmit: submit,
                 onPasteRest: { store.addToDraftDetails($0, for: surface) })
         } else {
-            TextField(text: $text, prompt: Text(prompt)) {
+            TextField(text: input, prompt: Text(prompt)) {
                 Text("New Task")
             }
             // The label above shows only in a form; VoiceOver reads this one.

@@ -215,6 +215,56 @@ func TestSourcePassRunsDueSchedules(t *testing.T) {
 	c.Assert(runs[0].Changes, qt.Equals, 1)
 }
 
+// A rescan after a long outage can only reach the most recent 30 days.
+// The stored gap must outlive the collector that saw the expired cursor.
+func TestBoundedRescanKeepsTheLastCompleteCheck(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newSourcesEnv(c)
+	e.put("old")
+	e.setHourly()
+	first := e.clock.Now()
+	e.scheduler(e.withFake()).pass(t.Context())
+	c.Assert(e.runs()[0].Coverage, qt.Equals, application.CoverageComplete)
+
+	e.clock.advance(24 * time.Hour)
+	e.put("outside")
+	e.clock.advance(31 * 24 * time.Hour)
+	e.put("inside")
+	e.source.ExpireCursors()
+	actor := application.Actor{Principal: e.info.Owner}
+	s := e.scheduler(e.withFake())
+	col, err := collector.New(collector.Config{
+		Core: e.svc, Adapters: e.withFake(), Owner: actor, Clock: e.clock, MaxPages: 1,
+	})
+	c.Assert(err, qt.IsNil)
+	s.collector = col
+	ran, err := s.runOne(t.Context(), e.info.Workspace)
+	c.Assert(err, qt.IsNil)
+	c.Assert(ran, qt.IsTrue)
+	rebuild := e.runs()[0]
+	c.Assert(rebuild.Expirations, qt.Equals, 1)
+	c.Assert(rebuild.InFlight, qt.IsTrue)
+
+	e.clock.advance(time.Minute)
+	e.scheduler(e.withFake()).pass(t.Context())
+	done := e.runs()[0]
+	c.Assert(done.Trigger, qt.Equals, application.RunContinue)
+	c.Assert(done.Occurrence, qt.Equals, rebuild.Occurrence)
+	c.Assert(done.Changes, qt.Equals, 1)
+	c.Assert(done.Coverage, qt.Equals, application.CoveragePartial)
+	overview, err := e.svc.ListSourceOverview(t.Context(), actor, e.info.Workspace)
+	c.Assert(err, qt.IsNil)
+	c.Assert(overview.Scopes, qt.HasLen, 1)
+	scope := overview.Scopes[0]
+	c.Assert(scope.Schedule.LastCompleteAt, qt.Equals, first)
+	shown := ipc.SourceScopeOf(scope)
+	c.Assert(shown.Progress, qt.IsNotNil)
+	c.Assert(shown.Progress.Truncated, qt.IsTrue)
+	c.Assert(shown.Progress.AttemptedFrom, qt.Equals, rebuild.StartedAt.Add(-30*24*time.Hour))
+	c.Assert(shown.Progress.ReadThrough, qt.Equals, rebuild.StartedAt)
+}
+
 func TestSelectiveDeltaNeverAdvancesLastComplete(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)

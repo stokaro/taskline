@@ -202,8 +202,8 @@ type SourceRun struct {
 	Resource     string `json:"resource" jsonschema:"minLength=1,maxLength=500"`
 	// OccurrenceRevision and OccurrenceSlot are the durable identity of
 	// the logical scan: the schedule revision and the intended slot, or
-	// "requested:" and the instant of a refresh. Retries and
-	// continuations keep them.
+	// "requested:" and the instant of a refresh, with an initial generation
+	// on new requests. Retries and continuations keep them.
 	OccurrenceRevision int64      `json:"occurrence_revision" jsonschema:"minimum=1"`
 	OccurrenceSlot     string     `json:"occurrence_slot" jsonschema:"minLength=1,maxLength=100"`
 	Trigger            RunTrigger `json:"trigger"`

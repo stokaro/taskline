@@ -145,3 +145,25 @@ func TestGmailHistoryExpiryAndScopeMismatch(t *testing.T) {
 		})
 	}
 }
+
+func TestHistoryIdentityBeforeMergingChanges(t *testing.T) {
+	t.Parallel()
+	msg := func(id, thread string) historyMessage {
+		return historyMessage{Message: messageRef{ID: id, Thread: thread}, Labels: []string{planningLabel}}
+	}
+	record := historyRecord{
+		Added:       []historyMessage{msg("one", "first"), msg("two", "second"), msg("", "first")},
+		LabelsAdded: []historyMessage{msg("one", "first"), msg("", "second")},
+		Deleted:     []historyMessage{msg("two", "")},
+	}
+	threads, ok := record.messageThreads()
+	qt.Assert(t, ok, qt.IsTrue)
+	qt.Assert(t, threads, qt.DeepEquals, map[string]string{"one": "first", "two": "second"})
+	record.LabelsRemoved = []historyMessage{msg("one", "second")}
+	_, ok = record.messageThreads()
+	qt.Assert(t, ok, qt.IsFalse)
+	record.LabelsRemoved = nil
+	record.Deleted = append(record.Deleted, msg("two", "first"))
+	_, ok = record.messageThreads()
+	qt.Assert(t, ok, qt.IsFalse)
+}

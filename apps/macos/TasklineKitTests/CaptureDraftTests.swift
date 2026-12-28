@@ -197,31 +197,98 @@ struct PanelDraftTests {
         await relaunched.prepareForQuit()
     }
 
-    /// Read the actual disk image without invoking the normal Quit path.
-    /// A burst of edits in another field must not postpone the first write.
-    @Test func continuousTypingKeepsTheFirstScheduledSave() async throws {
-        let store = await started()
+    /// Reopen the disk image in the same main actor turn, without starting
+    /// the helper, sleeping for a timer or asking the previous store to quit.
+    @Test func eachEditSurvivesAnInterruption() throws {
+        let store = TaskStore(provider: FakeProvider(core: core), stateStore: stateStore)
         store.openDraft(.panel)
         let key = try #require(store.draftKey(.panel))
         store.setDraft("Review", for: .panel)
-        let first = try #require(store.draftSave)
+        #expect(stateStore.load().drafts["panel"]?.text == "Review")
         store.setDraft("Review the plan", for: .panel)
         store.addToDraftDetails("Start on page two", for: .panel)
         store.setDraft("Another draft", for: .window)
-        #expect(!first.isCancelled)
-        await first.value
-        let image = stateStore.load()
-        #expect(image.drafts["panel"]?.key == key)
-        #expect(image.drafts["panel"]?.text == "Review the plan")
-        #expect(image.drafts["panel"]?.details == "Start on page two")
-        #expect(image.drafts["window"]?.text == "Another draft")
-        #expect(image.outbox.isEmpty)
+        store.setCaptureGroup("group-a")
+        store.setCaptureOrganization(.personal)
+        store.setCaptureCollectionGuide(true)
 
-        store.setDraft("New title", for: .panel)
-        let next = try #require(store.draftSave)
-        await next.value
-        #expect(stateStore.load().drafts["panel"]?.text == "New title")
-        await store.prepareForQuit()
+        let restored = TaskStore(provider: FakeProvider(core: core), stateStore: stateStore)
+        restored.openDraft(.panel)
+        #expect(restored.draftKey(.panel) == key)
+        #expect(restored.draft(.panel) == "Review the plan")
+        #expect(restored.draftDetails(.panel) == "Start on page two")
+        #expect(restored.draft(.window) == "Another draft")
+        #expect(restored.captureGroup == "group-a")
+        #expect(restored.captureOrganization == .personal)
+        #expect(restored.captureCollectionGuide)
+        #expect(restored.pendingCount == 0)
+
+        restored.clearDraftDetails(.panel)
+        #expect(stateStore.load().drafts["panel"]?.details.isEmpty == true)
+        restored.setDraft("Проверить план", for: .panel)
+        #expect(stateStore.load().drafts["panel"]?.text == "Проверить план")
+        restored.setDraft("", for: .panel)
+        #expect(stateStore.load().drafts["panel"]?.text.isEmpty == true)
+    }
+
+    @Test func unreadableEditsKeepTheLastSnapshot() throws {
+        let store = TaskStore(provider: FakeProvider(core: core), stateStore: stateStore)
+        store.setDraft("Saved", for: .panel)
+        store.setDraft("Edited", for: .panel)
+        let edits = try Data(contentsOf: stateStore.editsURL)
+        try Data("{".utf8).write(to: stateStore.editsURL)
+        #expect(stateStore.load().drafts["panel"]?.text == "Saved")
+
+        var old = AppState()
+        old.drafts["panel"] = Draft(text: "From another version")
+        try stateStore.save(old)
+        try edits.write(to: stateStore.editsURL)
+        #expect(stateStore.load() == old)
+    }
+
+    @Test func failedDraftWritesFallBackToAFullSave() throws {
+        let store = TaskStore(provider: FakeProvider(core: core), stateStore: stateStore)
+        store.setDraft("Start", for: .panel)
+        try FileManager.default.createDirectory(at: stateStore.editsURL, withIntermediateDirectories: true)
+        store.setDraft("Continue", for: .panel)
+        #expect(stateStore.load().drafts["panel"]?.text == "Continue")
+        #expect(FileManager.default.fileExists(atPath: stateStore.editsURL.path))
+    }
+
+    /// The crash boundary for Return is the atomic replacement that moves
+    /// the draft to the outbox. The next edit must keep that queued command.
+    @Test func anEditAfterReturnPreservesBothKeys() async throws {
+        let store = TaskStore(provider: FakeProvider(core: core), stateStore: stateStore)
+        store.openDraft(.panel)
+        store.setDraft("Send", for: .panel)
+        store.setDraft("Send the plan", for: .panel)
+        let edits = try Data(contentsOf: stateStore.editsURL)
+        let file = try FileManager.default.attributesOfItem(atPath: stateStore.editsURL.path)
+        #expect((file[.posixPermissions] as? Int) == 0o600)
+        let submitted = try #require(store.draftKey(.panel))
+        guard case .queued = store.capture(from: .panel) else {
+            Issue.record("the capture was not queued")
+            return
+        }
+        // Simulate interruption just before the old edits are removed.
+        try edits.write(to: stateStore.editsURL, options: .atomic)
+        #expect(stateStore.load().drafts["panel"]?.text.isEmpty == true)
+        let queued = try Data(contentsOf: stateStore.url)
+        store.setDraft("Next", for: .panel)
+        store.setDraft("Next idea", for: .panel)
+        let unchanged = try Data(contentsOf: stateStore.url)
+        #expect(queued == unchanged)
+        let unsent = try #require(store.draftKey(.panel))
+        #expect(submitted != unsent)
+        #expect(stateStore.load().outbox.map(\.id) == [submitted])
+
+        let restored = await started()
+        await eventually { restored.pendingCount == 0 }
+        #expect(core.calls(.tasksCreate).map(\.key) == [submitted])
+        #expect(restored.draft(.panel) == "Next idea")
+        #expect(restored.draftKey(.panel) == unsent)
+        #expect(stateStore.load().drafts["panel"]?.key == unsent)
+        await restored.prepareForQuit()
     }
 
     /// Dropped content reaches the task's details, and a refused capture
@@ -270,8 +337,12 @@ struct PanelDraftTests {
             #expect(SharedPage.request(unsafe, appID: "com.example.test") == nil)
         }
         store.setDraft("Review the plan", for: .panel)
+        store.addToDraft(.url(url), for: .panel)
         store.sharePage(url)
         store.sharePage(url)
+        let draft = try #require(stateStore.load().drafts["panel"])
+        #expect(draft.details == page.absoluteString)
+        #expect(draft.sharedPages == [page.absoluteString])
         #expect(store.pendingCount == 0)
         #expect(core.tasks.isEmpty)
         await store.prepareForQuit()

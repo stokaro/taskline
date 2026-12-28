@@ -5,6 +5,7 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"testing"
@@ -149,5 +150,63 @@ func TestGmailFailureKeepsPageUncommitted(t *testing.T) {
 			qt.Assert(t, out, qt.DeepEquals, contract.Page{})
 			qt.Assert(t, calls, qt.Equals, test.calls)
 		})
+	}
+}
+
+// A repeated listing entry should cost one detail read, but two messages
+// in the same conversation must remain distinct observations.
+func TestOneDetailPerListedMessage(t *testing.T) {
+	t.Parallel()
+	for _, label := range []string{"", planningLabel} {
+		c := qt.New(t)
+		req := readRequest(t)
+		dates := map[string]int64{"one": req.Since.UnixMilli(), "two": req.Until.UnixMilli()}
+		a := mailServer(t, listed("next", "one", "two", "one"), dates)
+		page, err := a.messages(t.Context(), contract.NewSecret([]byte("synthetic")), req, url.Values{}, label)
+		c.Assert(err, qt.IsNil)
+		c.Assert(page.Usage.Requests, qt.Equals, 4)
+		c.Assert(page.More, qt.IsTrue)
+		c.Assert(page.Next, qt.Equals, contract.Cursor("next"))
+		c.Assert(page.Items, qt.HasLen, 2)
+		c.Assert(page.Items[0].ExternalID, qt.Equals, "one")
+		c.Assert(page.Items[1].ExternalID, qt.Equals, "two")
+		c.Assert(page.Items[0].Thread, qt.Equals, page.Items[1].Thread)
+	}
+}
+
+func TestOnlyTheBoundedSnippetBecomesEvidence(t *testing.T) {
+	t.Parallel()
+	req := readRequest(t)
+	stamp := strconv.FormatInt(req.Since.UnixMilli(), 10)
+	snippet := strings.Repeat("ё", contract.MaxBodyLength)
+	detail := `{"id":"one","threadId":"thread","historyId":"41","internalDate":"` + stamp + `","snippet":"` + snippet + `!","payload":{` +
+		`"headers":[{"name":"Subject","value":"Check"}],"mimeType":"text/html","body":{"data":"ignored"},"parts":[{"filename":"private"}]}}`
+	for _, size := range []int{responseLimit, responseLimit + 1} {
+		c := qt.New(t)
+		a := New(fixtureSecret{t}, gmailTransport(func(r *http.Request) (*http.Response, error) {
+			c.Assert(r.Method, qt.Equals, http.MethodGet)
+			switch r.URL.Path {
+			case myMailbox + "/profile":
+				return gmailResponse(http.StatusOK, exampleProfile)
+			case myMailbox + "/messages":
+				return gmailResponse(http.StatusOK, listed("", "one"))
+			default:
+				c.Assert(r.URL.Path, qt.Equals, myMailbox+"/messages/one")
+				c.Assert(r.URL.Query().Get("fields"), qt.Equals, "id,threadId,historyId,internalDate,snippet,payload(headers),labelIds")
+				return gmailResponse(http.StatusOK, pad(detail, size))
+			}
+		}))
+		page, err := a.read(t.Context(), req)
+		if size > responseLimit {
+			c.Assert(contract.ClassOf(err), qt.Equals, contract.ClassMalformed)
+			c.Assert(page, qt.DeepEquals, contract.Page{})
+			continue
+		}
+		c.Assert(err, qt.IsNil)
+		checked, err := contract.Check(a.URLPrefixes(req.Source), req, page)
+		c.Assert(err, qt.IsNil)
+		c.Assert(checked.Observations, qt.HasLen, 1)
+		c.Assert(checked.Observations[0].Body, qt.Equals, snippet)
+		c.Assert(checked.Observations[0].BodyTruncated, qt.IsTrue)
 	}
 }

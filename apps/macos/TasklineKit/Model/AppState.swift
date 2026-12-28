@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 /// A change the app sent, or will send, to the core. It keeps its
@@ -434,6 +435,8 @@ public struct AppState: Codable, Hashable, Sendable {
     public var version = Self.currentVersion
     public var welcomeShown = false
     public var drafts: [String: Draft] = [:]
+    /// Matches edits to this exact version of the outbox on disk.
+    fileprivate var draftBase: UUID?
     /// Destinations whose Quick Capture defaults to Remind. An empty ID is Inbox.
     public var collectionGuideGroups: [String] = []
     var assistance = AssistancePreferences()
@@ -451,7 +454,7 @@ public struct AppState: Codable, Hashable, Sendable {
 
     public enum CodingKeys: String, CodingKey {
         case assistance
-        case version, welcomeShown, drafts, outbox, window, menu, deliveries, collectionGuideGroups
+        case version, welcomeShown, drafts, draftBase, outbox, window, menu, deliveries, collectionGuideGroups
     }
 
     public init(from decoder: any Decoder) throws {
@@ -459,6 +462,7 @@ public struct AppState: Codable, Hashable, Sendable {
         version = try container.decodeIfPresent(Int.self, forKey: .version) ?? Self.currentVersion
         welcomeShown = (try? container.decodeIfPresent(Bool.self, forKey: .welcomeShown)) ?? false
         drafts = (try? container.decodeIfPresent([String: Draft].self, forKey: .drafts)) ?? [:]
+        draftBase = try? container.decodeIfPresent(UUID.self, forKey: .draftBase)
         collectionGuideGroups = (try? container.decodeIfPresent([String].self, forKey: .collectionGuideGroups)) ?? []
         assistance =
             (try? container.decodeIfPresent(AssistancePreferences.self, forKey: .assistance)) ?? AssistancePreferences()
@@ -475,6 +479,7 @@ public struct AppState: Codable, Hashable, Sendable {
         try container.encode(Self.currentVersion, forKey: .version)
         try container.encode(welcomeShown, forKey: .welcomeShown)
         try container.encode(drafts, forKey: .drafts)
+        try container.encodeIfPresent(draftBase, forKey: .draftBase)
         if !collectionGuideGroups.isEmpty {
             try container.encode(collectionGuideGroups, forKey: .collectionGuideGroups)
         }
@@ -498,7 +503,8 @@ private struct Readable<Value: Decodable>: Decodable {
     }
 }
 
-/// Reads and writes the app state as one JSON file, replaced atomically.
+/// A full save atomically replaces the drafts and outbox together. Between
+/// saves, typing only rewrites the drafts, even with a large offline queue.
 public struct AppStateStore: Sendable {
     public let url: URL
 
@@ -515,7 +521,7 @@ public struct AppStateStore: Sendable {
     public func load() -> AppState {
         guard let data = try? Data(contentsOf: url), let state = try? JSONDecoder().decode(AppState.self, from: data)
         else { return AppState() }
-        return state
+        return applyingEdits(to: state)
     }
 
     /// The state at launch, and where a file this build cannot fully read
@@ -540,10 +546,11 @@ public struct AppStateStore: Sendable {
         }
         let aside = url.deletingLastPathComponent().appending(
             path: "\(url.lastPathComponent).unreadable-\(Self.stamp(now))")
-        guard let state = try? JSONDecoder().decode(AppState.self, from: data) else {
+        guard let decoded = try? JSONDecoder().decode(AppState.self, from: data) else {
             let kept = (try? FileManager.default.moveItem(at: url, to: aside)) != nil
             return Recovered(state: AppState(), keptAside: kept ? aside : nil, partial: false)
         }
+        let state = applyingEdits(to: decoded)
         guard state.unreadableChanges > 0 || state.version > AppState.currentVersion else {
             return Recovered(state: state, keptAside: nil, partial: false)
         }
@@ -551,14 +558,50 @@ public struct AppStateStore: Sendable {
         return Recovered(state: state, keptAside: kept ? aside : nil, partial: true)
     }
 
+    private struct Edits: Codable {
+        let base: UUID
+        let drafts: [String: Draft]
+    }
+
+    var editsURL: URL { url.appendingPathExtension("drafts") }
+
+    private func applyingEdits(to state: AppState) -> AppState {
+        guard let base = state.draftBase else { return state }
+        var restored = state
+        restored.draftBase = nil
+        if let data = try? Data(contentsOf: editsURL),
+            let edits = try? JSONDecoder().decode(Edits.self, from: data), edits.base == base
+        {
+            restored.drafts = edits.drafts
+        }
+        return restored
+    }
+
+    func saveDrafts(_ drafts: [String: Draft], base: UUID) throws {
+        try write(Edits(base: base, drafts: drafts), to: editsURL)
+    }
+
     public func save(_ state: AppState) throws {
+        try save(state, base: nil)
+    }
+
+    func save(_ state: AppState, base: UUID?) throws {
         let directory = url.deletingLastPathComponent()
         try FileManager.default.createDirectory(
             at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        var snapshot = state
+        snapshot.draftBase = base
+        try write(snapshot, to: url)
+        // A crash before cleanup is harmless. Only edits matching the new
+        // base can be read, so Return cannot resurrect a submitted draft.
+        unlink(editsURL.path)
+    }
+
+    private func write(_ value: some Encodable, to destination: URL) throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        try encoder.encode(state).write(to: url, options: [.atomic])
-        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        try encoder.encode(value).write(to: destination, options: [.atomic])
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: destination.path)
     }
 
     /// The time in a file name: 20261128T101500Z.

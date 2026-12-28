@@ -237,7 +237,13 @@ func (s *scan) step(ctx context.Context, p contract.Progress) (contract.Progress
 	page, err := s.adapter.Acquire(ctx, req)
 	if contract.ClassOf(err) == contract.ClassCursorExpired {
 		s.out.Expirations++
-		restarted, _ := p.Expire(s.c.cfg.Clock.Now(), s.c.cfg.Window)
+		window := s.c.cfg.Window
+		restarted, gap := p.Expire(s.c.cfg.Clock.Now(), window)
+		// Expiring a second cursor inside the rebuild reports no new
+		// gap. Compare with the original window at the same watermark,
+		// since the missing prefix still prevents complete coverage.
+		original := contract.Progress{Through: p.Through}.Begin(p.Until, window)
+		restarted.Summary.Truncated = !gap.IsZero() || p.Since.After(original.Since)
 		return s.move(ctx, p, restarted)
 	}
 	if err != nil {

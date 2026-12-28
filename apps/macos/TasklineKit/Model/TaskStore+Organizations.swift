@@ -96,7 +96,7 @@ extension TaskStore {
         state.collectionGuideGroups = defaults.sorted()
         draft.collectionGuide = enabled
         state.drafts[Surface.panel.rawValue] = draft
-        saveDraftsSoon()
+        persist()
     }
 
     public func setCaptureGroup(_ id: String?) {
@@ -105,14 +105,14 @@ extension TaskStore {
         draft.groupID = id
         draft.collectionGuide = nil
         state.drafts[Surface.panel.rawValue] = draft
-        saveDraftsSoon()
+        persist()
     }
 
     public func setCaptureOrganization(_ organization: OrganizationChoice) {
         var draft = state.drafts[Surface.panel.rawValue] ?? Draft()
         draft.organization = organization == .inherited ? nil : organization
         state.drafts[Surface.panel.rawValue] = draft
-        saveDraftsSoon()
+        persist()
     }
 
     /// The organization a task belongs to now, nil for personal, and where
