@@ -355,6 +355,26 @@ func TestFlowCommandsOnTheWire(t *testing.T) {
 	c.Assert(h.ok("analyze", wireTask, "--model", "example", "--endpoint", "https://example.test"), qt.Equals, "insufficient_evidence\n")
 }
 
+func TestAnalysisRetryOnTheWire(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	for _, tc := range []struct{ reply, want string }{
+		{
+			`{"state":"unavailable","deferred_reason":"credential_busy"}`,
+			"unavailable (credential_busy)\n",
+		},
+		{
+			`{"state":"unavailable","deferred_reason":"credential_budget","next_retry_at":"2026-06-03T11:07:00+01:00"}`,
+			"unavailable (credential_budget), retry at 2026-06-03T10:07:00Z\n",
+		},
+	} {
+		h := newHarness(c)
+		h.serveWire(map[string]string{ipc.MethodAnalyzeNotes: tc.reply})
+		got := h.ok("analyze", wireTask, "--model", "example", "--endpoint", "https://example.test")
+		c.Assert(got, qt.Equals, tc.want)
+	}
+}
+
 func TestContextAndReviewCommandsOnTheWire(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)

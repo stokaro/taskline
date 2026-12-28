@@ -49,7 +49,7 @@ func (a noteAnalyzer) AnalyzeNotes(
 	ctx context.Context, actor application.Actor, query application.RouteTasks,
 ) (out ipc.AnalysisResult, err error) {
 	route, err := a.svc.RouteTasks(ctx, actor, query)
-	if !query.Proposal.ID.IsZero() && (errors.Is(err, application.ErrAnalysisStale) || errors.Is(err, application.ErrNotFound)) {
+	if !query.Proposal.ID.IsZero() && staleAnalysis(err) {
 		return ipc.AnalysisResult{State: ipc.AnalysisStale}, nil
 	}
 	if err != nil {
@@ -143,9 +143,13 @@ func retryDetails(err error) (string, time.Time) {
 	return "", time.Time{}
 }
 
+func staleAnalysis(err error) bool {
+	return errors.Is(err, application.ErrAnalysisStale) || errors.Is(err, application.ErrNotFound)
+}
+
 func analysisFailure(err error) ipc.AnalysisState {
 	switch {
-	case errors.Is(err, application.ErrAnalysisStale), errors.Is(err, application.ErrNotFound):
+	case staleAnalysis(err):
 		return ipc.AnalysisStale
 	case errors.Is(err, errNoCredential), errors.Is(err, domain.ErrBudgetDeferred):
 		return ipc.AnalysisUnavailable

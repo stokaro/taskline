@@ -77,6 +77,7 @@ func TestProposalAnalysisOnlyQuotesVisibleEvidence(t *testing.T) {
 	q.Tasks = []domain.TaskID{task.Task.ID()}
 	q.Proposal.ContextRevision = task.Task.Revision()
 	e.claude.answer = func(call inference.Call) (inference.Response, error) {
+		c.Assert(call.Request.System, qt.Contains, "Quote only the first note or abstain.")
 		c.Assert(strings.Contains(call.Request.Messages[0].Text, "unselected text"), qt.IsFalse)
 		c.Assert(call.Request.Messages[0].Text, qt.Contains, "Manual context")
 		resp, replyErr := analysisNoAction(call)

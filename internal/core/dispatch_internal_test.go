@@ -492,6 +492,23 @@ func TestDispatchCancellationReachesUsageReport(t *testing.T) {
 	c.Assert(budget.Reserved, qt.Equals, int64(0))
 }
 
+func TestDispatchKeepsFirstReasonUntilAKeyCanRetry(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	var failure noCredentialError
+	failure.consider("disabled", time.Time{})
+	failure.consider("credential_busy", time.Time{})
+	c.Assert(failure.RetryReason, qt.Equals, "disabled")
+	c.Assert(failure.NextRetry.IsZero(), qt.IsTrue)
+
+	retry := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	failure.consider("credential_budget", retry)
+	failure.consider("paused", retry.Add(time.Hour))
+	failure.consider("disabled", time.Time{})
+	c.Assert(failure.RetryReason, qt.Equals, "credential_budget")
+	c.Assert(failure.NextRetry, qt.Equals, retry)
+}
+
 func TestDispatchReportsEarliestRetryAcrossBudgetAndProvider(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)

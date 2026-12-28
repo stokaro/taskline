@@ -84,6 +84,9 @@ func TestCredentialBudgetWindow(t *testing.T) {
 	left, limited = b.Remaining(created.Add(2 * time.Minute))
 	c.Assert(limited, qt.IsTrue)
 	c.Assert(left, qt.Equals, int64(300), qt.Commentf("what was spent is gone"))
+	// A full-window request fits after the settled charges expire.
+	_, err = b.Reserve(1000, created.Add(2*time.Minute))
+	c.Assert(deferral(c, err).Until, qt.Equals, domain.Instant(created.Add(time.Hour)))
 
 	// The next window starts again; an attempt open across the end of a
 	// window still holds its tokens.
