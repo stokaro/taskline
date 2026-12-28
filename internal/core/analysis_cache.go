@@ -30,10 +30,10 @@ func analysisFingerprint(q application.RouteTasks, notes []keyrouting.Note, call
 
 func analysisResult(selection application.AnalysisSelection, notes []keyrouting.Note) (ipc.AnalysisResult, bool) {
 	id, quote, ok := selection.Resolve(notes)
-	if !ok {
+	if !ok || len(notes) == 0 {
 		return ipc.AnalysisResult{}, false
 	}
-	if len(notes) > 0 && strings.HasPrefix(notes[0].ID, "proposal/") {
+	if strings.HasPrefix(notes[0].ID, "proposal/") {
 		// Context can help decide whether there is an action, but it
 		// cannot substantiate a quote attributed to the source.
 		parts := strings.Split(notes[0].ID, "/")

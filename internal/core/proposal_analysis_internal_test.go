@@ -11,6 +11,7 @@ import (
 	"github.com/stokaro/taskline/internal/application"
 	"github.com/stokaro/taskline/internal/connectors/fake"
 	"github.com/stokaro/taskline/internal/domain"
+	"github.com/stokaro/taskline/internal/keyrouting"
 	"github.com/stokaro/taskline/internal/platform/ids"
 	"github.com/stokaro/taskline/internal/transport/local/ipc"
 )
@@ -182,4 +183,22 @@ func TestProposalAnalysisNoActionCanSupportAReviewedFact(t *testing.T) {
 	_, err = e.svc.RecordContextItem(t.Context(), e.actor, cmd)
 	c.Assert(err, qt.ErrorIs, application.ErrRevisionConflict)
 	c.Assert(e.claude.seen(), qt.HasLen, 1)
+}
+
+func TestCachedProposalAbstentionRequiresAnEvidenceRevision(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	empty := application.AnalysisSelection{}
+	_, ok := analysisResult(empty, nil)
+	c.Assert(ok, qt.IsFalse)
+	for _, id := range []string{"proposal/p", "proposal/p/1/e/invalid", "proposal/p/1/e/0", "proposal/p/1/e/-1"} {
+		_, ok = analysisResult(empty, []keyrouting.Note{{ID: id}})
+		c.Assert(ok, qt.IsFalse, qt.Commentf("%s", id))
+	}
+	got, ok := analysisResult(empty, []keyrouting.Note{{ID: "proposal/p/1/e/1"}})
+	c.Assert(ok, qt.IsTrue)
+	c.Assert(got.State, qt.Equals, ipc.AnalysisNoAction)
+	c.Assert(got.ProposalID, qt.Equals, "p")
+	c.Assert(got.EvidenceID, qt.Equals, "e")
+	c.Assert(got.EvidenceRevision, qt.Equals, int64(1))
 }
