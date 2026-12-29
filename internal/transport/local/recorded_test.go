@@ -448,6 +448,8 @@ func TestRequestsBecomeCommands(t *testing.T) {
 	c := qt.New(t)
 	r, s := recorded(c, func(*local.Config) {})
 	calls := slices.Concat(succeeding(), []exchange{
+		{ipc.MethodAnalyzeNotes, `,"task_ids":[],"model":"example","endpoint":"https://example.test",
+			"proposal_id":"` + recordedID + `","proposal_revision":1,"evidence_revision":2`},
 		{ipc.MethodSourcesRuns, withSource + `,"limit":2`},
 		{ipc.MethodSourcesSetSchedule, scheduleParams("0")},
 		{ipc.MethodSourcesSetSchedule, scheduleParams("315360000")},
@@ -603,4 +605,33 @@ func TestSourceCountersCannotBeMixedWithAGatherQuery(t *testing.T) {
 	c.Assert(got, qt.Contains, `"metrics":{"pending":0,"accepted":2`)
 	c.Assert(got, qt.Contains, "review metrics apply to the entire workspace")
 	c.Assert(r.calls, qt.HasLen, 0)
+}
+
+func TestOnlyOneExplicitContextCanAccompanyAProposal(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	r, s := recorded(c, func(*local.Config) {})
+	const model = `,"model":"example","endpoint":"https://example.test"`
+	const proposal = `,"proposal_id":"` + recordedID + `","proposal_revision":1,"evidence_revision":1`
+	const one = `,"task_ids":["` + taskA + `"]`
+	const none = `,"task_ids":[]`
+	const revision = `,"context_revision":1`
+	valid := one + model + proposal + revision
+	got := r.transcript(s, []exchange{{ipc.MethodAnalyzeNotes, valid}})
+	c.Assert(got, qt.Contains, "EvidenceRevision:1 ContextRevision:1")
+	bad := []exchange{
+		{ipc.MethodFlowsSuggest, valid},
+		{ipc.MethodAnalyzeNotes, one + model + proposal},
+		{ipc.MethodAnalyzeNotes, none + model + proposal + revision},
+		{ipc.MethodAnalyzeNotes, none + model + proposal + `,"context_revision":-1`},
+		{ipc.MethodAnalyzeNotes, one + model + revision},
+		{ipc.MethodAnalyzeNotes, one + model + `,"evidence_revision":1`},
+		{ipc.MethodAnalyzeNotes, one + model + `,"proposal_revision":1`},
+		{ipc.MethodAnalyzeNotes, strings.Replace(valid, recordedID, "invalid", 1)},
+		{ipc.MethodAnalyzeNotes, strings.Replace(valid, `"proposal_revision":1`, `"proposal_revision":0`, 1)},
+		{ipc.MethodAnalyzeNotes, strings.Replace(valid, `"evidence_revision":1`, `"evidence_revision":0`, 1)},
+		{ipc.MethodAnalyzeNotes, strings.Replace(valid, taskA, taskA+`","`+recordedID, 1)},
+	}
+	got = r.transcript(s, bad)
+	c.Assert(got, qt.Not(qt.Contains), "\n  ", qt.Commentf("invalid selections never reach analysis"))
 }

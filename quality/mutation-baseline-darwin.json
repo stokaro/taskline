@@ -53,7 +53,7 @@
   },
   "internal/connectors/collector": {
     "efficacy": 100,
-    "coverage": 26.21
+    "coverage": 48.62
   },
   "internal/connectors/contract": {
     "efficacy": 97.84,
@@ -101,11 +101,11 @@
   },
   "internal/core": {
     "efficacy": 100,
-    "coverage": 99.19
+    "coverage": 99.29
   },
   "internal/domain": {
     "efficacy": 100,
-    "coverage": 97.33
+    "coverage": 97.34
   },
   "internal/flows": {
     "efficacy": 100,
@@ -113,7 +113,7 @@
   },
   "internal/keyrouting": {
     "efficacy": 100,
-    "coverage": 64.52
+    "coverage": 65.62
   },
   "internal/platform/buildinfo": {
     "efficacy": 100,
@@ -128,8 +128,8 @@
     "coverage": 100
   },
   "internal/platform/installedcli": {
-    "efficacy": 95.56,
-    "coverage": 90
+    "efficacy": 100,
+    "coverage": 98.28
   },
   "internal/platform/logredact": {
     "efficacy": 100,
@@ -165,11 +165,11 @@
   },
   "internal/transport/local": {
     "efficacy": 100,
-    "coverage": 87.99
+    "coverage": 88.68
   },
   "internal/transport/local/ipc": {
     "efficacy": 100,
-    "coverage": 62.82
+    "coverage": 67.07
   },
   "internal/transport/mcp": {
     "efficacy": 100,

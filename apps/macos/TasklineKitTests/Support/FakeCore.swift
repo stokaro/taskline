@@ -54,6 +54,8 @@ final class FakeCore: Sendable {
         var organizations: [IPC.Organization] = []
         var references = FakeReferences()
         var sourcePlan = Data(#"{"schedules":[]}"#.utf8)
+        var proposalAnalysis = Data(#"{"state":"unavailable"}"#.utf8)
+        var analysisRequests: [IPC.ProposalAnalysisParams] = []
         var pendingProposals = Data(#"{"proposals":[],"more":false}"#.utf8)
         /// The author of each explicit organization, by task.
         var assignedBy: [String: IPC.OrganizationAssignedBy] = [:]
@@ -182,6 +184,10 @@ final class FakeCore: Sendable {
                 else { throw Self.refusal(method, "validation_failed") }
                 state.calls.append(Call(method: method, key: id))
                 return state.sourcePlan
+            case IPC.Method.analysisExcerpt.rawValue:
+                let query = try decoder.decode(IPC.ProposalAnalysisParams.self, from: params)
+                state.analysisRequests.append(query)
+                return state.proposalAnalysis
             case IPC.Method.proposalsList.rawValue:
                 return state.pendingProposals
             case IPC.Method.tasksList.rawValue:

@@ -74,10 +74,7 @@ func (a *external) runSelector(ctx context.Context, ws domain.WorkspaceID, id do
 		Run: run.ID(), Credential: id, EligibilityRevision: revision, Tokens: selectionTokens,
 	})
 	if err != nil {
-		if errors.Is(err, domain.ErrBudgetDeferred) {
-			return nil, contract.RateLimited(time.Minute, err)
-		}
-		return nil, contract.Fail(contract.ClassUnavailable, nil)
+		return nil, selectionRefusal(err, run.Record().CreatedAt)
 	}
 	indexes, started, callErr := cli.Select(ctx, items)
 	usage := domain.AttemptUsage{Accounting: domain.UsageMeasured}
@@ -119,4 +116,18 @@ func (a *external) account(ctx context.Context, src contract.Source, p externalP
 		}
 	}
 	return domain.CredentialID{}, 0, denied
+}
+
+func selectionRefusal(err error, started time.Time) error {
+	deferred, ok := errors.AsType[*domain.BudgetDeferredError](err)
+	if !ok {
+		return contract.Fail(contract.ClassUnavailable, nil)
+	}
+	if deferred.Reason == domain.DeferredCredentialBudget && deferred.Until.IsZero() {
+		return contract.Fail(contract.ClassNeedsUserAction, err)
+	}
+	if deferred.Until.IsZero() {
+		return contract.RateLimited(time.Minute, err)
+	}
+	return contract.RateLimited(deferred.Until.Sub(started), err)
 }

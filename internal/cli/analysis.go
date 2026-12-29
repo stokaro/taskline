@@ -3,6 +3,7 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -35,7 +36,7 @@ func analyzeCmd(env Env) *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&model, "model", "", "the registered model name")
-	cmd.Flags().StringVar(&endpoint, "endpoint", "", "the registered HTTPS endpoint")
+	cmd.Flags().StringVar(&endpoint, "endpoint", "", "the registered HTTPS endpoint or taskline-cli://SOURCE_ID")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print the result as JSON")
 	return cmd
 }
@@ -45,6 +46,13 @@ func printAnalysis(env Env, out ipc.AnalysisResult) error {
 		_, err := fmt.Fprintf(env.Stdout, "%s (%s confidence): %q\n", out.TaskID, out.Confidence, out.Excerpt)
 		return err
 	}
-	_, err := fmt.Fprintln(env.Stdout, string(out.State))
+	message := string(out.State)
+	if out.DeferredReason != "" {
+		message += " (" + out.DeferredReason + ")"
+		if !out.NextRetryAt.IsZero() {
+			message += ", retry at " + out.NextRetryAt.UTC().Format(time.RFC3339)
+		}
+	}
+	_, err := fmt.Fprintln(env.Stdout, message)
 	return err
 }

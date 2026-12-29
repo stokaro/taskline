@@ -49,6 +49,9 @@ func (a noteAnalyzer) AnalyzeNotes(
 	ctx context.Context, actor application.Actor, query application.RouteTasks,
 ) (out ipc.AnalysisResult, err error) {
 	route, err := a.svc.RouteTasks(ctx, actor, query)
+	if !query.Proposal.ID.IsZero() && staleAnalysis(err) {
+		return ipc.AnalysisResult{State: ipc.AnalysisStale}, nil
+	}
 	if err != nil {
 		return out, err
 	}
@@ -57,6 +60,9 @@ func (a noteAnalyzer) AnalyzeNotes(
 	}
 	req := dispatchRequest{
 		Workspace: query.Workspace, Route: route, Model: query.Model, MaxOutputTokens: analysisOutput, mode: excerptMode,
+	}
+	if !query.Proposal.ID.IsZero() {
+		req.mode = proposalMode
 	}
 	call, err := req.modelRequest()
 	if err != nil {
@@ -71,7 +77,15 @@ func (a noteAnalyzer) AnalyzeNotes(
 	if err != nil {
 		return out, err
 	}
-	selection, hit, err := a.svc.RecallAnalysis(ctx, actor, query.Workspace, route, fingerprint)
+	if source, local := ipc.InstalledSource(query.Endpoint); local {
+		var bound bool
+		fingerprint, bound = bindInstalled(ctx, &a, actor, source, &req, fingerprint)
+		if !bound {
+			return ipc.AnalysisResult{State: ipc.AnalysisUnavailable}, nil
+		}
+		cost = installedTokens
+	}
+	selection, hit, err := a.svc.RecallAnalysis(ctx, actor, query.Workspace, req.Route, fingerprint)
 	if err != nil {
 		return out, err
 	}
@@ -106,7 +120,9 @@ func (a noteAnalyzer) runAnalysis(
 	defer cancel()
 	resp, err := a.dispatcher.dispatch(callCtx, req)
 	if err != nil {
-		return ipc.AnalysisResult{State: analysisFailure(err)}, nil
+		out.State = analysisFailure(err)
+		out.DeferredReason, out.NextRetryAt = retryDetails(err)
+		return out, nil
 	}
 	selection, ok := checkedSelection(resp.Response, req.Route.Notes)
 	if !ok {
@@ -123,9 +139,25 @@ func (a noteAnalyzer) runAnalysis(
 	return out, nil
 }
 
+// retryDetails exposes only control codes and timestamps. Provider error
+// text and the identities of excluded keys stay inside the dispatcher.
+func retryDetails(err error) (string, time.Time) {
+	if failed, ok := errors.AsType[*noCredentialError](err); ok {
+		return failed.RetryReason, failed.NextRetry
+	}
+	if deferred, ok := errors.AsType[*domain.BudgetDeferredError](err); ok {
+		return string(deferred.Reason), deferred.Until
+	}
+	return "", time.Time{}
+}
+
+func staleAnalysis(err error) bool {
+	return errors.Is(err, application.ErrAnalysisStale) || errors.Is(err, application.ErrNotFound)
+}
+
 func analysisFailure(err error) ipc.AnalysisState {
 	switch {
-	case errors.Is(err, application.ErrAnalysisStale), errors.Is(err, application.ErrNotFound):
+	case staleAnalysis(err):
 		return ipc.AnalysisStale
 	case errors.Is(err, errNoCredential), errors.Is(err, domain.ErrBudgetDeferred):
 		return ipc.AnalysisUnavailable

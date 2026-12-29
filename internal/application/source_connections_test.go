@@ -77,3 +77,40 @@ func TestAddSourceInvalidResourceLeavesNoAccessProfile(t *testing.T) {
 	c.Assert(err, qt.IsNil)
 	c.Assert(e.store.snapshot().routing.profiles, qt.HasLen, 1)
 }
+
+func TestInstalledSourceRequiresTheOwnersLocalProfile(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newClientEnv(c)
+	_, token := e.register("administrator", domain.ScopeAdmin)
+	admin := e.login("administrator", token)
+	register := func(account, host string, engine domain.AcquisitionEngine, capability domain.AcquisitionCapability) domain.SourceConnection {
+		c.Helper()
+		added, err := e.svc.AddSource(c.Context(), e.actor, application.AddSource{
+			Workspace: e.ws, Key: e.key(), Provider: "slack", Account: account, Resources: []string{"CPLAN"},
+			Engine: engine, Host: host, Capabilities: []domain.AcquisitionCapability{capability},
+		})
+		c.Assert(err, qt.IsNil)
+		result, ok := added.Entity.(application.SourceConnectionEntity)
+		c.Assert(ok, qt.IsTrue)
+		return result.Connection
+	}
+	local := register("TTEAM/ULOCAL/one", "local", domain.EngineAgentCLI, domain.CapabilityModelAssisted)
+	read := func(actor application.Actor, source domain.SourceConnection) error {
+		c.Helper()
+		conn, err := e.svc.InstalledSource(c.Context(), actor, e.ws, source.ID())
+		if err == nil {
+			c.Assert(conn.Record(), qt.CmpEquals(cmpDomain), source.Record())
+		}
+		return err
+	}
+	c.Assert(read(e.actor, local), qt.IsNil)
+	c.Assert(read(admin, local), qt.ErrorIs, application.ErrForbidden)
+	c.Assert(read(e.actor, domain.SourceConnection{}), qt.ErrorIs, application.ErrNotFound)
+	c.Assert(read(e.actor, register("TTEAM/UAWAY/one", "away", domain.EngineAgentCLI, domain.CapabilityModelAssisted)),
+		qt.ErrorIs, application.ErrForbidden)
+	c.Assert(read(e.actor, register("TTEAM/UREAD/one", "local", domain.EngineAgentCLI, domain.CapabilitySearch)),
+		qt.ErrorIs, application.ErrForbidden)
+	c.Assert(read(e.actor, register("TTEAM/UMCP/one", "local", domain.EngineMCP, domain.CapabilityModelAssisted)),
+		qt.ErrorIs, application.ErrForbidden)
+}

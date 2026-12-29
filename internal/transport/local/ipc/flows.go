@@ -20,11 +20,13 @@ const (
 // FlowSuggestion is a checked draft definition or a typed failure. The
 // owner can edit the suggested definition before storing a draft.
 type FlowSuggestion struct {
-	Definition    string        `json:"definition,omitzero" jsonschema:"maxLength=1048576"`
-	Failure       AnalysisState `json:"failure,omitzero"`
-	RunID         string        `json:"run_id,omitzero" jsonschema:"format=uuid"`
-	Attempts      int           `json:"attempts"`
-	ChargedTokens int64         `json:"charged_tokens"`
+	Definition     string        `json:"definition,omitzero" jsonschema:"maxLength=1048576"`
+	Failure        AnalysisState `json:"failure,omitzero"`
+	RunID          string        `json:"run_id,omitzero" jsonschema:"format=uuid"`
+	Attempts       int           `json:"attempts"`
+	ChargedTokens  int64         `json:"charged_tokens"`
+	DeferredReason string        `json:"deferred_reason,omitzero"`
+	NextRetryAt    time.Time     `json:"next_retry_at,omitzero"`
 }
 
 // FlowChangeParams names an exact version at the displayed flow revision.

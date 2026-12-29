@@ -485,14 +485,30 @@
     "AnalysisParams": {
       "additionalProperties": false,
       "properties": {
+        "context_revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
         "endpoint": {
           "format": "uri",
           "type": "string"
+        },
+        "evidence_revision": {
+          "minimum": 1,
+          "type": "integer"
         },
         "model": {
           "maxLength": 200,
           "minLength": 1,
           "type": "string"
+        },
+        "proposal_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "proposal_revision": {
+          "minimum": 1,
+          "type": "integer"
         },
         "task_ids": {
           "items": {
@@ -526,8 +542,27 @@
         "confidence": {
           "type": "string"
         },
+        "deferred_reason": {
+          "type": "string"
+        },
+        "evidence_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "evidence_revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
         "excerpt": {
           "maxLength": 320,
+          "type": "string"
+        },
+        "next_retry_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "proposal_id": {
+          "format": "uuid",
           "type": "string"
         },
         "run_id": {
@@ -3290,12 +3325,19 @@
         "charged_tokens": {
           "type": "integer"
         },
+        "deferred_reason": {
+          "type": "string"
+        },
         "definition": {
           "maxLength": 1048576,
           "type": "string"
         },
         "failure": {
           "$ref": "#/$defs/AnalysisState"
+        },
+        "next_retry_at": {
+          "format": "date-time",
+          "type": "string"
         },
         "run_id": {
           "format": "uuid",
@@ -4894,6 +4936,9 @@
         "state": {
           "$ref": "#/$defs/EvidenceState"
         },
+        "supports_analysis": {
+          "type": "boolean"
+        },
         "title": {
           "maxLength": 200,
           "type": "string"
@@ -4976,6 +5021,9 @@
         "title": {
           "maxLength": 200,
           "type": "string"
+        },
+        "urgency": {
+          "$ref": "#/$defs/Urgency"
         }
       },
       "required": [

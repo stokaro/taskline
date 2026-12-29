@@ -41,9 +41,10 @@ type attemptService interface {
 
 // dispatcher sends one logical request to a model through key routing.
 type dispatcher struct {
-	svc      attemptService
-	keys     credentialSecrets
-	adapters map[domain.CredentialProvider]inference.Adapter
+	svc       attemptService
+	keys      credentialSecrets
+	adapters  map[domain.CredentialProvider]inference.Adapter
+	installed *installedAnalysis
 }
 
 // newDispatcher returns the dispatch over the command layer and the
@@ -82,6 +83,7 @@ type analysisMode uint8
 const (
 	excerptMode analysisMode = iota
 	flowDraftMode
+	proposalMode
 )
 
 func (r dispatchRequest) modelRequest() (inference.Request, error) {
@@ -94,6 +96,9 @@ func (r dispatchRequest) modelRequest() (inference.Request, error) {
 		return inference.Request{}, err
 	}
 	system, name, schema := excerptSystem, "taskline_excerpt_v1", excerptSchema
+	if r.mode == proposalMode {
+		system += "\nOnly the first note is source evidence. A second note is context only. Quote only the first note or abstain."
+	}
 	if r.mode == flowDraftMode {
 		system, name, schema = flowDraftSystem, "taskline_flow_draft_v1", flowDraftSchema
 	}
@@ -115,11 +120,19 @@ var errNoCredential = errx.NewSentinel("no credential can serve the request")
 type noCredentialError struct {
 	Refused  []keyrouting.KeyRefusal
 	Excluded []keyrouting.Excluded
-	// Deferred is the last budget refusal, if any.
-	Deferred  *domain.BudgetDeferredError
-	NextRetry time.Time
+	// Deferred records a budget refusal, if any. RetryReason and NextRetry
+	// describe the first eligible retry across all granted credentials.
+	Deferred    *domain.BudgetDeferredError
+	NextRetry   time.Time
+	RetryReason string
 	// Last is the failure of the last attempt that was sent, if any.
 	Last error
+}
+
+func (e *noCredentialError) consider(reason string, until time.Time) {
+	if e.RetryReason == "" || !until.IsZero() && (e.NextRetry.IsZero() || until.Before(e.NextRetry)) {
+		e.RetryReason, e.NextRetry = reason, until
+	}
 }
 
 func (e *noCredentialError) Error() string {
@@ -161,21 +174,15 @@ func (d *dispatcher) dispatch(ctx context.Context, req dispatchRequest) (dispatc
 	if validationErr := call.Validate(); validationErr != nil {
 		return dispatchResult{}, validationErr
 	}
-	standings, err := d.svc.CredentialStandings(ctx, req.Workspace)
+	ranking, keys, err := d.rank(ctx, req)
 	if err != nil {
 		return dispatchResult{}, err
 	}
-	standing := make(map[domain.CredentialID]keyrouting.Standing, len(standings))
-	for i := range standings {
-		st := &standings[i]
-		standing[st.Eligibility.ID()] = keyrouting.Standing{
-			Availability: st.Availability, Priority: st.Credential.Control.Record().Priority,
-		}
-	}
-	decision := req.Route.Decision
-	ranking := keyrouting.Rank(decision.Grants(), standing)
-	failure := &noCredentialError{Refused: decision.Refusals(), Excluded: ranking.Excluded, NextRetry: ranking.NextRetry}
+	failure := &noCredentialError{Refused: req.Route.Decision.Refusals(), Excluded: ranking.Excluded}
 	tokens := reservation(call)
+	if d.installed != nil {
+		tokens = installedTokens
+	}
 	for i := range ranking.Usable {
 		g := &ranking.Usable[i]
 		resp, next, err := d.attempt(ctx, req, g, call, tokens)
@@ -187,6 +194,7 @@ func (d *dispatcher) dispatch(ctx context.Context, req dispatchRequest) (dispatc
 		}
 		if dd, ok := errors.AsType[*domain.BudgetDeferredError](err); ok {
 			failure.Deferred = dd
+			failure.consider(string(dd.Reason), dd.Until)
 			continue
 		}
 		if unavailable, ok := errors.AsType[*application.CredentialUnavailableError](err); ok {
@@ -197,7 +205,59 @@ func (d *dispatcher) dispatch(ctx context.Context, req dispatchRequest) (dispatc
 		}
 		failure.Last = err
 	}
+	// A provider failure can put a formerly usable credential into
+	// backoff. Only grants from this request may influence its retry.
+	if failure.Last != nil {
+		if current, updated, rankErr := d.rank(ctx, req); rankErr == nil {
+			keys = updated
+			failure.Excluded = current.Excluded
+		}
+	}
+	for i := range failure.Excluded {
+		item := &failure.Excluded[i]
+		failure.consider(retryForKey(item, keys[item.Credential], tokens))
+	}
 	return dispatchResult{}, errx.Classify(failure, errNoCredential)
+}
+
+// retryForKey intersects a manual pause, the health cooldown and the budget
+// window of one credential before comparing it with alternative keys.
+func retryForKey(item *keyrouting.Excluded, key *application.ManagedCredential, tokens int64) (string, time.Time) {
+	reason, until := string(item.Reason), item.Until
+	if key == nil || until.IsZero() {
+		return reason, until
+	}
+	if after := domain.AvailabilityAt(key.Control, key.Health, until); !after.Usable {
+		reason, until = string(after.Reason), after.Until
+		if until.IsZero() {
+			return reason, until
+		}
+	}
+	// Reserve is a value operation. Discard its result, never write a hold.
+	_, err := key.Budget.Reserve(tokens, until)
+	if deferred, ok := errors.AsType[*domain.BudgetDeferredError](err); ok {
+		return string(deferred.Reason), deferred.Until
+	}
+	return reason, until
+}
+
+func (d *dispatcher) rank(ctx context.Context, req dispatchRequest) (
+	keyrouting.Ranking, map[domain.CredentialID]*application.ManagedCredential, error,
+) {
+	standings, err := d.svc.CredentialStandings(ctx, req.Workspace)
+	if err != nil {
+		return keyrouting.Ranking{}, nil, err
+	}
+	keys := make(map[domain.CredentialID]*application.ManagedCredential, len(standings))
+	standing := make(map[domain.CredentialID]keyrouting.Standing, len(standings))
+	for i := range standings {
+		st := &standings[i]
+		keys[st.Eligibility.ID()] = &st.Credential
+		standing[st.Eligibility.ID()] = keyrouting.Standing{
+			Availability: st.Availability, Priority: st.Credential.Control.Record().Priority,
+		}
+	}
+	return keyrouting.Rank(req.Route.Decision.Grants(), standing), keys, nil
 }
 
 // attempt makes one attempt with the grant g. It reports whether the
@@ -205,6 +265,9 @@ func (d *dispatcher) dispatch(ctx context.Context, req dispatchRequest) (dispatc
 func (d *dispatcher) attempt(
 	ctx context.Context, req dispatchRequest, g *keyrouting.Grant, call inference.Request, tokens int64,
 ) (dispatchResult, bool, error) {
+	if !d.servesEndpoint(g.Endpoint()) {
+		return dispatchResult{}, false, errNoCredential
+	}
 	cred, err := g.Redeem(req.Route.Notes)
 	if err != nil {
 		return dispatchResult{}, false, err
@@ -222,6 +285,9 @@ func (d *dispatcher) attempt(
 			return dispatchResult{}, !dd.Reason.Final(), err
 		}
 		return dispatchResult{}, errors.Is(err, application.ErrCredentialUnavailable), err
+	}
+	if d.installed != nil {
+		return d.installed.attempt(ctx, d.svc, req, call, a, cred)
 	}
 	// The attempt is settled whatever happens to ctx from here.
 	settleCtx := context.WithoutCancel(ctx)

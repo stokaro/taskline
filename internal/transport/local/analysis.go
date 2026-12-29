@@ -38,6 +38,9 @@ func (s *Server) suggestFlow(ctx context.Context, actor application.Actor, param
 	if err != nil {
 		return nil, err
 	}
+	if !query.Proposal.ID.IsZero() {
+		return nil, domain.Invalid("proposal_id", domain.ReasonInvalidValue, "flow suggestions require selected tasks")
+	}
 	if s.cfg.Analysis == nil {
 		return ipc.FlowSuggestion{Failure: ipc.AnalysisUnavailable}, nil
 	}
@@ -63,6 +66,10 @@ func analysisQuery(actor application.Actor, params jsontext.Value) (application.
 		return application.RouteTasks{}, domain.Invalid("endpoint", domain.ReasonInvalidValue, "use the registered HTTPS endpoint")
 	}
 	query := application.RouteTasks{Workspace: ws, Principal: actor.Principal, Model: p.Model, Endpoint: p.Endpoint}
+	query.Proposal, err = analysisProposal(p)
+	if err != nil {
+		return application.RouteTasks{}, err
+	}
 	for _, value := range p.TaskIDs {
 		id, idErr := domain.ParseTaskID(value)
 		if idErr != nil {
@@ -71,4 +78,20 @@ func analysisQuery(actor application.Actor, params jsontext.Value) (application.
 		query.Tasks = append(query.Tasks, id)
 	}
 	return query, nil
+}
+
+func analysisProposal(p ipc.AnalysisParams) (application.ProposalSelection, error) {
+	if p.ProposalID == "" && p.ProposalRevision == 0 && p.EvidenceRevision == 0 && p.ContextRevision == 0 {
+		return application.ProposalSelection{}, nil
+	}
+	id, err := domain.ParseProposalID(p.ProposalID)
+	if err != nil || p.ProposalRevision < 1 || p.EvidenceRevision < 1 || len(p.TaskIDs) > 1 ||
+		p.ContextRevision < 0 || (len(p.TaskIDs) == 1) != (p.ContextRevision > 0) {
+		return application.ProposalSelection{}, domain.Invalid("proposal_id", domain.ReasonInvalidValue,
+			"select one proposal at the displayed revisions")
+	}
+	return application.ProposalSelection{
+		ID: id, Revision: domain.Revision(p.ProposalRevision), EvidenceRevision: domain.Revision(p.EvidenceRevision),
+		ContextRevision: domain.Revision(p.ContextRevision),
+	}, nil
 }

@@ -56,6 +56,7 @@ type credentialAddFlags struct {
 
 	organization string
 	tokenFile    string
+	cliSource    string
 	models       []string
 	endpoints    []string
 	priority     int
@@ -67,7 +68,7 @@ func credentialAddCmd(env Env) *cobra.Command {
 		Use: "add PROVIDER NAME", Short: "Register an inference key from standard input or a private file",
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			secret, err := readProviderToken(env, flags.tokenFile)
+			secret, err := flags.readSecret(env)
 			if err != nil {
 				return err
 			}
@@ -92,12 +93,25 @@ func credentialAddCmd(env Env) *cobra.Command {
 	return cmd
 }
 
+func (f *credentialAddFlags) readSecret(env Env) (ipc.Token, error) {
+	if f.cliSource == "" {
+		return readProviderToken(env, f.tokenFile)
+	}
+	// The existing credential record needs a private value. The local
+	// endpoint never sends this marker, nor does it read a vendor key.
+	f.endpoints = []string{ipc.InstalledEndpoint + f.cliSource}
+	return ipc.Token("installed-cli"), nil
+}
+
 func (f *credentialAddFlags) register(cmd *cobra.Command) {
 	f.mutationFlags.register(cmd)
 	flags := cmd.Flags()
 	flags.StringVar(&f.organization, "organization", "", "limit the key to this organization's notes")
 	flags.StringVar(&f.tokenFile, "token-file", "", "read the key from this private file")
+	flags.StringVar(&f.cliSource, "cli-source", "", "use this installed source profile for inference without an API key")
+	cmd.MarkFlagsMutuallyExclusive("cli-source", "token-file")
 	flags.StringSliceVar(&f.models, "model", nil, "permitted model name, repeatable")
 	flags.StringSliceVar(&f.endpoints, "endpoint", nil, "permitted base URL, repeatable")
+	cmd.MarkFlagsMutuallyExclusive("cli-source", "endpoint")
 	flags.IntVar(&f.priority, "priority", 0, "routing priority, lower first")
 }

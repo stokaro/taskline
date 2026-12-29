@@ -202,3 +202,37 @@ func (s *Service) ListSourceConnections(
 	})
 	return out, err
 }
+
+// InstalledSource returns a profile's identity to the local owner. This
+// lookup neither authorizes a source read nor grants inference access.
+func (s *Service) InstalledSource(
+	ctx context.Context, actor Actor, ws domain.WorkspaceID, id domain.SourceConnectionID,
+) (domain.SourceConnection, error) {
+	if !actor.Client.IsZero() {
+		return domain.SourceConnection{}, ErrForbidden
+	}
+	var conn domain.SourceConnection
+	err := s.store.View(ctx, func(ctx context.Context, tx ReadTx) error {
+		if _, authErr := authorize(ctx, tx, ws, actor, domain.ScopeAdmin); authErr != nil {
+			return authErr
+		}
+		var readErr error
+		conn, readErr = tx.SourceConnection(ctx, ws, id)
+		if readErr != nil {
+			return readErr
+		}
+		profiles, readErr := tx.SourceAccessProfiles(ctx, ws)
+		if readErr != nil {
+			return readErr
+		}
+		for index := range profiles {
+			p := &profiles[index]
+			if p.ID() == conn.AccessProfile() && p.Engine() == domain.EngineAgentCLI && p.Host() == "local" &&
+				p.SourceIdentity() == conn.Account() && p.Organization() == conn.Organization() && p.Allows(domain.CapabilityModelAssisted) {
+				return nil
+			}
+		}
+		return ErrForbidden
+	})
+	return conn, err
+}

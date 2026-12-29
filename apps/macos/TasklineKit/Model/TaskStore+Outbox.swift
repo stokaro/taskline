@@ -152,11 +152,12 @@ extension TaskStore {
     ) async throws {
         defer { finishSharedLink(entry, result: result) }
         if let task = result.task {
+            // Undo can run as soon as the outbox entry is gone. Publish the
+            // acknowledged revision before awaiting the assignment author.
+            upsert(task.summary)
             if case .assign = entry.kind {
-                // The result carries the assignment but the author comes from task details.
                 try await reload(task.summary.id, session: session, workspace: workspace)
             } else {
-                upsert(task.summary)
                 storeDetails(task)
             }
             refreshShelf()

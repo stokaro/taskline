@@ -409,3 +409,18 @@ func TestAMaximalNotificationFitsInAFrame(t *testing.T) {
 	c.Logf("a maximal changes.committed takes %d bytes", len(frame))
 	c.Assert(len(frame) < ipc.MaxFrameSize/4, qt.IsTrue, qt.Commentf("%d bytes", len(frame)))
 }
+
+func TestInstalledSourceIsOneCanonicalLocalID(t *testing.T) {
+	t.Parallel()
+	const source = "2eb400cd-55c8-49ef-a546-64a8d7e8ef31"
+	const endpoint = "taskline-cli://" + source
+	id, ok := ipc.InstalledSource(endpoint)
+	qt.Assert(t, ok, qt.IsTrue)
+	qt.Assert(t, id.String(), qt.Equals, source)
+	for _, bad := range []string{
+		"", source, "https://" + source, endpoint + "/", endpoint + "?x", "taskline-cli://" + strings.ToUpper(source),
+	} {
+		_, accepted := ipc.InstalledSource(bad)
+		qt.Assert(t, accepted, qt.IsFalse, qt.Commentf("endpoint %s", bad))
+	}
+}

@@ -227,6 +227,7 @@ func TestReminderDirectionMatrix(t *testing.T) {
 
 	out := channelrouting.Reminder(w.target(c, direction(domain.DirectionOutbound)), w.alert(c), created)
 	c.Assert(out.Verdict, qt.Equals, channelrouting.VerdictSend)
+	c.Assert(out.Message.IsZero(), qt.IsFalse)
 	c.Assert(out.Message.Actions(), qt.HasLen, 0, qt.Commentf("a channel that takes no answer offers no action"))
 	c.Assert(out.Message.Text(), qt.Equals, "Reminder: "+titleText)
 

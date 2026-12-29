@@ -78,7 +78,9 @@ func (a noteAnalyzer) draftFlow(ctx context.Context, req dispatchRequest, cost i
 	defer cancel()
 	response, err := a.dispatcher.dispatch(callCtx, req)
 	if err != nil {
-		return ipc.FlowSuggestion{Failure: analysisFailure(err)}, nil
+		out.Failure = analysisFailure(err)
+		out.DeferredReason, out.NextRetryAt = retryDetails(err)
+		return out, nil
 	}
 	out = checkedFlowDraft(response.Response)
 	if verifyErr := a.svc.VerifyAnalysisResult(ctx, req.Workspace, req.Route.Notes, response.Binding); verifyErr != nil {

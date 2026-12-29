@@ -32,7 +32,7 @@ func ProposalMethods() []string {
 // of its evidence's body, so the largest page fits a frame.
 const (
 	MaxProposalPage       = 50
-	ProposalExcerptLength = 500
+	ProposalExcerptLength = application.ProposalExcerptLength
 )
 
 // ProposalKind says what a proposal proposes.
@@ -106,16 +106,18 @@ type ProposalCandidate struct {
 
 // ProposalTaskMatch is a task identified by an exact, unambiguous source link.
 type ProposalTaskMatch struct {
-	ID       string `json:"id" jsonschema:"format=uuid"`
-	Revision int64  `json:"revision" jsonschema:"minimum=1"`
-	Title    string `json:"title" jsonschema:"maxLength=200"`
-	Status   Status `json:"status"`
+	ID       string  `json:"id" jsonschema:"format=uuid"`
+	Revision int64   `json:"revision" jsonschema:"minimum=1"`
+	Title    string  `json:"title" jsonschema:"maxLength=200"`
+	Status   Status  `json:"status"`
+	Urgency  Urgency `json:"urgency,omitzero"`
 }
 
 // ProposalEvidence is the collected object of a proposal. Excerpt is the
 // start of its body, and ExcerptTruncated says the body goes on; an
 // accepted task gets the whole body as its details.
 type ProposalEvidence struct {
+	SupportsAnalysis bool          `json:"supports_analysis,omitzero"`
 	Revision         int64         `json:"revision" jsonschema:"minimum=1"`
 	State            EvidenceState `json:"state"`
 	Kind             string        `json:"kind,omitzero" jsonschema:"maxLength=100"`
@@ -149,7 +151,8 @@ func ListedProposalOf(v application.ProposalView) ListedProposal {
 	out := ListedProposal{
 		Proposal: ProposalOf(v.Proposal),
 		Evidence: ProposalEvidence{
-			Revision: int64(e.Revision), State: EvidenceState(e.State), Kind: e.Kind, Title: e.Title, Excerpt: string(excerpt),
+			SupportsAnalysis: v.Proposal.State() == domain.ProposalPending && e.State == application.EvidencePresent && e.ContentRemovedAt.IsZero(),
+			Revision:         int64(e.Revision), State: EvidenceState(e.State), Kind: e.Kind, Title: e.Title, Excerpt: string(excerpt),
 			ExcerptTruncated: truncated, URL: e.URL, DueDate: e.DueDate, DueAt: e.DueAt, UpdatedAt: e.UpdatedAt,
 			ChangedAt: e.ChangedAt,
 		},
@@ -173,7 +176,9 @@ func proposalTaskMatch(t domain.Task) *ProposalTaskMatch {
 		return nil
 	}
 	r := t.Record()
-	return &ProposalTaskMatch{ID: r.ID.String(), Revision: int64(r.Revision), Title: r.Title, Status: Status(r.Status)}
+	return &ProposalTaskMatch{
+		ID: r.ID.String(), Revision: int64(r.Revision), Title: r.Title, Status: Status(r.Status), Urgency: Urgency(r.Urgency),
+	}
 }
 
 // ListProposalsParams asks for one page of proposals in the given states,

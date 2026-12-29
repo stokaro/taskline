@@ -1040,7 +1040,7 @@ seed_proposal() {
 	wait "$core" || die "the seeding core failed to stop; see $base/core.log"
 	forget_background "$core"
 	python3 -I - "$base/data/taskline.sqlite" "Fix the broken login link" <<'PY'
-import hashlib, sqlite3, sys, uuid
+import datetime, hashlib, sqlite3, sys, uuid
 
 path, title = sys.argv[1:]
 external_id, version, at = "acme/web#41", "2026-01-15T09:00:00Z", "2026-01-15T09:00:00.000000Z"
@@ -1071,6 +1071,25 @@ with store:
     insert(
         "capture_proposals", id=str(uuid.uuid4()), revision=1, kind="new_task", evidence_id=evidence, evidence_revision=1,
         state="pending", dedupe_key=dedupe_key, created_at=at, updated_at=at)
+
+    # The proposal lane can exercise deferral and Settings without any
+    # provider access. This account has no secret and no remaining tokens.
+    [(owner,)] = store.execute("SELECT created_by FROM source_connections")
+    key = str(uuid.uuid4())
+    now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+    audit = dict(created_by=owner, updated_by=owner, created_at=now, updated_at=now)
+    insert("credential_eligibilities", id=key, revision=1, scope="general", principal_id=owner, **audit)
+    insert("credential_endpoints", credential_id=key, endpoint="https://example.test")
+    insert("credential_models", credential_id=key, model="example")
+    insert(
+        "credential_controls", credential_id=key, revision=1, generation=1, name="Synthetic review",
+        provider="openai", priority=0, state="enabled", secret_ref=f"credential/{key}/{uuid.uuid4()}", **audit)
+    insert(
+        "credential_health", credential_id=key, revision=1, generation=1, state="unknown",
+        consecutive_failures=0, backoff_attempt=0, updated_at=now)
+    insert(
+        "credential_budgets", credential_id=key, revision=1, window_seconds=86400, window_tokens=65536,
+        max_in_flight=1, window_start=now, spent=65536, reserved=0, in_flight=0, updated_at=now)
 # A checkpoint leaves the whole store in its database file.
 store.execute("PRAGMA wal_checkpoint(TRUNCATE)")
 store.close()

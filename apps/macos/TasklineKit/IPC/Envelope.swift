@@ -300,6 +300,7 @@ extension IPC {
         case channelsUnpair = "channels.unpair"
         case channelsTest = "channels.test"
         case channelsRemove = "channels.remove"
+        case analysisExcerpt = "analysis.excerpt"
         case credentialsList = "credentials.list"
         case credentialsAdd = "credentials.add"
         case credentialsPause = "credentials.pause"

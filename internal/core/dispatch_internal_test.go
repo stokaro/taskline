@@ -76,10 +76,15 @@ const testEndpoint = "https://api.example.test"
 
 func newDispatchEnv(c *qt.C) *dispatchEnv {
 	c.Helper()
+	return newDispatchEnvAt(c, clock.Real{})
+}
+
+func newDispatchEnvAt(c *qt.C, clk clock.Clock) *dispatchEnv {
+	c.Helper()
 	ctx := c.Context()
 	dir := c.TempDir()
 	dbOpts := sqlite.Options{
-		Path: filepath.Join(dir, "store.db"), BuildID: "test", Clock: clock.Real{}, IDs: ids.Random(),
+		Path: filepath.Join(dir, "store.db"), BuildID: "test", Clock: clk, IDs: ids.Random(),
 	}
 	st, err := sqlite.Open(ctx, dbOpts)
 	c.Assert(err, qt.IsNil)
@@ -87,7 +92,7 @@ func newDispatchEnv(c *qt.C) *dispatchEnv {
 	mem := &secrets.Memory{}
 	keys := credentialSecrets{store: mem, scope: st.Info().StoreID}
 	svc := application.New(application.Config{
-		Store: st, Clock: clock.Real{}, IDs: ids.Random(), Lineage: st.Info().AuthorityLineage, Zones: tz.Database{},
+		Store: st, Clock: clk, IDs: ids.Random(), Lineage: st.Info().AuthorityLineage, Zones: tz.Database{},
 		Secrets: keys,
 	})
 	c.Cleanup(svc.Close)
@@ -485,4 +490,147 @@ func TestDispatchCancellationReachesUsageReport(t *testing.T) {
 	budget := e.standing(key.Control.ID()).Budget.Record()
 	c.Assert(budget.Spent, qt.Equals, metrics.AnalysisCharged)
 	c.Assert(budget.Reserved, qt.Equals, int64(0))
+}
+
+func TestDispatchKeepsFirstReasonUntilAKeyCanRetry(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	var failure noCredentialError
+	failure.consider("disabled", time.Time{})
+	failure.consider("credential_busy", time.Time{})
+	c.Assert(failure.RetryReason, qt.Equals, "disabled")
+	c.Assert(failure.NextRetry.IsZero(), qt.IsTrue)
+
+	retry := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	failure.consider("credential_budget", retry)
+	failure.consider("paused", retry.Add(time.Hour))
+	failure.consider("disabled", time.Time{})
+	c.Assert(failure.RetryReason, qt.Equals, "credential_budget")
+	c.Assert(failure.NextRetry, qt.Equals, retry)
+}
+
+func TestDispatchReportsEarliestRetryAcrossBudgetAndProvider(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	clk := &manualClock{now: time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)}
+	e := newDispatchEnvAt(c, clk)
+	first := e.add("First", domain.ProviderAnthropic, domain.OrganizationID{}, 0, "sk-first")
+	second := e.add("Second", domain.ProviderOpenAI, domain.OrganizationID{}, 1, "sk-second")
+	_, err := e.svc.SetCredentialBudget(t.Context(), e.actor, application.SetCredentialBudget{
+		Workspace: e.ws, Key: e.key(), ID: second.Control.ID(), ExpectedRevision: second.Control.Revision(),
+		Window: time.Hour, WindowTokens: 1,
+	})
+	c.Assert(err, qt.IsNil)
+	e.claude.answer = func(call inference.Call) (inference.Response, error) {
+		return inference.Response{}, &inference.Error{
+			Class: inference.ClassRateLimit, Status: 429, RetryAfter: 15 * time.Minute,
+			Usage: inference.Usage{Purpose: call.Request.Purpose, Accounting: inference.AccountingMeasured},
+		}
+	}
+	task := e.task("Call the dentist", domain.OrganizationID{})
+	_, err = e.send(e.run(10000), task)
+	failed, ok := errors.AsType[*noCredentialError](err)
+	c.Assert(ok, qt.IsTrue)
+	until := e.standing(first.Control.ID()).Health.Record().NextRetryAt
+	c.Assert(until, qt.Equals, clk.Now().Add(15*time.Minute))
+	c.Assert(failed.NextRetry, qt.Equals, until)
+	_, err = e.send(e.run(10000), task)
+	failed, ok = errors.AsType[*noCredentialError](err)
+	c.Assert(ok, qt.IsTrue)
+	c.Assert(failed.NextRetry, qt.Equals, until)
+	c.Assert(e.claude.seen(), qt.HasLen, 1)
+	c.Assert(e.gpt.seen(), qt.HasLen, 0)
+}
+
+func TestAnalysisAndDraftExposeAccountDeferral(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	clk := &manualClock{now: time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)}
+	e := newDispatchEnvAt(c, clk)
+	key := e.add("General", domain.ProviderAnthropic, domain.OrganizationID{}, 0, "sk-first")
+	_, err := e.svc.SetCredentialBudget(t.Context(), e.actor, application.SetCredentialBudget{
+		Workspace: e.ws, Key: e.key(), ID: key.Control.ID(), ExpectedRevision: key.Control.Revision(),
+		Window: time.Hour, WindowTokens: 10000,
+	})
+	c.Assert(err, qt.IsNil)
+	// An acquisition from the same account has spent this window.
+	run, err := e.svc.StartInferenceRun(t.Context(), e.ws, application.NewRun{
+		Purpose: domain.PurposeAcquisition, MaxAttempts: 1, MaxTokens: 10000, Duration: time.Minute,
+	})
+	c.Assert(err, qt.IsNil)
+	attempt, err := e.svc.ReserveAttempt(t.Context(), e.ws, application.AttemptRequest{
+		Run: run.ID(), Credential: key.Control.ID(), Tokens: 10000,
+	})
+	c.Assert(err, qt.IsNil)
+	_, err = e.svc.SettleAttempt(t.Context(), e.ws, attempt.Reservation,
+		domain.AttemptUsage{Accounting: domain.UsageUnavailable}, domain.CredentialOutcome{})
+	c.Assert(err, qt.IsNil)
+	_, err = e.svc.EndInferenceRun(t.Context(), e.ws, run.ID())
+	c.Assert(err, qt.IsNil)
+	task := e.task("Call the dentist", domain.OrganizationID{})
+	query := application.RouteTasks{
+		Workspace: e.ws, Principal: e.actor.Principal, Tasks: []domain.TaskID{task}, Model: "model-a", Endpoint: testEndpoint,
+	}
+	a := noteAnalyzer{svc: e.svc, dispatcher: e.d}
+	analysis, err := a.AnalyzeNotes(t.Context(), e.actor, query)
+	c.Assert(err, qt.IsNil)
+	c.Assert(analysis.State, qt.Equals, ipc.AnalysisUnavailable)
+	c.Assert(analysis.DeferredReason, qt.Equals, "credential_budget")
+	c.Assert(analysis.NextRetryAt, qt.Equals, clk.Now().Add(time.Hour))
+	c.Assert(analysis.Attempts, qt.Equals, 0)
+	clk.advance(17 * time.Minute)
+	draft, err := a.SuggestFlow(t.Context(), e.actor, query)
+	c.Assert(err, qt.IsNil)
+	c.Assert(draft.Failure, qt.Equals, ipc.AnalysisUnavailable)
+	c.Assert(draft.DeferredReason, qt.Equals, analysis.DeferredReason)
+	c.Assert(draft.NextRetryAt, qt.Equals, analysis.NextRetryAt)
+	c.Assert(draft.Attempts, qt.Equals, 0)
+	c.Assert(e.claude.seen(), qt.HasLen, 0)
+	clk.advance(43 * time.Minute)
+	e.claude.answer = analysisNoAction
+	retry, err := a.AnalyzeNotes(t.Context(), e.actor, query)
+	c.Assert(err, qt.IsNil)
+	c.Assert(retry.State, qt.Equals, ipc.AnalysisNoAction)
+	c.Assert(e.claude.seen(), qt.HasLen, 1)
+}
+
+func TestDispatchWaitsForBothCooldownAndSpentTokens(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	clk := &manualClock{now: time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)}
+	e := newDispatchEnvAt(c, clk)
+	key := e.add("General", domain.ProviderAnthropic, domain.OrganizationID{}, 0, "sk-first")
+	task := e.task("Call the dentist", domain.OrganizationID{})
+	query := application.RouteTasks{
+		Workspace: e.ws, Principal: e.actor.Principal, Tasks: []domain.TaskID{task}, Model: "model-a", Endpoint: testEndpoint,
+	}
+	route, err := e.svc.RouteTasks(t.Context(), e.actor, query)
+	c.Assert(err, qt.IsNil)
+	call, err := (dispatchRequest{Workspace: e.ws, Route: route, Model: query.Model, MaxOutputTokens: 100}).modelRequest()
+	c.Assert(err, qt.IsNil)
+	_, err = e.svc.SetCredentialBudget(t.Context(), e.actor, application.SetCredentialBudget{
+		Workspace: e.ws, Key: e.key(), ID: key.Control.ID(), ExpectedRevision: key.Control.Revision(),
+		Window: time.Hour, WindowTokens: reservation(call),
+	})
+	c.Assert(err, qt.IsNil)
+	e.claude.answer = func(call inference.Call) (inference.Response, error) {
+		return inference.Response{}, &inference.Error{
+			Class: inference.ClassRateLimit, Status: 429, RetryAfter: 15 * time.Minute,
+			Usage: inference.Usage{Purpose: call.Request.Purpose, Accounting: inference.AccountingUnavailable},
+		}
+	}
+	until := clk.Now().Add(time.Hour)
+	for _, step := range []time.Duration{0, time.Minute, 14 * time.Minute} {
+		clk.advance(step)
+		_, err = e.send(e.run(10000), task)
+		reason, at := retryDetails(err)
+		c.Assert(at, qt.Equals, until)
+		c.Assert(reason, qt.Equals, "credential_budget")
+	}
+	c.Assert(e.claude.seen(), qt.HasLen, 1)
+	clk.advance(45 * time.Minute)
+	e.claude.answer = nil
+	_, err = e.send(e.run(10000), task)
+	c.Assert(err, qt.IsNil)
+	c.Assert(e.claude.seen(), qt.HasLen, 2)
 }

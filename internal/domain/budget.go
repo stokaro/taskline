@@ -124,7 +124,7 @@ type BudgetDeferral string
 // where one exists, the time it may go on.
 const (
 	// DeferredCredentialBudget: the credential's window has no tokens
-	// left; the next window begins at Until.
+	// left. Until is the next window, or zero if the limit cannot fit this request.
 	DeferredCredentialBudget BudgetDeferral = "credential_budget" // #nosec G101 -- public budget reason, no secret material.
 	// DeferredCredentialBusy: the credential has its most attempts in
 	// flight; one may go on when one of them ends.
@@ -335,6 +335,11 @@ func (b CredentialBudget) Reserve(tokens int64, at time.Time) (CredentialBudget,
 		return CredentialBudget{}, deferred(DeferredCredentialBusy, time.Time{})
 	}
 	if r.WindowTokens > 0 && r.Spent+r.Reserved+tokens > r.WindowTokens {
+		// A window rollover releases only settled charges. A request
+		// larger than the limit needs a different budget or input.
+		if tokens > r.WindowTokens {
+			return CredentialBudget{}, deferred(DeferredCredentialBudget, time.Time{})
+		}
 		return CredentialBudget{}, deferred(DeferredCredentialBudget, r.WindowStart.Add(r.Window))
 	}
 	r.Reserved += tokens
