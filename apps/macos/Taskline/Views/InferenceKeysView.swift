@@ -173,7 +173,7 @@ struct InferenceKeysView: View {
         case "needs_attention": return "Needs Attention"
         case "backoff": return "Waiting to Retry"
         case "probe_in_flight": return "Checking…"
-        default: return "Awaiting First Use"
+        default: return "No API Health Data"
         }
     }
 

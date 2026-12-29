@@ -1620,12 +1620,12 @@
         }
       }
     },
-    "Awaiting First Use" : {
+    "No API Health Data" : {
       "localizations" : {
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ещё не использовался"
+            "value" : "Нет данных о состоянии API"
           }
         }
       }
