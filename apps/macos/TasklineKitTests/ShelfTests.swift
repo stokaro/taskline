@@ -180,6 +180,26 @@ struct OrganizationTests {
         await store.prepareForQuit()
     }
 
+    @Test func undoWhileTheAssignmentAuthorIsLoading() async throws {
+        core.offers(.organizationsList, .tasksAssignOrganization)
+        let acme = core.externalOrganization("Acme")
+        let id = core.external(title: "Send the invoice")
+        core.external(id) { $0.organizationAssignment = .inherited }
+        let store = TaskStore(provider: FakeProvider(core: core), stateStore: nil)
+        try await store.resync(FakeSession(core: core))
+        let step = try #require(store.edit(id, .organization(.organization(acme))).undo)
+
+        let session = FakeSession(core: core) {
+            // The assignment has left the outbox but tasks.get has not returned yet.
+            guard store.pendingCount == 0, core.calls(.tasksAssignOrganization).count == 1 else { return }
+            #expect(store.undo(step, of: id).undo != nil)
+        }
+        try await store.flush(session)
+        #expect(core.calls(.tasksAssignOrganization).count == 2)
+        #expect(core.tasks[id]?.organizationAssignment == .inherited)
+        #expect(store.organization(of: id)?.organizationID == nil)
+    }
+
     /// An organization a client assigns shows as assigned by that client,
     /// with no step for the user to approve it.
     @Test func aClientsAssignmentShowsWithoutApproval() async throws {
