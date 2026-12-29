@@ -161,7 +161,7 @@
   },
   "internal/storage/sqlite": {
     "efficacy": 100,
-    "coverage": 97.31
+    "coverage": 97.32
   },
   "internal/transport/local": {
     "efficacy": 100,
