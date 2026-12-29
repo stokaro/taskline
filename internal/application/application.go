@@ -334,6 +334,9 @@ type ReadTx interface {
 	// before by, the earliest first.
 	OpenChannelDeliveries(ctx context.Context, ws domain.WorkspaceID, state domain.DeliveryState, by time.Time, limit int) (
 		[]ChannelDelivery, error)
+	// UnplannedAlerts lists the latest due alerts for a channel within
+	// the delivery horizon, excluding existing deliveries before limiting.
+	UnplannedAlerts(ctx context.Context, ch domain.Channel, now time.Time, limit int) ([]PendingAlert, error)
 	// PendingAlerts returns up to limit open occurrences, pending or
 	// snoozed, of the recipient's reminders in ws, on one side of the
 	// instant at: [AlertsDue] are the ones that alert at or before it,

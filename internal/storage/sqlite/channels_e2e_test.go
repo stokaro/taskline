@@ -199,7 +199,42 @@ func TestTwoBotsEndToEnd(t *testing.T) {
 	c.Assert(column[string](c, f.raw(), `SELECT c.name || ' ' || ifnull(s.send_fault, 'ok') FROM channels c
 		JOIN channel_states s ON s.channel_id = c.id ORDER BY c.name`), qt.DeepEquals, []string{"home-bot blocked", "work-bot ok"})
 
-	// Round 4: the peer presses Done, the first action, and a forged
+	// The native alert list and both sealed bot actions name one occurrence.
+	native := func() application.AlertList {
+		alerts, listErr := svc.ListAlerts(bounded(c), owner, application.ListAlerts{Workspace: ws})
+		c.Assert(listErr, qt.IsNil)
+		return alerts
+	}
+	due := native().Due
+	c.Assert(due, qt.HasLen, 1)
+	action := reminder.Message.Actions()[2]
+	c.Assert(action.Occurrence, qt.Equals, due[0].ID)
+	c.Assert(action.Generation, qt.Equals, due[0].Generation)
+	callback := domain.ChannelUpdate{
+		Kind: domain.UpdateAction, Peer: peers["work-bot"], Reference: reminder.References[2], ActionID: "cb-snooze",
+	}
+	snoozeAt := f.clock.Now()
+	bots.say(tokens["work-bot"], callback)
+	c.Assert(run.Round(bounded(c), 0), qt.IsNil)
+	f.clock.advance(2 * time.Minute)
+	bots.say(tokens["work-bot"], callback)
+	c.Assert(run.Round(bounded(c), 0), qt.IsNil)
+	alerts := native()
+	c.Assert(alerts.Due, qt.HasLen, 0)
+	c.Assert(alerts.Upcoming, qt.HasLen, 1)
+	next := alerts.Upcoming[0]
+	c.Assert(next.ID, qt.Equals, due[0].ID)
+	c.Assert(next.Generation, qt.Equals, due[0].Generation)
+	c.Assert(next.Effective().Sub(snoozeAt.Add(15*time.Minute)).Abs() < time.Second, qt.IsTrue)
+	c.Assert(column[int](c, f.raw(), `SELECT count(*) FROM audit_records WHERE command_type = 'tasks.snooze'`), qt.DeepEquals, []int{1})
+	ack, err := svc.AcknowledgeReminder(bounded(c), owner, application.AcknowledgeReminder{
+		Workspace: ws, Key: f.key(), ID: taskID, Alert: application.Alert{Occurrence: due[0].ID, Generation: due[0].Generation},
+	})
+	c.Assert(err, qt.IsNil)
+	c.Assert(ack.Outcome, qt.Equals, application.OutcomeStaleAction)
+	c.Assert(native().Upcoming[0].Effective(), qt.Equals, next.Effective())
+
+	// The peer presses Done, the first action, and a forged
 	// reference arrives too.
 	bots.say(tokens["work-bot"], domain.ChannelUpdate{
 		Kind: domain.UpdateAction, Peer: peers["work-bot"], Reference: reminder.References[0], ActionID: "cb-1",
@@ -213,7 +248,7 @@ func TestTwoBotsEndToEnd(t *testing.T) {
 	c.Assert(column[string](c, f.raw(), `SELECT status FROM tasks`), qt.DeepEquals, []string{"completed"})
 	c.Assert(column[string](c, f.raw(), `SELECT client_kind || ' ' || client_name FROM audit_records WHERE command_type = 'tasks.complete'`),
 		qt.DeepEquals, []string{"channel work-bot"})
-	c.Assert(bots.bot([]byte(tokens["work-bot"])).answered, qt.DeepEquals, []string{"cb-1", "cb-2"},
+	c.Assert(bots.bot([]byte(tokens["work-bot"])).answered, qt.DeepEquals, []string{"cb-snooze", "cb-snooze", "cb-1", "cb-2"},
 		qt.Commentf("every pressed action is answered to the provider, a refused one too"))
 	c.Assert(column[string](c, f.raw(), `SELECT r.reason FROM channel_refusals r JOIN channels c ON c.id = r.channel_id
 		WHERE c.name = 'work-bot'`), qt.DeepEquals, []string{"forged"})

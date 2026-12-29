@@ -90,6 +90,12 @@ type AcknowledgeReminder struct {
 // its state. The task must be alertable and the target after the current
 // time.
 func (s *Service) SnoozeTask(ctx context.Context, actor Actor, cmd SnoozeTask) (MutationResult, error) {
+	return s.snoozeTask(ctx, actor, cmd, domain.Instant(cmd.Until).Format(time.RFC3339Nano))
+}
+
+// target identifies the requested time. A channel button supplies a relative
+// preset, so retrying it must not hash the wall clock of the retry.
+func (s *Service) snoozeTask(ctx context.Context, actor Actor, cmd SnoozeTask, target string) (MutationResult, error) {
 	if err := requireTaskCommand(cmd.Workspace, cmd.Key, cmd.ID); err != nil {
 		return MutationResult{}, err
 	}
@@ -104,7 +110,7 @@ func (s *Service) SnoozeTask(ctx context.Context, actor Actor, cmd SnoozeTask) (
 		ID    string `json:"id"`
 		Until string `json:"until"`
 		alertArgs
-	}{cmd.ID.String(), until.Format(time.RFC3339Nano), alertArgsOf(cmd.Alert)})
+	}{cmd.ID.String(), target, alertArgsOf(cmd.Alert)})
 	if err != nil {
 		return MutationResult{}, err
 	}
