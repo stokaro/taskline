@@ -31,15 +31,13 @@ type Version struct {
 // Probe invokes only --version using a clean environment and temporary
 // working directory. It never authenticates or submits a model request.
 func Probe(ctx context.Context, engine, executable, pin string) (Version, error) {
-	if engine != claudeEngine && engine != "codex" {
-		return Version{}, errors.New("the installed CLI must be claude or codex")
+	if err := checkPin(engine, executable, pin); err != nil {
+		return Version{}, err
 	}
-	if !filepath.IsAbs(executable) {
-		return Version{}, errors.New("the installed CLI executable needs an absolute path")
-	}
-	if len(pin) > 80 || !versionToken.MatchString(pin) {
-		return Version{}, errors.New("the installed CLI needs an exact version pin")
-	}
+	return probePinned(ctx, engine, executable, pin)
+}
+
+func probePinned(ctx context.Context, engine, executable, pin string) (Version, error) {
 	version, err := probeVersion(ctx, engine, executable)
 	if err != nil {
 		return Version{}, err
@@ -50,15 +48,26 @@ func Probe(ctx context.Context, engine, executable, pin string) (Version, error)
 	return Version{Engine: engine, Version: version}, nil
 }
 
+func checkPin(engine, executable, pin string) error {
+	if engine != claudeEngine && engine != "codex" {
+		return errors.New("the installed CLI must be claude or codex")
+	}
+	if !filepath.IsAbs(executable) {
+		return errors.New("the installed CLI executable needs an absolute path")
+	}
+	if len(pin) > 80 || !versionToken.MatchString(pin) {
+		return errors.New("the installed CLI needs an exact version pin")
+	}
+	return nil
+}
+
 func probeVersion(ctx context.Context, engine, executable string) (version string, err error) {
 	work, err := os.MkdirTemp("", "taskline-cli-probe-")
 	if err != nil {
 		return "", errors.New("could not create the CLI probe working directory")
 	}
 	defer func() {
-		if cleanupErr := os.RemoveAll(work); cleanupErr != nil && err == nil {
-			version, err = "", errors.New("could not remove the CLI probe working directory")
-		}
+		version, err = afterCleanup(version, err, os.RemoveAll(work), "could not remove the CLI probe working directory")
 	}()
 	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
 	defer cancel()
@@ -97,4 +106,14 @@ func versionFromOutput(engine, output string) (string, error) {
 		return "", errors.New("the installed CLI returned an unrecognized version response")
 	}
 	return token, nil
+}
+
+// Both probes and selections must discard an otherwise successful answer
+// if cleanup fails. Preserve an earlier failure, including cancellation.
+func afterCleanup[T any](result T, err, cleanupErr error, message string) (T, error) {
+	if cleanupErr == nil || err != nil {
+		return result, err
+	}
+	var zero T
+	return zero, errors.New(message)
 }

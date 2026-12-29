@@ -63,7 +63,7 @@ func (p *externalProfile) valid() bool {
 		return false
 	}
 	if p.CLI != nil {
-		if _, err := domain.ParseCredentialID(p.Budget); err != nil || p.Classification != "read" {
+		if _, err := domain.ParseCredentialID(p.Budget); err != nil || p.Classification != "read" || p.CLI.Check() != nil {
 			return false
 		}
 	}
@@ -240,4 +240,33 @@ func (it externalItem) matches(r contract.Request) bool {
 	default:
 		return false
 	}
+}
+
+// InferenceProfile exposes only an installed CLI identity and its account
+// binding. The reader's commands, arguments and tokens stay in the collector.
+type InferenceProfile struct {
+	CLI    installedcli.Profile
+	Budget domain.CredentialID
+}
+
+// LoadInferenceProfile reads the existing owner-installed profile without
+// starting a connector or requesting any source data.
+func LoadInferenceProfile(ctx context.Context, keys contract.SecretStore, conn domain.SourceConnection) (InferenceProfile, error) {
+	ref, err := contract.SecretRef(conn.ID(), "profile")
+	if err != nil {
+		return InferenceProfile{}, err
+	}
+	secret, err := contract.LoadSecret(ctx, keys, ref)
+	if err != nil {
+		return InferenceProfile{}, err
+	}
+	p, err := decodeProfile(secret.Reveal())
+	if err != nil || p.CLI == nil || !p.matches(contract.Source{
+		Account: conn.Account(), Provider: conn.Record().Provider,
+		Resource: p.Resource, Organization: conn.Organization(),
+	}) || !conn.Selects(p.Resource) {
+		return InferenceProfile{}, contract.Fail(contract.ClassNeedsUserAction, nil)
+	}
+	id, err := domain.ParseCredentialID(p.Budget)
+	return InferenceProfile{CLI: *p.CLI, Budget: id}, err
 }

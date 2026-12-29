@@ -36,7 +36,7 @@ func analyzeCmd(env Env) *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&model, "model", "", "the registered model name")
-	cmd.Flags().StringVar(&endpoint, "endpoint", "", "the registered HTTPS endpoint")
+	cmd.Flags().StringVar(&endpoint, "endpoint", "", "the registered HTTPS endpoint or taskline-cli://SOURCE_ID")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print the result as JSON")
 	return cmd
 }
