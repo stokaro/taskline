@@ -203,3 +203,22 @@ func TestCachedProposalAbstentionRequiresAnEvidenceRevision(t *testing.T) {
 	c.Assert(got.EvidenceID, qt.Equals, "e")
 	c.Assert(got.EvidenceRevision, qt.Equals, int64(1))
 }
+
+func TestProposalAnalysisThroughInstalledProfile(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newProposalAnalysisEnv(c)
+	q := e.collect("Call the archive")
+	f := installedFixtureFor(e.dispatchEnv, domain.OrganizationID{})
+	q.Endpoint = f.query.Endpoint
+	f.query = q
+	got := f.analyze()
+	c.Assert(got.State, qt.Equals, ipc.AnalysisExcerpt)
+	c.Assert(got.Excerpt, qt.Equals, "Call the archive")
+	c.Assert(got.ProposalID, qt.Equals, q.Proposal.ID.String())
+	c.Assert(got.ChargedTokens, qt.Equals, int64(installedTokens))
+	c.Assert(f.analyze().Attempts, qt.Equals, 0)
+	e.collect("Call already made")
+	c.Assert(f.analyze().State, qt.Equals, ipc.AnalysisStale)
+	c.Assert(f.standing(f.account).Budget.Record().Spent, qt.Equals, int64(installedTokens))
+}
