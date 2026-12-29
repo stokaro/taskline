@@ -70,14 +70,15 @@ func sourceCLI(c *qt.C) (*harness, chan any) {
 }
 
 // sentCommand returns the command that the last run sent to the core.
-func sentCommand(c *qt.C, requests <-chan any) any {
+func sentCommand[T any](c *qt.C, requests <-chan T) T {
 	c.Helper()
 	select {
 	case cmd := <-requests:
 		return cmd
 	default:
 		c.Fatal("the run sent no command")
-		return nil
+		var zero T
+		return zero
 	}
 }
 

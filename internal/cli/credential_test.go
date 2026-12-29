@@ -44,7 +44,7 @@ func TestCredentialCLIUsesPrivateInputAndKeepsOrganization(t *testing.T) {
 		"--model", "example", "--endpoint", "https://example.test")
 	c.Assert(lines, qt.Contains, "285db84d-3ba0-42ad-8393-05a024fb7727")
 	c.Assert(lines, qt.Not(qt.Contains), secret)
-	cmd := <-requests
+	cmd := sentCommand(c, requests)
 	c.Assert(cmd.Provider, qt.Equals, domain.ProviderOpenAI)
 	c.Assert(cmd.Organization.String(), qt.Equals, organization)
 	c.Assert(string(cmd.Secret) == secret, qt.IsTrue)
@@ -60,8 +60,9 @@ func TestInstalledCredentialUsesOneLocalEndpointWithoutAnAPIKey(t *testing.T) {
 	h.serve(core)
 	const source = "0ea1026d-0000-4000-8000-000000000003"
 	args := []string{"credential", "add", "openai", "Planning", "--cli-source", source, "--model", "example"}
-	h.ok(args...)
-	cmd := <-requests
+	lines := h.ok(args...)
+	cmd := sentCommand(c, requests)
+	c.Assert(lines, qt.Contains, "285db84d-3ba0-42ad-8393-05a024fb7727")
 	c.Assert(cmd.Endpoints, qt.DeepEquals, []string{"taskline-cli://" + source})
 	c.Assert(string(cmd.Secret), qt.Equals, "installed-cli")
 	h.fails(append(args, "--token-file", "/not/a/token")...)
