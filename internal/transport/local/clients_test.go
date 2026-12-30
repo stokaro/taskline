@@ -67,7 +67,8 @@ func TestHelloAsClient(t *testing.T) {
 		methods []string
 	}{
 		{"admin", domain.ScopeAdmin, append(append([]string{
-			ipc.MethodHello, ipc.MethodSourcesSetSchedule, ipc.MethodSourcesAdd, ipc.MethodSourcesSetToken, ipc.MethodSourcesMetrics,
+			ipc.MethodHello, ipc.MethodSourcesSetSchedule, ipc.MethodSourcesRefresh, ipc.MethodSourcesAdd,
+			ipc.MethodSourcesSetToken, ipc.MethodSourcesMetrics,
 		}, ipc.ChannelMethods()...), ipc.CredentialMethods()...)},
 		{"read", domain.ScopeRead, []string{
 			ipc.MethodHello, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodTasksSearch, ipc.MethodChangesList,

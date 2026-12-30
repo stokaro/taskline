@@ -96,7 +96,8 @@ func (t txn) RecheckTargets(ctx context.Context, scope application.FlowScope, li
  AND e.state='present' AND e.content_removed_at IS NULL
  AND NOT EXISTS (SELECT 1 FROM effect_outbox w WHERE w.workspace_id=e.workspace_id
  AND w.kind='source.evidence_changed' AND json_extract(w.payload,'$.evidence_id')=e.id
- AND json_extract(w.payload,'$.revision')=e.revision AND w.state='pending')
+ AND json_extract(w.payload,'$.revision')=e.revision AND w.state='pending'
+ AND json_extract(w.payload,'$.reason') IN ('review','rule_changed'))
  ORDER BY (SELECT MAX(i.interpreted_at) FROM source_interpretations i
  WHERE i.workspace_id=e.workspace_id AND i.evidence_id=e.id AND i.revision=e.revision),e.id LIMIT ?`,
 		scope.Workspace.String(), scope.Connection.String(), scope.Resource, limit)

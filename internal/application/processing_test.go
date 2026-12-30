@@ -9,6 +9,7 @@ import (
 	qt "github.com/frankban/quicktest"
 
 	"github.com/stokaro/taskline/internal/application"
+	"github.com/stokaro/taskline/internal/connectors/contract"
 	"github.com/stokaro/taskline/internal/connectors/fake"
 	"github.com/stokaro/taskline/internal/domain"
 	"github.com/stokaro/taskline/internal/flows"
@@ -279,4 +280,41 @@ func TestProcessingNewReviewGroupSurvivesRechecking(t *testing.T) {
 		}
 	}
 	c.Assert(e.runs(1), qt.HasLen, 1)
+}
+
+func TestProcessingOfEmptyScopeLeavesTheScheduleUnchanged(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newSchedEnv(c)
+	e.mustSet(0, hourly())
+	cmd := application.RefreshSource{Workspace: e.ws, Key: e.key(), Connection: e.conn.ID(), Resource: sourceResource, Reevaluate: "review"}
+	res, err := e.svc.RefreshSource(t.Context(), e.actor, cmd)
+	c.Assert(err, qt.IsNil)
+	c.Assert(res.Outcome, qt.Equals, application.OutcomeUnchanged)
+	e.clock.advance(time.Hour)
+	e.process(0)
+}
+
+func TestProcessingClosedMemberRemainsAConflictOnTheOpenRoot(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newEnv(c)
+	k := e.collectIssues()
+	root := k.acceptedIssue(issue("1", 1))
+	member := k.acceptedIssue(issue("2", 2))
+	_, err := e.svc.MergeTasks(t.Context(), e.actor, e.identityPreview(root.ID(), member.ID(), true))
+	c.Assert(err, qt.IsNil)
+	before := e.current(root.ID())
+	done := issue("2", 11)
+	done.Status = contract.StatusDone
+	k.add(done)
+	e.clock.advance(time.Minute)
+	e.process(3)
+	e.process(2)
+	work := e.reading(k.evidence("2").ID)
+	c.Assert(work.Decision, qt.Equals, "closed")
+	c.Assert(work.Task, qt.Equals, root.ID())
+	c.Assert(work.TaskRevision, qt.Equals, before.Revision())
+	c.Assert(work.Result, qt.Equals, "conflict")
+	c.Assert(e.current(root.ID()), qt.Equals, before)
 }

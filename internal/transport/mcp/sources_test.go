@@ -80,3 +80,36 @@ func TestAttachProposalToolChecksBothReviewedRevisions(t *testing.T) {
 func appliedSourceMutation(_ context.Context, method string, _ map[string]any) (any, error) {
 	return ipc.MutationResult{Outcome: "applied", Command: method, CommitSeq: 1, Affected: []ipc.Affected{}}, nil
 }
+
+func TestAdminRechecksSavedEvidence(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	core := newCore(c, []string{ipc.MethodHello, ipc.MethodSourcesRefresh, ipc.MethodSourcesSetSchedule})
+	core.set(func(f *fakeCore) { f.answer = appliedSourceMutation })
+	admin := start(c, core)
+	args := map[string]any{"connection_id": wsID, "resource": exampleSourceResource, "reevaluate": "rule_changed"}
+	out := ok[mutation](c, admin, mcp.ToolSourcesRefresh, args)
+	c.Assert(lastCall(c, core), qt.DeepEquals, call{
+		Method: ipc.MethodSourcesRefresh,
+		Params: map[string]any{
+			"workspace_id": wsID, "idempotency_key": out.IdempotencyKey,
+			"connection_id": wsID, "resource": exampleSourceResource, "reevaluate": "rule_changed",
+		},
+	})
+}
+
+func TestSourceRecheckAndGatherHaveSeparatePermissions(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	core := newCore(c, []string{ipc.MethodHello, ipc.MethodSourcesRefresh, ipc.MethodSourcesSetSchedule})
+	core.set(func(f *fakeCore) { f.answer = appliedSourceMutation })
+	admin := start(c, core)
+	writer := start(c, newCore(c, readWrite))
+	args := map[string]any{"connection_id": wsID, "resource": exampleSourceResource}
+	failed(c, admin, mcp.ToolSourcesRefresh, args)
+	args["reevaluate"] = "review"
+	failed(c, writer, mcp.ToolSourcesRefresh, args)
+	ok[mutation](c, admin, mcp.ToolSourcesRefresh, args)
+	args["gather_task_id"] = wsID
+	failed(c, admin, mcp.ToolSourcesRefresh, args)
+}

@@ -79,7 +79,7 @@ func toolsFor(methods []string) []tool {
 		{contextResumeTool(), []string{ipc.MethodContextResume}, runContextResume},
 	}
 	all = append(all, channelTools()...)
-	all = append(all, sourceTools()...)
+	all = append(all, sourceTools(methods)...)
 	all = append(all, proposalTools()...)
 	all = append(all, contextItemTools()...)
 	all = append(all, reviewTools()...)

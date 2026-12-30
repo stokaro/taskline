@@ -159,6 +159,12 @@ func TestGmailResumeFromCommittedPage(t *testing.T) {
 	c.Assert(retry.Occurrence, qt.Equals, first.Occurrence)
 	c.Assert(retry.Coverage, qt.Equals, application.CoveragePartial)
 	c.Assert(retry.Changes, qt.Equals, 0)
+	// Let work from the first material observation settle before comparing
+	// the outbox, including its derived checkpoints, across quiet checks.
+	for range 2 {
+		_, err := e.svc.AdvanceEvidence(t.Context(), e.actor.Principal, e.info.Workspace)
+		c.Assert(err, qt.IsNil)
+	}
 	before := e.downstream()
 	// The initial listing pins history 100. Replaying a duplicate
 	// message up to 102 must not create another proposal or revision.
@@ -233,7 +239,7 @@ func (e *mailEnv) downstream() map[string]string {
 	out := map[string]string{}
 	for _, table := range []string{
 		"capture_proposals", "proposal_candidates", "source_evidence_revisions",
-		"inference_runs", "inference_reservations", "flow_evaluations", "effect_outbox",
+		"inference_runs", "inference_reservations", "flow_evaluations", "effect_outbox", "source_interpretations",
 	} {
 		digest, ok := manifest.Tables[table]
 		e.c.Assert(ok, qt.IsTrue, qt.Commentf("missing table %s", table))
@@ -247,6 +253,12 @@ func TestGmailAccessLossRetainsProposalsAndPosition(t *testing.T) {
 	c := qt.New(t)
 	e := newMailEnv(c)
 	c.Assert(e.pass("100", mailRead{"messages", 200, mailListing}).Changes, qt.Equals, 1)
+	// Let work from the first material observation settle before comparing
+	// the outbox, including its derived checkpoints, across quiet checks.
+	for range 2 {
+		_, err := e.svc.AdvanceEvidence(t.Context(), e.actor.Principal, e.info.Workspace)
+		c.Assert(err, qt.IsNil)
+	}
 	before := e.downstream()
 	blocked := e.pass("110", mailRead{"history/100", 401, "{}"})
 	c.Assert(blocked.State, qt.Equals, application.RunStateFailed)

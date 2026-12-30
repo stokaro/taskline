@@ -19,8 +19,8 @@ import (
 func TestRefreshCostAgainstFullReanalysis(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)
-	incremental := measureRefresh(c, false)
-	full := measureRefresh(c, true)
+	incremental := measureRefresh(c, "")
+	full := measureRefresh(c, "review")
 	c.Assert(incremental.Requests, qt.Equals, full.Requests)
 	c.Assert(incremental.Requests, qt.Equals, 6)
 	c.Assert(incremental.Material, qt.Equals, 5)
@@ -40,7 +40,7 @@ type refreshReport struct {
 	Lag                                                   time.Duration
 }
 
-func measureRefresh(c *qt.C, full bool) refreshReport {
+func measureRefresh(c *qt.C, reason string) refreshReport {
 	c.Helper()
 	e := newProposalAnalysisEnv(c)
 	ctx := c.Context()
@@ -91,9 +91,7 @@ func measureRefresh(c *qt.C, full bool) refreshReport {
 					EvidenceRevision: item.Evidence.Revision,
 				},
 			}
-			if full {
-				q.Reanalysis = "review"
-			}
+			q.Reanalysis = reason
 			out := e.analyze(q)
 			c.Assert(out.State, qt.Equals, ipc.AnalysisNoAction)
 			if out.Attempts == 0 {
@@ -101,7 +99,7 @@ func measureRefresh(c *qt.C, full bool) refreshReport {
 				c.Assert(out.ChargedTokens, qt.Equals, int64(0))
 			}
 		}
-		if !full {
+		if reason == "" {
 			c.Assert(len(e.claude.seen())-before, qt.Equals, changes)
 		}
 	}

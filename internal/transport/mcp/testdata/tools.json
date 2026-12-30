@@ -7604,14 +7604,6 @@
           "format": "uuid",
           "type": "string"
         },
-        "reevaluate": {
-          "description": "Admin only. Re-evaluate up to 32 retained records locally without fetching.",
-          "enum": [
-            "review",
-            "rule_changed"
-          ],
-          "type": "string"
-        },
         "resource": {
           "description": "The configured resource of the connection.",
           "maxLength": 500,

@@ -1066,7 +1066,7 @@ CREATE TABLE source_interpretations (
     reason          TEXT NOT NULL CHECK (reason IN ('material', 'rule_changed', 'review')),
     rule_id         TEXT NOT NULL,
     rule_version    INTEGER NOT NULL CHECK (rule_version >= 0),
-    decision        TEXT NOT NULL CHECK (decision IN ('capture','group','ignore','refresh','unavailable','invalid')),
+    decision        TEXT NOT NULL CHECK (decision IN ('capture','group','ignore','refresh','unavailable','closed')),
     interpreted_at  TEXT NOT NULL,
     reconciled_at   TEXT,
     result          TEXT CHECK (result IN ('proposal','linked','dismissed','unavailable','conflict','no_action')),

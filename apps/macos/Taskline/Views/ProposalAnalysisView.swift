@@ -77,10 +77,11 @@ struct ProposalAnalysisView: View {
 
     private func analyze() async {
         guard let active = request else { return }
+        let force = reanalyze
+        reanalyze = false
         do {
             let response = try await store.analyzeProposal(
-                item, model: model, endpoint: endpoint, includeLinkedTask: includeLinkedTask, reanalyze: reanalyze)
-            reanalyze = false
+                item, model: model, endpoint: endpoint, includeLinkedTask: includeLinkedTask, reanalyze: force)
             guard !Task.isCancelled, request == active else { return }
             result = response
         } catch {

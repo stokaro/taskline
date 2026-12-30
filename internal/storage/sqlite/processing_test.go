@@ -268,3 +268,66 @@ func TestProcessingRetryReportsAndClearsBlockedWork(t *testing.T) {
 	c.Assert(p.Reconciled, qt.Equals, 1)
 	assertContextSeenRestores(c, e.provenanceEnv)
 }
+
+func TestProcessingForgetsAPurgedTaskAndKeepsTheDecision(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := processingEnv(c)
+	e.put("ticket", "Check renewal", 1)
+	e.scan(c)
+	accepted, err := e.svc.AcceptProposal(bounded(c), e.owner, application.AcceptProposal{
+		Workspace: e.ws, Key: e.f.key(), ID: e.proposals(c)[0].Proposal.ID(), ExpectedRevision: 1,
+	})
+	c.Assert(err, qt.IsNil)
+	task := accepted.Task()
+	e.f.clock.advance(time.Minute)
+	e.advanceProcessing(c, 1)
+	e.advanceProcessing(c, 1)
+	c.Assert(column[string](c, e.f.raw(), "SELECT task_id FROM source_interpretations"), qt.DeepEquals, []string{task.ID().String()})
+	e.transition(c, task.ID(), task.Revision(), domain.ActionDelete)
+	e.f.clock.advance(application.DefaultRetention())
+	purged, err := e.svc.PurgeDeleted(bounded(c), e.owner.Principal, application.DefaultRetention())
+	c.Assert(err, qt.IsNil)
+	c.Assert(purged.Tasks, qt.Equals, 1)
+	c.Assert(column[string](c, e.f.raw(), `SELECT result FROM source_interpretations
+ WHERE task_id IS NULL AND task_revision IS NULL`), qt.DeepEquals, []string{"no_action"})
+	assertContextSeenRestores(c, e.provenanceEnv)
+	e.put("ticket", "Updated renewal", 11)
+	e.resync(c)
+	e.f.clock.advance(time.Minute)
+	e.advanceProcessing(c, 1)
+	e.advanceProcessing(c, 1)
+	c.Assert(e.proposals(c), qt.HasLen, 0)
+	c.Assert(e.proposals(c, domain.ProposalAccepted)[0].Proposal.Task().IsZero(), qt.IsTrue)
+}
+
+func TestRuleRecheckDuringMaterialProcessingRetainsExplicitIntent(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := processingEnv(c)
+	e.put("seed", "Seed", 1)
+	e.scan(c)
+	seed := e.proposals(c)[0].Evidence.ID
+	activateProcessingRule(c, e, seed, 1, "ignore")
+	e.put("later", "Later", 2)
+	e.scan(c)
+	e.f.clock.advance(time.Minute)
+	e.advanceProcessing(c, 2)
+	activateProcessingRule(c, e, seed, 2, "propose")
+	explicit := e.recheck("rule_changed")
+	for _, cmd := range []application.RefreshSource{explicit, e.recheck("review"), explicit} {
+		_, err := e.svc.RefreshSource(bounded(c), e.owner, cmd)
+		c.Assert(err, qt.IsNil)
+	}
+	p := e.processing(c)
+	c.Assert(p.PendingReconciliation, qt.Equals, 2)
+	c.Assert(p.PendingInterpretation, qt.Equals, 2)
+	e.f.clock.advance(time.Minute)
+	e.advanceProcessing(c, 4)
+	e.advanceProcessing(c, 4)
+	e.advanceProcessing(c, 0)
+	c.Assert(e.proposals(c), qt.HasLen, 2)
+	c.Assert(e.processing(c).Reconciled, qt.Equals, 4)
+	c.Assert(column[string](c, e.f.raw(), "SELECT outcome FROM flow_evaluations ORDER BY version"),
+		qt.DeepEquals, []string{"ignored", "capture"})
+}

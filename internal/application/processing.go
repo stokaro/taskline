@@ -148,8 +148,11 @@ func (s *Service) processEvidence(ctx context.Context, tx Tx, owner domain.Princ
 }
 
 func interpretEvidence(e Evidence, conn domain.SourceConnection, v FlowVersion) (string, error) {
-	if e.supersededReason() != "" || !e.ContentRemovedAt.IsZero() {
+	if e.State != EvidencePresent || !e.ContentRemovedAt.IsZero() {
 		return decisionUnavailable, nil
+	}
+	if e.supersededReason() == domain.SupersededClosed {
+		return "closed", nil
 	}
 	if v.ID == "" {
 		return decisionCapture, nil
@@ -170,10 +173,10 @@ func interpretEvidence(e Evidence, conn domain.SourceConnection, v FlowVersion) 
 	return string(proof.Effect), nil
 }
 
-func (page *pageCommit) reconcileEvidence(ctx context.Context, owner domain.PrincipalID, w *EvidenceWork, e Evidence, v FlowVersion,
+func (c *pageCommit) reconcileEvidence(ctx context.Context, owner domain.PrincipalID, w *EvidenceWork, e Evidence, v FlowVersion,
 ) (Commit, error) {
 	key := domain.NewTaskDedupeKey(e.Connection, e.ExternalID)
-	p, found, err := page.tx.ProposalByKey(ctx, w.Workspace, key)
+	p, found, err := c.tx.ProposalByKey(ctx, w.Workspace, key)
 	if err != nil {
 		return Commit{}, err
 	}
@@ -183,7 +186,7 @@ func (page *pageCommit) reconcileEvidence(ctx context.Context, owner domain.Prin
 		return Commit{}, nil
 	}
 	if found {
-		return Commit{}, reconcileDecision(ctx, page.tx, w, p)
+		return Commit{}, reconcileDecision(ctx, c.tx, w, p)
 	}
 	// Only an explicit re-evaluation can propose previously ignored
 	// evidence. A collector retry cannot resurrect a terminal decision.
@@ -193,20 +196,20 @@ func (page *pageCommit) reconcileEvidence(ctx context.Context, owner domain.Prin
 	// The review group comes from the same immutable rule as the
 	// checkpoint. Save its proof with the proposal, just as on collection.
 	if w.RuleID != "" {
-		page.flow, err = v.Rule()
+		c.flow, err = v.Rule()
 		if err != nil {
 			return Commit{}, err
 		}
-		if _, err = page.considerFlow(ctx, e); err != nil {
+		if _, err = c.considerFlow(ctx, e); err != nil {
 			return Commit{}, err
 		}
 	}
-	if proposalErr := page.propose(ctx, e, key); proposalErr != nil {
+	if proposalErr := c.propose(ctx, e, key); proposalErr != nil {
 		return Commit{}, proposalErr
 	}
 	w.Result = "proposal"
-	return page.s.commitSystem(ctx, page.tx, owner, w.Workspace, CommandCommitSourcePage, ReasonSourceCollected,
-		applied{touched: page.touched}, page.now)
+	return c.s.commitSystem(ctx, c.tx, owner, w.Workspace, CommandCommitSourcePage, ReasonSourceCollected,
+		applied{touched: c.touched}, c.now)
 }
 
 func reconcileDecision(ctx context.Context, tx ReadTx, w *EvidenceWork, p domain.CaptureProposal) error {

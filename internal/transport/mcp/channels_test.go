@@ -100,7 +100,8 @@ func TestAdminToolsListSnapshot(t *testing.T) {
 	c := qt.New(t)
 	core := channelCore(c)
 	core.change(func(f *fakeCore) {
-		f.methods = append(append(slices.Clone(f.methods), ipc.MethodSourcesSetSchedule, ipc.MethodSourcesMetrics), ipc.CredentialMethods()...)
+		f.methods = append(append(slices.Clone(f.methods), ipc.MethodSourcesSetSchedule,
+			ipc.MethodSourcesRefresh, ipc.MethodSourcesMetrics), ipc.CredentialMethods()...)
 	})
 	b := start(c, core)
 
@@ -132,6 +133,9 @@ func TestAdminToolsListSnapshot(t *testing.T) {
 	full := map[string]map[string]any{
 		mcp.ToolChannelsList:   {"workspace_id": wsID},
 		mcp.ToolSourcesMetrics: {"workspace_id": wsID},
+		mcp.ToolSourcesRefresh: {
+			"workspace_id": wsID, "connection_id": wsID, "resource": "repo:example/project", "idempotency_key": wsID, "reevaluate": "rule_changed",
+		},
 		mcp.ToolSourcesSetSchedule: {
 			"workspace_id": wsID, "connection_id": wsID, "resource": "repo:example/project", "idempotency_key": wsID,
 			"expected_revision": 0, "schedule": map[string]any{"kind": "interval", "every_seconds": 3600},

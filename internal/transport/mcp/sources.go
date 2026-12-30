@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json/jsontext"
+	"slices"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -29,13 +30,17 @@ const (
 	memberJitter     = "jitter_seconds"
 )
 
-func sourceTools() []tool {
+func sourceTools(methods []string) []tool {
+	refresh, handler := sourceRefreshTool(), runSourceRefresh
+	if slices.Contains(methods, ipc.MethodSourcesSetSchedule) {
+		refresh, handler = sourceRecheckTool(), runSourceRecheck
+	}
 	return []tool{
 		{sourceMetricsTool(), []string{ipc.MethodSourcesMetrics}, runSourceMetrics},
 		{sourcesListTool(), []string{ipc.MethodSourcesList}, runSourcesList},
 		{sourceRunsTool(), []string{ipc.MethodSourcesRuns}, runSourceRuns},
 		{sourceScheduleTool(), []string{ipc.MethodSourcesSetSchedule}, runSourceSchedule},
-		{sourceRefreshTool(), []string{ipc.MethodSourcesRefresh}, runSourceRefresh},
+		{refresh, []string{ipc.MethodSourcesRefresh}, handler},
 	}
 }
 
@@ -205,10 +210,21 @@ func sourceScheduleTool() *mcpsdk.Tool {
 	}
 }
 
+func sourceRecheckTool() *mcpsdk.Tool {
+	args := sourceScopeArgs()
+	args[memberKey] = idempotencyArg()
+	args["reevaluate"] = enum([]string{ipc.RecheckReview, "rule_changed"})
+	return &mcpsdk.Tool{
+		Name: ToolSourcesRefresh, Title: "Recheck saved evidence",
+		Description:  "Apply current local rules to at most 32 retained records in one enabled scope without calling the source or a model.",
+		InputSchema:  inputOf("source", args, memberConnection, memberResource, "reevaluate"),
+		OutputSchema: mutationOf(schema{"source_schedule": sourceScheduleSchema()}),
+		Annotations:  changeAnnotations(),
+	}
+}
+
 func sourceRefreshTool() *mcpsdk.Tool {
 	args := sourceScopeArgs()
-	args["reevaluate"] = described(enum([]string{ipc.RecheckReview, "rule_changed"}),
-		"Admin only. Re-evaluate up to 32 retained records locally without fetching.")
 	args[memberGather] = described(uuidString(), "Recheck the saved task against the source policy.")
 	args[memberKey] = idempotencyArg()
 	return &mcpsdk.Tool{
@@ -304,9 +320,9 @@ func runSourceSchedule(ctx context.Context, b *bridge, args jsontext.Value) (any
 func runSourceRefresh(ctx context.Context, b *bridge, args jsontext.Value) (any, error) {
 	var in struct {
 		sourceScopeInput
-		Task       string `json:"gather_task_id,omitzero"`
-		Reevaluate string `json:"reevaluate,omitzero"`
-		Key        string `json:"idempotency_key,omitzero"`
+		Task string `json:"gather_task_id,omitzero"`
+
+		Key string `json:"idempotency_key,omitzero"`
 	}
 	if err := decode(args, &in); err != nil {
 		return nil, err
@@ -316,7 +332,29 @@ func runSourceRefresh(ctx context.Context, b *bridge, args jsontext.Value) (any,
 		return nil, err
 	}
 	return b.mutate(ctx, ipc.MethodSourcesRefresh, key, ipc.RefreshSourceParams{
-		GatherTaskID: uuidArg(in.Task), Reevaluate: in.Reevaluate,
-		WorkspaceID: b.workspaceOr(in.WorkspaceID), IdempotencyKey: key, ConnectionID: uuidArg(in.ConnectionID), Resource: in.Resource,
+		GatherTaskID: uuidArg(in.Task),
+		WorkspaceID:  b.workspaceOr(in.WorkspaceID), IdempotencyKey: key, ConnectionID: uuidArg(in.ConnectionID), Resource: in.Resource,
+	})
+}
+
+func runSourceRecheck(ctx context.Context, b *bridge, args jsontext.Value) (any, error) {
+	var in struct {
+		sourceScopeInput
+		Reason string `json:"reevaluate"`
+		Key    string `json:"idempotency_key,omitzero"`
+	}
+	if err := decode(args, &in); err != nil {
+		return nil, err
+	}
+	if in.Reason != ipc.RecheckReview && in.Reason != "rule_changed" {
+		return nil, invalid("reevaluate", "choose review or rule_changed")
+	}
+	key, err := b.keyOr(in.Key)
+	if err != nil {
+		return nil, err
+	}
+	return b.mutate(ctx, ipc.MethodSourcesRefresh, key, ipc.RefreshSourceParams{
+		Reevaluate: in.Reason, WorkspaceID: b.workspaceOr(in.WorkspaceID), IdempotencyKey: key,
+		ConnectionID: uuidArg(in.ConnectionID), Resource: in.Resource,
 	})
 }
