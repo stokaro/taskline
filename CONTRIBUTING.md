@@ -93,6 +93,8 @@ To remove Taskline, quit it, stop any core you started with `taskline core serve
 
 macOS keeps the notification permission under the app's bundle identifier; turn it off in System Settings > Notifications > Taskline if a later install should not inherit it. A Debug build has the same items under its own names: `~/Library/Application Support/Taskline Dev`, and the settings, saved windows and notification permission of `com.stokaro.taskline.dev`. The test lanes leave settings, saved windows and notification permissions under `com.stokaro.taskline.test.ui`, `.test.granted` and `.test.denied`, and their stores below `/tmp`.
 
+For release measurements on the designated idle Mac, `make native-reference` runs two fresh full and UI passes. It takes over the keyboard and mouse. See [the comparison procedure](docs/measurements/phase-1.md#two-run-comparison) for the outputs and test-host setup.
+
 `make native-check-full` also runs the notification smoke tests, which post a real notification from two test hosts. Their permission belongs to their own bundle identifiers, never the app's: run `mise exec -- make native-notifications-setup` once and choose Allow for TasklineNotificationsGranted and Don't Allow for TasklineNotificationsDenied. With the Apple Development signature the choice survives rebuilds.
 
 ### App state and logs

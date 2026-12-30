@@ -129,7 +129,8 @@ describe() {
 }
 
 # Reuse only a successful record for the same tree, mode and toolchain.
-if [[ -f $evidence ]]; then
+# Only a new run counts as a second reference observation.
+if [[ -f $evidence && ${NATIVE_REMEASURE:-0} != 1 ]]; then
 	reuse=$(
 		python3 -I - "$evidence" "$go_version" "$xcode" "$macos" "$local_config_hash" "$go_env_hash" <<'PY'
 import json, sys

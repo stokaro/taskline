@@ -58,6 +58,7 @@ func TestInteractionFixture(t *testing.T) {
 	c.Assert(err, qt.IsNil)
 	fillInteractionGroup(c, e)
 	c.Assert(snapshotCard(c, e.provenanceEnv, target).Snapshot.Conflicts, qt.HasLen, 2)
+	checkDecisionPages(c, e, target)
 	_, err = e.s.Backup(c.Context(), *interactionFixture)
 	c.Assert(err, qt.IsNil)
 }
@@ -83,5 +84,23 @@ func fillInteractionGroup(c *qt.C, e *collectionEnv) {
 			}
 			return nil
 		}), qt.IsNil)
+	}
+}
+
+// The UI checks specific text for each click, then requires the warning
+// after the last local change. There is deliberately no source schedule.
+func checkDecisionPages(c *qt.C, e *collectionEnv, target domain.ContextTarget) {
+	c.Helper()
+	q := application.ContextChangeQuery{Workspace: e.ws, Target: target, Limit: 20}
+	for _, start := range []int{0, 20} {
+		page, err := e.svc.ListContextChanges(bounded(c), e.owner, q)
+		c.Assert(err, qt.IsNil)
+		c.Assert(page.More, qt.Equals, start == 0)
+		c.Assert(page.CoverageIncomplete, qt.IsTrue)
+		c.Assert(page.Changes, qt.HasLen, min(20, 36-start))
+		for i, v := range page.Changes {
+			c.Assert(v.View.Item.Statement.Text, qt.Equals, fmt.Sprintf("Review decision %02d", start+i))
+			q.After = v.Change.Sequence
+		}
 	}
 }

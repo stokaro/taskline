@@ -5,20 +5,23 @@ import TasklineKit
 /// not send a context request for every row as it scrolls into view.
 struct InboxSourceReview: View {
     let taskID: String
-    @State private var presented = false
-    @State private var opening: InteractionTrace?
+    private struct Opening: Identifiable {
+        let id = UUID()
+        let trace: InteractionTrace?
+    }
+
+    @State private var opening: Opening?
 
     var body: some View {
         Button("Source Changes to Review", systemImage: "text.bubble") {
-            opening = InteractionTrace.start(.conflicts)
-            presented = true
+            opening = Opening(trace: InteractionTrace.start(.conflicts))
         }
         .buttonStyle(.borderless)
         .labelStyle(.iconOnly)
         .help(Text("Source Changes to Review"))
         .accessibilityIdentifier("task.reviewSources")
-        .popover(isPresented: $presented) {
-            InboxSourceCard(target: .task(taskID), opening: opening)
+        .popover(item: $opening) { request in
+            InboxSourceCard(target: .task(taskID), opening: request.trace)
         }
     }
 }

@@ -1,6 +1,16 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "No more saved changes in this view. Source coverage is incomplete." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Других сохранённых изменений в этом списке нет. Источники проверены не полностью."
+          }
+        }
+      }
+    },
     "No conflicting values in the saved evidence." : {
       "localizations" : {
         "ru" : {

@@ -91,14 +91,16 @@ final class ActionPerformanceTests: XCTestCase {
         for index in 0..<Self.rounds {
             review.click()
             XCTAssert(app.buttons["context.conflicts.useDeadline"].waitForExistence(timeout: 10))
-            XCTAssert(app.staticTexts["The linked source closed this work."].exists)
+            XCTAssert(app.staticTexts["The linked source closed this work."].waitForExistence(timeout: 10))
             if index < Self.rounds - 1 {
                 app.buttons["task.reviewDone"].click()
                 XCTAssert(app.buttons["task.reviewDone"].waitForNonExistence(timeout: 10))
             }
         }
         app.buttons["context.conflicts"].click()
-        app.buttons["context.changes"].click()
+        let changes = app.buttons["context.changes"]
+        taskline.reveal(changes, in: app.scrollViews["task.reviewScroll"])
+        changes.click()
         let button = app.buttons.matching(identifier: "context.change.seen").firstMatch
         for index in 0..<Self.rounds {
             XCTAssert(button.waitForExistence(timeout: 10))
@@ -108,7 +110,9 @@ final class ActionPerformanceTests: XCTestCase {
             button.click()
             XCTAssert(app.staticTexts[text].waitForNonExistence(timeout: 10))
         }
-        XCTAssert(app.staticTexts["No changes in the review queue."].waitForExistence(timeout: 10))
+        // The source has no schedule. Empty local results cannot promise complete coverage.
+        XCTAssert(app.staticTexts["context.changes.incompleteEmpty"].waitForExistence(timeout: 10))
+        XCTAssertFalse(button.exists)
         app.buttons["task.reviewDone"].click()
         taskline.quit()
     }

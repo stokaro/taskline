@@ -20,7 +20,7 @@ ZONE_TEST_PACKAGES := ./internal/storage/sqlite/ ./internal/core/ ./cmd/taskline
 # Turns the race instrumentation off in these packages only.
 RACE_GCFLAGS := $(foreach p,modernc.org/sqlite/lib modernc.org/libc modernc.org/memory,-gcflags=$(p)=-race=false)
 
-.PHONY: check ci fmt lint lint-selftest shell test race fuzz-smoke arch mod vuln cross plan actions secrets spell mutation native-check native-check-full native-notifications-setup native-ui screenshots images native-helper native-project native-app native-run native-lint native-test hooks print-guarded release-migrations
+.PHONY: check ci fmt lint lint-selftest shell test race fuzz-smoke arch mod vuln cross plan actions secrets spell mutation native-check native-check-full native-reference native-notifications-setup native-ui screenshots images native-helper native-project native-app native-run native-lint native-test hooks print-guarded release-migrations
 
 ## check: fast local loop (format check, lint, unit tests, planning)
 check: lint shell test plan
@@ -45,6 +45,7 @@ shell:
 	scripts/mutation-shim-test.sh
 	scripts/mutation-test.sh
 	python3 -I scripts/test_mutation_cache.py
+	python3 -I -B scripts/test_reference.py
 
 ## lint-selftest: prove the guardrail linters still fire on known violations
 lint-selftest:
@@ -118,6 +119,10 @@ native-check:
 ## native-check-full: checkpoint lane (adds sanitizers and measurements)
 native-check-full:
 	scripts/native-check.sh full
+
+## native-reference: two fresh full and UI passes on the prepared Mac, taking over keyboard and mouse
+native-reference:
+	python3 -I scripts/reference.py
 
 ## native-notifications-setup: ask once for the notification permission of the two test hosts
 native-notifications-setup:

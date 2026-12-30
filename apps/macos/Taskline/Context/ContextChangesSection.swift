@@ -32,8 +32,11 @@ struct ContextChangesSection: View {
             if loaded && coverageIncomplete {
                 ContextGapsView(gaps: gaps)
             }
-            if changes.isEmpty && loaded && nextAfter == nil && !coverageIncomplete && problem == nil {
-                if held {
+            if changes.isEmpty && loaded && nextAfter == nil && problem == nil && !busy {
+                if coverageIncomplete {
+                    Text("No more saved changes in this view. Source coverage is incomplete.")
+                        .accessibilityIdentifier("context.changes.incompleteEmpty")
+                } else if held {
                     Text("No deferred or hidden changes.").foregroundStyle(Color(.secondaryText))
                 } else {
                     Text("No changes in the review queue.").foregroundStyle(Color(.secondaryText))
