@@ -138,17 +138,52 @@ func digestChange(
 	if err != nil {
 		return out, err
 	}
-	out.Text = "Review changed context"
-	if v.Verification == ContextVerified && item.Statement.State == domain.ContextCurrent && v.OutsideWindow == "" {
-		gaps, readErr := contextGaps(ctx, tx, ws, item.Target, now)
-		if readErr != nil {
-			return out, readErr
-		}
-		if len(gaps) == 0 {
-			out.Text = string(item.Statement.Kind) + ": " + item.Statement.Text
-		}
+	gaps, err := contextGaps(ctx, tx, ws, item.Target, now)
+	if err != nil {
+		return out, err
 	}
+	out.Text = digestExplanation(&v, gaps)
 	return out, nil
+}
+
+// Full-content channels get a reason instead of stale text. A task or
+// group may also depend on sources outside this channel's audience.
+// The local card is the place to inspect resource names and details.
+func digestExplanation(v *ContextItemView, gaps []ContextGap) string {
+	switch v.OutsideWindow {
+	case "expired":
+		return "Validity ended. Review the saved history."
+	case "future":
+		return "Not yet effective. Review the saved history."
+	}
+	if v.Item.Statement.State != domain.ContextCurrent {
+		return "Statement no longer current. Review its history."
+	}
+	switch v.Verification {
+	case ContextVerificationDue:
+		return "Supporting information changed. Verify this statement."
+	case ContextVerificationUnknown:
+		for _, gap := range gaps {
+			if gap.Reason == "access_denied" {
+				return "Access to a source was denied. Check the context card."
+			}
+		}
+		return "Unable to verify this statement. Check the context card."
+	case ContextVerified:
+	}
+	if len(gaps) == 0 {
+		return string(v.Item.Statement.Kind) + ": " + v.Item.Statement.Text
+	}
+	switch gaps[0].Reason {
+	case "interpreting":
+		return "Interpretation pending. Check the context card."
+	case "reconciling":
+		return "Reconciliation pending. Check the context card."
+	case "blocked":
+		return "Processing blocked. Check the context card."
+	default:
+		return "Source coverage incomplete. Check the context card."
+	}
 }
 
 func digestSubject(

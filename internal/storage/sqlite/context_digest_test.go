@@ -27,7 +27,12 @@ type digestEnv struct {
 
 func newDigestEnv(c *qt.C) *digestEnv {
 	c.Helper()
-	e := &digestEnv{provenanceEnv: newProvenanceEnv(c), bots: &fakeBots{bots: map[string]*fakeBot{}}}
+	return digestOnStore(c, newProvenanceEnv(c))
+}
+
+func digestOnStore(c *qt.C, base *provenanceEnv) *digestEnv {
+	c.Helper()
+	e := &digestEnv{provenanceEnv: base, bots: &fakeBots{bots: map[string]*fakeBot{}}}
 	e.svc = e.f.channelService(e.s)
 	e.run = runner.New(runner.Config{
 		Commands: e.svc, Secrets: channels.NewMemorySecrets(), Adapters: []channels.Adapter{e.bots},
@@ -331,4 +336,112 @@ func TestOpenDigestBlocksAnotherBatchBeyondCadence(t *testing.T) {
 	e.plan(c, 0)
 	e.restore(c)
 	c.Assert(e.states(c), qt.DeepEquals, []string{"personal:unknown:[1]"})
+}
+
+func TestDigestExplainsTheCurrentCheckpointAtSend(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		stage int
+		text  string
+	}{
+		{0, "Source coverage incomplete. Check the context card."},
+		{1, "Interpretation pending. Check the context card."},
+		{2, "Reconciliation pending. Check the context card."},
+		{3, "fact: Final decision"},
+	} {
+		t.Run(tc.text, func(t *testing.T) {
+			t.Parallel()
+			c := qt.New(t)
+			e := processingEnv(c)
+			bot := digestOnStore(c, e.provenanceEnv)
+			bot.addBot(c, "work", func(in *domain.NewChannel) { in.Audience = domain.BoundAudience(e.acme) })
+			e.put("resolution", "Synthetic source", 1)
+			e.scan(c)
+			target := domain.GroupContext(e.work)
+			recordSourceContextItem(c, e, "resolution", "Final decision", target)
+			bot.plan(c, 1)
+			if tc.stage > 0 {
+				run := e.claimRun(c)
+				_, err := e.svc.FinishSourceRun(bounded(c), e.owner.Principal, application.FinishSourceRun{
+					Workspace: e.ws, Run: run.ID, Generation: run.Generation, Outcome: application.RunOutcome{Pages: 1},
+				})
+				c.Assert(err, qt.IsNil)
+			}
+			for i := 1; i < tc.stage; i++ {
+				e.f.clock.advance(time.Minute)
+				e.advanceProcessing(c, 1)
+			}
+			bot.send(c)
+			bot.send(c)
+			sent := bot.bots.sent("work")
+			c.Assert(sent, qt.HasLen, 1)
+			c.Assert(sent[0].Message.Text(), qt.Equals, "Taskline digest: 1 change\n- Work: "+tc.text)
+			metrics, err := e.svc.SourceMetrics(bounded(c), e.owner, e.ws)
+			c.Assert(err, qt.IsNil)
+			c.Assert(metrics.AcceptedDigests, qt.Equals, int64(1))
+			c.Assert(metrics.ChangesSeen, qt.Equals, int64(0))
+			c.Assert(metrics.AcquisitionAttempts+metrics.AnalysisAttempts, qt.Equals, int64(0))
+			page := changesOfContext(c, e.provenanceEnv, target)
+			c.Assert(page.CoverageIncomplete, qt.Equals, tc.stage < 3)
+			c.Assert(page.Changes, qt.HasLen, 1)
+		})
+	}
+}
+
+// An incomplete scan supplies no replacement for a known fact. The gap
+// must still reach the card and the next delivery, even after both
+// processing stages for the earlier observation have finished.
+func TestCoverageHolesWithoutAReplacementAreVisible(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		reason   string
+		coverage application.Coverage
+		outcome  application.RunOutcome
+	}{
+		{"access_denied", application.CoverageBlocked, application.RunOutcome{Failure: "access_denied", Blocked: true}},
+		{"partial", application.CoveragePartial, application.RunOutcome{Pages: 1, Truncated: true}},
+		{"partial", application.CoveragePartial, application.RunOutcome{Pages: 1, Selective: true}},
+	} {
+		t.Run(tc.reason, func(t *testing.T) {
+			t.Parallel()
+			c := qt.New(t)
+			e := processingEnv(c)
+			bot := digestOnStore(c, e.provenanceEnv)
+			bot.addBot(c, "work", func(in *domain.NewChannel) { in.Audience = domain.BoundAudience(e.acme) })
+			e.put("resolution", "Synthetic source", 1)
+			e.scan(c)
+			target := domain.GroupContext(e.work)
+			recordSourceContextItem(c, e, "resolution", "Last known decision", target)
+			for range 2 {
+				e.f.clock.advance(time.Minute)
+				e.advanceProcessing(c, 1)
+			}
+			bot.plan(c, 1)
+			run := e.claimRun(c)
+			finished, err := e.svc.FinishSourceRun(bounded(c), e.owner.Principal, application.FinishSourceRun{
+				Workspace: e.ws, Run: run.ID, Generation: run.Generation, Outcome: tc.outcome,
+			})
+			c.Assert(err, qt.IsNil)
+			c.Assert(finished.Coverage, qt.Equals, tc.coverage)
+			page := changesOfContext(c, e.provenanceEnv, target)
+			c.Assert(page.CoverageIncomplete, qt.IsTrue)
+			c.Assert(page.Gaps, qt.HasLen, 1)
+			c.Assert(page.Gaps[0], qt.DeepEquals, application.ContextGap{
+				Provider: e.conn.Record().Provider, Resource: e.resource, Reason: tc.reason, CheckedAt: finished.FinishedAt,
+			})
+			bot.send(c)
+			sent := bot.bots.sent("work")
+			c.Assert(sent, qt.HasLen, 1)
+			expected := "Source coverage incomplete."
+			if tc.coverage == application.CoverageBlocked {
+				expected = "Access to a source was denied."
+			}
+			c.Assert(sent[0].Message.Text(), qt.Equals, "Taskline digest: 1 change\n- Work: "+expected+" Check the context card.")
+			markOnlyContextChange(c, e.provenanceEnv, target, page)
+			empty := changesOfContext(c, e.provenanceEnv, target)
+			c.Assert(empty.Changes, qt.HasLen, 0)
+			c.Assert(empty.CoverageIncomplete, qt.IsTrue)
+			c.Assert(empty.Gaps, qt.DeepEquals, page.Gaps)
+		})
+	}
 }
