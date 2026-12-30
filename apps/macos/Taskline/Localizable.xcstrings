@@ -5604,6 +5604,16 @@
         }
       }
     },
+    "Retract…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отозвать…"
+          }
+        }
+      }
+    },
     "Review Due" : {
       "localizations" : {
         "ru" : {

@@ -116,6 +116,9 @@ func verifyContextEdit(ctx context.Context, tx ReadTx, cmd RecordContextItem, id
 	if cmd.Expected != item.Revision {
 		return domain.ContextItem{}, revisionConflict(cmd.Expected, ContextItemEntity{Item: item})
 	}
+	if item.Statement.KeepField != "" && cmd.Statement.State != domain.ContextRetracted {
+		return domain.ContextItem{}, domain.Invalid("state", domain.ReasonInvalidTransition, "retract the retained value with a reason first")
+	}
 	if cmd.Target != item.Target || cmd.Statement.Kind != item.Statement.Kind {
 		return domain.ContextItem{}, domain.Invalid("target", domain.ReasonInvalidValue, "the item's target and kind are fixed")
 	}

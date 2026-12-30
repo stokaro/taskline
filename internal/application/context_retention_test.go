@@ -75,13 +75,20 @@ func TestRetainEachConflictAtItsReviewedRevisions(t *testing.T) {
 		c.Assert(err, qt.ErrorIs, domain.ErrValidation)
 	}
 	cmd := application.RecordContextItem{Target: target, Statement: keepDecision(task, "deadline", k.ref("1"))}
+	c.Assert(e.conflicts(target).Knowledge, qt.HasLen, 3)
 	task = e.mustUpdate(task, due("2026-12-20"))
+	checkStaleDecisions(c, e, target)
 	_, err := e.record(cmd)
 	c.Assert(err, qt.ErrorIs, application.ErrRevisionConflict)
 	c.Assert(e.conflicts(target).Conflicts, qt.HasLen, 3)
 	cmd.Statement.TaskRevision = task.Revision()
 	first, err := e.record(cmd)
 	c.Assert(err, qt.IsNil)
+	c.Assert(e.conflicts(target).Conflicts, qt.HasLen, 2)
+	accidental := first.Statement
+	accidental.KeepField, accidental.TaskRevision = "", 0
+	_, err = e.record(application.RecordContextItem{Target: target, ID: first.ID, Expected: first.Revision, Statement: accidental})
+	c.Assert(err, qt.ErrorIs, domain.ErrValidation)
 	c.Assert(e.conflicts(target).Conflicts, qt.HasLen, 2)
 	undo := first.Statement
 	undo.State, undo.Reason, undo.KeepField, undo.TaskRevision = domain.ContextRetracted, "Request was revised", "", 0
@@ -96,6 +103,50 @@ func TestRetainEachConflictAtItsReviewedRevisions(t *testing.T) {
 	_, err = e.record(cmd)
 	c.Assert(err, qt.ErrorIs, application.ErrRevisionConflict)
 	c.Assert(e.conflicts(target).Conflicts, qt.HasLen, 3)
+}
+
+func checkStaleDecisions(c *qt.C, e *env, target domain.ContextTarget) {
+	c.Helper()
+	snapshot := e.conflicts(target)
+	c.Assert(snapshot.Knowledge, qt.HasLen, 0)
+	c.Assert(snapshot.Uncertain, qt.HasLen, 3)
+	changes := e.unseen(target, 4)
+	c.Assert(changes.Changes, qt.HasLen, 3)
+	for _, change := range changes.Changes {
+		c.Check(change.View.Verification, qt.Equals, application.ContextVerificationDue)
+	}
+	page, err := e.svc.ListContextItems(c.Context(), e.actor, application.ListContextItems{Workspace: e.ws, Target: target})
+	c.Assert(err, qt.IsNil)
+	c.Assert(page.Items, qt.HasLen, 3)
+	for _, item := range page.Items {
+		c.Check(item.Verification, qt.Equals, application.ContextVerificationDue)
+		c.Check(e.view(item.Item.ID, 1).Verification, qt.Equals, application.ContextVerificationDue)
+	}
+}
+
+func TestRetentionCannotOutliveTaskOrSourceAccess(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newEnv(c)
+	k := e.collectIssues()
+	task := k.acceptedIssue(issue("1", 1))
+	moved := issue("1", 3)
+	moved.Status = contract.StatusDone
+	k.add(moved)
+	item := e.mustRecord(domain.TaskContext(task.ID()), keepDecision(task, "status", k.ref("1")))
+	e.deleteTask(task)
+	e.clock.advance(day)
+	c.Assert(e.purge().Tasks, qt.Equals, 1)
+	c.Assert(e.view(item.ID, 1).Verification, qt.Equals, application.ContextVerificationUnknown)
+
+	other := k.acceptedIssue(issue("2", 4))
+	moved = issue("2", 6)
+	moved.Status = contract.StatusDone
+	k.add(moved)
+	held := e.mustRecord(domain.TaskContext(other.ID()), keepDecision(other, "status", k.ref("2")))
+	e.mustUpdate(other, due("2026-12-15"))
+	k.completed(application.CoverageBlocked)
+	c.Assert(e.view(held.ID, 1).Verification, qt.Equals, application.ContextVerificationUnknown)
 }
 
 func TestContradictionsAcrossAttachedSources(t *testing.T) {

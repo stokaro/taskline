@@ -40,6 +40,27 @@ extension IPC {
             self.text = text
         }
 
+        /// A retention decision can only be explicitly retracted. Never
+        /// carry over its original reason as consent for that correction.
+        public func reviewDraft() -> Self {
+            guard keepField != nil else { return self }
+            var draft = self
+            draft.state = .retracted
+            draft.reason = nil
+            draft.keepField = nil
+            draft.taskRevision = nil
+            return draft
+        }
+
+        public var canSaveReview: Bool {
+            guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+            switch state {
+            case .current, .proposed: return true
+            case .disputed, .superseded, .retracted:
+                return !(reason ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            }
+        }
+
         public enum CodingKeys: String, CodingKey, CaseIterable {
             case kind, state, text, reason, evidence
             case keepField = "keep_field"
