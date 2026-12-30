@@ -11,6 +11,10 @@ import (
 	"github.com/stokaro/taskline/internal/domain"
 )
 
+// MaxHourlyDigests bounds routine deliveries across a workspace. Quiet
+// hours and per-channel cadence can defer an individual channel further.
+const MaxHourlyDigests = 4
+
 // DigestPlan pins the audience policy and the exact sorted IDs rendered
 // by this batch. The cursor advances past considered records only in
 // this channel. It never advances an acknowledgement or an exposure.

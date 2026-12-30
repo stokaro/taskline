@@ -19,6 +19,7 @@ struct ContextChangesSection: View {
             if let problem {
                 Text(problem).font(.caption).foregroundStyle(Color(.alertText))
             }
+            AttentionRuleButton(scope: target.kind.rawValue, id: target.id) { await load() }
             if store.canDeferChanges {
                 Toggle("Deferred and Hidden Only", isOn: $held)
                     .onChange(of: held) {
@@ -51,7 +52,7 @@ struct ContextChangesSection: View {
             }
             HStack {
                 if let after = nextAfter {
-                    Button("Load More") { Task { await load(after: after) } }
+                    Button("Next Page") { Task { await load(after: after) } }
                 }
                 Button("Refresh") { Task { await load() } }
                 if busy { ProgressView().controlSize(.small).accessibilityLabel(Text("Loading")) }
@@ -93,6 +94,8 @@ struct ContextChangesSection: View {
                 Text(until, format: .dateTime.month().day().hour().minute())
             }
             .font(.caption)
+        } else if change.feedback == "digest" {
+            Text("Digest Only").font(.caption)
         } else if change.feedback == "suppress" {
             Text("Hidden by You").font(.caption)
         }
@@ -146,7 +149,12 @@ struct ContextChangesSection: View {
         do {
             let page = try await store.contextChanges(for: target, after: after, held: held)
             guard !Task.isCancelled else { return }
-            changes = after == nil ? page.changes : changes + page.changes
+            if after != nil && page.changes.isEmpty {
+                busy = false
+                await load()
+                return
+            }
+            changes = page.changes
             nextAfter = page.more ? page.changes.last?.id : nil
             coverageIncomplete = page.coverageIncomplete
             gaps = page.gaps ?? []
@@ -173,6 +181,10 @@ struct ContextChangesSection: View {
             }
             changes.removeAll { ids.contains($0.id) }
             problem = nil
+            if changes.isEmpty {
+                busy = false
+                await load()
+            }
         } catch {
             guard !Task.isCancelled else { return }
             if decision == nil {

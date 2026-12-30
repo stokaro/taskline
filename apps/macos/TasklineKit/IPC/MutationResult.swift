@@ -24,6 +24,7 @@ extension IPC {
         public var flow: FlowSelection?
         public var contextItem: ContextItem?
         public var contextSeen: ContextSeen?
+        public var attention: AttentionRule?
         public var review: ReviewCondition?
         public var sourceSchedule: SourceSchedule?
         public var sourceConnection: SourceConnection?
@@ -39,6 +40,7 @@ extension IPC {
             case task, group, organization, contact, channel, proposal, flow, review, refetch
             case contextItem = "context_item"
             case contextSeen = "context_seen"
+            case attention
             case sourceSchedule = "source_schedule"
             case sourceConnection = "source_connection"
             case staleState = "stale_state"

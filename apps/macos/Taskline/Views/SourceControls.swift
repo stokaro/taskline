@@ -31,6 +31,8 @@ struct SourceControls: View {
                 }
             }
             .disabled(busy)
+            AttentionRuleButton(scope: "source", id: scope.connectionID, reload: reload)
+                .disabled(busy)
             Button("Recheck Saved Evidence") {
                 perform { try await store.reviewRetainedEvidence(scope) }
             }

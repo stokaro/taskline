@@ -36,6 +36,7 @@ type Store interface {
 
 // ReadTx reads within a transaction.
 type ReadTx interface {
+	Attention(ctx context.Context, q AttentionQuery) (*AttentionRule, error)
 	SourceProcessing(ctx context.Context, scope FlowScope) (ProcessingProgress, error)
 	PendingEvidenceStage(ctx context.Context, ws domain.WorkspaceID, target domain.EvidenceRef) (string, error)
 	DueEvidence(ctx context.Context, ws domain.WorkspaceID, now time.Time, limit int) ([]string, error)
@@ -252,6 +253,7 @@ type ReadTx interface {
 	ProposalByKey(ctx context.Context, ws domain.WorkspaceID, key string) (domain.CaptureProposal, bool, error)
 	// Proposals returns up to limit proposals of ws that the filter
 	// selects, the latest created first and then by ID, descending.
+	AttentionProposals(ctx context.Context, ws domain.WorkspaceID, filter ProposalFilter, limit int) ([]ReviewEntry, error)
 	Proposals(ctx context.Context, ws domain.WorkspaceID, filter ProposalFilter, limit int) ([]domain.CaptureProposal, error)
 	// ReviewMetrics counts review decisions and model budget charges.
 	ReviewMetrics(ctx context.Context, ws domain.WorkspaceID, principal domain.PrincipalID) (ReviewMetrics, error)
@@ -389,6 +391,7 @@ type PendingAlert struct {
 
 // Tx reads and writes within a transaction.
 type Tx interface {
+	AppendAttention(ctx context.Context, q AttentionQuery, r AttentionRule) error
 	SaveProcessing(ctx context.Context, work *EvidenceWork, now time.Time) error
 	DeferProcessing(ctx context.Context, ws domain.WorkspaceID, id string, now time.Time) error
 	ReadTx

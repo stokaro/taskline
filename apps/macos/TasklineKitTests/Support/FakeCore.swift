@@ -59,6 +59,10 @@ final class FakeCore: Sendable {
         var sourcePlan = Data(#"{"schedules":[]}"#.utf8)
         var proposalAnalysis = Data(#"{"state":"unavailable"}"#.utf8)
         var analysisRequests: [IPC.ProposalAnalysisParams] = []
+        var attentionRule = Data(#"{"configured":false}"#.utf8)
+        var attentionReads: [IPC.GetAttentionParams] = []
+        var attentionEdits: [IPC.SetAttentionParams] = []
+        var proposalReads: [IPC.ListProposalsParams] = []
         var pendingProposals = Data(#"{"proposals":[],"more":false}"#.utf8)
         /// The author of each explicit organization, by task.
         var assignedBy: [String: IPC.OrganizationAssignedBy] = [:]
@@ -211,7 +215,17 @@ final class FakeCore: Sendable {
                 let query = try decoder.decode(IPC.ProposalAnalysisParams.self, from: params)
                 state.analysisRequests.append(query)
                 return state.proposalAnalysis
+            case IPC.Method.attentionGet.rawValue:
+                state.attentionReads.append(try decoder.decode(IPC.GetAttentionParams.self, from: params))
+                return state.attentionRule
+            case IPC.Method.attentionSet.rawValue:
+                state.attentionEdits.append(try decoder.decode(IPC.SetAttentionParams.self, from: params))
+                let result = IPC.MutationResult(
+                    outcome: .applied, replayed: nil, command: method, commitSeq: state.seq,
+                    affected: [], task: nil, refetch: nil)
+                return try JSONEncoder.ipc.encode(result)
             case IPC.Method.proposalsList.rawValue:
+                state.proposalReads.append(try decoder.decode(IPC.ListProposalsParams.self, from: params))
                 return state.pendingProposals
             case IPC.Method.tasksList.rawValue:
                 state.calls.append(Call(method: method))

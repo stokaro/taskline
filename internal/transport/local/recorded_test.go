@@ -438,6 +438,8 @@ func succeeding() []exchange {
 		{ipc.MethodContextItemsList, `,"evidence_id":"` + recordedID + `","after_id":"` + recordedID + `","limit":2`},
 		{ipc.MethodContextItemsRecord, withKey + withTask + `,"expected_revision":1,"observed_at":"2026-12-01T09:00:00Z",
 			"statement":{"kind":"fact","state":"current","text":"Due Friday","evidence":[{"evidence_id":"` + recordedID + `","revision":2}]}`},
+		{ipc.MethodAttentionGet, `,"scope":"task","subject_id":"` + recordedID + `"`},
+		{ipc.MethodAttentionSet, withKey + `,"scope":"group","subject_id":"` + recordedID + `","expected_revision":0,"treatment":"digest"`},
 		{ipc.MethodContextChanges, withTask + `,"after":3,"limit":5`},
 		{ipc.MethodContextFeedback, withKey + withTask + `,"change_ids":[4,5],"action":"suppress"`},
 		{ipc.MethodContextMarkSeen, withKey + withTask + `,"change_ids":[4,5]`},
@@ -470,6 +472,7 @@ func TestRequestsBecomeCommands(t *testing.T) {
 		{ipc.MethodSourcesSetSchedule, scheduleParams("0")},
 		{ipc.MethodSourcesSetSchedule, scheduleParams("315360000")},
 		{ipc.MethodProposalsList, ""},
+		{ipc.MethodProposalsList, `,"attention":"review","related_to":"` + recordedID + `","limit":20`},
 		{ipc.MethodProposalsList, `,"limit":1`},
 		{ipc.MethodProposalsAccept, withChange + `,"group_id":"` + recordedID + `"`},
 		{ipc.MethodReviewsSet, withReview + `,"review_at":"2026-12-01T09:00:00Z","time_zone":"UTC","predicate":{"kind":"object_closed",
@@ -652,4 +655,13 @@ func TestOnlyOneExplicitContextCanAccompanyAProposal(t *testing.T) {
 	}
 	got = r.transcript(s, bad)
 	c.Assert(got, qt.Not(qt.Contains), "\n  ", qt.Commentf("invalid selections never reach analysis"))
+}
+
+func (r *recorder) Attention(_ context.Context, _ application.Actor, q application.AttentionQuery) (*application.AttentionRule, error) {
+	r.note("Attention", q)
+	return nil, r.fail
+}
+
+func (r *recorder) SetAttention(_ context.Context, _ application.Actor, cmd application.SetAttention) (application.MutationResult, error) {
+	return r.done("SetAttention", cmd)
 }

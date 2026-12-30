@@ -19,6 +19,20 @@ CREATE TABLE analysis_cache (
            (note_index > 0 AND end_byte > start_byte AND confidence <> ''))
 ) STRICT;
 
+CREATE TABLE attention_preferences (
+    workspace_id TEXT NOT NULL,
+    principal_id TEXT NOT NULL,
+    scope TEXT NOT NULL CHECK (scope IN ('task','group','source')),
+    subject_id TEXT NOT NULL CHECK (length(subject_id) = 36),
+    revision INTEGER NOT NULL CHECK (revision > 0),
+    treatment TEXT NOT NULL CHECK (treatment IN ('surface','digest','suppress')),
+    reason TEXT NOT NULL CHECK (length(reason) <= 200),
+    recorded_at TEXT NOT NULL,
+    expires_at TEXT CHECK (expires_at IS NULL OR expires_at > recorded_at),
+    PRIMARY KEY (workspace_id,principal_id,scope,subject_id,revision),
+    FOREIGN KEY (workspace_id,principal_id) REFERENCES workspace_members(workspace_id,principal_id)
+) STRICT, WITHOUT ROWID;
+
 CREATE TABLE "audit_records" (
     id              TEXT    PRIMARY KEY
         CHECK (id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-'
@@ -548,6 +562,14 @@ CREATE TABLE deleted_ids (
     deleted_at   TEXT    NOT NULL,
     purged_at    TEXT    NOT NULL,
     PRIMARY KEY (workspace_id, id)
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE digest_admissions (
+    workspace_id TEXT NOT NULL REFERENCES workspaces (id),
+    channel_id TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    admitted_at TEXT NOT NULL,
+    PRIMARY KEY (workspace_id,channel_id,created_at)
 ) STRICT, WITHOUT ROWID;
 
 CREATE TABLE effect_outbox (
@@ -1489,6 +1511,8 @@ CREATE INDEX credential_eligibilities_by_organization ON credential_eligibilitie
 
 CREATE INDEX credential_eligibilities_by_principal ON credential_eligibilities (workspace_id, principal_id);
 
+CREATE INDEX digest_delivery_window ON digest_admissions(workspace_id,admitted_at);
+
 CREATE INDEX evidence_work_due ON effect_outbox (workspace_id, not_before, created_at, id)
     WHERE kind = 'source.evidence_changed' AND state = 'pending';
 
@@ -1587,6 +1611,13 @@ CREATE INDEX tasks_working ON tasks (workspace_id, created_at, id)
     WHERE archived_at IS NULL AND deleted_at IS NULL;
 
 CREATE INDEX workspace_members_by_principal ON workspace_members (principal_id);
+
+CREATE VIEW attention_heads AS
+SELECT p.* FROM attention_preferences p WHERE NOT EXISTS (
+    SELECT 1 FROM attention_preferences n
+     WHERE n.workspace_id=p.workspace_id AND n.principal_id=p.principal_id
+       AND n.scope=p.scope AND n.subject_id=p.subject_id AND n.revision>p.revision
+);
 
 CREATE TRIGGER flow_definition_immutable
 BEFORE UPDATE OF workspace_id, flow_id, version, definition, fixture, author_id, created_at ON flow_versions

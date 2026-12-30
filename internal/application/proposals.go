@@ -320,7 +320,11 @@ func (s *Service) DismissProposal(ctx context.Context, actor Actor, cmd DismissP
 
 // ProposalFilter selects the proposals of a list.
 type ProposalFilter struct {
-	Task domain.TaskID
+	RelatedTo domain.ProposalID
+	Attention string
+	Principal domain.PrincipalID
+	At        time.Time
+	Task      domain.TaskID
 	// States are the states to list; none lists every state.
 	States []domain.ProposalState
 	// Before continues a list after the proposal created at the time with
@@ -331,6 +335,8 @@ type ProposalFilter struct {
 
 // ListProposals asks for one page of proposals.
 type ListProposals struct {
+	RelatedTo domain.ProposalID
+	Attention string
 	Workspace domain.WorkspaceID
 	// States are the states to list; none lists the pending ones.
 	States []domain.ProposalState
@@ -342,8 +348,9 @@ type ListProposals struct {
 // ProposalView is a proposal with the evidence it rests on and the source
 // it comes from, as a list shows it.
 type ProposalView struct {
-	Proposal domain.CaptureProposal
-	Evidence Evidence
+	RelatedCount int
+	Proposal     domain.CaptureProposal
+	Evidence     Evidence
 	// Provider and Account name the source connection, and Organization
 	// the organization whose source it is, or zero for a personal one: the
 	// organization the accepted task gets.
@@ -386,13 +393,28 @@ func (s *Service) ListProposals(ctx context.Context, actor Actor, q ListProposal
 	if err != nil {
 		return ProposalPage{}, err
 	}
+	if !q.RelatedTo.IsZero() && q.Attention == "" {
+		return ProposalPage{}, domain.Invalid("related_to", domain.ReasonInvalidValue, "choose review or held")
+	}
+	if q.Attention != "" {
+		if q.Attention != "review" && q.Attention != "held" {
+			return ProposalPage{}, domain.Invalid("attention", domain.ReasonInvalidValue, "choose review or held")
+		}
+		if !slices.Equal(states, []domain.ProposalState{domain.ProposalPending}) {
+			return ProposalPage{}, domain.Invalid("states", domain.ReasonInvalidValue, "only pending proposals have an attention queue")
+		}
+	}
 	var out ProposalPage
 	err = s.store.View(ctx, func(ctx context.Context, tx ReadTx) error {
 		if _, denied := authorize(ctx, tx, q.Workspace, actor, domain.ScopeRead); denied != nil {
 			return denied
 		}
 		var page error
-		out, page = proposalPage(ctx, tx, q, ProposalFilter{States: states}, limit)
+		filter := ProposalFilter{
+			States: states, RelatedTo: q.RelatedTo,
+			Attention: q.Attention, Principal: actor.Principal, At: s.now(),
+		}
+		out, page = proposalPage(ctx, tx, q, filter, limit)
 		return page
 	})
 	if err != nil {
@@ -425,6 +447,9 @@ func proposalPage(ctx context.Context, tx ReadTx, q ListProposals, filter Propos
 			return ProposalPage{}, err
 		}
 		filter.BeforeAt, filter.BeforeID = after.Record().CreatedAt, after.ID()
+	}
+	if filter.Attention != "" {
+		return reviewPage(ctx, tx, q.Workspace, filter, limit)
 	}
 	found, err := tx.Proposals(ctx, q.Workspace, filter, limit+1)
 	if err != nil {
@@ -503,4 +528,33 @@ func viewCandidateTask(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, id
 		return domain.Task{}, nil
 	}
 	return task, nil
+}
+
+// ReviewEntry is the most urgent proposal of one attention group, or
+// one of its members when the caller drills into that group.
+type ReviewEntry struct {
+	ID    domain.ProposalID
+	Count int
+}
+
+func reviewPage(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, f ProposalFilter, limit int) (ProposalPage, error) {
+	found, err := tx.AttentionProposals(ctx, ws, f, limit+1)
+	if err != nil {
+		return ProposalPage{}, err
+	}
+	out := ProposalPage{More: len(found) > limit}
+	views := newProposalViews(tx, ws)
+	for i := range min(len(found), limit) {
+		item, readErr := tx.Proposal(ctx, ws, found[i].ID)
+		if readErr != nil {
+			return ProposalPage{}, readErr
+		}
+		v, readErr := views.view(ctx, item)
+		if readErr != nil {
+			return ProposalPage{}, readErr
+		}
+		v.RelatedCount = found[i].Count
+		out.Proposals = append(out.Proposals, v)
+	}
+	return out, nil
 }

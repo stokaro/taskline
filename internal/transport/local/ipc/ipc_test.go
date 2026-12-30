@@ -112,6 +112,7 @@ func TestLimitsAndMethods(t *testing.T) {
 		"contacts.create", "contacts.update", "contacts.delete", "contacts.list", "contacts.get",
 		"tasks.add_link", "tasks.update_link", "tasks.remove_link", "tasks.add_contact", "tasks.remove_contact",
 		"context.park", "context.resume", "context.get", "context.recent", "context.changes", "context.mark_seen", "context.feedback",
+		"attention.get", "attention.set",
 		"context_items.get", "context_items.list", "context_items.record",
 		"reviews.list", "reviews.set", "reviews.resolve",
 		"tasks.snooze", "tasks.end_snooze", "reminders.acknowledge",

@@ -101,7 +101,7 @@ func TestAdminToolsListSnapshot(t *testing.T) {
 	core := channelCore(c)
 	core.change(func(f *fakeCore) {
 		f.methods = append(append(slices.Clone(f.methods), ipc.MethodSourcesSetSchedule,
-			ipc.MethodSourcesRefresh, ipc.MethodSourcesMetrics), ipc.CredentialMethods()...)
+			ipc.MethodSourcesRefresh, ipc.MethodSourcesMetrics, ipc.MethodAttentionGet, ipc.MethodAttentionSet), ipc.CredentialMethods()...)
 	})
 	b := start(c, core)
 
@@ -131,6 +131,11 @@ func TestAdminToolsListSnapshot(t *testing.T) {
 		return out
 	}
 	full := map[string]map[string]any{
+		mcp.ToolAttentionGet: {"workspace_id": wsID, "scope": "group", "subject_id": wsID},
+		mcp.ToolAttentionSet: {
+			"workspace_id": wsID, "scope": "task", "subject_id": wsID, "treatment": "digest",
+			"expected_revision": 0, "idempotency_key": wsID,
+		},
 		mcp.ToolChannelsList:   {"workspace_id": wsID},
 		mcp.ToolSourcesMetrics: {"workspace_id": wsID},
 		mcp.ToolSourcesRefresh: {

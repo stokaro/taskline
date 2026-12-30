@@ -271,6 +271,8 @@ extension IPC {
         case contextChanges = "context.changes"
         case contextMarkSeen = "context.mark_seen"
         case contextFeedback = "context.feedback"
+        case attentionGet = "attention.get"
+        case attentionSet = "attention.set"
         case reviewsList = "reviews.list"
         case reviewsSet = "reviews.set"
         case reviewsResolve = "reviews.resolve"

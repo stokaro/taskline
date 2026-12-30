@@ -17,6 +17,14 @@ func (t txn) ReviewMetrics(ctx context.Context, ws domain.WorkspaceID, p domain.
  SELECT
    coalesce(max(r.created_at) FILTER (WHERE r.purpose='analysis'),''),
    count(DISTINCT r.id) FILTER (WHERE r.reanalysis<>''),
+   (SELECT count(*) FROM command_receipts WHERE workspace_id=?1 AND actor_id=?2 AND outcome='applied' AND command_type='tasks.update'),
+   (SELECT count(*) FROM command_receipts WHERE workspace_id=?1 AND actor_id=?2 AND outcome='applied' AND command_type='tasks.merge'),
+   (SELECT count(*) FROM command_receipts WHERE workspace_id=?1 AND actor_id=?2 AND outcome='applied' AND command_type='tasks.split'),
+   (SELECT count(*) FROM command_receipts WHERE workspace_id=?1 AND actor_id=?2 AND outcome='applied' AND command_type='tasks.snooze'),
+   (SELECT count(*) FROM command_receipts WHERE workspace_id=?1 AND actor_id=?2 AND outcome='applied' AND command_type='attention.set'),
+   (SELECT count(*) FROM context_changes WHERE workspace_id=?1),
+   (SELECT count(*) FROM context_digests d JOIN channels ch ON ch.workspace_id=d.workspace_id AND ch.id=d.channel_id
+       WHERE d.workspace_id=?1 AND ch.owner_id=?2 AND d.state='provider_accepted'),
    (SELECT count(*) FROM capture_proposals WHERE workspace_id=?1 AND state='pending'),
    (SELECT count(*) FROM capture_proposals WHERE workspace_id=?1 AND state='accepted'),
    (SELECT count(*) FROM capture_proposals WHERE workspace_id=?1 AND state='dismissed'),
@@ -29,7 +37,8 @@ func (t txn) ReviewMetrics(ctx context.Context, ws domain.WorkspaceID, p domain.
        WHERE o.workspace_id=?1 AND r.recipient_id=?2),
    (SELECT count(*) FROM command_receipts WHERE workspace_id=?1 AND actor_id=?2 AND outcome='applied'
        AND command_type IN ('proposals.accept','proposals.dismiss','proposals.attach','proposals.associate',
-         'proposals.separate','context_items.record','context.mark_seen','context.feedback','reviews.set','reviews.resolve')),
+         'proposals.separate','context_items.record','context.mark_seen','context.feedback','reviews.set','reviews.resolve',
+         'tasks.merge','tasks.split','tasks.snooze','attention.set')),
    count(*) FILTER (WHERE r.purpose='acquisition'),coalesce(sum(a.charged) FILTER (WHERE r.purpose='acquisition'),0),
    count(*) FILTER (WHERE r.purpose='analysis'),coalesce(sum(a.charged) FILTER (WHERE r.purpose='analysis'),0),
    count(*) FILTER (WHERE a.accounting IN ('unavailable','estimated')),count(*) FILTER (WHERE a.state='open'),
@@ -52,6 +61,7 @@ func (t txn) ReviewMetrics(ctx context.Context, ws domain.WorkspaceID, p domain.
  FROM inference_reservations a JOIN inference_runs r ON r.workspace_id=a.workspace_id AND r.id=a.run_id
  WHERE a.workspace_id=?1`, ws.String(), p.String()).Scan(
 		&out.LastAnalysisAt, &out.ReanalysisRuns,
+		&out.TaskEdits, &out.Merges, &out.Splits, &out.Snoozes, &out.PreferenceChanges, &out.MaterialChanges, &out.AcceptedDigests,
 		&out.Pending, &out.Accepted, &out.Dismissed, &out.Associations, &out.Separations, &out.ChangesSeen,
 		&out.Deferred, &out.Suppressed, &out.ReminderOccurrences, &out.ReviewCommands, &out.AcquisitionAttempts,
 		&out.AcquisitionCharged, &out.AnalysisAttempts, &out.AnalysisCharged, &out.UnmeasuredAttempts, &out.OpenReservations,

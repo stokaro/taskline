@@ -51,6 +51,13 @@ struct ReviewMetricsView: View {
             row("Deferrals", value.deferred)
             row("Times Hidden", value.suppressed)
             row("Reminder Occurrences", value.reminderOccurrences)
+            if let count = value.taskEdits { row("Task Edits", count) }
+            if let count = value.merges { row("Task Merges", count) }
+            if let count = value.splits { row("Task Splits", count) }
+            if let count = value.snoozes { row("Snoozes", count) }
+            if let count = value.preferenceChanges { row("Preference Changes", count) }
+            if let count = value.materialChanges { row("Recorded Context Changes", count) }
+            if let count = value.acceptedDigests { row("Digests Accepted by Provider", count) }
             row("Review Actions", value.reviewCommands)
         }
     }

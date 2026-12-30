@@ -21,6 +21,8 @@ const memberContextStatement = "statement"
 
 func contextItemTools() []tool {
 	return []tool{
+		{attentionGetTool(), []string{ipc.MethodAttentionGet}, runAttentionGet},
+		{attentionSetTool(), []string{ipc.MethodAttentionSet}, runAttentionSet},
 		{contextChangesTool(), []string{ipc.MethodContextChanges}, runContextChanges},
 		{contextFeedbackTool(), []string{ipc.MethodContextFeedback}, runContextFeedback},
 		{contextMarkSeenTool(), []string{ipc.MethodContextMarkSeen}, runContextMarkSeen},

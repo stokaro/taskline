@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/stokaro/taskline/internal/application"
+	"github.com/stokaro/taskline/internal/domain"
 )
 
 // Methods for explicitly reviewing the changes in one context.
@@ -66,4 +67,30 @@ type ContextFeedbackParams struct {
 	Action       string `json:"action"`
 	DeferSeconds int64  `json:"defer_seconds,omitzero" jsonschema:"minimum=1,maximum=2592000"`
 	Reason       string `json:"reason,omitzero" jsonschema:"maxLength=200"`
+}
+
+// Per-principal attention policy methods.
+const (
+	MethodAttentionGet = "attention.get"
+	MethodAttentionSet = "attention.set"
+)
+
+// GetAttentionParams selects the latest or a historical preference.
+type GetAttentionParams struct {
+	WorkspaceID string `json:"workspace_id" jsonschema:"format=uuid"`
+	application.AttentionScope
+	Revision domain.Revision `json:"revision,omitzero" jsonschema:"minimum=1"`
+}
+
+// GetAttentionResult omits the rule when none has been saved.
+type GetAttentionResult struct {
+	Configured bool                       `json:"configured"`
+	Attention  *application.AttentionRule `json:"attention,omitzero"`
+}
+
+// SetAttentionParams applies a revision-checked edit.
+type SetAttentionParams struct {
+	WorkspaceID    string `json:"workspace_id" jsonschema:"format=uuid"`
+	IdempotencyKey string `json:"idempotency_key" jsonschema:"format=uuid"`
+	application.AttentionEdit
 }

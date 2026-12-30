@@ -321,7 +321,7 @@ func TestAdminClient(t *testing.T) {
 	c.Assert(h.Actor.Scopes, qt.DeepEquals, []ipc.Scope{"admin"})
 	admin := []string{
 		ipc.MethodHello, ipc.MethodSourcesSetSchedule, ipc.MethodSourcesRefresh, ipc.MethodSourcesAdd,
-		ipc.MethodSourcesSetToken, ipc.MethodSourcesMetrics,
+		ipc.MethodSourcesSetToken, ipc.MethodSourcesMetrics, ipc.MethodAttentionGet, ipc.MethodAttentionSet,
 	}
 	c.Assert(h.Methods, qt.DeepEquals, append(append(admin, ipc.ChannelMethods()...), ipc.CredentialMethods()...))
 	c.Assert(h.Workspaces, qt.HasLen, 1)

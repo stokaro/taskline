@@ -1,6 +1,336 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "First Page" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Первая страница"
+          }
+        }
+      }
+    },
+    "All Proposals" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Все предложения"
+          }
+        }
+      }
+    },
+    "Review Related Proposals" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Просмотреть связанные предложения"
+          }
+        }
+      }
+    },
+    "Review Rule" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Правило обзора"
+          }
+        }
+      }
+    },
+    "Source Review Rule" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Правило обзора источника"
+          }
+        }
+      }
+    },
+    "Routine Updates" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обычные обновления"
+          }
+        }
+      }
+    },
+    "Applies to all resources on this connection. Digest only affects context changes." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для всех ресурсов этого подключения. В сводку попадают только изменения контекста."
+          }
+        }
+      }
+    },
+    "Applies to routine changes on this topic." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для обычных изменений по этой теме."
+          }
+        }
+      }
+    },
+    "Deadlines, urgent tasks and changes to cited evidence stay in review." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сроки, срочные задачи и изменения исходных данных остаются в обзоре."
+          }
+        }
+      }
+    },
+    "Show in Review" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показывать в обзоре"
+          }
+        }
+      }
+    },
+    "Digest Only" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Только в сводке"
+          }
+        }
+      }
+    },
+    "Hide from Review and Digests" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скрыть из обзора и сводок"
+          }
+        }
+      }
+    },
+    "Hidden Proposals Only" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Только скрытые предложения"
+          }
+        }
+      }
+    },
+    "Hidden by a review rule. You can still inspect each proposal." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скрыты правилом обзора. Каждое предложение можно рассмотреть отдельно."
+          }
+        }
+      }
+    },
+    "Next Page" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Следующая страница"
+          }
+        }
+      }
+    },
+    "Previous Rule" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Предыдущее правило"
+          }
+        }
+      }
+    },
+    "Restore Previous Rule" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вернуть предыдущее правило"
+          }
+        }
+      }
+    },
+    "Reload Rule" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перезагрузить правило"
+          }
+        }
+      }
+    },
+    "Expire This Rule" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ограничить срок действия"
+          }
+        }
+      }
+    },
+    "Optional Reason" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Причина (необязательно)"
+          }
+        }
+      }
+    },
+    "Use up to 200 characters." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Введите не более 200 символов."
+          }
+        }
+      }
+    },
+    "Revision" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Версия"
+          }
+        }
+      }
+    },
+    "Until" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "До"
+          }
+        }
+      }
+    },
+    "Expired" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Срок истёк"
+          }
+        }
+      }
+    },
+    "Could not load this review rule." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось загрузить правило обзора."
+          }
+        }
+      }
+    },
+    "Could not save this rule. Reload to review the latest version." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось сохранить правило. Загрузите последнюю версию и проверьте её."
+          }
+        }
+      }
+    },
+    "Task Edits" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изменения задач"
+          }
+        }
+      }
+    },
+    "Task Merges" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Объединения задач"
+          }
+        }
+      }
+    },
+    "Task Splits" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разделения задач"
+          }
+        }
+      }
+    },
+    "Snoozes" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отложенные напоминания"
+          }
+        }
+      }
+    },
+    "Preference Changes" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изменения предпочтений"
+          }
+        }
+      }
+    },
+    "Recorded Context Changes" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изменения контекста"
+          }
+        }
+      }
+    },
+    "Digests Accepted by Provider" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сводки, принятые сервисом"
+          }
+        }
+      }
+    },
     "Minimum Urgency" : {
       "localizations" : {
         "ru" : {

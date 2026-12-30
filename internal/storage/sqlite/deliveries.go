@@ -40,9 +40,15 @@ func (t txn) OpenChannelDeliveries(
 	if err != nil {
 		return nil, err
 	}
+	// Charge a batch once at its first claim. Retries keep that slot.
+	// Keep excess batches due, oldest first. Explicit alerts and
+	// recovery of interrupted sends do not spend this allowance.
 	digests, err := queryAll(ctx, t.tx, "list due context digests", scanDigest,
-		`SELECT `+digestColumns+` FROM context_digests WHERE workspace_id=? AND state=? AND not_before<=?
-		ORDER BY not_before, channel_id LIMIT ?`, ws.String(), string(state), formatTime(by), limit-len(alerts))
+		`SELECT `+digestColumns+` FROM context_digests WHERE workspace_id=?1 AND state=?2 AND not_before<=?3
+		AND (?2<>'scheduled' OR attempts>0 OR (SELECT COUNT(*) FROM digest_admissions
+		  WHERE workspace_id=?1 AND admitted_at>?4) < ?5)
+		ORDER BY not_before, created_at, channel_id LIMIT ?6`, ws.String(), string(state), formatTime(by), formatTime(by.Add(-time.Hour)),
+		application.MaxHourlyDigests, limit-len(alerts))
 	return append(alerts, digests...), err
 }
 

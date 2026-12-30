@@ -29,6 +29,7 @@ type memCollection struct {
 	revisions   map[evidenceRevisionKey]application.EvidenceRevision
 	items       map[contextItemKey]domain.ContextItem
 	changes     []memContextChange
+	preferences map[application.AttentionQuery]application.AttentionRule
 	changeReads map[memContextRead]bool
 	feedback    map[memContextRead]time.Time
 	reviews     map[domain.ReviewConditionID]domain.ReviewCondition
@@ -61,7 +62,8 @@ func (c memCollection) clone() memCollection {
 		progress: maps.Clone(c.progress), evidence: maps.Clone(c.evidence), versions: maps.Clone(c.versions),
 		revisions: maps.Clone(c.revisions), proposals: maps.Clone(c.proposals), schedules: maps.Clone(c.schedules),
 		runs: maps.Clone(c.runs), items: maps.Clone(c.items), reviews: maps.Clone(c.reviews), checks: maps.Clone(c.checks),
-		changes: slices.Clone(c.changes), changeReads: maps.Clone(c.changeReads), feedback: maps.Clone(c.feedback),
+		preferences: maps.Clone(c.preferences),
+		changes:     slices.Clone(c.changes), changeReads: maps.Clone(c.changeReads), feedback: maps.Clone(c.feedback),
 	}
 }
 
@@ -466,4 +468,18 @@ func (tx *memTx) TrimSourceRuns(_ context.Context, ws domain.WorkspaceID, c doma
 
 func (*memTx) ReviewMetrics(context.Context, domain.WorkspaceID, domain.PrincipalID) (application.ReviewMetrics, error) {
 	return application.ReviewMetrics{}, errors.New("metrics need the SQLite aggregates")
+}
+
+func (tx *memTx) AttentionProposals(
+	ctx context.Context, ws domain.WorkspaceID, f application.ProposalFilter, limit int,
+) ([]application.ReviewEntry, error) {
+	rows, err := tx.Proposals(ctx, ws, f, limit)
+	if err != nil {
+		return nil, err
+	}
+	var out []application.ReviewEntry
+	for i := range rows {
+		out = append(out, application.ReviewEntry{ID: rows[i].ID(), Count: 1})
+	}
+	return out, nil
 }

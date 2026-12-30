@@ -116,6 +116,13 @@ func sourceMetricFields() schema {
 		props[key] = integer(0)
 	}
 	props["last_analysis_at"] = timestamp()
+	props["task_edits"] = integer(0)
+	props["merges"] = integer(0)
+	props["splits"] = integer(0)
+	props["snoozes"] = integer(0)
+	props["preference_changes"] = integer(0)
+	props["material_changes"] = integer(0)
+	props["accepted_digests"] = integer(0)
 	props["reanalysis_runs"] = integer(0)
 	for _, name := range []string{"acquisition_usage", "analysis_usage"} {
 		fields := []string{

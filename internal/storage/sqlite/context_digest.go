@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"time"
 
 	"github.com/go-extras/errx"
 
@@ -45,13 +46,12 @@ func (t txn) DigestCandidates(ctx context.Context, q application.DigestQuery) ([
 	SELECT c.sequence,c.item_id,c.item_revision,c.recorded_at,c.source_evidence_id,c.source_revision,'','',NULL
 	FROM context_changes c
 	JOIN context_items i ON i.workspace_id=c.workspace_id AND i.id=c.item_id
-	LEFT JOIN context_feedback f ON f.sequence=(
-	 SELECT MAX(sequence) FROM context_feedback WHERE workspace_id=?1 AND principal_id=?2 AND change_sequence=c.sequence)
+	`+attentionForChange+`
 	WHERE c.workspace_id=?1 AND coalesce(i.task_id,i.group_id) IS NOT NULL
 	AND c.sequence=(SELECT MAX(sequence) FROM context_changes WHERE workspace_id=?1 AND item_id=c.item_id)
 	AND NOT EXISTS(SELECT 1 FROM context_change_reads WHERE workspace_id=?1 AND principal_id=?2
 	 AND change_sequence=c.sequence AND seen_at IS NOT NULL)
-	AND NOT coalesce(f.action='suppress' OR (f.action='defer' AND f.defer_until>?3),0)
+	AND coalesce(`+changeTreatment+`,'') NOT IN ('suppress','defer')
 	AND NOT EXISTS(SELECT 1 FROM context_digests d JOIN json_each(d.included) m ON m.value=c.sequence
 	 WHERE d.workspace_id=?1 AND d.channel_id=?4 AND (d.state IN ('provider_accepted','unknown')
 	    OR (d.state='failed' AND d.policy_revision=?8 AND d.generation=(
@@ -77,7 +77,13 @@ func (t txn) saveDigest(ctx context.Context, d application.ChannelDelivery) erro
 	updated_at=excluded.updated_at`, d.Workspace.String(), d.Channel.String(), formatTime(d.CreatedAt), d.Generation,
 		d.PolicyRevision, d.Considered, d.Included, d.LastConsidered, string(d.State), nullable(d.Reason), d.Attempts,
 		formatTime(d.NotBefore), nullable(d.ProviderMessage), formatTime(d.UpdatedAt))
-	return errx.Wrap("save a context digest", err)
+	if err != nil {
+		return errx.Wrap("save a context digest", err)
+	}
+	if d.State == domain.DeliveryAttempted && d.Attempts == 1 {
+		return t.recordAdmission(ctx, d)
+	}
+	return nil
 }
 
 func scanDigest(row scanner) (application.ChannelDelivery, error) {
@@ -137,4 +143,14 @@ func closeRestoredDigests(ctx context.Context, tx *sql.Tx) error {
 		state=CASE state WHEN 'scheduled' THEN 'canceled' ELSE 'unknown' END
 		WHERE state IN ('scheduled','attempted')`)
 	return errx.Wrap("close restored context digests", err)
+}
+
+func (t txn) recordAdmission(ctx context.Context, d application.ChannelDelivery) error {
+	if _, err := t.tx.ExecContext(ctx, `DELETE FROM digest_admissions WHERE workspace_id=? AND admitted_at<=?`,
+		d.Workspace.String(), formatTime(d.UpdatedAt.Add(-time.Hour))); err != nil {
+		return errx.Wrap("expire digest admissions", err)
+	}
+	_, err := t.tx.ExecContext(ctx, `INSERT INTO digest_admissions(workspace_id,channel_id,created_at,admitted_at)
+	VALUES(?,?,?,?) ON CONFLICT DO NOTHING`, d.Workspace.String(), d.Channel.String(), formatTime(d.CreatedAt), formatTime(d.UpdatedAt))
+	return errx.Wrap("admit a context digest", err)
 }

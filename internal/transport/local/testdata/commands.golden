@@ -28,7 +28,7 @@
 < {"id":"cccccccc-0000-4000-8000-000000000001","revision":1,"provider":"github","account":"example","resources":["repo:example/project"],"access_profile_id":"cccccccc-0000-4000-8000-000000000001","created_at":"2026-12-01T09:00:00Z"}
 
 > proposals.list {"workspace_id":"6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b","states":["pending"],"after_id":"cccccccc-0000-4000-8000-000000000001","limit":50}
-  ListProposals {Workspace:6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b States:[pending] After:cccccccc-0000-4000-8000-000000000001 Limit:50}
+  ListProposals {RelatedTo: Attention: Workspace:6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b States:[pending] After:cccccccc-0000-4000-8000-000000000001 Limit:50}
 < {"proposals":[],"more":true}
 
 > proposals.accept {"workspace_id":"6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b","idempotency_key":"aaaaaaaa-0000-4000-8000-000000000001","id":"cccccccc-0000-4000-8000-000000000001","expected_revision":3,"task_id":"bbbbbbbb-0000-4000-8000-000000000001"}
@@ -157,8 +157,16 @@
   RecordContextItem {Workspace:6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b Key:aaaaaaaa-0000-4000-8000-000000000001 ID: Target:{task:{u:[187 187 187 187 0 0 64 0 128 0 0 0 0 0 0 1]} group:{u:[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0]}} Expected:1 Statement:{Kind:fact State:current Text:Due Friday Reason: EffectiveFrom:0001-01-01 00:00:00 +0000 UTC EffectiveUntil:0001-01-01 00:00:00 +0000 UTC Evidence:[{Evidence:cccccccc-0000-4000-8000-000000000001 Revision:2}] KeepField: TaskRevision:0} Observed:2026-12-01 09:00:00 +0000 UTC}
 < {"outcome":"applied","command":"RecordContextItem","commit_seq":7,"affected":[]}
 
+> attention.get {"workspace_id":"6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b","scope":"task","subject_id":"cccccccc-0000-4000-8000-000000000001"}
+  Attention {Workspace:6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b Principal: AttentionScope:{Kind:task ID:cccccccc-0000-4000-8000-000000000001} Revision:0}
+< {"configured":false}
+
+> attention.set {"workspace_id":"6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b","idempotency_key":"aaaaaaaa-0000-4000-8000-000000000001","scope":"group","subject_id":"cccccccc-0000-4000-8000-000000000001","expected_revision":0,"treatment":"digest"}
+  SetAttention {Workspace:6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b Key:aaaaaaaa-0000-4000-8000-000000000001 AttentionEdit:{AttentionScope:{Kind:group ID:cccccccc-0000-4000-8000-000000000001} Expected:0 Treatment:digest Reason: Until:0001-01-01 00:00:00 +0000 UTC Restore:0}}
+< {"outcome":"applied","command":"SetAttention","commit_seq":7,"affected":[]}
+
 > context.changes {"workspace_id":"6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b","task_id":"bbbbbbbb-0000-4000-8000-000000000001","after":3,"limit":5}
-  ListContextChanges {Held:false AsOf:0001-01-01 00:00:00 +0000 UTC Workspace:6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b Principal: Target:{task:{u:[187 187 187 187 0 0 64 0 128 0 0 0 0 0 0 1]} group:{u:[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0]}} After:3 Limit:5}
+  ListContextChanges {PrivateReasons:false Held:false AsOf:0001-01-01 00:00:00 +0000 UTC Workspace:6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b Principal: Target:{task:{u:[187 187 187 187 0 0 64 0 128 0 0 0 0 0 0 1]} group:{u:[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0]}} After:3 Limit:5}
 < {"changes":[{"change_id":4,"changed_at":"0001-01-01T00:00:00Z","statement":{"item":{"id":"","revision":0,"statement":{"kind":"","state":"","text":""},"observed_at":"0001-01-01T00:00:00Z","recorded_at":"0001-01-01T00:00:00Z","recorded_by":""},"verification":""}},{"change_id":5,"changed_at":"0001-01-01T00:00:00Z","statement":{"item":{"id":"","revision":0,"statement":{"kind":"","state":"","text":""},"observed_at":"0001-01-01T00:00:00Z","recorded_at":"0001-01-01T00:00:00Z","recorded_by":""},"verification":""},"source":{"evidence_id":"cccccccc-0000-4000-8000-000000000001","revision":2},"source_url":"https://example.test/5"}],"more":true,"coverage_incomplete":true}
 
 > context.feedback {"workspace_id":"6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b","idempotency_key":"aaaaaaaa-0000-4000-8000-000000000001","task_id":"bbbbbbbb-0000-4000-8000-000000000001","change_ids":[4,5],"action":"suppress"}
@@ -190,11 +198,15 @@
 < {"outcome":"applied","command":"ScheduleSource","commit_seq":7,"affected":[]}
 
 > proposals.list {"workspace_id":"6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b"}
-  ListProposals {Workspace:6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b States:[] After: Limit:50}
+  ListProposals {RelatedTo: Attention: Workspace:6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b States:[] After: Limit:50}
+< {"proposals":[],"more":true}
+
+> proposals.list {"workspace_id":"6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b","attention":"review","related_to":"cccccccc-0000-4000-8000-000000000001","limit":20}
+  ListProposals {RelatedTo:cccccccc-0000-4000-8000-000000000001 Attention:review Workspace:6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b States:[] After: Limit:20}
 < {"proposals":[],"more":true}
 
 > proposals.list {"workspace_id":"6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b","limit":1}
-  ListProposals {Workspace:6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b States:[] After: Limit:1}
+  ListProposals {RelatedTo: Attention: Workspace:6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b States:[] After: Limit:1}
 < {"proposals":[],"more":true}
 
 > proposals.accept {"workspace_id":"6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b","idempotency_key":"aaaaaaaa-0000-4000-8000-000000000001","id":"cccccccc-0000-4000-8000-000000000001","expected_revision":3,"group_id":"cccccccc-0000-4000-8000-000000000001"}

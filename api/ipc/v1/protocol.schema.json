@@ -766,6 +766,44 @@
       ],
       "type": "object"
     },
+    "AttentionRule": {
+      "properties": {
+        "reason": {
+          "maxLength": 200,
+          "type": "string"
+        },
+        "recorded_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "scope": {
+          "type": "string"
+        },
+        "subject_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "treatment": {
+          "type": "string"
+        },
+        "until": {
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "required": [
+        "scope",
+        "subject_id",
+        "revision",
+        "treatment",
+        "recorded_at"
+      ],
+      "type": "object"
+    },
     "AudienceKind": {
       "enum": [
         "personal",
@@ -3413,6 +3451,46 @@
       ],
       "type": "object"
     },
+    "GetAttentionParams": {
+      "additionalProperties": false,
+      "properties": {
+        "revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "scope": {
+          "type": "string"
+        },
+        "subject_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "scope",
+        "subject_id"
+      ],
+      "type": "object"
+    },
+    "GetAttentionResult": {
+      "properties": {
+        "attention": {
+          "$ref": "#/$defs/AttentionRule"
+        },
+        "configured": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "configured"
+      ],
+      "type": "object"
+    },
     "GetContactParams": {
       "additionalProperties": false,
       "properties": {
@@ -4079,10 +4157,17 @@
           "format": "uuid",
           "type": "string"
         },
+        "attention": {
+          "type": "string"
+        },
         "limit": {
           "maximum": 50,
           "minimum": 1,
           "type": "integer"
+        },
+        "related_to": {
+          "format": "uuid",
+          "type": "string"
         },
         "states": {
           "items": {
@@ -4297,6 +4382,10 @@
         "proposal": {
           "$ref": "#/$defs/Proposal"
         },
+        "related_count": {
+          "minimum": 1,
+          "type": "integer"
+        },
         "review_group": {
           "maxLength": 64,
           "type": "string"
@@ -4483,6 +4572,9 @@
         },
         "affected_truncated": {
           "type": "boolean"
+        },
+        "attention": {
+          "$ref": "#/$defs/AttentionRule"
         },
         "channel": {
           "$ref": "#/$defs/Channel"
@@ -5708,6 +5800,10 @@
           "minimum": 0,
           "type": "integer"
         },
+        "accepted_digests": {
+          "minimum": 0,
+          "type": "integer"
+        },
         "acquisition_attempts": {
           "minimum": 0,
           "type": "integer"
@@ -5750,11 +5846,23 @@
           "format": "date-time",
           "type": "string"
         },
+        "material_changes": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "merges": {
+          "minimum": 0,
+          "type": "integer"
+        },
         "open_reservations": {
           "minimum": 0,
           "type": "integer"
         },
         "pending": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "preference_changes": {
           "minimum": 0,
           "type": "integer"
         },
@@ -5774,7 +5882,19 @@
           "minimum": 0,
           "type": "integer"
         },
+        "snoozes": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "splits": {
+          "minimum": 0,
+          "type": "integer"
+        },
         "suppressed": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "task_edits": {
           "minimum": 0,
           "type": "integer"
         },
@@ -6190,6 +6310,53 @@
       "required": [
         "build_id",
         "pid"
+      ],
+      "type": "object"
+    },
+    "SetAttentionParams": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_revision": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "idempotency_key": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "reason": {
+          "maxLength": 200,
+          "type": "string"
+        },
+        "restore_revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "scope": {
+          "type": "string"
+        },
+        "subject_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "treatment": {
+          "type": "string"
+        },
+        "until": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "idempotency_key",
+        "scope",
+        "subject_id",
+        "expected_revision"
       ],
       "type": "object"
     },
@@ -8218,6 +8385,14 @@
       "analysis.excerpt": {
         "params": "#/$defs/AnalysisParams",
         "result": "#/$defs/AnalysisResult"
+      },
+      "attention.get": {
+        "params": "#/$defs/GetAttentionParams",
+        "result": "#/$defs/GetAttentionResult"
+      },
+      "attention.set": {
+        "params": "#/$defs/SetAttentionParams",
+        "result": "#/$defs/MutationResult"
       },
       "changes.list": {
         "params": "#/$defs/ListChangesParams",

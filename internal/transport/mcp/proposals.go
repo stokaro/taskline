@@ -67,23 +67,25 @@ func proposalsListTool() *mcpsdk.Tool {
 	item := object(schema{
 		"proposal":           proposalSchema(),
 		memberEvidenceObject: proposalEvidenceSchema(),
-		"source": object(schema{
+		sourceSubject: object(schema{
 			memberConnection: uuidString(), memberResource: str(), memberProvider: str(), "account": str(),
 			"organization_id": uuidString(),
 		}, memberConnection, memberResource, "provider"),
 		"matching_task": taskMatch,
-		"review_group":  text(64),
-		"candidate":     object(schema{"id": uuidString(), memberTask: uuidString(), "task": taskMatch}, "id"),
-	}, "proposal", "evidence", "source")
+		"review_group":  text(64), "related_count": integer(1),
+		"candidate": object(schema{"id": uuidString(), memberTask: uuidString(), taskSubject: taskMatch}, "id"),
+	}, "proposal", "evidence", sourceSubject)
 	return &mcpsdk.Tool{
 		Name: ToolProposalsList, Title: "List capture proposals",
 		Description: "Lists collected evidence that was proposed as a task. Review the evidence and keep the proposal ID " +
 			"and revision before deciding it. A reviewed association can name a canonical task for attachment. " +
 			"Pending proposals are shown by default.",
 		InputSchema: inputOf("proposal", schema{
-			"states":    array(enum(ipc.ProposalState("").Enum())).with("maxItems", 4).with("uniqueItems", true),
-			"after_id":  described(uuidString(), "The last proposal ID from the previous page."),
-			memberLimit: integerArg(1).with("maximum", ipc.MaxProposalPage).with("default", defaultLimit),
+			"related_to": described(uuidString(), "Page all pending evidence in the attention group of this proposal."),
+			"attention":  described(enum([]string{reviewQueue, "held"}), "Priority queue or muted pending proposals."),
+			"states":     array(enum(ipc.ProposalState("").Enum())).with("maxItems", 4).with("uniqueItems", true),
+			"after_id":   described(uuidString(), "The last proposal ID from the previous page."),
+			memberLimit:  integerArg(1).with("maximum", ipc.MaxProposalPage).with("default", defaultLimit),
 		}),
 		OutputSchema: object(schema{
 			"proposals": array(item).with("maxItems", ipc.MaxProposalPage), memberMore: typed("boolean"),
@@ -146,6 +148,8 @@ func proposalDecisionTool(name, title, description string, extra schema, require
 func runProposalsList(ctx context.Context, b *bridge, args jsontext.Value) (any, error) {
 	var in struct {
 		WorkspaceID string              `json:"workspace_id,omitzero"`
+		RelatedTo   string              `json:"related_to,omitzero"`
+		Attention   string              `json:"attention,omitzero"`
 		States      []ipc.ProposalState `json:"states,omitzero"`
 		After       string              `json:"after_id,omitzero"`
 		Limit       *wholeNumber        `json:"limit,omitzero"`
@@ -160,6 +164,7 @@ func runProposalsList(ctx context.Context, b *bridge, args jsontext.Value) (any,
 	var out ipc.ListProposalsResult
 	err = b.call(ctx, ipc.MethodProposalsList, ipc.ListProposalsParams{
 		WorkspaceID: b.workspaceOr(in.WorkspaceID), States: in.States, AfterID: uuidArg(in.After), Limit: limit,
+		Attention: in.Attention, RelatedTo: uuidArg(in.RelatedTo),
 	}, &out)
 	return out, err
 }

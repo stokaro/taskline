@@ -93,7 +93,7 @@ func closed(props schema, required ...string) schema {
 
 // input is the input schema of a task tool: closed, with the optional
 // workspace every tool takes.
-func input(props schema, required ...string) schema { return inputOf("task", props, required...) }
+func input(props schema, required ...string) schema { return inputOf(taskSubject, props, required...) }
 
 // inputOf is the input schema of a tool about the entity noun.
 func inputOf(noun string, props schema, required ...string) schema {
@@ -324,8 +324,8 @@ func mutationProps() schema {
 		"affected_truncated": described(typed("boolean"),
 			"Present and true when the change touched more entities than affected lists, which names the first 5000. "+
 				"Read the tasks you need again."),
-		"task":    taskSchema(),
-		"refetch": array(object(schema{"kind": str(), "id": str()}, "kind", "id")),
+		taskSubject: taskSchema(),
+		"refetch":   array(object(schema{"kind": str(), "id": str()}, "kind", "id")),
 		memberKey: described(uuidString(),
 			"The key of this change, the one you sent or the one the bridge made. Send it again to retry the change."),
 	}

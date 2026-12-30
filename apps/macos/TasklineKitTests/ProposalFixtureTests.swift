@@ -29,10 +29,10 @@ struct ProposalFixtureTests {
         }
         let groups = ProposalReviewGroup.groups([
             mention("p2", candidate: "a"), mention("p3", suggest: true), base,
-            mention("p4", candidate: "b"), mention("p5", suggest: true),
+            mention("p4", candidate: "b"), mention("p5", suggest: true), mention("p6"),
         ])
-        #expect(groups.map(\.id) == [.linked("t1"), .suggested("t1"), .rule(nil)])
-        #expect(groups.map { $0.proposals.map(\.id) } == [["p2", "p4"], ["p3", "p5"], ["p1"]])
+        #expect(groups.map(\.id) == [.linked("t1"), .suggested("t1"), .individual("p1"), .individual("p6")])
+        #expect(groups.map { $0.proposals.map(\.id) } == [["p2", "p4"], ["p3", "p5"], ["p1"], ["p6"]])
     }
 
     @Test func reviewUsesExplicitDatesAndTheUrgencyOfConfirmedLinksOnly() throws {

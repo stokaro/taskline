@@ -217,7 +217,7 @@ func (s *Server) listProposals(ctx context.Context, actor application.Actor, par
 	if err := decodeParams(params, &p); err != nil {
 		return nil, invalidParams(err)
 	}
-	q := application.ListProposals{Limit: p.Limit}
+	q := application.ListProposals{Limit: p.Limit, Attention: p.Attention}
 	switch {
 	case q.Limit == 0:
 		q.Limit = ipc.MaxProposalPage
@@ -231,6 +231,7 @@ func (s *Server) listProposals(ctx context.Context, actor application.Actor, par
 	var errs []error
 	q.Workspace, errs = parse(errs, "workspace_id", p.WorkspaceID, domain.ParseWorkspaceID)
 	q.After, errs = parseOptional(errs, "after_id", p.AfterID, domain.ParseProposalID)
+	q.RelatedTo, errs = parseOptional(errs, "related_to", p.RelatedTo, domain.ParseProposalID)
 	if len(errs) > 0 {
 		return nil, domain.JoinInvalid(errs...)
 	}

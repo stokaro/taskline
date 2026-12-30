@@ -373,6 +373,25 @@ To keep the task's value after reviewing a source conflict, send a current decis
 
 A stale task, superseded evidence or a field without a matching unresolved conflict is refused. To undo, revise the decision to `retracted` with its original target, item ID, expected item revision and a reason. Omit both retention fields from the replacement.
 
+### Personal review preferences
+
+Local IPC `attention.get` and `attention.set` and admin MCP `attention_get` and `attention_set` use the caller's principal. Select `scope` (`task`, `group` or `source`) and `subject_id` (the exact UUID). Read the head or pass a positive historical `revision`. An absent rule returns `configured: false`. Use `expected_revision` zero to create or the displayed revision to append. Supply a treatment (`surface`, `digest` or `suppress`), an optional trimmed one-line `reason` up to 200 characters and an optional future `until`. Alternatively, pass only `restore_revision` in place of those fields. This copies a previous unexpired rule to a new revision. Writes carry an idempotency key. Read-only and routine write MCP sessions cannot edit or fetch rules. The read-only changes surface shows the treatment and omits the private rule reason for MCP clients.
+
+```sh
+taskline context preference get source CONNECTION_ID
+taskline context preference set source CONNECTION_ID --revision 0 --treatment digest --reason "Weekly review"
+taskline context preference set source CONNECTION_ID --revision 1 --treatment surface
+taskline context preference get source CONNECTION_ID --revision 1
+taskline context preference set source CONNECTION_ID --revision 2 --restore 1
+taskline proposal list --attention review --json
+taskline proposal list --attention held --json
+taskline proposal list --attention review --related-to PROPOSAL_ID --json
+```
+
+With `attention` set to `review` or `held`, the pending proposal list returns the leading member and `related_count` of each group. Pass `related_to` with that ID to page the evidence members under the same filter. Use `after_id` within a view. Refresh after changing the filter, policy or membership. Omitting both fields preserves the original chronological listing for older clients and Gather. The changes API includes digest-only entries when `held` is true. See [the priority and escalation rules](current-context.md#review-rules-in-the-local-build).
+
+Local source metrics count retained material changes and provider-accepted digests, task edits, merges, splits, snoozes and rule edits. Applied command receipts count once across retries. The review action count includes reviewed proposal decisions, acknowledgements, review plans, merges, splits, snoozes and preference edits. General task edits have a separate counter. These counts describe activity. A delivered digest is not evidence that the recipient saw it.
+
 ### Current context and refresh
 
 Increment 1C extends `context_get` with an authorized current snapshot, unresolved conflicts, due follow-ups and collection/interpretation/reconciliation coverage. These are additive fields; 1A cards and commands remain usable without the later tables or tools. `context_changes` paginates stable material-change IDs under an explicit context/scope revision. `context_mark_seen` accepts only IDs and revisions from a bounded presented result; Mark All Seen applies to that exposed set with its scope visible. Advancing a view, refresh or delivery cursor cannot silently acknowledge changes omitted by filtering, truncation, failed delivery or permission changes. User seen state and channel delivery receipts remain distinct.
@@ -381,7 +400,7 @@ Merge/split commands validate every affected task, mapping and reminder revision
 
 Refresh requests return a durable run ID or an already queued/coalesced result with the affected scope. Responses distinguish collected evidence from pending interpretation and reconciliation; a partial result carries remaining work and a reason. Budget deferral, unavailable workers and stale evidence are observable run states, never successful empty scans. Manual refresh follows the same authorization, source backoff, leases and total budgets as scheduled work.
 
-The owner can edit refresh policies and attention preferences in native Settings and the CLI when their features ship, using expected revisions, preview and Undo. Administrative MCP exposes the same settings only to an already authorized admin-scoped client; an ordinary AI session cannot increase spending, widen acquisition scope or enable its own automatic mutation authority. Accepted standing rules run without a new approval at every tick. The source-access/general-key rules remain unchanged. See [current context](current-context.md) and [refresh and reconciliation](refresh-and-reconciliation.md).
+The owner can edit refresh policies and attention preferences in native Settings and the CLI using expected revisions. Administrative MCP exposes the same settings only to an already authorized admin-scoped client; an ordinary AI session cannot increase spending, widen acquisition scope or enable its own automatic mutation authority. Accepted standing rules run without a new approval at every tick. The source-access/general-key rules remain unchanged. See [current context](current-context.md) and [refresh and reconciliation](refresh-and-reconciliation.md).
 
 ## Error model
 

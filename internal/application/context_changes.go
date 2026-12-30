@@ -33,13 +33,14 @@ type ContextChange struct {
 
 // ContextChangeQuery selects one principal's changes in one exact context.
 type ContextChangeQuery struct {
-	Held      bool
-	AsOf      time.Time
-	Workspace domain.WorkspaceID
-	Principal domain.PrincipalID
-	Target    domain.ContextTarget
-	After     int64
-	Limit     int
+	PrivateReasons bool
+	Held           bool
+	AsOf           time.Time
+	Workspace      domain.WorkspaceID
+	Principal      domain.PrincipalID
+	Target         domain.ContextTarget
+	After          int64
+	Limit          int
 }
 
 // ContextChangeView is an exposed change with its exact statement version.
@@ -61,6 +62,7 @@ type ContextChangePage struct {
 // acknowledgement can advance the principal's seen state.
 func (s *Service) ListContextChanges(ctx context.Context, actor Actor, q ContextChangeQuery) (ContextChangePage, error) {
 	q.Principal = actor.Principal
+	q.PrivateReasons = actor.Client.IsZero()
 	q.Limit = cmp.Or(q.Limit, MaxContextChanges)
 	if q.Workspace.IsZero() || q.Target.IsZero() || q.After < 0 || q.Limit < 1 || q.Limit > MaxContextChanges {
 		return ContextChangePage{}, domain.Invalid("query", domain.ReasonInvalidValue, "select one context and a bounded change page")

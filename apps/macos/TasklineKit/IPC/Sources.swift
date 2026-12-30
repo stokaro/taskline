@@ -178,6 +178,13 @@ extension IPC {
         public let acquisitionAttempts: Int64
         public let acquisitionCharged: Int64
         public let lastAnalysisAt: Timestamp?
+        public let taskEdits: Int64?
+        public let merges: Int64?
+        public let splits: Int64?
+        public let snoozes: Int64?
+        public let preferenceChanges: Int64?
+        public let materialChanges: Int64?
+        public let acceptedDigests: Int64?
         public let reanalysisRuns: Int64?
         public let analysisAttempts: Int64
         public let analysisCharged: Int64
@@ -200,6 +207,13 @@ extension IPC {
             case acquisitionAttempts = "acquisition_attempts"
             case acquisitionCharged = "acquisition_charged"
             case lastAnalysisAt = "last_analysis_at"
+            case taskEdits = "task_edits"
+            case merges = "merges"
+            case splits = "splits"
+            case snoozes = "snoozes"
+            case preferenceChanges = "preference_changes"
+            case materialChanges = "material_changes"
+            case acceptedDigests = "accepted_digests"
             case reanalysisRuns = "reanalysis_runs"
             case analysisAttempts = "analysis_attempts"
             case analysisCharged = "analysis_charged"

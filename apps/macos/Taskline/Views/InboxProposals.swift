@@ -12,7 +12,12 @@ struct InboxProposals: View {
 
     @Environment(TaskStore.self) private var store
     @State private var proposals: [IPC.ListedProposal] = []
+    @State private var held = false
+    @State private var hasHeld = false
     @State private var more = false
+    @State private var relatedTo: String?
+    @State private var anchors: [IPC.ListedProposal] = []
+    @State private var moreAnchors = false
     @State private var reviewing = false
     @State private var loading = false
     @State private var deciding: String?
@@ -28,7 +33,7 @@ struct InboxProposals: View {
         // modifiers of an empty group belong to nothing, so its task would
         // never look for the first proposal.
         VStack(spacing: 0) {
-            if !proposals.isEmpty {
+            if !proposals.isEmpty || hasHeld {
                 Button {
                     issue = nil
                     attachment = nil
@@ -43,7 +48,14 @@ struct InboxProposals: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .sheet(isPresented: $reviewing) { review }
+        .sheet(isPresented: $reviewing) { review.interactiveDismissDisabled(loading || deciding != nil) }
+        .onChange(of: reviewing) {
+            if !reviewing && (held || relatedTo != nil) {
+                held = false
+                relatedTo = nil
+                Task { await load() }
+            }
+        }
         .task(id: store.connection) {
             guard store.connection == .connected else { return }
             while !Task.isCancelled {
@@ -57,6 +69,24 @@ struct InboxProposals: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Capture Proposals")
                 .font(.headline)
+            if relatedTo != nil && attachment == nil && association == nil {
+                Button("All Proposals") {
+                    relatedTo = nil
+                    Task { await load() }
+                }.disabled(loading || deciding != nil)
+            } else if store.canSetAttention && attachment == nil && association == nil {
+                Toggle("Hidden Proposals Only", isOn: $held)
+                    .disabled(loading || deciding != nil)
+                    .onChange(of: held) {
+                        proposals = []
+                        more = false
+                        Task { await load() }
+                    }
+                if held {
+                    Text("Hidden by a review rule. You can still inspect each proposal.")
+                        .font(.caption)
+                }
+            }
             if let issue {
                 Text(verbatim: issue)
                     .foregroundStyle(Color(.alertText))
@@ -76,7 +106,7 @@ struct InboxProposals: View {
                             reviewGroup(group)
                         }
                         if more {
-                            Button("Load More") { Task { await load(after: proposals.last?.id) } }
+                            Button("Next Page") { Task { await load(after: proposals.last?.id) } }
                                 .disabled(loading || deciding != nil)
                         }
                     }
@@ -94,6 +124,7 @@ struct InboxProposals: View {
                 .disabled(loading || deciding != nil)
                 Spacer()
                 Button("Done") { reviewing = false }
+                    .disabled(loading || deciding != nil)
                     .keyboardShortcut(.cancelAction)
             }
         }
@@ -106,7 +137,9 @@ struct InboxProposals: View {
     private func reviewGroup(_ group: ProposalReviewGroup) -> some View {
         switch group.id {
         case .rule(let name):
-            if let name { Text(verbatim: name).font(.title3).accessibilityAddTraits(.isHeader) }
+            Text(verbatim: name).font(.title3).accessibilityAddTraits(.isHeader)
+            evidenceRows(group)
+        case .individual:
             evidenceRows(group)
         case .candidate, .linked, .suggested:
             if group.proposals.count > 1 {
@@ -124,6 +157,18 @@ struct InboxProposals: View {
 
     private func evidenceRows(_ group: ProposalReviewGroup) -> some View {
         ForEach(group.proposals) { item in
+            if let count = item.relatedCount, count > 1, relatedTo == nil {
+                Button {
+                    relatedTo = item.id
+                    Task { await load() }
+                } label: {
+                    HStack {
+                        Text("Review Related Proposals")
+                        Text(count, format: .number)
+                    }
+                }
+                .disabled(loading || deciding != nil)
+            }
             proposalRow(item)
             Divider()
         }
@@ -139,15 +184,15 @@ struct InboxProposals: View {
                 case .suggested:
                     Text("Possible Task Match")
                     if let task = group.proposals.first?.matchingTask { Text(verbatim: task.title) }
-                case .candidate, .rule:
+                case .candidate, .rule, .individual:
                     Text("Related Proposals")
                 }
             }
             .font(.headline)
             Spacer()
-            Text(group.proposals.count, format: .number)
+            Text(group.proposals.first?.relatedCount ?? group.proposals.count, format: .number)
                 .accessibilityLabel(Text("Capture Proposals"))
-                .accessibilityValue(Text(group.proposals.count, format: .number))
+                .accessibilityValue(Text(group.proposals.first?.relatedCount ?? group.proposals.count, format: .number))
         }
     }
 
@@ -158,6 +203,10 @@ struct InboxProposals: View {
             Text(verbatim: item.source.provider + " · " + item.source.resource)
                 .foregroundStyle(.secondary)
                 .font(.caption)
+            if let id = item.source.connectionID {
+                AttentionRuleButton(scope: "source", id: id) { await load() }
+                    .disabled(loading || deciding != nil)
+            }
             if let organizationID = item.source.organizationID {
                 Text(verbatim: store.organizationName(organizationID) ?? String(localized: "Unknown Organization"))
                     .foregroundStyle(.secondary)
@@ -227,8 +276,12 @@ struct InboxProposals: View {
                 if item.candidate != nil {
                     Button("Review Separately") { Task { await decide(item, .separate) } }
                 } else {
-                    Button("Associate with Proposal…") { association = item }
-                        .disabled(proposals.count < 2)
+                    Button("Associate with Proposal…") {
+                        association = item
+                        anchors = []
+                        moreAnchors = false
+                        Task { await loadAnchors() }
+                    }
                 }
             }
         }
@@ -237,7 +290,7 @@ struct InboxProposals: View {
     private func chooseProposal(for item: IPC.ListedProposal) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(verbatim: item.evidence.title).font(.headline)
-            List(proposals.filter { $0.id != item.id }) { anchor in
+            List(anchors.filter { $0.id != item.id }) { anchor in
                 Button {
                     Task { await decide(item, .associate(anchor: anchor.id, revision: anchor.proposal.revision)) }
                 } label: {
@@ -250,7 +303,11 @@ struct InboxProposals: View {
             }
             .accessibilityLabel(Text("Associate with Proposal…"))
             .disabled(loading || deciding != nil)
-            Button("Cancel") { association = nil }.disabled(deciding != nil)
+            HStack {
+                Button("Cancel") { association = nil }
+                if moreAnchors { Button("Next Page") { Task { await loadAnchors(after: anchors.last?.id) } } }
+                Button("First Page") { Task { await loadAnchors() } }
+            }.disabled(loading || deciding != nil)
         }
     }
 
@@ -302,19 +359,42 @@ struct InboxProposals: View {
         }
     }
 
+    private func loadAnchors(after id: String? = nil) async {
+        guard !loading, let selected = association?.id else { return }
+        loading = true
+        defer { loading = false }
+        do {
+            let page = try await store.pendingProposals(after: id)
+            guard association?.id == selected else { return }
+            anchors = page?.proposals ?? []
+            moreAnchors = page?.more == true
+            issue = nil
+        } catch {
+            issue = String(localized: "Couldn’t Load Proposals")
+        }
+    }
+
     private func load(after id: String? = nil) async {
         guard !loading else { return }
         loading = true
         defer { loading = false }
         do {
-            let page = try await store.pendingProposals(after: id)
-            try Task.checkCancellation()
-            if id == nil {
-                proposals = page?.proposals ?? []
-            } else if let page {
-                let shown = Set(proposals.map(\.id))
-                proposals.append(contentsOf: page.proposals.filter { !shown.contains($0.id) })
+            let filter = held
+            let related = relatedTo
+            let page = try await store.pendingProposals(after: id, held: filter, relatedTo: related)
+            var hidden = held && page?.proposals.isEmpty == false
+            if store.canSetAttention && !held && page?.proposals.isEmpty == true {
+                let other = try await store.pendingProposals(held: true)
+                hidden = other?.proposals.isEmpty == false
             }
+            try Task.checkCancellation()
+            guard filter == held, related == relatedTo, id == nil || page?.proposals.isEmpty != true else {
+                loading = false
+                await load()
+                return
+            }
+            hasHeld = hidden
+            proposals = page?.proposals ?? []
             more = page?.more ?? false
             issue = nil
         } catch {
@@ -337,16 +417,21 @@ struct InboxProposals: View {
             association = nil
             decisionKeys = decisionKeys.filter { $0.key.proposal != item.id }
             issue = nil
+            if relatedTo != nil {
+                relatedTo = nil
+                await load()
+                return
+            }
             let reload =
                 switch decision {
                 case .associate, .separate: true
-                default: item.candidate != nil
+                default: item.candidate != nil || (item.relatedCount ?? 1) > 1
                 }
             if reload {
                 await load()
             } else {
                 proposals.removeAll { $0.id == item.id }
-                if proposals.isEmpty && more { await load() }
+                if proposals.isEmpty { await load() }
             }
         } catch let error as CallError where error.code == .revisionConflict || error.code == .notFound {
             await load()

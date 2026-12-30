@@ -89,6 +89,8 @@ func methods() []method {
 		{ipc.MethodContextChanges, reflect.TypeFor[ipc.ContextChangesParams](), reflect.TypeFor[ipc.ContextChangesResult]()},
 		{ipc.MethodContextMarkSeen, reflect.TypeFor[ipc.MarkContextSeenParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodContextFeedback, reflect.TypeFor[ipc.ContextFeedbackParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodAttentionGet, reflect.TypeFor[ipc.GetAttentionParams](), reflect.TypeFor[ipc.GetAttentionResult]()},
+		{ipc.MethodAttentionSet, reflect.TypeFor[ipc.SetAttentionParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodContextItemsGet, reflect.TypeFor[ipc.GetContextItemParams](), reflect.TypeFor[ipc.ContextItemView]()},
 		{ipc.MethodContextItemsList, reflect.TypeFor[ipc.ListContextItemsParams](), reflect.TypeFor[ipc.ListContextItemsResult]()},
 		{ipc.MethodContextItemsRecord, reflect.TypeFor[ipc.RecordContextItemParams](), reflect.TypeFor[ipc.MutationResult]()},
