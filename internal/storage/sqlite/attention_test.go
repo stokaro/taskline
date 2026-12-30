@@ -306,3 +306,19 @@ func TestAttentionRetryKeepsItsAdmissionAfterAnAmbiguousOutcome(t *testing.T) {
 	check(5)
 	c.Assert(column[int](c, e.f.raw(), "SELECT COUNT(*) FROM digest_admissions"), qt.DeepEquals, []int{1})
 }
+
+func TestRestoreRejectsAnUnreadableDigestAdmission(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newDigestEnv(c)
+	e.addBot(c, "first")
+	target := domain.TaskContext(reviewTask(c, e.provenanceEnv, "Review").ID())
+	recordContextChange(c, e.provenanceEnv, target, domain.ContextItem{}, "One change")
+	e.send(c)
+	path := filepath.Join(c.TempDir(), "admission.sqlite")
+	backUp(c, e.s, path)
+	c.Assert(e.s.Close(), qt.IsNil)
+	(&fixture{c: c, path: path}).exec("UPDATE digest_admissions SET admitted_at='never'")
+	_, err := sqlite.Restore(bounded(c), path, e.f.options(nil), keepAll)
+	c.Assert(err, qt.ErrorMatches, ".*digest admission.*parse a stored time.*")
+}

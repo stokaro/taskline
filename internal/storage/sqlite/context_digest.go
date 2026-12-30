@@ -154,3 +154,17 @@ func (t txn) recordAdmission(ctx context.Context, d application.ChannelDelivery)
 	VALUES(?,?,?,?) ON CONFLICT DO NOTHING`, d.Workspace.String(), d.Channel.String(), formatTime(d.CreatedAt), formatTime(d.UpdatedAt))
 	return errx.Wrap("admit a context digest", err)
 }
+
+func restoreDigestAdmissions(ctx context.Context, tx *sql.Tx) error {
+	const query = `SELECT channel_id,channel_id,created_at,admitted_at FROM digest_admissions`
+	return eachRecord(ctx, tx, "digest admission", query, func(row scanner) error {
+		var id, created, admitted string
+		if err := row.Scan(&id, &created, &admitted); err != nil {
+			return err
+		}
+		_, idErr := domain.ParseChannelID(id)
+		_, startErr := parseTime(created)
+		_, admissionErr := parseTime(admitted)
+		return errors.Join(idErr, startErr, admissionErr)
+	})
+}

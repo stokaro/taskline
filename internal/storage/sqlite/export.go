@@ -60,6 +60,7 @@ func exportRules() map[string]exportRule {
 		"change_records":                     {},
 		"attention_preferences":              {},
 		"context_digests":                    {},
+		"digest_admissions":                  {},
 		"channel_deliveries":                 {},
 		"channel_organizations":              {},
 		"channel_refusals":                   {},
