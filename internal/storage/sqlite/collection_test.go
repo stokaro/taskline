@@ -36,7 +36,12 @@ type collectionEnv struct {
 
 func newCollectionEnv(c *qt.C, cfg fake.Config) *collectionEnv {
 	c.Helper()
-	e := &collectionEnv{provenanceEnv: newProvenanceEnv(c)}
+	return collectionWithProvenance(c, newProvenanceEnv(c), cfg)
+}
+
+func collectionWithProvenance(c *qt.C, original *provenanceEnv, cfg fake.Config) *collectionEnv {
+	c.Helper()
+	e := &collectionEnv{provenanceEnv: original}
 	r := e.routingRecords(c)
 	e.insertRouting(c, r)
 	e.conn = r.acmeConn

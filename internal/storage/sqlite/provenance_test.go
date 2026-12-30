@@ -31,7 +31,11 @@ type provenanceEnv struct {
 
 func newProvenanceEnv(c *qt.C) *provenanceEnv {
 	c.Helper()
-	f := newFixture(c)
+	return provenanceWithFixture(c, newFixture(c))
+}
+
+func provenanceWithFixture(c *qt.C, f *fixture) *provenanceEnv {
+	c.Helper()
 	s := f.open()
 	e := &provenanceEnv{
 		f: f, s: s, svc: f.service(s), owner: application.Actor{Principal: s.Info().Owner, LocalClient: "taskline-cli"},

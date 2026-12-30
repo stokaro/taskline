@@ -35,6 +35,8 @@
 #                  then optimizes the PNG files with oxipng and encodes the
 #                  animations (scripts/screenshots.py)
 #   helper-repro   build the helper twice from empty caches and compare
+#   verify-release compare helper builds, then install and exercise Release
+#                  in isolation, recording the source-build manifest
 #   app            Release build of the signed app; prints its path
 #   run            Debug build of the app, then open it; it has its own
 #                  bundle identifier and the development store
@@ -1301,6 +1303,7 @@ performance() {
 	sed 's/^/    /' "$out"
 }
 
+repro_sha=
 helper_repro() {
 	need go
 	local tmp sum
@@ -1312,6 +1315,7 @@ helper_repro() {
 		GOCACHE=$tmp/cache$n CGO_ENABLED=1 go build -trimpath -o "$tmp/taskline$n" ./cmd/taskline
 	done
 	sum=$(shasum -a 256 "$helper" | cut -d' ' -f1)
+	repro_sha=$sum
 	note "helper sha256:$sum"
 	for n in 1 2; do
 		[[ $(shasum -a 256 "$tmp/taskline$n" | cut -d' ' -f1) == "$sum" ]] ||
@@ -1503,6 +1507,13 @@ performance) performance ;;
 ui) ui ;;
 screenshots) screenshots ;;
 helper-repro) helper_repro ;;
+verify-release)
+	helper_repro
+	app
+	[[ $(shasum -a 256 "$helper" | cut -d' ' -f1) == "$repro_sha" ]] ||
+		die "Release helper input differs from the clean builds"
+	python3 -I scripts/verify-source-build.py "$app_bundle" "$repro_sha" "$results/source-build.json"
+	;;
 app) app ;;
 run) run ;;
 min-os-build) min_os_build ;;
