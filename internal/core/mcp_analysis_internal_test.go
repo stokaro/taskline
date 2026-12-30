@@ -198,6 +198,9 @@ func TestMCPAnalysisStopsBeforeUnlistedAndInvalidCalls(t *testing.T) {
 			return resp, err
 		}
 		got := e.analyze()
+		if strings.Contains(tc.value, "unlisted") {
+			c.Assert(got.DeferredReason, qt.Equals, "")
+		}
 		if tc.abstain {
 			c.Assert(got.State, qt.Equals, ipc.AnalysisNoAction)
 		} else {
@@ -227,4 +230,18 @@ func TestMCPAnalysisRejectsUnquotedResultsAndUnavailableTools(t *testing.T) {
 	c.Assert(os.WriteFile(filepath.Join(e.dir, "mode"), []byte("fail"), 0o600), qt.IsNil)
 	c.Assert(e.analyze().DeferredReason, qt.Equals, "tool_discovery")
 	c.Assert(e.gpt.seen(), qt.HasLen, 2)
+}
+
+func TestMCPDiscoveryRequiresEligibleGrant(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := toolFixture(c)
+	e.plan.Model = "unavailable"
+	route, err := e.svc.RouteTasks(c.Context(), e.actor, e.plan)
+	c.Assert(err, qt.IsNil)
+	c.Assert(route.Decision.Grants(), qt.HasLen, 0)
+	scope, err := proof(e.plan, route, domain.RunID{}, application.AnalysisBinding{})
+	c.Assert(err, qt.IsNil)
+	c.Assert(e.analyzer.checkExternal(c.Context(), e.actor, e.conn, scope), qt.ErrorIs, application.ErrForbidden)
+	c.Assert(e.gpt.seen(), qt.HasLen, 0)
 }
