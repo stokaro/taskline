@@ -1,5 +1,7 @@
 # Phase 1 implementation review
 
+This review describes the 2026-12-27 snapshot. For the later implementation and its remaining release checks, see the [journey evidence](measurements/phase-1.md#verification-by-journey) and [desktop release issue](https://github.com/stokaro/taskline/issues/24).
+
 On 2026-12-27, [master at ee12a22](https://github.com/stokaro/taskline/commit/ee12a22ecc0b8a43cb2c857396e3934119033b81) had 25 open and six closed [Phase 1 tasks](https://github.com/stokaro/taskline/milestone/1). This snapshot covers the 31 tasks in the [backlog](../planning/backlog.json). The epic and planning issues are separate. Follow each issue for its current state. Each row points to one place to start checking the implementation. A closed issue can still require release regression tests.
 
 [PR 90](https://github.com/stokaro/taskline/pull/90) and the [master build](https://github.com/stokaro/taskline/actions/runs/52054884391) passed CI. The [PR run](https://github.com/stokaro/taskline/actions/runs/51998817252) included Linux Go 1.27.5, 400 native tests on each of macOS 26.7.3 and 27.0.1, and 66 UI tests on 27.0.1. The UI suite applies the documented accessibility audit exceptions. Connectors used fixtures. A clean user installation, VoiceOver use and reference-Mac performance remain separate release checks.
