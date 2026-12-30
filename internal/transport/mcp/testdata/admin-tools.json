@@ -596,6 +596,11 @@
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
+        "after_id": {
+          "description": "The next_id of the previous page.",
+          "format": "uuid",
+          "type": "string"
+        },
         "workspace_id": {
           "description": "The workspace of the channel. Leave it out for the local workspace.",
           "format": "uuid",
@@ -951,7 +956,12 @@
             ],
             "type": "object"
           },
+          "maxItems": 20,
           "type": "array"
+        },
+        "next_id": {
+          "format": "uuid",
+          "type": "string"
         }
       },
       "required": [

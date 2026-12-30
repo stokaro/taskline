@@ -614,10 +614,14 @@ func TestDigestChangeAudienceQuietContentAndBound(t *testing.T) {
 	c := qt.New(t)
 	w := newWorld(c)
 	d := channelrouting.Digest{Recipient: w.alice, Changes: []channelrouting.DigestChange{
-		{Sequence: 1, Title: "Hidden", Text: "Sensitive", Origins: w.ofAcme},
+		{Sequence: 1, Urgency: domain.UrgencyUrgent, Title: "Hidden", Text: "Sensitive", Origins: w.ofAcme},
 	}}
 	c.Assert(channelrouting.DecideDigest(w.target(c), d, created).Refusal, qt.Equals, channelrouting.RefusedEmpty)
-	d.Changes = append(d.Changes, channelrouting.DigestChange{Sequence: 2, Title: "Briefing", Text: "Decision", Origins: w.personal})
+	d.Changes = append(d.Changes, channelrouting.DigestChange{
+		Sequence: 2, Urgency: domain.UrgencyNormal, Title: "Briefing", Text: "Decision", Origins: w.personal,
+	})
+	urgentOnly := w.target(c, threshold(domain.UrgencyUrgent), content(domain.ContentGeneric))
+	c.Assert(channelrouting.DecideDigest(urgentOnly, d, created).Refusal, qt.Equals, channelrouting.RefusedEmpty)
 	for level, want := range map[domain.ContentLevel]string{
 		domain.ContentGeneric: "", domain.ContentTitle: "\n- Briefing", domain.ContentFull: "\n- Briefing: Decision",
 	} {
@@ -631,7 +635,7 @@ func TestDigestChangeAudienceQuietContentAndBound(t *testing.T) {
 	c.Assert(out.IncludedChanges, qt.DeepEquals, []int64{2})
 	for i := range 12 {
 		d.Changes = append(d.Changes, channelrouting.DigestChange{
-			Sequence: int64(3 + i), Title: strings.Repeat("Б", 140),
+			Sequence: int64(3 + i), Urgency: domain.UrgencyNormal, Title: strings.Repeat("Б", 140),
 			Text: strings.Repeat("Я", 500), Origins: w.personal,
 		})
 	}

@@ -44,10 +44,12 @@ func (t txn) DigestCandidates(ctx context.Context, q application.DigestQuery) ([
 	 AND change_sequence=c.sequence AND seen_at IS NOT NULL)
 	AND NOT coalesce(f.action='suppress' OR (f.action='defer' AND f.defer_until>?3),0)
 	AND NOT EXISTS(SELECT 1 FROM context_digests d JOIN json_each(d.included) m ON m.value=c.sequence
-	 WHERE d.workspace_id=?1 AND d.channel_id=?4 AND d.state IN ('provider_accepted','unknown'))
+	 WHERE d.workspace_id=?1 AND d.channel_id=?4 AND (d.state IN ('provider_accepted','unknown')
+	    OR (d.state='failed' AND d.policy_revision=?8 AND d.generation=(
+	        SELECT pairing_generation FROM channel_states WHERE workspace_id=?1 AND channel_id=?4))))
 	AND (?5='' OR c.sequence IN (SELECT value FROM json_each(NULLIF(?5,''))))
 	ORDER BY (c.sequence<=?6),c.sequence LIMIT ?7`, r.WorkspaceID.String(), r.Owner.String(), formatTime(q.Now),
-		r.ID.String(), q.Manifest, after, q.Limit)
+		r.ID.String(), q.Manifest, after, q.Limit, r.Revision)
 }
 
 func (t txn) readDigest(ctx context.Context, key application.DeliveryKey) (application.ChannelDelivery, bool, error) {

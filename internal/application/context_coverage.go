@@ -37,12 +37,12 @@ func (c *coverageCheck) add(gap ContextGap) {
 	}
 }
 
-func contextGaps(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, target domain.ContextTarget) ([]ContextGap, error) {
+func contextGaps(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, target domain.ContextTarget, at time.Time) ([]ContextGap, error) {
 	c := coverageCheck{ws: ws, seen: map[domain.EvidenceID]bool{}}
 	if err := c.linked(ctx, tx, target); err != nil {
 		return nil, err
 	}
-	if err := c.citations(ctx, tx, target); err != nil {
+	if err := c.citations(ctx, tx, target, at); err != nil {
 		return nil, err
 	}
 	return c.compact(), nil
@@ -97,8 +97,8 @@ func (c *coverageCheck) task(ctx context.Context, tx ReadTx, id domain.TaskID) e
 	return nil
 }
 
-func (c *coverageCheck) citations(ctx context.Context, tx ReadTx, target domain.ContextTarget) error {
-	ids, err := tx.ContextItemIDs(ctx, c.ws, target, domain.ContextItemID{}, MaxContextItems+1, time.Time{})
+func (c *coverageCheck) citations(ctx context.Context, tx ReadTx, target domain.ContextTarget, at time.Time) error {
+	ids, err := tx.ContextItemIDs(ctx, c.ws, target, domain.ContextItemID{}, MaxContextItems+1, at)
 	if err != nil {
 		return err
 	}
@@ -109,9 +109,6 @@ func (c *coverageCheck) citations(ctx context.Context, tx ReadTx, target domain.
 		item, err := tx.ContextItem(ctx, c.ws, id, 0)
 		if err != nil {
 			return err
-		}
-		if item.Statement.State == domain.ContextRetracted || item.Statement.State == domain.ContextSuperseded {
-			continue
 		}
 		for _, ref := range item.Statement.Evidence {
 			if err := c.check(ctx, tx, ref.Evidence); err != nil {

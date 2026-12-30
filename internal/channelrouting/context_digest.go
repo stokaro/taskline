@@ -13,6 +13,7 @@ const MaxDigestChanges = 12
 
 // DigestChange is one context update and the origins of its subject and citations.
 type DigestChange struct {
+	Urgency     domain.Urgency
 	Sequence    int64
 	Title, Text string
 	Origins     domain.NoteOrigins
@@ -24,7 +25,7 @@ func routeChanges(to Target, changes []DigestChange, now time.Time) DigestDecisi
 	var lines strings.Builder
 	for i := range changes {
 		change := &changes[i]
-		if !r.Audience.Carries(change.Origins) {
+		if !r.Audience.Carries(change.Origins) || !change.Urgency.AtLeast(r.MinUrgency) {
 			continue
 		}
 		if len(out.IncludedChanges) == MaxDigestChanges {
@@ -41,12 +42,11 @@ func routeChanges(to Target, changes []DigestChange, now time.Time) DigestDecisi
 		lines.WriteString("\n- " + clip(strings.Join(strings.Fields(line), " "), 240))
 	}
 	n := len(out.IncludedChanges)
-	switch end, quiet := to.quiet(now); {
-	case n == 0:
+	if n == 0 {
 		out.Decision = refuse(RefusedEmpty)
-	case quiet:
+	} else if end, quiet := to.quiet(now); quiet {
 		out.Decision = deferTo(end)
-	default:
+	} else {
 		out.Decision = send(to.message(KindDigest, "Taskline digest: "+plural(n, "change", "changes")+lines.String()))
 	}
 	return out

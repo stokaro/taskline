@@ -252,8 +252,8 @@ func channelsListTool() *mcpsdk.Tool {
 		Description: "Lists the notification channels of the workspace by name, each with its settings, " +
 			"whether it is paused, its pairing, the health of taking and of sending messages, and the updates it refused. " +
 			"No answer contains a token or a pairing code.",
-		InputSchema:  channelInput(schema{}),
-		OutputSchema: object(schema{"channels": array(channelSchema())}, "channels"),
+		InputSchema:  channelInput(schema{"after_id": described(uuidString(), "The next_id of the previous page.")}),
+		OutputSchema: object(schema{"channels": array(channelSchema()).with("maxItems", 20), "next_id": uuidString()}, "channels"),
 		Annotations:  &mcpsdk.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: new(false)},
 	}
 }
@@ -415,12 +415,13 @@ type workspaceInput struct {
 }
 
 func runChannelsList(ctx context.Context, b *bridge, args jsontext.Value) (any, error) {
-	var in workspaceInput
+	var in ipc.ListChannelsParams
 	if err := decode(args, &in); err != nil {
 		return nil, err
 	}
 	var out ipc.ListChannelsResult
-	err := b.call(ctx, ipc.MethodChannelsList, ipc.ListChannelsParams{WorkspaceID: b.workspaceOr(in.WorkspaceID)}, &out)
+	in.WorkspaceID = b.workspaceOr(in.WorkspaceID)
+	err := b.call(ctx, ipc.MethodChannelsList, in, &out)
 	return out, err
 }
 

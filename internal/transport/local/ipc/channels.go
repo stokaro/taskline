@@ -236,12 +236,14 @@ type Channel struct {
 
 // ListChannelsParams asks for the channels of a workspace.
 type ListChannelsParams struct {
+	AfterID     string `json:"after_id,omitzero" jsonschema:"format=uuid"`
 	WorkspaceID string `json:"workspace_id" jsonschema:"format=uuid"`
 }
 
-// ListChannelsResult lists every channel of the workspace by name.
+// ListChannelsResult lists a bounded page by name, with the last ID as continuation.
 type ListChannelsResult struct {
-	Channels []Channel `json:"channels"`
+	Channels []Channel `json:"channels" jsonschema:"maxItems=20"`
+	NextID   string    `json:"next_id,omitzero" jsonschema:"format=uuid"`
 }
 
 // ChannelParams names a channel for channels.get and channels.pair.

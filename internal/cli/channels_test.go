@@ -369,3 +369,18 @@ func TestChannelCommandsWithoutASecretStore(t *testing.T) {
 	c.Assert(ch.adds, qt.HasLen, 0)
 	c.Assert(h.ok("channel", "list"), qt.Equals, "NAME  KIND  DIRECTION  STATE  PAIRING  RECEIVE  SEND  REFUSED\n")
 }
+
+func TestChannelListFollowsTheCursorForNamesBeyondTwenty(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	h, _, _ := channelsHarness(c)
+	for i := range 40 {
+		h.ok("channel", "add", "bot-"+strconv.Itoa(i+10), "--kind", "telegram")
+	}
+	out, errOut, code := h.run("channel", "list")
+	c.Assert(code, qt.Equals, 0, qt.Commentf("%s", errOut))
+	for i := range 40 {
+		c.Assert(strings.Count(out, "bot-"+strconv.Itoa(i+10)), qt.Equals, 1)
+	}
+	h.lookedUp(1, "channel", "pause", "bot-49")
+}

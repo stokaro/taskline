@@ -38,7 +38,11 @@ func newDigestEnv(c *qt.C) *digestEnv {
 
 func (e *digestEnv) addBot(c *qt.C, name string, opts ...func(*domain.NewChannel)) domain.Channel {
 	c.Helper()
-	opts = append([]func(*domain.NewChannel){func(in *domain.NewChannel) { in.Digest = "hourly"; in.Content = domain.ContentFull }}, opts...)
+	opts = append([]func(*domain.NewChannel){func(in *domain.NewChannel) {
+		in.MinUrgency = domain.UrgencyNormal
+		in.Digest = "hourly"
+		in.Content = domain.ContentFull
+	}}, opts...)
 	ch := e.f.newChannel(e.s, name, opts...)
 	state := domain.NewChannelState()
 	state.Pairing = domain.ChannelPairing{
@@ -189,6 +193,58 @@ func TestDigestQuietClaimRechecksSeenPolicyAndNewEvidence(t *testing.T) {
 			}
 			c.Assert(e.states(c), qt.DeepEquals, []string{"home:canceled:[1]"})
 			c.Assert(e.bots.sent("home"), qt.HasLen, 0)
+		})
+	}
+}
+
+func TestDigestDoesNotPublishMembersAfterMerge(t *testing.T) {
+	t.Parallel()
+	for _, when := range []string{"before planning", "before claim"} {
+		t.Run(when, func(t *testing.T) {
+			t.Parallel()
+			c := qt.New(t)
+			e := newDigestEnv(c)
+			e.addBot(c, "personal")
+			member := reviewTask(c, e.provenanceEnv, "Personal")
+			root := reviewTask(c, e.provenanceEnv, "Project")
+			recordContextChange(c, e.provenanceEnv, domain.TaskContext(member.ID()), domain.ContextItem{}, "Private background")
+			if when == "before claim" {
+				e.plan(c, 1)
+			}
+			env := &collectionEnv{provenanceEnv: e.provenanceEnv}
+			_, err := e.svc.MergeTasks(bounded(c), e.owner, identityPair(c, env, root.ID(), member.ID(), true))
+			c.Assert(err, qt.IsNil)
+			e.send(c)
+			c.Assert(e.bots.sent("personal"), qt.HasLen, 0)
+			want := "personal:canceled:[]"
+			if when == "before claim" {
+				want = "personal:canceled:[1]"
+			}
+			c.Assert(e.states(c), qt.DeepEquals, []string{want})
+			c.Assert(changesOfContext(c, e.provenanceEnv, domain.TaskContext(member.ID())).Changes, qt.HasLen, 1)
+		})
+	}
+}
+
+func TestFailedDigestExhaustionSurvivesCadence(t *testing.T) {
+	t.Parallel()
+	for _, fault := range []domain.ChannelFault{domain.FaultBlocked, domain.FaultUnavailable} {
+		t.Run(string(fault), func(t *testing.T) {
+			t.Parallel()
+			c := qt.New(t)
+			e := newDigestEnv(c)
+			e.addBot(c, "personal")
+			target := domain.TaskContext(reviewTask(c, e.provenanceEnv, "Review").ID())
+			recordContextChange(c, e.provenanceEnv, target, domain.ContextItem{}, "Review agenda")
+			for range application.MaxDeliveryAttempts {
+				e.bots.bot([]byte("personal")).fail = &channels.FaultError{Code: fault, Op: "send"}
+				e.send(c)
+				e.f.clock.advance(2 * time.Minute)
+			}
+			e.f.clock.advance(time.Hour)
+			e.plan(c, 0)
+			c.Assert(e.states(c), qt.DeepEquals, []string{"personal:failed:[1]"})
+			c.Assert(changesOfContext(c, e.provenanceEnv, target).Changes, qt.HasLen, 1)
 		})
 	}
 }

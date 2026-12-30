@@ -34,7 +34,14 @@ struct NotificationChannelTests {
         let added = try request(IPC.AddChannelParams.self)
         #expect(added.audience?.organizations == ["acme"])
         #expect(added.digestCadence == "daily")
+        let first = page.replacingOccurrences(of: #"{"channels":"#, with: #"{"next_id":"one","channels":"#)
+        let second = page.replacingOccurrences(of: #""one""#, with: #""two""#)
+        core.state.withLock { state in
+            state.channelList = Data(first.utf8)
+            state.channelContinue = Data(second.utf8)
+        }
         let channels = try await store.notificationChannels()
+        #expect(channels.map(\.id) == ["one", "two"])
         let channel = try #require(channels.first)
         #expect(channel.digestCadence == "daily")
         #expect(channel.send.fault == "blocked")
@@ -50,6 +57,10 @@ struct NotificationChannelTests {
         #expect(patch.change.expectedRevision == 4)
         #expect(patch.digestCadence == .set("off"))
         #expect(patch.audience == .absent)
+        try await store.setChannelUrgency(.high, for: channel)
+        let urgency = try request(IPC.UpdateChannelParams.self)
+        #expect(urgency.minUrgency == .set(.high))
+        #expect(urgency.digestCadence == .absent)
         for action in [NotificationChannelAction.pause, .remove] {
             try await store.changeNotificationChannel(channel, action: action)
             let change = try request(IPC.ChangeChannelParams.self)

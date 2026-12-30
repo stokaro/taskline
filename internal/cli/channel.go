@@ -91,8 +91,23 @@ func readStdinToken(in io.Reader) ([]byte, error) {
 
 func (s *session) channels(ctx context.Context) (ipc.ListChannelsResult, error) {
 	var out ipc.ListChannelsResult
-	err := s.cl.Call(ctx, ipc.MethodChannelsList, ipc.ListChannelsParams{WorkspaceID: s.ws}, &out)
-	return out, err
+	in := ipc.ListChannelsParams{WorkspaceID: s.ws}
+	seen := map[string]bool{}
+	for {
+		var page ipc.ListChannelsResult
+		if err := s.cl.Call(ctx, ipc.MethodChannelsList, in, &page); err != nil {
+			return ipc.ListChannelsResult{}, err
+		}
+		out.Channels = append(out.Channels, page.Channels...)
+		if page.NextID == "" {
+			return out, nil
+		}
+		if seen[page.NextID] {
+			return ipc.ListChannelsResult{}, errors.New("channel list changed, retry the request")
+		}
+		seen[page.NextID] = true
+		in.AfterID = page.NextID
+	}
 }
 
 // channelNamed returns the channel with the name, from the list: the

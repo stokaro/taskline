@@ -66,7 +66,7 @@ func contextSnapshot(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, targ
 	if readErr := snapshotObligations(ctx, tx, ws, scope, recipient, out); readErr != nil {
 		return nil, readErr
 	}
-	out.Gaps, err = contextGaps(ctx, tx, ws, target)
+	out.Gaps, err = contextGaps(ctx, tx, ws, target, at)
 	return out, err
 }
 

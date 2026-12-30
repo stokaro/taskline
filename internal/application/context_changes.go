@@ -91,7 +91,7 @@ func exposeContextChanges(ctx context.Context, tx Tx, q ContextChangeQuery, at t
 	if err != nil {
 		return ContextChangePage{}, err
 	}
-	gaps, err := contextGaps(ctx, tx, q.Workspace, q.Target)
+	gaps, err := contextGaps(ctx, tx, q.Workspace, q.Target, at)
 	if err != nil {
 		return ContextChangePage{}, err
 	}

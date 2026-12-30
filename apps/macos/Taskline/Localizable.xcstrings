@@ -1,6 +1,16 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Minimum Urgency" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Минимальная срочность"
+          }
+        }
+      }
+    },
     "Hourly" : {
       "localizations" : {
         "ru" : {

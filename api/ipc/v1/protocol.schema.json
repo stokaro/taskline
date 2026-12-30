@@ -3846,6 +3846,10 @@
     "ListChannelsParams": {
       "additionalProperties": false,
       "properties": {
+        "after_id": {
+          "format": "uuid",
+          "type": "string"
+        },
         "workspace_id": {
           "format": "uuid",
           "type": "string"
@@ -3862,7 +3866,12 @@
           "items": {
             "$ref": "#/$defs/Channel"
           },
+          "maxItems": 20,
           "type": "array"
+        },
+        "next_id": {
+          "format": "uuid",
+          "type": "string"
         }
       },
       "required": [

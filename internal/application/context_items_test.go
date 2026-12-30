@@ -428,7 +428,7 @@ func TestContextCoverage(t *testing.T) {
 	_, err := e.record(application.RecordContextItem{ID: item.ID, Expected: 1, Target: target, Statement: retracted})
 	c.Assert(err, qt.IsNil)
 	c.Assert(incomplete(), qt.IsFalse, qt.Commentf("a retracted fact needs no source"))
-	for range application.MaxContextItems - 2 {
+	for range application.MaxContextItems - 1 {
 		e.mustRecord(target, fact("Another"))
 	}
 	c.Assert(incomplete(), qt.IsFalse)

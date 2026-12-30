@@ -293,7 +293,7 @@ func TestValidityPrecedesTheSnapshotLimit(t *testing.T) {
 		})
 		c.Assert(err, qt.IsNil)
 	}
-	for range application.MaxSnapshotItems + 1 {
+	for range application.MaxContextItems + 1 {
 		put("An expired exception", time.Time{}, e.f.clock.Now())
 	}
 	put("A future policy", end, time.Time{})
@@ -302,6 +302,7 @@ func TestValidityPrecedesTheSnapshotLimit(t *testing.T) {
 	c.Assert(card().Knowledge, qt.HasLen, 0)
 	e.f.clock.advance(time.Hour)
 	now := card()
+	c.Assert(now.Gaps, qt.HasLen, 0)
 	c.Assert(now.Knowledge, qt.HasLen, 1)
 	c.Assert(now.Knowledge[0].Item.Statement.Text, qt.Equals, "A temporary policy")
 	c.Assert(now.MoreItems, qt.IsFalse)

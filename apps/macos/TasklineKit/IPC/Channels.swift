@@ -127,20 +127,24 @@ extension IPC {
     }
 
     public struct ListChannelsParams: Codable, Hashable, Sendable {
+        public var afterID: String?
         public var workspaceID: String
 
         public init(workspaceID: String) { self.workspaceID = workspaceID }
 
         enum CodingKeys: String, CodingKey, CaseIterable {
+            case afterID = "after_id"
             case workspaceID = "workspace_id"
         }
     }
 
     public struct ListChannelsResult: Codable, Hashable, Sendable {
+        public var nextID: String?
         public var channels: [Channel]
 
         enum CodingKeys: String, CodingKey, CaseIterable {
             case channels
+            case nextID = "next_id"
         }
     }
 

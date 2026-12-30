@@ -136,7 +136,7 @@ func digestChange(
 	}
 	out.Text = "Review changed context"
 	if v.Verification == ContextVerified && item.Statement.State == domain.ContextCurrent && v.OutsideWindow == "" {
-		gaps, readErr := contextGaps(ctx, tx, ws, item.Target)
+		gaps, readErr := contextGaps(ctx, tx, ws, item.Target, now)
 		if readErr != nil {
 			return out, readErr
 		}
@@ -151,15 +151,7 @@ func digestSubject(
 	ctx context.Context, tx ReadTx, target domain.ContextTarget, ws domain.WorkspaceID, out *channelrouting.DigestChange,
 ) error {
 	if id := target.Task(); !id.IsZero() {
-		detail, err := readTaskDetail(ctx, tx, ws, id)
-		if err != nil {
-			return err
-		}
-		if detail.Task.Task.Deleted() || !detail.Identity.MergedInto.IsZero() {
-			return ErrNotFound
-		}
-		out.Title, out.Origins = detail.Task.Task.Record().Title, detail.Origins
-		return nil
+		return digestTask(ctx, tx, ws, id, out)
 	}
 	g, err := tx.Group(ctx, ws, target.Group())
 	if err != nil {
@@ -172,7 +164,28 @@ func digestSubject(
 	if err != nil {
 		return err
 	}
+	out.Urgency = domain.UrgencyNormal
 	out.Title = g.Name()
 	out.Origins = domain.TaskOrigins(entity.Organization, domain.TaskContent{Typed: true})
+	return nil
+}
+
+func digestTask(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, id domain.TaskID, out *channelrouting.DigestChange) error {
+	identity, err := tx.TaskIdentity(ctx, ws, id)
+	if err != nil {
+		return err
+	}
+	if !identity.MergedInto.IsZero() {
+		return ErrNotFound
+	}
+	detail, err := readTaskDetail(ctx, tx, ws, id)
+	if err != nil {
+		return err
+	}
+	if detail.Task.Task.Deleted() {
+		return ErrNotFound
+	}
+	out.Urgency = detail.Task.Task.Record().Urgency
+	out.Title, out.Origins = detail.Task.Task.Record().Title, detail.Origins
 	return nil
 }

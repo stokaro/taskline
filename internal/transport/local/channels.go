@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json/jsontext"
 	"errors"
+	"slices"
 	"strconv"
 	"time"
 
@@ -128,7 +129,20 @@ func (s *Server) listChannels(ctx context.Context, actor application.Actor, para
 	if err != nil {
 		return nil, err
 	}
-	return ipc.ListChannelsResult{Channels: convertAll(list, ipc.ChannelReadOf)}, nil
+	if p.AfterID != "" {
+		idx := slices.IndexFunc(list, func(e application.ChannelEntity) bool { return e.Channel.ID().String() == p.AfterID })
+		if idx < 0 {
+			return nil, domain.Invalid("after_id", domain.ReasonInvalidValue, "channel cursor expired, refresh the list")
+		}
+		list = list[idx+1:]
+	}
+	const pageSize = 20
+	var next string
+	if len(list) > pageSize {
+		list = list[:pageSize]
+		next = list[pageSize-1].Channel.ID().String()
+	}
+	return ipc.ListChannelsResult{Channels: convertAll(list, ipc.ChannelReadOf), NextID: next}, nil
 }
 
 // channelRef decodes the params that name a channel and nothing else.

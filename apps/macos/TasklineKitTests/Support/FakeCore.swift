@@ -54,6 +54,7 @@ final class FakeCore: Sendable {
         var organizations: [IPC.Organization] = []
         var references = FakeReferences()
         var channelRequest: Data?
+        var channelContinue: Data?
         var channelList = Data(#"{"channels":[]}"#.utf8)
         var sourcePlan = Data(#"{"schedules":[]}"#.utf8)
         var proposalAnalysis = Data(#"{"state":"unavailable"}"#.utf8)
@@ -180,6 +181,8 @@ final class FakeCore: Sendable {
             if let result = try Self.referenceMethod(method, params, decoder, &state) { return result }
             switch method {
             case IPC.Method.channelsList.rawValue:
+                let page = try decoder.decode(IPC.ListChannelsParams.self, from: params)
+                if page.afterID == "one", let more = state.channelContinue { return more }
                 return state.channelList
             case IPC.Method.channelsAdd.rawValue, IPC.Method.channelsUpdate.rawValue,
                 IPC.Method.channelsPause.rawValue, IPC.Method.channelsRemove.rawValue:
