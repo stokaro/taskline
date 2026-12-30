@@ -315,10 +315,18 @@ func TestOpenDigestBlocksAnotherBatchBeyondCadence(t *testing.T) {
 	recordContextChange(c, e.provenanceEnv, target, domain.ContextItem{}, "Second")
 	e.f.clock.advance(2 * time.Hour)
 	e.plan(c, 0)
-	claim, ok, err := e.svc.ClaimChannelDelivery(bounded(c), e.owner.Principal)
-	c.Assert(err, qt.IsNil)
-	c.Assert(ok, qt.IsTrue)
-	c.Assert(claim.Key.Digest, qt.IsTrue)
+	// Simulate the durable attempted state at a crash, before the
+	// runner can record an outcome.
+	now := domain.Instant(e.f.clock.Now())
+	c.Assert(write(c, e.s, func(ctx context.Context, tx application.Tx) error {
+		pending, err := tx.OpenChannelDeliveries(ctx, e.ws, domain.DeliveryScheduled, now, 2)
+		c.Assert(err, qt.IsNil)
+		c.Assert(pending, qt.HasLen, 1)
+		d := pending[0]
+		c.Assert(d.Digest, qt.IsTrue)
+		d.State, d.Attempts, d.UpdatedAt = domain.DeliveryAttempted, 1, now
+		return tx.SaveChannelDelivery(ctx, d)
+	}), qt.IsNil)
 	e.f.clock.advance(2 * time.Hour)
 	e.plan(c, 0)
 	e.restore(c)
