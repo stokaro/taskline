@@ -183,7 +183,12 @@ private struct IdentitySummary: View {
             }
             if let review = task.reviewAt { LabeledContent("Review", value: review.date.formatted()) }
             ForEach(detail.task.reminders ?? [], id: \.id) { reminder in
-                LabeledContent("Reminder", value: reminder.remindAt.date.formatted())
+                LabeledContent("Reminder") {
+                    VStack(alignment: .trailing) {
+                        Text(reminder.remindAt.date.formatted())
+                        reminderStatus(reminder)
+                    }
+                }
             }
             ForEach(detail.contacts ?? []) { contact in
                 LabeledContent {
@@ -196,5 +201,25 @@ private struct IdentitySummary: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .textSelection(.enabled)
+    }
+}
+
+extension IdentitySummary {
+    @ViewBuilder
+    fileprivate func reminderStatus(_ reminder: IPC.Reminder) -> some View {
+        switch reminder.state {
+        case .disabled: Text("Disabled")
+        case .canceled: Text("Canceled")
+        case .done: Text("Done")
+        case .active:
+            if let occurrence = reminder.occurrence, occurrence.generation == reminder.generation,
+                let end = occurrence.snoozedUntil, end.date > .now,
+                occurrence.state == .snoozed || occurrence.state == .canceled
+            {
+                Text("Snoozed until \(AppModel.reminderText(end.date))")
+            }
+            if detail.mergedInto != nil { Text("Paused") }
+        default: Text("Unknown")
+        }
     }
 }

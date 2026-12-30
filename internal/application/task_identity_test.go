@@ -213,3 +213,53 @@ func TestSourceOnlyMemberContributesItsActualOrigins(t *testing.T) {
 	c.Assert(err, qt.IsNil)
 	c.Assert(e.detail(root.ID()).Origins.Origins.Mixed(), qt.IsTrue)
 }
+
+func TestMergedMemberRejectsOrdinaryWritesAndRecordsStaleNotifications(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newEnv(c)
+	a, b := e.create("First").Task().ID(), e.create("Second").Task().ID()
+	alert := alertOf(e.mustSnooze(b, e.now().Add(time.Hour))[0])
+	review := e.mustSetReview(application.SetReview{Task: b, At: e.now().Add(2 * time.Hour)})
+	_, err := e.svc.MergeTasks(t.Context(), e.actor, e.identityPreview(a, b, true))
+	c.Assert(err, qt.IsNil)
+	c.Assert(e.detail(b).Task.ReviewAt, qt.Equals, review.ReviewAt)
+	c.Assert(e.reviews(application.ListReviews{}).Reviews, qt.HasLen, 0)
+	c.Assert(e.review(b).Review.ID, qt.Equals, review.ID)
+	complete := application.CompleteTask{Workspace: e.ws, ID: b, Key: e.key(), Alert: alert}
+	before := e.current(b)
+	got, err := e.svc.CompleteTask(t.Context(), e.actor, complete)
+	c.Assert(err, qt.IsNil)
+	c.Assert(got.Outcome, qt.Equals, application.OutcomeStaleAction)
+	c.Assert(got.Stale, qt.Equals, "canceled")
+	c.Assert(e.lastAudit().Reason, qt.Equals, application.ReasonStaleAction)
+	snooze, err := e.svc.SnoozeTask(t.Context(), e.actor, application.SnoozeTask{
+		Workspace: e.ws, ID: b, Key: e.key(), Until: e.now().Add(2 * time.Hour), Alert: alert,
+	})
+	c.Assert(err, qt.IsNil)
+	c.Assert(snooze.Outcome, qt.Equals, application.OutcomeStaleAction)
+	ack, err := e.svc.AcknowledgeReminder(t.Context(), e.actor, application.AcknowledgeReminder{
+		Workspace: e.ws, ID: b, Key: e.key(), Alert: alert,
+	})
+	c.Assert(err, qt.IsNil)
+	c.Assert(ack.Outcome, qt.Equals, application.OutcomeStaleAction)
+	forged := complete
+	forged.Key = e.key()
+	forged.Alert.Generation++
+	_, err = e.svc.CompleteTask(t.Context(), e.actor, forged)
+	assertFieldError(c, err, "generation", domain.ReasonInvalidValue)
+	_, err = e.snooze(b, e.now().Add(2*time.Hour))
+	c.Assert(err, qt.ErrorIs, domain.ErrValidation)
+	c.Assert(e.current(b), qt.Equals, before)
+	_, err = e.svc.SplitTasks(t.Context(), e.actor, e.identityPreview(a, b, false))
+	c.Assert(err, qt.IsNil)
+	replay, err := e.svc.CompleteTask(t.Context(), e.actor, complete)
+	c.Assert(err, qt.IsNil)
+	c.Assert(replay.Replayed, qt.IsTrue)
+	c.Assert(replay.Outcome, qt.Equals, application.OutcomeStaleAction)
+	complete.Key = e.key()
+	old, err := e.svc.CompleteTask(t.Context(), e.actor, complete)
+	c.Assert(err, qt.IsNil)
+	c.Assert(old.Outcome, qt.Equals, application.OutcomeStaleAction)
+	c.Assert(e.current(b).Alertable(), qt.IsTrue)
+}

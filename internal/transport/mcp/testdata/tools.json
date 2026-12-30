@@ -10371,7 +10371,8 @@
           "type": "string"
         },
         "keep_canonical": {
-          "description": "Set true only when explicitly choosing the first task's values and alerts on merge.",
+          "const": true,
+          "description": "Confirm the first task's values and alerts.",
           "type": "boolean"
         },
         "member_id": {
@@ -10398,7 +10399,8 @@
         "id",
         "expected_revision",
         "member_id",
-        "member_revision"
+        "member_revision",
+        "keep_canonical"
       ],
       "type": "object"
     },
@@ -12017,10 +12019,6 @@
           "description": "A UUID that names this change. When you retry the same change, send the same key again: the change then happens once and the answer says replayed. Without a key the bridge makes one and returns it as idempotency_key, in the answer and in an error; send that key when you retry. A retry without any key makes the change again.",
           "format": "uuid",
           "type": "string"
-        },
-        "keep_canonical": {
-          "description": "Set true only when explicitly choosing the first task's values and alerts on merge.",
-          "type": "boolean"
         },
         "member_id": {
           "format": "uuid",

@@ -31,7 +31,10 @@ func (t txn) Reviews(ctx context.Context, ws domain.WorkspaceID, recipient domai
 	limit int,
 ) ([]domain.ReviewCondition, error) {
 	return queryAll(ctx, t.tx, "list review conditions", scanReview, `SELECT `+reviewColumns+` FROM review_conditions
-          WHERE workspace_id = ? AND recipient_id = ? AND id > ? ORDER BY id LIMIT ?`, ws.String(), recipient.String(),
+          WHERE workspace_id = ? AND recipient_id = ? AND id > ?
+            AND NOT EXISTS (SELECT 1 FROM task_aliases a WHERE a.workspace_id=review_conditions.workspace_id
+                            AND a.member_id=review_conditions.task_id)
+          ORDER BY id LIMIT ?`, ws.String(), recipient.String(),
 		after.String(), limit)
 }
 

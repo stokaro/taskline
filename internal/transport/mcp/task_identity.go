@@ -14,11 +14,15 @@ func identityTool(name, method, title, description string) tool {
 	args["member_id"] = nonEmpty(uuidString())
 	args["member_revision"] = integerArg(1)
 	args["member_plan"] = described(str(), "The member's identity_plan from tasks_get, if present.")
-	args["keep_canonical"] = described(typed("boolean"), "Set true only when explicitly choosing the first task's values and alerts on merge.")
+	required := []string{"id", "expected_revision", "member_id", "member_revision"}
+	if method == ipc.MethodTasksMerge {
+		args["keep_canonical"] = described(schema{"type": "boolean", "const": true}, "Confirm the first task's values and alerts.")
+		required = append(required, "keep_canonical")
+	}
 	return tool{
 		def: &mcpsdk.Tool{
 			Name: name, Title: title, Description: description + " Read both tasks with tasks_get before applying this decision.",
-			InputSchema:  input(args, "id", "expected_revision", "member_id", "member_revision"),
+			InputSchema:  input(args, required...),
 			OutputSchema: mutationSchema(), Annotations: changeAnnotations(),
 		},
 		methods: []string{method},

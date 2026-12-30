@@ -123,3 +123,36 @@ func TestCompletionAndMergeCannotBothCommit(t *testing.T) {
 	c.Assert(member.Task.Task.Archived(), qt.Equals, root.Task.Task.Status() != domain.StatusCompleted)
 	c.Assert(member.Identity.MergedInto.IsZero(), qt.Equals, !member.Task.Task.Archived())
 }
+
+func TestMergedReviewHiddenBeforePagingAndRestoredBySplit(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newCollectionEnv(c, fake.Config{})
+	a := reviewTask(c, e.provenanceEnv, "First").ID()
+	b := reviewTask(c, e.provenanceEnv, "Second").ID()
+	at := e.f.clock.Now().Add(time.Hour)
+	review := setTaskReview(c, e.provenanceEnv, b, 0, at, true)
+	e.f.clock.advance(2 * time.Hour)
+	page := func() application.ReviewPage {
+		list, err := e.svc.ListReviews(bounded(c), e.owner, application.ListReviews{Workspace: e.ws, Limit: 1})
+		c.Assert(err, qt.IsNil)
+		return list
+	}
+	c.Assert(page().Reviews[0].State, qt.Equals, domain.ReviewDue)
+	_, err := e.svc.MergeTasks(bounded(c), e.owner, identityPair(c, e, a, b, true))
+	c.Assert(err, qt.IsNil)
+	assertContextSeenRestores(c, e.provenanceEnv)
+	c.Assert(page().Reviews, qt.HasLen, 0)
+	c.Assert(identityDetail(c, e, b).Task.ReviewAt, qt.Equals, at)
+	first := setTaskReview(c, e.provenanceEnv, a, 0, at.Add(3*time.Hour), false)
+	c.Assert(page().Reviews[0].Review.ID, qt.Equals, first.ID)
+	c.Assert(page().More, qt.IsFalse)
+	_, err = e.svc.SplitTasks(bounded(c), e.owner, identityPair(c, e, a, b, false))
+	c.Assert(err, qt.IsNil)
+	c.Assert(page().More, qt.IsTrue)
+	restored, err := e.svc.ListReviews(bounded(c), e.owner, application.ListReviews{Workspace: e.ws, Task: b})
+	c.Assert(err, qt.IsNil)
+	c.Assert(restored.Reviews[0].Review.ID, qt.Equals, review.ID)
+	c.Assert(restored.Reviews[0].State, qt.Equals, domain.ReviewDue)
+	c.Assert(restored.Reviews[0].Alert, qt.IsFalse)
+}

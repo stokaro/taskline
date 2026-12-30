@@ -83,8 +83,7 @@ extension TaskStore {
         // recover either read through the change feed.
         try? await reload(params.id, session: session, workspace: params.workspaceID)
         try? await reload(params.memberID, session: session, workspace: params.workspaceID)
-        onAlerts?()
-        poke()
+        refreshAlerts()
     }
 
     private func checkPendingIdentity(_ first: String, _ second: String) throws {

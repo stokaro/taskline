@@ -142,14 +142,16 @@ func identityPair(ctx context.Context, tx ReadTx, cmd ChangeTaskIdentity) (canon
 }
 
 func checkMerge(root, member *TaskEntity, links, held TaskIdentity) error {
-	switch {
-	case !root.Task.Alertable() || !member.Task.Alertable():
+	if !root.Task.Alertable() || !member.Task.Alertable() {
 		return domain.Invalid("member_id", domain.ReasonInvalidTransition, "merge two active tasks")
-	case root.Organization != member.Organization:
+	}
+	if root.Organization != member.Organization {
 		return domain.Invalid("member_id", domain.ReasonInvalidValue, "choose tasks in the same organization or two personal tasks")
-	case !held.MergedInto.IsZero() || len(held.Aliases) != 0:
+	}
+	if !held.MergedInto.IsZero() || len(held.Aliases) != 0 {
 		return domain.Invalid("member_id", domain.ReasonInvalidTransition, "split existing members first")
-	case len(links.Aliases) >= MaxTaskAliases:
+	}
+	if len(links.Aliases) >= MaxTaskAliases {
 		return domain.Invalid("member_id", domain.ReasonInvalidValue, "this task has reached its alias limit")
 	}
 	return nil
@@ -214,7 +216,8 @@ func saveIdentity(ctx context.Context, tx Tx, root, member domain.Task, d TaskId
 // A stale client must never apply a former ID's revision to its successor.
 // Idempotent receipt replay has already taken place before this check.
 func checkIdentityTarget(ctx context.Context, tx ReadTx, m mutation) error {
-	if m.target.task.IsZero() {
+	// Notification handlers validate the exact occurrence and return a replayable stale outcome.
+	if m.target.task.IsZero() || !m.notification.IsZero() {
 		return nil
 	}
 	identity, err := tx.TaskIdentity(ctx, m.workspace, m.target.task)

@@ -194,6 +194,11 @@ func readTaskAttention(ctx context.Context, tx ReadTx, e *TaskEntity, recipient 
 	if !task.Alertable() {
 		return nil
 	}
+	return readReviewTime(ctx, tx, e, recipient)
+}
+
+func readReviewTime(ctx context.Context, tx ReadTx, e *TaskEntity, recipient domain.PrincipalID) error {
+	task := e.Task
 	r, found, err := tx.ReviewCondition(ctx, task.WorkspaceID(), task.ID(), recipient)
 	if found && r.State == domain.ReviewWaiting {
 		e.ReviewAt = r.ReviewAt
