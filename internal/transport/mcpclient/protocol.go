@@ -20,12 +20,14 @@ const (
 // negotiatedTransport enforces Taskline's permitted handshake fallback while
 // the SDK handles framing, method IDs and protocol metadata.
 type negotiatedTransport struct {
-	base     mcpsdk.Transport
-	legacy   bool
-	mu       sync.Mutex
-	discover jsonrpc.ID
-	replied  bool
-	fallback bool
+	base        mcpsdk.Transport
+	legacy      bool
+	mu          sync.Mutex
+	discover    jsonrpc.ID
+	list        jsonrpc.ID
+	annotations map[string]map[string]any
+	replied     bool
+	fallback    bool
 }
 
 func (t *negotiatedTransport) Connect(ctx context.Context) (mcpsdk.Connection, error) {
@@ -58,6 +60,11 @@ func (c *negotiationConn) Read(ctx context.Context) (jsonrpc.Message, error) {
 func (t *negotiatedTransport) received(r *jsonrpc.Response) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	if t.list.IsValid() && r.ID == t.list {
+		t.annotations = toolAnnotations(r.Result)
+		t.list = jsonrpc.ID{}
+		return
+	}
 	if !t.discover.IsValid() || r.ID != t.discover {
 		return
 	}
@@ -101,6 +108,9 @@ func (t *negotiatedTransport) allow(req *jsonrpc.Request) bool {
 	switch req.Method {
 	case methodDiscover:
 		t.discover, t.replied, t.fallback = req.ID, false, false
+	case "tools/list":
+		t.list = req.ID
+		t.annotations = nil
 	case "initialize":
 		return t.legacy || t.fallback
 	}

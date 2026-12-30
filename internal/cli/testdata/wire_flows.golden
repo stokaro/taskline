@@ -141,6 +141,18 @@ $ taskline analyze 3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f --model example --endpoi
 3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f (high confidence): "Due Friday"
 exit 0
 
+$ taskline analyze 3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f --model example --endpoint https://example.test --mcp 0d8bcce3-3789-4dad-a51d-c5ec8b0b0281
+> analysis.excerpt {"mcp_connection_id":"0d8bcce3-3789-4dad-a51d-c5ec8b0b0281","workspace_id":"7a1c0000-0000-4000-8000-000000000002","task_ids":["3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f"],"model":"example","endpoint":"https://example.test"}
+{
+  "state": "excerpt",
+  "task_id": "3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f",
+  "excerpt": "Due Friday",
+  "confidence": "high",
+  "attempts": 0,
+  "charged_tokens": 0
+}
+exit 0
+
 $ taskline analyze 3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f --model example --endpoint https://example.test --json
 > analysis.excerpt {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","task_ids":["3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f"],"model":"example","endpoint":"https://example.test"}
 {

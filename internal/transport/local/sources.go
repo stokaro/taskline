@@ -21,6 +21,8 @@ type SourceService interface {
 	SourceMetrics(ctx context.Context, actor application.Actor, ws domain.WorkspaceID) (application.ReviewMetrics, error)
 	GatherSources(ctx context.Context, actor application.Actor, ws domain.WorkspaceID, id domain.TaskID) (application.SourceOverview, error)
 	AddSource(ctx context.Context, actor application.Actor, cmd application.AddSource) (application.MutationResult, error)
+	MCPSource(ctx context.Context, actor application.Actor, ws domain.WorkspaceID,
+		id domain.SourceConnectionID) (domain.SourceConnection, error)
 	GetSourceConnection(
 		ctx context.Context, actor application.Actor, ws domain.WorkspaceID, id domain.SourceConnectionID,
 	) (domain.SourceConnection, error)
@@ -40,6 +42,8 @@ type SourceService interface {
 // nil for another method.
 func (s *Server) sourceHandler(method string) handlerFunc {
 	switch method {
+	case ipc.MethodSourcesMCP:
+		return s.manageMCP
 	case ipc.MethodSourcesMetrics:
 		return s.sourceMetrics
 	case ipc.MethodSourcesList:

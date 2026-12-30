@@ -21,6 +21,7 @@ import (
 	"github.com/go-extras/errx"
 
 	"github.com/stokaro/taskline/internal/application"
+	"github.com/stokaro/taskline/internal/connectors/mcpaccess"
 	"github.com/stokaro/taskline/internal/domain"
 	"github.com/stokaro/taskline/internal/platform/clock"
 	"github.com/stokaro/taskline/internal/platform/runtime"
@@ -184,6 +185,9 @@ type Config struct {
 	// SourceTokens stores a source token independently of database state.
 	// Nil means the core cannot store new source tokens.
 	SourceTokens SourceTokenStore
+	// MCP controls private connections for the local owner only.
+	MCP      *mcpaccess.Manager
+	MCPCheck func(context.Context, application.Actor, domain.SourceConnection, mcpaccess.Scope) error
 	// SourceWake nudges the existing scheduler after a refresh is committed.
 	// An outstanding nudge covers the whole queue. Nil keeps polling only.
 	SourceWake chan<- struct{}

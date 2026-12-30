@@ -22,7 +22,8 @@ type Read struct {
 
 type readCall struct {
 	Read
-	result []byte
+	result    []byte
+	authorize Authorize
 }
 
 // ReadStdio verifies the inventory and calls one tool in the same session.
@@ -67,14 +68,27 @@ func (r *readCall) checked() ([]byte, error) {
 	return r.result, nil
 }
 
-func (r *readCall) invoke(ctx context.Context, s *mcpsdk.ClientSession, tools []ToolDefinition) error {
-	allowed := slices.ContainsFunc(tools, func(t ToolDefinition) bool {
+func (r *readCall) invoke(ctx context.Context, s *mcpsdk.ClientSession, inventory Inspection) error {
+	if r.authorize != nil {
+		plan, err := r.authorize(ctx, inventory)
+		if err != nil || plan == nil {
+			return err
+		}
+		r.Name, r.Arguments = plan.Name, plan.Arguments
+	} else if !r.allowed(inventory.Tools) {
+		return errors.New("MCP tool is missing, changed or requires approval")
+	}
+	return r.send(ctx, s)
+}
+
+func (r *readCall) allowed(tools []ToolDefinition) bool {
+	return slices.ContainsFunc(tools, func(t ToolDefinition) bool {
 		return t.Name == r.Name && t.Definition == r.Definition &&
 			(r.Classification == "read" || r.Classification == "" && t.ReadOnlyHint)
 	})
-	if !allowed {
-		return errors.New("MCP tool is missing, changed or requires approval")
-	}
+}
+
+func (r *readCall) send(ctx context.Context, s *mcpsdk.ClientSession) error {
 	result, err := s.CallTool(ctx, &mcpsdk.CallToolParams{Name: r.Name, Arguments: r.Arguments})
 	if err != nil || result == nil || result.IsError {
 		return errors.New("MCP read failed")

@@ -1,6 +1,10 @@
 package mcpclient_test
 
 import (
+	"context"
+	"encoding/json/v2"
+	"errors"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -136,4 +140,40 @@ func TestReadChecksTheCurrentToolBeforeCalling(t *testing.T) {
 			assertLaunches(t, launches, strings.Repeat("start\n", 5)+"tool called\n")
 		})
 	}
+}
+
+func TestVisitUsesOneCheckedSession(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	spec, launches := fakeStdio(t, "modern")
+	var count int
+	data, err := mcpclient.VisitStdio(t.Context(), spec, func(_ context.Context, inv mcpclient.Inspection) (*mcpclient.Invocation, error) {
+		count++
+		c.Assert(inv.Tools, qt.HasLen, 2)
+		d := inv.Tools[0].Current
+		c.Assert(d.ReadOnly, qt.IsTrue)
+		c.Assert(d.Destructive, qt.IsFalse)
+		c.Assert(d.ExplicitWrite, qt.IsFalse)
+		c.Assert(d.Digest, qt.Matches, `[a-f0-9]{64}`)
+		c.Assert(inv.Tools[1].Current.ExplicitWrite, qt.IsFalse)
+		encoded, merr := json.Marshal(inv)
+		c.Assert(merr, qt.IsNil)
+		c.Assert(strings.Contains(string(encoded), d.Digest), qt.IsFalse)
+		c.Assert(d.Schema, qt.Equals, `{"type":"object"}`)
+		return &mcpclient.Invocation{Name: d.Name, Arguments: map[string]any{}}, nil
+	})
+	c.Assert(err, qt.IsNil)
+	c.Assert(string(data), qt.Equals, "read result")
+	c.Assert(count, qt.Equals, 1)
+	assertLaunches(t, launches, "start\ntool called\n")
+	for _, stop := range []error{nil, errors.New("changed classification")} {
+		data, err = mcpclient.VisitStdio(t.Context(), spec, func(context.Context, mcpclient.Inspection) (*mcpclient.Invocation, error) {
+			return nil, stop
+		})
+		c.Assert(err, qt.ErrorIs, stop)
+		c.Assert(data, qt.IsNil)
+	}
+	assertLaunches(t, launches, "start\ntool called\n"+strings.Repeat("start\n", 2))
+	_, err = mcpclient.VisitHTTP(t.Context(), "http://invalid", "canary", http.DefaultTransport, nil)
+	c.Assert(err, qt.IsNotNil)
 }

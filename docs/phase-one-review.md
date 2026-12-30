@@ -33,7 +33,7 @@ Use the [1A exit scenario](roadmap.md) as the acceptance test. Build from source
 | [P1-16 · #20](https://github.com/stokaro/taskline/issues/20) | Open | [Installed CLIs](../internal/platform/installedcli/probe_test.go) — Version and executable probes are bounded | Prove isolated profile execution, validated results and cancellation before enabling unattended reads |
 | [P1-17 · #21](https://github.com/stokaro/taskline/issues/21) | Open | [AI capture](../internal/storage/sqlite/analysis_cache_test.go) — Cached analysis is bounded and fenced across restore | Exercise evidence-backed titles, priority overrides and invalidation through the native review flow |
 | [P1-22 · #54](https://github.com/stokaro/taskline/issues/54) | Open | [Note assistance](../internal/storage/sqlite/collection_guide_test.go) — Off and Remind work without a provider. The checklist survives replay and restore | Exercise Gather with scoped evidence and failure recovery |
-| [P1-23 · #53](https://github.com/stokaro/taskline/issues/53) | Open | [External MCP](../internal/transport/mcpclient/inspect_test.go) — Stdio and HTTPS probes inspect available tools | Verify persistent registration, tool permissions and bounded use in model runs |
+| [P1-23 · #53](https://github.com/stokaro/taskline/issues/53) | Open | [External MCP](mcp-connections.md) — Owner-managed stdio and HTTPS connections, bounded model calls and exact write review | Verify the authorization handoff and Keychain on the installed Mac |
 
 ## 1C · Maintained context
 

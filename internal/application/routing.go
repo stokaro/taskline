@@ -19,10 +19,14 @@ const MaxRoutedTasks = 100
 // carries, in the order it sends them, and who runs it, with which model
 // and endpoint.
 type RouteTasks struct {
-	Reanalysis string
-	Workspace  domain.WorkspaceID
-	Tasks      []domain.TaskID
-	Proposal   ProposalSelection
+	// MCP selects one owner-configured connection for a bounded API tool run.
+	MCP domain.SourceConnectionID
+	// ToolContent is the inventory or result read by the core, never a client parameter.
+	ToolContent string
+	Reanalysis  string
+	Workspace   domain.WorkspaceID
+	Tasks       []domain.TaskID
+	Proposal    ProposalSelection
 	// Principal is the execution principal the call runs for.
 	Principal domain.PrincipalID
 	Model     string
@@ -70,6 +74,16 @@ func (s *Service) RouteTasks(ctx context.Context, actor Actor, q RouteTasks) (Ta
 		notes, err := routedNotes(ctx, tx, q)
 		if err != nil {
 			return err
+		}
+		if !q.MCP.IsZero() {
+			if !actor.Client.IsZero() || !q.Proposal.ID.IsZero() {
+				return ErrForbidden
+			}
+			extra, routeErr := mcpNote(ctx, tx, q.Workspace, q.MCP, q.ToolContent, notes)
+			if routeErr != nil {
+				return routeErr
+			}
+			notes = append(notes, extra)
 		}
 		creds, err := tx.CredentialEligibilities(ctx, q.Workspace)
 		if err != nil {
@@ -138,8 +152,8 @@ func (s *Service) verifyAnalysisResult(
 }
 
 func verifyAnalysisNotes(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, notes []keyrouting.Note) error {
-	for _, sent := range notes {
-		now, err := currentAnalysisNote(ctx, tx, ws, sent.ID)
+	for i, sent := range notes {
+		now, err := currentRoutedNote(ctx, tx, ws, notes, i)
 		if err != nil {
 			return err
 		}

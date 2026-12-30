@@ -13,6 +13,7 @@ func (ReanalysisReason) Enum() []string { return []string{"review", "model_chang
 
 // AnalysisParams selects existing notes and an endpoint registered for a key.
 type AnalysisParams struct {
+	MCP              string           `json:"mcp_connection_id,omitzero" jsonschema:"format=uuid"`
 	Reanalysis       ReanalysisReason `json:"reanalysis,omitzero"`
 	ContextRevision  int64            `json:"context_revision,omitzero" jsonschema:"minimum=1"`
 	ProposalID       string           `json:"proposal_id,omitzero" jsonschema:"format=uuid"`
@@ -44,16 +45,19 @@ func (AnalysisState) Enum() []string {
 // AnalysisResult carries a verified excerpt or an explicit reason no
 // excerpt is available. Usage is the conservative total across attempts.
 type AnalysisResult struct {
-	ProposalID       string        `json:"proposal_id,omitzero" jsonschema:"format=uuid"`
-	EvidenceID       string        `json:"evidence_id,omitzero" jsonschema:"format=uuid"`
-	EvidenceRevision int64         `json:"evidence_revision,omitzero" jsonschema:"minimum=1"`
-	State            AnalysisState `json:"state"`
-	TaskID           string        `json:"task_id,omitzero" jsonschema:"format=uuid"`
-	Excerpt          string        `json:"excerpt,omitzero" jsonschema:"maxLength=320"`
-	Confidence       string        `json:"confidence,omitzero"`
-	RunID            string        `json:"run_id,omitzero" jsonschema:"format=uuid"`
-	Attempts         int           `json:"attempts"`
-	ChargedTokens    int64         `json:"charged_tokens"`
-	DeferredReason   string        `json:"deferred_reason,omitzero"`
-	NextRetryAt      time.Time     `json:"next_retry_at,omitzero"`
+	MCP                string        `json:"mcp_connection_id,omitzero" jsonschema:"format=uuid"`
+	CallID             string        `json:"call_id,omitzero"`
+	SourceOrganization string        `json:"source_organization_id,omitzero" jsonschema:"format=uuid"`
+	ProposalID         string        `json:"proposal_id,omitzero" jsonschema:"format=uuid"`
+	EvidenceID         string        `json:"evidence_id,omitzero" jsonschema:"format=uuid"`
+	EvidenceRevision   int64         `json:"evidence_revision,omitzero" jsonschema:"minimum=1"`
+	State              AnalysisState `json:"state"`
+	TaskID             string        `json:"task_id,omitzero" jsonschema:"format=uuid"`
+	Excerpt            string        `json:"excerpt,omitzero" jsonschema:"maxLength=320"`
+	Confidence         string        `json:"confidence,omitzero"`
+	RunID              string        `json:"run_id,omitzero" jsonschema:"format=uuid"`
+	Attempts           int           `json:"attempts"`
+	ChargedTokens      int64         `json:"charged_tokens"`
+	DeferredReason     string        `json:"deferred_reason,omitzero"`
+	NextRetryAt        time.Time     `json:"next_retry_at,omitzero"`
 }

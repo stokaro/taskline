@@ -59,6 +59,12 @@ func (r *recorder) AddSource(_ context.Context, _ application.Actor, cmd applica
 	return r.done("AddSource", cmd)
 }
 
+func (r *recorder) MCPSource(ctx context.Context, a application.Actor, ws domain.WorkspaceID,
+	id domain.SourceConnectionID,
+) (domain.SourceConnection, error) {
+	return r.GetSourceConnection(ctx, a, ws, id)
+}
+
 func (r *recorder) GetSourceConnection(
 	_ context.Context, _ application.Actor, ws domain.WorkspaceID, id domain.SourceConnectionID,
 ) (domain.SourceConnection, error) {
@@ -398,6 +404,7 @@ func succeeding() []exchange {
 	return []exchange{
 		{ipc.MethodSourcesList, ""},
 		{ipc.MethodSourcesMetrics, ""},
+		{ipc.MethodSourcesMCP, `,"connection_id":"` + recordedID + `","action":"status"`},
 		{ipc.MethodSourcesRuns, withSource},
 		{ipc.MethodSourcesSetSchedule, scheduleParams("3600")},
 		{ipc.MethodSourcesRefresh, withKey + withSource},

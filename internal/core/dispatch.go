@@ -84,6 +84,7 @@ const (
 	excerptMode analysisMode = iota
 	flowDraftMode
 	proposalMode
+	toolMode
 )
 
 func (r dispatchRequest) modelRequest() (inference.Request, error) {
@@ -98,6 +99,9 @@ func (r dispatchRequest) modelRequest() (inference.Request, error) {
 	system, name, schema := excerptSystem, "taskline_excerpt_v1", excerptSchema
 	if r.mode == proposalMode {
 		system += "\nOnly the first note is source evidence. A second note is context only. Quote only the first note or abstain."
+	}
+	if r.mode == toolMode {
+		system, name, schema = toolSystem, "taskline_tool_v1", toolSchema
 	}
 	if r.mode == flowDraftMode {
 		system, name, schema = flowDraftSystem, "taskline_flow_draft_v1", flowDraftSchema

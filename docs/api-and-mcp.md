@@ -244,6 +244,8 @@ Set a schedule with `taskline source schedule CONNECTION_ID RESOURCE --every 1h 
 Use `taskline source refresh CONNECTION_ID RESOURCE` to request a run.
 `taskline proposal list` shows pending proposals and their evidence. Pass the reviewed revision to `taskline proposal accept ID --revision N` or `taskline proposal dismiss ID --revision N`.
 
+The local owner manages a registered MCP identity with [`sources.mcp`](mcp-connections.md). The action selects configure, status, login, refresh, set, history, approve, decline or remove. Only configure takes a base64-encoded private profile. History and login return private data. A registered MCP client cannot call this method, even with admin scope. For task excerpts the owner can pass `mcp_connection_id` to `analysis.excerpt` to request one external tool selection.
+
 The owner can use `sources.add` to register a connection and its acquisition profile together. A replay keeps both IDs. Set the connector token separately with `sources.set_token`, which returns connection metadata. These methods require admin scope.
 
 For GitHub.com, register the stable numeric ID of the account that owns the token. Add `--organization ID` for an organization source. This example uses a synthetic account and repository.

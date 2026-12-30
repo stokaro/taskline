@@ -38,6 +38,9 @@ func (s *Server) suggestFlow(ctx context.Context, actor application.Actor, param
 	if err != nil {
 		return nil, err
 	}
+	if !query.MCP.IsZero() {
+		return nil, domain.Invalid("mcp_connection_id", domain.ReasonInvalidValue, "select a tool only for excerpts")
+	}
 	if query.Reanalysis != "" {
 		return nil, domain.Invalid("reanalysis", domain.ReasonInvalidValue, "re-analysis applies only to excerpts")
 	}
@@ -81,6 +84,11 @@ func analysisQuery(actor application.Actor, params jsontext.Value) (application.
 	if err != nil {
 		return application.RouteTasks{}, err
 	}
+	if p.MCP != "" {
+		if toolErr := selectMCP(p, &query); toolErr != nil {
+			return application.RouteTasks{}, toolErr
+		}
+	}
 	for _, value := range p.TaskIDs {
 		id, idErr := domain.ParseTaskID(value)
 		if idErr != nil {
@@ -105,4 +113,14 @@ func analysisProposal(p ipc.AnalysisParams) (application.ProposalSelection, erro
 		ID: id, Revision: domain.Revision(p.ProposalRevision), EvidenceRevision: domain.Revision(p.EvidenceRevision),
 		ContextRevision: domain.Revision(p.ContextRevision),
 	}, nil
+}
+
+func selectMCP(p ipc.AnalysisParams, query *application.RouteTasks) error {
+	id, err := domain.ParseSourceConnectionID(p.MCP)
+	_, installed := ipc.InstalledSource(p.Endpoint)
+	if err != nil || installed || !query.Proposal.ID.IsZero() || len(p.TaskIDs) == 0 {
+		return domain.Invalid("mcp_connection_id", domain.ReasonInvalidValue, "select a connection, tasks and an API endpoint")
+	}
+	query.MCP = id
+	return nil
 }

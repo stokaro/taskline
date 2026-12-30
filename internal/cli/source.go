@@ -15,7 +15,7 @@ func sourceCmd(env Env) *cobra.Command {
 	cmd := &cobra.Command{Use: "source", Short: "Manage source connections and collection"}
 	cmd.AddCommand(sourceAddCmd(env), sourceSetTokenCmd(env), sourceListCmd(env),
 		sourceRunsCmd(env), sourceScheduleCmd(env), sourceRefreshCmd(env),
-		sourceCLIProbeCmd(env), sourceMCPProbeCmd(env), sourceMCPHTTPProbeCmd(env))
+		sourceCLIProbeCmd(env), sourceMCPManageCmd(env), sourceMCPProbeCmd(env), sourceMCPHTTPProbeCmd(env))
 	return cmd
 }
 

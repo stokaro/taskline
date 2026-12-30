@@ -73,6 +73,8 @@ On 2026-12-30 the SQLite fixtures exercised these paths with synthetic evidence.
 | `TestContextDigestPerChannelReceiptsAreNeverAcknowledgements`, `TestContextSeenAcknowledgesOnlyWhatWasExposed` | An accepted delivery and a read receipt are independent. Exact exposure bounds acknowledgement. |
 | `TestAttentionBoundsRoutineDigestsAcrossChannelsWithoutDroppingAny`, `TestAttentionRetryKeepsItsAdmissionAfterAnAmbiguousOutcome` | Four distinct batches can start in a rolling hour across five channels. Retrying an uncertain delivery retains its original admission. |
 
+The [MCP verification suite](../../internal/connectors/mcpaccess/manager_internal_test.go) uses isolated stdio processes, a [TLS authorization server](../../internal/connectors/mcpaccess/oauth_internal_test.go) and [a model fixture](../../internal/core/mcp_analysis_internal_test.go). It covers consent, rotation, call arguments, revoked permissions and origin-aware key selection. The [catalog evidence](../mcp-connections.md#catalog-evidence) records the source projections and their limits.
+
 ## Verification by journey
 
 | Journey | Automated coverage on this branch | Outstanding release evidence |

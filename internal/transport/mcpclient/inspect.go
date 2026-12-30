@@ -14,6 +14,8 @@ import (
 	"unicode"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/stokaro/taskline/internal/mcptools"
 )
 
 const (
@@ -27,9 +29,10 @@ var toolName = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)
 
 // ToolDefinition describes an advertised tool without granting it access.
 type ToolDefinition struct {
-	Name         string `json:"name"`
-	ReadOnlyHint bool   `json:"read_only_hint"`
-	Definition   string `json:"definition_sha256"`
+	Name         string              `json:"name"`
+	ReadOnlyHint bool                `json:"read_only_hint"`
+	Definition   string              `json:"definition_sha256"`
+	Current      mcptools.Definition `json:"-"`
 }
 
 // Inspection is the bounded inventory of one selected external server.
@@ -82,7 +85,7 @@ func inspectStdio(ctx context.Context, spec Stdio, version string, call *readCal
 			out, err = Inspection{}, errors.New("could not close the MCP session")
 		}
 	}()
-	return describeSession(ctx, session, call)
+	return transport.describeSession(ctx, session, call)
 }
 
 func inspectionClient() *mcpsdk.Client {
@@ -93,7 +96,9 @@ func inspectionClient() *mcpsdk.Client {
 	})
 }
 
-func describeSession(ctx context.Context, session *mcpsdk.ClientSession, call *readCall) (Inspection, bool, error) {
+func (t *negotiatedTransport) describeSession(
+	ctx context.Context, session *mcpsdk.ClientSession, call *readCall,
+) (Inspection, bool, error) {
 	init := session.InitializeResult()
 	if init == nil || init.ProtocolVersion != modernProtocol && init.ProtocolVersion != legacyProtocol {
 		return Inspection{}, false, errors.New("the MCP launcher negotiated an unsupported revision")
@@ -102,16 +107,15 @@ func describeSession(ctx context.Context, session *mcpsdk.ClientSession, call *r
 	if name := init.ServerInfo; name != nil {
 		out.ServerName, out.ServerVersion = displayIdentity(name.Name), displayIdentity(name.Version)
 	}
-	if init.Capabilities == nil || init.Capabilities.Tools == nil {
-		return out, false, nil
+	if init.Capabilities != nil && init.Capabilities.Tools != nil {
+		tools, err := t.inspectTools(ctx, session)
+		if err != nil {
+			return Inspection{}, false, err
+		}
+		out.Tools = tools
 	}
-	tools, err := inspectTools(ctx, session)
-	if err != nil {
-		return Inspection{}, false, err
-	}
-	out.Tools = tools
 	if call != nil {
-		return out, false, call.invoke(ctx, session, tools)
+		return out, false, call.invoke(ctx, session, out)
 	}
 	return out, false, nil
 }
@@ -123,7 +127,7 @@ func displayIdentity(text string) string {
 	return text
 }
 
-func inspectTools(ctx context.Context, session *mcpsdk.ClientSession) ([]ToolDefinition, error) {
+func (t *negotiatedTransport) inspectTools(ctx context.Context, session *mcpsdk.ClientSession) ([]ToolDefinition, error) {
 	tools, cursors := map[string]bool{}, map[string]bool{}
 	out := []ToolDefinition{}
 	var cursor string
@@ -136,7 +140,7 @@ func inspectTools(ctx context.Context, session *mcpsdk.ClientSession) ([]ToolDef
 			return nil, errors.New("the MCP tool list exceeded its bounds or repeated a cursor")
 		}
 		for _, tool := range page.Tools {
-			def, err := summarizeTool(tool)
+			def, err := t.summarizeTool(tool)
 			if err != nil || tools[def.Name] {
 				return nil, errors.New("the MCP server advertised an invalid or repeated tool")
 			}
@@ -153,11 +157,11 @@ func inspectTools(ctx context.Context, session *mcpsdk.ClientSession) ([]ToolDef
 	return nil, errors.New("the MCP tool list exceeded its page limit")
 }
 
-func summarizeTool(t *mcpsdk.Tool) (ToolDefinition, error) {
-	if t == nil || !toolName.MatchString(t.Name) {
+func (t *negotiatedTransport) summarizeTool(tool *mcpsdk.Tool) (ToolDefinition, error) {
+	if tool == nil || !toolName.MatchString(tool.Name) {
 		return ToolDefinition{}, errors.New("invalid MCP tool name")
 	}
-	fields, ok := t.InputSchema.(map[string]any)
+	fields, ok := tool.InputSchema.(map[string]any)
 	if kind, valid := fields["type"].(string); !ok || !valid || kind != "object" {
 		return ToolDefinition{}, errors.New("invalid MCP tool input schema")
 	}
@@ -166,12 +170,16 @@ func summarizeTool(t *mcpsdk.Tool) (ToolDefinition, error) {
 		Description string
 		Input       any
 		Annotations *mcpsdk.ToolAnnotations
-	}{t.Name, t.Description, fields, t.Annotations}, json.Deterministic(true))
+	}{tool.Name, tool.Description, fields, tool.Annotations}, json.Deterministic(true))
 	if err != nil {
 		return ToolDefinition{}, err
 	}
 	digest := sha256.Sum256(encoded)
-	read := t.Annotations != nil && t.Annotations.ReadOnlyHint &&
-		(t.Annotations.DestructiveHint == nil || !*t.Annotations.DestructiveHint)
-	return ToolDefinition{Name: t.Name, ReadOnlyHint: read, Definition: hex.EncodeToString(digest[:])}, nil
+	read := tool.Annotations != nil && tool.Annotations.ReadOnlyHint &&
+		(tool.Annotations.DestructiveHint == nil || !*tool.Annotations.DestructiveHint)
+	current, err := t.definition(tool, fields)
+	if err != nil {
+		return ToolDefinition{}, err
+	}
+	return ToolDefinition{Name: tool.Name, ReadOnlyHint: read, Definition: hex.EncodeToString(digest[:]), Current: current}, nil
 }

@@ -500,6 +500,10 @@
           "minimum": 1,
           "type": "integer"
         },
+        "mcp_connection_id": {
+          "format": "uuid",
+          "type": "string"
+        },
         "model": {
           "maxLength": 200,
           "minLength": 1,
@@ -542,6 +546,9 @@
         "attempts": {
           "type": "integer"
         },
+        "call_id": {
+          "type": "string"
+        },
         "charged_tokens": {
           "type": "integer"
         },
@@ -563,6 +570,10 @@
           "maxLength": 320,
           "type": "string"
         },
+        "mcp_connection_id": {
+          "format": "uuid",
+          "type": "string"
+        },
         "next_retry_at": {
           "format": "date-time",
           "type": "string"
@@ -572,6 +583,10 @@
           "type": "string"
         },
         "run_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "source_organization_id": {
           "format": "uuid",
           "type": "string"
         },
@@ -4420,6 +4435,256 @@
         "condition",
         "current_state",
         "alert_enabled"
+      ],
+      "type": "object"
+    },
+    "MCPCall": {
+      "properties": {
+        "arguments": {
+          "type": "string"
+        },
+        "classification": {
+          "type": "string"
+        },
+        "definition_sha256": {
+          "type": "string"
+        },
+        "generation": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "scope": {
+          "$ref": "#/$defs/MCPScope"
+        },
+        "state": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "classification",
+        "arguments",
+        "definition_sha256",
+        "generation",
+        "scope",
+        "state"
+      ],
+      "type": "object"
+    },
+    "MCPEvent": {
+      "properties": {
+        "change": {
+          "type": "string"
+        },
+        "classification": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "change",
+        "classification"
+      ],
+      "type": "object"
+    },
+    "MCPHints": {
+      "properties": {
+        "destructive": {
+          "type": "boolean"
+        },
+        "explicit_write": {
+          "type": "boolean"
+        },
+        "read_only": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "MCPParams": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "call_id": {
+          "type": "string"
+        },
+        "classification": {
+          "type": "string"
+        },
+        "connection_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "profile": {
+          "type": "string"
+        },
+        "tool": {
+          "type": "string"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "connection_id",
+        "action"
+      ],
+      "type": "object"
+    },
+    "MCPPermission": {
+      "properties": {
+        "classification": {
+          "type": "string"
+        },
+        "definition_sha256": {
+          "type": "string"
+        },
+        "hints": {
+          "$ref": "#/$defs/MCPHints"
+        },
+        "missing": {
+          "type": "boolean"
+        },
+        "name": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "definition_sha256",
+        "classification",
+        "source",
+        "hints"
+      ],
+      "type": "object"
+    },
+    "MCPPolicy": {
+      "properties": {
+        "tools": {
+          "items": {
+            "$ref": "#/$defs/MCPPermission"
+          },
+          "type": "array"
+        },
+        "version": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "version",
+        "tools"
+      ],
+      "type": "object"
+    },
+    "MCPResult": {
+      "properties": {
+        "authorization_url": {
+          "type": "string"
+        },
+        "history": {
+          "items": {
+            "$ref": "#/$defs/MCPCall"
+          },
+          "type": "array"
+        },
+        "status": {
+          "$ref": "#/$defs/MCPStatus"
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "type": "object"
+    },
+    "MCPScope": {
+      "properties": {
+        "credential": {
+          "type": "string"
+        },
+        "inputs": {
+          "type": "string"
+        },
+        "run": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "run",
+        "credential",
+        "inputs"
+      ],
+      "type": "object"
+    },
+    "MCPStatus": {
+      "properties": {
+        "authorized": {
+          "type": "boolean"
+        },
+        "collect_tool": {
+          "type": "string"
+        },
+        "connected": {
+          "type": "boolean"
+        },
+        "health": {
+          "type": "string"
+        },
+        "last_error": {
+          "type": "string"
+        },
+        "notifications": {
+          "items": {
+            "$ref": "#/$defs/MCPEvent"
+          },
+          "type": "array"
+        },
+        "pinned": {
+          "type": "boolean"
+        },
+        "policy": {
+          "$ref": "#/$defs/MCPPolicy"
+        },
+        "protocol": {
+          "type": "string"
+        },
+        "sequence": {
+          "type": "integer"
+        },
+        "server_version": {
+          "type": "string"
+        },
+        "transport": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "connected",
+        "health",
+        "policy",
+        "notifications",
+        "sequence"
       ],
       "type": "object"
     },
@@ -8701,6 +8966,10 @@
       "sources.list": {
         "params": "#/$defs/ListSourcesParams",
         "result": "#/$defs/ListSourcesResult"
+      },
+      "sources.mcp": {
+        "params": "#/$defs/MCPParams",
+        "result": "#/$defs/MCPResult"
       },
       "sources.metrics": {
         "params": "#/$defs/SourceMetricsParams",

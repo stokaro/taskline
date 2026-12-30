@@ -284,6 +284,8 @@ extension IPC {
         case remindersDelete = "reminders.delete"
         case alertsList = "alerts.list"
         case sourcesList = "sources.list"
+        case sourcesAdd = "sources.add"
+        case sourcesMCP = "sources.mcp"
         case sourcesRuns = "sources.runs"
         case sourcesRefresh = "sources.refresh"
         case sourcesSetSchedule = "sources.set_schedule"

@@ -1,0 +1,36 @@
+[
+  {
+    "endpoint": "https://api.githubcopilot.com/mcp/",
+    "tool": "get_me",
+    "inputSchema": {"type":"object","properties":{}},
+    "readOnlyHint": true
+  },
+  {
+    "command": "/opt/homebrew/bin/npx",
+    "args": ["-y","@modelcontextprotocol/server-slack@0.6.2"],
+    "tool": "slack_list_channels",
+    "inputSchema": {"type":"object","properties":{"limit":{"type":"number","default":100},"cursor":{"type":"string"}}},
+    "fixed": {"limit":100}
+  },
+  {
+    "command": "/usr/local/bin/npx",
+    "args": ["-y","@tacticlaunch/mcp-linear@1.4.6"],
+    "tool": "linear_getViewer",
+    "inputSchema": {"type":"object","properties":{}},
+    "readOnlyHint": true
+  },
+  {
+    "command": "/opt/homebrew/bin/npx",
+    "args": ["-y","@gongrzhe/server-gmail-autoauth-mcp@1.1.11"],
+    "tool": "list_email_labels",
+    "inputSchema": {"type":"object","properties":{},"additionalProperties":false}
+  },
+  {
+    "command": "/usr/local/bin/uvx",
+    "args": ["mcp-atlassian==0.25.2"],
+    "tool": "jira_get_all_projects",
+    "inputSchema": {"type":"object","properties":{"include_archived":{"default":false,"type":"boolean"}}},
+    "readOnlyHint": true,
+    "fixed": {"include_archived":false}
+  }
+]
