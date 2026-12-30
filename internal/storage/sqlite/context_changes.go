@@ -39,21 +39,20 @@ func (t txn) AppendEvidenceContextChanges(ctx context.Context, ws domain.Workspa
 }
 
 func (t txn) UnseenContextChanges(ctx context.Context, q application.ContextChangeQuery) ([]application.ContextChange, error) {
-	return queryAll(ctx, t.tx, "list unseen context changes", scanContextChange, `
-          SELECT c.sequence, c.item_id, c.item_revision, c.recorded_at, c.source_evidence_id, c.source_revision,
-                 COALESCE(f.action,''), COALESCE(f.reason,''), f.defer_until
-          FROM context_changes AS c
-          LEFT JOIN context_feedback AS f ON f.sequence=(
-              SELECT latest.sequence FROM context_feedback AS latest
-              WHERE latest.workspace_id=c.workspace_id AND latest.principal_id=?
-                AND latest.change_sequence=c.sequence ORDER BY latest.sequence DESC LIMIT 1)
-          WHERE c.workspace_id = ? AND c.target_kind = ? AND c.target_id = ? AND c.sequence > ?
-            AND NOT EXISTS (SELECT 1 FROM context_change_reads AS r
-              WHERE r.workspace_id = c.workspace_id AND r.change_sequence = c.sequence AND r.principal_id = ?
-                AND r.seen_at IS NOT NULL)
-          AND COALESCE(f.action='suppress' OR (f.action='defer' AND f.defer_until>?),0)=?
-          ORDER BY c.sequence LIMIT ?`, q.Principal.String(), q.Workspace.String(), q.Target.Kind(), q.Target.ID(), q.After,
-		q.Principal.String(), formatTime(q.AsOf), q.Held, q.Limit)
+	const query = `WITH choices AS (
+ SELECT c.*,coalesce(` + changeTreatment + `,'') AS treatment, f.action, f.reason AS exact_reason, f.defer_until,
+    coalesce(topic.reason,source.reason,'') AS rule_reason
+ FROM context_changes c ` + attentionForChange + `
+ WHERE c.workspace_id=?1 AND c.target_kind=?4 AND c.target_id=?5 AND c.sequence>?6
+ AND NOT EXISTS (SELECT 1 FROM context_change_reads AS r
+  WHERE r.workspace_id=c.workspace_id AND r.change_sequence=c.sequence AND r.principal_id=?2 AND r.seen_at IS NOT NULL))
+ SELECT sequence,item_id,item_revision,recorded_at,source_evidence_id,source_revision,treatment,
+   CASE WHEN action=treatment THEN exact_reason WHEN treatment<>'' AND ?9 THEN rule_reason ELSE '' END,
+   CASE WHEN treatment='defer' THEN defer_until END
+ FROM choices WHERE (treatment IN ('suppress','defer','digest'))=?7 ORDER BY sequence LIMIT ?8`
+	return queryAll(ctx, t.tx, "list unseen context changes", scanContextChange, query,
+		q.Workspace.String(), q.Principal.String(), formatTime(q.AsOf),
+		q.Target.Kind(), q.Target.ID(), q.After, q.Held, q.Limit, q.PrivateReasons)
 }
 
 func scanContextChange(row scanner) (application.ContextChange, error) {

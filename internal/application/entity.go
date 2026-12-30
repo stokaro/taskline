@@ -103,6 +103,8 @@ func (r MutationResult) Task() domain.Task {
 // tests take their list of command types from it.
 func receiptResults() map[string]func([]byte) (Entity, error) {
 	return map[string]func([]byte) (Entity, error){
+		CommandMergeTasks:    decodeTaskEntity,
+		CommandSplitTasks:    decodeTaskEntity,
 		CommandCreateTask:    decodeTaskEntity,
 		CommandUpdateTask:    decodeTaskEntity,
 		CommandCompleteTask:  decodeTaskEntity,
@@ -147,6 +149,7 @@ func receiptResults() map[string]func([]byte) (Entity, error) {
 		CommandResumeContext:     decodeContextEntity,
 		CommandRecordContextItem: decodeContextItemEntity,
 		CommandMarkContextSeen:   decodeContextSeenEntity,
+		CommandSetAttention:      decodeAttention,
 		CommandContextFeedback:   decodeContextSeenEntity,
 		CommandSetReview:         decodeReviewEntity,
 		CommandResolveReview:     decodeReviewEntity,

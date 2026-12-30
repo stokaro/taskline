@@ -4,11 +4,13 @@ import TasklineKit
 struct ContextItemsSection: View {
     let target: ContextRef
     let snapshot: IPC.ContextSnapshot?
+    let refreshCard: () async -> Void
     @Environment(TaskStore.self) private var store
     @State private var expanded = false
     @State private var loaded = false
     @State private var items: [IPC.ContextItemView] = []
     @State private var more = false
+    @State private var pendingRefresh = false
     @State private var problem: String?
     @State private var loading = false
     @State private var draft: Draft?
@@ -30,6 +32,16 @@ struct ContextItemsSection: View {
             }
             .padding(.top, 6)
         }
+        .onChange(of: snapshot) {
+            loaded = false
+            if expanded {
+                if loading {
+                    pendingRefresh = true
+                } else {
+                    Task { await load() }
+                }
+            }
+        }
         .task(id: expanded) {
             if expanded && !loaded { await load() }
         }
@@ -41,11 +53,13 @@ struct ContextItemsSection: View {
                 HStack(alignment: .top, spacing: 8) {
                     statement(view)
                     Spacer(minLength: 8)
-                    Button("Review…") {
-                        problem = nil
-                        draft = Draft(item: view.item)
+                    if view.item.statement.keepField != nil {
+                        Button("Retract…") { beginReview(view.item) }
+                            .accessibilityIdentifier("context.fact.retract")
+                    } else {
+                        Button("Review…") { beginReview(view.item) }
+                            .accessibilityLabel(Text("Review \(view.item.statement.text)"))
                     }
-                    .accessibilityLabel(Text("Review \(view.item.statement.text)"))
                 }
             }
             HStack {
@@ -60,6 +74,11 @@ struct ContextItemsSection: View {
             }
             .disabled(loading)
         }
+    }
+
+    private func beginReview(_ item: IPC.ContextItem) {
+        problem = nil
+        draft = Draft(item: item)
     }
 
     private var visibleItems: [IPC.ContextItemView] {
@@ -77,7 +96,9 @@ struct ContextItemsSection: View {
             Picker("Interpretation", selection: draftBinding(\.statement.state, default: .proposed)) {
                 ForEach(IPC.ContextItemState.allCases, id: \.self) { Text(stateTitle($0)).tag($0) }
             }
+            .disabled(draft?.item?.statement.keepField != nil)
             TextField("Fact or Decision", text: draftBinding(\.statement.text, default: ""), axis: .vertical)
+                .disabled(draft?.item?.statement.keepField != nil)
                 .lineLimit(2...5)
                 .accessibilityIdentifier("context.fact.text")
             TextField("Reason", text: reasonBinding, axis: .vertical).lineLimit(1...3)
@@ -119,6 +140,7 @@ struct ContextItemsSection: View {
             Text(view.item.statement.text).textSelection(.enabled)
             Text("\(stateTitle(view.item.statement.state)) · \(verificationTitle(view.verification))")
                 .font(.caption).foregroundStyle(Color(.secondaryText))
+            ContextWindowLabel(view: view)
             if let reason = view.item.statement.reason { Text(reason).font(.caption) }
         }
     }
@@ -126,7 +148,13 @@ struct ContextItemsSection: View {
     private func load(after id: String? = nil) async {
         guard !loading else { return }
         loading = true
-        defer { loading = false }
+        defer {
+            loading = false
+            if pendingRefresh {
+                pendingRefresh = false
+                Task { await load() }
+            }
+        }
         do {
             let page = try await store.contextItems(for: target, after: id)
             if Task.isCancelled { return }
@@ -148,7 +176,9 @@ struct ContextItemsSection: View {
             try await store.recordContextItem(draft.statement, for: target, replacing: draft.item, key: key)
             self.draft = nil
             loading = false
+            pendingRefresh = false
             await load()
+            await refreshCard()
         } catch let error as CallError where error.code == .revisionConflict {
             loading = false
             problem = String(localized: "The fact or its evidence changed. Review the current version before saving.")
@@ -186,17 +216,10 @@ struct ContextItemsSection: View {
 
         init(item: IPC.ContextItem?) {
             self.item = item
-            statement = item?.statement ?? .init(kind: .fact, state: .current, text: "")
+            statement = item?.statement.reviewDraft() ?? .init(kind: .fact, state: .current, text: "")
         }
 
-        var canSave: Bool {
-            guard !statement.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
-            switch statement.state {
-            case .current, .proposed: return true
-            case .disputed, .superseded, .retracted:
-                return !(statement.reason ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            }
-        }
+        var canSave: Bool { statement.canSaveReview }
 
         mutating func keyForAttempt() -> String {
             if let attempted, attempted != statement { key = UUID().uuidString.lowercased() }
@@ -227,6 +250,24 @@ struct ContextItemsSection: View {
         case .current: String(localized: "Verified")
         case .due: String(localized: "Needs Verification")
         case .unknown: String(localized: "Verification Unknown")
+        }
+    }
+}
+
+struct ContextWindowLabel: View {
+    let view: IPC.ContextItemView
+
+    var body: some View {
+        if view.outsideWindow == "future", let from = view.item.statement.effectiveFrom {
+            LabeledContent("Applies From") {
+                Text(from.date, format: .dateTime.year().month().day().hour().minute())
+            }
+            .font(.caption)
+        } else if view.outsideWindow == "expired", let until = view.item.statement.effectiveUntil {
+            LabeledContent("Expired On") {
+                Text(until.date, format: .dateTime.year().month().day().hour().minute())
+            }
+            .font(.caption)
         }
     }
 }

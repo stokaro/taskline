@@ -18,7 +18,7 @@ func analysisFingerprint(q application.RouteTasks, notes []keyrouting.Note, call
 		MaxTokens                                                             int
 		Notes                                                                 [sha256.Size]byte
 	}{
-		Version: "excerpt-policy-1", Workspace: q.Workspace.String(), Principal: q.Principal.String(),
+		Version: "excerpt-policy-2", Workspace: q.Workspace.String(), Principal: q.Principal.String(),
 		Model: q.Model, Endpoint: q.Endpoint, System: call.System, Schema: call.Schema.Name, Shape: string(call.Schema.JSON),
 		MaxTokens: call.MaxOutputTokens, Notes: keyrouting.NoteDigest(notes),
 	})

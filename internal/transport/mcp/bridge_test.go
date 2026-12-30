@@ -198,6 +198,14 @@ func TestToolsListSnapshot(t *testing.T) {
 			"workspace_id": wsID, "idempotency_key": wsID, "title": "t", "excerpt": "e", "details": "d", "urgency": "urgent",
 			"pinned": true, "group_id": wsID, "after_id": nil,
 		},
+		mcp.ToolTasksMerge: {
+			"workspace_id": wsID, "idempotency_key": wsID, "id": wsID, "expected_revision": 1,
+			"member_id": wsID, "member_revision": 1, "member_plan": "plan", "keep_canonical": true,
+		},
+		mcp.ToolTasksSplit: {
+			"workspace_id": wsID, "idempotency_key": wsID, "id": wsID, "expected_revision": 2,
+			"member_id": wsID, "member_revision": 2,
+		},
 		mcp.ToolTasksMove: {
 			"workspace_id": wsID, "idempotency_key": wsID, "id": wsID, "expected_revision": 3, "group_id": nil, "after_id": wsID,
 		},

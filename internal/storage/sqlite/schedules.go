@@ -58,7 +58,8 @@ func (t txn) SourceTaskPriority(
 	    SELECT task.id, task.pinned, task.deadline_overdue_at
 	      FROM available AS e
 	      JOIN capture_proposals AS p ON p.workspace_id = e.workspace_id AND p.evidence_id = e.id AND p.state = 'accepted'
-	      JOIN tasks AS task ON task.workspace_id = p.workspace_id AND task.id = p.task_id
+	      LEFT JOIN task_aliases a ON a.workspace_id=p.workspace_id AND a.member_id=p.task_id
+ JOIN tasks AS task ON task.workspace_id = p.workspace_id AND task.id = COALESCE(a.canonical_id,p.task_id)
 	     WHERE task.status IN ('open', 'in_progress', 'waiting')
 	       AND task.archived_at IS NULL AND task.deleted_at IS NULL
 	)

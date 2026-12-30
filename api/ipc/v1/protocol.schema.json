@@ -132,6 +132,9 @@
         "content_level": {
           "$ref": "#/$defs/ContentLevel"
         },
+        "digest_cadence": {
+          "$ref": "#/$defs/DigestCadence"
+        },
         "direction": {
           "$ref": "#/$defs/ChannelDirection"
         },
@@ -510,6 +513,9 @@
           "minimum": 1,
           "type": "integer"
         },
+        "reanalysis": {
+          "$ref": "#/$defs/ReanalysisReason"
+        },
         "task_ids": {
           "items": {
             "type": "string"
@@ -757,6 +763,44 @@
         "unavailable_charged",
         "open",
         "reserved_tokens"
+      ],
+      "type": "object"
+    },
+    "AttentionRule": {
+      "properties": {
+        "reason": {
+          "maxLength": 200,
+          "type": "string"
+        },
+        "recorded_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "scope": {
+          "type": "string"
+        },
+        "subject_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "treatment": {
+          "type": "string"
+        },
+        "until": {
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "required": [
+        "scope",
+        "subject_id",
+        "revision",
+        "treatment",
+        "recorded_at"
       ],
       "type": "object"
     },
@@ -1022,6 +1066,9 @@
         "created_at": {
           "format": "date-time",
           "type": "string"
+        },
+        "digest_cadence": {
+          "$ref": "#/$defs/DigestCadence"
         },
         "direction": {
           "$ref": "#/$defs/ChannelDirection"
@@ -1812,6 +1859,13 @@
         "coverage_incomplete": {
           "type": "boolean"
         },
+        "gaps": {
+          "items": {
+            "$ref": "#/$defs/ContextGap"
+          },
+          "maxItems": 6,
+          "type": "array"
+        },
         "more": {
           "type": "boolean"
         }
@@ -1962,6 +2016,27 @@
       ],
       "type": "object"
     },
+    "ContextGap": {
+      "properties": {
+        "checked_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "provider": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "resource": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "reason"
+      ],
+      "type": "object"
+    },
     "ContextItem": {
       "properties": {
         "group_id": {
@@ -2027,6 +2102,9 @@
       "properties": {
         "item": {
           "$ref": "#/$defs/ContextItem"
+        },
+        "outside_window": {
+          "type": "string"
         },
         "verification": {
           "$ref": "#/$defs/ContextVerification"
@@ -2127,6 +2205,13 @@
           "maxItems": 6,
           "type": "array"
         },
+        "gaps": {
+          "items": {
+            "$ref": "#/$defs/ContextGap"
+          },
+          "maxItems": 6,
+          "type": "array"
+        },
         "knowledge": {
           "items": {
             "$ref": "#/$defs/ContextItemView"
@@ -2190,6 +2275,9 @@
           "maxItems": 12,
           "type": "array"
         },
+        "keep_field": {
+          "type": "string"
+        },
         "kind": {
           "$ref": "#/$defs/ContextItemKind"
         },
@@ -2199,6 +2287,10 @@
         },
         "state": {
           "$ref": "#/$defs/ContextItemState"
+        },
+        "task_revision": {
+          "minimum": 1,
+          "type": "integer"
         },
         "text": {
           "maxLength": 1000,
@@ -2822,6 +2914,15 @@
       ],
       "type": "object"
     },
+    "DigestCadence": {
+      "enum": [
+        "off",
+        "hourly",
+        "daily",
+        "weekly"
+      ],
+      "type": "string"
+    },
     "DismissProposalParams": {
       "additionalProperties": false,
       "properties": {
@@ -3350,6 +3451,46 @@
       ],
       "type": "object"
     },
+    "GetAttentionParams": {
+      "additionalProperties": false,
+      "properties": {
+        "revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "scope": {
+          "type": "string"
+        },
+        "subject_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "scope",
+        "subject_id"
+      ],
+      "type": "object"
+    },
+    "GetAttentionResult": {
+      "properties": {
+        "attention": {
+          "$ref": "#/$defs/AttentionRule"
+        },
+        "configured": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "configured"
+      ],
+      "type": "object"
+    },
     "GetContactParams": {
       "additionalProperties": false,
       "properties": {
@@ -3783,6 +3924,10 @@
     "ListChannelsParams": {
       "additionalProperties": false,
       "properties": {
+        "after_id": {
+          "format": "uuid",
+          "type": "string"
+        },
         "workspace_id": {
           "format": "uuid",
           "type": "string"
@@ -3801,6 +3946,10 @@
           },
           "maxItems": 20,
           "type": "array"
+        },
+        "next_id": {
+          "format": "uuid",
+          "type": "string"
         }
       },
       "required": [
@@ -4008,10 +4157,17 @@
           "format": "uuid",
           "type": "string"
         },
+        "attention": {
+          "type": "string"
+        },
         "limit": {
           "maximum": 50,
           "minimum": 1,
           "type": "integer"
+        },
+        "related_to": {
+          "format": "uuid",
+          "type": "string"
         },
         "states": {
           "items": {
@@ -4226,6 +4382,10 @@
         "proposal": {
           "$ref": "#/$defs/Proposal"
         },
+        "related_count": {
+          "minimum": 1,
+          "type": "integer"
+        },
         "review_group": {
           "maxLength": 64,
           "type": "string"
@@ -4412,6 +4572,9 @@
         },
         "affected_truncated": {
           "type": "boolean"
+        },
+        "attention": {
+          "$ref": "#/$defs/AttentionRule"
         },
         "channel": {
           "$ref": "#/$defs/Channel"
@@ -5073,6 +5236,13 @@
       ],
       "type": "object"
     },
+    "ReanalysisReason": {
+      "enum": [
+        "review",
+        "model_changed"
+      ],
+      "type": "string"
+    },
     "RecentContext": {
       "properties": {
         "archived_at": {
@@ -5223,6 +5393,9 @@
         },
         "idempotency_key": {
           "format": "uuid",
+          "type": "string"
+        },
+        "reevaluate": {
           "type": "string"
         },
         "resource": {
@@ -5627,6 +5800,10 @@
           "minimum": 0,
           "type": "integer"
         },
+        "accepted_digests": {
+          "minimum": 0,
+          "type": "integer"
+        },
         "acquisition_attempts": {
           "minimum": 0,
           "type": "integer"
@@ -5665,11 +5842,31 @@
           "minimum": 0,
           "type": "integer"
         },
+        "last_analysis_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "material_changes": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "merges": {
+          "minimum": 0,
+          "type": "integer"
+        },
         "open_reservations": {
           "minimum": 0,
           "type": "integer"
         },
         "pending": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "preference_changes": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "reanalysis_runs": {
           "minimum": 0,
           "type": "integer"
         },
@@ -5685,7 +5882,19 @@
           "minimum": 0,
           "type": "integer"
         },
+        "snoozes": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "splits": {
+          "minimum": 0,
+          "type": "integer"
+        },
         "suppressed": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "task_edits": {
           "minimum": 0,
           "type": "integer"
         },
@@ -6104,6 +6313,53 @@
       ],
       "type": "object"
     },
+    "SetAttentionParams": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_revision": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "idempotency_key": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "reason": {
+          "maxLength": 200,
+          "type": "string"
+        },
+        "restore_revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "scope": {
+          "type": "string"
+        },
+        "subject_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "treatment": {
+          "type": "string"
+        },
+        "until": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "idempotency_key",
+        "scope",
+        "subject_id",
+        "expected_revision"
+      ],
+      "type": "object"
+    },
     "SetChannelTokenParams": {
       "additionalProperties": false,
       "properties": {
@@ -6478,8 +6734,28 @@
           "format": "date-time",
           "type": "string"
         },
+        "blocked": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "deferred": {
+          "minimum": 0,
+          "type": "integer"
+        },
         "in_flight": {
           "type": "boolean"
+        },
+        "interpreted": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "interpreted_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "oldest_dirty": {
+          "format": "date-time",
+          "type": "string"
         },
         "omitted": {
           "minimum": 0,
@@ -6489,9 +6765,29 @@
           "minimum": 0,
           "type": "integer"
         },
+        "pending_interpretation": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "pending_reconciliation": {
+          "minimum": 0,
+          "type": "integer"
+        },
         "read_through": {
           "format": "date-time",
           "type": "string"
+        },
+        "reconciled": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "reconciled_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "superseded": {
+          "minimum": 0,
+          "type": "integer"
         },
         "truncated": {
           "type": "boolean"
@@ -7049,6 +7345,13 @@
           "minimum": 1,
           "type": "integer"
         },
+        "aliases": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 20,
+          "type": "array"
+        },
         "archived_at": {
           "format": "date-time",
           "type": "string"
@@ -7106,12 +7409,19 @@
           "format": "uuid",
           "type": "string"
         },
+        "identity_plan": {
+          "type": "string"
+        },
         "links": {
           "items": {
             "$ref": "#/$defs/TaskLink"
           },
           "maxItems": 100,
           "type": "array"
+        },
+        "merged_into": {
+          "format": "uuid",
+          "type": "string"
         },
         "organization_assigned_by": {
           "$ref": "#/$defs/OrganizationAssignedBy"
@@ -7207,6 +7517,50 @@
         "origin_summary",
         "contacts",
         "links"
+      ],
+      "type": "object"
+    },
+    "TaskIdentityParams": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "keep_canonical": {
+          "type": "boolean"
+        },
+        "member_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "member_plan": {
+          "type": "string"
+        },
+        "member_revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "idempotency_key",
+        "id",
+        "expected_revision",
+        "member_id",
+        "member_revision"
       ],
       "type": "object"
     },
@@ -7456,6 +7810,16 @@
             },
             {
               "$ref": "#/$defs/ContentLevel"
+            }
+          ]
+        },
+        "digest_cadence": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/DigestCadence"
             }
           ]
         },
@@ -8022,6 +8386,14 @@
         "params": "#/$defs/AnalysisParams",
         "result": "#/$defs/AnalysisResult"
       },
+      "attention.get": {
+        "params": "#/$defs/GetAttentionParams",
+        "result": "#/$defs/GetAttentionResult"
+      },
+      "attention.set": {
+        "params": "#/$defs/SetAttentionParams",
+        "result": "#/$defs/MutationResult"
+      },
       "changes.list": {
         "params": "#/$defs/ListChangesParams",
         "result": "#/$defs/ListChangesResult"
@@ -8402,6 +8774,10 @@
         "params": "#/$defs/ListTasksParams",
         "result": "#/$defs/ListTasksResult"
       },
+      "tasks.merge": {
+        "params": "#/$defs/TaskIdentityParams",
+        "result": "#/$defs/MutationResult"
+      },
       "tasks.move": {
         "params": "#/$defs/MoveTaskParams",
         "result": "#/$defs/MutationResult"
@@ -8432,6 +8808,10 @@
       },
       "tasks.snooze": {
         "params": "#/$defs/SnoozeTaskParams",
+        "result": "#/$defs/MutationResult"
+      },
+      "tasks.split": {
+        "params": "#/$defs/TaskIdentityParams",
         "result": "#/$defs/MutationResult"
       },
       "tasks.unarchive": {

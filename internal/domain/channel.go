@@ -406,6 +406,7 @@ func (n ChannelName) IsZero() bool { return n.s == "" }
 // pairing, its update offset and its health, is its [ChannelState], which
 // changes without a revision.
 type ChannelRecord struct {
+	Digest      DigestCadence
 	ID          ChannelID
 	WorkspaceID WorkspaceID
 	Revision    Revision
@@ -448,6 +449,7 @@ type Channel struct{ r ChannelRecord }
 // takes its default: both directions, the title, urgent tasks, the
 // default grace, no quiet hours and a personal audience.
 type NewChannel struct {
+	Digest      DigestCadence
 	ID          ChannelID
 	WorkspaceID WorkspaceID
 	Name        string
@@ -478,6 +480,7 @@ func CreateChannel(in NewChannel, zones Zones) (Channel, error) {
 	r := ChannelRecord{
 		ID: in.ID, WorkspaceID: in.WorkspaceID, Revision: 1, Name: name, Kind: in.Kind,
 		Direction: defaulted(in.Direction, DirectionBoth), Content: defaulted(in.Content, ContentTitle),
+		Digest:     in.Digest,
 		MinUrgency: defaulted(in.MinUrgency, UrgencyUrgent), Grace: DefaultChannelGrace, Quiet: in.Quiet,
 		TimeZone: in.TimeZone, Audience: in.Audience, Owner: in.By, CreatedAt: at, UpdatedAt: at, UpdatedBy: in.By,
 	}
@@ -515,6 +518,7 @@ func checkChannelSettings(r ChannelRecord, zones Zones) error {
 	enum(r.Kind.Valid(), "kind", "channel kind", string(r.Kind))
 	enum(r.Direction.Valid(), "direction", "direction", string(r.Direction))
 	enum(r.Content.Valid(), "content_level", "content level", string(r.Content))
+	enum(r.Digest.Valid(), digestField, "digest cadence", string(r.Digest))
 	enum(r.MinUrgency.Valid(), "min_urgency", "urgency", string(r.MinUrgency))
 	if r.Grace < 0 || r.Grace > MaxChannelGrace || r.Grace%time.Second != 0 {
 		errs = append(errs, Invalid(fieldChannelGrace, ReasonInvalidValue,
@@ -592,6 +596,7 @@ type ChannelPatch struct {
 	Name       Patch[string]
 	Direction  Patch[ChannelDirection]
 	Content    Patch[ContentLevel]
+	Digest     Patch[DigestCadence]
 	MinUrgency Patch[Urgency]
 	Grace      Patch[time.Duration]
 	Quiet      Patch[QuietHours]
@@ -602,6 +607,7 @@ type ChannelPatch struct {
 // IsZero reports whether the patch changes nothing.
 func (p ChannelPatch) IsZero() bool {
 	return p.Name.IsZero() && p.Direction.IsZero() && p.Content.IsZero() && p.MinUrgency.IsZero() && p.Grace.IsZero() &&
+		p.Digest.IsZero() &&
 		p.Quiet.IsZero() && p.TimeZone.IsZero() && p.Audience.IsZero()
 }
 
@@ -623,6 +629,7 @@ func (c Channel) Update(p ChannelPatch, at time.Time, by PrincipalID, zones Zone
 		setRequired(&r.Direction, p.Direction, "direction"),
 		setRequired(&r.Content, p.Content, "content_level"),
 		setRequired(&r.MinUrgency, p.MinUrgency, "min_urgency"),
+		setRequired(&r.Digest, p.Digest, digestField),
 		setRequired(&r.Grace, p.Grace, fieldChannelGrace),
 	)
 	setOptional(&r.Quiet, p.Quiet)
@@ -709,6 +716,7 @@ func (c Channel) ChangedFields(next Channel) []string {
 		{"paused", a.Paused != b.Paused},
 		{"content_level", a.Content != b.Content},
 		{"min_urgency", a.MinUrgency != b.MinUrgency},
+		{digestField, a.Digest != b.Digest},
 		{fieldChannelGrace, a.Grace != b.Grace},
 		{fieldChannelQuiet, a.Quiet != b.Quiet},
 		{fieldChannelZone, a.TimeZone != b.TimeZone},

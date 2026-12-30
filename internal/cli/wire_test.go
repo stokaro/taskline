@@ -192,6 +192,9 @@ func wireReplies() map[string]string {
 	flow := `{"outcome":"applied","command":"","commit_seq":7,
 		"flow":` + flowJSON + `}`
 	replies := map[string]string{
+		ipc.MethodAttentionGet: `{"configured":false}`,
+		ipc.MethodAttentionSet: mutationReply("attention", `{"scope":"task","subject_id":"`+wireTask+`","revision":2,
+			"treatment":"digest","recorded_at":"2026-11-27T09:08:00Z"}`),
 		ipc.MethodSourcesList: `{"connections":[{"id":"` + sourceConnectionID + `","provider":"github","account":"example",
 			"resources":["repo:example/project","repo:example/guide"]}],
 			"schedules":[` + scheduleJSON("") + `,` + scheduleJSON(`,"adaptive_reason":"source_changed"`) + `]}`,
@@ -271,6 +274,8 @@ func TestProposalCommandsOnTheWire(t *testing.T) {
 	associate := "proposal associate " + captureProposalID + " " + wireItem
 	matchGolden(c, "wire_proposals.golden", h.wireTranscript(w, []line{
 		words("proposal list"),
+		words("proposal list --attention review --related-to " + wireItem + " --json"),
+		words("proposal list --attention held --after " + wireItem),
 		words("proposal list --state pending,accepted --after " + wireItem + " --limit 2 --json"),
 		words("proposal list --state lost"),
 		{args: []string{"proposal", "list", "--after", ""}},
@@ -404,6 +409,11 @@ func TestContextAndReviewCommandsOnTheWire(t *testing.T) {
 		words("context mark-seen --group " + wireGroup + " 12 14"),
 		words("context mark-seen --group " + wireGroup + " twelve"),
 		{args: []string{"context", "mark-seen", "--group", "", "12"}},
+		words("context preference get group " + wireGroup + " --revision 2"),
+		words("context preference set task " + wireTask + " --revision 1 --treatment digest --reason paused --until 2027-01-30T12:00:00Z"),
+		words("context preference set source " + sourceConnectionID + " --revision 3 --restore 1"),
+		words("context preference set task " + wireTask + " --revision 0 --treatment suppress --until Monday"),
+		words("context preference set task " + wireTask + " --treatment surface"),
 		words("review list"),
 		words("review list --task " + wireTask + " --after " + wireItem + " --limit 2"),
 		{args: []string{"review", "list", "--after", ""}},
@@ -616,4 +626,19 @@ func TestFlowFileOfExactlyTheLimit(t *testing.T) {
 	_, errOut, code = draft(flows.MaxFileBytes + 1)
 	c.Assert(code, qt.Equals, 1)
 	c.Assert(errOut, qt.Contains, "the flow input is too large")
+}
+
+func TestSourceListDistinguishesUnfinishedProcessing(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	h := newHarness(c)
+	schedule := scheduleJSON(`,"last_complete_at":"2026-12-01T10:00:00Z","progress":{"pending_interpretation":2,"blocked":1,"deferred":1}`)
+	h.serveWire(map[string]string{ipc.MethodSourcesList: `{"connections":[],"schedules":[` + schedule + `]}`})
+	got := h.ok("source", "list")
+	for _, want := range []string{
+		"last check 2026-12-01T10:00:00Z", "interpreted never", "reconciled never",
+		"awaiting interpretation 2", "blocked 1", "deferred 1",
+	} {
+		c.Assert(got, qt.Contains, want)
+	}
 }

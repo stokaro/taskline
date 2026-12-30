@@ -33,6 +33,7 @@ const (
 // sourceCore is the command layer as the source scheduler uses it.
 // [*application.Service] implements it.
 type sourceCore interface {
+	AdvanceEvidence(ctx context.Context, owner domain.PrincipalID, ws domain.WorkspaceID) (int, error)
 	collector.Core
 	Workspaces(ctx context.Context, actor application.Actor) ([]domain.WorkspaceID, error)
 	SourceSchedules(ctx context.Context, owner domain.PrincipalID, ws domain.WorkspaceID) ([]application.SourceSchedule, error)
@@ -119,6 +120,9 @@ func (s *sourceScheduler) pass(ctx context.Context) time.Duration {
 		}
 	}
 	s.prune(ctx, wss)
+	if s.processEvidence(ctx, wss) {
+		return sourceMinWait
+	}
 	if runs >= maxRunsPerPass {
 		return sourceMinWait
 	}
@@ -290,4 +294,20 @@ func runSources(ctx context.Context, s *sourceScheduler) (stop func()) {
 		cancel()
 		<-done
 	}
+}
+
+// processEvidence shares the polling loop and its cancellation with collection.
+func (s *sourceScheduler) processEvidence(ctx context.Context, workspaces []domain.WorkspaceID) bool {
+	var progress bool
+	for _, ws := range workspaces {
+		n, err := s.core.AdvanceEvidence(ctx, s.owner.Principal, ws)
+		if err != nil {
+			s.log.ErrorContext(ctx, "could not process source changes", slog.String("workspace", ws.String()))
+			continue
+		}
+		if n > 0 {
+			progress = true
+		}
+	}
+	return progress
 }

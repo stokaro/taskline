@@ -6,7 +6,7 @@ The [previous checkpoint](https://github.com/stokaro/taskline/pull/90) records t
 
 ## Replay of the unfiltered review queue
 
-On 2026-12-27 the Linux amd64 run used Go 1.27.5, SQLite, the fake source, a deterministic clock and the frozen `taskline-context-v1` corpus. Each partition had five streams and 18 events. The recorder reads only the inputs. The existing scorer reads the labels separately.
+On 2026-12-30 the Linux amd64 run of `sqlite-unfiltered-v2` used Go 1.27.5, SQLite, the fake source, a deterministic clock and the frozen `taskline-context-v1` corpus. Each partition had five streams and 18 events. The recorder reads only the inputs. The existing scorer reads the labels separately.
 
 | Metric | Development | Held out |
 | --- | ---: | ---: |
@@ -14,17 +14,24 @@ On 2026-12-27 the Linux amd64 run used Go 1.27.5, SQLite, the fake source, a det
 | Fixture page requests | 16 | 16 |
 | Open task matches / predicted / expected | 1 / 12 / 1 | 5 / 16 / 5 |
 | Important change matches / predicted / expected | 5 / 15 / 7 | 3 / 15 / 5 |
+| Open task precision / recall | 8.3% / 100% | 31.3% / 100% |
+| Important change precision / recall | 33.3% / 71.4% | 20% / 60% |
+| Matched change visibility delay, sorted (ms) | 10, 15, 34, 49, 80 | 44, 47, 85 |
 | Duplicate task rows | 4 | 4 |
 | Duplicate suggestions | 4 | 3 |
 | Obsolete suggestions | 0 | 1 |
 | Review commands | 39 | 45 |
-| Alerts | 0 | 0 |
+| Alerts / alerts on abstentions or replays | 0 / 0 | 0 / 0 |
 | Acquisition model calls / tokens / cost | 0 / 0 / 0 | 0 / 0 / 0 |
 | Interpretation model calls / tokens / cost | 0 / 0 / 0 | 0 / 0 / 0 |
 
 The simulated reviewer accepts each pending proposal, records its text as a group fact and marks each exposed change seen. Every exposed change counts as an important-change prediction. The recorder reads the applied review command count from the stored receipts and checks model attempts, reminder occurrences, accepted proposals and seen changes against the recorded stream. A repeated record triggers a rescan with no new proposal or change. Sources are namespaced within a fixture connection. Revision order follows input order. An incomplete result supplies no object. The initial obligation is seeded from the input. No reminder delivery or model adapter participates.
 
-In the held-out streams this policy retained all five expected open obligations but left eleven additional task rows. Three of the five important changes surfaced. The numbers quantify the burden of accepting everything. They cannot establish classification accuracy for a model, actual clicks, notification efficacy, human attention saved, end-to-end delay or live provider charges. Visibility delay is unmeasured. Model-backed acquisition with missing usage consumes a conservative reservation, as tested separately in `TestInstalledSelectionReservesAndSettlesBeforeReplaying`.
+In the held-out streams this policy retained all five expected open obligations but left eleven additional task rows. Three of the five important changes surfaced. The numbers quantify the burden of accepting everything. They cannot establish classification accuracy for a model, actual clicks, notification efficacy, human attention saved, end-to-end delay or live provider charges. The recorder adds monotonic elapsed time from fake event insertion through the first review page read to the fixture receipt timestamp. This includes simulated record and accept commands and excludes provider time, scheduler waits, human response and rendering. Concurrent builds shared the four-CPU Linux quota. Only matched predictions contribute a delay. Missing changes never count as zero latency.
+
+The two misses in each partition were a blocked scope and a partial page. The unfiltered recorder omits these inputs entirely. It does not award change credit for coverage warnings. `TestCoverageHolesWithoutAReplacementAreVisible` separately drives a denied, truncated or selective scan after a known decision. The local view explains the affected scope even after the last item is marked seen. A planned full-content delivery rechecks the failure and withholds the old statement. The test uses scheduler outcomes and a fake channel. It makes no claim about finding inaccessible content.
+
+Treat the extraction scores as diagnostics. A deterministic contract failure such as publishing a stale decision blocks the change. Model-backed acquisition with missing usage consumes a conservative reservation, as tested separately in `TestInstalledSelectionReservesAndSettlesBeforeReplaying`.
 
 Reproduce from the repository root with a new private directory. The recorder refuses to replace an existing result.
 
@@ -37,13 +44,44 @@ do
 done
 ```
 
+## Selective reanalysis
+
+The Linux amd64 run on 2026-12-30 used Go 1.27.5, SQLite, a manual clock, the fake delta source and synthetic model usage of 40 input and 7 output tokens per answer. Two independent stores received four initial items, four unchanged checks and a final edit to one item. The fixture explicitly submitted all four proposals for analysis after each check. The comparison forced reanalysis of all four even on a cache hit. Both paths kept four proposals, including the revised one.
+
+| taskline-refresh-v1 | Selective | Full reanalysis |
+| --- | ---: | ---: |
+| Delta requests / material observations | 6 / 5 | 6 / 5 |
+| Acquisition model calls / tokens | 0 / 0 | 0 / 0 |
+| Analysis model calls / cache hits | 5 / 19 | 24 / 0 |
+| Input / output tokens | 200 / 35 | 960 / 168 |
+| Analysis tokens charged | 235 | 1,128 |
+| Maximum collection-to-reconciliation delay on the simulated clock | 61 s | 61 s |
+
+The selective path called the model zero times on all four unchanged checks. The simulated delay follows the scheduler's returned waits and excludes provider and wall-clock execution time. No billable account was used. The result measures cache behavior and accounting with a deterministic source. Model-assisted acquisition has its own costs. This fixture measures no extraction accuracy.
+
+Reproduce with `go test -count=1 -v ./internal/core -run '^TestRefreshCostAgainstFullReanalysis$'`.
+
+## Attention and freshness checks
+
+On 2026-12-30 the SQLite fixtures exercised these paths with synthetic evidence. They assert observable counts and state transitions. They do not measure time saved by a person.
+
+| Contract test | Result the fixture requires |
+| --- | --- |
+| `TestAttentionGroupsBeforePagingAndHonorsTopicOverrides` | 22 related proposals plus one independent proposal produce two review rows. The user can reach all 22 via pages of 20 and two. The fixture establishes 21 associations explicitly. |
+| `TestAttentionPriorityBeforeLimitAndSourceRollback` | The single explicit deadline remains visible ahead of 22 routine proposals with a 20-row limit and after suppression. Restoring an earlier policy keeps the material revisions. |
+| `TestDigestExplainsTheCurrentCheckpointAtSend` | Across four stages (unchecked, interpreting, reconciling, current), only the last delivery includes the fact. Two passes of the delivery runner yield one provider call and zero acknowledgements per case. |
+| `TestContextDigestPerChannelReceiptsAreNeverAcknowledgements`, `TestContextSeenAcknowledgesOnlyWhatWasExposed` | An accepted delivery and a read receipt are independent. Exact exposure bounds acknowledgement. |
+| `TestAttentionBoundsRoutineDigestsAcrossChannelsWithoutDroppingAny`, `TestAttentionRetryKeepsItsAdmissionAfterAnAmbiguousOutcome` | Four distinct batches can start in a rolling hour across five channels. Retrying an uncertain delivery retains its original admission. |
+
 ## Verification by journey
 
-| Journey | Automated coverage in this change | Outstanding release evidence |
+| Journey | Automated coverage on this branch | Outstanding release evidence |
 | --- | --- | --- |
-| 1A daily work | Migration 0040, application and transport compatibility, backup and restore with decisions, native outbox and destination preferences | Clean installed launch, keyboard and accessibility, actual notification delivery, restart and restore on macOS, distribution and latency |
+| 1A daily work | Migration and rollback fixtures through 0045, application and transport compatibility, backup and restore with decisions, native outbox and destination preferences | Clean installed launch, keyboard and accessibility, actual notification delivery, restart and restore on macOS, distribution and latency |
 | 1B assistance | Share URL validation and outbox recovery, post-save Gather, policy recheck, pinned MCP reads over stdio and HTTPS fixtures, installed CLI selection fixtures and quota settlement | End-to-end installed Gather and Share extension invocation, model tailoring, authenticated vendor compatibility, external API-model tool loop, OAuth registration and write approval |
-| 1C maintained context | Slack reply edits and explicit deletion events, separate groups for linked and suggested tasks, exact review batches, deferral, suppression, restore, selective coverage and replay measurements | Reversible merge and split, full lifecycle and follow-up journeys, scheduled grouped digests, per-channel delivery and model-assisted evaluation |
+| 1C maintained context | Three-source identity and reversible merge/split, manual overrides and validity, matching replies, per-stage recovery, grouped review, per-channel digests, exact read receipts and the comparisons above | Installed notification and provider delivery, hosted and reference-Mac timing for the changed surfaces, model-assisted quality evaluation |
+
+The identity checks are `TestOneCommitmentAcrossThreeSources` and `TestTaskAliasesSurviveRescanRestoreAndSplit`. `TestContextSourceConflictsPreserveManualDeadlineAndOpenStatus`, `TestJiraReconcilesClosureAndReassignmentWithoutReplacingManualFields` and `TestValidityPrecedesTheSnapshotLimit` protect current and manual values. `TestReviewWaitsForANewMatchingReply` checks follow-up resolution. `TestProcessingSeparatesCheckpointsAndFencesSupersededEvidence` and `TestLocalRecheckIsBoundedCoalescedAndPreservesTerminalDecisions` check stale work and dismissed proposals. These are separate contract fixtures.
 
 Use `make check` and `make ci` for the Go and repository lanes. On the supported macOS toolchain run `make native-check-full` and the hosted native UI and minimum-OS lanes. Follow the [gate matrix](../quality-and-testing.md) and [release operations](../release-operations.md) for a release. Keep the two hosted mutation baselines under independent review. This checkpoint does not freeze a release or authorize a baseline reduction.
 

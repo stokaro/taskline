@@ -375,6 +375,7 @@ func (s RunState) Valid() bool { return slices.Contains(RunStates(), s) }
 
 // InferenceRunRecord is a run and its use as plain fields.
 type InferenceRunRecord struct {
+	Reanalysis  string
 	ID          RunID
 	WorkspaceID WorkspaceID
 	Revision    Revision
@@ -396,6 +397,7 @@ type InferenceRunRecord struct {
 
 // NewInferenceRun is the input of [CreateInferenceRun].
 type NewInferenceRun struct {
+	Reanalysis  string
 	ID          RunID
 	WorkspaceID WorkspaceID
 	Purpose     InferencePurpose
@@ -415,6 +417,9 @@ func CreateInferenceRun(in NewInferenceRun, at time.Time) (InferenceRun, error) 
 	if in.ID.IsZero() || in.WorkspaceID.IsZero() {
 		return InferenceRun{}, Invalid("id", ReasonRequired, "the run or workspace ID is missing")
 	}
+	if !validRunReason(in.Purpose, in.Reanalysis) {
+		return InferenceRun{}, Invalid("reanalysis", ReasonInvalidValue, "use model_changed or review for analysis only")
+	}
 	if !in.Purpose.Valid() {
 		return InferenceRun{}, Invalid("purpose", ReasonInvalidValue, "unknown purpose "+strconv.Quote(string(in.Purpose)))
 	}
@@ -429,10 +434,14 @@ func CreateInferenceRun(in NewInferenceRun, at time.Time) (InferenceRun, error) 
 	}
 	at = Instant(at)
 	return InferenceRun{r: InferenceRunRecord{
-		ID: in.ID, WorkspaceID: in.WorkspaceID, Revision: 1, Purpose: in.Purpose, State: RunOpen,
+		ID: in.ID, WorkspaceID: in.WorkspaceID, Revision: 1, Purpose: in.Purpose, State: RunOpen, Reanalysis: in.Reanalysis,
 		MaxAttempts: in.MaxAttempts, MaxTokens: in.MaxTokens, Deadline: Instant(at.Add(in.Duration)),
 		CreatedAt: at, UpdatedAt: at,
 	}}, nil
+}
+
+func validRunReason(purpose InferencePurpose, reason string) bool {
+	return reason == "" || purpose == PurposeAnalysis && slices.Contains([]string{"model_changed", "review"}, reason)
 }
 
 // RestoreInferenceRun rebuilds a stored run and checks it.
@@ -451,7 +460,7 @@ func checkRun(r InferenceRunRecord) error {
 	if r.Revision < 1 || r.CreatedAt.IsZero() || r.UpdatedAt.IsZero() || !r.Deadline.After(r.CreatedAt) {
 		return errors.New("the revision, the times or the deadline are missing or out of order")
 	}
-	if !r.Purpose.Valid() || !r.State.Valid() {
+	if !r.Purpose.Valid() || !r.State.Valid() || !validRunReason(r.Purpose, r.Reanalysis) {
 		return errors.New("unknown purpose or state")
 	}
 	return checkRunLimits(r)

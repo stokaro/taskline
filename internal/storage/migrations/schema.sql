@@ -19,6 +19,20 @@ CREATE TABLE analysis_cache (
            (note_index > 0 AND end_byte > start_byte AND confidence <> ''))
 ) STRICT;
 
+CREATE TABLE attention_preferences (
+    workspace_id TEXT NOT NULL,
+    principal_id TEXT NOT NULL,
+    scope TEXT NOT NULL CHECK (scope IN ('task','group','source')),
+    subject_id TEXT NOT NULL CHECK (length(subject_id) = 36),
+    revision INTEGER NOT NULL CHECK (revision > 0),
+    treatment TEXT NOT NULL CHECK (treatment IN ('surface','digest','suppress')),
+    reason TEXT NOT NULL CHECK (length(reason) <= 200),
+    recorded_at TEXT NOT NULL,
+    expires_at TEXT CHECK (expires_at IS NULL OR expires_at > recorded_at),
+    PRIMARY KEY (workspace_id,principal_id,scope,subject_id,revision),
+    FOREIGN KEY (workspace_id,principal_id) REFERENCES workspace_members(workspace_id,principal_id)
+) STRICT, WITHOUT ROWID;
+
 CREATE TABLE "audit_records" (
     id              TEXT    PRIMARY KEY
         CHECK (id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-'
@@ -229,7 +243,8 @@ CREATE TABLE channels (
     owner_id          TEXT    NOT NULL REFERENCES principals (id),
     created_at        TEXT    NOT NULL,
     updated_at        TEXT    NOT NULL,
-    updated_by        TEXT    NOT NULL REFERENCES principals (id),
+    updated_by        TEXT    NOT NULL REFERENCES principals (id), digest_cadence TEXT NOT NULL DEFAULT ''
+    CHECK (digest_cadence IN ('', 'off', 'hourly', 'daily', 'weekly')),
     CHECK ((quiet_start IS NULL) = (quiet_end IS NULL)),
     CHECK (quiet_start IS NULL OR (quiet_start <> quiet_end AND time_zone IS NOT NULL)),
     CHECK (audience = 'organizations' OR audience_personal = 0),
@@ -330,6 +345,29 @@ CREATE TABLE context_changes (
         REFERENCES source_evidence_revisions (workspace_id, evidence_id, revision)
 ) STRICT;
 
+CREATE TABLE context_digests (
+    workspace_id TEXT NOT NULL,
+    channel_id TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    generation INTEGER NOT NULL CHECK (generation >= 1),
+    policy_revision INTEGER NOT NULL CHECK (policy_revision > 0),
+    considered TEXT NOT NULL CHECK (json_type(considered) = 'array' AND json_array_length(considered) BETWEEN 1 AND 12),
+    included TEXT NOT NULL CHECK (json_type(included) = 'array' AND json_array_length(included) <= 12),
+    last_considered INTEGER NOT NULL CHECK (last_considered > 0),
+    state TEXT NOT NULL CHECK (state IN ('scheduled','attempted','provider_accepted','failed','unknown','canceled')),
+    reason TEXT CHECK (reason IS NULL OR (length(reason) BETWEEN 1 AND 32 AND reason NOT GLOB '*[^a-z_]*')),
+    attempts INTEGER NOT NULL CHECK (attempts BETWEEN 0 AND 3),
+    not_before TEXT NOT NULL,
+    provider_message TEXT CHECK (provider_message IS NULL OR length(provider_message) BETWEEN 1 AND 128),
+    updated_at TEXT NOT NULL,
+    CHECK (state = 'canceled' OR json_array_length(included) > 0),
+    CHECK (state NOT IN ('canceled','failed') OR reason IS NOT NULL),
+    CHECK (state NOT IN ('attempted','provider_accepted','failed','unknown') OR attempts >= 1),
+    CHECK (provider_message IS NULL OR state = 'provider_accepted'),
+    PRIMARY KEY (workspace_id,channel_id,created_at),
+    FOREIGN KEY (workspace_id,channel_id) REFERENCES channels (workspace_id,id) ON DELETE CASCADE
+) STRICT, WITHOUT ROWID;
+
 CREATE TABLE context_feedback (
     sequence        INTEGER PRIMARY KEY AUTOINCREMENT CHECK (sequence >= 1),
     workspace_id    TEXT NOT NULL,
@@ -370,7 +408,11 @@ CREATE TABLE context_item_versions (
     effective_until TEXT,
     observed_at     TEXT NOT NULL,
     recorded_at     TEXT NOT NULL,
-    recorded_by     TEXT NOT NULL REFERENCES principals (id),
+    recorded_by     TEXT NOT NULL REFERENCES principals (id), keep_field TEXT NOT NULL DEFAULT ''
+    CHECK (keep_field IN ('', 'deadline', 'status', 'assignee')), task_revision INTEGER NOT NULL DEFAULT 0
+    CHECK ((keep_field = '' AND task_revision = 0) OR
+           (keep_field <> '' AND task_revision >= 1 AND kind = 'decision' AND state = 'current'
+            AND effective_from IS NULL AND effective_until IS NULL)),
     PRIMARY KEY (workspace_id, item_id, revision),
     FOREIGN KEY (workspace_id, item_id) REFERENCES context_items (workspace_id, id)
 ) STRICT;
@@ -522,6 +564,14 @@ CREATE TABLE deleted_ids (
     PRIMARY KEY (workspace_id, id)
 ) STRICT, WITHOUT ROWID;
 
+CREATE TABLE digest_admissions (
+    workspace_id TEXT NOT NULL REFERENCES workspaces (id),
+    channel_id TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    admitted_at TEXT NOT NULL,
+    PRIMARY KEY (workspace_id,channel_id,created_at)
+) STRICT, WITHOUT ROWID;
+
 CREATE TABLE effect_outbox (
     id           TEXT    PRIMARY KEY
         CHECK (id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-'
@@ -594,7 +644,7 @@ CREATE TABLE flow_evaluations (
     outcome       TEXT NOT NULL CHECK (outcome IN ('ignored', 'capture', 'grouped', 'invalid_input',
         'refresh_unavailable', 'refresh_pending', 'refresh_requested')),
     observed_at   TEXT NOT NULL,
-    PRIMARY KEY (workspace_id, flow_id, evidence_id, revision),
+    PRIMARY KEY (workspace_id, flow_id, evidence_id, revision, version),
     FOREIGN KEY (workspace_id, flow_id, version) REFERENCES flow_versions (workspace_id, flow_id, version),
     FOREIGN KEY (workspace_id, evidence_id) REFERENCES source_evidence (workspace_id, id)
 ) STRICT;
@@ -692,7 +742,8 @@ CREATE TABLE inference_runs (
     spent        INTEGER NOT NULL CHECK (spent >= 0),
     reserved     INTEGER NOT NULL CHECK (reserved >= 0),
     created_at   TEXT    NOT NULL,
-    updated_at   TEXT    NOT NULL,
+    updated_at   TEXT    NOT NULL, reanalysis TEXT NOT NULL DEFAULT ''
+    CHECK (reanalysis = '' OR (purpose = 'analysis' AND reanalysis IN ('model_changed', 'review'))),
     CHECK (deadline > created_at),
     UNIQUE (workspace_id, id)
 ) STRICT;
@@ -1053,6 +1104,29 @@ CREATE TABLE source_evidence_versions (
     FOREIGN KEY (workspace_id, connection_id) REFERENCES source_connections (workspace_id, id)
 ) STRICT;
 
+CREATE TABLE source_interpretations (
+    effect_id       TEXT PRIMARY KEY REFERENCES effect_outbox(id),
+    workspace_id    TEXT NOT NULL,
+    evidence_id     TEXT NOT NULL,
+    revision        INTEGER NOT NULL,
+    reason          TEXT NOT NULL CHECK (reason IN ('material', 'rule_changed', 'review')),
+    rule_id         TEXT NOT NULL,
+    rule_version    INTEGER NOT NULL CHECK (rule_version >= 0),
+    decision        TEXT NOT NULL CHECK (decision IN ('capture','group','ignore','refresh','unavailable','closed')),
+    interpreted_at  TEXT NOT NULL,
+    reconciled_at   TEXT,
+    result          TEXT CHECK (result IN ('proposal','linked','dismissed','unavailable','conflict','no_action')),
+    task_id         TEXT,
+    task_revision   INTEGER CHECK (task_revision >= 1),
+    CHECK ((rule_id = '') = (rule_version = 0)),
+    CHECK ((result IS NULL) = (reconciled_at IS NULL)),
+    CHECK ((task_id IS NULL) = (task_revision IS NULL)),
+    CHECK ((task_id IS NOT NULL) = (COALESCE(result, '') IN ('linked', 'conflict'))),
+    FOREIGN KEY (workspace_id, task_id) REFERENCES tasks(workspace_id, id),
+    FOREIGN KEY (workspace_id, evidence_id, revision)
+        REFERENCES source_evidence_revisions(workspace_id, evidence_id, revision)
+) STRICT;
+
 CREATE TABLE source_origins (
     workspace_id       TEXT NOT NULL REFERENCES workspaces (id),
     id                 TEXT NOT NULL UNIQUE
@@ -1238,6 +1312,19 @@ CREATE TABLE "task_contacts" (
     FOREIGN KEY (client_kind, client_identified) REFERENCES client_kinds (kind, identified)
 ) STRICT;
 
+CREATE TABLE task_identity_decisions (
+    workspace_id       TEXT NOT NULL REFERENCES workspaces (id),
+    member_id          TEXT NOT NULL CHECK (length(member_id) = 36),
+    member_revision    INTEGER NOT NULL CHECK (member_revision > 1),
+    canonical_id       TEXT NOT NULL CHECK (length(canonical_id) = 36 AND canonical_id <> member_id),
+    canonical_revision INTEGER NOT NULL CHECK (canonical_revision > 1),
+    merged             INTEGER NOT NULL CHECK (merged IN (0, 1)),
+    actor_id           TEXT NOT NULL REFERENCES principals (id),
+    decided_at         TEXT NOT NULL,
+    PRIMARY KEY (workspace_id, member_id, member_revision),
+    UNIQUE (workspace_id, canonical_id, canonical_revision)
+) STRICT;
+
 CREATE TABLE "task_links" (
     workspace_id     TEXT NOT NULL,
     id               TEXT NOT NULL UNIQUE
@@ -1402,11 +1489,16 @@ CREATE INDEX command_receipts_by_result_entity ON command_receipts (workspace_id
 CREATE UNIQUE INDEX command_receipts_key
     ON command_receipts (authority_lineage, actor_id, ifnull(client_id, ''), idempotency_key);
 
+CREATE INDEX context_changes_by_item ON context_changes(workspace_id,item_id,sequence);
+
 CREATE UNIQUE INDEX context_changes_by_source_revision
     ON context_changes (workspace_id, item_id, item_revision, source_evidence_id, source_revision)
     WHERE source_revision IS NOT NULL;
 
 CREATE INDEX context_changes_by_target ON context_changes (workspace_id, target_kind, target_id, sequence);
+
+CREATE INDEX context_digests_open ON context_digests(workspace_id,state,not_before)
+    WHERE state IN ('scheduled','attempted');
 
 CREATE INDEX context_feedback_by_change
     ON context_feedback (workspace_id, principal_id, change_sequence, sequence DESC);
@@ -1418,6 +1510,15 @@ CREATE INDEX context_items_by_target ON context_items (workspace_id, task_id, gr
 CREATE INDEX credential_eligibilities_by_organization ON credential_eligibilities (workspace_id, organization_id);
 
 CREATE INDEX credential_eligibilities_by_principal ON credential_eligibilities (workspace_id, principal_id);
+
+CREATE INDEX digest_delivery_window ON digest_admissions(workspace_id,admitted_at);
+
+CREATE INDEX evidence_work_due ON effect_outbox (workspace_id, not_before, created_at, id)
+    WHERE kind = 'source.evidence_changed' AND state = 'pending';
+
+CREATE INDEX evidence_work_target ON effect_outbox
+    (workspace_id, json_extract(payload,'$.evidence_id'), json_extract(payload,'$.revision'), state)
+    WHERE kind = 'source.evidence_changed';
 
 CREATE INDEX flow_evaluations_recent ON flow_evaluations (workspace_id, flow_id, observed_at DESC, evidence_id, revision DESC);
 
@@ -1474,6 +1575,9 @@ CREATE INDEX source_evidence_by_listing ON source_evidence (workspace_id, connec
 
 CREATE INDEX source_evidence_by_organization ON source_evidence (workspace_id, organization_id);
 
+CREATE INDEX source_interpretations_by_evidence ON source_interpretations
+    (workspace_id, evidence_id, revision, interpreted_at);
+
 CREATE INDEX source_origins_by_organization ON source_origins (workspace_id, organization_id);
 
 CREATE INDEX source_runs_by_scope ON source_runs (workspace_id, connection_id, resource, started_at DESC, id DESC);
@@ -1508,6 +1612,13 @@ CREATE INDEX tasks_working ON tasks (workspace_id, created_at, id)
 
 CREATE INDEX workspace_members_by_principal ON workspace_members (principal_id);
 
+CREATE VIEW attention_heads AS
+SELECT p.* FROM attention_preferences p WHERE NOT EXISTS (
+    SELECT 1 FROM attention_preferences n
+     WHERE n.workspace_id=p.workspace_id AND n.principal_id=p.principal_id
+       AND n.scope=p.scope AND n.subject_id=p.subject_id AND n.revision>p.revision
+);
+
 CREATE TRIGGER flow_definition_immutable
 BEFORE UPDATE OF workspace_id, flow_id, version, definition, fixture, author_id, created_at ON flow_versions
 BEGIN
@@ -1536,6 +1647,14 @@ WHEN EXISTS (SELECT 1 FROM provenance_edges WHERE workspace_id = OLD.workspace_i
 BEGIN
     SELECT RAISE(ABORT, 'a source origin is removed only when no provenance edge refers to it');
 END;
+
+CREATE VIEW task_aliases AS
+    SELECT d.workspace_id, d.member_id, d.canonical_id, d.member_revision, d.canonical_revision
+      FROM task_identity_decisions d
+     WHERE d.merged = 1 AND NOT EXISTS (
+         SELECT 1 FROM task_identity_decisions later
+          WHERE later.workspace_id = d.workspace_id AND later.member_id = d.member_id
+            AND later.member_revision > d.member_revision);
 
 CREATE VIEW task_search_text (task_rowid, title, excerpt, details) AS
 SELECT rowid,

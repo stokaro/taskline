@@ -1,4 +1,12 @@
 {
+  "gaps": [
+    {
+      "provider": "github",
+      "resource": "repo:example/project",
+      "reason": "partial",
+      "checked_at": "2026-11-27T09:09:00.123456Z"
+    }
+  ],
   "changes": [
     {
       "change_id": 12,
@@ -12,6 +20,7 @@
             "kind": "decision",
             "state": "current",
             "text": "Review on Fridays.",
+            "effective_until": "2026-11-27T09:09:00.123456Z",
             "evidence": [
               {
                 "evidence_id": "709fbad7-bdf1-42ae-af33-5c45c2fb76d2",
@@ -24,6 +33,7 @@
           "recorded_by": "6a1d2c3b-4e5f-4a7b-8c9d-0e1f2a3b4c5d"
         },
         "verification": "due",
+        "outside_window": "expired",
         "verified_at": "2026-11-27T09:08:00.123456Z"
       },
       "source": {

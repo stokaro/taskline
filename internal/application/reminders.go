@@ -115,7 +115,8 @@ func (s *Service) snoozeTask(ctx context.Context, actor Actor, cmd SnoozeTask, t
 		return MutationResult{}, err
 	}
 	return s.mutate(ctx, actor, mutation{
-		command: CommandSnoozeTask, workspace: cmd.Workspace, key: cmd.Key, hash: hash, target: taskTarget(cmd.ID),
+		notification: cmd.Alert,
+		command:      CommandSnoozeTask, workspace: cmd.Workspace, key: cmd.Key, hash: hash, target: taskTarget(cmd.ID),
 		apply: func(ctx context.Context, tx Tx, now time.Time) (applied, error) {
 			return changeReminders(ctx, tx, actor, cmd.Workspace, cmd.ID, cmd.Alert, nil, func(task domain.Task, rs []domain.Reminder) (
 				[]domain.Reminder, []domain.Reminder, error,
@@ -184,7 +185,8 @@ func (s *Service) AcknowledgeReminder(ctx context.Context, actor Actor, cmd Ackn
 		return MutationResult{}, err
 	}
 	return s.mutate(ctx, actor, mutation{
-		command: CommandAcknowledgeReminder, workspace: cmd.Workspace, key: cmd.Key, hash: hash, target: taskTarget(cmd.ID),
+		notification: cmd.Alert,
+		command:      CommandAcknowledgeReminder, workspace: cmd.Workspace, key: cmd.Key, hash: hash, target: taskTarget(cmd.ID),
 		apply: func(ctx context.Context, tx Tx, now time.Time) (applied, error) {
 			notYet := func(m domain.Reminder) bool { return !m.Alerted(now) }
 			return changeReminders(ctx, tx, actor, cmd.Workspace, cmd.ID, cmd.Alert, notYet, func(_ domain.Task, rs []domain.Reminder) (
@@ -469,7 +471,11 @@ func (s *Service) completeFromAlert(ctx context.Context, tx Tx, ws domain.Worksp
 	if err != nil {
 		return applied{}, err
 	}
-	if staleReview {
+	identity, err := tx.TaskIdentity(ctx, ws, id)
+	if err != nil {
+		return applied{}, err
+	}
+	if staleReview || !identity.MergedInto.IsZero() {
 		e, err := taskEntity(ctx, tx, task)
 		if err != nil {
 			return applied{}, err

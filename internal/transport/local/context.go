@@ -31,8 +31,19 @@ func (s *Server) contextHandler(method string) handlerFunc {
 		return s.getContext
 	case ipc.MethodContextRecent:
 		return s.recentContexts
+	default:
+		return s.reviewHandler(method)
+	}
+}
+
+func (s *Server) reviewHandler(method string) handlerFunc {
+	switch method {
 	case ipc.MethodContextChanges:
 		return s.contextChanges
+	case ipc.MethodAttentionGet:
+		return s.getAttention
+	case ipc.MethodAttentionSet:
+		return s.setAttention
 	case ipc.MethodContextFeedback:
 		return s.contextFeedback
 	case ipc.MethodContextMarkSeen:

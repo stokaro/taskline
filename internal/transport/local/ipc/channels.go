@@ -77,6 +77,12 @@ type ChannelDirection string
 // Enum lists the directions of the domain.
 func (ChannelDirection) Enum() []string { return names(domain.ChannelDirections()) }
 
+// DigestCadence is an opt-in delivery schedule for changes.
+type DigestCadence string
+
+// Enum lists supported digest intervals.
+func (DigestCadence) Enum() []string { return names(domain.DigestCadences()) }
+
 // ContentLevel is how much of a task a channel's message shows.
 type ContentLevel string
 
@@ -199,7 +205,8 @@ type Channel struct {
 	ContentLevel ContentLevel `json:"content_level"`
 	// MinUrgency is the least urgency of a task whose reminders the
 	// channel carries.
-	MinUrgency Urgency `json:"min_urgency"`
+	Digest     DigestCadence `json:"digest_cadence,omitzero"`
+	MinUrgency Urgency       `json:"min_urgency"`
 	// GraceSeconds is how long the channel waits after an alert before it
 	// sends, so the native alert comes first.
 	GraceSeconds int64 `json:"grace_seconds" jsonschema:"minimum=0,maximum=86400"`
@@ -229,12 +236,14 @@ type Channel struct {
 
 // ListChannelsParams asks for the channels of a workspace.
 type ListChannelsParams struct {
+	AfterID     string `json:"after_id,omitzero" jsonschema:"format=uuid"`
 	WorkspaceID string `json:"workspace_id" jsonschema:"format=uuid"`
 }
 
-// ListChannelsResult lists every channel of the workspace by name.
+// ListChannelsResult lists a bounded page by name, with the last ID as continuation.
 type ListChannelsResult struct {
 	Channels []Channel `json:"channels" jsonschema:"maxItems=20"`
+	NextID   string    `json:"next_id,omitzero" jsonschema:"format=uuid"`
 }
 
 // ChannelParams names a channel for channels.get and channels.pair.
@@ -265,6 +274,7 @@ type AddChannelParams struct {
 	Kind         ChannelKind      `json:"kind"`
 	Direction    ChannelDirection `json:"direction,omitzero"`
 	ContentLevel ContentLevel     `json:"content_level,omitzero"`
+	Digest       DigestCadence    `json:"digest_cadence,omitzero"`
 	MinUrgency   Urgency          `json:"min_urgency,omitzero"`
 	GraceSeconds *int64           `json:"grace_seconds,omitzero" jsonschema:"minimum=0,maximum=86400"`
 	QuietHours   *QuietHoursSpec  `json:"quiet_hours,omitzero"`
@@ -311,6 +321,7 @@ type UpdateChannelParams struct {
 	Name         Patch[string]           `json:"name,omitzero" jsonschema:"minLength=1,maxLength=64"`
 	Direction    Patch[ChannelDirection] `json:"direction,omitzero"`
 	ContentLevel Patch[ContentLevel]     `json:"content_level,omitzero"`
+	Digest       Patch[DigestCadence]    `json:"digest_cadence,omitzero"`
 	MinUrgency   Patch[Urgency]          `json:"min_urgency,omitzero"`
 	GraceSeconds Patch[int64]            `json:"grace_seconds,omitzero" jsonschema:"minimum=0,maximum=86400"`
 	QuietHours   Patch[QuietHoursSpec]   `json:"quiet_hours,omitzero"`
@@ -361,6 +372,7 @@ func ChannelOf(e application.ChannelEntity) Channel {
 	out := Channel{
 		ID: r.ID.String(), WorkspaceID: r.WorkspaceID.String(), Revision: int64(r.Revision), Name: r.Name.String(),
 		Kind: ChannelKind(r.Kind), Direction: ChannelDirection(r.Direction), Paused: r.Paused,
+		Digest:       DigestCadence(r.Digest),
 		ContentLevel: ContentLevel(r.Content), MinUrgency: Urgency(r.MinUrgency), GraceSeconds: int64(r.Grace / time.Second),
 		TimeZone: r.TimeZone, Audience: audienceOf(r.Audience), OwnerID: r.Owner.String(),
 		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, UpdatedBy: r.UpdatedBy.String(),

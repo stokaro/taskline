@@ -25,10 +25,11 @@ func readTools() []forwarded {
 	return []forwarded{
 		{mcp.ToolSourcesList, ipc.MethodSourcesList, `{}`},
 		{mcp.ToolSourcesRuns, ipc.MethodSourcesRuns, `{"connection_id":"ID","resource":"repo:example/project","limit":2}`},
-		{mcp.ToolProposalsList, ipc.MethodProposalsList, `{"states":["pending"],"after_id":"ID","limit":2}`},
+		{mcp.ToolProposalsList, ipc.MethodProposalsList, `{"attention":"review","related_to":"ID","after_id":"ID","limit":2}`},
 		{mcp.ToolContextItemsGet, ipc.MethodContextItemsGet, `{"id":"ID","revision":2}`},
 		{mcp.ToolContextItemsList, ipc.MethodContextItemsList, `{"task_id":"ID","after_id":"ID","limit":2}`},
 		{mcp.ToolContextItemsList, ipc.MethodContextItemsList, `{"evidence_id":"ID"}`},
+		{mcp.ToolAttentionGet, ipc.MethodAttentionGet, `{"scope":"source","subject_id":"ID","revision":2}`},
 		{mcp.ToolContextChanges, ipc.MethodContextChanges, `{"group_id":"ID","after":3,"limit":2}`},
 		{mcp.ToolReviewsList, ipc.MethodReviewsList, `{"task_id":"ID","after_id":"ID","limit":2}`},
 		{mcp.ToolCredentialsList, ipc.MethodCredentialsList, `{}`},
@@ -42,11 +43,14 @@ func changeTools() []forwarded {
 		{mcp.ToolProposalsAccept, ipc.MethodProposalsAccept, change + `,"group_id":"ID"}`},
 		{mcp.ToolProposalsAttach, ipc.MethodProposalsAttach, change + `,"task_id":"ID","expected_task_revision":1}`},
 		{mcp.ToolProposalsDismiss, ipc.MethodProposalsDismiss, change + `}`},
+		{mcp.ToolTasksMerge, ipc.MethodTasksMerge, change + `,"member_id":"ID","member_revision":1,"member_plan":"plan","keep_canonical":true}`},
+		{mcp.ToolTasksSplit, ipc.MethodTasksSplit, change + `,"member_id":"ID","member_revision":3}`},
 		{mcp.ToolProposalsAssociate, ipc.MethodProposalsAssociate, change + `,"anchor_id":"ID","anchor_revision":1}`},
 		{mcp.ToolProposalsSeparate, ipc.MethodProposalsSeparate, change + `}`},
 		{mcp.ToolContextItemsRecord, ipc.MethodContextItemsRecord, `{"id":"ID","group_id":"ID","expected_revision":1,
 			"observed_at":"2026-12-01T09:00:00Z","statement":{"kind":"fact","state":"current","text":"Due Friday",
 			"evidence":[{"evidence_id":"ID","revision":2}]}}`},
+		{mcp.ToolAttentionSet, ipc.MethodAttentionSet, `{"scope":"task","subject_id":"ID","expected_revision":1,"treatment":"suppress"}`},
 		{mcp.ToolContextFeedback, ipc.MethodContextFeedback, `{"task_id":"ID","change_ids":[4,5],"action":"suppress"}`},
 		{mcp.ToolContextMarkSeen, ipc.MethodContextMarkSeen, `{"task_id":"ID","change_ids":[4,5]}`},
 		{mcp.ToolReviewsSet, ipc.MethodReviewsSet, `{"task_id":"ID","expected_revision":1,"review_at":"2026-12-01T09:00:00Z",
@@ -81,6 +85,7 @@ func forwardingCore(c *qt.C) *fakeCore {
 		"observed_at": "2026-12-01T09:00:00Z", "recorded_at": "2026-12-01T09:00:00Z", "recorded_by": otherID,
 	}
 	answers := map[string]map[string]any{
+		ipc.MethodAttentionGet:     {"configured": false},
 		ipc.MethodSourcesList:      {"schedules": []any{}, "connections": []any{}},
 		ipc.MethodSourcesRuns:      {"runs": []any{}},
 		ipc.MethodProposalsList:    {"proposals": []any{}, "more": true},
@@ -149,7 +154,7 @@ func TestToolsRefuseArgumentsOfAnotherTool(t *testing.T) {
 	}
 	for _, tool := range changeTools() {
 		args := arguments(c, tool.args, otherID)
-		for _, revision := range []string{"expected_revision", "expected_task_revision", "anchor_revision"} {
+		for _, revision := range []string{"expected_revision", "expected_task_revision", "anchor_revision", "member_revision"} {
 			if _, has := args[revision]; !has || args["id"] == nil || args["statement"] != nil {
 				continue
 			}

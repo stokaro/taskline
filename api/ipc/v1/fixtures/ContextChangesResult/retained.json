@@ -1,0 +1,35 @@
+{
+  "changes": [
+    {
+      "change_id": 13,
+      "changed_at": "2026-11-27T09:10:00.123456Z",
+      "statement": {
+        "item": {
+          "id": "7bed8af9-9780-4124-ba8e-ac522d2cbb5d",
+          "task_id": "3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f",
+          "revision": 1,
+          "statement": {
+            "keep_field": "status",
+            "task_revision": 3,
+            "kind": "decision",
+            "state": "current",
+            "text": "Keep the task open.",
+            "evidence": [
+              {
+                "evidence_id": "709fbad7-bdf1-42ae-af33-5c45c2fb76d2",
+                "revision": 4
+              }
+            ]
+          },
+          "observed_at": "2026-11-27T09:10:00.123456Z",
+          "recorded_at": "2026-11-27T09:10:00.123456Z",
+          "recorded_by": "6a1d2c3b-4e5f-4a7b-8c9d-0e1f2a3b4c5d"
+        },
+        "verification": "current",
+        "verified_at": "2026-11-27T09:09:00.123456Z"
+      }
+    }
+  ],
+  "more": false,
+  "coverage_incomplete": false
+}

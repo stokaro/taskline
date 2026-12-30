@@ -197,10 +197,10 @@ func TestRequestsBeforeHello(t *testing.T) {
 	c.Assert(r.Error.Code, qt.Equals, ipc.RPCInvalidRequest)
 	c.Assert(r.Error.Message, qt.Equals, "send hello before other requests")
 
-	r = p.call(2, "tasks.merge", nil)
+	r = p.call(2, "tasks.unknown", nil)
 	c.Assert(code(c, r), qt.Equals, ipc.CodeIncompatibleVersion)
 	c.Assert(r.Error.Code, qt.Equals, ipc.RPCMethodNotFound)
-	c.Assert(r.Error.Message, qt.Equals, `this server does not have the method "tasks.merge"`)
+	c.Assert(r.Error.Message, qt.Equals, `this server does not have the method "tasks.unknown"`)
 
 	p.hello()
 	c.Assert(result[ipc.ListTasksResult](c, p.call(3, ipc.MethodTasksList, map[string]any{"workspace_id": wsID})).Tasks, qt.HasLen, 0)

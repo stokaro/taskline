@@ -52,7 +52,7 @@ func reviewsListTool() *mcpsdk.Tool {
 	return &mcpsdk.Tool{
 		Name: ToolReviewsList, Title: "List follow-up reviews",
 		Description: "Shows the caller's review times, separate from task deadlines, and whether each review is due or its alert enabled.",
-		InputSchema: inputOf("review", schema{
+		InputSchema: inputOf(reviewQueue, schema{
 			memberTask: uuidString(), memberAfter: uuidString(), memberLimit: integerArg(1).with("maximum", ipc.MaxReviewPage),
 		}),
 		OutputSchema: object(schema{
@@ -66,11 +66,11 @@ func reviewsSetTool() *mcpsdk.Tool {
 	return &mcpsdk.Tool{
 		Name: ToolReviewsSet, Title: "Set the next review of a task",
 		Description: "Schedules a separate follow-up for the caller. Use the existing review revision to reschedule it. An alert is optional.",
-		InputSchema: inputOf("review", schema{
+		InputSchema: inputOf(reviewQueue, schema{
 			memberTask: uuidString(), memberRevisionX: integerArg(1), memberReviewAt: timestamp(),
 			memberZone: text(128), "alert": typed("boolean"), "predicate": reviewPredicateSchema(), memberKey: idempotencyArg(),
 		}, memberTask, memberReviewAt),
-		OutputSchema: mutationOf(schema{"review": reviewConditionSchema()}),
+		OutputSchema: mutationOf(schema{reviewQueue: reviewConditionSchema()}),
 		Annotations:  &mcpsdk.ToolAnnotations{DestructiveHint: new(false), IdempotentHint: true, OpenWorldHint: new(false)},
 	}
 }
@@ -79,11 +79,11 @@ func reviewsResolveTool() *mcpsdk.Tool {
 	return &mcpsdk.Tool{
 		Name: ToolReviewsResolve, Title: "Resolve a pending task review",
 		Description: "Closes the reviewed revision and cancels its alert. The task stays in its current status.",
-		InputSchema: inputOf("review", schema{
+		InputSchema: inputOf(reviewQueue, schema{
 			memberTask: uuidString(), memberRevisionX: integerArg(1),
 			memberState: enum([]string{"satisfied", "canceled"}), memberKey: idempotencyArg(),
 		}, memberTask, "expected_revision", memberState),
-		OutputSchema: mutationOf(schema{"review": reviewConditionSchema()}),
+		OutputSchema: mutationOf(schema{reviewQueue: reviewConditionSchema()}),
 		Annotations:  &mcpsdk.ToolAnnotations{DestructiveHint: new(true), IdempotentHint: true, OpenWorldHint: new(false)},
 	}
 }

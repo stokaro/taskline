@@ -51,6 +51,13 @@ struct ReviewMetricsView: View {
             row("Deferrals", value.deferred)
             row("Times Hidden", value.suppressed)
             row("Reminder Occurrences", value.reminderOccurrences)
+            if let count = value.taskEdits { row("Task Edits", count) }
+            if let count = value.merges { row("Task Merges", count) }
+            if let count = value.splits { row("Task Splits", count) }
+            if let count = value.snoozes { row("Snoozes", count) }
+            if let count = value.preferenceChanges { row("Preference Changes", count) }
+            if let count = value.materialChanges { row("Recorded Context Changes", count) }
+            if let count = value.acceptedDigests { row("Digests Accepted by Provider", count) }
             row("Review Actions", value.reviewCommands)
         }
     }
@@ -64,6 +71,12 @@ struct ReviewMetricsView: View {
             if let usage = value.acquisitionUsage {
                 breakdown("Acquisition Details", usage)
             }
+            if let last = value.lastAnalysisAt {
+                LabeledContent("Last Model Analysis Attempt") {
+                    Text(last.date, format: .dateTime.month(.abbreviated).day().year().hour().minute())
+                }
+            }
+            if let count = value.reanalysisRuns { row("Explicit Reanalysis Runs", count) }
             row("Analysis Attempts", value.analysisAttempts)
             row("Analysis Tokens Charged", value.analysisCharged)
             if let usage = value.analysisUsage {

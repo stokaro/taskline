@@ -27,7 +27,7 @@ func (tx *memTx) Reviews(_ context.Context, ws domain.WorkspaceID, recipient dom
 	var reviews []domain.ReviewCondition
 	for id := range tx.s.collection.reviews {
 		r := tx.s.collection.reviews[id]
-		if r.Workspace == ws && r.Recipient == recipient && r.ID.String() > after.String() {
+		if r.Workspace == ws && r.Recipient == recipient && r.ID.String() > after.String() && tx.canonical(r.Task) == r.Task {
 			reviews = append(reviews, r)
 		}
 	}

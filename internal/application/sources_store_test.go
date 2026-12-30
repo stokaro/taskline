@@ -22,11 +22,14 @@ import (
 // evidence, and a proposal refused when its ID or its deduplication key
 // is taken.
 type memCollection struct {
+	processing  map[string]application.EvidenceWork
+	deferred    map[string]time.Time
 	progress    map[progressKey]contract.Progress
 	evidence    map[domain.EvidenceID]application.Evidence
 	revisions   map[evidenceRevisionKey]application.EvidenceRevision
 	items       map[contextItemKey]domain.ContextItem
 	changes     []memContextChange
+	preferences map[application.AttentionQuery]application.AttentionRule
 	changeReads map[memContextRead]bool
 	feedback    map[memContextRead]time.Time
 	reviews     map[domain.ReviewConditionID]domain.ReviewCondition
@@ -55,10 +58,12 @@ type evidenceRevisionKey struct {
 
 func (c memCollection) clone() memCollection {
 	return memCollection{
+		processing: maps.Clone(c.processing), deferred: maps.Clone(c.deferred),
 		progress: maps.Clone(c.progress), evidence: maps.Clone(c.evidence), versions: maps.Clone(c.versions),
 		revisions: maps.Clone(c.revisions), proposals: maps.Clone(c.proposals), schedules: maps.Clone(c.schedules),
 		runs: maps.Clone(c.runs), items: maps.Clone(c.items), reviews: maps.Clone(c.reviews), checks: maps.Clone(c.checks),
-		changes: slices.Clone(c.changes), changeReads: maps.Clone(c.changeReads), feedback: maps.Clone(c.feedback),
+		preferences: maps.Clone(c.preferences),
+		changes:     slices.Clone(c.changes), changeReads: maps.Clone(c.changeReads), feedback: maps.Clone(c.feedback),
 	}
 }
 
@@ -284,7 +289,7 @@ func (tx *memTx) Proposals(
 	for id := range tx.s.collection.proposals {
 		p := tx.s.collection.proposals[id]
 		r := p.Record()
-		if r.WorkspaceID != ws || (!filter.Task.IsZero() && p.Task() != filter.Task) ||
+		if r.WorkspaceID != ws || (!filter.Task.IsZero() && tx.canonical(p.Task()) != filter.Task) ||
 			(len(filter.States) > 0 && !slices.Contains(filter.States, r.State)) {
 			continue
 		}
@@ -463,4 +468,18 @@ func (tx *memTx) TrimSourceRuns(_ context.Context, ws domain.WorkspaceID, c doma
 
 func (*memTx) ReviewMetrics(context.Context, domain.WorkspaceID, domain.PrincipalID) (application.ReviewMetrics, error) {
 	return application.ReviewMetrics{}, errors.New("metrics need the SQLite aggregates")
+}
+
+func (tx *memTx) AttentionProposals(
+	ctx context.Context, ws domain.WorkspaceID, f application.ProposalFilter, limit int,
+) ([]application.ReviewEntry, error) {
+	rows, err := tx.Proposals(ctx, ws, f, limit)
+	if err != nil {
+		return nil, err
+	}
+	var out []application.ReviewEntry
+	for i := range rows {
+		out = append(out, application.ReviewEntry{ID: rows[i].ID(), Count: 1})
+	}
+	return out, nil
 }

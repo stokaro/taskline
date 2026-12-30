@@ -1,6 +1,796 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Follow-up closed after a matching reply." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ожидание завершено после получения нужного ответа."
+          }
+        }
+      }
+    },
+    "Follow-up closed when the source item was marked done." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ожидание завершено после отметки о выполнении в источнике."
+          }
+        }
+      }
+    },
+    "First Page" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Первая страница"
+          }
+        }
+      }
+    },
+    "All Proposals" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Все предложения"
+          }
+        }
+      }
+    },
+    "Review Related Proposals" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Просмотреть связанные предложения"
+          }
+        }
+      }
+    },
+    "Review Rule" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Правило обзора"
+          }
+        }
+      }
+    },
+    "Source Review Rule" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Правило обзора источника"
+          }
+        }
+      }
+    },
+    "Routine Updates" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обычные обновления"
+          }
+        }
+      }
+    },
+    "Applies to all resources on this connection. Digest only affects context changes." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для всех ресурсов этого подключения. В сводку попадают только изменения контекста."
+          }
+        }
+      }
+    },
+    "Applies to routine changes on this topic." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для обычных изменений по этой теме."
+          }
+        }
+      }
+    },
+    "Deadlines, urgent tasks and changes to cited evidence stay in review." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сроки, срочные задачи и изменения исходных данных остаются в обзоре."
+          }
+        }
+      }
+    },
+    "Show in Review" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показывать в обзоре"
+          }
+        }
+      }
+    },
+    "Digest Only" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Только в сводке"
+          }
+        }
+      }
+    },
+    "Hide from Review and Digests" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скрыть из обзора и сводок"
+          }
+        }
+      }
+    },
+    "Hidden Proposals Only" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Только скрытые предложения"
+          }
+        }
+      }
+    },
+    "Hidden by a review rule. You can still inspect each proposal." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скрыты правилом обзора. Каждое предложение можно рассмотреть отдельно."
+          }
+        }
+      }
+    },
+    "Next Page" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Следующая страница"
+          }
+        }
+      }
+    },
+    "Previous Rule" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Предыдущее правило"
+          }
+        }
+      }
+    },
+    "Restore Previous Rule" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вернуть предыдущее правило"
+          }
+        }
+      }
+    },
+    "Reload Rule" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перезагрузить правило"
+          }
+        }
+      }
+    },
+    "Expire This Rule" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ограничить срок действия"
+          }
+        }
+      }
+    },
+    "Optional Reason" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Причина (необязательно)"
+          }
+        }
+      }
+    },
+    "Use up to 200 characters." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Введите не более 200 символов."
+          }
+        }
+      }
+    },
+    "Revision" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Версия"
+          }
+        }
+      }
+    },
+    "Until" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "До"
+          }
+        }
+      }
+    },
+    "Expired" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Срок истёк"
+          }
+        }
+      }
+    },
+    "Could not load this review rule." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось загрузить правило обзора."
+          }
+        }
+      }
+    },
+    "Could not save this rule. Reload to review the latest version." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось сохранить правило. Загрузите последнюю версию и проверьте её."
+          }
+        }
+      }
+    },
+    "Task Edits" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изменения задач"
+          }
+        }
+      }
+    },
+    "Task Merges" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Объединения задач"
+          }
+        }
+      }
+    },
+    "Task Splits" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разделения задач"
+          }
+        }
+      }
+    },
+    "Snoozes" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отложенные напоминания"
+          }
+        }
+      }
+    },
+    "Preference Changes" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изменения предпочтений"
+          }
+        }
+      }
+    },
+    "Recorded Context Changes" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изменения контекста"
+          }
+        }
+      }
+    },
+    "Digests Accepted by Provider" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сводки, принятые сервисом"
+          }
+        }
+      }
+    },
+    "Minimum Urgency" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Минимальная срочность"
+          }
+        }
+      }
+    },
+    "Hourly" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Каждый час"
+          }
+        }
+      }
+    },
+    "Daily" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ежедневно"
+          }
+        }
+      }
+    },
+    "Weekly" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Еженедельно"
+          }
+        }
+      }
+    },
+    "Context Digest" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сводка изменений"
+          }
+        }
+      }
+    },
+    "Waiting for local interpretation" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ожидает локального анализа"
+          }
+        }
+      }
+    },
+    "Waiting for task reconciliation" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ожидает сверки с задачами"
+          }
+        }
+      }
+    },
+    "Only part of this source was checked" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Источник проверен частично"
+          }
+        }
+      }
+    },
+    "The source check is in progress" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Источник проверяется"
+          }
+        }
+      }
+    },
+    "The source is paused" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверка источника приостановлена"
+          }
+        }
+      }
+    },
+    "A source check is queued" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверка источника в очереди"
+          }
+        }
+      }
+    },
+    "Source evidence is unavailable" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Данные источника недоступны"
+          }
+        }
+      }
+    },
+    "No completed source check" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Источник ещё не проверен"
+          }
+        }
+      }
+    },
+    "Processing is blocked" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обработка заблокирована"
+          }
+        }
+      }
+    },
+    "More dependencies need checking" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Остались непроверенные зависимости"
+          }
+        }
+      }
+    },
+    "Source check failed" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось проверить источник"
+          }
+        }
+      }
+    },
+    "Last Model Analysis Attempt" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Последняя попытка анализа моделью"
+          }
+        }
+      }
+    },
+    "Explicit Reanalysis Runs" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Повторный анализ по запросу"
+          }
+        }
+      }
+    },
+    "Run again even if a saved answer is available" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Повторить анализ, даже если ответ уже сохранён"
+          }
+        }
+      }
+    },
+    "This sends the selected content again and uses the model budget." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выбранные данные будут отправлены повторно с расходом бюджета модели."
+          }
+        }
+      }
+    },
+    "Recheck Saved Evidence" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверить сохранённые данные снова"
+          }
+        }
+      }
+    },
+    "Check up to 32 saved records locally without contacting the source or a model." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Применить текущие правила к 32 сохранённым записям на этом Mac без обращения к источнику или модели."
+          }
+        }
+      }
+    },
+    "Saved Evidence" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохранённые данные"
+          }
+        }
+      }
+    },
+    "Last Local Interpretation" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Последний локальный анализ"
+          }
+        }
+      }
+    },
+    "Last Reconciliation" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Последняя сверка"
+          }
+        }
+      }
+    },
+    "Oldest Pending Change" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Самое раннее необработанное изменение"
+          }
+        }
+      }
+    },
+    "Waiting for Interpretation" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ожидают анализа"
+          }
+        }
+      }
+    },
+    "Waiting for Reconciliation" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ожидают сверки"
+          }
+        }
+      }
+    },
+    "Retry Scheduled" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запланировано повторов"
+          }
+        }
+      }
+    },
+    "Blocked Records" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Заблокировано записей"
+          }
+        }
+      }
+    },
+    "A completed scan only confirms collection. Saved evidence can still be waiting for review." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Завершённое сканирование подтверждает только сбор данных. Сохранённые записи ещё могут ожидать проверки."
+          }
+        }
+      }
+    },
+    "Merge or Split Tasks…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Объединить или разделить задачи…"
+          }
+        }
+      }
+    },
+    "Merge or Split Tasks" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Объединение и разделение задач"
+          }
+        }
+      }
+    },
+    "Back" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Назад"
+          }
+        }
+      }
+    },
+    "Split Tasks" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разделить задачи"
+          }
+        }
+      }
+    },
+    "Keep First and Merge" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оставить первую и объединить"
+          }
+        }
+      }
+    },
+    "Find by title or task ID" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Поиск по названию или ID задачи"
+          }
+        }
+      }
+    },
+    "Merged Tasks" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Объединённые задачи"
+          }
+        }
+      }
+    },
+    "Other Tasks in the Same Organization or Personal Inbox" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Другие задачи этой организации или личные задачи"
+          }
+        }
+      }
+    },
+    "Showing up to 50 matches. Select a task to compare before making changes." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показано до 50 совпадений. Выберите задачу для сравнения перед внесением изменений."
+          }
+        }
+      }
+    },
+    "The second task will return with its original fields and links. Future reminders will resume." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вторая задача вернётся с исходными полями и ссылками. Будущие напоминания возобновятся."
+          }
+        }
+      }
+    },
+    "Keep the first task. Pause the second task’s alerts and preserve its fields and links." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оставить первую задачу. Приостановить уведомления второй задачи, сохранив её поля и ссылки."
+          }
+        }
+      }
+    },
+    "Wait for pending edits and resolve conflicts on both tasks before continuing." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Дождитесь сохранения изменений и разрешите конфликты в обеих задачах."
+          }
+        }
+      }
+    },
+    "Could not confirm the current tasks. Refresh and review both tasks again." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось подтвердить состояние задач. Обновите список и проверьте обе задачи ещё раз."
+          }
+        }
+      }
+    },
     "Closing the window keeps reminders running. After Quit, macOS may still deliver scheduled alerts. Reopen Taskline to schedule more." : {
       "localizations" : {
         "ru" : {
@@ -5604,22 +6394,12 @@
         }
       }
     },
-    "Follow-up closed after a matching reply." : {
+    "Retract…" : {
       "localizations" : {
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ожидание завершено после получения нужного ответа."
-          }
-        }
-      }
-    },
-    "Follow-up closed when the source item was marked done." : {
-      "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ожидание завершено после отметки о выполнении в источнике."
+            "value" : "Отозвать…"
           }
         }
       }
@@ -6323,6 +7103,76 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Охват сбора…"
+          }
+        }
+      }
+    },
+    "Applies From" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Действует с"
+          }
+        }
+      }
+    },
+    "Expired On" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Срок действия истёк"
+          }
+        }
+      }
+    },
+    "Keep Task Value" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оставить значение из задачи"
+          }
+        }
+      }
+    },
+    "Kept the task deadline after reviewing the source." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "После проверки источника оставлен срок из задачи."
+          }
+        }
+      }
+    },
+    "Kept the task open after reviewing the source." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "После проверки источника задача оставлена открытой."
+          }
+        }
+      }
+    },
+    "Kept the task assignees after reviewing the source." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "После проверки источника сохранены исполнители задачи."
+          }
+        }
+      }
+    },
+    "Could not keep this value. Refresh and review the current source." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось сохранить выбор. Обновите данные и проверьте источник ещё раз."
           }
         }
       }

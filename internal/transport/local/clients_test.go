@@ -67,7 +67,8 @@ func TestHelloAsClient(t *testing.T) {
 		methods []string
 	}{
 		{"admin", domain.ScopeAdmin, append(append([]string{
-			ipc.MethodHello, ipc.MethodSourcesSetSchedule, ipc.MethodSourcesAdd, ipc.MethodSourcesSetToken, ipc.MethodSourcesMetrics,
+			ipc.MethodHello, ipc.MethodSourcesSetSchedule, ipc.MethodSourcesRefresh, ipc.MethodSourcesAdd,
+			ipc.MethodSourcesSetToken, ipc.MethodSourcesMetrics, ipc.MethodAttentionGet, ipc.MethodAttentionSet,
 		}, ipc.ChannelMethods()...), ipc.CredentialMethods()...)},
 		{"read", domain.ScopeRead, []string{
 			ipc.MethodHello, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodTasksSearch, ipc.MethodChangesList,
@@ -85,7 +86,7 @@ func TestHelloAsClient(t *testing.T) {
 			ipc.MethodSourcesList, ipc.MethodSourcesRuns, ipc.MethodProposalsList, ipc.MethodContextItemsGet, ipc.MethodContextItemsList,
 			ipc.MethodReviewsList, ipc.MethodContextChanges,
 			ipc.MethodTasksCreate, ipc.MethodTasksUpdate, ipc.MethodTasksComplete,
-			ipc.MethodTasksCancel, ipc.MethodTasksReopen, ipc.MethodTasksSetStatus, ipc.MethodTasksMove,
+			ipc.MethodTasksCancel, ipc.MethodTasksReopen, ipc.MethodTasksSetStatus, ipc.MethodTasksMove, ipc.MethodTasksMerge, ipc.MethodTasksSplit,
 			ipc.MethodTasksAssignOrganization, ipc.MethodOrganizationsCreate, ipc.MethodOrganizationsRename,
 			ipc.MethodGroupsCreate, ipc.MethodGroupsUpdate, ipc.MethodGroupsMove,
 			ipc.MethodContactsCreate, ipc.MethodContactsUpdate,

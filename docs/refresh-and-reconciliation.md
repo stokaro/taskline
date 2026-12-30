@@ -1,6 +1,6 @@
 # Adaptive collection and periodic reconciliation
 
-Status: implementation specification, updated 2026-11-30. The durable collection queue and interval/cron scheduler ship in increment 1B (P1-07). In 1C (P1-28), that scheduler also supports bounded adaptive elapsed intervals. Additional freshness objectives, dirty-context reconciliation and budgets beyond the page budget remain planned.
+Status as of 2026-12-30. Scheduled acquisition, bounded adaptive intervals, local evaluation of changed evidence, reconciliation checkpoints and owner-selected excerpt analysis share the existing scheduler and budget ledger. Background reanalysis with a model is disabled. See the [instrumented comparison](measurements/phase-1.md#selective-reanalysis).
 
 ## Goal
 
@@ -32,6 +32,14 @@ Collection, interpretation and publication of reconciled state have separate dur
 | No usable incremental capability | Perform a bounded resumable scan, preserving per-page progress and explicit incomplete coverage | A full source scan does not require reinterpreting unchanged stored evidence |
 
 Webhooks are optional hints that mark a scope dirty. They do not replace periodic reconciliation for lost or delayed events. A cached local fingerprint cannot prove that an unreachable source has not changed.
+
+### Local processing after a scan
+
+Page commit applies exact mappings, proposal deduplication and any collection-time flow once. It enqueues each material evidence revision in the same transaction. The scheduler takes up to 16 eligible entries per workspace in due order. A two-second debounce lets bursts settle. A pass handles at most one stage per entry, skips paused schedules and rereads the current revision under the SQLite writer. A later revision cancels earlier work. A material change arriving after the cutoff waits for a new pass.
+
+Interpretation evaluates the active local rule without dispatching its actions. Reconciliation checks the revision and the rule again, resolves aliases and records the relevant task revision, decision and conflict. Removed content invalidates even a same-revision interpretation. Each checkpoint commits atomically with its work state. A crash before commit leaves that stage pending. Failure defers an entry one minute, and three failures block that entry while the rest continue. The intended recovery is a bounded recheck after fixing the cause. The old failure remains in history.
+
+An explicit recheck uses current rules on up to 32 items from one selected scope. It can propose a previously ignored request and keep its new review group. It cannot reverse a dismissal, create a second proposal for an accepted request or issue another flow refresh. The next request prefers the least recently interpreted evidence and coalesces work already pending. Rechecking and collecting both leave any paid excerpt analysis to the owner's separate selection.
 
 ## 2. Durable refresh policy
 

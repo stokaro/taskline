@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json/jsontext"
 	"errors"
+	"slices"
 	"strconv"
 	"time"
 
@@ -128,7 +129,20 @@ func (s *Server) listChannels(ctx context.Context, actor application.Actor, para
 	if err != nil {
 		return nil, err
 	}
-	return ipc.ListChannelsResult{Channels: convertAll(list, ipc.ChannelReadOf)}, nil
+	if p.AfterID != "" {
+		idx := slices.IndexFunc(list, func(e application.ChannelEntity) bool { return e.Channel.ID().String() == p.AfterID })
+		if idx < 0 {
+			return nil, domain.Invalid("after_id", domain.ReasonInvalidValue, "channel cursor expired, refresh the list")
+		}
+		list = list[idx+1:]
+	}
+	const pageSize = 20
+	var next string
+	if len(list) > pageSize {
+		list = list[:pageSize]
+		next = list[pageSize-1].Channel.ID().String()
+	}
+	return ipc.ListChannelsResult{Channels: convertAll(list, ipc.ChannelReadOf), NextID: next}, nil
 }
 
 // channelRef decodes the params that name a channel and nothing else.
@@ -179,6 +193,7 @@ func checkToken(t ipc.Token) error {
 func addChannelCommand(p *ipc.AddChannelParams) (application.AddChannel, []error) {
 	cmd := application.AddChannel{
 		Name: p.Name, Kind: domain.ChannelKind(p.Kind), Direction: domain.ChannelDirection(p.Direction),
+		Digest:  domain.DigestCadence(p.Digest),
 		Content: domain.ContentLevel(p.ContentLevel), MinUrgency: domain.Urgency(p.MinUrgency), TimeZone: p.TimeZone,
 	}
 	var errs []error
@@ -368,6 +383,7 @@ func (s *Server) updateChannel(ctx context.Context, actor application.Actor, par
 		Name:       patchOf(p.Name, same[string]),
 		Direction:  patchOf(p.Direction, func(v ipc.ChannelDirection) domain.ChannelDirection { return domain.ChannelDirection(v) }),
 		Content:    patchOf(p.ContentLevel, func(v ipc.ContentLevel) domain.ContentLevel { return domain.ContentLevel(v) }),
+		Digest:     patchOf(p.Digest, func(v ipc.DigestCadence) domain.DigestCadence { return domain.DigestCadence(v) }),
 		MinUrgency: patchOf(p.MinUrgency, func(v ipc.Urgency) domain.Urgency { return domain.Urgency(v) }),
 		Grace:      patchOf(p.GraceSeconds, graceOf),
 		TimeZone:   patchOf(p.TimeZone, same[string]),

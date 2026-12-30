@@ -53,6 +53,8 @@ type ContextEvidenceRef struct {
 
 // ContextStatement contains an interpretation and its evidence and validity.
 type ContextStatement struct {
+	KeepField      string               `json:"keep_field,omitzero"`
+	TaskRevision   int64                `json:"task_revision,omitzero" jsonschema:"minimum=1"`
 	Kind           ContextItemKind      `json:"kind"`
 	State          ContextItemState     `json:"state"`
 	Text           string               `json:"text" jsonschema:"minLength=1,maxLength=1000"`
@@ -85,6 +87,7 @@ func ContextItemOf(i domain.ContextItem) ContextItem {
 		ID: i.ID.String(), TaskID: i.Target.Task().String(), GroupID: i.Target.Group().String(), Revision: int64(i.Revision),
 		ObservedAt: i.ObservedAt, RecordedAt: i.RecordedAt, RecordedBy: i.RecordedBy.String(),
 		Statement: ContextStatement{
+			KeepField: s.KeepField, TaskRevision: int64(s.TaskRevision),
 			Kind: ContextItemKind(s.Kind), State: ContextItemState(s.State), Text: s.Text, Reason: s.Reason,
 			EffectiveFrom: s.EffectiveFrom, EffectiveUntil: s.EffectiveUntil,
 			Evidence: refs,
@@ -94,14 +97,18 @@ func ContextItemOf(i domain.ContextItem) ContextItem {
 
 // ContextItemView reports a version with its present verification.
 type ContextItemView struct {
-	Item         ContextItem         `json:"item"`
-	Verification ContextVerification `json:"verification"`
-	VerifiedAt   time.Time           `json:"verified_at,omitzero"`
+	Item          ContextItem         `json:"item"`
+	Verification  ContextVerification `json:"verification"`
+	OutsideWindow string              `json:"outside_window,omitzero"`
+	VerifiedAt    time.Time           `json:"verified_at,omitzero"`
 }
 
 // ContextItemViewOf renders an item and verification for the client.
 func ContextItemViewOf(v application.ContextItemView) ContextItemView {
-	return ContextItemView{Item: ContextItemOf(v.Item), Verification: ContextVerification(v.Verification), VerifiedAt: v.VerifiedAt}
+	return ContextItemView{
+		Item: ContextItemOf(v.Item), Verification: ContextVerification(v.Verification),
+		VerifiedAt: v.VerifiedAt, OutsideWindow: v.OutsideWindow,
+	}
 }
 
 // GetContextItemParams selects the current or a particular version.

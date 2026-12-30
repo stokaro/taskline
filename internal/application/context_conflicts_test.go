@@ -230,6 +230,16 @@ func TestSourceConflictsAreBounded(t *testing.T) {
 	c.Assert(two.MoreConflicts, qt.IsFalse)
 	place("3")
 	c.Assert(e.conflicts(target).MoreConflicts, qt.IsTrue, qt.Commentf("the third task was not compared"))
+	// Seven differences across three obligations (3 + 2 + 2) force
+	// a partial final group, regardless of iteration order.
+	for _, id := range []string{"2", "3"} {
+		update := issue(id, 9)
+		update.Status, update.DueDate = contract.StatusDone, "2026-12-20"
+		k.add(update)
+	}
+	partial := e.conflicts(target)
+	c.Assert(partial.Conflicts, qt.HasLen, application.MaxSnapshotConflicts)
+	c.Assert(partial.MoreConflicts, qt.IsTrue)
 }
 
 // TestPartOfTheConflictsOfATask: the room left for conflicts cuts those of

@@ -49,12 +49,12 @@ The direction says what a channel is used for:
 
 The answer to a captured message, with what was created and an Undo, is part of the capture, so an inbound channel sends it. Nothing else is sent through an inbound channel.
 
-One package, `internal/channelrouting`, decides what leaves through a channel and builds every message an adapter sends. An adapter takes only its messages, so no text reaches a provider around these rules. A reminder is refused for the first of these that applies: the channel is paused, its direction is inbound only, it has no peer, the reminder is for another principal than the channel's owner, the audience (below) does not allow the task, or the task is less urgent than the channel's threshold. Otherwise it waits until the channel's grace after the alert has passed, so the native alert comes first and an occurrence acted on in the meantime is not sent, and until the channel's quiet hours are over. A digest is routed item by item: the message lists the tasks the audience allows and leaves out the others; the urgency threshold and the grace are for reminders and do not apply to it, the quiet hours do. A queued delivery is decided again immediately before it is sent, so a change to the channel, to an organization or to the task applies to it.
+One package, `internal/channelrouting`, decides what leaves through a channel and builds every message an adapter sends. An adapter takes only its messages, so no text reaches a provider around these rules. A reminder is refused for the first of these that applies: the channel is paused, its direction is inbound only, it has no peer, the reminder is for another principal than the channel's owner, the audience (below) does not allow the task, or the task is less urgent than the channel's threshold. Otherwise it waits until the channel's grace after the alert has passed, so the native alert comes first and an occurrence acted on in the meantime is not sent, and until the channel's quiet hours are over. A context digest includes only changes that meet both audience and urgency requirements. Quiet hours apply. A queued delivery is decided again immediately before it is sent, so a change to the channel, to an organization or to the task applies to it.
 
 | Setting | Values | Default |
 | --- | --- | --- |
 | Content level | `full` (title and excerpt; the details on Open), `title`, `generic` (no text of any task) | `title` |
-| Urgency threshold | The least urgency of a task whose reminders the channel carries | `urgent` |
+| Urgency threshold | The least urgency for reminders and context changes | `urgent` |
 | Grace | 0 to 24 hours after the alert | 5 minutes |
 | Quiet hours | A daily window of wall-clock time in the channel's IANA zone, which may run over midnight | None |
 | Audience | `personal`, `organizations` (named ones, with or without personal tasks) or `bound` (one organization) | `personal` |
@@ -104,6 +104,14 @@ Attention policy selects immediate alerts, digest items or searchable background
 Each digest records its exact included change IDs, context/evidence revisions, exclusions and per-channel delivery attempts. Its delivery bookkeeping is distinct from `ContextSeen`: generating a summary, provider acceptance or a successful notification attempt never marks a change seen. Omitted, deferred and undelivered changes remain available; a highest included sequence must not skip earlier omitted changes. Only an explicit `context_mark_seen` command can acknowledge changes actually exposed to the user. Reminder acknowledgement, digest delivery and reading progress remain separate states.
 
 Before sending, revalidate permissions, current evidence/context revision and whether the change is still material. An obsolete planned digest is replaced or canceled rather than sending superseded advice. An unchanged check creates no new digest or notification. Source coverage and interpretation lag accompany a briefing when they limit its conclusions. An unavailable source produces a coalesced actionable status, not a repeated alert per failed scan. See [Refresh and reconciliation](refresh-and-reconciliation.md).
+
+### Delivery of context changes
+
+A new channel defaults to off. Hourly, daily and weekly are elapsed intervals of 1, 24 and 168 hours. The first eligible page may go out immediately. Quiet hours defer a batch in the channel's time zone. The urgency threshold applies to both reminders and changes. Task updates use the current task urgency. Group updates count as normal urgency. Grace applies to occurrences. A digest never delays an occurrence behind a pending digest. A channel can have only one open batch. Completed attempts, cancellations and batches with no permitted entries all respect the minimum interval before another batch.
+
+The runner considers up to twelve unseen, unsuppressed, due changes at a time. It rotates past inaccessible entries and revisits them after wrapping. Generic messages contain only the permitted count, title-only messages name the target, and full messages can include a verified fact or a prompt for review. Each line is bounded separately so every included ID has a place. Changes delivered to an overlapping channel stay eligible here. Accepted and indeterminate outcomes prevent automatic resubmission as a new batch on the same channel. Terminal failures require a new pairing or settings revision before the same change can be scheduled again.
+
+The ordinary delivery runner claims a batch immediately before sending, checks the pairing and channel revision, recomputes the permitted content from the exact selected IDs and cancels if membership changed. A subsequent change, Mark Seen, a hold, removal, or a narrower audience can prevent a deferred or retried send. Attempts use the same durable retry and health reporting as reminders. No digest creates a task action or a read acknowledgement.
 
 ## Mandatory verification
 

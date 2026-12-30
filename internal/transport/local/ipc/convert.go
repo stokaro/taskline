@@ -93,11 +93,15 @@ func TaskOf(e application.TaskEntity, now time.Time) Task {
 func TaskDetailOf(d application.TaskDetail, now time.Time) TaskDetail {
 	origins := d.Origins.Origins.Origins()
 	out := TaskDetail{
+		MergedInto: d.Identity.MergedInto.String(), IdentityPlan: d.IdentityPlan,
 		Task: TaskOf(d.Task, now),
 		OriginSummary: OriginSummary{
 			Origins:                 make([]Origin, 0, len(origins)),
 			OrganizationKeyEligible: d.Origins.OrganizationKeyEligible(d.Origins.Effective),
 		},
+	}
+	for _, alias := range d.Identity.Aliases {
+		out.Aliases = append(out.Aliases, alias.String())
 	}
 	for _, o := range origins {
 		out.OriginSummary.Origins = append(out.OriginSummary.Origins,
@@ -185,6 +189,8 @@ func MutationOf(res application.MutationResult, now time.Time) MutationResult {
 	case application.ReviewEntity:
 		review := ReviewConditionOf(e.Review)
 		out.Review = &review
+	case application.AttentionRule:
+		out.Attention = &e
 	case application.ContextSeenEntity:
 		out.ContextSeen = &ContextSeen{
 			Kind: ContextKind(e.Target.Kind()), TargetID: e.Target.ID(), ChangeIDs: e.ChangeIDs, Marked: e.Marked,
@@ -196,13 +202,19 @@ func MutationOf(res application.MutationResult, now time.Time) MutationResult {
 		*application.OrganizationEntity, *application.ContactEntity,
 		*application.ProposalEntity, *application.ChannelEntity, *application.CredentialEntity,
 		*application.SourceScheduleEntity, *application.SourceConnectionEntity, *application.FlowEntity, *application.ContextItemEntity,
-		*application.ReviewEntity, *application.ContextSeenEntity:
+		*application.ReviewEntity, *application.ContextSeenEntity, *application.AttentionRule:
 		// Credential methods have their own results.
 	}
-	for _, r := range res.Refetch {
-		out.Refetch = append(out.Refetch, Ref(r))
-	}
+	out.Refetch = refetchOf(res)
 	return out
+}
+
+func refetchOf(res application.MutationResult) []Ref {
+	var refs []Ref
+	for _, r := range res.Refetch {
+		refs = append(refs, Ref(r))
+	}
+	return refs
 }
 
 func affectedOf(changes []application.Affected) []Affected {

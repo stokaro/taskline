@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json/jsontext"
+	"slices"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -19,23 +20,28 @@ const (
 )
 
 const (
-	memberGather     = "gather_task_id"
-	memberProvider   = "provider"
-	memberConnection = "connection_id"
-	memberResource   = "resource"
-	memberSchedule   = "schedule"
-	memberCapability = "capability"
-	memberEnabled    = "enabled"
-	memberJitter     = "jitter_seconds"
+	memberGather         = "gather_task_id"
+	memberProvider       = "provider"
+	memberConnection     = "connection_id"
+	memberResource       = "resource"
+	memberSchedule       = "schedule"
+	memberSourceSchedule = "source_schedule"
+	memberCapability     = "capability"
+	memberEnabled        = "enabled"
+	memberJitter         = "jitter_seconds"
 )
 
-func sourceTools() []tool {
+func sourceTools(methods []string) []tool {
+	refresh, handler := sourceRefreshTool(), runSourceRefresh
+	if slices.Contains(methods, ipc.MethodSourcesSetSchedule) {
+		refresh, handler = sourceRecheckTool(), runSourceRecheck
+	}
 	return []tool{
 		{sourceMetricsTool(), []string{ipc.MethodSourcesMetrics}, runSourceMetrics},
 		{sourcesListTool(), []string{ipc.MethodSourcesList}, runSourcesList},
 		{sourceRunsTool(), []string{ipc.MethodSourcesRuns}, runSourceRuns},
 		{sourceScheduleTool(), []string{ipc.MethodSourcesSetSchedule}, runSourceSchedule},
-		{sourceRefreshTool(), []string{ipc.MethodSourcesRefresh}, runSourceRefresh},
+		{refresh, []string{ipc.MethodSourcesRefresh}, handler},
 	}
 }
 
@@ -78,6 +84,9 @@ func sourceScheduleSchema() schema {
 	props["adaptive_interval_seconds"] = integer(60).with("maximum", 604800)
 	props["adaptive_reason"] = enum(ipc.CadenceReason("").Enum())
 	props["progress"] = object(schema{
+		"interpreted_at": timestamp(), "reconciled_at": timestamp(), "oldest_dirty": timestamp(),
+		"pending_interpretation": integer(0), "pending_reconciliation": integer(0), "blocked": integer(0), "deferred": integer(0),
+		"interpreted": integer(0), "reconciled": integer(0), "superseded": integer(0),
 		"read_through": timestamp(), "attempted_from": timestamp(), "attempted_until": timestamp(),
 		"in_flight": typed("boolean"), "pages": integer(0), "omitted": integer(0), "truncated": typed("boolean"),
 	}, "attempted_until", "in_flight", "pages")
@@ -106,6 +115,15 @@ func sourceMetricFields() schema {
 	for _, key := range keys {
 		props[key] = integer(0)
 	}
+	props["last_analysis_at"] = timestamp()
+	props["task_edits"] = integer(0)
+	props["merges"] = integer(0)
+	props["splits"] = integer(0)
+	props["snoozes"] = integer(0)
+	props["preference_changes"] = integer(0)
+	props["material_changes"] = integer(0)
+	props["accepted_digests"] = integer(0)
+	props["reanalysis_runs"] = integer(0)
 	for _, name := range []string{"acquisition_usage", "analysis_usage"} {
 		fields := []string{
 			"measured", "measured_tokens", "estimated", "estimated_tokens",
@@ -195,8 +213,21 @@ func sourceScheduleTool() *mcpsdk.Tool {
 			"This tool requires an admin session.",
 		InputSchema: inputOf("source", args, memberConnection, memberResource, memberRevisionX,
 			memberSchedule, memberCapability, memberEnabled),
-		OutputSchema: mutationOf(schema{"source_schedule": sourceScheduleSchema()}),
+		OutputSchema: mutationOf(schema{memberSourceSchedule: sourceScheduleSchema()}),
 		Annotations:  collectionAnnotations(),
+	}
+}
+
+func sourceRecheckTool() *mcpsdk.Tool {
+	args := sourceScopeArgs()
+	args[memberKey] = idempotencyArg()
+	args["reevaluate"] = enum([]string{ipc.RecheckReview, "rule_changed"})
+	return &mcpsdk.Tool{
+		Name: ToolSourcesRefresh, Title: "Recheck saved evidence",
+		Description:  "Apply current local rules to at most 32 retained records in one enabled scope without calling the source or a model.",
+		InputSchema:  inputOf("source", args, memberConnection, memberResource, "reevaluate"),
+		OutputSchema: mutationOf(schema{memberSourceSchedule: sourceScheduleSchema()}),
+		Annotations:  changeAnnotations(),
 	}
 }
 
@@ -209,7 +240,7 @@ func sourceRefreshTool() *mcpsdk.Tool {
 		Description: "Requests a refresh of one configured source resource. Overlapping requests coalesce. " +
 			"The returned schedule reports the state of the request.",
 		InputSchema:  inputOf("source", args, memberConnection, memberResource),
-		OutputSchema: mutationOf(schema{"source_schedule": sourceScheduleSchema()}),
+		OutputSchema: mutationOf(schema{memberSourceSchedule: sourceScheduleSchema()}),
 		Annotations:  collectionAnnotations(),
 	}
 }
@@ -298,7 +329,8 @@ func runSourceRefresh(ctx context.Context, b *bridge, args jsontext.Value) (any,
 	var in struct {
 		sourceScopeInput
 		Task string `json:"gather_task_id,omitzero"`
-		Key  string `json:"idempotency_key,omitzero"`
+
+		Key string `json:"idempotency_key,omitzero"`
 	}
 	if err := decode(args, &in); err != nil {
 		return nil, err
@@ -310,5 +342,27 @@ func runSourceRefresh(ctx context.Context, b *bridge, args jsontext.Value) (any,
 	return b.mutate(ctx, ipc.MethodSourcesRefresh, key, ipc.RefreshSourceParams{
 		GatherTaskID: uuidArg(in.Task),
 		WorkspaceID:  b.workspaceOr(in.WorkspaceID), IdempotencyKey: key, ConnectionID: uuidArg(in.ConnectionID), Resource: in.Resource,
+	})
+}
+
+func runSourceRecheck(ctx context.Context, b *bridge, args jsontext.Value) (any, error) {
+	var in struct {
+		sourceScopeInput
+		Reason string `json:"reevaluate"`
+		Key    string `json:"idempotency_key,omitzero"`
+	}
+	if err := decode(args, &in); err != nil {
+		return nil, err
+	}
+	if in.Reason != ipc.RecheckReview && in.Reason != "rule_changed" {
+		return nil, invalid("reevaluate", "choose review or rule_changed")
+	}
+	key, err := b.keyOr(in.Key)
+	if err != nil {
+		return nil, err
+	}
+	return b.mutate(ctx, ipc.MethodSourcesRefresh, key, ipc.RefreshSourceParams{
+		Reevaluate: in.Reason, WorkspaceID: b.workspaceOr(in.WorkspaceID), IdempotencyKey: key,
+		ConnectionID: uuidArg(in.ConnectionID), Resource: in.Resource,
 	})
 }

@@ -608,3 +608,39 @@ func TestMessageAtTheLimitIsWhole(t *testing.T) {
 		c.Check(strings.Count(text, "\n- "), qt.Equals, listed)
 	}
 }
+
+func TestDigestChangeAudienceQuietContentAndBound(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	w := newWorld(c)
+	d := channelrouting.Digest{Recipient: w.alice, Changes: []channelrouting.DigestChange{
+		{Sequence: 1, Urgency: domain.UrgencyUrgent, Title: "Hidden", Text: "Sensitive", Origins: w.ofAcme},
+	}}
+	c.Assert(channelrouting.DecideDigest(w.target(c), d, created).Refusal, qt.Equals, channelrouting.RefusedEmpty)
+	d.Changes = append(d.Changes, channelrouting.DigestChange{
+		Sequence: 2, Urgency: domain.UrgencyNormal, Title: "Briefing", Text: "Decision", Origins: w.personal,
+	})
+	urgentOnly := w.target(c, threshold(domain.UrgencyUrgent), content(domain.ContentGeneric))
+	c.Assert(channelrouting.DecideDigest(urgentOnly, d, created).Refusal, qt.Equals, channelrouting.RefusedEmpty)
+	for level, want := range map[domain.ContentLevel]string{
+		domain.ContentGeneric: "", domain.ContentTitle: "\n- Briefing", domain.ContentFull: "\n- Briefing: Decision",
+	} {
+		out := channelrouting.DecideDigest(w.target(c, content(level)), d, created)
+		c.Assert(out.IncludedChanges, qt.DeepEquals, []int64{2})
+		c.Assert(out.Message.Text(), qt.Equals, "Taskline digest: 1 change"+want)
+	}
+	late := time.Date(2026, 11, 30, 23, 0, 0, 0, w.prague)
+	out := channelrouting.DecideDigest(w.target(c, night()), d, late)
+	c.Assert(out.Verdict, qt.Equals, channelrouting.VerdictDefer)
+	c.Assert(out.IncludedChanges, qt.DeepEquals, []int64{2})
+	for i := range 12 {
+		d.Changes = append(d.Changes, channelrouting.DigestChange{
+			Sequence: int64(3 + i), Urgency: domain.UrgencyNormal, Title: strings.Repeat("Б", 140),
+			Text: strings.Repeat("Я", 500), Origins: w.personal,
+		})
+	}
+	out = channelrouting.DecideDigest(w.target(c, content(domain.ContentFull)), d, created)
+	c.Assert(out.IncludedChanges, qt.HasLen, 12)
+	c.Assert(out.IncludedChanges[11], qt.Equals, int64(13))
+	c.Assert(strings.Count(out.Message.Text(), "\n- "), qt.Equals, 12)
+}

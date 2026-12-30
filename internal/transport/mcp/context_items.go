@@ -21,6 +21,8 @@ const memberContextStatement = "statement"
 
 func contextItemTools() []tool {
 	return []tool{
+		{attentionGetTool(), []string{ipc.MethodAttentionGet}, runAttentionGet},
+		{attentionSetTool(), []string{ipc.MethodAttentionSet}, runAttentionSet},
 		{contextChangesTool(), []string{ipc.MethodContextChanges}, runContextChanges},
 		{contextFeedbackTool(), []string{ipc.MethodContextFeedback}, runContextFeedback},
 		{contextMarkSeenTool(), []string{ipc.MethodContextMarkSeen}, runContextMarkSeen},
@@ -39,6 +41,7 @@ func contextStatementSchema() schema {
 		memberKind: enum(ipc.ContextItemKind("").Enum()), memberState: enum(ipc.ContextItemState("").Enum()),
 		"text": text(1000).with("minLength", 1), "reason": text(500),
 		"effective_from": timestamp(), "effective_until": timestamp(),
+		"keep_field": enum([]string{"deadline", "assignee", "status"}), "task_revision": integer(1),
 		memberEvidenceObject: array(contextEvidenceRefSchema()).with("maxItems", domain.MaxContextEvidence),
 	}, memberKind, memberState, "text")
 }
@@ -53,6 +56,7 @@ func contextItemSchema() schema {
 func contextItemViewSchema() schema {
 	return object(schema{
 		"item": contextItemSchema(), "verification": enum(ipc.ContextVerification("").Enum()), "verified_at": timestamp(),
+		"outside_window": enum([]string{"future", "expired"}),
 	}, "item", "verification")
 }
 
@@ -85,7 +89,7 @@ func contextItemRecordTool() *mcpsdk.Tool {
 	return &mcpsdk.Tool{
 		Name: ToolContextItemsRecord, Title: "Record a reviewed fact or decision",
 		Description: "Creates an immutable fact or decision version. Revising an item requires its ID, current revision " +
-			"and original target. Use cited revisions and mark an interpretation disputed when evidence conflicts.",
+			"and original target. To retain a task field, cite one observed revision in a current decision with keep_field and task_revision.",
 		InputSchema: inputOf("context item", schema{
 			"id": uuidString(), memberTask: uuidString(), memberGroup: uuidString(), memberRevisionX: integerArg(1),
 			memberContextStatement: contextStatementSchema(), "observed_at": timestamp(), memberKey: idempotencyArg(),

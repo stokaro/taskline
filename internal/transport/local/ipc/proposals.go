@@ -89,12 +89,13 @@ func ProposalOf(p domain.CaptureProposal) Proposal {
 // ListedProposal is a proposal with what a reviewer needs to decide: the
 // collected object and the source it comes from.
 type ListedProposal struct {
-	Proposal    Proposal           `json:"proposal"`
-	Evidence    ProposalEvidence   `json:"evidence"`
-	Source      ProposalSource     `json:"source"`
-	Match       *ProposalTaskMatch `json:"matching_task,omitzero"`
-	ReviewGroup string             `json:"review_group,omitzero" jsonschema:"maxLength=64"`
-	Candidate   *ProposalCandidate `json:"candidate,omitzero"`
+	RelatedCount int                `json:"related_count,omitzero" jsonschema:"minimum=1"`
+	Proposal     Proposal           `json:"proposal"`
+	Evidence     ProposalEvidence   `json:"evidence"`
+	Source       ProposalSource     `json:"source"`
+	Match        *ProposalTaskMatch `json:"matching_task,omitzero"`
+	ReviewGroup  string             `json:"review_group,omitzero" jsonschema:"maxLength=64"`
+	Candidate    *ProposalCandidate `json:"candidate,omitzero"`
 }
 
 // ProposalCandidate identifies a reviewed association and its canonical task.
@@ -160,7 +161,7 @@ func ListedProposalOf(v application.ProposalView) ListedProposal {
 			ConnectionID: e.Connection.String(), Resource: e.Resource, Provider: v.Provider, Account: v.Account,
 			OrganizationID: v.Organization.String(),
 		},
-		ReviewGroup: v.ReviewGroup,
+		ReviewGroup: v.ReviewGroup, RelatedCount: v.RelatedCount,
 	}
 	out.Match = proposalTaskMatch(v.MatchingTask)
 	if !v.Candidate.ID.IsZero() {
@@ -186,6 +187,8 @@ func proposalTaskMatch(t domain.Task) *ProposalTaskMatch {
 // continues after the last proposal of the page before. Limit is from 1
 // to 50; absent means 50.
 type ListProposalsParams struct {
+	RelatedTo   string          `json:"related_to,omitzero" jsonschema:"format=uuid"`
+	Attention   string          `json:"attention,omitzero"`
 	WorkspaceID string          `json:"workspace_id" jsonschema:"format=uuid"`
 	States      []ProposalState `json:"states,omitzero" jsonschema:"maxItems=4,uniqueItems=true"`
 	AfterID     string          `json:"after_id,omitzero" jsonschema:"format=uuid"`

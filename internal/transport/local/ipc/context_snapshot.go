@@ -8,15 +8,16 @@ import (
 
 // ContextSnapshot derives a compact local view of facts, decisions and obligations.
 type ContextSnapshot struct {
-	Version       int                 `json:"version" jsonschema:"minimum=1"`
-	Knowledge     []ContextItemView   `json:"knowledge" jsonschema:"maxItems=6"`
-	Uncertain     []ContextItemView   `json:"uncertain" jsonschema:"maxItems=6"`
-	Actions       []ContextObligation `json:"actions" jsonschema:"maxItems=10"`
-	Waiting       []ContextObligation `json:"waiting" jsonschema:"maxItems=10"`
-	Conflicts     []ContextConflict   `json:"conflicts,omitzero" jsonschema:"maxItems=6"`
-	MoreItems     bool                `json:"more_items"`
-	MoreTasks     bool                `json:"more_tasks"`
-	MoreConflicts bool                `json:"more_conflicts,omitzero"`
+	Gaps          []application.ContextGap `json:"gaps,omitzero" jsonschema:"maxItems=6"`
+	Version       int                      `json:"version" jsonschema:"minimum=1"`
+	Knowledge     []ContextItemView        `json:"knowledge" jsonschema:"maxItems=6"`
+	Uncertain     []ContextItemView        `json:"uncertain" jsonschema:"maxItems=6"`
+	Actions       []ContextObligation      `json:"actions" jsonschema:"maxItems=10"`
+	Waiting       []ContextObligation      `json:"waiting" jsonschema:"maxItems=10"`
+	Conflicts     []ContextConflict        `json:"conflicts,omitzero" jsonschema:"maxItems=6"`
+	MoreItems     bool                     `json:"more_items"`
+	MoreTasks     bool                     `json:"more_tasks"`
+	MoreConflicts bool                     `json:"more_conflicts,omitzero"`
 }
 
 // ContextObligation summarizes the canonical task and its open review, if any.
@@ -60,7 +61,7 @@ func contextSnapshotOf(snapshot *application.ContextSnapshot) *ContextSnapshot {
 		return nil
 	}
 	return &ContextSnapshot{
-		Version: snapshot.Version, MoreItems: snapshot.MoreItems, MoreTasks: snapshot.MoreTasks,
+		Gaps: snapshot.Gaps, Version: snapshot.Version, MoreItems: snapshot.MoreItems, MoreTasks: snapshot.MoreTasks,
 		Knowledge: contextItemViewsOf(snapshot.Knowledge), Uncertain: contextItemViewsOf(snapshot.Uncertain),
 		Actions: contextObligationsOf(snapshot.Actions), Waiting: contextObligationsOf(snapshot.Waiting),
 		Conflicts: contextConflictsOf(snapshot.Conflicts), MoreConflicts: snapshot.MoreConflicts,

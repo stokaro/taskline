@@ -104,7 +104,7 @@ func TestLimitsAndMethods(t *testing.T) {
 	c.Assert(ipc.Methods(), qt.DeepEquals, []string{
 		"hello", "drain", "tasks.create", "tasks.update", "tasks.list", "tasks.get", "tasks.search", "tasks.complete",
 		"tasks.cancel", "tasks.reopen", "tasks.set_status", "tasks.archive", "tasks.unarchive", "tasks.delete", "tasks.restore",
-		"tasks.move", "tasks.assign_organization",
+		"tasks.move", "tasks.merge", "tasks.split", "tasks.assign_organization",
 		"clients.register", "clients.list", "clients.set_scopes", "clients.rotate", "clients.revoke", "changes.list",
 		"changes.subscribe",
 		"organizations.create", "organizations.rename", "organizations.update", "organizations.list",
@@ -112,6 +112,7 @@ func TestLimitsAndMethods(t *testing.T) {
 		"contacts.create", "contacts.update", "contacts.delete", "contacts.list", "contacts.get",
 		"tasks.add_link", "tasks.update_link", "tasks.remove_link", "tasks.add_contact", "tasks.remove_contact",
 		"context.park", "context.resume", "context.get", "context.recent", "context.changes", "context.mark_seen", "context.feedback",
+		"attention.get", "attention.set",
 		"context_items.get", "context_items.list", "context_items.record",
 		"reviews.list", "reviews.set", "reviews.resolve",
 		"tasks.snooze", "tasks.end_snooze", "reminders.acknowledge",

@@ -138,7 +138,8 @@ type mutation struct {
 	hash      string
 	// target is the entity the command names, which the audit record of
 	// a denial keeps when it exists ([Service.refuse]).
-	target target
+	target       target
+	notification Alert
 	// scope is the scope an MCP client needs for the command; zero means
 	// the write scope. A command on the administrative controls names
 	// [domain.ScopeAdmin].
@@ -386,7 +387,8 @@ func (s *Service) completeAlerted(ctx context.Context, actor Actor, cmd Complete
 		return MutationResult{}, err
 	}
 	return s.mutate(ctx, actor, mutation{
-		command: CommandCompleteTask, workspace: cmd.Workspace, key: cmd.Key, hash: hash, target: taskTarget(cmd.ID),
+		notification: cmd.Alert,
+		command:      CommandCompleteTask, workspace: cmd.Workspace, key: cmd.Key, hash: hash, target: taskTarget(cmd.ID),
 		apply: func(ctx context.Context, tx Tx, now time.Time) (applied, error) {
 			return s.completeFromAlert(ctx, tx, cmd.Workspace, cmd.ID, cmd.Alert, actor, now)
 		},
@@ -578,6 +580,9 @@ func (s *Service) mutate(ctx context.Context, actor Actor, m mutation) (Mutation
 		if found {
 			out, err = replay(prior, m.hash)
 			return err
+		}
+		if identityErr := checkIdentityTarget(ctx, tx, m); identityErr != nil {
+			return identityErr
 		}
 		a, err := m.apply(ctx, commandTx{Tx: tx, workspace: m.workspace}, now)
 		if err != nil {

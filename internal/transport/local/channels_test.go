@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json/jsontext"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -288,6 +289,7 @@ var cmpChannel = cmp.Options{
 	cmpDomain,
 	cmpopts.EquateComparable(domain.ChannelID{}, domain.Patch[string]{}, domain.Patch[time.Duration]{},
 		domain.Patch[domain.ChannelDirection]{}, domain.Patch[domain.ContentLevel]{}, domain.Patch[domain.Urgency]{},
+		domain.Patch[domain.DigestCadence]{},
 		domain.Patch[domain.QuietHours]{}),
 	cmp.AllowUnexported(domain.Patch[domain.ChannelAudience]{}),
 }
@@ -321,11 +323,12 @@ func TestChannelMethodsPassTheirCommands(t *testing.T) {
 		{
 			"add with every setting", ipc.MethodChannelsAdd,
 			`{` + chanBase + `,"id":"` + chanA + `","name":"work-bot","kind":"telegram","direction":"outbound","content_level":"generic",` +
-				`"min_urgency":"high","grace_seconds":0,"quiet_hours":{"start":"22:00","end":"07:05"},"time_zone":"Europe/Prague",` +
+				`"digest_cadence":"daily","min_urgency":"high","grace_seconds":0,` +
+				`"quiet_hours":{"start":"22:00","end":"07:05"},"time_zone":"Europe/Prague",` +
 				`"audience":{"kind":"organizations","personal":true,"organizations":["` + orgA + `"]},"token":"` + chanToken + `"}`,
 			application.AddChannel{
 				Workspace: ws, Key: key, ID: id, Name: "work-bot", Kind: domain.ChannelTelegram, Direction: domain.DirectionOutbound,
-				Content: domain.ContentGeneric, MinUrgency: domain.UrgencyHigh, Grace: domain.Set(time.Duration(0)),
+				Digest: "daily", Content: domain.ContentGeneric, MinUrgency: domain.UrgencyHigh, Grace: domain.Set(time.Duration(0)),
 				Quiet: domain.QuietHours{Start: 22 * 60, End: 7*60 + 5}, TimeZone: "Europe/Prague",
 				Audience: domain.ChannelAudience{Kind: domain.AudienceOrganizations, Personal: true, Organizations: []domain.OrganizationID{org}},
 			},
@@ -345,12 +348,13 @@ func TestChannelMethodsPassTheirCommands(t *testing.T) {
 		},
 		{
 			"update of every setting", ipc.MethodChannelsUpdate,
-			`{` + chanChange + `,"name":"work","direction":"inbound","content_level":"full","min_urgency":"normal","grace_seconds":600,` +
+			`{` + chanChange + `,"name":"work","direction":"inbound","content_level":"full","digest_cadence":"hourly",` +
+				`"min_urgency":"normal","grace_seconds":600,` +
 				`"quiet_hours":{"start":"23:30","end":"06:15"},"time_zone":"Europe/Prague","audience":{"kind":"bound","organizations":["` +
 				orgA + `"]}}`,
 			application.UpdateChannel{Workspace: ws, Key: key, ID: id, ExpectedRevision: 3, Patch: domain.ChannelPatch{
 				Name: domain.Set("work"), Direction: domain.Set(domain.DirectionInbound), Content: domain.Set(domain.ContentFull),
-				MinUrgency: domain.Set(domain.UrgencyNormal), Grace: domain.Set(10 * time.Minute),
+				Digest: domain.Set(domain.DigestCadence("hourly")), MinUrgency: domain.Set(domain.UrgencyNormal), Grace: domain.Set(10 * time.Minute),
 				Quiet:    domain.Set(domain.QuietHours{Start: 23*60 + 30, End: 6*60 + 15}),
 				TimeZone: domain.Set("Europe/Prague"), Audience: domain.Set(domain.BoundAudience(org)),
 			}},
@@ -928,7 +932,8 @@ func TestChannelMethodsByScope(t *testing.T) {
 			}
 			if tc.offered {
 				admin := []string{
-					ipc.MethodHello, ipc.MethodSourcesSetSchedule, ipc.MethodSourcesAdd, ipc.MethodSourcesSetToken, ipc.MethodSourcesMetrics,
+					ipc.MethodHello, ipc.MethodSourcesSetSchedule, ipc.MethodSourcesRefresh, ipc.MethodSourcesAdd,
+					ipc.MethodSourcesSetToken, ipc.MethodSourcesMetrics, ipc.MethodAttentionGet, ipc.MethodAttentionSet,
 				}
 				c.Assert(hello.Methods, qt.DeepEquals, append(append(admin, ipc.ChannelMethods()...), ipc.CredentialMethods()...),
 					qt.Commentf("an admin client reaches channel and schedule administration"))
@@ -986,4 +991,39 @@ func TestChannelMethodsAsTheOwner(t *testing.T) {
 	s.svc.mu.Lock()
 	defer s.svc.mu.Unlock()
 	c.Assert(s.svc.actors, qt.CmpEquals(cmpDomain), []application.Actor{{Principal: owner(c).Principal, LocalClient: "test"}})
+}
+
+func TestChannelPageLimitsAndCursorExpiry(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	s := newChannels(c)
+	var list []application.ChannelEntity
+	for i := range 21 {
+		e := channelEntity(c)
+		r := e.Channel.Record()
+		r.ID = mustParse(c, fmt.Sprintf("eeeeeeee-0000-4000-8000-%012d", i+1), domain.ParseChannelID)
+		var err error
+		e.Channel, err = domain.RestoreChannel(r)
+		c.Assert(err, qt.IsNil)
+		list = append(list, e)
+	}
+	s.svc.set(func(f *fakeChannels) { f.list = list })
+	p := s.peer(c)
+	page := func(n int, after string) ipc.ListChannelsResult {
+		c.Helper()
+		params := jsontext.Value(`{"workspace_id":"` + wsID + `","after_id":"` + after + `"}`)
+		return result[ipc.ListChannelsResult](c, p.call(n, ipc.MethodChannelsList, params))
+	}
+	first := page(1, "")
+	c.Assert(first.Channels, qt.HasLen, 20)
+	c.Assert(first.NextID, qt.Equals, list[19].Channel.ID().String())
+	last := page(2, first.NextID)
+	c.Assert(last.Channels, qt.DeepEquals, []ipc.Channel{ipc.ChannelReadOf(list[20])})
+	c.Assert(last.NextID, qt.Equals, "")
+	exact := page(3, list[0].Channel.ID().String())
+	c.Assert(exact.Channels, qt.HasLen, 20)
+	c.Assert(exact.NextID, qt.Equals, "")
+	s.svc.set(func(f *fakeChannels) { f.list = list[20:] })
+	r := p.call(4, ipc.MethodChannelsList, jsontext.Value(`{"workspace_id":"`+wsID+`","after_id":"`+first.NextID+`"}`))
+	c.Assert(code(c, r), qt.Equals, ipc.CodeValidationFailed)
 }

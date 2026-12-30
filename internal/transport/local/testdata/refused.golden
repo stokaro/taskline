@@ -207,6 +207,30 @@ idempotency_key: the idempotency_key is required [{"field":"workspace_id","reaso
 > analysis.excerpt {"workspace_id":"6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b","surprise":1}
 < validation_failed: the params do not match the method: json: cannot unmarshal JSON string into Go ipc.AnalysisParams: unknown object member name "surprise" []
 
+> analysis.excerpt {"workspace_id":"none"}
+< validation_failed: workspace_id: the workspace_id must be a lowercase canonical UUID [{"field":"workspace_id","reason":"invalid_id","message":"the workspace_id must be a lowercase canonical UUID"}]
+
+> analysis.excerpt {"workspace_id":"6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b","surprise":1}
+< validation_failed: the params do not match the method: json: cannot unmarshal JSON string into Go ipc.AnalysisParams: unknown object member name "surprise" []
+
+> tasks.merge {"workspace_id":"none"}
+< validation_failed: workspace_id: the workspace_id must be a lowercase canonical UUID
+idempotency_key: the idempotency_key is required
+id: the id is required
+member_id: the member_id is required [{"field":"workspace_id","reason":"invalid_id","message":"the workspace_id must be a lowercase canonical UUID"},{"field":"idempotency_key","reason":"required","message":"the idempotency_key is required"},{"field":"id","reason":"required","message":"the id is required"},{"field":"member_id","reason":"required","message":"the member_id is required"}]
+
+> tasks.merge {"workspace_id":"6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b","surprise":1}
+< validation_failed: the params do not match the method: json: cannot unmarshal JSON string into Go ipc.TaskIdentityParams: unknown object member name "surprise" []
+
+> tasks.split {"workspace_id":"none"}
+< validation_failed: workspace_id: the workspace_id must be a lowercase canonical UUID
+idempotency_key: the idempotency_key is required
+id: the id is required
+member_id: the member_id is required [{"field":"workspace_id","reason":"invalid_id","message":"the workspace_id must be a lowercase canonical UUID"},{"field":"idempotency_key","reason":"required","message":"the idempotency_key is required"},{"field":"id","reason":"required","message":"the id is required"},{"field":"member_id","reason":"required","message":"the member_id is required"}]
+
+> tasks.split {"workspace_id":"6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b","surprise":1}
+< validation_failed: the params do not match the method: json: cannot unmarshal JSON string into Go ipc.TaskIdentityParams: unknown object member name "surprise" []
+
 > reviews.list {"workspace_id":"none"}
 < validation_failed: workspace_id: the workspace_id must be a lowercase canonical UUID [{"field":"workspace_id","reason":"invalid_id","message":"the workspace_id must be a lowercase canonical UUID"}]
 
@@ -249,6 +273,19 @@ idempotency_key: the idempotency_key is required [{"field":"workspace_id","reaso
 > context_items.record {"workspace_id":"6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b","surprise":1}
 < validation_failed: the params do not match the method: json: cannot unmarshal JSON string into Go ipc.RecordContextItemParams: unknown object member name "surprise" []
 
+> attention.get {"workspace_id":"none"}
+< validation_failed: workspace_id: the workspace_id must be a lowercase canonical UUID [{"field":"workspace_id","reason":"invalid_id","message":"the workspace_id must be a lowercase canonical UUID"}]
+
+> attention.get {"workspace_id":"6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b","surprise":1}
+< validation_failed: the params do not match the method: json: cannot unmarshal JSON string into Go ipc.GetAttentionParams: unknown object member name "surprise" []
+
+> attention.set {"workspace_id":"none"}
+< validation_failed: workspace_id: the workspace_id must be a lowercase canonical UUID
+idempotency_key: the idempotency_key is required [{"field":"workspace_id","reason":"invalid_id","message":"the workspace_id must be a lowercase canonical UUID"},{"field":"idempotency_key","reason":"required","message":"the idempotency_key is required"}]
+
+> attention.set {"workspace_id":"6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b","surprise":1}
+< validation_failed: the params do not match the method: json: cannot unmarshal JSON string into Go ipc.SetAttentionParams: unknown object member name "surprise" []
+
 > context.changes {"workspace_id":"none"}
 < validation_failed: workspace_id: the workspace_id must be a lowercase canonical UUID [{"field":"workspace_id","reason":"invalid_id","message":"the workspace_id must be a lowercase canonical UUID"}]
 
@@ -289,6 +326,12 @@ idempotency_key: the idempotency_key is required [{"field":"workspace_id","reaso
 
 > analysis.excerpt {"workspace_id":"6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b","task_ids":["bbbbbbbb-0000-4000-8000-000000000001"],"model":"","endpoint":"https://example.test"}
 < validation_failed: model: use the registered model name [{"field":"model","reason":"invalid_value","message":"use the registered model name"}]
+
+> analysis.excerpt {"workspace_id":"6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b","task_ids":["bbbbbbbb-0000-4000-8000-000000000001"],"model":"example","endpoint":"https://example.test","reanalysis":"unlimited"}
+< validation_failed: reanalysis: use model_changed or review [{"field":"reanalysis","reason":"invalid_value","message":"use model_changed or review"}]
+
+> flows.suggest {"workspace_id":"6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b","task_ids":["bbbbbbbb-0000-4000-8000-000000000001"],"model":"example","endpoint":"https://example.test","reanalysis":"review"}
+< validation_failed: reanalysis: re-analysis applies only to excerpts [{"field":"reanalysis","reason":"invalid_value","message":"re-analysis applies only to excerpts"}]
 
 > analysis.excerpt {"workspace_id":"6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b","task_ids":["bbbbbbbb-0000-4000-8000-000000000001"],"model":"  ","endpoint":"https://example.test"}
 < validation_failed: model: use the registered model name [{"field":"model","reason":"invalid_value","message":"use the registered model name"}]

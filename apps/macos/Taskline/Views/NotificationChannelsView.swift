@@ -96,6 +96,22 @@ struct NotificationChannelsView: View {
             }
             .font(.caption)
             .foregroundStyle(Color(.secondaryText))
+            if channel.direction != "inbound" {
+                if let level = ChannelContent(rawValue: channel.contentLevel) {
+                    Text(level.title).font(.caption)
+                }
+                Picker("Minimum Urgency", selection: urgency(for: channel)) {
+                    ForEach(IPC.Urgency.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                .fixedSize()
+                .disabled(working)
+                Picker("Context Digest", selection: cadence(for: channel)) {
+                    ForEach(DigestCadence.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                .fixedSize()
+                .accessibilityIdentifier("channels.digest")
+                .disabled(working)
+            }
             if let fault = channel.send.fault {
                 Label(faultLabel(fault), systemImage: "arrow.up.circle").font(.caption)
             }
@@ -105,6 +121,28 @@ struct NotificationChannelsView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("channels.channel")
+    }
+
+    private func urgency(for channel: IPC.Channel) -> Binding<IPC.Urgency> {
+        Binding {
+            channel.minUrgency
+        } set: { choice in
+            perform {
+                try await store.setChannelUrgency(choice, for: channel)
+                await refresh()
+            }
+        }
+    }
+
+    private func cadence(for channel: IPC.Channel) -> Binding<DigestCadence> {
+        Binding {
+            DigestCadence(rawValue: channel.digestCadence ?? "off") ?? .off
+        } set: { choice in
+            perform {
+                try await store.setDigestCadence(choice.rawValue, for: channel)
+                await refresh()
+            }
+        }
     }
 
     private func channelActions(_ channel: IPC.Channel) -> some View {
@@ -233,6 +271,19 @@ struct NotificationChannelsView: View {
     }
 }
 
+private enum DigestCadence: String, CaseIterable {
+    case off, hourly, daily, weekly
+
+    var title: LocalizedStringKey {
+        switch self {
+        case .off: "Off"
+        case .hourly: "Hourly"
+        case .daily: "Daily"
+        case .weekly: "Weekly"
+        }
+    }
+}
+
 private enum ChannelDirection: String, CaseIterable {
     case inbound, outbound, both
 
@@ -263,6 +314,8 @@ private struct AddTelegramChannelView: View {
     @State private var name = ""
     @State private var token = ""
     @State private var direction = ChannelDirection.both
+    @State private var minUrgency = IPC.Urgency.urgent
+    @State private var digest = DigestCadence.off
     @State private var content = ChannelContent.title
     @State private var organizationID: String?
     @State private var submitted: TelegramChannelConfiguration?
@@ -287,6 +340,12 @@ private struct AddTelegramChannelView: View {
                     }
                 }
                 if direction != .inbound {
+                    Picker("Minimum Urgency", selection: $minUrgency) {
+                        ForEach(IPC.Urgency.allCases, id: \.self) { Text($0.title).tag($0) }
+                    }
+                    Picker("Context Digest", selection: $digest) {
+                        ForEach(DigestCadence.allCases, id: \.self) { Text($0.title).tag($0) }
+                    }
                     Picker("Notification Content", selection: $content) {
                         ForEach(ChannelContent.allCases, id: \.self) { Text($0.title).tag($0) }
                     }
@@ -316,7 +375,9 @@ private struct AddTelegramChannelView: View {
     private func save() async {
         guard canSave, !saving else { return }
         let configuration = TelegramChannelConfiguration(
-            name: name, direction: direction.rawValue, contentLevel: content.rawValue, organizationID: organizationID)
+            name: name, direction: direction.rawValue, contentLevel: content.rawValue, organizationID: organizationID,
+            digestCadence: direction == .inbound || digest == .off ? nil : digest.rawValue,
+            minUrgency: direction == .inbound ? nil : minUrgency)
         if let submitted, submitted != configuration {
             key = UUID().uuidString.lowercased()
         }

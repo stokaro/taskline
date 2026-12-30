@@ -53,9 +53,16 @@ final class FakeCore: Sendable {
         /// The workspace's organizations (FakeCore+Shelf.swift).
         var organizations: [IPC.Organization] = []
         var references = FakeReferences()
+        var channelRequest: Data?
+        var channelContinue: Data?
+        var channelList = Data(#"{"channels":[]}"#.utf8)
         var sourcePlan = Data(#"{"schedules":[]}"#.utf8)
         var proposalAnalysis = Data(#"{"state":"unavailable"}"#.utf8)
         var analysisRequests: [IPC.ProposalAnalysisParams] = []
+        var attentionRule = Data(#"{"configured":false}"#.utf8)
+        var attentionReads: [IPC.GetAttentionParams] = []
+        var attentionEdits: [IPC.SetAttentionParams] = []
+        var proposalReads: [IPC.ListProposalsParams] = []
         var pendingProposals = Data(#"{"proposals":[],"more":false}"#.utf8)
         /// The author of each explicit organization, by task.
         var assignedBy: [String: IPC.OrganizationAssignedBy] = [:]
@@ -177,6 +184,26 @@ final class FakeCore: Sendable {
             if let result = try Self.shelfMethod(method, params, decoder, &state) { return result }
             if let result = try Self.referenceMethod(method, params, decoder, &state) { return result }
             switch method {
+            case IPC.Method.channelsList.rawValue:
+                let page = try decoder.decode(IPC.ListChannelsParams.self, from: params)
+                if page.afterID == "one", let more = state.channelContinue { return more }
+                return state.channelList
+            case IPC.Method.channelsAdd.rawValue, IPC.Method.channelsUpdate.rawValue,
+                IPC.Method.channelsPause.rawValue, IPC.Method.channelsRemove.rawValue:
+                state.channelRequest = params
+                let reply = IPC.MutationResult(
+                    outcome: .applied, replayed: nil, command: method, commitSeq: state.seq,
+                    affected: [], task: nil, refetch: nil)
+                return try JSONEncoder.ipc.encode(reply)
+            case IPC.Method.channelsTest.rawValue:
+                state.channelRequest = params
+                return Data(#"{"ok":false,"fault":"blocked"}"#.utf8)
+            case IPC.Method.channelsPair.rawValue:
+                let page = try decoder.decode(IPC.ListChannelsResult.self, from: state.channelList)
+                guard let channel = page.channels.first else { throw LostReply() }
+                let result = IPC.PairChannelResult(
+                    channel: channel, code: "synthetic", expiresAt: channel.updatedAt, commitSeq: state.seq)
+                return try JSONEncoder.ipc.encode(result)
             case IPC.Method.sourcesList.rawValue:
                 let query = try decoder.decode([String: String].self, from: params)
                 guard query.count == 2, query["workspace_id"] == Self.workspace,
@@ -188,7 +215,17 @@ final class FakeCore: Sendable {
                 let query = try decoder.decode(IPC.ProposalAnalysisParams.self, from: params)
                 state.analysisRequests.append(query)
                 return state.proposalAnalysis
+            case IPC.Method.attentionGet.rawValue:
+                state.attentionReads.append(try decoder.decode(IPC.GetAttentionParams.self, from: params))
+                return state.attentionRule
+            case IPC.Method.attentionSet.rawValue:
+                state.attentionEdits.append(try decoder.decode(IPC.SetAttentionParams.self, from: params))
+                let result = IPC.MutationResult(
+                    outcome: .applied, replayed: nil, command: method, commitSeq: state.seq,
+                    affected: [], task: nil, refetch: nil)
+                return try JSONEncoder.ipc.encode(result)
             case IPC.Method.proposalsList.rawValue:
+                state.proposalReads.append(try decoder.decode(IPC.ListProposalsParams.self, from: params))
                 return state.pendingProposals
             case IPC.Method.tasksList.rawValue:
                 state.calls.append(Call(method: method))

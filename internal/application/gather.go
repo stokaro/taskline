@@ -79,7 +79,11 @@ func (plan *SourceOverview) addGatherScopes(ctx context.Context, tx ReadTx, ws d
 		if readErr != nil {
 			return readErr
 		}
-		plan.Scopes = append(plan.Scopes, SourceScope{Schedule: *scope, Progress: progress})
+		stage, stageErr := tx.SourceProcessing(ctx, FlowScope{Workspace: ws, Connection: scope.Connection, Resource: scope.Resource})
+		if stageErr != nil {
+			return stageErr
+		}
+		plan.Scopes = append(plan.Scopes, SourceScope{Schedule: *scope, Progress: progress, Processing: stage})
 	}
 	return nil
 }

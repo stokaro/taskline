@@ -78,6 +78,7 @@ enum ProtocolMembers {
         ("CompleteTaskParams", keys(IPC.CompleteTaskParams.CodingKeys.self)),
         ("ReopenTaskParams", keys(IPC.ReopenTaskParams.CodingKeys.self)),
         ("ChangeTaskParams", keys(IPC.ChangeTaskParams.CodingKeys.self)),
+        ("TaskIdentityParams", keys(IPC.TaskIdentityParams.CodingKeys.self)),
         ("SetTaskStatusParams", keys(IPC.SetTaskStatusParams.CodingKeys.self)),
         ("UpdateTaskParams", keys(IPC.UpdateTaskParams.CodingKeys.self)),
         ("MoveTaskParams", keys(IPC.MoveTaskParams.CodingKeys.self)),

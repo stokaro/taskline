@@ -121,13 +121,15 @@ func TestChannelCommandsSendTheirRequests(t *testing.T) {
 	// Quiet hours without a zone take the system zone, and say so. The
 	// organizations are named, one by its ID.
 	out, errOut, code := h.run("channel", "add", "work-bot", "--kind", "telegram", "--direction", "inbound", "--content", "full",
-		"--min-urgency", "low", "--grace", "0", "--quiet", "22:00-07:05", "--organizations", "Globex,"+acme.String(), "--with-personal")
+		"--min-urgency", "low", "--digest", "weekly", "--grace", "0", "--quiet", "22:00-07:05",
+		"--organizations", "Globex,"+acme.String(), "--with-personal")
 	c.Assert(code, qt.Equals, 0, qt.Commentf("%s", errOut))
 	c.Assert(errOut, qt.Equals, "taskline: the quiet hours are in Europe/Prague, the system time zone; pass --time-zone to choose another\n")
 	c.Assert(out, qt.Equals, work.String()+` "work-bot", telegram, inbound, unpaired, revision 1 (applied)`+"\n")
 	add = ch.adds[1]
 	c.Check(add.Direction, qt.Equals, domain.DirectionInbound)
 	c.Check(add.Content, qt.Equals, domain.ContentFull)
+	c.Check(add.Digest, qt.Equals, domain.DigestCadence("weekly"))
 	c.Check(add.MinUrgency, qt.Equals, domain.UrgencyLow)
 	grace, ok := add.Grace.Value()
 	c.Check(ok, qt.IsTrue, qt.Commentf("--grace 0 sets no grace"))
@@ -366,4 +368,19 @@ func TestChannelCommandsWithoutASecretStore(t *testing.T) {
 	c.Assert(h.fails("channel", "add", "home", "--kind", "telegram"), qt.Equals, refused)
 	c.Assert(ch.adds, qt.HasLen, 0)
 	c.Assert(h.ok("channel", "list"), qt.Equals, "NAME  KIND  DIRECTION  STATE  PAIRING  RECEIVE  SEND  REFUSED\n")
+}
+
+func TestChannelListFollowsTheCursorForNamesBeyondTwenty(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	h, _, _ := channelsHarness(c)
+	for i := range 40 {
+		h.ok("channel", "add", "bot-"+strconv.Itoa(i+10), "--kind", "telegram")
+	}
+	out, errOut, code := h.run("channel", "list")
+	c.Assert(code, qt.Equals, 0, qt.Commentf("%s", errOut))
+	for i := range 40 {
+		c.Assert(strings.Count(out, "bot-"+strconv.Itoa(i+10)), qt.Equals, 1)
+	}
+	h.lookedUp(1, "channel", "pause", "bot-49")
 }

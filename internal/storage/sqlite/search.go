@@ -72,6 +72,8 @@ func searchQuery(ws domain.WorkspaceID, filter application.SearchFilter, limit i
 	args := []any{matchQuery(filter.Words), ws.String()}
 	if !filter.Archived {
 		query += ` AND t.archived_at IS NULL`
+	} else {
+		query += ` AND NOT EXISTS (SELECT 1 FROM task_aliases a WHERE a.workspace_id=t.workspace_id AND a.member_id=t.id)`
 	}
 	if len(filter.Statuses) > 0 {
 		query += ` AND t.status IN (` + placeholders(len(filter.Statuses)) + `)`

@@ -8,7 +8,7 @@ import (
 )
 
 // ContextSnapshotVersion identifies how the context card derives its rows.
-const ContextSnapshotVersion = 2
+const ContextSnapshotVersion = 3
 
 // Limits of one compact context view.
 const (
@@ -18,6 +18,7 @@ const (
 
 // ContextSnapshot is a bounded projection of task and evidence state.
 type ContextSnapshot struct {
+	Gaps          []ContextGap
 	Version       int
 	Knowledge     []ContextItemView
 	Uncertain     []ContextItemView
@@ -40,9 +41,9 @@ type ContextObligation struct {
 }
 
 func contextSnapshot(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, target domain.ContextTarget, scope cardScope,
-	recipient domain.PrincipalID,
+	recipient domain.PrincipalID, at time.Time,
 ) (*ContextSnapshot, error) {
-	page, err := contextItemsPage(ctx, tx, ListContextItems{Workspace: ws, Target: target}, MaxSnapshotItems)
+	page, err := contextItemsPage(ctx, tx, ListContextItems{Workspace: ws, Target: target, snapshotAt: at}, MaxSnapshotItems, at)
 	if err != nil {
 		return nil, err
 	}
@@ -62,10 +63,11 @@ func contextSnapshot(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, targ
 			// Earlier versions remain in the history of the same item.
 		}
 	}
-	if err := snapshotObligations(ctx, tx, ws, scope, recipient, out); err != nil {
-		return nil, err
+	if readErr := snapshotObligations(ctx, tx, ws, scope, recipient, out); readErr != nil {
+		return nil, readErr
 	}
-	return out, nil
+	out.Gaps, err = contextGaps(ctx, tx, ws, target, at)
+	return out, err
 }
 
 func snapshotObligations(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, scope cardScope, recipient domain.PrincipalID,

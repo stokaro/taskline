@@ -8,3 +8,6 @@
 > analysis.excerpt {"workspace_id":"6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b","task_ids":["bbbbbbbb-0000-4000-8000-000000000001"],"model":"example","endpoint":"https://example.test/v1"}
 < {"state":"unavailable","attempts":0,"charged_tokens":0}
 
+> analysis.excerpt {"workspace_id":"6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b","task_ids":["bbbbbbbb-0000-4000-8000-000000000001"],"reanalysis":"model_changed","model":"example","endpoint":"https://example.test/v1"}
+< {"state":"unavailable","attempts":0,"charged_tokens":0}
+

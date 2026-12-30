@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/stokaro/taskline/internal/connectors/contract"
@@ -66,24 +67,46 @@ func checkDeadlineEvidence(
 	if e.Revision != ref.Revision || next.IsZero() || !sameDeadline(next, &e) {
 		return stale()
 	}
-	key := domain.NewTaskDedupeKey(e.Connection, e.ExternalID)
-	proposal, found, err := tx.ProposalByKey(ctx, ws, key)
+	found, err := hasSourceConflict(ctx, tx, task, ref, ContextConflictDeadline)
 	if err != nil {
 		return err
 	}
-	if !found || proposal.State() != domain.ProposalAccepted || proposal.Task() != task.ID() || proposal.Evidence() != ref.Evidence {
+	if !found {
 		return stale()
 	}
-	rows, err := acceptedSourceConflicts(ctx, tx, task, &proposal)
+	return nil
+}
+
+func validateRetention(ctx context.Context, tx ReadTx, item *domain.ContextItem) error {
+	statement := &item.Statement
+	if statement.KeepField == "" {
+		return nil
+	}
+	task, err := tx.Task(ctx, item.Workspace, item.Target.Task())
 	if err != nil {
 		return err
 	}
-	for i := range rows {
-		if rows[i].Field == ContextConflictDeadline {
-			return nil
-		}
+	if task.Revision() != statement.TaskRevision {
+		return revisionConflict(statement.TaskRevision, nil)
 	}
-	return stale()
+	found, err := hasSourceConflict(ctx, tx, &task, statement.Evidence[0], statement.KeepField)
+	if err != nil {
+		return err
+	}
+	if !found {
+		return domain.Invalid("keep_field", domain.ReasonInvalidValue, "review the current source conflict again")
+	}
+	return nil
+}
+
+func hasSourceConflict(ctx context.Context, tx ReadTx, task *domain.Task, ref domain.EvidenceRef, field string) (bool, error) {
+	rows, _, err := sourceConflicts(ctx, tx, task)
+	if err != nil {
+		return false, err
+	}
+	return slices.ContainsFunc(rows, func(row ContextConflict) bool {
+		return row.Observed == ref && row.Field == field
+	}), nil
 }
 
 func appendSnapshotConflicts(ctx context.Context, tx ReadTx, task *domain.Task, out *ContextSnapshot) error {
@@ -91,37 +114,71 @@ func appendSnapshotConflicts(ctx context.Context, tx ReadTx, task *domain.Task, 
 		out.MoreConflicts = true
 		return nil
 	}
-	ws := task.Record().WorkspaceID
-	proposals, err := tx.Proposals(ctx, ws, ProposalFilter{Task: task.ID()}, maxConflictSources+1)
+	rows, omitted, err := sourceConflicts(ctx, tx, task)
 	if err != nil {
 		return err
 	}
-	out.MoreConflicts = out.MoreConflicts || len(proposals) > maxConflictSources
+	remaining := MaxSnapshotConflicts - len(out.Conflicts)
+	out.MoreConflicts = out.MoreConflicts || omitted || len(rows) > remaining
 	var names []string
 	var loaded, more bool
-	for i := range min(len(proposals), maxConflictSources) {
-		rows, err := acceptedSourceConflicts(ctx, tx, task, &proposals[i])
-		if err != nil {
-			return err
+	for i := range rows[:min(remaining, len(rows))] {
+		if rows[i].Field != ContextConflictAssignee {
+			continue
 		}
-		remaining := MaxSnapshotConflicts - len(out.Conflicts)
-		for j := range rows[:min(remaining, len(rows))] {
-			if rows[j].Field != ContextConflictAssignee {
-				continue
+		if !loaded {
+			names, more, err = conflictAssignees(ctx, tx, task.WorkspaceID(), task.ID())
+			if err != nil {
+				return err
 			}
-			if !loaded {
-				names, more, err = conflictAssignees(ctx, tx, ws, task.ID())
-				if err != nil {
-					return err
-				}
-				loaded = true
-			}
-			rows[j].TaskAssignees, rows[j].MoreAssignees = names, more
+			loaded = true
 		}
-		out.Conflicts = append(out.Conflicts, rows[:min(remaining, len(rows))]...)
-		out.MoreConflicts = out.MoreConflicts || len(rows) > remaining
+		rows[i].TaskAssignees, rows[i].MoreAssignees = names, more
 	}
+	out.Conflicts = append(out.Conflicts, rows[:min(remaining, len(rows))]...)
 	return nil
+}
+
+type linkedSource struct {
+	accepted domain.EvidenceRef
+	base     EvidenceRevision
+	current  Evidence
+}
+
+// Snapshot and resolution use the same bounded set of accessible sources.
+func sourceConflicts(ctx context.Context, tx ReadTx, task *domain.Task) ([]ContextConflict, bool, error) {
+	ws := task.WorkspaceID()
+	proposals, err := tx.Proposals(ctx, ws, ProposalFilter{Task: task.ID()}, maxConflictSources+1)
+	if err != nil {
+		return nil, false, err
+	}
+	var sources []*linkedSource
+	for i := range min(len(proposals), maxConflictSources) {
+		source, found, err := loadLinkedSource(ctx, tx, ws, &proposals[i])
+		if err != nil {
+			return nil, false, err
+		}
+		if found {
+			sources = append(sources, source)
+		}
+	}
+	var out []ContextConflict
+	for _, source := range sources {
+		rows := source.compare(task, sources)
+		if len(rows) == 0 {
+			continue
+		}
+		kept, err := tx.RetainedFields(ctx, ws, task.ID(), task.Revision(), rows[0].Observed)
+		if err != nil {
+			return nil, false, err
+		}
+		for i := range rows {
+			if !slices.Contains(kept, rows[i].Field) {
+				out = append(out, rows[i])
+			}
+		}
+	}
+	return out, len(proposals) > maxConflictSources, nil
 }
 
 func conflictAssignees(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, task domain.TaskID) ([]string, bool, error) {
@@ -147,43 +204,69 @@ func conflictAssignees(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, ta
 	return names, false, nil
 }
 
-func acceptedSourceConflicts(ctx context.Context, tx ReadTx, task *domain.Task, p *domain.CaptureProposal) ([]ContextConflict, error) {
-	ws := task.Record().WorkspaceID
-	accepted := domain.EvidenceRef{Evidence: p.Evidence(), Revision: p.Record().EvidenceRevision}
-	e, err := tx.Evidence(ctx, ws, p.Evidence())
-	if err != nil || e.Revision == accepted.Revision || e.State != EvidencePresent || e.VerifiedAt.IsZero() {
-		return nil, err
-	}
-	base, err := tx.EvidenceRevision(ctx, ws, accepted)
-	if errors.Is(err, ErrNotFound) {
-		// A proposal accepted before evidence history may cite an older,
-		// unavailable revision. Its state cannot establish a conflict.
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
+func loadLinkedSource(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, p *domain.CaptureProposal,
+) (*linkedSource, bool, error) {
+	ref := domain.EvidenceRef{Evidence: p.Evidence(), Revision: p.Record().EvidenceRevision}
+	e, err := tx.Evidence(ctx, ws, ref.Evidence)
+	if err != nil || e.State != EvidencePresent || e.VerifiedAt.IsZero() {
+		return nil, false, err
 	}
 	available, err := contextInputAvailable(ctx, tx, e)
 	if err != nil || !available {
-		return nil, err
+		return nil, false, err
 	}
-	return compareAcceptedSource(task, accepted, &base, &e), nil
+	base, err := tx.EvidenceRevision(ctx, ws, ref)
+	if errors.Is(err, ErrNotFound) {
+		return nil, false, nil // No history for pre-migration acceptances.
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	return &linkedSource{accepted: ref, base: base, current: e}, true, nil
 }
 
-func compareAcceptedSource(task *domain.Task, accepted domain.EvidenceRef, base *EvidenceRevision, e *Evidence) []ContextConflict {
+// Absence on a different source proves nothing. Compare two known deadlines,
+// explicit open/done states and assignees in the same identity namespace.
+func (s *linkedSource) differences(others []*linkedSource) (status, owner, deadline bool) {
+	e := &s.current
+	base := &s.base
+	status = base.Status == contract.StatusOpen
+	owner = differentOwners(base.AssigneeFingerprint, assigneeFingerprint(e))
+	deadline = base.DueDate != e.DueDate || !base.DueAt.Equal(e.DueAt)
+	for _, other := range others {
+		peer := &other.current
+		status = status || peer.Status == contract.StatusOpen
+		owner = owner || (e.Connection == peer.Connection && differentOwners(assigneeFingerprint(peer), assigneeFingerprint(e)))
+		deadline = deadline || differentDeadlines(e, peer)
+	}
+	return status && e.Status == contract.StatusDone, owner, deadline
+}
+
+func differentDeadlines(a, b *Evidence) bool {
+	if a.DueDate == "" && a.DueAt.IsZero() || b.DueDate == "" && b.DueAt.IsZero() {
+		return false
+	}
+	return a.DueDate != b.DueDate || !a.DueAt.Equal(b.DueAt)
+}
+
+func differentOwners(a, b string) bool { return a != "" && b != "" && a != b }
+
+func (s *linkedSource) compare(task *domain.Task, others []*linkedSource) []ContextConflict {
+	e := &s.current
+	status, changedOwner, deadlineChanged := s.differences(others)
 	row := ContextConflict{
-		Task: task.ID(), TaskRevision: task.Revision(), Title: task.Record().Title, Accepted: accepted,
+		Task: task.ID(), TaskRevision: task.Revision(), Title: task.Record().Title, Accepted: s.accepted,
 		Observed: domain.EvidenceRef{Evidence: e.ID, Revision: e.Revision}, VerifiedAt: e.VerifiedAt,
 	}
 	if domain.CheckWebURL(e.URL, "source_url") == nil {
 		row.SourceURL = e.URL
 	}
 	var rows []ContextConflict
-	if task.Alertable() && base.Status == contract.StatusOpen && e.Status == contract.StatusDone {
+	if task.Alertable() && status {
 		row.Field = ContextConflictStatus
 		rows = append(rows, row)
 	}
-	if assignee := assigneeFingerprint(e); base.AssigneeFingerprint != "" && assignee != "" && assignee != base.AssigneeFingerprint {
+	if changedOwner {
 		owner := row
 		owner.Field = ContextConflictAssignee
 		source := contract.Assignee(e.Attributes)
@@ -193,7 +276,7 @@ func compareAcceptedSource(task *domain.Task, accepted domain.EvidenceRef, base 
 		}
 		rows = append(rows, owner)
 	}
-	if (base.DueDate != e.DueDate || !base.DueAt.Equal(e.DueAt)) && !sameDeadline(task.Record().Deadline, e) {
+	if deadlineChanged && !sameDeadline(task.Record().Deadline, e) {
 		row.Field = ContextConflictDeadline
 		deadline := task.Record().Deadline
 		if deadline.Kind() == domain.DeadlineDate {

@@ -191,6 +191,7 @@ func Reminder(to Target, a Alert, now time.Time) Decision {
 type Digest struct {
 	Recipient domain.PrincipalID
 	Items     []Subject
+	Changes   []DigestChange
 }
 
 // DigestDecision is the routing of a digest to one channel: the decision,
@@ -198,15 +199,16 @@ type Digest struct {
 // lists the included items only.
 type DigestDecision struct {
 	Decision
-	Included []domain.TaskID
-	Excluded []domain.TaskID
+	Included        []domain.TaskID
+	Excluded        []domain.TaskID
+	IncludedChanges []int64
 }
 
 // DecideDigest routes a digest to one channel at the time now. Each item
 // is judged on its own: the message lists the items whose organization
 // and content the channel's audience allows, and leaves out the others
-// without a trace. The urgency threshold and the grace are for reminders
-// and do not apply; the quiet hours do. A digest with no item left is
+// without a trace. Context changes also meet the urgency threshold. Legacy
+// task lists only check the audience. Quiet hours apply to both. A digest with no item left is
 // refused.
 func DecideDigest(to Target, d Digest, now time.Time) DigestDecision {
 	if r, refused := to.outbound(); refused {
@@ -215,6 +217,9 @@ func DecideDigest(to Target, d Digest, now time.Time) DigestDecision {
 	r := to.Channel.Record()
 	if d.Recipient != r.Owner {
 		return DigestDecision{Decision: refuse(RefusedRecipient)}
+	}
+	if len(d.Changes) != 0 {
+		return routeChanges(to, d.Changes, now)
 	}
 	var (
 		out      DigestDecision

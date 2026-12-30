@@ -50,6 +50,9 @@ func methods() []method {
 		{ipc.MethodTasksDelete, reflect.TypeFor[ipc.ChangeTaskParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodTasksRestore, reflect.TypeFor[ipc.ChangeTaskParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodTasksMove, reflect.TypeFor[ipc.MoveTaskParams](), reflect.TypeFor[ipc.MutationResult]()},
+
+		{ipc.MethodTasksMerge, reflect.TypeFor[ipc.TaskIdentityParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodTasksSplit, reflect.TypeFor[ipc.TaskIdentityParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodTasksAssignOrganization, reflect.TypeFor[ipc.AssignTaskOrganizationParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodClientsRegister, reflect.TypeFor[ipc.RegisterClientParams](), reflect.TypeFor[ipc.IssuedClient]()},
 		{ipc.MethodClientsList, reflect.TypeFor[ipc.ListClientsParams](), reflect.TypeFor[ipc.ListClientsResult]()},
@@ -86,6 +89,8 @@ func methods() []method {
 		{ipc.MethodContextChanges, reflect.TypeFor[ipc.ContextChangesParams](), reflect.TypeFor[ipc.ContextChangesResult]()},
 		{ipc.MethodContextMarkSeen, reflect.TypeFor[ipc.MarkContextSeenParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodContextFeedback, reflect.TypeFor[ipc.ContextFeedbackParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodAttentionGet, reflect.TypeFor[ipc.GetAttentionParams](), reflect.TypeFor[ipc.GetAttentionResult]()},
+		{ipc.MethodAttentionSet, reflect.TypeFor[ipc.SetAttentionParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodContextItemsGet, reflect.TypeFor[ipc.GetContextItemParams](), reflect.TypeFor[ipc.ContextItemView]()},
 		{ipc.MethodContextItemsList, reflect.TypeFor[ipc.ListContextItemsParams](), reflect.TypeFor[ipc.ListContextItemsResult]()},
 		{ipc.MethodContextItemsRecord, reflect.TypeFor[ipc.RecordContextItemParams](), reflect.TypeFor[ipc.MutationResult]()},

@@ -27,6 +27,8 @@ type contextEvidenceData struct {
 }
 
 type contextItemData struct {
+	KeepField      string                  `json:"keep_field,omitzero"`
+	TaskRevision   domain.Revision         `json:"task_revision,omitzero"`
 	ID             string                  `json:"id,omitzero"`
 	Workspace      string                  `json:"workspace_id"`
 	Task           string                  `json:"task_id,omitzero"`
@@ -46,6 +48,7 @@ type contextItemData struct {
 
 func contextItemDataOf(i domain.ContextItem) contextItemData {
 	data := contextItemData{
+		KeepField: i.Statement.KeepField, TaskRevision: i.Statement.TaskRevision,
 		ID: i.ID.String(), Workspace: i.Workspace.String(), Task: i.Target.Task().String(), Group: i.Target.Group().String(),
 		Revision: i.Revision, Kind: i.Statement.Kind, State: i.Statement.State, Text: i.Statement.Text, Reason: i.Statement.Reason,
 		EffectiveFrom: i.Statement.EffectiveFrom, EffectiveUntil: i.Statement.EffectiveUntil, ObservedAt: i.ObservedAt,
@@ -82,6 +85,7 @@ func (data contextItemData) item() (domain.ContextItem, error) {
 		Workspace: ws, ID: id, Target: target, Revision: data.Revision, ObservedAt: data.ObservedAt,
 		RecordedAt: data.RecordedAt, RecordedBy: principal,
 		Statement: domain.ContextStatement{
+			KeepField: data.KeepField, TaskRevision: data.TaskRevision,
 			Kind: data.Kind, State: data.State, Text: data.Text, Reason: data.Reason, Evidence: refs,
 			EffectiveFrom: data.EffectiveFrom, EffectiveUntil: data.EffectiveUntil,
 		},

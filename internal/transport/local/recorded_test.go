@@ -131,6 +131,16 @@ func (r *recorder) DismissProposal(
 	return r.done("DismissProposal", cmd)
 }
 
+func (r *recorder) MergeTasks(_ context.Context, _ application.Actor, cmd application.ChangeTaskIdentity,
+) (application.MutationResult, error) {
+	return r.done("MergeTasks", cmd)
+}
+
+func (r *recorder) SplitTasks(_ context.Context, _ application.Actor, cmd application.ChangeTaskIdentity,
+) (application.MutationResult, error) {
+	return r.done("SplitTasks", cmd)
+}
+
 func (r *recorder) AssociateProposals(
 	_ context.Context, _ application.Actor, cmd application.AssociateProposals,
 ) (application.MutationResult, error) {
@@ -418,6 +428,9 @@ func succeeding() []exchange {
 		{ipc.MethodFlowsRuns, `,"flow_id":"refresh","limit":5`},
 		{ipc.MethodFlowsSuggest, `,"task_ids":["` + taskA + `"],` + model},
 		{ipc.MethodAnalyzeNotes, `,"task_ids":["` + taskA + `"],` + model},
+		{ipc.MethodAnalyzeNotes, `,"task_ids":["` + taskA + `"],"reanalysis":"model_changed",` + model},
+		{ipc.MethodTasksMerge, withChange + `,"member_id":"` + taskA + `","member_revision":1,"member_plan":"plan","keep_canonical":true`},
+		{ipc.MethodTasksSplit, withChange + `,"member_id":"` + taskA + `","member_revision":2`},
 		{ipc.MethodReviewsList, withTask + `,"after_id":"` + recordedID + `","limit":2`},
 		{ipc.MethodReviewsSet, withReview + `,"review_at":"2026-12-01T09:00:00Z","time_zone":"UTC","alert":true`},
 		{ipc.MethodReviewsResolve, withReview + `,"state":"satisfied"`},
@@ -425,6 +438,8 @@ func succeeding() []exchange {
 		{ipc.MethodContextItemsList, `,"evidence_id":"` + recordedID + `","after_id":"` + recordedID + `","limit":2`},
 		{ipc.MethodContextItemsRecord, withKey + withTask + `,"expected_revision":1,"observed_at":"2026-12-01T09:00:00Z",
 			"statement":{"kind":"fact","state":"current","text":"Due Friday","evidence":[{"evidence_id":"` + recordedID + `","revision":2}]}`},
+		{ipc.MethodAttentionGet, `,"scope":"task","subject_id":"` + recordedID + `"`},
+		{ipc.MethodAttentionSet, withKey + `,"scope":"group","subject_id":"` + recordedID + `","expected_revision":0,"treatment":"digest"`},
 		{ipc.MethodContextChanges, withTask + `,"after":3,"limit":5`},
 		{ipc.MethodContextFeedback, withKey + withTask + `,"change_ids":[4,5],"action":"suppress"`},
 		{ipc.MethodContextMarkSeen, withKey + withTask + `,"change_ids":[4,5]`},
@@ -450,10 +465,14 @@ func TestRequestsBecomeCommands(t *testing.T) {
 	calls := slices.Concat(succeeding(), []exchange{
 		{ipc.MethodAnalyzeNotes, `,"task_ids":[],"model":"example","endpoint":"https://example.test",
 			"proposal_id":"` + recordedID + `","proposal_revision":1,"evidence_revision":2`},
+		{ipc.MethodContextItemsRecord, withKey + withTask + `,
+			"statement":{"kind":"decision","state":"current","text":"Keep the task open","keep_field":"status","task_revision":4,
+			"evidence":[{"evidence_id":"` + recordedID + `","revision":2}]}`},
 		{ipc.MethodSourcesRuns, withSource + `,"limit":2`},
 		{ipc.MethodSourcesSetSchedule, scheduleParams("0")},
 		{ipc.MethodSourcesSetSchedule, scheduleParams("315360000")},
 		{ipc.MethodProposalsList, ""},
+		{ipc.MethodProposalsList, `,"attention":"review","related_to":"` + recordedID + `","limit":20`},
 		{ipc.MethodProposalsList, `,"limit":1`},
 		{ipc.MethodProposalsAccept, withChange + `,"group_id":"` + recordedID + `"`},
 		{ipc.MethodReviewsSet, withReview + `,"review_at":"2026-12-01T09:00:00Z","time_zone":"UTC","predicate":{"kind":"object_closed",
@@ -486,6 +505,8 @@ func TestRequestsThatNeverReachACommand(t *testing.T) {
 		exchange{ipc.MethodProposalsList, `,"limit":51`},
 		exchange{ipc.MethodProposalsList, `,"limit":-1`},
 		exchange{ipc.MethodAnalyzeNotes, model("", "https://example.test")},
+		exchange{ipc.MethodAnalyzeNotes, model("example", "https://example.test") + `,"reanalysis":"unlimited"`},
+		exchange{ipc.MethodFlowsSuggest, model("example", "https://example.test") + `,"reanalysis":"review"`},
 		exchange{ipc.MethodAnalyzeNotes, model("  ", "https://example.test")},
 		exchange{ipc.MethodAnalyzeNotes, strings.Replace(model("example", "https://example.test"), taskA, "none", 1)},
 	)
@@ -634,4 +655,13 @@ func TestOnlyOneExplicitContextCanAccompanyAProposal(t *testing.T) {
 	}
 	got = r.transcript(s, bad)
 	c.Assert(got, qt.Not(qt.Contains), "\n  ", qt.Commentf("invalid selections never reach analysis"))
+}
+
+func (r *recorder) Attention(_ context.Context, _ application.Actor, q application.AttentionQuery) (*application.AttentionRule, error) {
+	r.note("Attention", q)
+	return nil, r.fail
+}
+
+func (r *recorder) SetAttention(_ context.Context, _ application.Actor, cmd application.SetAttention) (application.MutationResult, error) {
+	return r.done("SetAttention", cmd)
 }

@@ -67,6 +67,7 @@ type fakeCore struct {
 	lists      []application.ListTasks
 	searches   []application.SearchTasks
 	moves      []application.MoveTask
+	identity   []application.ChangeTaskIdentity
 	assigns    []application.AssignTaskOrganization
 	snoozes    []application.SnoozeTask
 	unsnoozes  []application.EndSnooze

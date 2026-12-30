@@ -95,6 +95,7 @@ const (
 	memberChannel   = "channel"
 	memberDirection = "direction"
 	memberContent   = "content_level"
+	memberDigest    = "digest_cadence"
 	memberMinUrg    = "min_urgency"
 	memberGrace     = "grace_seconds"
 	memberQuiet     = "quiet_hours"
@@ -164,7 +165,8 @@ func channelSchema() schema {
 			"A paused channel neither sends nor takes messages, whatever its health."),
 		memberContent: described(enum(ipc.ContentLevel("").Enum()),
 			"How much of a task a message shows: full, its title, or a generic notice without task text."),
-		memberMinUrg:    described(enum(ipc.Urgency("").Enum()), "The least urgency of a task whose reminders the channel carries."),
+		memberDigest:    described(enum(ipc.DigestCadence("").Enum()), "Opt in to context change digests. Off by default."),
+		memberMinUrg:    described(enum(ipc.Urgency("").Enum()), "Minimum urgency for reminders and context changes."),
 		memberGrace:     described(integer(0).with("maximum", maxGraceSeconds), "How long the channel waits after an alert before it sends."),
 		memberQuiet:     described(quietSchema(), "The daily window in which the channel holds its notifications; absent for none."),
 		memberZone:      described(text(64), "The IANA time zone of the quiet hours; absent when the channel has none."),
@@ -234,7 +236,8 @@ func channelSettingArgs() schema {
 			"inbound: the channel takes messages. outbound: it sends notifications. both: it does both."),
 		memberContent: described(enum(ipc.ContentLevel("").Enum()),
 			"How much of a task a message shows: full, its title, or a generic notice without task text."),
-		memberMinUrg: described(enum(ipc.Urgency("").Enum()), "The least urgency of a task whose reminders the channel carries."),
+		memberDigest: described(enum(ipc.DigestCadence("").Enum()), "Opt in to context change digests. Off by default."),
+		memberMinUrg: described(enum(ipc.Urgency("").Enum()), "Minimum urgency for reminders and context changes."),
 		memberGrace: described(integerArg(0).with("maximum", maxGraceSeconds),
 			"How many seconds the channel waits after an alert before it sends, so the alert on the user's device comes "+
 				"first and a task handled meanwhile is not sent. 0 sends at once."),
@@ -246,11 +249,11 @@ func channelsListTool() *mcpsdk.Tool {
 	return &mcpsdk.Tool{
 		Name:  ToolChannelsList,
 		Title: "List notification channels",
-		Description: "Lists the notification channels of the workspace by name, at most 20, each with its settings, " +
+		Description: "Lists the notification channels of the workspace by name, each with its settings, " +
 			"whether it is paused, its pairing, the health of taking and of sending messages, and the updates it refused. " +
 			"No answer contains a token or a pairing code.",
-		InputSchema:  channelInput(schema{}),
-		OutputSchema: object(schema{"channels": array(channelSchema()).with("maxItems", 20)}, "channels"),
+		InputSchema:  channelInput(schema{"after_id": described(uuidString(), "The next_id of the previous page.")}),
+		OutputSchema: object(schema{"channels": array(channelSchema()).with("maxItems", 20), "next_id": uuidString()}, "channels"),
 		Annotations:  &mcpsdk.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: new(false)},
 	}
 }
@@ -412,12 +415,13 @@ type workspaceInput struct {
 }
 
 func runChannelsList(ctx context.Context, b *bridge, args jsontext.Value) (any, error) {
-	var in workspaceInput
+	var in ipc.ListChannelsParams
 	if err := decode(args, &in); err != nil {
 		return nil, err
 	}
 	var out ipc.ListChannelsResult
-	err := b.call(ctx, ipc.MethodChannelsList, ipc.ListChannelsParams{WorkspaceID: b.workspaceOr(in.WorkspaceID)}, &out)
+	in.WorkspaceID = b.workspaceOr(in.WorkspaceID)
+	err := b.call(ctx, ipc.MethodChannelsList, in, &out)
 	return out, err
 }
 
@@ -428,6 +432,7 @@ type channelSettings struct {
 	Name         ipc.Patch[string]             `json:"name,omitzero"`
 	Direction    ipc.Patch[string]             `json:"direction,omitzero"`
 	ContentLevel ipc.Patch[string]             `json:"content_level,omitzero"`
+	Digest       ipc.Patch[ipc.DigestCadence]  `json:"digest_cadence,omitzero"`
 	MinUrgency   ipc.Patch[string]             `json:"min_urgency,omitzero"`
 	GraceSeconds ipc.Patch[wholeNumber]        `json:"grace_seconds,omitzero"`
 	QuietHours   ipc.Patch[ipc.QuietHoursSpec] `json:"quiet_hours,omitzero"`
@@ -480,6 +485,7 @@ func (s *channelSettings) notNull() error {
 		{memberName, s.Name.IsNull()},
 		{memberDirection, s.Direction.IsNull()},
 		{memberContent, s.ContentLevel.IsNull()},
+		{memberDigest, s.Digest.IsNull()},
 		{memberMinUrg, s.MinUrgency.IsNull()},
 		{memberGrace, s.GraceSeconds.IsNull()},
 		{memberQuiet, s.QuietHours.IsNull()},
@@ -518,6 +524,7 @@ func runChannelsAdd(ctx context.Context, b *bridge, args jsontext.Value) (any, e
 	if v, ok := in.ContentLevel.Value(); ok {
 		p.ContentLevel = ipc.ContentLevel(v)
 	}
+	p.Digest, _ = in.Digest.Value()
 	if v, ok := in.MinUrgency.Value(); ok {
 		p.MinUrgency = ipc.Urgency(v)
 	}
@@ -604,6 +611,7 @@ func runChannelsUpdate(ctx context.Context, b *bridge, args jsontext.Value) (any
 		ChangeChannelParams: p, Name: in.Name,
 		Direction:    retyped(in.Direction, func(v string) ipc.ChannelDirection { return ipc.ChannelDirection(v) }),
 		ContentLevel: retyped(in.ContentLevel, func(v string) ipc.ContentLevel { return ipc.ContentLevel(v) }),
+		Digest:       in.Digest,
 		MinUrgency:   retyped(in.MinUrgency, func(v string) ipc.Urgency { return ipc.Urgency(v) }),
 		GraceSeconds: retyped(in.GraceSeconds, func(v wholeNumber) int64 { return int64(v) }),
 		QuietHours:   in.QuietHours, TimeZone: in.TimeZone,

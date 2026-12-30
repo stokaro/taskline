@@ -16,6 +16,8 @@ import (
 // SourceService runs the client commands and queries of the source
 // scheduler and of capture proposals.
 type SourceService interface {
+	MergeTasks(ctx context.Context, actor application.Actor, cmd application.ChangeTaskIdentity) (application.MutationResult, error)
+	SplitTasks(ctx context.Context, actor application.Actor, cmd application.ChangeTaskIdentity) (application.MutationResult, error)
 	SourceMetrics(ctx context.Context, actor application.Actor, ws domain.WorkspaceID) (application.ReviewMetrics, error)
 	GatherSources(ctx context.Context, actor application.Actor, ws domain.WorkspaceID, id domain.TaskID) (application.SourceOverview, error)
 	AddSource(ctx context.Context, actor application.Actor, cmd application.AddSource) (application.MutationResult, error)
@@ -191,7 +193,7 @@ func (s *Server) refreshSource(ctx context.Context, actor application.Actor, par
 	if err := decodeParams(params, &p); err != nil {
 		return nil, invalidParams(err)
 	}
-	cmd := application.RefreshSource{Resource: p.Resource}
+	cmd := application.RefreshSource{Resource: p.Resource, Reevaluate: p.Reevaluate}
 	var errs []error
 	cmd.GatherTask, errs = parseOptional(errs, "gather_task_id", p.GatherTaskID, domain.ParseTaskID)
 	cmd.Workspace, errs = parse(errs, "workspace_id", p.WorkspaceID, domain.ParseWorkspaceID)
@@ -215,7 +217,7 @@ func (s *Server) listProposals(ctx context.Context, actor application.Actor, par
 	if err := decodeParams(params, &p); err != nil {
 		return nil, invalidParams(err)
 	}
-	q := application.ListProposals{Limit: p.Limit}
+	q := application.ListProposals{Limit: p.Limit, Attention: p.Attention}
 	switch {
 	case q.Limit == 0:
 		q.Limit = ipc.MaxProposalPage
@@ -229,6 +231,7 @@ func (s *Server) listProposals(ctx context.Context, actor application.Actor, par
 	var errs []error
 	q.Workspace, errs = parse(errs, "workspace_id", p.WorkspaceID, domain.ParseWorkspaceID)
 	q.After, errs = parseOptional(errs, "after_id", p.AfterID, domain.ParseProposalID)
+	q.RelatedTo, errs = parseOptional(errs, "related_to", p.RelatedTo, domain.ParseProposalID)
 	if len(errs) > 0 {
 		return nil, domain.JoinInvalid(errs...)
 	}

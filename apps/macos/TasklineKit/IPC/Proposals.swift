@@ -59,6 +59,7 @@ extension IPC {
         public let source: Source
         public let matchingTask: TaskMatch?
         public let reviewGroup: String?
+        public var relatedCount: Int?
         public let candidate: Candidate?
 
         public var id: String { proposal.id }
@@ -67,18 +68,22 @@ extension IPC {
             case proposal, evidence, source, candidate
             case matchingTask = "matching_task"
             case reviewGroup = "review_group"
+            case relatedCount = "related_count"
         }
     }
 
-    struct ListProposalsParams: Encodable, Sendable {
+    struct ListProposalsParams: Codable, Sendable {
         let workspaceID: String
         let afterID: String?
         let limit: Int
+        var attention: String?
+        var relatedTo: String?
 
         enum CodingKeys: String, CodingKey {
             case workspaceID = "workspace_id"
             case afterID = "after_id"
-            case limit
+            case limit, attention
+            case relatedTo = "related_to"
         }
     }
 

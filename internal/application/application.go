@@ -36,6 +36,12 @@ type Store interface {
 
 // ReadTx reads within a transaction.
 type ReadTx interface {
+	Attention(ctx context.Context, q AttentionQuery) (*AttentionRule, error)
+	SourceProcessing(ctx context.Context, scope FlowScope) (ProcessingProgress, error)
+	PendingEvidenceStage(ctx context.Context, ws domain.WorkspaceID, target domain.EvidenceRef) (string, error)
+	DueEvidence(ctx context.Context, ws domain.WorkspaceID, now time.Time, limit int) ([]string, error)
+	EvidenceWork(ctx context.Context, ws domain.WorkspaceID, id string, now time.Time) (EvidenceWork, bool, error)
+	RecheckTargets(ctx context.Context, scope FlowScope, limit int) ([]domain.EvidenceRef, error)
 	// IsMember reports whether principal is an active member of workspace.
 	IsMember(ctx context.Context, ws domain.WorkspaceID, principal domain.PrincipalID) (bool, error)
 	// Workspaces lists the workspaces principal is a member of.
@@ -203,11 +209,14 @@ type ReadTx interface {
 		limit int) ([]EvidenceRevision, error)
 	// EvidenceRevision reads the exact snapshot cited by a context item.
 	EvidenceRevision(ctx context.Context, ws domain.WorkspaceID, ref domain.EvidenceRef) (EvidenceRevision, error)
+	// RetainedFields lists fields retained by active decisions on the exact pair of revisions.
+	RetainedFields(ctx context.Context, ws domain.WorkspaceID, task domain.TaskID, revision domain.Revision,
+		ref domain.EvidenceRef) ([]string, error)
 	// ContextItem reads an immutable revision, or the current head when zero.
 	ContextItem(ctx context.Context, ws domain.WorkspaceID, id domain.ContextItemID, rev domain.Revision) (domain.ContextItem, error)
-	// ContextItemIDs lists heads of an exact target after the given ID.
+	// ContextItemIDs lists heads of an exact target after the given ID. A nonzero snapshotAt limits the list to applicable statements.
 	ContextItemIDs(ctx context.Context, ws domain.WorkspaceID, target domain.ContextTarget, after domain.ContextItemID,
-		limit int) ([]domain.ContextItemID, error)
+		limit int, snapshotAt time.Time) ([]domain.ContextItemID, error)
 	// UnseenContextChanges reads one bounded page in its original sequence.
 	UnseenContextChanges(ctx context.Context, q ContextChangeQuery) ([]ContextChange, error)
 	// ContextItemDependents finds only heads that cite the evidence, newest
@@ -235,6 +244,8 @@ type ReadTx interface {
 	// Proposal returns the capture proposal, or an error classified
 	// [ErrNotFound].
 	Proposal(ctx context.Context, ws domain.WorkspaceID, id domain.ProposalID) (domain.CaptureProposal, error)
+	// TaskIdentity reads aliases and the canonical ID of a former task.
+	TaskIdentity(ctx context.Context, ws domain.WorkspaceID, id domain.TaskID) (TaskIdentity, error)
 	// ProposalCandidate returns the latest reviewed association, if any.
 	ProposalCandidate(ctx context.Context, ws domain.WorkspaceID, id domain.ProposalID) (ProposalCandidate, error)
 	// ProposalByKey returns the proposal of ws with the deduplication
@@ -242,6 +253,7 @@ type ReadTx interface {
 	ProposalByKey(ctx context.Context, ws domain.WorkspaceID, key string) (domain.CaptureProposal, bool, error)
 	// Proposals returns up to limit proposals of ws that the filter
 	// selects, the latest created first and then by ID, descending.
+	AttentionProposals(ctx context.Context, ws domain.WorkspaceID, filter ProposalFilter, limit int) ([]ReviewEntry, error)
 	Proposals(ctx context.Context, ws domain.WorkspaceID, filter ProposalFilter, limit int) ([]domain.CaptureProposal, error)
 	// ReviewMetrics counts review decisions and model budget charges.
 	ReviewMetrics(ctx context.Context, ws domain.WorkspaceID, principal domain.PrincipalID) (ReviewMetrics, error)
@@ -329,6 +341,9 @@ type ReadTx interface {
 	// ChannelDelivery returns the delivery with the key, and whether
 	// there is one.
 	ChannelDelivery(ctx context.Context, key DeliveryKey) (ChannelDelivery, bool, error)
+	// DigestCandidates selects an unseen page, or rechecks a fixed manifest without exposing it.
+	DigestCandidates(ctx context.Context, q DigestQuery) ([]ContextChange, error)
+
 	// OpenChannelDeliveries returns up to limit deliveries of ws in the
 	// state, scheduled or attempted, whose next decision is due at or
 	// before by, the earliest first.
@@ -376,6 +391,9 @@ type PendingAlert struct {
 
 // Tx reads and writes within a transaction.
 type Tx interface {
+	AppendAttention(ctx context.Context, q AttentionQuery, r AttentionRule) error
+	SaveProcessing(ctx context.Context, work *EvidenceWork, now time.Time) error
+	DeferProcessing(ctx context.Context, ws domain.WorkspaceID, id string, now time.Time) error
 	ReadTx
 	// InsertFlowVersion writes a new immutable draft after its fixture replay.
 	InsertFlowVersion(ctx context.Context, v FlowVersion) error
@@ -560,6 +578,8 @@ type Tx interface {
 	// UpdateProposal replaces the stored proposal when its revision is
 	// still expected, and reports [ErrRevisionConflict] otherwise.
 	UpdateProposal(ctx context.Context, p domain.CaptureProposal, expected domain.Revision) error
+	// RecordTaskIdentity appends one merge or split decision.
+	RecordTaskIdentity(ctx context.Context, d TaskIdentityDecision) error
 	// InsertProposalCandidate starts a reviewed identity for related proposals.
 	InsertProposalCandidate(ctx context.Context, ws domain.WorkspaceID, id domain.ProposalCandidateID) error
 	// RecordProposalIdentity appends an association or separation decision.

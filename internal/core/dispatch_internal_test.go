@@ -456,7 +456,7 @@ func TestDefaultAdaptersServeEveryProvider(t *testing.T) {
 func TestDispatchCancellationReachesUsageReport(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)
-	e := newDispatchEnv(c)
+	e := newDispatchEnvAt(c, &manualClock{now: time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)})
 	key := e.add("First", domain.ProviderAnthropic, domain.OrganizationID{}, 0, "sk-first")
 	e.add("Second", domain.ProviderOpenAI, domain.OrganizationID{}, 1, "sk-second")
 	task := e.task("Review the plan", domain.OrganizationID{})
@@ -484,7 +484,7 @@ func TestDispatchCancellationReachesUsageReport(t *testing.T) {
 	metrics, err := e.svc.SourceMetrics(t.Context(), e.actor, e.ws)
 	c.Assert(err, qt.IsNil)
 	c.Assert(metrics, qt.Equals, application.ReviewMetrics{
-		AnalysisAttempts: 1, AnalysisCharged: 117, UnmeasuredAttempts: 1,
+		LastAnalysisAt: "2026-12-01T09:00:00.000000Z", AnalysisAttempts: 1, AnalysisCharged: 117, UnmeasuredAttempts: 1,
 		AnalysisUsage: application.AttemptBreakdown{Estimated: 1, EstimatedTokens: 117},
 	})
 	budget := e.standing(key.Control.ID()).Budget.Record()

@@ -322,6 +322,9 @@ func TestContextChangesAreSeenOnce(t *testing.T) {
 	e := newEnv(c)
 	k := e.collectIssues(issue("1", 1))
 	k.completed(application.CoverageComplete)
+	e.clock.advance(time.Minute)
+	e.process(1)
+	e.process(1)
 	target := domain.TaskContext(e.create("Prepare the briefing").Task().ID())
 	first := e.mustRecord(target, fact("Due Thursday", k.ref("1")))
 	e.mustRecord(target, fact("Ask Sam"))
@@ -409,6 +412,9 @@ func TestContextCoverage(t *testing.T) {
 	e.mustRecord(target, fact("Also", k.ref("1")))
 	c.Assert(incomplete(), qt.IsTrue, qt.Commentf("no run finished"))
 	k.completed(application.CoverageComplete)
+	e.clock.advance(time.Minute)
+	e.process(2)
+	e.process(2)
 	c.Assert(incomplete(), qt.IsFalse)
 	k.completed(application.CoveragePartial)
 	c.Assert(incomplete(), qt.IsTrue)
@@ -422,7 +428,7 @@ func TestContextCoverage(t *testing.T) {
 	_, err := e.record(application.RecordContextItem{ID: item.ID, Expected: 1, Target: target, Statement: retracted})
 	c.Assert(err, qt.IsNil)
 	c.Assert(incomplete(), qt.IsFalse, qt.Commentf("a retracted fact needs no source"))
-	for range application.MaxContextItems - 2 {
+	for range application.MaxContextItems - 1 {
 		e.mustRecord(target, fact("Another"))
 	}
 	c.Assert(incomplete(), qt.IsFalse)
@@ -465,6 +471,9 @@ func TestContextCoverageReadsEveryCitation(t *testing.T) {
 			target := domain.TaskContext(e.create("Prepare the briefing").Task().ID())
 			e.mustRecord(target, fact("Due Thursday", k.ref("1"), k.ref("2")))
 			k.completed(application.CoverageComplete)
+			e.clock.advance(time.Minute)
+			e.process(2)
+			e.process(2)
 			c.Assert(e.unseen(target, 1).CoverageIncomplete, qt.IsFalse)
 			gone := issue(id, 9)
 			gone.Deleted = true
@@ -560,4 +569,98 @@ func TestReplayedContextResults(t *testing.T) {
 		e.store.state = saved
 		e.store.mu.Unlock()
 	}
+}
+
+func TestCoverageIncludesBoundedGroupAndLinkedProposalDependencies(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newEnv(c)
+	group := e.root("Daily")
+	target := domain.GroupContext(group.ID())
+	for range application.MaxSnapshotObligations {
+		e.addIn(group.ID(), domain.Patch[domain.TaskID]{}, "Follow up")
+	}
+	c.Assert(e.unseen(target, 1).Gaps, qt.HasLen, 0)
+	e.addIn(group.ID(), domain.Patch[domain.TaskID]{}, "Overflow")
+	c.Assert(e.unseen(target, 1).Gaps, qt.DeepEquals, []application.ContextGap{{Reason: "more"}})
+	k := e.collectIssues(issue("a", 1), issue("b", 1))
+	k.add(issue("c", 2), issue("d", 2))
+	k.add(issue("e", 3))
+	first, err := e.accept(k.pending("a"))
+	c.Assert(err, qt.IsNil)
+	task := first.Task()
+	for _, id := range []string{"b", "c", "d", "e"} {
+		before := e.unseen(domain.TaskContext(task.ID()), 1)
+		c.Assert(before.Gaps[0].Reason, qt.Equals, "unchecked")
+		for _, gap := range before.Gaps {
+			c.Assert(gap.Reason, qt.Not(qt.Equals), "more")
+		}
+		res, err := e.attach(k.pending(id), task)
+		c.Assert(err, qt.IsNil)
+		task = res.Task()
+	}
+	c.Assert(e.unseen(domain.TaskContext(task.ID()), 1).Gaps[0].Reason, qt.Equals, "more")
+}
+
+func TestCoverageReportsScheduleStatesAndHidesRemovedSources(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newEnv(c)
+	k := e.collectIssues(issue("one", 1))
+	target := domain.TaskContext(e.create("Prepare").Task().ID())
+	e.mustRecord(target, fact("Statement", k.ref("one")))
+	k.completed(application.CoverageComplete)
+	e.clock.advance(time.Minute)
+	e.process(1)
+	e.process(1)
+	key := progressKey{k.conn.ID(), sourceResource}
+	sc := application.SourceSchedule{Workspace: e.ws, Connection: k.conn.ID(), Resource: sourceResource}
+	e.store.state.collection.schedules = map[progressKey]application.SourceSchedule{key: sc}
+	c.Assert(e.unseen(target, 1).Gaps[0].Reason, qt.Equals, "paused")
+	sc.Enabled, sc.Dirty = true, true
+	e.store.state.collection.schedules[key] = sc
+	c.Assert(e.unseen(target, 1).Gaps[0].Reason, qt.Equals, "queued")
+	sc.Dirty = false
+	e.store.state.collection.schedules[key] = sc
+	c.Assert(e.unseen(target, 1).Gaps, qt.HasLen, 0)
+	record := k.conn.Record()
+	record.Resources = []string{"elsewhere"}
+	changed, err := domain.RestoreSourceConnection(record)
+	c.Assert(err, qt.IsNil)
+	e.store.state.routing.connections[k.conn.ID()] = changed
+	c.Assert(e.unseen(target, 1).Gaps, qt.DeepEquals, []application.ContextGap{{Reason: "unavailable"}})
+	delete(e.store.state.routing.connections, k.conn.ID())
+	c.Assert(e.unseen(target, 1).Gaps, qt.DeepEquals, []application.ContextGap{{Reason: "unavailable"}})
+}
+
+func TestGroupCoverageTraversesEveryTaskAndSource(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newEnv(c)
+	org := e.createOrg("Synthetic").ID()
+	group := e.newGroup(application.CreateGroup{Name: "Briefing", Organization: org}).Group
+	for _, id := range []string{"slack", "github"} {
+		k := e.collect(e.addProvider(org, domain.EngineAPI, id), fake.Config{})
+		k.put(id, "Request", 1)
+		k.ok(run{})
+		k.completed(application.CoverageComplete)
+		accepted, err := e.accept(k.pending(id))
+		c.Assert(err, qt.IsNil)
+		task := accepted.Task()
+		moved, err := e.move(e.actor, task, group.ID(), domain.Patch[domain.TaskID]{})
+		c.Assert(err, qt.IsNil)
+		mail := e.collect(e.addProvider(org, domain.EngineAPI, "gmail_"+id), fake.Config{})
+		mail.put(id, "Message", 2)
+		mail.ok(run{})
+		mail.completed(application.CoverageComplete)
+		_, err = e.attach(mail.pending(id), moved.Task())
+		c.Assert(err, qt.IsNil)
+	}
+	gaps := e.unseen(domain.GroupContext(group.ID()), 1).Gaps
+	providers := map[string]bool{}
+	for _, g := range gaps {
+		c.Assert(g.Reason, qt.Equals, "interpreting")
+		providers[g.Provider] = true
+	}
+	c.Assert(providers, qt.DeepEquals, map[string]bool{"slack": true, "github": true, "gmail_slack": true, "gmail_github": true})
 }

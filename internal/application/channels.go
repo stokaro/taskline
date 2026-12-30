@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"slices"
-	"strconv"
 	"time"
 
 	"github.com/go-extras/errx"
@@ -31,10 +30,6 @@ const (
 // KindChannel is the entity kind of a notification channel in results,
 // receipts, audit records and the change feed.
 const KindChannel = "channel"
-
-// MaxChannels is the most channels a workspace has. Each takes updates
-// with a consumer of its own, so the number is bounded.
-const MaxChannels = 20
 
 // StoredChannel is a channel as the store keeps it: its settings and what
 // it learned while it ran.
@@ -84,6 +79,7 @@ type AddChannel struct {
 	Kind       domain.ChannelKind
 	Direction  domain.ChannelDirection
 	Content    domain.ContentLevel
+	Digest     domain.DigestCadence
 	MinUrgency domain.Urgency
 	Grace      domain.Patch[time.Duration]
 	Quiet      domain.QuietHours
@@ -125,13 +121,14 @@ func (s *Service) AddChannel(ctx context.Context, actor Actor, cmd AddChannel) (
 		Kind       string          `json:"kind"`
 		Direction  string          `json:"direction,omitzero"`
 		Content    string          `json:"content_level,omitzero"`
+		Digest     string          `json:"digest_cadence,omitzero"`
 		MinUrgency string          `json:"min_urgency,omitzero"`
 		Grace      patchArg[int64] `json:"grace_seconds,omitzero"`
 		Quiet      *quietArg       `json:"quiet_hours,omitzero"`
 		TimeZone   string          `json:"time_zone,omitzero"`
 		Audience   audienceArg     `json:"audience,omitzero"`
 	}{
-		cmd.ID.String(), cmd.Name, string(cmd.Kind), string(cmd.Direction), string(cmd.Content), string(cmd.MinUrgency),
+		cmd.ID.String(), cmd.Name, string(cmd.Kind), string(cmd.Direction), string(cmd.Content), string(cmd.Digest), string(cmd.MinUrgency),
 		graceArg(cmd.Grace), quietArgOf(cmd.Quiet), cmd.TimeZone, audienceArgOf(cmd.Audience),
 	})
 	if err != nil {
@@ -203,6 +200,7 @@ func (s *Service) addChannel(ctx context.Context, tx Tx, actor Actor, cmd AddCha
 	}
 	c, err := domain.CreateChannel(domain.NewChannel{
 		ID: id, WorkspaceID: cmd.Workspace, Name: cmd.Name, Kind: cmd.Kind, Direction: cmd.Direction, Content: cmd.Content,
+		Digest:     cmd.Digest,
 		MinUrgency: cmd.MinUrgency, Grace: cmd.Grace, Quiet: cmd.Quiet, TimeZone: cmd.TimeZone, Audience: cmd.Audience,
 		At: now, By: actor.Principal,
 	}, s.zones)
@@ -212,10 +210,6 @@ func (s *Service) addChannel(ctx context.Context, tx Tx, actor Actor, cmd AddCha
 	others, err := tx.Channels(ctx, cmd.Workspace)
 	if err != nil {
 		return applied{}, err
-	}
-	if len(others) >= MaxChannels {
-		return applied{}, domain.Invalid("name", domain.ReasonTooMany,
-			"a workspace has at most "+strconv.Itoa(MaxChannels)+" channels; remove one first")
 	}
 	if err := checkChannelSettings(ctx, tx, c, others); err != nil {
 		return applied{}, err
@@ -274,6 +268,7 @@ func (s *Service) UpdateChannel(ctx context.Context, actor Actor, cmd UpdateChan
 		Name             patchArg[string]                  `json:"name,omitzero"`
 		Direction        patchArg[domain.ChannelDirection] `json:"direction,omitzero"`
 		Content          patchArg[domain.ContentLevel]     `json:"content_level,omitzero"`
+		Digest           patchArg[domain.DigestCadence]    `json:"digest_cadence,omitzero"`
 		MinUrgency       patchArg[domain.Urgency]          `json:"min_urgency,omitzero"`
 		Grace            patchArg[int64]                   `json:"grace_seconds,omitzero"`
 		Quiet            patchArg[*quietArg]               `json:"quiet_hours,omitzero"`
@@ -284,6 +279,7 @@ func (s *Service) UpdateChannel(ctx context.Context, actor Actor, cmd UpdateChan
 		patchArg[string]{p.Name},
 		patchArg[domain.ChannelDirection]{p.Direction},
 		patchArg[domain.ContentLevel]{p.Content},
+		patchArg[domain.DigestCadence]{p.Digest},
 		patchArg[domain.Urgency]{p.MinUrgency},
 		graceArg(p.Grace),
 		optionalArg(p.Quiet, quietArgOf),

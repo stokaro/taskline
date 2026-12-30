@@ -100,7 +100,8 @@ func TestAdminToolsListSnapshot(t *testing.T) {
 	c := qt.New(t)
 	core := channelCore(c)
 	core.change(func(f *fakeCore) {
-		f.methods = append(append(slices.Clone(f.methods), ipc.MethodSourcesSetSchedule, ipc.MethodSourcesMetrics), ipc.CredentialMethods()...)
+		f.methods = append(append(slices.Clone(f.methods), ipc.MethodSourcesSetSchedule,
+			ipc.MethodSourcesRefresh, ipc.MethodSourcesMetrics, ipc.MethodAttentionGet, ipc.MethodAttentionSet), ipc.CredentialMethods()...)
 	})
 	b := start(c, core)
 
@@ -118,7 +119,7 @@ func TestAdminToolsListSnapshot(t *testing.T) {
 
 	change := map[string]any{"workspace_id": wsID, "idempotency_key": wsID, "id": chanID, "expected_revision": 3}
 	settings := map[string]any{
-		"direction": "outbound", "content_level": "generic", "min_urgency": "high", "grace_seconds": 0,
+		"direction": "outbound", "content_level": "generic", "digest_cadence": "daily", "min_urgency": "high", "grace_seconds": 0,
 		"quiet_hours": map[string]any{"start": "22:00", "end": "07:00"}, "time_zone": zone,
 		"audience": map[string]any{"kind": "organizations", "personal": true, "organizations": []any{chanOrgID}},
 	}
@@ -130,8 +131,16 @@ func TestAdminToolsListSnapshot(t *testing.T) {
 		return out
 	}
 	full := map[string]map[string]any{
+		mcp.ToolAttentionGet: {"workspace_id": wsID, "scope": "group", "subject_id": wsID},
+		mcp.ToolAttentionSet: {
+			"workspace_id": wsID, "scope": "task", "subject_id": wsID, "treatment": "digest",
+			"expected_revision": 0, "idempotency_key": wsID,
+		},
 		mcp.ToolChannelsList:   {"workspace_id": wsID},
 		mcp.ToolSourcesMetrics: {"workspace_id": wsID},
+		mcp.ToolSourcesRefresh: {
+			"workspace_id": wsID, "connection_id": wsID, "resource": "repo:example/project", "idempotency_key": wsID, "reevaluate": "rule_changed",
+		},
 		mcp.ToolSourcesSetSchedule: {
 			"workspace_id": wsID, "connection_id": wsID, "resource": "repo:example/project", "idempotency_key": wsID,
 			"expected_revision": 0, "schedule": map[string]any{"kind": "interval", "every_seconds": 3600},
@@ -276,14 +285,14 @@ func testChannelTools(c *qt.C, rev string) {
 	key := "AAAAAAAA-0000-4000-8000-0000000000C1"
 	ok[mutation](c, b, mcp.ToolChannelsAdd, map[string]any{
 		"workspace_id": strings.ToUpper(wsID), "idempotency_key": key, "name": "work-bot", "kind": "telegram", "direction": "outbound",
-		"content_level": "generic", "min_urgency": "high", "grace_seconds": 0,
+		"content_level": "generic", "digest_cadence": "daily", "min_urgency": "high", "grace_seconds": 0,
 		"quiet_hours": map[string]any{"start": "22:00", "end": "07:00"}, "time_zone": zone,
 		"audience": map[string]any{"kind": "organizations", "personal": true, "organizations": []any{strings.ToUpper(chanOrgID)}},
 		"token":    chanToken,
 	})
 	c.Assert(lastCall(c, core), qt.DeepEquals, call{ipc.MethodChannelsAdd, map[string]any{
 		"workspace_id": wsID, "idempotency_key": strings.ToLower(key), "name": "work-bot", "kind": "telegram", "direction": "outbound",
-		"content_level": "generic", "min_urgency": "high", "grace_seconds": float64(0),
+		"content_level": "generic", "digest_cadence": "daily", "min_urgency": "high", "grace_seconds": float64(0),
 		"quiet_hours": map[string]any{"start": "22:00", "end": "07:00"}, "time_zone": zone,
 		"audience": map[string]any{"kind": "organizations", "personal": true, "organizations": []any{chanOrgID}},
 		"token":    chanToken,

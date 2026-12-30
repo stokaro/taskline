@@ -154,3 +154,44 @@ func TestAnalysisRechecksOrganizationAfterReadingTheKey(t *testing.T) {
 	c.Assert(out.ChargedTokens, qt.Equals, int64(0))
 	c.Assert(e.gpt.seen(), qt.HasLen, 0)
 }
+
+func TestAnalysisRechecksRevertedDependenciesAndExplicitModelChanges(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newDispatchEnv(c)
+	e.add("General", domain.ProviderOpenAI, domain.OrganizationID{}, 0, "sk-general")
+	note := e.task("Original title", domain.OrganizationID{})
+	a := noteAnalyzer{svc: e.svc, dispatcher: e.d}
+	q := application.RouteTasks{
+		Workspace: e.ws, Principal: e.actor.Principal, Tasks: []domain.TaskID{note},
+		Model: "model-a", Endpoint: testEndpoint,
+	}
+	e.gpt.answer = analysisNoAction
+	check := func(attempts int) {
+		c.Helper()
+		out, err := a.AnalyzeNotes(t.Context(), e.actor, q)
+		c.Assert(err, qt.IsNil)
+		c.Assert(out.State, qt.Equals, ipc.AnalysisNoAction)
+		c.Assert(out.Attempts, qt.Equals, attempts)
+	}
+	check(1)
+	check(0)
+	editTitle(e, note, "Revised title")
+	_, editErr := e.svc.UpdateTask(t.Context(), e.actor, application.UpdateTask{
+		Workspace: e.ws, Key: e.key(), ID: note, ExpectedRevision: 2, Patch: domain.TaskPatch{Title: domain.Set("Original title")},
+	})
+	c.Assert(editErr, qt.IsNil)
+	check(1)
+	check(0)
+	q.Reanalysis = "model_changed"
+	check(1)
+	q.Reanalysis = ""
+	check(0)
+	c.Assert(e.gpt.seen(), qt.HasLen, 3)
+	m, err := e.svc.SourceMetrics(t.Context(), e.actor, e.ws)
+	c.Assert(err, qt.IsNil)
+	c.Assert(m.ReanalysisRuns, qt.Equals, int64(1))
+	c.Assert(m.AnalysisAttempts, qt.Equals, int64(3))
+	c.Assert(m.AnalysisCharged > 0, qt.IsTrue)
+	c.Assert(m.AcquisitionAttempts, qt.Equals, int64(0))
+}

@@ -11,6 +11,8 @@ import (
 
 // ContextChangeService reads and acknowledges exact scoped context changes.
 type ContextChangeService interface {
+	Attention(ctx context.Context, actor application.Actor, q application.AttentionQuery) (*application.AttentionRule, error)
+	SetAttention(ctx context.Context, actor application.Actor, cmd application.SetAttention) (application.MutationResult, error)
 	RecordContextFeedback(ctx context.Context, actor application.Actor, cmd application.ContextFeedback) (application.MutationResult, error)
 	ListContextChanges(ctx context.Context, actor application.Actor, q application.ContextChangeQuery) (application.ContextChangePage, error)
 	MarkContextSeen(ctx context.Context, actor application.Actor, cmd application.MarkContextSeen) (application.MutationResult, error)
@@ -33,7 +35,8 @@ func (s *Server) contextChanges(ctx context.Context, actor application.Actor, pa
 		return nil, err
 	}
 	out := ipc.ContextChangesResult{
-		Changes: make([]ipc.ContextChange, 0, len(page.Changes)), More: page.More, CoverageIncomplete: page.CoverageIncomplete,
+		Gaps: page.Gaps, Changes: make([]ipc.ContextChange, 0, len(page.Changes)),
+		More: page.More, CoverageIncomplete: page.CoverageIncomplete,
 	}
 	for i := range page.Changes {
 		change := &page.Changes[i]
@@ -81,4 +84,29 @@ func (s *Server) contextFeedback(ctx context.Context, actor application.Actor, p
 		Workspace: ws, Key: key, Target: target, ChangeIDs: p.ChangeIDs,
 		Decision: application.FeedbackDecision{Action: p.Action, DeferSeconds: p.DeferSeconds, Reason: p.Reason},
 	}))
+}
+
+func (s *Server) getAttention(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error) {
+	var p ipc.GetAttentionParams
+	ws, err := workspaceParams(params, &p, func() string { return p.WorkspaceID })
+	if err != nil {
+		return nil, err
+	}
+	out, err := s.cfg.Service.Attention(ctx, actor, application.AttentionQuery{
+		Workspace: ws, AttentionScope: p.AttentionScope, Revision: p.Revision,
+	})
+	return ipc.GetAttentionResult{Configured: out != nil, Attention: out}, err
+}
+
+func (s *Server) setAttention(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error) {
+	var p ipc.SetAttentionParams
+	if err := decodeParams(params, &p); err != nil {
+		return nil, invalidParams(err)
+	}
+	ws, errs := parse(nil, "workspace_id", p.WorkspaceID, domain.ParseWorkspaceID)
+	key, errs := parse(errs, "idempotency_key", p.IdempotencyKey, domain.ParseIdempotencyKey)
+	if err := domain.JoinInvalid(errs...); err != nil {
+		return nil, err
+	}
+	return s.mutated(s.cfg.Service.SetAttention(ctx, actor, application.SetAttention{Workspace: ws, Key: key, AttentionEdit: p.AttentionEdit}))
 }

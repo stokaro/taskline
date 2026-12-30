@@ -126,3 +126,21 @@ func (tx *memTx) RecordContextFeedback(_ context.Context, q application.ContextC
 	}
 	return nil
 }
+
+func (tx *memTx) Attention(_ context.Context, q application.AttentionQuery) (*application.AttentionRule, error) {
+	r, ok := tx.s.collection.preferences[q]
+	if !ok {
+		return nil, application.ErrNotFound
+	}
+	return &r, nil
+}
+
+func (tx *memTx) AppendAttention(_ context.Context, q application.AttentionQuery, r application.AttentionRule) error {
+	if tx.s.collection.preferences == nil {
+		tx.s.collection.preferences = map[application.AttentionQuery]application.AttentionRule{}
+	}
+	tx.s.collection.preferences[q] = r
+	q.Revision = r.Revision
+	tx.s.collection.preferences[q] = r
+	return nil
+}

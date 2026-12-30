@@ -343,7 +343,7 @@ func (e ProvenanceEdge) SourceOrigin() SourceOriginID { return e.r.SourceOrigin 
 // protects with a [FieldOverride]: the fields a person writes, the
 // status, the group and the organization ([FieldOrganization]).
 func OverrideFields() []string {
-	return []string{fieldTitle, fieldExcerpt, fieldDetails, "urgency", "pinned", "deadline", fieldStatus, fieldGroup, FieldOrganization}
+	return []string{fieldTitle, fieldExcerpt, fieldDetails, "urgency", "pinned", fieldDeadline, fieldStatus, fieldGroup, FieldOrganization}
 }
 
 // FieldOverrideRecord is the full state of a field override as plain
@@ -457,9 +457,10 @@ func typedFields() []string { return []string{fieldTitle, fieldExcerpt, fieldDet
 
 // The wire names of a task's text, of its group and of its status.
 const (
-	fieldTitle   = "title"
-	fieldExcerpt = "excerpt"
-	fieldDetails = "details"
-	fieldGroup   = "group_id"
-	fieldStatus  = "status"
+	fieldTitle    = "title"
+	fieldExcerpt  = "excerpt"
+	fieldDetails  = "details"
+	fieldGroup    = "group_id"
+	fieldStatus   = "status"
+	fieldDeadline = "deadline"
 )

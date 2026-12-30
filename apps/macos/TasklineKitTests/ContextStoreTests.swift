@@ -24,6 +24,27 @@ struct ContextStoreTests {
         return store
     }
 
+    @Test func keepingAValueRequiresExplicitRetraction() {
+        var decision = IPC.ContextStatement(kind: .decision, state: .current, text: "Keep the task open.")
+        decision.reason = "Manual review"
+        #expect(decision.reviewDraft() == decision)
+        decision.keepField = "status"
+        decision.taskRevision = 3
+        decision.evidence = [.init(evidenceID: "source", revision: 1)]
+        var draft = decision.reviewDraft()
+        #expect(draft.state == .retracted)
+        #expect(draft.reason == nil)
+        #expect(draft.keepField == nil)
+        #expect(draft.taskRevision == nil)
+        #expect(draft.evidence == decision.evidence)
+        #expect(!draft.canSaveReview)
+        draft.reason = "  "
+        #expect(!draft.canSaveReview)
+        draft.reason = "Review the new plan"
+        #expect(draft.canSaveReview)
+        #expect(decision.keepField == "status")
+    }
+
     @Test func parkSavesTheNoteAndChangesNothingElse() async throws {
         let id = core.external(title: "Renew the passport", pinned: true)
         let store = await started()

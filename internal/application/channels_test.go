@@ -172,13 +172,13 @@ func TestAddChannelDefaultsAndRefusals(t *testing.T) {
 	_, err = e.svc.AddChannel(t.Context(), e.actor, application.AddChannel{Workspace: e.ws, Name: "keyless", Kind: domain.ChannelTelegram})
 	c.Assert(err, qt.ErrorMatches, "idempotency_key: the idempotency key is missing")
 
-	for i := 2; i < application.MaxChannels; i++ {
+	for i := 2; i < 25; i++ {
 		e.addChannel(fmt.Sprintf("bot-%d", i))
 	}
 	_, err = e.svc.AddChannel(t.Context(), e.actor, application.AddChannel{
-		Workspace: e.ws, Key: e.key(), Name: "one-too-many", Kind: domain.ChannelTelegram,
+		Workspace: e.ws, Key: e.key(), Name: "another-bot", Kind: domain.ChannelTelegram,
 	})
-	c.Assert(err, qt.ErrorMatches, "name: a workspace has at most 20 channels; remove one first")
+	c.Assert(err, qt.IsNil)
 }
 
 func TestUpdateChannel(t *testing.T) {

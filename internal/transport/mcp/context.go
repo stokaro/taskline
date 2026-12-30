@@ -86,13 +86,22 @@ func cardSchema() schema {
 	}, memberKind, "id", memberRevision, "current", "next_tasks", "recent")
 }
 
+const memberReason = "reason"
+
+func contextGapsSchema() schema {
+	return array(object(schema{
+		memberProvider: str(), memberResource: str(), memberReason: str(),
+		"checked_at": timestamp(),
+	}, memberReason)).with("maxItems", application.MaxContextGaps)
+}
+
 func contextSnapshotSchema() schema {
 	obligation := object(schema{
 		memberTask: uuidString(), memberTitle: text(200), memberRevision: integer(1),
 		memberStatus: enum(ipc.Status("").Enum()), memberReviewAt: timestamp(),
 	}, memberTask, memberTitle, memberRevision, memberStatus)
 	return object(schema{
-		"version":        integer(1),
+		"gaps": contextGapsSchema(), "version": integer(1),
 		"knowledge":      array(contextItemViewSchema()).with("maxItems", application.MaxSnapshotItems),
 		"uncertain":      array(contextItemViewSchema()).with("maxItems", application.MaxSnapshotItems),
 		"actions":        array(obligation).with("maxItems", application.MaxSnapshotObligations),

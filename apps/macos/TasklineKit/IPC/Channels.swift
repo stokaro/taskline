@@ -89,6 +89,7 @@ extension IPC {
         public var direction: String
         public var paused: Bool
         public var contentLevel: String
+        public var digestCadence: String?
         public var minUrgency: Urgency
         public var graceSeconds: Int64
         public var quietHours: QuietHours?
@@ -109,6 +110,7 @@ extension IPC {
             case workspaceID = "workspace_id"
             case revision, name, kind, direction, paused
             case contentLevel = "content_level"
+            case digestCadence = "digest_cadence"
             case minUrgency = "min_urgency"
             case graceSeconds = "grace_seconds"
             case quietHours = "quiet_hours"
@@ -125,20 +127,24 @@ extension IPC {
     }
 
     public struct ListChannelsParams: Codable, Hashable, Sendable {
+        public var afterID: String?
         public var workspaceID: String
 
         public init(workspaceID: String) { self.workspaceID = workspaceID }
 
         enum CodingKeys: String, CodingKey, CaseIterable {
+            case afterID = "after_id"
             case workspaceID = "workspace_id"
         }
     }
 
     public struct ListChannelsResult: Codable, Hashable, Sendable {
+        public var nextID: String?
         public var channels: [Channel]
 
         enum CodingKeys: String, CodingKey, CaseIterable {
             case channels
+            case nextID = "next_id"
         }
     }
 
@@ -180,6 +186,7 @@ extension IPC {
         public var kind: String
         public var direction: String?
         public var contentLevel: String?
+        public var digestCadence: String?
         public var minUrgency: Urgency?
         public var graceSeconds: Int64?
         public var quietHours: QuietHours?
@@ -200,6 +207,7 @@ extension IPC {
             case idempotencyKey = "idempotency_key"
             case id, name, kind, direction
             case contentLevel = "content_level"
+            case digestCadence = "digest_cadence"
             case minUrgency = "min_urgency"
             case graceSeconds = "grace_seconds"
             case quietHours = "quiet_hours"
@@ -259,6 +267,7 @@ extension IPC {
         public var name: Patch<String> = .absent
         public var direction: Patch<String> = .absent
         public var contentLevel: Patch<String> = .absent
+        public var digestCadence: Patch<String> = .absent
         public var minUrgency: Patch<Urgency> = .absent
         public var graceSeconds: Patch<Int64> = .absent
         public var quietHours: Patch<QuietHours> = .absent
@@ -270,6 +279,7 @@ extension IPC {
         enum CodingKeys: String, CodingKey, CaseIterable {
             case name, direction
             case contentLevel = "content_level"
+            case digestCadence = "digest_cadence"
             case minUrgency = "min_urgency"
             case graceSeconds = "grace_seconds"
             case quietHours = "quiet_hours"
@@ -283,6 +293,7 @@ extension IPC {
             name = try fields.decodePatch(forKey: .name)
             direction = try fields.decodePatch(forKey: .direction)
             contentLevel = try fields.decodePatch(forKey: .contentLevel)
+            digestCadence = try fields.decodePatch(forKey: .digestCadence)
             minUrgency = try fields.decodePatch(forKey: .minUrgency)
             graceSeconds = try fields.decodePatch(forKey: .graceSeconds)
             quietHours = try fields.decodePatch(forKey: .quietHours)
@@ -296,6 +307,7 @@ extension IPC {
             try fields.encodePatch(name, forKey: .name)
             try fields.encodePatch(direction, forKey: .direction)
             try fields.encodePatch(contentLevel, forKey: .contentLevel)
+            try fields.encodePatch(digestCadence, forKey: .digestCadence)
             try fields.encodePatch(minUrgency, forKey: .minUrgency)
             try fields.encodePatch(graceSeconds, forKey: .graceSeconds)
             try fields.encodePatch(quietHours, forKey: .quietHours)

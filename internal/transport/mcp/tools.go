@@ -28,6 +28,8 @@ const (
 	ToolTasksComplete = "tasks_complete"
 	ToolTasksCancel   = "tasks_cancel"
 	ToolTasksReopen   = "tasks_reopen"
+	ToolTasksMerge    = "tasks_merge"
+	ToolTasksSplit    = "tasks_split"
 	ToolTasksMove     = "tasks_move"
 	ToolTasksSnooze   = "tasks_snooze"
 	ToolGroupsList    = "groups_list"
@@ -65,6 +67,10 @@ func toolsFor(methods []string) []tool {
 		{cancelTool(), []string{ipc.MethodTasksCancel}, runCancel},
 		{reopenTool(), []string{ipc.MethodTasksReopen}, runReopen},
 		{moveTool(), []string{ipc.MethodTasksMove}, runMove},
+		identityTool(ToolTasksMerge, ipc.MethodTasksMerge, "Merge two tasks",
+			"Keep the first task's values and plans. Suspend the other task's alerts and keep its identity and evidence for a later split."),
+		identityTool(ToolTasksSplit, ipc.MethodTasksSplit, "Split a merged task",
+			"Restore a merged member with its own fields, evidence and future reminders."),
 		{assignTool(), []string{ipc.MethodTasksAssignOrganization}, runAssign},
 		{snoozeTool(), []string{ipc.MethodTasksSnooze}, runSnooze},
 		{groupsListTool(), []string{ipc.MethodGroupsList, ipc.MethodOrganizationsList}, runGroupsList},
@@ -73,7 +79,7 @@ func toolsFor(methods []string) []tool {
 		{contextResumeTool(), []string{ipc.MethodContextResume}, runContextResume},
 	}
 	all = append(all, channelTools()...)
-	all = append(all, sourceTools()...)
+	all = append(all, sourceTools(methods)...)
 	all = append(all, proposalTools()...)
 	all = append(all, contextItemTools()...)
 	all = append(all, reviewTools()...)

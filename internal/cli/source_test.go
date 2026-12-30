@@ -105,6 +105,11 @@ func TestSourceCLIScheduleAndRefresh(t *testing.T) {
 	c.Assert(refresh.Connection.String(), qt.Equals, sourceConnectionID)
 	c.Assert(refresh.Resource, qt.Equals, sourceResource)
 	c.Assert(refresh.Key.IsZero(), qt.IsFalse)
+	h.ok("source", "refresh", sourceConnectionID, sourceResource, "--reevaluate", "rule_changed", "--json")
+	recheck, ok := sentCommand(c, requests).(application.RefreshSource)
+	c.Assert(ok, qt.IsTrue)
+	c.Assert(recheck.Reevaluate, qt.Equals, "rule_changed")
+	c.Assert(recheck.GatherTask.IsZero(), qt.IsTrue)
 }
 
 func TestProposalCLIRequiresTheReviewedRevision(t *testing.T) {

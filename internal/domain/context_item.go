@@ -44,12 +44,29 @@ type ContextStatement struct {
 	Text, Reason                  string
 	EffectiveFrom, EffectiveUntil time.Time
 	Evidence                      []EvidenceRef
+	// A reviewed choice to keep the task's own value in a source conflict.
+	// Both the task and the single evidence object are pinned.
+	KeepField    string
+	TaskRevision Revision
+}
+
+// OutsideWindow reports an explicitly excluded instant. A missing bound
+// does not imply either a start or an end. The end is exclusive.
+func (s ContextStatement) OutsideWindow(at time.Time) string {
+	switch {
+	case !s.EffectiveFrom.IsZero() && at.Before(s.EffectiveFrom):
+		return "future"
+	case !s.EffectiveUntil.IsZero() && !at.Before(s.EffectiveUntil):
+		return "expired"
+	default:
+		return ""
+	}
 }
 
 // Check validates a statement without consulting its inputs. The command
 // layer separately checks the authorized target and cited evidence revisions.
 func (s ContextStatement) Check() error {
-	errs := []error{checkBody("text", s.Text, 1000), checkBody("reason", s.Reason, 500), s.checkEvidence()}
+	errs := []error{checkBody("text", s.Text, 1000), checkBody("reason", s.Reason, 500), s.checkEvidence(), s.checkRetention()}
 	if strings.TrimSpace(s.Text) == "" {
 		errs = append(errs, Invalid("text", ReasonRequired, "write a fact or decision"))
 	}
@@ -63,6 +80,20 @@ func (s ContextStatement) Check() error {
 		errs = append(errs, Invalid("effective_until", ReasonInvalidValue, "the end must follow the start"))
 	}
 	return JoinInvalid(errs...)
+}
+
+func (s ContextStatement) checkRetention() error {
+	if s.KeepField == "" && s.TaskRevision == 0 {
+		return nil
+	}
+	if s.Kind == ContextDecision && s.State == ContextCurrent && s.TaskRevision > 0 && len(s.Evidence) == 1 &&
+		s.EffectiveFrom.IsZero() && s.EffectiveUntil.IsZero() {
+		switch s.KeepField {
+		case fieldDeadline, fieldStatus, "assignee":
+			return nil
+		}
+	}
+	return Invalid("keep_field", ReasonInvalidValue, "a decision needs one current task field, task revision and source revision")
 }
 
 func (s ContextStatement) checkState() error {
@@ -114,6 +145,9 @@ func (i ContextItem) Check() error {
 	}
 	if i.ObservedAt.IsZero() || i.RecordedAt.IsZero() || i.ObservedAt.After(i.RecordedAt) {
 		return Invalid("observed_at", ReasonInvalidValue, "the observation time must be at or before recording")
+	}
+	if i.Statement.KeepField != "" && i.Target.Task().IsZero() {
+		return Invalid("task_id", ReasonRequired, "retain a field on the reviewed task")
 	}
 	return i.Statement.Check()
 }

@@ -157,6 +157,55 @@ $ taskline context mark-seen --group  12
 ! taskline: --group: the flag needs an ID; leave it out instead
 exit 1
 
+$ taskline context preference get group 4a3b2c1d-0e9f-4a8b-b7c6-d5e4f3a2b1c0 --revision 2
+> attention.get {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","scope":"group","subject_id":"4a3b2c1d-0e9f-4a8b-b7c6-d5e4f3a2b1c0","revision":2}
+{
+  "configured": false
+}
+exit 0
+
+$ taskline context preference set task 3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f --revision 1 --treatment digest --reason paused --until 2027-01-30T12:00:00Z
+> attention.set {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","idempotency_key":"KEY 4","scope":"task","subject_id":"3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f","expected_revision":1,"treatment":"digest","reason":"paused","until":"2027-01-30T12:00:00Z"}
+{
+  "outcome": "applied",
+  "command": "",
+  "commit_seq": 7,
+  "affected": [],
+  "attention": {
+    "scope": "task",
+    "subject_id": "3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f",
+    "revision": 2,
+    "treatment": "digest",
+    "recorded_at": "2026-11-27T09:08:00Z"
+  }
+}
+exit 0
+
+$ taskline context preference set source 0d8bcce3-3789-4dad-a51d-c5ec8b0b0281 --revision 3 --restore 1
+> attention.set {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","idempotency_key":"KEY 5","scope":"source","subject_id":"0d8bcce3-3789-4dad-a51d-c5ec8b0b0281","expected_revision":3,"restore_revision":1}
+{
+  "outcome": "applied",
+  "command": "",
+  "commit_seq": 7,
+  "affected": [],
+  "attention": {
+    "scope": "task",
+    "subject_id": "3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f",
+    "revision": 2,
+    "treatment": "digest",
+    "recorded_at": "2026-11-27T09:08:00Z"
+  }
+}
+exit 0
+
+$ taskline context preference set task 3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f --revision 0 --treatment suppress --until Monday
+! taskline: parsing time "Monday" as "2006-01-02T15:04:05Z07:00": cannot parse "Monday" as "2006"
+exit 1
+
+$ taskline context preference set task 3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f --treatment surface
+! taskline: at least one of the flags in the group [revision] is required
+exit 1
+
 $ taskline review list
 > reviews.list {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","limit":20}
 {
@@ -178,12 +227,12 @@ $ taskline review list --after
 exit 1
 
 $ taskline review set 3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f --at 2026-12-01T10:00:00+01:00
-> reviews.set {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","idempotency_key":"KEY 4","task_id":"3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f","review_at":"2026-12-01T10:00:00+01:00","time_zone":"UTC"}
+> reviews.set {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","idempotency_key":"KEY 6","task_id":"3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f","review_at":"2026-12-01T10:00:00+01:00","time_zone":"UTC"}
 7bed8af9-9780-4124-ba8e-ac522d2cbb5c satisfied, revision 3 (applied)
 exit 0
 
 $ taskline review set 3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f --at 2026-12-01T10:00:00+01:00 --revision 2 --time-zone Europe/Prague --alert --predicate {"kind":"object_closed","connection_id":"0d8bcce3-3789-4dad-a51d-c5ec8b0b0281","resource":"repo:example/project","external_id":"42"}
-> reviews.set {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","idempotency_key":"KEY 5","task_id":"3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f","expected_revision":2,"review_at":"2026-12-01T10:00:00+01:00","time_zone":"Europe/Prague","alert":true,"predicate":{"kind":"object_closed","connection_id":"0d8bcce3-3789-4dad-a51d-c5ec8b0b0281","resource":"repo:example/project","external_id":"42"}}
+> reviews.set {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","idempotency_key":"KEY 7","task_id":"3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f","expected_revision":2,"review_at":"2026-12-01T10:00:00+01:00","time_zone":"Europe/Prague","alert":true,"predicate":{"kind":"object_closed","connection_id":"0d8bcce3-3789-4dad-a51d-c5ec8b0b0281","resource":"repo:example/project","external_id":"42"}}
 7bed8af9-9780-4124-ba8e-ac522d2cbb5c satisfied, revision 2 -> 3 (applied)
 exit 0
 
@@ -196,12 +245,12 @@ $ taskline review set 3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f --at friday
 exit 1
 
 $ taskline review resolve 3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f --revision 3
-> reviews.resolve {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","idempotency_key":"KEY 6","task_id":"3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f","expected_revision":3,"state":"satisfied"}
+> reviews.resolve {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","idempotency_key":"KEY 8","task_id":"3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f","expected_revision":3,"state":"satisfied"}
 7bed8af9-9780-4124-ba8e-ac522d2cbb5c satisfied, revision 3 -> 3 (applied)
 exit 0
 
 $ taskline review resolve 3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f --revision 3 --state canceled --json
-> reviews.resolve {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","idempotency_key":"KEY 7","task_id":"3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f","expected_revision":3,"state":"canceled"}
+> reviews.resolve {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","idempotency_key":"KEY 9","task_id":"3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a9f","expected_revision":3,"state":"canceled"}
 {
   "outcome": "applied",
   "command": "",

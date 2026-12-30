@@ -151,6 +151,43 @@ func TestContextSourceConflictsPreserveManualDeadlineAndOpenStatus(t *testing.T)
 	c.Assert(err, qt.IsNil)
 	c.Assert(replay.CommitSeq, qt.Equals, resolved.CommitSeq)
 	c.Assert(replay.Task().Revision(), qt.Equals, resolved.Task().Revision())
+	assertDecisionRestores(c, e, resolved.Task(), remaining[0])
+}
+
+func assertDecisionRestores(c *qt.C, e *collectionEnv, task domain.Task, row application.ContextConflict) {
+	c.Helper()
+	target := domain.TaskContext(task.ID())
+	decision := application.RecordContextItem{
+		Workspace: e.ws, Key: e.f.key(), Target: target,
+		Statement: domain.ContextStatement{
+			Kind: domain.ContextDecision, State: domain.ContextCurrent, Text: "Keep the task open.",
+			KeepField: row.Field, TaskRevision: row.TaskRevision, Evidence: []domain.EvidenceRef{row.Observed},
+		},
+	}
+	before := readTaskWithReview(c, e.provenanceEnv, task.ID())
+	saved, err := e.svc.RecordContextItem(bounded(c), e.owner, decision)
+	c.Assert(err, qt.IsNil)
+	assertContextSeenRestores(c, e.provenanceEnv)
+	again, err := e.svc.RecordContextItem(bounded(c), e.owner, decision)
+	c.Assert(err, qt.IsNil)
+	c.Assert(again.Replayed, qt.IsTrue)
+	same(c, saved.Entity, again.Entity)
+	same(c, readTaskWithReview(c, e.provenanceEnv, task.ID()), before)
+	snapshot := snapshotCard(c, e.provenanceEnv, target).Snapshot
+	c.Assert(snapshot.Conflicts, qt.HasLen, 0)
+	c.Assert(snapshot.Knowledge, qt.HasLen, 1)
+	stored := snapshot.Knowledge[0].Item
+	same(c, stored.Statement, decision.Statement)
+	decision.Key, decision.ID, decision.Expected = e.f.key(), stored.ID, stored.Revision
+	decision.Statement.State, decision.Statement.Reason = domain.ContextRetracted, "Review again"
+	decision.Statement.KeepField, decision.Statement.TaskRevision = "", 0
+	_, err = e.svc.RecordContextItem(bounded(c), e.owner, decision)
+	c.Assert(err, qt.IsNil)
+	snapshot = snapshotCard(c, e.provenanceEnv, target).Snapshot
+	c.Assert(snapshot.Conflicts, qt.HasLen, 1)
+	same(c, snapshot.Conflicts[0], row)
+	c.Assert(snapshot.Knowledge, qt.HasLen, 0)
+	same(c, readTaskWithReview(c, e.provenanceEnv, task.ID()), before)
 }
 
 func TestContextSourceAssigneeConflictRetainsManualContact(t *testing.T) {
@@ -238,4 +275,50 @@ func snapshotCard(c *qt.C, e *provenanceEnv, target domain.ContextTarget) applic
 	c.Assert(found, qt.IsTrue)
 	c.Assert(card.Snapshot, qt.IsNotNil)
 	return card
+}
+
+func TestValidityPrecedesTheSnapshotLimit(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newProvenanceEnv(c)
+	target := domain.GroupContext(e.work)
+	start := e.f.clock.Now().Add(time.Hour)
+	end := start.Add(time.Hour)
+	put := func(text string, from, until time.Time) {
+		c.Helper()
+		_, err := e.svc.RecordContextItem(bounded(c), e.owner, application.RecordContextItem{
+			Workspace: e.ws, Key: e.f.key(), Target: target, Statement: domain.ContextStatement{
+				Text: text, Kind: domain.ContextFact, State: domain.ContextCurrent, EffectiveFrom: from, EffectiveUntil: until,
+			},
+		})
+		c.Assert(err, qt.IsNil)
+	}
+	for range application.MaxContextItems + 1 {
+		put("An expired exception", time.Time{}, e.f.clock.Now())
+	}
+	put("A future policy", end, time.Time{})
+	put("A temporary policy", start, end)
+	card := func() *application.ContextSnapshot { return snapshotCard(c, e, target).Snapshot }
+	c.Assert(card().Knowledge, qt.HasLen, 0)
+	e.f.clock.advance(time.Hour)
+	now := card()
+	c.Assert(now.Gaps, qt.HasLen, 0)
+	c.Assert(now.Knowledge, qt.HasLen, 1)
+	c.Assert(now.Knowledge[0].Item.Statement.Text, qt.Equals, "A temporary policy")
+	c.Assert(now.MoreItems, qt.IsFalse)
+	e.f.clock.advance(time.Hour)
+	later := card()
+	c.Assert(later.Knowledge, qt.HasLen, 1)
+	c.Assert(later.Knowledge[0].Item.Statement.Text, qt.Equals, "A future policy")
+	c.Assert(later.Knowledge[0].OutsideWindow, qt.Equals, "")
+	page, err := e.svc.ListContextItems(c.Context(), e.owner, application.ListContextItems{Workspace: e.ws, Target: target})
+	c.Assert(err, qt.IsNil)
+	c.Assert(page.Items, qt.HasLen, application.MaxContextItems)
+	c.Assert(page.More, qt.IsTrue)
+	last, readErr := e.svc.ListContextItems(c.Context(), e.owner, application.ListContextItems{
+		Workspace: e.ws, Target: target, After: page.Items[len(page.Items)-1].Item.ID,
+	})
+	c.Assert(readErr, qt.IsNil)
+	c.Assert(last.Items, qt.HasLen, 3)
+	c.Assert(last.More, qt.IsFalse)
 }

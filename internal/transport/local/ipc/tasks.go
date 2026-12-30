@@ -192,6 +192,9 @@ type Task struct {
 // comes from, read together. The embedded task's members are inlined.
 type TaskDetail struct {
 	Task
+	MergedInto   string   `json:"merged_into,omitzero" jsonschema:"format=uuid"`
+	Aliases      []string `json:"aliases,omitzero" jsonschema:"maxItems=20"`
+	IdentityPlan string   `json:"identity_plan,omitzero"`
 
 	OriginSummary OriginSummary `json:"origin_summary"`
 	// Contacts are the task's contacts with each contact's current display
@@ -350,6 +353,15 @@ type ChangeTaskParams struct {
 	ExpectedRevision int64  `json:"expected_revision" jsonschema:"minimum=1"`
 }
 
+// TaskIdentityParams changes which of two reviewed tasks represents an obligation.
+type TaskIdentityParams struct {
+	ChangeTaskParams
+	MemberID       string `json:"member_id" jsonschema:"format=uuid"`
+	MemberRevision int64  `json:"member_revision" jsonschema:"minimum=1"`
+	MemberPlan     string `json:"member_plan,omitzero"`
+	KeepCanonical  bool   `json:"keep_canonical,omitzero"`
+}
+
 // ReopenTaskParams reopens a completed or canceled task: to open, or to
 // the active status given. The embedded members are inlined.
 type ReopenTaskParams struct {
@@ -443,11 +455,12 @@ type MutationResult struct {
 	Proposal       *Proposal       `json:"proposal,omitzero"`
 	SourceSchedule *SourceSchedule `json:"source_schedule,omitzero"`
 	// SourceConnection is the metadata registered by sources.add.
-	SourceConnection *SourceConnection `json:"source_connection,omitzero"`
-	Flow             *FlowSelection    `json:"flow,omitzero"`
-	ContextItem      *ContextItem      `json:"context_item,omitzero"`
-	Review           *ReviewCondition  `json:"review,omitzero"`
-	ContextSeen      *ContextSeen      `json:"context_seen,omitzero"`
+	SourceConnection *SourceConnection          `json:"source_connection,omitzero"`
+	Flow             *FlowSelection             `json:"flow,omitzero"`
+	ContextItem      *ContextItem               `json:"context_item,omitzero"`
+	Review           *ReviewCondition           `json:"review,omitzero"`
+	Attention        *application.AttentionRule `json:"attention,omitzero"`
+	ContextSeen      *ContextSeen               `json:"context_seen,omitzero"`
 	// Refetch lists what to read again after an already_applied outcome.
 	Refetch []Ref `json:"refetch,omitzero"`
 	// StaleState is, with the outcome stale_action, the state that made

@@ -93,6 +93,9 @@ extension IPC {
         public var contacts: [TaskContact]?
         /// At most 100; absent from an older helper, which has no links.
         public var links: [TaskLink]?
+        public var mergedInto: String?
+        public var aliases: [String]?
+        public var identityPlan: String?
         /// Set only for an explicit organization; absent from an older
         /// helper.
         public var organizationAssignedBy: OrganizationAssignedBy?
@@ -111,6 +114,9 @@ extension IPC {
         public enum CodingKeys: String, CodingKey, CaseIterable {
             case originSummary = "origin_summary"
             case contacts, links
+            case mergedInto = "merged_into"
+            case aliases
+            case identityPlan = "identity_plan"
             case organizationAssignedBy = "organization_assigned_by"
         }
 
@@ -125,6 +131,9 @@ extension IPC {
             originSummary = try container.decodeIfPresent(OriginSummary.self, forKey: .originSummary)
             contacts = try container.decodeIfPresent([TaskContact].self, forKey: .contacts)
             links = try container.decodeIfPresent([TaskLink].self, forKey: .links)
+            mergedInto = try container.decodeIfPresent(String.self, forKey: .mergedInto)
+            aliases = try container.decodeIfPresent([String].self, forKey: .aliases)
+            identityPlan = try container.decodeIfPresent(String.self, forKey: .identityPlan)
             organizationAssignedBy = try container.decodeIfPresent(
                 OrganizationAssignedBy.self, forKey: .organizationAssignedBy)
         }
@@ -135,7 +144,36 @@ extension IPC {
             try container.encodeIfPresent(originSummary, forKey: .originSummary)
             try container.encodeIfPresent(contacts, forKey: .contacts)
             try container.encodeIfPresent(links, forKey: .links)
+            try container.encodeIfPresent(mergedInto, forKey: .mergedInto)
+            try container.encodeIfPresent(aliases, forKey: .aliases)
+            try container.encodeIfPresent(identityPlan, forKey: .identityPlan)
             try container.encodeIfPresent(organizationAssignedBy, forKey: .organizationAssignedBy)
+        }
+    }
+}
+
+extension IPC {
+    /// A decision about two reviewed tasks. Never infer the second task
+    /// or either expected revision from similar text.
+    public struct TaskIdentityParams: Codable, Hashable, Sendable {
+        public var workspaceID: String
+        public var idempotencyKey: String
+        public var id: String
+        public var expectedRevision: Int64
+        public var memberID: String
+        public var memberRevision: Int64
+        public var memberPlan: String?
+        public var keepCanonical: Bool?
+
+        public enum CodingKeys: String, CodingKey, CaseIterable {
+            case workspaceID = "workspace_id"
+            case idempotencyKey = "idempotency_key"
+            case id
+            case expectedRevision = "expected_revision"
+            case memberID = "member_id"
+            case memberRevision = "member_revision"
+            case memberPlan = "member_plan"
+            case keepCanonical = "keep_canonical"
         }
     }
 }

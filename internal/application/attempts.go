@@ -19,6 +19,7 @@ import (
 
 // NewRun is the input of [Service.StartInferenceRun].
 type NewRun struct {
+	Reanalysis  string
 	Purpose     domain.InferencePurpose
 	MaxAttempts int
 	MaxTokens   int64
@@ -35,7 +36,7 @@ func (s *Service) StartInferenceRun(ctx context.Context, ws domain.WorkspaceID, 
 	}
 	run, err := domain.CreateInferenceRun(domain.NewInferenceRun{
 		ID: id, WorkspaceID: ws, Purpose: in.Purpose, MaxAttempts: in.MaxAttempts, MaxTokens: in.MaxTokens,
-		Duration: in.Duration,
+		Duration: in.Duration, Reanalysis: in.Reanalysis,
 	}, s.now())
 	if err != nil {
 		return domain.InferenceRun{}, err

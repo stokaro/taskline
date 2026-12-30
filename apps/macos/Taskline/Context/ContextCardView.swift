@@ -18,6 +18,7 @@ struct ContextCardView: View {
         VStack(alignment: .leading, spacing: 12) {
             header
             note
+            if let gaps = content.snapshot?.gaps, !gaps.isEmpty { ContextGapsView(gaps: gaps) }
             if !nextActions.isEmpty {
                 section(String(localized: "Next")) {
                     ForEach(nextActions) { task in
@@ -64,7 +65,10 @@ struct ContextCardView: View {
                 }
             }
             if store.canReviewContextItems {
-                ContextItemsSection(target: content.ref, snapshot: content.snapshot).id(content.ref)
+                ContextItemsSection(target: content.ref, snapshot: content.snapshot) {
+                    await controller.refreshCard(content.ref)
+                }
+                .id(content.ref)
             }
             if store.canReviewContextChanges { ContextChangesSection(target: content.ref).id(content.ref) }
             actions

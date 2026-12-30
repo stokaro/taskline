@@ -168,3 +168,24 @@ func (tx *memTx) SaveChannelDelivery(_ context.Context, d application.ChannelDel
 	tx.s.deliveries[d.DeliveryKey] = d
 	return nil
 }
+
+func (tx *memTx) DigestCandidates(ctx context.Context, q application.DigestQuery) ([]application.ContextChange, error) {
+	r := q.Channel
+	var out []application.ContextChange
+	for i := range tx.s.collection.changes {
+		row := &tx.s.collection.changes[i]
+		changes, err := tx.UnseenContextChanges(ctx, application.ContextChangeQuery{
+			Workspace: r.WorkspaceID, Principal: r.Owner,
+			Target: row.target, AsOf: q.Now, Limit: q.Limit,
+		})
+		if err != nil {
+			return nil, err
+		}
+		for j := range changes {
+			if changes[j].Sequence == row.change.Sequence {
+				out = append(out, changes[j])
+			}
+		}
+	}
+	return out[:min(len(out), q.Limit)], nil
+}

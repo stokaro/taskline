@@ -172,8 +172,8 @@ func testMCPBridgeOnTheCore(c *qt.C, rev string) {
 		mcp.ToolReviewsList, mcp.ToolReviewsResolve, mcp.ToolReviewsSet,
 		mcp.ToolSourcesList, mcp.ToolSourcesRefresh, mcp.ToolSourcesRuns,
 		mcp.ToolTasksAssignOrganization, mcp.ToolTasksCancel, mcp.ToolTasksComplete, mcp.ToolTasksCreate,
-		mcp.ToolTasksGet, mcp.ToolTasksList, mcp.ToolTasksMove,
-		mcp.ToolTasksReopen, mcp.ToolTasksSearch, mcp.ToolTasksSnooze, mcp.ToolTasksUpdate,
+		mcp.ToolTasksGet, mcp.ToolTasksList, mcp.ToolTasksMerge, mcp.ToolTasksMove,
+		mcp.ToolTasksReopen, mcp.ToolTasksSearch, mcp.ToolTasksSnooze, mcp.ToolTasksSplit, mcp.ToolTasksUpdate,
 	})
 
 	var created ipc.MutationResult

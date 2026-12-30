@@ -24,7 +24,7 @@ func taskCmd(env Env) *cobra.Command {
 	cmd.AddCommand(taskAddCmd(env), taskListCmd(env), taskSearchCmd(env), taskEditCmd(env), taskCompleteCmd(env),
 		taskCancelCmd(env), taskReopenCmd(env), taskStatusCmd(env), taskArchiveCmd(env), taskUnarchiveCmd(env),
 		taskDeleteCmd(env), taskRestoreCmd(env), taskMoveCmd(env), taskOrgCmd(env), taskShowCmd(env), taskLinkCmd(env),
-		taskContactCmd(env), taskSnoozeCmd(env), taskEndSnoozeCmd(env))
+		identityCmd(env, "merge"), identityCmd(env, "split"), taskContactCmd(env), taskSnoozeCmd(env), taskEndSnoozeCmd(env))
 	return cmd
 }
 
@@ -405,4 +405,41 @@ func (p printer) table(rows string, trailer ...string) error {
 		table.WriteString(line)
 	}
 	return errors.Join(rowsErr, flushErr, write(p.w, table.String()))
+}
+
+func identityCmd(env Env, name string) *cobra.Command {
+	var memberRevision int64
+	var memberPlan string
+	var keep bool
+	merge := name == "merge"
+	method, short := ipc.MethodTasksSplit, "Restore a merged task and its future reminders"
+	if merge {
+		method, short = ipc.MethodTasksMerge, "Keep one task active and retain the other as a recoverable alias"
+	}
+	cmd := revisionedCmd(env, revisioned{
+		use: name + " CANONICAL MEMBER --revision N --member-revision N", short: short, noun: taskNoun, verb: name + "s", method: method,
+		args: cobra.ExactArgs(2), id: firstArg, current: (*session).currentRevision,
+		check: func(cmd *cobra.Command, _ []string) error {
+			if !cmd.Flags().Changed("revision") || memberRevision < 1 {
+				return errors.New("pass --revision and --member-revision from task show")
+			}
+			if merge && !keep {
+				return errors.New("pass --keep-canonical to keep the first task's fields and pause the other task's alerts")
+			}
+			return nil
+		},
+		params: func(ch changeMembers, args []string) any {
+			return ipc.TaskIdentityParams{
+				ChangeTaskParams: ch.task(), MemberID: args[1],
+				MemberRevision: memberRevision, MemberPlan: memberPlan, KeepCanonical: keep,
+			}
+		},
+	})
+	cmd.Long = short + ". Review both tasks with task show --json. Pass the second task's identity_plan as --member-plan when present."
+	cmd.Flags().Int64Var(&memberRevision, "member-revision", 0, "the second task's displayed revision")
+	cmd.Flags().StringVar(&memberPlan, "member-plan", "", "the second task's displayed identity_plan")
+	if merge {
+		cmd.Flags().BoolVar(&keep, "keep-canonical", false, "keep the first task's values and pause the other task's alerts")
+	}
+	return cmd
 }

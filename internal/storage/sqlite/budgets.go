@@ -65,7 +65,7 @@ func (t txn) UpdateCredentialBudget(ctx context.Context, budget domain.Credentia
 
 // inferenceRunColumns selects an inference run.
 const inferenceRunColumns = `workspace_id, id, revision, purpose, state, max_attempts, max_tokens, deadline, attempts, spent,
-       reserved, created_at, updated_at`
+       reserved, created_at, updated_at, reanalysis`
 
 func (t txn) InferenceRun(ctx context.Context, ws domain.WorkspaceID, id domain.RunID) (domain.InferenceRun, error) {
 	r, err := scanInferenceRun(t.tx.QueryRowContext(ctx,
@@ -78,9 +78,9 @@ func (t txn) InferenceRun(ctx context.Context, ws domain.WorkspaceID, id domain.
 
 func (t txn) InsertInferenceRun(ctx context.Context, run domain.InferenceRun) error {
 	r := run.Record()
-	_, err := t.tx.ExecContext(ctx, `INSERT INTO inference_runs (`+inferenceRunColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+	_, err := t.tx.ExecContext(ctx, `INSERT INTO inference_runs (`+inferenceRunColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		r.WorkspaceID.String(), r.ID.String(), int64(r.Revision), string(r.Purpose), string(r.State), r.MaxAttempts,
-		r.MaxTokens, formatTime(r.Deadline), r.Attempts, r.Spent, r.Reserved, formatTime(r.CreatedAt), formatTime(r.UpdatedAt))
+		r.MaxTokens, formatTime(r.Deadline), r.Attempts, r.Spent, r.Reserved, formatTime(r.CreatedAt), formatTime(r.UpdatedAt), r.Reanalysis)
 	return insertRow("inference run", r.ID.String(), err)
 }
 
@@ -96,12 +96,12 @@ func (t txn) UpdateInferenceRun(ctx context.Context, run domain.InferenceRun, ex
 
 func scanInferenceRun(row scanner) (domain.InferenceRun, error) {
 	var (
-		ws, id, purpose, state, deadline, createdAt, updatedAt string
-		revision, maxTokens, spent, reserved                   int64
-		maxAttempts, attempts                                  int
+		ws, id, purpose, state, deadline, createdAt, updatedAt, reanalysis string
+		revision, maxTokens, spent, reserved                               int64
+		maxAttempts, attempts                                              int
 	)
 	err := row.Scan(&ws, &id, &revision, &purpose, &state, &maxAttempts, &maxTokens, &deadline, &attempts, &spent,
-		&reserved, &createdAt, &updatedAt)
+		&reserved, &createdAt, &updatedAt, &reanalysis)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return domain.InferenceRun{}, err
@@ -109,7 +109,7 @@ func scanInferenceRun(row scanner) (domain.InferenceRun, error) {
 		return domain.InferenceRun{}, errx.Wrap("read an inference run", err)
 	}
 	r := domain.InferenceRunRecord{
-		Revision: domain.Revision(revision), Purpose: domain.InferencePurpose(purpose), State: domain.RunState(state),
+		Revision: domain.Revision(revision), Purpose: domain.InferencePurpose(purpose), State: domain.RunState(state), Reanalysis: reanalysis,
 		MaxAttempts: maxAttempts, MaxTokens: maxTokens, Attempts: attempts, Spent: spent, Reserved: reserved,
 	}
 	var errs [6]error

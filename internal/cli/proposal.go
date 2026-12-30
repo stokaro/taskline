@@ -73,16 +73,17 @@ func proposalLinkCmd(env Env, method string) *cobra.Command {
 
 func proposalListCmd(env Env) *cobra.Command {
 	var states []string
+	var attention, related string
 	var after string
 	var limit int
 	var asJSON bool
 	cmd := &cobra.Command{
 		Use: listUse, Short: "List capture proposals with their evidence", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if err := requireIDs(cmd, "after"); err != nil {
+			if err := requireIDs(cmd, "after", "related-to"); err != nil {
 				return err
 			}
-			q := ipc.ListProposalsParams{AfterID: after, Limit: limit}
+			q := ipc.ListProposalsParams{AfterID: after, Limit: limit, Attention: attention, RelatedTo: related}
 			for _, state := range states {
 				if !slices.Contains(ipc.ProposalState("").Enum(), state) {
 					return errors.New("unknown proposal state " + strconv.Quote(state))
@@ -101,6 +102,8 @@ func proposalListCmd(env Env) *cobra.Command {
 			return s.close(printer{env.Stdout, asJSON}.proposals(out))
 		},
 	}
+	cmd.Flags().StringVar(&related, "related-to", "", "review the full attention group of this proposal ID")
+	cmd.Flags().StringVar(&attention, "attention", "", "prioritize pending requests (review) or inspect muted ones (held)")
 	cmd.Flags().StringSliceVar(&states, "state", nil, "the proposal states to show, pending by default")
 	cmd.Flags().StringVar(&after, "after", "", "the ID of the last proposal on the previous page")
 	cmd.Flags().IntVar(&limit, "limit", ipc.MaxProposalPage, "the maximum number of proposals to show")

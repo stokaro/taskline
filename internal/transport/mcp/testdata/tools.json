@@ -22,7 +22,7 @@
           "type": "string"
         },
         "held": {
-          "description": "Show only deferred and suppressed changes.",
+          "description": "Show only deferred, digest-only and suppressed changes.",
           "type": "boolean"
         },
         "limit": {
@@ -66,7 +66,8 @@
                 "enum": [
                   "defer",
                   "suppress",
-                  "restore"
+                  "restore",
+                  "digest"
                 ],
                 "type": "string"
               },
@@ -155,6 +156,14 @@
                             "maxItems": 12,
                             "type": "array"
                           },
+                          "keep_field": {
+                            "enum": [
+                              "deadline",
+                              "assignee",
+                              "status"
+                            ],
+                            "type": "string"
+                          },
                           "kind": {
                             "enum": [
                               "fact",
@@ -175,6 +184,10 @@
                               "retracted"
                             ],
                             "type": "string"
+                          },
+                          "task_revision": {
+                            "minimum": 1,
+                            "type": "integer"
                           },
                           "text": {
                             "maxLength": 1000,
@@ -203,6 +216,13 @@
                       "recorded_by"
                     ],
                     "type": "object"
+                  },
+                  "outside_window": {
+                    "enum": [
+                      "future",
+                      "expired"
+                    ],
+                    "type": "string"
                   },
                   "verification": {
                     "enum": [
@@ -236,6 +256,31 @@
         },
         "coverage_incomplete": {
           "type": "boolean"
+        },
+        "gaps": {
+          "items": {
+            "properties": {
+              "checked_at": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "provider": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "resource": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "reason"
+            ],
+            "type": "object"
+          },
+          "maxItems": 6,
+          "type": "array"
         },
         "more": {
           "type": "boolean"
@@ -1226,6 +1271,31 @@
                   "maxItems": 6,
                   "type": "array"
                 },
+                "gaps": {
+                  "items": {
+                    "properties": {
+                      "checked_at": {
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      "provider": {
+                        "type": "string"
+                      },
+                      "reason": {
+                        "type": "string"
+                      },
+                      "resource": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "reason"
+                    ],
+                    "type": "object"
+                  },
+                  "maxItems": 6,
+                  "type": "array"
+                },
                 "knowledge": {
                   "items": {
                     "properties": {
@@ -1287,6 +1357,14 @@
                                 "maxItems": 12,
                                 "type": "array"
                               },
+                              "keep_field": {
+                                "enum": [
+                                  "deadline",
+                                  "assignee",
+                                  "status"
+                                ],
+                                "type": "string"
+                              },
                               "kind": {
                                 "enum": [
                                   "fact",
@@ -1307,6 +1385,10 @@
                                   "retracted"
                                 ],
                                 "type": "string"
+                              },
+                              "task_revision": {
+                                "minimum": 1,
+                                "type": "integer"
                               },
                               "text": {
                                 "maxLength": 1000,
@@ -1335,6 +1417,13 @@
                           "recorded_by"
                         ],
                         "type": "object"
+                      },
+                      "outside_window": {
+                        "enum": [
+                          "future",
+                          "expired"
+                        ],
+                        "type": "string"
                       },
                       "verification": {
                         "enum": [
@@ -1428,6 +1517,14 @@
                                 "maxItems": 12,
                                 "type": "array"
                               },
+                              "keep_field": {
+                                "enum": [
+                                  "deadline",
+                                  "assignee",
+                                  "status"
+                                ],
+                                "type": "string"
+                              },
                               "kind": {
                                 "enum": [
                                   "fact",
@@ -1448,6 +1545,10 @@
                                   "retracted"
                                 ],
                                 "type": "string"
+                              },
+                              "task_revision": {
+                                "minimum": 1,
+                                "type": "integer"
                               },
                               "text": {
                                 "maxLength": 1000,
@@ -1476,6 +1577,13 @@
                           "recorded_by"
                         ],
                         "type": "object"
+                      },
+                      "outside_window": {
+                        "enum": [
+                          "future",
+                          "expired"
+                        ],
+                        "type": "string"
                       },
                       "verification": {
                         "enum": [
@@ -1679,6 +1787,14 @@
                   "maxItems": 12,
                   "type": "array"
                 },
+                "keep_field": {
+                  "enum": [
+                    "deadline",
+                    "assignee",
+                    "status"
+                  ],
+                  "type": "string"
+                },
                 "kind": {
                   "enum": [
                     "fact",
@@ -1699,6 +1815,10 @@
                     "retracted"
                   ],
                   "type": "string"
+                },
+                "task_revision": {
+                  "minimum": 1,
+                  "type": "integer"
                 },
                 "text": {
                   "maxLength": 1000,
@@ -1727,6 +1847,13 @@
             "recorded_by"
           ],
           "type": "object"
+        },
+        "outside_window": {
+          "enum": [
+            "future",
+            "expired"
+          ],
+          "type": "string"
         },
         "verification": {
           "enum": [
@@ -1852,6 +1979,14 @@
                         "maxItems": 12,
                         "type": "array"
                       },
+                      "keep_field": {
+                        "enum": [
+                          "deadline",
+                          "assignee",
+                          "status"
+                        ],
+                        "type": "string"
+                      },
                       "kind": {
                         "enum": [
                           "fact",
@@ -1872,6 +2007,10 @@
                           "retracted"
                         ],
                         "type": "string"
+                      },
+                      "task_revision": {
+                        "minimum": 1,
+                        "type": "integer"
                       },
                       "text": {
                         "maxLength": 1000,
@@ -1900,6 +2039,13 @@
                   "recorded_by"
                 ],
                 "type": "object"
+              },
+              "outside_window": {
+                "enum": [
+                  "future",
+                  "expired"
+                ],
+                "type": "string"
               },
               "verification": {
                 "enum": [
@@ -1942,7 +2088,7 @@
       "openWorldHint": false,
       "readOnlyHint": false
     },
-    "description": "Creates an immutable fact or decision version. Revising an item requires its ID, current revision and original target. Use cited revisions and mark an interpretation disputed when evidence conflicts.",
+    "description": "Creates an immutable fact or decision version. Revising an item requires its ID, current revision and original target. To retain a task field, cite one observed revision in a current decision with keep_field and task_revision.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -2000,6 +2146,14 @@
               "maxItems": 12,
               "type": "array"
             },
+            "keep_field": {
+              "enum": [
+                "deadline",
+                "assignee",
+                "status"
+              ],
+              "type": "string"
+            },
             "kind": {
               "enum": [
                 "fact",
@@ -2020,6 +2174,10 @@
                 "retracted"
               ],
               "type": "string"
+            },
+            "task_revision": {
+              "minimum": 1,
+              "type": "integer"
             },
             "text": {
               "maxLength": 1000,
@@ -2144,6 +2302,14 @@
                   "maxItems": 12,
                   "type": "array"
                 },
+                "keep_field": {
+                  "enum": [
+                    "deadline",
+                    "assignee",
+                    "status"
+                  ],
+                  "type": "string"
+                },
                 "kind": {
                   "enum": [
                     "fact",
@@ -2164,6 +2330,10 @@
                     "retracted"
                   ],
                   "type": "string"
+                },
+                "task_revision": {
+                  "minimum": 1,
+                  "type": "integer"
                 },
                 "text": {
                   "maxLength": 1000,
@@ -5287,11 +5457,24 @@
           "format": "uuid",
           "type": "string"
         },
+        "attention": {
+          "description": "Priority queue or muted pending proposals.",
+          "enum": [
+            "review",
+            "held"
+          ],
+          "type": "string"
+        },
         "limit": {
           "default": 20,
           "maximum": 50,
           "minimum": 1,
           "type": "integer"
+        },
+        "related_to": {
+          "description": "Page all pending evidence in the attention group of this proposal.",
+          "format": "uuid",
+          "type": "string"
         },
         "states": {
           "items": {
@@ -5526,6 +5709,10 @@
                   "updated_at"
                 ],
                 "type": "object"
+              },
+              "related_count": {
+                "minimum": 1,
+                "type": "integer"
               },
               "review_group": {
                 "maxLength": 64,
@@ -7297,8 +7484,28 @@
                     "format": "date-time",
                     "type": "string"
                   },
+                  "blocked": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "deferred": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
                   "in_flight": {
                     "type": "boolean"
+                  },
+                  "interpreted": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "interpreted_at": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "oldest_dirty": {
+                    "format": "date-time",
+                    "type": "string"
                   },
                   "omitted": {
                     "minimum": 0,
@@ -7308,9 +7515,29 @@
                     "minimum": 0,
                     "type": "integer"
                   },
+                  "pending_interpretation": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "pending_reconciliation": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
                   "read_through": {
                     "format": "date-time",
                     "type": "string"
+                  },
+                  "reconciled": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "reconciled_at": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "superseded": {
+                    "minimum": 0,
+                    "type": "integer"
                   },
                   "truncated": {
                     "type": "boolean"
@@ -7624,8 +7851,28 @@
                   "format": "date-time",
                   "type": "string"
                 },
+                "blocked": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "deferred": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
                 "in_flight": {
                   "type": "boolean"
+                },
+                "interpreted": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "interpreted_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "oldest_dirty": {
+                  "format": "date-time",
+                  "type": "string"
                 },
                 "omitted": {
                   "minimum": 0,
@@ -7635,9 +7882,29 @@
                   "minimum": 0,
                   "type": "integer"
                 },
+                "pending_interpretation": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "pending_reconciliation": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
                 "read_through": {
                   "format": "date-time",
                   "type": "string"
+                },
+                "reconciled": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "reconciled_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "superseded": {
+                  "minimum": 0,
+                  "type": "integer"
                 },
                 "truncated": {
                   "type": "boolean"
@@ -9628,6 +9895,14 @@
           "minimum": 1,
           "type": "integer"
         },
+        "aliases": {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "maxItems": 20,
+          "type": "array"
+        },
         "archived_at": {
           "description": "Present while the task is archived: hidden from the working list, its status unchanged. Only the owner archives.",
           "format": "date-time",
@@ -9751,6 +10026,9 @@
           "format": "uuid",
           "type": "string"
         },
+        "identity_plan": {
+          "type": "string"
+        },
         "links": {
           "description": "The task's links, in order. Taskline never fetches a link's target; a task reference grants no access to that task.",
           "items": {
@@ -9805,6 +10083,10 @@
           },
           "maxItems": 100,
           "type": "array"
+        },
+        "merged_into": {
+          "format": "uuid",
+          "type": "string"
         },
         "organization_assigned_by": {
           "description": "Who set the organization on the task itself and when: the user, or an MCP client by its name. Read only; present only when organization_assignment is explicit.",
@@ -10208,6 +10490,359 @@
       "type": "object"
     },
     "title": "List tasks"
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "Keep the first task's values and plans. Suspend the other task's alerts and keep its identity and evidence for a later split. Read both tasks with tasks_get before applying this decision.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_revision": {
+          "description": "The revision of the task you last read.",
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "id": {
+          "description": "The ID of the task.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "description": "A UUID that names this change. When you retry the same change, send the same key again: the change then happens once and the answer says replayed. Without a key the bridge makes one and returns it as idempotency_key, in the answer and in an error; send that key when you retry. A retry without any key makes the change again.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "keep_canonical": {
+          "const": true,
+          "description": "Confirm the first task's values and alerts.",
+          "type": "boolean"
+        },
+        "member_id": {
+          "format": "uuid",
+          "minLength": 1,
+          "type": "string"
+        },
+        "member_plan": {
+          "description": "The member's identity_plan from tasks_get, if present.",
+          "type": "string"
+        },
+        "member_revision": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "workspace_id": {
+          "description": "The workspace of the task. Leave it out for the local workspace.",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "expected_revision",
+        "member_id",
+        "member_revision",
+        "keep_canonical"
+      ],
+      "type": "object"
+    },
+    "name": "tasks_merge",
+    "outputSchema": {
+      "properties": {
+        "affected": {
+          "items": {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "revision": {
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "kind",
+              "id",
+              "revision"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "affected_truncated": {
+          "description": "Present and true when the change touched more entities than affected lists, which names the first 5000. Read the tasks you need again.",
+          "type": "boolean"
+        },
+        "command": {
+          "type": "string"
+        },
+        "commit_seq": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "idempotency_key": {
+          "description": "The key of this change, the one you sent or the one the bridge made. Send it again to retry the change.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "outcome": {
+          "description": "applied: the change was made. unchanged: the task already was so. already_applied: an earlier call with this key made the change; read the task again. stale_action: a notification's action came too late and changed nothing; only the user's devices send those.",
+          "enum": [
+            "applied",
+            "unchanged",
+            "already_applied",
+            "stale_action"
+          ],
+          "type": "string"
+        },
+        "refetch": {
+          "items": {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "replayed": {
+          "description": "The answer is the stored one of an earlier call with this key.",
+          "type": "boolean"
+        },
+        "stale_state": {
+          "description": "With stale_action, the state that made the action stale.",
+          "enum": [
+            "pending",
+            "snoozed",
+            "acknowledged",
+            "superseded",
+            "canceled",
+            "open",
+            "in_progress",
+            "waiting",
+            "completed",
+            "deleted"
+          ],
+          "type": "string"
+        },
+        "task": {
+          "properties": {
+            "activation_seq": {
+              "description": "Goes up each time the task again becomes active, not archived and not deleted.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "archived_at": {
+              "description": "Present while the task is archived: hidden from the working list, its status unchanged. Only the owner archives.",
+              "format": "date-time",
+              "type": "string"
+            },
+            "canceled_at": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "collection_guide": {
+              "description": "The task carries a local checklist of information to collect.",
+              "type": "boolean"
+            },
+            "completed_at": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "created_at": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "created_by": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "deadline": {
+              "description": "none, a due date, or a due instant.",
+              "properties": {
+                "at": {
+                  "description": "The due instant of kind datetime, in UTC.",
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "date": {
+                  "description": "The due date of kind date: due on that day in time_zone.",
+                  "format": "date",
+                  "type": "string"
+                },
+                "kind": {
+                  "enum": [
+                    "none",
+                    "date",
+                    "datetime"
+                  ],
+                  "type": "string"
+                },
+                "time_zone": {
+                  "description": "The IANA time zone that the date is a day of, or that the instant is shown in.",
+                  "maxLength": 64,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "type": "object"
+            },
+            "deleted_at": {
+              "description": "Present while the task is deleted: only the owner can restore it, and no tool changes it until then.",
+              "format": "date-time",
+              "type": "string"
+            },
+            "details": {
+              "maxLength": 10000,
+              "type": "string"
+            },
+            "effective_organization_id": {
+              "description": "The organization the task belongs to: its own when explicit, else its group's effective organization. Absent means personal: the task belongs to no organization.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "excerpt": {
+              "maxLength": 500,
+              "type": "string"
+            },
+            "group_id": {
+              "description": "The group the task is in; absent when it is in Inbox.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "organization_assignment": {
+              "description": "inherited: the task takes the organization of its group. explicit: the task has its own organization, or none.",
+              "enum": [
+                "inherited",
+                "explicit"
+              ],
+              "type": "string"
+            },
+            "organization_id": {
+              "description": "The task's own organization, present only when the assignment is explicit; explicit without it is personal.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "overdue_at": {
+              "description": "When the task becomes overdue: the end of the due date in its zone, or the due instant. Present when the task has a deadline. It is derived; you cannot set it.",
+              "format": "date-time",
+              "type": "string"
+            },
+            "pinned": {
+              "description": "A pinned task shows in Next while it is active and neither archived nor deleted. Only an explicit request of the user pins or unpins a task.",
+              "type": "boolean"
+            },
+            "resume_note": {
+              "description": "Where the work on the task stopped and the next step, saved with context_park; absent when there is no note.",
+              "maxLength": 1000,
+              "type": "string"
+            },
+            "resume_updated_at": {
+              "description": "When the resume note was saved.",
+              "format": "date-time",
+              "type": "string"
+            },
+            "review_at": {
+              "description": "The caller's pending review time. Set it with reviews_set.",
+              "format": "date-time",
+              "type": "string"
+            },
+            "revision": {
+              "description": "Goes up with every change; tasks_update, tasks_move, tasks_assign_organization, tasks_complete, tasks_cancel, tasks_reopen and context_park need the current one.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "snoozed_until": {
+              "description": "When the next snoozed reminder of the task alerts the user; absent when none is snoozed. tasks_snooze sets it; it is derived, not part of the revision.",
+              "format": "date-time",
+              "type": "string"
+            },
+            "status": {
+              "enum": [
+                "open",
+                "in_progress",
+                "waiting",
+                "completed",
+                "canceled"
+              ],
+              "type": "string"
+            },
+            "title": {
+              "maxLength": 200,
+              "type": "string"
+            },
+            "updated_at": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "updated_by": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "urgency": {
+              "enum": [
+                "low",
+                "normal",
+                "high",
+                "urgent"
+              ],
+              "type": "string"
+            },
+            "workspace_id": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "workspace_id",
+            "revision",
+            "title",
+            "status",
+            "urgency",
+            "pinned",
+            "deadline",
+            "created_at",
+            "created_by",
+            "updated_at",
+            "updated_by"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "outcome",
+        "command",
+        "commit_seq",
+        "affected",
+        "idempotency_key"
+      ],
+      "type": "object"
+    },
+    "title": "Merge two tasks"
   },
   {
     "annotations": {
@@ -11505,6 +12140,353 @@
       "type": "object"
     },
     "title": "Snooze a task's reminders"
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "Restore a merged member with its own fields, evidence and future reminders. Read both tasks with tasks_get before applying this decision.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_revision": {
+          "description": "The revision of the task you last read.",
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "id": {
+          "description": "The ID of the task.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "description": "A UUID that names this change. When you retry the same change, send the same key again: the change then happens once and the answer says replayed. Without a key the bridge makes one and returns it as idempotency_key, in the answer and in an error; send that key when you retry. A retry without any key makes the change again.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "member_id": {
+          "format": "uuid",
+          "minLength": 1,
+          "type": "string"
+        },
+        "member_plan": {
+          "description": "The member's identity_plan from tasks_get, if present.",
+          "type": "string"
+        },
+        "member_revision": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "workspace_id": {
+          "description": "The workspace of the task. Leave it out for the local workspace.",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "expected_revision",
+        "member_id",
+        "member_revision"
+      ],
+      "type": "object"
+    },
+    "name": "tasks_split",
+    "outputSchema": {
+      "properties": {
+        "affected": {
+          "items": {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "revision": {
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "kind",
+              "id",
+              "revision"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "affected_truncated": {
+          "description": "Present and true when the change touched more entities than affected lists, which names the first 5000. Read the tasks you need again.",
+          "type": "boolean"
+        },
+        "command": {
+          "type": "string"
+        },
+        "commit_seq": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "idempotency_key": {
+          "description": "The key of this change, the one you sent or the one the bridge made. Send it again to retry the change.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "outcome": {
+          "description": "applied: the change was made. unchanged: the task already was so. already_applied: an earlier call with this key made the change; read the task again. stale_action: a notification's action came too late and changed nothing; only the user's devices send those.",
+          "enum": [
+            "applied",
+            "unchanged",
+            "already_applied",
+            "stale_action"
+          ],
+          "type": "string"
+        },
+        "refetch": {
+          "items": {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "replayed": {
+          "description": "The answer is the stored one of an earlier call with this key.",
+          "type": "boolean"
+        },
+        "stale_state": {
+          "description": "With stale_action, the state that made the action stale.",
+          "enum": [
+            "pending",
+            "snoozed",
+            "acknowledged",
+            "superseded",
+            "canceled",
+            "open",
+            "in_progress",
+            "waiting",
+            "completed",
+            "deleted"
+          ],
+          "type": "string"
+        },
+        "task": {
+          "properties": {
+            "activation_seq": {
+              "description": "Goes up each time the task again becomes active, not archived and not deleted.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "archived_at": {
+              "description": "Present while the task is archived: hidden from the working list, its status unchanged. Only the owner archives.",
+              "format": "date-time",
+              "type": "string"
+            },
+            "canceled_at": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "collection_guide": {
+              "description": "The task carries a local checklist of information to collect.",
+              "type": "boolean"
+            },
+            "completed_at": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "created_at": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "created_by": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "deadline": {
+              "description": "none, a due date, or a due instant.",
+              "properties": {
+                "at": {
+                  "description": "The due instant of kind datetime, in UTC.",
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "date": {
+                  "description": "The due date of kind date: due on that day in time_zone.",
+                  "format": "date",
+                  "type": "string"
+                },
+                "kind": {
+                  "enum": [
+                    "none",
+                    "date",
+                    "datetime"
+                  ],
+                  "type": "string"
+                },
+                "time_zone": {
+                  "description": "The IANA time zone that the date is a day of, or that the instant is shown in.",
+                  "maxLength": 64,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "type": "object"
+            },
+            "deleted_at": {
+              "description": "Present while the task is deleted: only the owner can restore it, and no tool changes it until then.",
+              "format": "date-time",
+              "type": "string"
+            },
+            "details": {
+              "maxLength": 10000,
+              "type": "string"
+            },
+            "effective_organization_id": {
+              "description": "The organization the task belongs to: its own when explicit, else its group's effective organization. Absent means personal: the task belongs to no organization.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "excerpt": {
+              "maxLength": 500,
+              "type": "string"
+            },
+            "group_id": {
+              "description": "The group the task is in; absent when it is in Inbox.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "organization_assignment": {
+              "description": "inherited: the task takes the organization of its group. explicit: the task has its own organization, or none.",
+              "enum": [
+                "inherited",
+                "explicit"
+              ],
+              "type": "string"
+            },
+            "organization_id": {
+              "description": "The task's own organization, present only when the assignment is explicit; explicit without it is personal.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "overdue_at": {
+              "description": "When the task becomes overdue: the end of the due date in its zone, or the due instant. Present when the task has a deadline. It is derived; you cannot set it.",
+              "format": "date-time",
+              "type": "string"
+            },
+            "pinned": {
+              "description": "A pinned task shows in Next while it is active and neither archived nor deleted. Only an explicit request of the user pins or unpins a task.",
+              "type": "boolean"
+            },
+            "resume_note": {
+              "description": "Where the work on the task stopped and the next step, saved with context_park; absent when there is no note.",
+              "maxLength": 1000,
+              "type": "string"
+            },
+            "resume_updated_at": {
+              "description": "When the resume note was saved.",
+              "format": "date-time",
+              "type": "string"
+            },
+            "review_at": {
+              "description": "The caller's pending review time. Set it with reviews_set.",
+              "format": "date-time",
+              "type": "string"
+            },
+            "revision": {
+              "description": "Goes up with every change; tasks_update, tasks_move, tasks_assign_organization, tasks_complete, tasks_cancel, tasks_reopen and context_park need the current one.",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "snoozed_until": {
+              "description": "When the next snoozed reminder of the task alerts the user; absent when none is snoozed. tasks_snooze sets it; it is derived, not part of the revision.",
+              "format": "date-time",
+              "type": "string"
+            },
+            "status": {
+              "enum": [
+                "open",
+                "in_progress",
+                "waiting",
+                "completed",
+                "canceled"
+              ],
+              "type": "string"
+            },
+            "title": {
+              "maxLength": 200,
+              "type": "string"
+            },
+            "updated_at": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "updated_by": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "urgency": {
+              "enum": [
+                "low",
+                "normal",
+                "high",
+                "urgent"
+              ],
+              "type": "string"
+            },
+            "workspace_id": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "workspace_id",
+            "revision",
+            "title",
+            "status",
+            "urgency",
+            "pinned",
+            "deadline",
+            "created_at",
+            "created_by",
+            "updated_at",
+            "updated_by"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "outcome",
+        "command",
+        "commit_seq",
+        "affected",
+        "idempotency_key"
+      ],
+      "type": "object"
+    },
+    "title": "Split a merged task"
   },
   {
     "annotations": {

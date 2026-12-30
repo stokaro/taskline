@@ -28,14 +28,20 @@ extension TaskStore {
     }
 
     /// Lists pending proposals if the active helper advertises review.
-    public func pendingProposals(after id: String? = nil) async throws -> IPC.ListProposalsResult? {
+    public func pendingProposals(
+        after id: String? = nil, held: Bool? = nil, relatedTo: String? = nil
+    ) async throws -> IPC.ListProposalsResult? {
         let session = try await settingsSession()
         let methods = session.hello.methods
         guard methods.contains(IPC.Method.proposalsList.rawValue),
             methods.contains(IPC.Method.proposalsAccept.rawValue),
             methods.contains(IPC.Method.proposalsDismiss.rawValue)
         else { return nil }
-        let params = IPC.ListProposalsParams(workspaceID: try workspace(session), afterID: id, limit: 20)
+        var params = IPC.ListProposalsParams(workspaceID: try workspace(session), afterID: id, limit: 20)
+        if let held, canSetAttention {
+            params.attention = held ? "held" : "review"
+            params.relatedTo = relatedTo
+        }
         return try await session.call(
             .proposalsList, params, as: IPC.ListProposalsResult.self, timeout: IPC.defaultTimeout)
     }
@@ -71,7 +77,8 @@ public struct ProposalReviewGroup: Identifiable, Sendable {
         case linked(String)
         case suggested(String)
         case candidate(String)
-        case rule(String?)
+        case rule(String)
+        case individual(String)
     }
 
     public let id: Key
@@ -104,6 +111,7 @@ public struct ProposalReviewGroup: Identifiable, Sendable {
             return .candidate(candidate.id)
         }
         if let match = proposal.matchingTask { return .suggested(match.id) }
-        return .rule(proposal.reviewGroup)
+        if let group = proposal.reviewGroup { return .rule(group) }
+        return .individual(proposal.id)
     }
 }

@@ -43,6 +43,13 @@ func sourceListCmd(env Env) *cobra.Command {
 	return cmd
 }
 
+func progressStamp(t time.Time) string {
+	if t.IsZero() {
+		return "never"
+	}
+	return stamp(t)
+}
+
 func (p printer) sourceSchedules(out ipc.ListSourcesResult) error {
 	if p.json {
 		return writeJSON(p.w, out)
@@ -63,6 +70,13 @@ func (p printer) sourceSchedules(out ipc.ListSourcesResult) error {
 		reason := string(s.Reason)
 		if s.AdaptiveReason != "" {
 			reason += " (" + string(s.AdaptiveReason) + ")"
+		}
+		if w := s.Progress; w != nil {
+			reason += " • last check " + progressStamp(s.LastCompleteAt) + " • interpreted " + progressStamp(w.InterpretedAt) +
+				" • reconciled " + progressStamp(w.ReconciledAt) +
+				" • awaiting interpretation " + strconv.Itoa(w.PendingInterpretation) +
+				" • awaiting reconciliation " + strconv.Itoa(w.PendingReconciliation) +
+				" • blocked " + strconv.Itoa(w.Blocked) + " • deferred " + strconv.Itoa(w.Deferred)
 		}
 		rows.WriteString(s.ConnectionID + "\t" + strconv.Quote(s.Resource) + "\t" + strconv.FormatInt(s.Revision, 10) +
 			"\t" + stamp(s.NextAt) + "\t" + reason + "\n")
@@ -196,7 +210,7 @@ func (f *sourceScheduleFlags) schedule(cmd *cobra.Command) (ipc.Schedule, error)
 func wholeSeconds(d time.Duration) bool { return d > 0 && d%time.Second == 0 }
 
 func sourceRefreshCmd(env Env) *cobra.Command {
-	var task string
+	var task, reevaluate string
 	var flags mutationFlags
 	cmd := &cobra.Command{
 		Use: "refresh CONNECTION_ID RESOURCE", Short: "Request a refresh of one source resource", Args: cobra.ExactArgs(2),
@@ -210,6 +224,7 @@ func sourceRefreshCmd(env Env) *cobra.Command {
 				return err
 			}
 			params := ipc.RefreshSourceParams{
+				Reevaluate:   reevaluate,
 				GatherTaskID: task,
 				WorkspaceID:  s.ws, IdempotencyKey: k, ConnectionID: args[0], Resource: args[1],
 			}
@@ -218,6 +233,8 @@ func sourceRefreshCmd(env Env) *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&task, "gather-task", "", "recheck this saved task against the source policy")
+	cmd.Flags().StringVar(&reevaluate, "reevaluate", "", "review or rule_changed: reconsider up to 32 retained records without fetching")
+	cmd.MarkFlagsMutuallyExclusive("gather-task", "reevaluate")
 	flags.register(cmd)
 	return cmd
 }

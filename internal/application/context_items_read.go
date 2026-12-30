@@ -28,15 +28,18 @@ type ContextItemView struct {
 	Item         domain.ContextItem
 	Verification ContextVerification
 	VerifiedAt   time.Time
+	// OutsideWindow is empty while neither declared bound rules out the statement.
+	OutsideWindow string
 }
 
 // ListContextItems selects one target or the dependents of one source object.
 type ListContextItems struct {
-	Workspace domain.WorkspaceID
-	Target    domain.ContextTarget
-	Evidence  domain.EvidenceID
-	After     domain.ContextItemID
-	Limit     int
+	Workspace  domain.WorkspaceID
+	Target     domain.ContextTarget
+	Evidence   domain.EvidenceID
+	After      domain.ContextItemID
+	Limit      int
+	snapshotAt time.Time
 }
 
 // ContextItemPage returns heads in ID order and whether another page follows.
@@ -58,7 +61,7 @@ func (s *Service) ListContextItems(ctx context.Context, actor Actor, q ListConte
 			return err
 		}
 		var err error
-		out, err = contextItemsPage(ctx, tx, q, limit)
+		out, err = contextItemsPage(ctx, tx, q, limit, s.now())
 		return err
 	})
 	if err != nil {
@@ -67,11 +70,11 @@ func (s *Service) ListContextItems(ctx context.Context, actor Actor, q ListConte
 	return out, nil
 }
 
-func contextItemsPage(ctx context.Context, tx ReadTx, q ListContextItems, limit int) (ContextItemPage, error) {
+func contextItemsPage(ctx context.Context, tx ReadTx, q ListContextItems, limit int, at time.Time) (ContextItemPage, error) {
 	var ids []domain.ContextItemID
 	var err error
 	if q.Evidence.IsZero() {
-		ids, err = tx.ContextItemIDs(ctx, q.Workspace, q.Target, q.After, limit+1)
+		ids, err = tx.ContextItemIDs(ctx, q.Workspace, q.Target, q.After, limit+1, q.snapshotAt)
 	} else {
 		ids, err = tx.ContextItemDependents(ctx, q.Workspace, q.Evidence, q.After, limit+1)
 	}
@@ -84,7 +87,7 @@ func contextItemsPage(ctx context.Context, tx ReadTx, q ListContextItems, limit 
 		if err != nil {
 			return ContextItemPage{}, err
 		}
-		view, err := verifyContextItem(ctx, tx, item)
+		view, err := verifyContextItem(ctx, tx, item, at)
 		if err != nil {
 			return ContextItemPage{}, err
 		}
@@ -109,7 +112,7 @@ func (s *Service) GetContextItem(ctx context.Context, actor Actor, ws domain.Wor
 		if err != nil {
 			return err
 		}
-		out, err = verifyContextItem(ctx, tx, item)
+		out, err = verifyContextItem(ctx, tx, item, s.now())
 		return err
 	})
 	if err != nil {
@@ -118,8 +121,8 @@ func (s *Service) GetContextItem(ctx context.Context, actor Actor, ws domain.Wor
 	return out, nil
 }
 
-func verifyContextItem(ctx context.Context, tx ReadTx, item domain.ContextItem) (ContextItemView, error) {
-	out := ContextItemView{Item: item, Verification: ContextVerified}
+func verifyContextItem(ctx context.Context, tx ReadTx, item domain.ContextItem, at time.Time) (ContextItemView, error) {
+	out := ContextItemView{Item: item, Verification: ContextVerified, OutsideWindow: item.Statement.OutsideWindow(at)}
 	if len(item.Statement.Evidence) == 0 {
 		out.Verification = ContextVerificationUnknown
 		if item.Statement.State == domain.ContextCurrent {
@@ -137,6 +140,20 @@ func verifyContextItem(ctx context.Context, tx ReadTx, item domain.ContextItem) 
 		if i == 0 || at.Before(out.VerifiedAt) {
 			out.VerifiedAt = at
 		}
+	}
+	if item.Statement.KeepField == "" || out.Verification == ContextVerificationUnknown {
+		return out, nil
+	}
+	task, err := tx.Task(ctx, item.Workspace, item.Target.Task())
+	if errors.Is(err, ErrNotFound) {
+		out.Verification = ContextVerificationUnknown
+		return out, nil
+	}
+	if err != nil {
+		return ContextItemView{}, err
+	}
+	if task.Revision() != item.Statement.TaskRevision {
+		out.Verification = ContextVerificationDue
 	}
 	return out, nil
 }

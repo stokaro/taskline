@@ -184,7 +184,7 @@ func RecentContextOf(r application.RecentContext) RecentContext {
 		*application.ProposalEntity, *application.ChannelEntity, *application.CredentialEntity,
 		*application.SourceScheduleEntity, *application.SourceConnectionEntity, *application.FlowEntity,
 		application.ContextItemEntity, *application.ContextItemEntity, application.ReviewEntity, *application.ReviewEntity,
-		application.ContextSeenEntity, *application.ContextSeenEntity:
+		application.ContextSeenEntity, *application.ContextSeenEntity, application.AttentionRule, *application.AttentionRule:
 	}
 	return out
 }
@@ -228,7 +228,7 @@ func ContextCardOf(card application.ContextCard) ContextCard {
 		*application.ProposalEntity, *application.ChannelEntity, *application.CredentialEntity,
 		*application.SourceScheduleEntity, *application.SourceConnectionEntity, *application.FlowEntity,
 		application.ContextItemEntity, *application.ContextItemEntity, application.ReviewEntity, *application.ReviewEntity,
-		application.ContextSeenEntity, *application.ContextSeenEntity:
+		application.ContextSeenEntity, *application.ContextSeenEntity, application.AttentionRule, *application.AttentionRule:
 	}
 	out.ResumeNote, out.ResumeUpdatedAt = note.Text, note.UpdatedAt
 	for i := range card.NextTasks {

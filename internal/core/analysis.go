@@ -85,24 +85,32 @@ func (a noteAnalyzer) AnalyzeNotes(
 		}
 		cost = installedTokens
 	}
-	selection, hit, err := a.svc.RecallAnalysis(ctx, actor, query.Workspace, req.Route, fingerprint)
-	if err != nil {
-		return out, err
-	}
-	if hit {
-		if cached, ok := analysisResult(selection, route.Notes); ok {
-			return cached, nil
+	if query.Reanalysis == "" {
+		cached, ok, cacheErr := a.cachedExcerpt(ctx, actor, req, fingerprint)
+		if ok || cacheErr != nil {
+			return cached, cacheErr
 		}
 	}
-	return a.runAnalysis(ctx, actor, req, fingerprint, cost)
+	return a.runAnalysis(ctx, actor, req, fingerprint, cost, query.Reanalysis)
+}
+
+func (a noteAnalyzer) cachedExcerpt(
+	ctx context.Context, actor application.Actor, req dispatchRequest, key application.AnalysisCacheKey,
+) (ipc.AnalysisResult, bool, error) {
+	selection, hit, err := a.svc.RecallAnalysis(ctx, actor, req.Workspace, req.Route, key)
+	if err != nil || !hit {
+		return ipc.AnalysisResult{}, false, err
+	}
+	cached, ok := analysisResult(selection, req.Route.Notes)
+	return cached, ok, nil
 }
 
 func (a noteAnalyzer) runAnalysis(
-	ctx context.Context, actor application.Actor, req dispatchRequest, key application.AnalysisCacheKey, cost int64,
+	ctx context.Context, actor application.Actor, req dispatchRequest, key application.AnalysisCacheKey, cost int64, reason string,
 ) (out ipc.AnalysisResult, err error) {
 	run, err := a.svc.StartInferenceRun(ctx, req.Workspace, application.NewRun{
 		Purpose: domain.PurposeAnalysis, Duration: analysisDuration(), MaxAttempts: analysisAttempts,
-		MaxTokens: analysisAttempts * cost,
+		MaxTokens: analysisAttempts * cost, Reanalysis: reason,
 	})
 	if err != nil {
 		return out, err

@@ -31,6 +31,8 @@ extension IPC {
         public var effectiveFrom: Timestamp?
         public var effectiveUntil: Timestamp?
         public var evidence: [ContextEvidenceRef]?
+        public var keepField: String?
+        public var taskRevision: Int64?
 
         public init(kind: ContextItemKind, state: ContextItemState, text: String) {
             self.kind = kind
@@ -38,8 +40,31 @@ extension IPC {
             self.text = text
         }
 
+        /// A retention decision can only be explicitly retracted. Never
+        /// carry over its original reason as consent for that correction.
+        public func reviewDraft() -> Self {
+            guard keepField != nil else { return self }
+            var draft = self
+            draft.state = .retracted
+            draft.reason = nil
+            draft.keepField = nil
+            draft.taskRevision = nil
+            return draft
+        }
+
+        public var canSaveReview: Bool {
+            guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+            switch state {
+            case .current, .proposed: return true
+            case .disputed, .superseded, .retracted:
+                return !(reason ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            }
+        }
+
         public enum CodingKeys: String, CodingKey, CaseIterable {
             case kind, state, text, reason, evidence
+            case keepField = "keep_field"
+            case taskRevision = "task_revision"
             case effectiveFrom = "effective_from"
             case effectiveUntil = "effective_until"
         }
@@ -69,10 +94,12 @@ extension IPC {
         public var item: ContextItem
         public var verification: ContextVerification
         public var verifiedAt: Timestamp?
+        public var outsideWindow: String?
         public var id: String { item.id }
 
         public enum CodingKeys: String, CodingKey, CaseIterable {
             case item, verification
+            case outsideWindow = "outside_window"
             case verifiedAt = "verified_at"
         }
     }

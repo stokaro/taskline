@@ -9,6 +9,7 @@ struct ProposalAnalysisView: View {
     @State private var model = ""
     @State private var endpoint = ""
     @State private var includeLinkedTask = false
+    @State private var reanalyze = false
     @State private var request: UUID?
     @State private var result: IPC.ProposalAnalysis?
     @State private var failed = false
@@ -39,6 +40,11 @@ struct ProposalAnalysisView: View {
                     Text("Up to 2,000 characters from the linked task will also be sent.")
                 }
             }
+            Toggle("Run again even if a saved answer is available", isOn: $reanalyze)
+                .accessibilityIdentifier("inbox.reanalyzeProposal")
+            if reanalyze {
+                Text("This sends the selected content again and uses the model budget.")
+            }
             HStack {
                 Button("Analyze This Proposal") {
                     result = nil
@@ -61,6 +67,7 @@ struct ProposalAnalysisView: View {
         .onChange(of: model) { clearResponse() }
         .onChange(of: endpoint) { clearResponse() }
         .onChange(of: includeLinkedTask) { clearResponse() }
+        .onChange(of: reanalyze) { if reanalyze { clearResponse() } }
     }
 
     private func clearResponse() {
@@ -70,9 +77,11 @@ struct ProposalAnalysisView: View {
 
     private func analyze() async {
         guard let active = request else { return }
+        let force = reanalyze
+        reanalyze = false
         do {
             let response = try await store.analyzeProposal(
-                item, model: model, endpoint: endpoint, includeLinkedTask: includeLinkedTask)
+                item, model: model, endpoint: endpoint, includeLinkedTask: includeLinkedTask, reanalyze: force)
             guard !Task.isCancelled, request == active else { return }
             result = response
         } catch {

@@ -160,7 +160,8 @@ func TestClientsCoexist(t *testing.T) {
 			ipc.MethodSourcesList, ipc.MethodSourcesRuns, ipc.MethodProposalsList, ipc.MethodContextItemsGet, ipc.MethodContextItemsList,
 			ipc.MethodReviewsList, ipc.MethodContextChanges,
 			ipc.MethodTasksCreate, ipc.MethodTasksUpdate, ipc.MethodTasksComplete, ipc.MethodTasksCancel, ipc.MethodTasksReopen,
-			ipc.MethodTasksSetStatus, ipc.MethodTasksMove, ipc.MethodTasksAssignOrganization, ipc.MethodOrganizationsCreate,
+			ipc.MethodTasksSetStatus, ipc.MethodTasksMove, ipc.MethodTasksMerge, ipc.MethodTasksSplit,
+			ipc.MethodTasksAssignOrganization, ipc.MethodOrganizationsCreate,
 			ipc.MethodOrganizationsRename,
 			ipc.MethodGroupsCreate, ipc.MethodGroupsUpdate, ipc.MethodGroupsMove,
 			ipc.MethodContactsCreate, ipc.MethodContactsUpdate,
@@ -318,7 +319,10 @@ func TestAdminClient(t *testing.T) {
 	cl := e.as("keys")
 	h := cl.Hello()
 	c.Assert(h.Actor.Scopes, qt.DeepEquals, []ipc.Scope{"admin"})
-	admin := []string{ipc.MethodHello, ipc.MethodSourcesSetSchedule, ipc.MethodSourcesAdd, ipc.MethodSourcesSetToken, ipc.MethodSourcesMetrics}
+	admin := []string{
+		ipc.MethodHello, ipc.MethodSourcesSetSchedule, ipc.MethodSourcesRefresh, ipc.MethodSourcesAdd,
+		ipc.MethodSourcesSetToken, ipc.MethodSourcesMetrics, ipc.MethodAttentionGet, ipc.MethodAttentionSet,
+	}
 	c.Assert(h.Methods, qt.DeepEquals, append(append(admin, ipc.ChannelMethods()...), ipc.CredentialMethods()...))
 	c.Assert(h.Workspaces, qt.HasLen, 1)
 	c.Assert(h.Workspaces[0].ID, qt.Equals, e.ws)

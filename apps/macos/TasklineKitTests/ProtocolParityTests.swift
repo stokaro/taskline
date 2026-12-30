@@ -80,6 +80,7 @@ private let codecs: [String: @Sendable (Data) throws -> Data] = [
     "CompleteTaskParams": roundTrip(IPC.CompleteTaskParams.self),
     "ReopenTaskParams": roundTrip(IPC.ReopenTaskParams.self),
     "ChangeTaskParams": roundTrip(IPC.ChangeTaskParams.self),
+    "TaskIdentityParams": roundTrip(IPC.TaskIdentityParams.self),
     "SetTaskStatusParams": roundTrip(IPC.SetTaskStatusParams.self),
     "UpdateTaskParams": roundTrip(IPC.UpdateTaskParams.self),
     "MoveTaskParams": roundTrip(IPC.MoveTaskParams.self),

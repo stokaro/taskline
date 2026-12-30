@@ -91,8 +91,23 @@ func readStdinToken(in io.Reader) ([]byte, error) {
 
 func (s *session) channels(ctx context.Context) (ipc.ListChannelsResult, error) {
 	var out ipc.ListChannelsResult
-	err := s.cl.Call(ctx, ipc.MethodChannelsList, ipc.ListChannelsParams{WorkspaceID: s.ws}, &out)
-	return out, err
+	in := ipc.ListChannelsParams{WorkspaceID: s.ws}
+	seen := map[string]bool{}
+	for {
+		var page ipc.ListChannelsResult
+		if err := s.cl.Call(ctx, ipc.MethodChannelsList, in, &page); err != nil {
+			return ipc.ListChannelsResult{}, err
+		}
+		out.Channels = append(out.Channels, page.Channels...)
+		if page.NextID == "" {
+			return out, nil
+		}
+		if seen[page.NextID] {
+			return ipc.ListChannelsResult{}, errors.New("channel list changed, retry the request")
+		}
+		seen[page.NextID] = true
+		in.AfterID = page.NextID
+	}
 }
 
 // channelNamed returns the channel with the name, from the list: the
@@ -153,18 +168,19 @@ func indexOrganization(orgs []ipc.Organization, named string) int {
 
 // channelFlags are the settings of a channel that add and update take.
 type channelFlags struct {
-	direction, content, urgency string
-	grace                       time.Duration
-	quiet, zone                 string
-	personal, withPersonal      bool
-	organizations               []string
-	bound                       string
+	direction, content, urgency, digest string
+	grace                               time.Duration
+	quiet, zone                         string
+	personal, withPersonal              bool
+	organizations                       []string
+	bound                               string
 }
 
 func (f *channelFlags) register(cmd *cobra.Command) {
 	fl := cmd.Flags()
 	fl.StringVar(&f.direction, "direction", "", "inbound, outbound or both: whether the channel takes messages, sends them or both")
 	fl.StringVar(&f.content, "content", "", "full, title or generic: how much of a task a message shows")
+	fl.StringVar(&f.digest, "digest", "", "send context changes hourly, daily, weekly, or off (default)")
 	fl.StringVar(&f.urgency, "min-urgency", "", "low, normal, high or urgent: the least urgency of a task the channel carries")
 	fl.DurationVar(&f.grace, "grace", 0, "how long the channel waits after an alert before it sends, such as 5m; 0 sends at once")
 	fl.StringVar(&f.quiet, "quiet", "", "the daily quiet hours, HH:MM-HH:MM, such as 22:00-07:00")
@@ -210,6 +226,7 @@ func quietSpec(s string) (ipc.QuietHoursSpec, error) {
 type channelPatch struct {
 	direction ipc.Patch[ipc.ChannelDirection]
 	content   ipc.Patch[ipc.ContentLevel]
+	digest    ipc.Patch[ipc.DigestCadence]
 	urgency   ipc.Patch[ipc.Urgency]
 	grace     ipc.Patch[int64]
 	quiet     ipc.Patch[ipc.QuietHoursSpec]
@@ -218,7 +235,8 @@ type channelPatch struct {
 }
 
 func (p channelPatch) isZero() bool {
-	return p.direction.IsZero() && p.content.IsZero() && p.urgency.IsZero() && p.grace.IsZero() && p.quiet.IsZero() &&
+	return p.direction.IsZero() && p.content.IsZero() && p.urgency.IsZero() && p.grace.IsZero() && p.digest.IsZero() &&
+		p.quiet.IsZero() &&
 		p.zone.IsZero() && p.audience.IsZero()
 }
 
@@ -232,6 +250,9 @@ func (f *channelFlags) patch(ctx context.Context, cmd *cobra.Command, s *session
 	}
 	if fl.Changed("content") {
 		p.content = ipc.Set(ipc.ContentLevel(f.content))
+	}
+	if fl.Changed("digest") {
+		p.digest = ipc.Set(ipc.DigestCadence(f.digest))
 	}
 	if fl.Changed("min-urgency") {
 		p.urgency = ipc.Set(ipc.Urgency(f.urgency))
@@ -316,6 +337,7 @@ func (f *channelFlags) audience(ctx context.Context, cmd *cobra.Command, s *sess
 func (p channelPatch) addParams(out *ipc.AddChannelParams) {
 	out.Direction, _ = p.direction.Value()
 	out.ContentLevel, _ = p.content.Value()
+	out.Digest, _ = p.digest.Value()
 	out.MinUrgency, _ = p.urgency.Value()
 	if v, ok := p.grace.Value(); ok {
 		out.GraceSeconds = &v
@@ -481,7 +503,8 @@ func channelUpdateCmd(env Env) *cobra.Command {
 		},
 		params: func(ch changeMembers, _ []string) any {
 			p := ipc.UpdateChannelParams{
-				ChangeChannelParams: ch.channel(), Direction: patch.direction, ContentLevel: patch.content, MinUrgency: patch.urgency,
+				ChangeChannelParams: ch.channel(), Direction: patch.direction, ContentLevel: patch.content,
+				Digest: patch.digest, MinUrgency: patch.urgency,
 				GraceSeconds: patch.grace, QuietHours: patch.quiet, TimeZone: patch.zone, Audience: patch.audience,
 			}
 			if cmd.Flags().Changed("name") {
@@ -746,6 +769,9 @@ func (p printer) channel(c ipc.Channel) error {
 		{"Update offset", strconv.FormatInt(c.UpdateOffset, 10)},
 		{"Receive", healthDetail(c.Receive)},
 		{"Send", healthDetail(c.Send)},
+	}
+	if c.Digest != "" {
+		rows = append(rows, [2]string{"Context digest", string(c.Digest)})
 	}
 	for _, r := range c.Refusals {
 		rows = append(rows, [2]string{"Refused", string(r.Reason) + " " + strconv.Itoa(r.Count) + ", first " + stamp(r.FirstAt) +

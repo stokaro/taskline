@@ -108,6 +108,20 @@ extension IPC {
     }
 
     public struct SourceProgress: Codable, Hashable, Sendable {
+        public var interpretedAt: Timestamp?
+        public var reconciledAt: Timestamp?
+        public var oldestDirty: Timestamp?
+        public var pendingInterpretation: Int?
+        public var pendingReconciliation: Int?
+        public var blocked: Int?
+        public var deferred: Int?
+        public var interpreted: Int?
+        public var reconciled: Int?
+        public var superseded: Int?
+
+        public var needsProcessing: Bool {
+            (pendingInterpretation ?? 0) > 0 || (pendingReconciliation ?? 0) > 0
+        }
         public let readThrough: Timestamp?
         public let attemptedFrom: Timestamp?
         public let attemptedUntil: Timestamp
@@ -117,6 +131,12 @@ extension IPC {
         public let truncated: Bool?
 
         enum CodingKeys: String, CodingKey {
+            case interpretedAt = "interpreted_at"
+            case reconciledAt = "reconciled_at"
+            case oldestDirty = "oldest_dirty"
+            case pendingInterpretation = "pending_interpretation"
+            case pendingReconciliation = "pending_reconciliation"
+            case blocked, deferred, interpreted, reconciled, superseded
             case readThrough = "read_through"
             case attemptedFrom = "attempted_from"
             case attemptedUntil = "attempted_until"
@@ -157,6 +177,15 @@ extension IPC {
         public let reviewCommands: Int64
         public let acquisitionAttempts: Int64
         public let acquisitionCharged: Int64
+        public let lastAnalysisAt: Timestamp?
+        public let taskEdits: Int64?
+        public let merges: Int64?
+        public let splits: Int64?
+        public let snoozes: Int64?
+        public let preferenceChanges: Int64?
+        public let materialChanges: Int64?
+        public let acceptedDigests: Int64?
+        public let reanalysisRuns: Int64?
         public let analysisAttempts: Int64
         public let analysisCharged: Int64
         public let unmeasuredAttempts: Int64
@@ -177,6 +206,15 @@ extension IPC {
             case reviewCommands = "review_commands"
             case acquisitionAttempts = "acquisition_attempts"
             case acquisitionCharged = "acquisition_charged"
+            case lastAnalysisAt = "last_analysis_at"
+            case taskEdits = "task_edits"
+            case merges = "merges"
+            case splits = "splits"
+            case snoozes = "snoozes"
+            case preferenceChanges = "preference_changes"
+            case materialChanges = "material_changes"
+            case acceptedDigests = "accepted_digests"
+            case reanalysisRuns = "reanalysis_runs"
             case analysisAttempts = "analysis_attempts"
             case analysisCharged = "analysis_charged"
             case unmeasuredAttempts = "unmeasured_attempts"

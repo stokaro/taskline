@@ -6,6 +6,68 @@ efc96f52-3bdc-4342-8c4f-2281f9ebea09  3         pending  "repo:example/project" 
 Continue with --after 7bed8af9-9780-4124-ba8e-ac522d2cbb5c.
 exit 0
 
+$ taskline proposal list --attention review --related-to 7bed8af9-9780-4124-ba8e-ac522d2cbb5c --json
+> proposals.list {"related_to":"7bed8af9-9780-4124-ba8e-ac522d2cbb5c","attention":"review","workspace_id":"7a1c0000-0000-4000-8000-000000000002","limit":50}
+{
+  "proposals": [
+    {
+      "proposal": {
+        "id": "efc96f52-3bdc-4342-8c4f-2281f9ebea09",
+        "revision": 3,
+        "kind": "",
+        "state": "pending",
+        "evidence_id": "",
+        "created_at": "0001-01-01T00:00:00Z",
+        "updated_at": "0001-01-01T00:00:00Z"
+      },
+      "evidence": {
+        "revision": 0,
+        "state": "",
+        "title": "Renew",
+        "excerpt": "Due Friday",
+        "changed_at": "0001-01-01T00:00:00Z"
+      },
+      "source": {
+        "connection_id": "",
+        "resource": "repo:example/project",
+        "provider": ""
+      }
+    },
+    {
+      "proposal": {
+        "id": "7bed8af9-9780-4124-ba8e-ac522d2cbb5c",
+        "revision": 1,
+        "kind": "",
+        "state": "pending",
+        "evidence_id": "",
+        "created_at": "0001-01-01T00:00:00Z",
+        "updated_at": "0001-01-01T00:00:00Z"
+      },
+      "evidence": {
+        "revision": 0,
+        "state": "",
+        "title": "Call",
+        "changed_at": "0001-01-01T00:00:00Z"
+      },
+      "source": {
+        "connection_id": "",
+        "resource": "list",
+        "provider": ""
+      }
+    }
+  ],
+  "more": true
+}
+exit 0
+
+$ taskline proposal list --attention held --after 7bed8af9-9780-4124-ba8e-ac522d2cbb5c
+> proposals.list {"attention":"held","workspace_id":"7a1c0000-0000-4000-8000-000000000002","after_id":"7bed8af9-9780-4124-ba8e-ac522d2cbb5c","limit":50}
+ID                                    REVISION  STATE    SOURCE                  TITLE    EVIDENCE
+efc96f52-3bdc-4342-8c4f-2281f9ebea09  3         pending  "repo:example/project"  "Renew"  "Due Friday"
+7bed8af9-9780-4124-ba8e-ac522d2cbb5c  1         pending  "list"                  "Call"   ""
+Continue with --after 7bed8af9-9780-4124-ba8e-ac522d2cbb5c.
+exit 0
+
 $ taskline proposal list --state pending,accepted --after 7bed8af9-9780-4124-ba8e-ac522d2cbb5c --limit 2 --json
 > proposals.list {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","states":["pending","accepted"],"after_id":"7bed8af9-9780-4124-ba8e-ac522d2cbb5c","limit":2}
 {
