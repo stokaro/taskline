@@ -7416,8 +7416,28 @@
                     "format": "date-time",
                     "type": "string"
                   },
+                  "blocked": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "deferred": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
                   "in_flight": {
                     "type": "boolean"
+                  },
+                  "interpreted": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "interpreted_at": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "oldest_dirty": {
+                    "format": "date-time",
+                    "type": "string"
                   },
                   "omitted": {
                     "minimum": 0,
@@ -7427,9 +7447,29 @@
                     "minimum": 0,
                     "type": "integer"
                   },
+                  "pending_interpretation": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "pending_reconciliation": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
                   "read_through": {
                     "format": "date-time",
                     "type": "string"
+                  },
+                  "reconciled": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "reconciled_at": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "superseded": {
+                    "minimum": 0,
+                    "type": "integer"
                   },
                   "truncated": {
                     "type": "boolean"
@@ -7562,6 +7602,14 @@
         "idempotency_key": {
           "description": "A UUID that names this change. When you retry the same change, send the same key again: the change then happens once and the answer says replayed. Without a key the bridge makes one and returns it as idempotency_key, in the answer and in an error; send that key when you retry. A retry without any key makes the change again.",
           "format": "uuid",
+          "type": "string"
+        },
+        "reevaluate": {
+          "description": "Admin only. Re-evaluate up to 32 retained records locally without fetching.",
+          "enum": [
+            "review",
+            "rule_changed"
+          ],
           "type": "string"
         },
         "resource": {
@@ -7743,8 +7791,28 @@
                   "format": "date-time",
                   "type": "string"
                 },
+                "blocked": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "deferred": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
                 "in_flight": {
                   "type": "boolean"
+                },
+                "interpreted": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "interpreted_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "oldest_dirty": {
+                  "format": "date-time",
+                  "type": "string"
                 },
                 "omitted": {
                   "minimum": 0,
@@ -7754,9 +7822,29 @@
                   "minimum": 0,
                   "type": "integer"
                 },
+                "pending_interpretation": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "pending_reconciliation": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
                 "read_through": {
                   "format": "date-time",
                   "type": "string"
+                },
+                "reconciled": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "reconciled_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "superseded": {
+                  "minimum": 0,
+                  "type": "integer"
                 },
                 "truncated": {
                   "type": "boolean"

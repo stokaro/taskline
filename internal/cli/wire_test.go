@@ -617,3 +617,18 @@ func TestFlowFileOfExactlyTheLimit(t *testing.T) {
 	c.Assert(code, qt.Equals, 1)
 	c.Assert(errOut, qt.Contains, "the flow input is too large")
 }
+
+func TestSourceListDistinguishesUnfinishedProcessing(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	h := newHarness(c)
+	schedule := scheduleJSON(`,"last_complete_at":"2026-12-01T10:00:00Z","progress":{"pending_interpretation":2,"blocked":1,"deferred":1}`)
+	h.serveWire(map[string]string{ipc.MethodSourcesList: `{"connections":[],"schedules":[` + schedule + `]}`})
+	got := h.ok("source", "list")
+	for _, want := range []string{
+		"last check 2026-12-01T10:00:00Z", "interpreted never", "reconciled never",
+		"awaiting interpretation 2", "blocked 1", "deferred 1",
+	} {
+		c.Assert(got, qt.Contains, want)
+	}
+}

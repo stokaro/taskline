@@ -15,6 +15,8 @@ func (t txn) ReviewMetrics(ctx context.Context, ws domain.WorkspaceID, p domain.
 	var out application.ReviewMetrics
 	err := t.tx.QueryRowContext(ctx, `
  SELECT
+   coalesce(max(r.created_at) FILTER (WHERE r.purpose='analysis'),''),
+   count(DISTINCT r.id) FILTER (WHERE r.reanalysis<>''),
    (SELECT count(*) FROM capture_proposals WHERE workspace_id=?1 AND state='pending'),
    (SELECT count(*) FROM capture_proposals WHERE workspace_id=?1 AND state='accepted'),
    (SELECT count(*) FROM capture_proposals WHERE workspace_id=?1 AND state='dismissed'),
@@ -49,6 +51,7 @@ func (t txn) ReviewMetrics(ctx context.Context, ws domain.WorkspaceID, p domain.
    coalesce(sum(a.tokens) FILTER (WHERE r.purpose='analysis' AND a.state='open'),0)
  FROM inference_reservations a JOIN inference_runs r ON r.workspace_id=a.workspace_id AND r.id=a.run_id
  WHERE a.workspace_id=?1`, ws.String(), p.String()).Scan(
+		&out.LastAnalysisAt, &out.ReanalysisRuns,
 		&out.Pending, &out.Accepted, &out.Dismissed, &out.Associations, &out.Separations, &out.ChangesSeen,
 		&out.Deferred, &out.Suppressed, &out.ReminderOccurrences, &out.ReviewCommands, &out.AcquisitionAttempts,
 		&out.AcquisitionCharged, &out.AnalysisAttempts, &out.AnalysisCharged, &out.UnmeasuredAttempts, &out.OpenReservations,

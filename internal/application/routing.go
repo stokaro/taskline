@@ -19,9 +19,10 @@ const MaxRoutedTasks = 100
 // carries, in the order it sends them, and who runs it, with which model
 // and endpoint.
 type RouteTasks struct {
-	Workspace domain.WorkspaceID
-	Tasks     []domain.TaskID
-	Proposal  ProposalSelection
+	Reanalysis string
+	Workspace  domain.WorkspaceID
+	Tasks      []domain.TaskID
+	Proposal   ProposalSelection
 	// Principal is the execution principal the call runs for.
 	Principal domain.PrincipalID
 	Model     string
@@ -142,7 +143,7 @@ func verifyAnalysisNotes(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, 
 		if err != nil {
 			return err
 		}
-		if now.ID != sent.ID || now.Content != sent.Content || now.Origins.Effective != sent.Origins.Effective ||
+		if now.ID != sent.ID || now.Revision != sent.Revision || now.Content != sent.Content || now.Origins.Effective != sent.Origins.Effective ||
 			!slices.Equal(now.Origins.Origins.Origins(), sent.Origins.Origins.Origins()) {
 			return errx.ClassifyNew("the note changed since it was selected for analysis", ErrAnalysisStale)
 		}
@@ -265,5 +266,8 @@ func readRoutedNote(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, id do
 		return keyrouting.Note{}, err
 	}
 	r := task.Record()
-	return keyrouting.Note{ID: id.String(), Origins: origins, Content: strings.Join([]string{r.Title, r.Excerpt, r.Details, ""}, "\n")}, nil
+	return keyrouting.Note{
+		ID: id.String(), Revision: task.Revision(), Origins: origins,
+		Content: strings.Join([]string{r.Title, r.Excerpt, r.Details, ""}, "\n"),
+	}, nil
 }

@@ -38,6 +38,9 @@ func (s *Server) suggestFlow(ctx context.Context, actor application.Actor, param
 	if err != nil {
 		return nil, err
 	}
+	if query.Reanalysis != "" {
+		return nil, domain.Invalid("reanalysis", domain.ReasonInvalidValue, "re-analysis applies only to excerpts")
+	}
 	if !query.Proposal.ID.IsZero() {
 		return nil, domain.Invalid("proposal_id", domain.ReasonInvalidValue, "flow suggestions require selected tasks")
 	}
@@ -65,7 +68,15 @@ func analysisQuery(actor application.Actor, params jsontext.Value) (application.
 	if !safeCredentialEndpoint(p.Endpoint) {
 		return application.RouteTasks{}, domain.Invalid("endpoint", domain.ReasonInvalidValue, "use the registered HTTPS endpoint")
 	}
-	query := application.RouteTasks{Workspace: ws, Principal: actor.Principal, Model: p.Model, Endpoint: p.Endpoint}
+	switch p.Reanalysis {
+	case "", "review", "model_changed":
+	default:
+		return application.RouteTasks{}, domain.Invalid("reanalysis", domain.ReasonInvalidValue, "use model_changed or review")
+	}
+	query := application.RouteTasks{
+		Reanalysis: string(p.Reanalysis),
+		Workspace:  ws, Principal: actor.Principal, Model: p.Model, Endpoint: p.Endpoint,
+	}
 	query.Proposal, err = analysisProposal(p)
 	if err != nil {
 		return application.RouteTasks{}, err

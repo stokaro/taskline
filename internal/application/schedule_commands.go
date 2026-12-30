@@ -211,6 +211,7 @@ func (s *Service) ScheduleSource(ctx context.Context, actor Actor, cmd ScheduleS
 // RefreshSource asks a client to refresh a collection scope outside its
 // schedule.
 type RefreshSource struct {
+	Reevaluate string
 	GatherTask domain.TaskID
 	Workspace  domain.WorkspaceID
 	Key        domain.IdempotencyKey
@@ -233,20 +234,28 @@ func (s *Service) RefreshSource(ctx context.Context, actor Actor, cmd RefreshSou
 	if cmd.Connection.IsZero() {
 		return MutationResult{}, domain.Invalid("connection_id", domain.ReasonRequired, "the source connection ID is missing")
 	}
+	scope, err := refreshScope(cmd)
+	if err != nil {
+		return MutationResult{}, err
+	}
 	hash, err := requestHash(CommandRefreshSource, cmd.Workspace, struct {
 		Connection string `json:"connection_id"`
 		Resource   string `json:"resource"`
 		GatherTask string `json:"gather_task_id,omitzero"`
-	}{cmd.Connection.String(), cmd.Resource, cmd.GatherTask.String()})
+		Reevaluate string `json:"reevaluate,omitzero"`
+	}{cmd.Connection.String(), cmd.Resource, cmd.GatherTask.String(), cmd.Reevaluate})
 	if err != nil {
 		return MutationResult{}, err
 	}
 	return s.mutate(ctx, actor, mutation{
-		command: CommandRefreshSource, workspace: cmd.Workspace, key: cmd.Key, hash: hash,
+		command: CommandRefreshSource, workspace: cmd.Workspace, key: cmd.Key, hash: hash, scope: scope,
 		apply: func(ctx context.Context, tx Tx, now time.Time) (applied, error) {
 			held, err := scheduleOf(ctx, tx, actor.Principal, cmd.Workspace, cmd.Connection, cmd.Resource)
 			if err != nil {
 				return applied{}, err
+			}
+			if cmd.Reevaluate != "" {
+				return s.recheckSource(ctx, tx, held, cmd.Reevaluate, now)
 			}
 			if refused := checkGatherRefresh(ctx, tx, cmd, &held); refused != nil {
 				return applied{}, refused
@@ -278,8 +287,9 @@ type SourceOverview struct {
 
 // SourceScope describes one schedule and its committed collection position.
 type SourceScope struct {
-	Schedule SourceSchedule
-	Progress contract.Progress
+	Processing ProcessingProgress
+	Schedule   SourceSchedule
+	Progress   contract.Progress
 }
 
 // ListSourceOverview returns the connections and their scheduled resources,
@@ -308,7 +318,11 @@ func (s *Service) ListSourceOverview(ctx context.Context, actor Actor, ws domain
 			if progressErr != nil {
 				return progressErr
 			}
-			out.Scopes = append(out.Scopes, SourceScope{Schedule: *scope, Progress: progress})
+			stage, stageErr := tx.SourceProcessing(ctx, FlowScope{Workspace: ws, Connection: scope.Connection, Resource: scope.Resource})
+			if stageErr != nil {
+				return stageErr
+			}
+			out.Scopes = append(out.Scopes, SourceScope{Schedule: *scope, Progress: progress, Processing: stage})
 		}
 		return nil
 	})
@@ -365,4 +379,59 @@ func (s *Service) ListSourceRuns(ctx context.Context, actor Actor, q ListSourceR
 // errLimit refuses a limit of runs out of bounds.
 func errLimit() error {
 	return domain.Invalid("limit", domain.ReasonInvalidValue, "the limit must be from 1 to "+strconv.Itoa(KeptSourceRuns))
+}
+
+// recheckSource queues bounded local evaluation without changing the
+// collection cursor, cadence, source budget or outstanding refresh.
+func (s *Service) recheckSource(ctx context.Context, tx Tx, held SourceSchedule, reason string, now time.Time) (applied, error) {
+	if !held.Enabled {
+		return applied{}, domain.Invalid("reevaluate", domain.ReasonInvalidTransition, "resume this source first")
+	}
+	scope := FlowScope{Workspace: held.Workspace, Connection: held.Connection, Resource: held.Resource}
+	targets, err := tx.RecheckTargets(ctx, scope, RecheckBatch)
+	if err != nil {
+		return applied{}, err
+	}
+	entity := SourceScheduleEntity{Schedule: held}
+	result := applied{entity: entity, touched: []AuditEntry{touchSourceSchedule(held, held)}}
+	for _, target := range targets {
+		if queueErr := s.recheckEvidence(ctx, tx, held.Workspace, target, reason, now); queueErr != nil {
+			return applied{}, queueErr
+		}
+	}
+	if len(targets) > 0 {
+		result.derived = []Affected{entity.ref()}
+	}
+	return result, nil
+}
+
+func (s *Service) recheckEvidence(ctx context.Context, tx Tx, ws domain.WorkspaceID, ref domain.EvidenceRef, reason string, now time.Time,
+) error {
+	id, err := newID(s.ids, domain.EffectID{}, domain.EffectIDFrom, "an effect")
+	if err != nil {
+		return err
+	}
+	payload, err := json.Marshal(struct {
+		Evidence string          `json:"evidence_id"`
+		Revision domain.Revision `json:"revision"`
+		Reason   string          `json:"reason"`
+	}{ref.Evidence.String(), ref.Revision, reason})
+	if err != nil {
+		return err
+	}
+	_, err = tx.EnqueueEffect(ctx, Effect{
+		ID: id, Workspace: ws, Kind: EffectEvidenceChanged,
+		DedupeKey: "recheck:" + id.String(), Payload: payload, CreatedAt: now,
+	})
+	return err
+}
+
+func refreshScope(cmd RefreshSource) (domain.Scopes, error) {
+	if cmd.Reevaluate == "" {
+		return domain.ScopeWrite, nil
+	}
+	if (cmd.Reevaluate != "review" && cmd.Reevaluate != "rule_changed") || !cmd.GatherTask.IsZero() {
+		return 0, domain.Invalid("reevaluate", domain.ReasonInvalidValue, "choose review or rule_changed without a gather task")
+	}
+	return domain.ScopeAdmin, nil
 }

@@ -31,6 +31,14 @@ struct SourceControls: View {
                 }
             }
             .disabled(busy)
+            Button("Recheck Saved Evidence") {
+                perform { try await store.reviewRetainedEvidence(scope) }
+            }
+            .help(
+                "Check up to 32 saved records locally without contacting the source or a model."
+            )
+            .accessibilityIdentifier("sources.recheck")
+            .disabled(busy || !scope.enabled || scope.progress == nil)
             if failed { Text("Source Update Failed").foregroundStyle(Color(.alertText)) }
             Divider()
             Picker("Gather for", selection: $group) {

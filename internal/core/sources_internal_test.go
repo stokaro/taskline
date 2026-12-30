@@ -204,10 +204,12 @@ func TestSourcePassRunsDueSchedules(t *testing.T) {
 	c.Assert(runs[0].Changes, qt.Equals, 3)
 
 	e.clock.advance(30 * time.Minute)
-	s.pass(c.Context())
+	c.Assert(s.pass(c.Context()), qt.Equals, sourceMinWait)
 	c.Assert(e.runs(), qt.HasLen, 1)
 	e.clock.advance(59 * time.Minute)
 	e.put("d")
+	// The second scan can commit while the first is being reconciled.
+	c.Assert(s.pass(c.Context()), qt.Equals, sourceMinWait)
 	c.Assert(s.pass(c.Context()), qt.Equals, sourcePoll)
 	runs = e.runs()
 	c.Assert(runs, qt.HasLen, 2)
@@ -484,6 +486,8 @@ func TestRunSourcesLoopStops(t *testing.T) {
 // real store does not do on demand: endless due runs and failing calls.
 // Acquisition is refused, so each run ends at once without a source.
 type scriptedCore struct {
+	processed     int
+	processingErr error
 	sourceCore
 	due       int
 	claims    int
@@ -642,4 +646,20 @@ func TestExpiredEvidenceIsClearedHourly(t *testing.T) {
 	s.pass(c.Context())
 	c.Assert(log.String(), qt.Contains, `"msg":"could not clear expired evidence"`)
 	c.Assert(log.String(), qt.Not(qt.Contains), `"msg":"cleared`)
+}
+
+func (s *scriptedCore) AdvanceEvidence(context.Context, domain.PrincipalID, domain.WorkspaceID) (int, error) {
+	return s.processed, s.processingErr
+}
+
+func TestEvidenceProcessingSharesOnePassAndBacksOffOnFailure(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	core := &scriptedCore{processed: 1}
+	scheduler, _, log := scripted(c, core)
+	c.Assert(scheduler.pass(c.Context()), qt.Equals, sourceMinWait)
+	core.processingErr = errors.New("private error details")
+	c.Assert(scheduler.pass(c.Context()), qt.Equals, sourcePoll)
+	c.Assert(log.String(), qt.Contains, "could not process source changes")
+	c.Assert(log.String(), qt.Not(qt.Contains), "private error details")
 }

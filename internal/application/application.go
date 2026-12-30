@@ -36,6 +36,10 @@ type Store interface {
 
 // ReadTx reads within a transaction.
 type ReadTx interface {
+	SourceProcessing(ctx context.Context, scope FlowScope) (ProcessingProgress, error)
+	DueEvidence(ctx context.Context, ws domain.WorkspaceID, now time.Time, limit int) ([]string, error)
+	EvidenceWork(ctx context.Context, ws domain.WorkspaceID, id string, now time.Time) (EvidenceWork, bool, error)
+	RecheckTargets(ctx context.Context, scope FlowScope, limit int) ([]domain.EvidenceRef, error)
 	// IsMember reports whether principal is an active member of workspace.
 	IsMember(ctx context.Context, ws domain.WorkspaceID, principal domain.PrincipalID) (bool, error)
 	// Workspaces lists the workspaces principal is a member of.
@@ -381,6 +385,8 @@ type PendingAlert struct {
 
 // Tx reads and writes within a transaction.
 type Tx interface {
+	SaveProcessing(ctx context.Context, work *EvidenceWork, now time.Time) error
+	DeferProcessing(ctx context.Context, ws domain.WorkspaceID, id string, now time.Time) error
 	ReadTx
 	// InsertFlowVersion writes a new immutable draft after its fixture replay.
 	InsertFlowVersion(ctx context.Context, v FlowVersion) error

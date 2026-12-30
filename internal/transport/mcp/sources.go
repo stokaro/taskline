@@ -78,6 +78,9 @@ func sourceScheduleSchema() schema {
 	props["adaptive_interval_seconds"] = integer(60).with("maximum", 604800)
 	props["adaptive_reason"] = enum(ipc.CadenceReason("").Enum())
 	props["progress"] = object(schema{
+		"interpreted_at": timestamp(), "reconciled_at": timestamp(), "oldest_dirty": timestamp(),
+		"pending_interpretation": integer(0), "pending_reconciliation": integer(0), "blocked": integer(0), "deferred": integer(0),
+		"interpreted": integer(0), "reconciled": integer(0), "superseded": integer(0),
 		"read_through": timestamp(), "attempted_from": timestamp(), "attempted_until": timestamp(),
 		"in_flight": typed("boolean"), "pages": integer(0), "omitted": integer(0), "truncated": typed("boolean"),
 	}, "attempted_until", "in_flight", "pages")
@@ -106,6 +109,8 @@ func sourceMetricFields() schema {
 	for _, key := range keys {
 		props[key] = integer(0)
 	}
+	props["last_analysis_at"] = timestamp()
+	props["reanalysis_runs"] = integer(0)
 	for _, name := range []string{"acquisition_usage", "analysis_usage"} {
 		fields := []string{
 			"measured", "measured_tokens", "estimated", "estimated_tokens",
@@ -202,6 +207,8 @@ func sourceScheduleTool() *mcpsdk.Tool {
 
 func sourceRefreshTool() *mcpsdk.Tool {
 	args := sourceScopeArgs()
+	args["reevaluate"] = described(enum([]string{ipc.RecheckReview, "rule_changed"}),
+		"Admin only. Re-evaluate up to 32 retained records locally without fetching.")
 	args[memberGather] = described(uuidString(), "Recheck the saved task against the source policy.")
 	args[memberKey] = idempotencyArg()
 	return &mcpsdk.Tool{
@@ -297,8 +304,9 @@ func runSourceSchedule(ctx context.Context, b *bridge, args jsontext.Value) (any
 func runSourceRefresh(ctx context.Context, b *bridge, args jsontext.Value) (any, error) {
 	var in struct {
 		sourceScopeInput
-		Task string `json:"gather_task_id,omitzero"`
-		Key  string `json:"idempotency_key,omitzero"`
+		Task       string `json:"gather_task_id,omitzero"`
+		Reevaluate string `json:"reevaluate,omitzero"`
+		Key        string `json:"idempotency_key,omitzero"`
 	}
 	if err := decode(args, &in); err != nil {
 		return nil, err
@@ -308,7 +316,7 @@ func runSourceRefresh(ctx context.Context, b *bridge, args jsontext.Value) (any,
 		return nil, err
 	}
 	return b.mutate(ctx, ipc.MethodSourcesRefresh, key, ipc.RefreshSourceParams{
-		GatherTaskID: uuidArg(in.Task),
-		WorkspaceID:  b.workspaceOr(in.WorkspaceID), IdempotencyKey: key, ConnectionID: uuidArg(in.ConnectionID), Resource: in.Resource,
+		GatherTaskID: uuidArg(in.Task), Reevaluate: in.Reevaluate,
+		WorkspaceID: b.workspaceOr(in.WorkspaceID), IdempotencyKey: key, ConnectionID: uuidArg(in.ConnectionID), Resource: in.Resource,
 	})
 }

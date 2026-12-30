@@ -109,6 +109,7 @@ func exportRules() map[string]exportRule {
 		"source_evidence":                    {},
 		"source_evidence_revisions":          {},
 		"source_evidence_versions":           {},
+		"source_interpretations":             {},
 		"source_origins":                     {},
 		"source_progress":                    {},
 		"source_runs":                        {},

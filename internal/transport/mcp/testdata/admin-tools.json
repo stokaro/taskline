@@ -5415,11 +5415,19 @@
           "minimum": 0,
           "type": "integer"
         },
+        "last_analysis_at": {
+          "format": "date-time",
+          "type": "string"
+        },
         "open_reservations": {
           "minimum": 0,
           "type": "integer"
         },
         "pending": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "reanalysis_runs": {
           "minimum": 0,
           "type": "integer"
         },
@@ -5735,8 +5743,28 @@
                   "format": "date-time",
                   "type": "string"
                 },
+                "blocked": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "deferred": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
                 "in_flight": {
                   "type": "boolean"
+                },
+                "interpreted": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "interpreted_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "oldest_dirty": {
+                  "format": "date-time",
+                  "type": "string"
                 },
                 "omitted": {
                   "minimum": 0,
@@ -5746,9 +5774,29 @@
                   "minimum": 0,
                   "type": "integer"
                 },
+                "pending_interpretation": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "pending_reconciliation": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
                 "read_through": {
                   "format": "date-time",
                   "type": "string"
+                },
+                "reconciled": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "reconciled_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "superseded": {
+                  "minimum": 0,
+                  "type": "integer"
                 },
                 "truncated": {
                   "type": "boolean"

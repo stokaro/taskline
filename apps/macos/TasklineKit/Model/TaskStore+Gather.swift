@@ -111,6 +111,7 @@ extension TaskStore {
 
     private static func pendingCheck(_ scope: IPC.SourceSchedule) -> Bool {
         scope.refreshPending == true || scope.runID != nil || scope.progress?.inFlight == true
+            || scope.progress?.needsProcessing == true
     }
 
     public enum GatherCoverage: Equatable, Sendable {
@@ -123,7 +124,7 @@ extension TaskStore {
         if scopes.count > 12
             || scopes.contains(where: {
                 $0.lastCompleteAt == nil || ($0.failures ?? 0) > 0 || $0.progress?.truncated == true
-                    || ($0.progress?.omitted ?? 0) > 0 || $0.pendingSlot != nil
+                    || ($0.progress?.omitted ?? 0) > 0 || $0.pendingSlot != nil || ($0.progress?.blocked ?? 0) > 0
             })
         {
             return .incomplete
@@ -136,6 +137,16 @@ extension TaskStore {
         let input = RefreshInput(
             workspaceID: try workspace(session), idempotencyKey: Self.newKey(),
             connectionID: scope.connectionID, resource: scope.resource, gatherTaskID: id)
+        _ = try await session.call(.sourcesRefresh, input, as: IPC.MutationResult.self, timeout: IPC.defaultTimeout)
+    }
+
+    /// Evaluates the active local rule on retained records without
+    /// requesting another scan or granting access to a model.
+    public func reviewRetainedEvidence(_ scope: IPC.SourceSchedule) async throws {
+        let session = try await settingsSession()
+        let input = RefreshInput(
+            reevaluate: "review", workspaceID: try workspace(session), idempotencyKey: Self.newKey(),
+            connectionID: scope.connectionID, resource: scope.resource, gatherTaskID: nil)
         _ = try await session.call(.sourcesRefresh, input, as: IPC.MutationResult.self, timeout: IPC.defaultTimeout)
     }
 
@@ -191,6 +202,7 @@ extension TaskStore {
 }
 
 private struct RefreshInput: Encodable {
+    var reevaluate: String?
     let workspaceID: String
     let idempotencyKey: String
     let connectionID: String
@@ -203,6 +215,7 @@ private struct RefreshInput: Encodable {
         case connectionID = "connection_id"
         case resource
         case gatherTaskID = "gather_task_id"
+        case reevaluate
     }
 }
 

@@ -448,11 +448,12 @@ struct PanelDraftTests {
         }
         await #expect(throws: SessionError.self) {
             _ = try await store.analyzeProposal(
-                item, model: "example", endpoint: "https://example.test", includeLinkedTask: true)
+                item, model: "example", endpoint: "https://example.test", includeLinkedTask: true, reanalyze: true)
         }
         let sent = core.state.withLock { $0.analysisRequests }
         #expect(sent.map(\.taskIDs) == [[], ["t1"]])
         #expect(sent.map(\.contextRevision) == [nil, 8])
+        #expect(sent.map(\.reanalysis) == [nil, "review"])
         #expect(sent.allSatisfy { $0.proposalID == "p1" && $0.proposalRevision == 4 && $0.evidenceRevision == 3 })
         #expect(core.tasks.isEmpty)
         await store.prepareForQuit()
@@ -503,6 +504,28 @@ struct PanelDraftTests {
         #expect(TaskStore.gatherCoverage([scope]) == .checked)
         scope.failures = 1
         #expect(TaskStore.gatherCoverage([scope]) == .incomplete)
+    }
+
+    @Test func gatheringWaitsForInterpretationAndReconciliation() throws {
+        var scope = try JSONDecoder().decode(IPC.SourceSchedule.self, from: Data(schedule.utf8))
+        scope.lastCompleteAt = scope.updatedAt
+        let progress = """
+            {"attempted_until":"2026-11-30T09:00:00Z","in_flight":false,"pages":1,
+            "pending_interpretation":1,"oldest_dirty":"2026-11-30T08:59:54Z"}
+            """
+        scope.progress = try JSONDecoder().decode(IPC.SourceProgress.self, from: Data(progress.utf8))
+        #expect(scope.progress?.oldestDirty != nil)
+        #expect(TaskStore.gatherCoverage([scope]) == .pending)
+        scope.progress?.pendingInterpretation = 0
+        scope.progress?.pendingReconciliation = 1
+        scope.progress?.interpretedAt = scope.updatedAt
+        #expect(TaskStore.gatherCoverage([scope]) == .pending)
+        scope.progress?.pendingReconciliation = 0
+        scope.progress?.blocked = 1
+        #expect(TaskStore.gatherCoverage([scope]) == .incomplete)
+        scope.progress?.blocked = 0
+        scope.progress?.reconciledAt = scope.updatedAt
+        #expect(TaskStore.gatherCoverage([scope]) == .checked)
     }
 
     @Test func gatherWaitsForDurableCreationAndSendsOnlyIdentifiers() async throws {

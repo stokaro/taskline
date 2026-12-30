@@ -205,6 +205,8 @@ An admin-scoped MCP client can use `credentials_list`, `credentials_pause`, `cre
 
 ## Selected-note analysis
 
+The default path reuses a current verified selection, including an abstention. For a deliberate fresh request, set `reanalysis` to `review` or `model_changed` on `analysis.excerpt`, or pass `taskline analyze TASK_ID --model MODEL --endpoint URL --reanalyze model_changed`. The Inbox action **Find an Action** offers a one-use reanalysis toggle. This creates a budgeted run even for unchanged input. Only the local owner may select content for model dispatch. An admin MCP token can inspect charges and request a local rule check without receiving authority to send notes to a provider.
+
 `analysis.excerpt` is available to the local owner. It sends only the selected notes for analysis by the registered model. For an HTTPS endpoint use the provider's base URL because the adapter appends the API path. For an [installed profile](connectors-and-agents.md#an-installed-profile-as-an-inference-provider), use `taskline-cli://CONNECTION_ID`. That endpoint can use only the selected profile and its eligible account. It never uses the reader's tools or an HTTP fallback.
 
 ```sh
@@ -221,7 +223,11 @@ Read/write/admin are distinct scopes. A client holds read, read and write, or ad
 
 `sources.list` reads the workspace's configured scopes and schedules with their collection positions. The last completed read watermark and the most recent attempted window are independent. The watermark says when the last finished scan stopped. A partial scan can advance it without covering the full resource. `sources.runs` reads the recent runs of one connection and resource, including state, coverage and retry time. A selective or model-assisted read never reports complete coverage. Source Coverage in the native Settings shows the same schedule, window and latest outcome.
 `sources.set_schedule` requires the admin scope. It takes the expected schedule revision, zero for a new schedule, and an interval or a five-field cron expression. Cron requires an explicit IANA time zone. Interval schedules store UTC by default. Supplying another IANA zone leaves the elapsed interval unchanged.
-`sources.refresh` requires the write scope. It queues a refresh without changing the schedule revision. Requests for the same scope coalesce into one fresh scan. Continuing or retrying a previous scan leaves that request queued, including after a restart.
+By default `sources.refresh` requires the write scope. It queues a refresh without changing the schedule revision. Requests for the same scope coalesce into one fresh scan. Continuing or retrying a previous scan leaves that request queued, including after a restart.
+
+Set `reevaluate` to `review` or `rule_changed` on `sources.refresh` or `sources_refresh` to recheck saved evidence. This variant requires admin scope and an enabled schedule and cannot include `gather_task_id`. The equivalent CLI command is `taskline source refresh CONNECTION_ID RESOURCE --reevaluate rule_changed`. Settings offers **Recheck Saved Evidence**. These requests leave the collection cursor and schedule untouched.
+
+The schedule's `progress` separates the attempted window and read watermark from `interpreted_at`, `reconciled_at`, `oldest_dirty`, pending counts, retries and blocked entries. A successful scan can still have outstanding local work. `sources_metrics` reports the latest analysis attempt time and the number of explicit reanalysis runs with reservations across the workspace. Neither field proves source coverage.
 
 `proposals.list` is available with read scope. It returns pending proposals by default, alongside the source and a bounded evidence excerpt.
 `matching_task` can identify one visible task at its current revision. Taskline checks exact HTTPS links in the source and in the evidence body against stored source references in the same workspace and origin scope. Competing matches remain unresolved. An exact match appears as an attachment choice in Inbox and is available in JSON output from CLI and MCP.

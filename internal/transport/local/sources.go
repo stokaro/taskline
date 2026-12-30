@@ -193,7 +193,7 @@ func (s *Server) refreshSource(ctx context.Context, actor application.Actor, par
 	if err := decodeParams(params, &p); err != nil {
 		return nil, invalidParams(err)
 	}
-	cmd := application.RefreshSource{Resource: p.Resource}
+	cmd := application.RefreshSource{Resource: p.Resource, Reevaluate: p.Reevaluate}
 	var errs []error
 	cmd.GatherTask, errs = parseOptional(errs, "gather_task_id", p.GatherTaskID, domain.ParseTaskID)
 	cmd.Workspace, errs = parse(errs, "workspace_id", p.WorkspaceID, domain.ParseWorkspaceID)

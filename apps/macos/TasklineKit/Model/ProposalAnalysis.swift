@@ -10,6 +10,7 @@ extension IPC {
         let contextRevision: Int64?
         let model: String
         let endpoint: String
+        let reanalysis: String?
 
         enum CodingKeys: String, CodingKey {
             case workspaceID = "workspace_id"
@@ -18,7 +19,7 @@ extension IPC {
             case evidenceRevision = "evidence_revision"
             case taskIDs = "task_ids"
             case contextRevision = "context_revision"
-            case model, endpoint
+            case model, endpoint, reanalysis
         }
     }
 
@@ -50,7 +51,7 @@ extension TaskStore {
     /// The helper reads the evidence and its origins together. A task is
     /// included only when the reviewer explicitly selects linked context.
     public func analyzeProposal(
-        _ item: IPC.ListedProposal, model: String, endpoint: String, includeLinkedTask: Bool
+        _ item: IPC.ListedProposal, model: String, endpoint: String, includeLinkedTask: Bool, reanalyze: Bool = false
     ) async throws -> IPC.ProposalAnalysis {
         let session = try await settingsSession()
         guard canAnalyzeProposal(item), let revision = item.evidence.revision else {
@@ -60,7 +61,8 @@ extension TaskStore {
         let params = IPC.ProposalAnalysisParams(
             workspaceID: try workspace(session), proposalID: item.id,
             proposalRevision: item.proposal.revision, evidenceRevision: revision,
-            taskIDs: linked.map { [$0.id] } ?? [], contextRevision: linked?.revision, model: model, endpoint: endpoint)
+            taskIDs: linked.map { [$0.id] } ?? [], contextRevision: linked?.revision, model: model, endpoint: endpoint,
+            reanalysis: reanalyze ? "review" : nil)
         let result = try await session.call(
             .analysisExcerpt, params, as: IPC.ProposalAnalysis.self, timeout: .seconds(12))
         if result.state == "excerpt" || result.state == "no_action" {

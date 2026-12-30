@@ -36,11 +36,15 @@ func TestUsageByPurpose(t *testing.T) {
 	})
 	c.Assert(err, qt.IsNil)
 
+	var lastAnalysis string
 	attempt := func(purpose domain.InferencePurpose, tokens int64, usage domain.AttemptUsage) {
 		run, startErr := svc.StartInferenceRun(ctx, e.ws, application.NewRun{
 			Purpose: purpose, MaxAttempts: 1, MaxTokens: 1000, Duration: time.Hour,
 		})
 		c.Assert(startErr, qt.IsNil)
+		if purpose == domain.PurposeAnalysis {
+			lastAnalysis = run.Record().CreatedAt.UTC().Format("2006-01-02T15:04:05.000000Z")
+		}
 		reserved, reserveErr := svc.ReserveAttempt(ctx, e.ws, application.AttemptRequest{
 			Run: run.ID(), Credential: control.ID(), Tokens: tokens,
 		})
@@ -62,6 +66,7 @@ func TestUsageByPurpose(t *testing.T) {
 	before, err := svc.SourceMetrics(ctx, e.owner, e.ws)
 	c.Assert(err, qt.IsNil)
 	c.Assert(before, qt.Equals, application.ReviewMetrics{
+		LastAnalysisAt:      lastAnalysis,
 		AcquisitionAttempts: 4, AcquisitionCharged: 28, AnalysisAttempts: 4, AnalysisCharged: 95,
 		UnmeasuredAttempts: 3, OpenReservations: 2,
 		AcquisitionUsage: application.AttemptBreakdown{
@@ -78,6 +83,7 @@ func TestUsageByPurpose(t *testing.T) {
 	after, err := svc.SourceMetrics(ctx, e.owner, e.ws)
 	c.Assert(err, qt.IsNil)
 	c.Assert(after, qt.Equals, application.ReviewMetrics{
+		LastAnalysisAt:      lastAnalysis,
 		AcquisitionAttempts: 4, AcquisitionCharged: 129, AnalysisAttempts: 4, AnalysisCharged: 198, UnmeasuredAttempts: 5,
 		AcquisitionUsage: application.AttemptBreakdown{
 			Measured: 2, MeasuredTokens: 11, Estimated: 1, EstimatedTokens: 17, Unavailable: 1, UnavailableCharged: 101,

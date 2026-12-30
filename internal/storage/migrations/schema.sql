@@ -598,7 +598,7 @@ CREATE TABLE flow_evaluations (
     outcome       TEXT NOT NULL CHECK (outcome IN ('ignored', 'capture', 'grouped', 'invalid_input',
         'refresh_unavailable', 'refresh_pending', 'refresh_requested')),
     observed_at   TEXT NOT NULL,
-    PRIMARY KEY (workspace_id, flow_id, evidence_id, revision),
+    PRIMARY KEY (workspace_id, flow_id, evidence_id, revision, version),
     FOREIGN KEY (workspace_id, flow_id, version) REFERENCES flow_versions (workspace_id, flow_id, version),
     FOREIGN KEY (workspace_id, evidence_id) REFERENCES source_evidence (workspace_id, id)
 ) STRICT;
@@ -696,7 +696,8 @@ CREATE TABLE inference_runs (
     spent        INTEGER NOT NULL CHECK (spent >= 0),
     reserved     INTEGER NOT NULL CHECK (reserved >= 0),
     created_at   TEXT    NOT NULL,
-    updated_at   TEXT    NOT NULL,
+    updated_at   TEXT    NOT NULL, reanalysis TEXT NOT NULL DEFAULT ''
+    CHECK (reanalysis = '' OR (purpose = 'analysis' AND reanalysis IN ('model_changed', 'review'))),
     CHECK (deadline > created_at),
     UNIQUE (workspace_id, id)
 ) STRICT;
@@ -1055,6 +1056,29 @@ CREATE TABLE source_evidence_versions (
     seen_at       TEXT NOT NULL,
     PRIMARY KEY (workspace_id, connection_id, external_id, version),
     FOREIGN KEY (workspace_id, connection_id) REFERENCES source_connections (workspace_id, id)
+) STRICT;
+
+CREATE TABLE source_interpretations (
+    effect_id       TEXT PRIMARY KEY REFERENCES effect_outbox(id),
+    workspace_id    TEXT NOT NULL,
+    evidence_id     TEXT NOT NULL,
+    revision        INTEGER NOT NULL,
+    reason          TEXT NOT NULL CHECK (reason IN ('material', 'rule_changed', 'review')),
+    rule_id         TEXT NOT NULL,
+    rule_version    INTEGER NOT NULL CHECK (rule_version >= 0),
+    decision        TEXT NOT NULL CHECK (decision IN ('capture','group','ignore','refresh','unavailable','invalid')),
+    interpreted_at  TEXT NOT NULL,
+    reconciled_at   TEXT,
+    result          TEXT CHECK (result IN ('proposal','linked','dismissed','unavailable','conflict','no_action')),
+    task_id         TEXT,
+    task_revision   INTEGER CHECK (task_revision >= 1),
+    CHECK ((rule_id = '') = (rule_version = 0)),
+    CHECK ((result IS NULL) = (reconciled_at IS NULL)),
+    CHECK ((task_id IS NULL) = (task_revision IS NULL)),
+    CHECK ((task_id IS NOT NULL) = (COALESCE(result, '') IN ('linked', 'conflict'))),
+    FOREIGN KEY (workspace_id, task_id) REFERENCES tasks(workspace_id, id),
+    FOREIGN KEY (workspace_id, evidence_id, revision)
+        REFERENCES source_evidence_revisions(workspace_id, evidence_id, revision)
 ) STRICT;
 
 CREATE TABLE source_origins (
@@ -1436,6 +1460,13 @@ CREATE INDEX credential_eligibilities_by_organization ON credential_eligibilitie
 
 CREATE INDEX credential_eligibilities_by_principal ON credential_eligibilities (workspace_id, principal_id);
 
+CREATE INDEX evidence_work_due ON effect_outbox (workspace_id, not_before, created_at, id)
+    WHERE kind = 'source.evidence_changed' AND state = 'pending';
+
+CREATE INDEX evidence_work_target ON effect_outbox
+    (workspace_id, json_extract(payload,'$.evidence_id'), json_extract(payload,'$.revision'), state)
+    WHERE kind = 'source.evidence_changed';
+
 CREATE INDEX flow_evaluations_recent ON flow_evaluations (workspace_id, flow_id, observed_at DESC, evidence_id, revision DESC);
 
 CREATE INDEX flow_review_group_by_evidence ON flow_evaluations (workspace_id, evidence_id, revision, observed_at DESC, flow_id)
@@ -1490,6 +1521,9 @@ CREATE INDEX source_connections_by_profile ON source_connections (workspace_id, 
 CREATE INDEX source_evidence_by_listing ON source_evidence (workspace_id, connection_id, resource, state, generation);
 
 CREATE INDEX source_evidence_by_organization ON source_evidence (workspace_id, organization_id);
+
+CREATE INDEX source_interpretations_by_evidence ON source_interpretations
+    (workspace_id, evidence_id, revision, interpreted_at);
 
 CREATE INDEX source_origins_by_organization ON source_origins (workspace_id, organization_id);
 

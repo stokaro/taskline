@@ -272,3 +272,32 @@ func TestADeferralSaysUntilWhen(t *testing.T) {
 	e = &domain.BudgetDeferredError{Reason: domain.DeferredCredentialBudget, Until: time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)}
 	c.Assert(e.Error(), qt.Equals, "the budget defers the attempt: credential_budget until 2026-12-01T09:00:00Z")
 }
+
+func TestReanalysisReasonsAreOnlyForAnalysisRuns(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	f := fixed(c)
+	in := domain.NewInferenceRun{
+		ID: runID(c, 2), WorkspaceID: f.workspace, Purpose: domain.PurposeAnalysis,
+		MaxAttempts: 1, MaxTokens: 100, Duration: time.Minute,
+	}
+	for _, reason := range []string{"review", "model_changed"} {
+		in.Reanalysis = reason
+		run, err := domain.CreateInferenceRun(in, created)
+		c.Assert(err, qt.IsNil)
+		r := run.Record()
+		c.Assert(r.Reanalysis, qt.Equals, reason)
+		restored, err := domain.RestoreInferenceRun(r)
+		c.Assert(err, qt.IsNil)
+		c.Assert(restored, qt.Equals, run)
+		r.Purpose = domain.PurposeAcquisition
+		_, err = domain.RestoreInferenceRun(r)
+		c.Assert(err, qt.IsNotNil)
+	}
+	in.Purpose = domain.PurposeAcquisition
+	_, err := domain.CreateInferenceRun(in, created)
+	c.Assert(err, qt.ErrorIs, domain.ErrValidation)
+	in.Purpose, in.Reanalysis = domain.PurposeAnalysis, "retry_without_budget"
+	_, err = domain.CreateInferenceRun(in, created)
+	c.Assert(err, qt.ErrorIs, domain.ErrValidation)
+}

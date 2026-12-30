@@ -22,6 +22,8 @@ type AttemptBreakdown struct {
 // ReviewMetrics counts retained records. Charged tokens are debits against
 // the pool, including conservative estimates when usage was unavailable.
 type ReviewMetrics struct {
+	LastAnalysisAt      string           `json:"last_analysis_at,omitzero" jsonschema:"format=date-time"`
+	ReanalysisRuns      int64            `json:"reanalysis_runs,omitzero" jsonschema:"minimum=0"`
 	Pending             int64            `json:"pending" jsonschema:"minimum=0"`
 	Accepted            int64            `json:"accepted" jsonschema:"minimum=0"`
 	Dismissed           int64            `json:"dismissed" jsonschema:"minimum=0"`

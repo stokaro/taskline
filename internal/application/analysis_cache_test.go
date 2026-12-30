@@ -116,8 +116,16 @@ func TestAnalysisIsRecalledWhileItHolds(t *testing.T) {
 	c.Assert(hit, qt.IsFalse, qt.Commentf("the note changed"))
 	e.mustUpdate(task, domain.TaskPatch{Title: domain.Set("Renew the contract")})
 	_, hit = recall(first, key)
-	c.Assert(hit, qt.IsTrue, qt.Commentf("the note says the same again"))
+	c.Assert(hit, qt.IsFalse, qt.Commentf("the text was restored but the selected revision has changed"))
+	current, err := e.svc.RouteTasks(t.Context(), e.actor, application.RouteTasks{
+		Workspace: e.ws, Tasks: []domain.TaskID{task.ID()}, Principal: e.actor.Principal, Model: "m", Endpoint: "https://api.example.com",
+	})
+	c.Assert(err, qt.IsNil)
+	key = application.AnalysisCacheKey{4}
+	c.Assert(e.svc.RememberAnalysis(t.Context(), e.actor, e.ws, current.Notes, key, entry), qt.IsNil)
+	_, hit = recall(current, key)
+	c.Assert(hit, qt.IsTrue)
 	e.mustChange(e.svc.PauseCredential, other, pause)
-	_, hit = recall(first, key)
+	_, hit = recall(current, key)
 	c.Assert(hit, qt.IsFalse, qt.Commentf("the key of the answer is paused"))
 }

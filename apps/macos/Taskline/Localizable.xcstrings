@@ -1,6 +1,156 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Last Model Analysis Attempt" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Последняя попытка анализа моделью"
+          }
+        }
+      }
+    },
+    "Explicit Reanalysis Runs" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Повторный анализ по запросу"
+          }
+        }
+      }
+    },
+    "Run again even if a saved answer is available" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Повторить анализ, даже если ответ уже сохранён"
+          }
+        }
+      }
+    },
+    "This sends the selected content again and uses the model budget." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выбранные данные будут отправлены повторно с расходом бюджета модели."
+          }
+        }
+      }
+    },
+    "Recheck Saved Evidence" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверить сохранённые данные снова"
+          }
+        }
+      }
+    },
+    "Check up to 32 saved records locally without contacting the source or a model." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Применить текущие правила к 32 сохранённым записям на этом Mac без обращения к источнику или модели."
+          }
+        }
+      }
+    },
+    "Saved Evidence" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохранённые данные"
+          }
+        }
+      }
+    },
+    "Last Local Interpretation" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Последний локальный анализ"
+          }
+        }
+      }
+    },
+    "Last Reconciliation" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Последняя сверка"
+          }
+        }
+      }
+    },
+    "Oldest Pending Change" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Самое раннее необработанное изменение"
+          }
+        }
+      }
+    },
+    "Waiting for Interpretation" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ожидают анализа"
+          }
+        }
+      }
+    },
+    "Waiting for Reconciliation" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ожидают сверки"
+          }
+        }
+      }
+    },
+    "Retry Scheduled" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запланировано повторов"
+          }
+        }
+      }
+    },
+    "Blocked Records" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Заблокировано записей"
+          }
+        }
+      }
+    },
+    "A completed scan only confirms collection. Saved evidence can still be waiting for review." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Завершённое сканирование подтверждает только сбор данных. Сохранённые записи ещё могут ожидать проверки."
+          }
+        }
+      }
+    },
     "Merge or Split Tasks…" : {
       "localizations" : {
         "ru" : {

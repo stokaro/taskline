@@ -64,6 +64,12 @@ struct ReviewMetricsView: View {
             if let usage = value.acquisitionUsage {
                 breakdown("Acquisition Details", usage)
             }
+            if let last = value.lastAnalysisAt {
+                LabeledContent("Last Model Analysis Attempt") {
+                    Text(last.date, format: .dateTime.month(.abbreviated).day().year().hour().minute())
+                }
+            }
+            if let count = value.reanalysisRuns { row("Explicit Reanalysis Runs", count) }
             row("Analysis Attempts", value.analysisAttempts)
             row("Analysis Tokens Charged", value.analysisCharged)
             if let usage = value.analysisUsage {

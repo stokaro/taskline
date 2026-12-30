@@ -173,13 +173,23 @@ func SourceScheduleOf(s application.SourceSchedule) SourceSchedule {
 // ReadThrough is where a completed scan stopped. That watermark never
 // asserts exhaustive coverage. AttemptedFrom/Until may show newer work.
 type SourceProgress struct {
-	ReadThrough    time.Time `json:"read_through,omitzero"`
-	AttemptedFrom  time.Time `json:"attempted_from,omitzero"`
-	AttemptedUntil time.Time `json:"attempted_until"`
-	InFlight       bool      `json:"in_flight"`
-	Pages          int       `json:"pages" jsonschema:"minimum=0"`
-	Omitted        int       `json:"omitted,omitzero" jsonschema:"minimum=0"`
-	Truncated      bool      `json:"truncated,omitzero"`
+	InterpretedAt         time.Time `json:"interpreted_at,omitzero"`
+	ReconciledAt          time.Time `json:"reconciled_at,omitzero"`
+	OldestDirty           time.Time `json:"oldest_dirty,omitzero"`
+	PendingInterpretation int       `json:"pending_interpretation,omitzero" jsonschema:"minimum=0"`
+	PendingReconciliation int       `json:"pending_reconciliation,omitzero" jsonschema:"minimum=0"`
+	Blocked               int       `json:"blocked,omitzero" jsonschema:"minimum=0"`
+	Deferred              int       `json:"deferred,omitzero" jsonschema:"minimum=0"`
+	Interpreted           int       `json:"interpreted,omitzero" jsonschema:"minimum=0"`
+	Reconciled            int       `json:"reconciled,omitzero" jsonschema:"minimum=0"`
+	Superseded            int       `json:"superseded,omitzero" jsonschema:"minimum=0"`
+	ReadThrough           time.Time `json:"read_through,omitzero"`
+	AttemptedFrom         time.Time `json:"attempted_from,omitzero"`
+	AttemptedUntil        time.Time `json:"attempted_until"`
+	InFlight              bool      `json:"in_flight"`
+	Pages                 int       `json:"pages" jsonschema:"minimum=0"`
+	Omitted               int       `json:"omitted,omitzero" jsonschema:"minimum=0"`
+	Truncated             bool      `json:"truncated,omitzero"`
 }
 
 // SourceScopeOf renders a schedule together with its stored checkpoint.
@@ -187,7 +197,11 @@ func SourceScopeOf(s application.SourceScope) SourceSchedule {
 	view := SourceScheduleOf(s.Schedule)
 	p := &s.Progress
 	if p.Generation > 0 {
+		q := s.Processing
 		view.Progress = &SourceProgress{
+			InterpretedAt: q.InterpretedAt, ReconciledAt: q.ReconciledAt, OldestDirty: q.OldestDirty,
+			PendingInterpretation: q.PendingInterpretation, PendingReconciliation: q.PendingReconciliation, Blocked: q.Blocked,
+			Deferred: q.Deferred, Interpreted: q.Interpreted, Reconciled: q.Reconciled, Superseded: q.Superseded,
 			ReadThrough: p.Through, AttemptedFrom: p.Since, AttemptedUntil: p.Until,
 			InFlight: p.Scanning, Pages: p.Pages, Omitted: p.Summary.Holes, Truncated: p.Summary.Truncated,
 		}
@@ -294,9 +308,13 @@ type SetSourceScheduleParams struct {
 	Enabled          bool                  `json:"enabled"`
 }
 
+// RecheckReview requests a bounded local review of retained evidence.
+const RecheckReview = "review"
+
 // RefreshSourceParams asks for a refresh of a collection scope outside its
 // schedule.
 type RefreshSourceParams struct {
+	Reevaluate     string `json:"reevaluate,omitzero"`
 	GatherTaskID   string `json:"gather_task_id,omitzero" jsonschema:"format=uuid"`
 	WorkspaceID    string `json:"workspace_id" jsonschema:"format=uuid"`
 	IdempotencyKey string `json:"idempotency_key" jsonschema:"format=uuid"`

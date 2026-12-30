@@ -428,6 +428,7 @@ func succeeding() []exchange {
 		{ipc.MethodFlowsRuns, `,"flow_id":"refresh","limit":5`},
 		{ipc.MethodFlowsSuggest, `,"task_ids":["` + taskA + `"],` + model},
 		{ipc.MethodAnalyzeNotes, `,"task_ids":["` + taskA + `"],` + model},
+		{ipc.MethodAnalyzeNotes, `,"task_ids":["` + taskA + `"],"reanalysis":"model_changed",` + model},
 		{ipc.MethodTasksMerge, withChange + `,"member_id":"` + taskA + `","member_revision":1,"member_plan":"plan","keep_canonical":true`},
 		{ipc.MethodTasksSplit, withChange + `,"member_id":"` + taskA + `","member_revision":2`},
 		{ipc.MethodReviewsList, withTask + `,"after_id":"` + recordedID + `","limit":2`},
@@ -501,6 +502,8 @@ func TestRequestsThatNeverReachACommand(t *testing.T) {
 		exchange{ipc.MethodProposalsList, `,"limit":51`},
 		exchange{ipc.MethodProposalsList, `,"limit":-1`},
 		exchange{ipc.MethodAnalyzeNotes, model("", "https://example.test")},
+		exchange{ipc.MethodAnalyzeNotes, model("example", "https://example.test") + `,"reanalysis":"unlimited"`},
+		exchange{ipc.MethodFlowsSuggest, model("example", "https://example.test") + `,"reanalysis":"review"`},
 		exchange{ipc.MethodAnalyzeNotes, model("  ", "https://example.test")},
 		exchange{ipc.MethodAnalyzeNotes, strings.Replace(model("example", "https://example.test"), taskA, "none", 1)},
 	)

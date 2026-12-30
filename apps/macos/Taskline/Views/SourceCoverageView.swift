@@ -155,6 +155,7 @@ private struct ScopeCoverage: View {
                     scheduleDetails(schedule)
                     if let progress = schedule.progress {
                         windowDetails(progress)
+                        processingDetails(progress)
                     } else {
                         Text("No Collection Window Recorded")
                     }
@@ -211,6 +212,28 @@ private struct ScopeCoverage: View {
         case "unchanged": "No Changes in the Last Complete Check"
         case "partial": "Partial Collection"
         default: "Unknown"
+        }
+    }
+
+    private func processingDetails(_ progress: IPC.SourceProgress) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Divider()
+            Text("Saved Evidence").font(.headline)
+            if let last = progress.interpretedAt { date("Last Local Interpretation", last) }
+            if let last = progress.reconciledAt { date("Last Reconciliation", last) }
+            if let first = progress.oldestDirty { date("Oldest Pending Change", first) }
+            if let pending = progress.pendingInterpretation {
+                LabeledContent("Waiting for Interpretation") { Text(pending, format: .number) }
+            }
+            if let pending = progress.pendingReconciliation {
+                LabeledContent("Waiting for Reconciliation") { Text(pending, format: .number) }
+            }
+            if let deferred = progress.deferred {
+                LabeledContent("Retry Scheduled") { Text(deferred, format: .number) }
+            }
+            if let blocked = progress.blocked { LabeledContent("Blocked Records") { Text(blocked, format: .number) } }
+            Text("A completed scan only confirms collection. Saved evidence can still be waiting for review.")
+                .font(.caption).foregroundStyle(.secondary)
         }
     }
 

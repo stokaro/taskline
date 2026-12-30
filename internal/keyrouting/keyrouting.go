@@ -54,6 +54,8 @@ import (
 // sends for it. A grant is bound to the IDs, the origins and the content
 // of the notes it was decided for.
 type Note struct {
+	// Revision protects against edits that restore identical text.
+	Revision domain.Revision
 	// ID names the note, such as a task ID. The notes of a request have
 	// distinct IDs.
 	ID      string
@@ -123,6 +125,7 @@ func NoteDigest(notes []Note) [sha256.Size]byte {
 		n := &notes[i]
 		buf = buf[:0]
 		field(n.ID)
+		field(strconv.FormatInt(int64(n.Revision), 10))
 		field(n.Origins.Effective.String())
 		origins := n.Origins.Origins.Origins()
 		buf = binary.BigEndian.AppendUint64(buf, uint64(len(origins)))

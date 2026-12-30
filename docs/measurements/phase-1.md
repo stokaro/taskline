@@ -37,6 +37,23 @@ do
 done
 ```
 
+## Selective reanalysis
+
+The Linux amd64 run on 2026-12-30 used Go 1.27.5, SQLite, a manual clock, the fake delta source and synthetic model usage of 40 input and 7 output tokens per answer. Two independent stores received four initial items, four unchanged checks and a final edit to one item. The fixture explicitly submitted all four proposals for analysis after each check. The comparison forced reanalysis of all four even on a cache hit. Both paths kept four proposals, including the revised one.
+
+| taskline-refresh-v1 | Selective | Full reanalysis |
+| --- | ---: | ---: |
+| Delta requests / material observations | 6 / 5 | 6 / 5 |
+| Acquisition model calls / tokens | 0 / 0 | 0 / 0 |
+| Analysis model calls / cache hits | 5 / 19 | 24 / 0 |
+| Input / output tokens | 200 / 35 | 960 / 168 |
+| Analysis tokens charged | 235 | 1,128 |
+| Maximum collection-to-reconciliation delay on the simulated clock | 61 s | 61 s |
+
+The selective path called the model zero times on all four unchanged checks. The simulated delay follows the scheduler's returned waits and excludes provider and wall-clock execution time. No billable account was used. The result measures cache behavior and accounting with a deterministic source. Model-assisted acquisition has its own costs. This fixture measures no extraction accuracy.
+
+Reproduce with `go test -count=1 -v ./internal/core -run '^TestRefreshCostAgainstFullReanalysis$'`.
+
 ## Verification by journey
 
 | Journey | Automated coverage in this change | Outstanding release evidence |
