@@ -118,6 +118,7 @@ final class AppModel {
             coreLog = nil
         }
         let store = store
+        InteractionTrace.observeCaptures(in: store)
         notifications = TaskNotifications(
             center: Self.notificationCenter(environment: environment, bundle: bundle), source: store,
             texts: Self.notificationTexts)
@@ -267,7 +268,9 @@ final class AppModel {
     /// undo manager of the window it was completed in, next to the inline
     /// Undo of its row (docs/ux.md §1, "Undo instead of confirmation").
     func complete(_ id: String, undoManager: UndoManager?) {
+        let timing = InteractionTrace.start(.complete)
         guard let title = store.task(id)?.title, store.complete(id) else { return }
+        timing?.wait(for: id)
         lastCompleted = id
         Self.announce(String(localized: "Completed “\(title)”"))
         guard let undoManager else { return }
@@ -309,6 +312,7 @@ final class AppModel {
     private func reopen(_ id: String) {
         guard store.canUndoComplete(id) else { return }
         let title = store.title(of: id)
+        InteractionTrace.start(.undo)?.wait(for: id)
         store.undoComplete(id)
         if lastCompleted == id { lastCompleted = nil }
         if let title { Self.announce(String(localized: "Reopened “\(title)”")) }

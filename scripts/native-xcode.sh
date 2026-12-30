@@ -616,6 +616,9 @@ ui() {
 	# AccessibilityAuditTests audits the states a row can show.
 	seed_states "$base/seeds/states"
 	seed_proposal "$base/seeds/proposal"
+	mkdir -p "$base/seeds/interactions"
+	go test -count=1 -run '^TestInteractionFixture$' ./internal/storage/sqlite \
+		-args -interaction-fixture "$base/seeds/interactions/taskline.sqlite"
 	rm -rf "$bundle"
 	# The log stream writes there before xcodebuild makes it.
 	mkdir -p "$results"
@@ -714,7 +717,7 @@ ui() {
 	# searches are: the first in a launch is cold, the next three warm up.
 	# CaptureTypingPerformanceTests uses the same sampling rule for edits.
 	local metric
-	for metric in open-quickly context-card capture-edit; do
+	for metric in open-quickly context-card capture-edit action-{panel,capture,complete,undo,park,seen,conflicts}; do
 		sed -nE "s/.*\[([0-9]+):[0-9a-f]+\].*$metric ms=([0-9.]+).*/\1 \2/p" "$metrics" | awk -v name="$metric" '
 			{ k = ++seen[$1] }
 			k == 1 { c[++nc] = $2; next }
@@ -743,6 +746,15 @@ ui() {
 	grep -qE 'Executed [1-9][0-9]* tests?, with 0 failures' "$log" || die "no passing XCTest run in $log"
 	if grep -E "Test Case '.*' skipped" "$log"; then
 		die "tests were skipped"
+	fi
+	# Every full UI run must supply all seven timings. The shared runner
+	# checks the sample count. Rate latency on the designated reference Mac.
+	if [[ -z ${NATIVE_UI_ONLY:-} ]]; then
+		local count
+		for metric in action-{panel,capture,complete,undo,park,seen,conflicts}; do
+			count=$(sed -nE "s/^$metric warm .*\(([0-9]+) samples\)\$/\1/p" "$summary")
+			[[ ${count:-0} -ge 30 ]] || die "$metric has ${count:-0} of at least 30 measured samples ($metrics)"
+		done
 	fi
 	# The budget is a p95 of 30 measured openings (docs/ux.md, section 8);
 	# fewer would make it another number.

@@ -78,6 +78,9 @@ extension TaskStore {
             let result: IPC.MutationResult
             do {
                 result = try await send(entry.withWorkspace(workspace), session)
+                if case .create = entry.kind, let saved = result.task?.summary.id, saved == entry.taskID {
+                    onCaptureAcknowledged?(saved)
+                }
             } catch let error as CallError where !error.isRetryable {
                 dequeue(entry)
                 let refusal = Refusal(

@@ -7,6 +7,7 @@ import TasklineKit
 /// which the list adds.
 struct TaskRowView: View {
     let row: TaskStore.Row
+    var reviewsSources = false
     @Environment(AppModel.self) private var model
     @Environment(TaskStore.self) private var store
     @Environment(\.undoManager) private var undoManager
@@ -37,6 +38,9 @@ struct TaskRowView: View {
                 .lineLimit(2)
                 .frame(maxWidth: .infinity, alignment: .leading)
 
+            if reviewsSources, row.state == .saved {
+                InboxSourceReview(taskID: row.id)
+            }
             if store.isGathering(row.id) {
                 ProgressView().controlSize(.small).accessibilityLabel("Checking Note…")
                 Button("Stop Note Assistance", systemImage: "xmark.circle") { store.cancelGather(row.id) }
@@ -81,6 +85,9 @@ struct TaskRowView: View {
         .contentShape(.rect)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("task.row")
+        .onChange(of: isDone) { _, completed in
+            InteractionTrace.confirm(completed ? .complete : .undo, task: row.id, afterLayout: true)
+        }
         .accessibilityActions {
             if row.state == .saved {
                 Button("Complete Task") { model.complete(row.id, undoManager: undoManager) }

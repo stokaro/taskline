@@ -135,8 +135,11 @@ struct ContextChangesSection: View {
                     }
                     .fixedSize()
                 }
-                Button("Mark Seen") { Task { await mark(change) } }
-                    .accessibilityIdentifier("context.change.seen")
+                Button("Mark Seen") {
+                    let timing = InteractionTrace.start(.seen)
+                    Task { await update([change.id], decision: nil, timing: timing) }
+                }
+                .accessibilityIdentifier("context.change.seen")
             }
         }
         .accessibilityElement(children: .contain)
@@ -169,7 +172,7 @@ struct ContextChangesSection: View {
         await update([change.id], decision: decision)
     }
 
-    private func update(_ ids: [Int64], decision: TaskStore.ReviewDecision?) async {
+    private func update(_ ids: [Int64], decision: TaskStore.ReviewDecision?, timing: InteractionTrace? = nil) async {
         guard !busy else { return }
         busy = true
         defer { busy = false }
@@ -178,6 +181,7 @@ struct ContextChangesSection: View {
                 try await store.reviewChanges(ids, in: target, decision: decision)
             } else {
                 try await store.markContextChanges(ids, asSeenIn: target)
+                timing?.finish()
             }
             changes.removeAll { ids.contains($0.id) }
             problem = nil

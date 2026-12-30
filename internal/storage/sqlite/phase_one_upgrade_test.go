@@ -127,7 +127,7 @@ func TestPhaseOneUpgradeConnectedWorkspace(t *testing.T) {
 	c := qt.New(t)
 	old, original := stageCheckpoint(c, 40)
 	e := collectionWithProvenance(c, original, fake.Config{})
-	e.setSchedule(c, 0, schedule.Schedule{Kind: schedule.KindCron, Cron: "*/15 9-17 * * 1-5", Zone: "America/New_York"}, 5*time.Minute)
+	e.setSchedule(c, 0, schedule.Schedule{Kind: schedule.KindInterval, Every: 6 * time.Hour}, 0)
 	e.put("request", "Review the draft", 1)
 	e.scan(c)
 	target := domain.GroupContext(e.work)
@@ -138,10 +138,25 @@ func TestPhaseOneUpgradeConnectedWorkspace(t *testing.T) {
 	})
 	c.Assert(err, qt.IsNil)
 	id := result.Task().ID()
-	setTaskReview(c, original, id, 0, e.f.clock.Now().Add(time.Hour), true)
+	startSourceReview(c, e, result.Task(), domain.ReviewPredicate{Kind: domain.ReviewReply, Thread: "release-review"})
+	bootstrap, found := claimReviewCheck(c, e)
+	c.Assert(found, qt.IsTrue)
+	finishReviewCheck(c, e, bootstrap, application.RunOutcome{Pages: 1})
+	markOnlyContextChange(c, original, target, changesOfContext(c, original, target))
+	revised := fact.Statement
+	revised.Text = "Review starts on Monday at noon."
+	_, err = e.svc.RecordContextItem(bounded(c), e.owner, application.RecordContextItem{
+		Workspace: e.ws, Key: e.f.key(), Target: target, ID: fact.ID, Expected: fact.Revision, Statement: revised,
+	})
+	c.Assert(err, qt.IsNil)
 	markOnlyContextChange(c, original, target, changesOfContext(c, original, target))
 	e.put("request", "Review the revised draft", 2)
 	e.scan(c)
+	e.f.clock.advance(100 * time.Minute)
+	checkRun, found := claimReviewCheck(c, e)
+	c.Assert(found, qt.IsTrue)
+	finishReviewCheck(c, e, checkRun, application.RunOutcome{Pages: 1, Holes: 1})
+	c.Assert(sourceReview(c, e, id).SourceCheck.Status, qt.Equals, application.ReviewSourcePartial)
 	before := identityDetail(c, e, id)
 	pending := changesOfContext(c, original, target)
 	c.Assert(pending.Changes, qt.HasLen, 1)
@@ -161,7 +176,11 @@ func TestPhaseOneUpgradeConnectedWorkspace(t *testing.T) {
 		saved, readErr := e.svc.GetContextItem(bounded(c), e.owner, e.ws, fact.ID, fact.Revision)
 		c.Assert(readErr, qt.IsNil)
 		same(c, saved.Item, fact)
-		c.Assert(saved.Verification, qt.Equals, application.ContextVerificationDue)
+		head, readErr := e.svc.GetContextItem(bounded(c), e.owner, e.ws, fact.ID, 0)
+		c.Assert(readErr, qt.IsNil)
+		same(c, head.Item.Statement, revised)
+		c.Assert(head.Verification, qt.Equals, application.ContextVerificationDue)
+		c.Assert(sourceReview(c, e, id).SourceCheck.Status, qt.Equals, application.ReviewSourcePartial)
 	})
 
 	scope := application.AttentionScope{Kind: "source", ID: e.conn.ID().String()}

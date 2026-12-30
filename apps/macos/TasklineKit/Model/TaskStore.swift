@@ -141,6 +141,8 @@ public final class TaskStore {
 
     /// Called once when the open panel's submitted draft is acknowledged.
     @ObservationIgnored public var onPanelCaptureSaved: (@MainActor (PanelCaptureReceipt) -> Void)?
+    /// Timing hook at the core response, before local projection and notices.
+    @ObservationIgnored public var onCaptureAcknowledged: (@MainActor (String) -> Void)?
 
     public internal(set) var connection: Connection = .connecting
     /// Whether a list was loaded since the app started.

@@ -38,6 +38,7 @@ final class CapturePanelController {
     func show() {
         captureNotice?.orderOut(nil)
         awaitingNotice = nil
+        InteractionTrace.start(.panel)?.wait(for: "panel")
         Metrics.capturePanelRequested()
         let panel = self.panel ?? makePanel()
         model.store.openDraft(.panel)

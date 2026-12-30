@@ -39,6 +39,7 @@ final class TestApp {
         /// One open task, "Water the plants", and in Inbox the proposal of
         /// a task from a source, "Fix the broken login link".
         case proposal
+        case interactions
         /// The demo store of the README screenshots in a language, en or ru
         /// (scripts/seed-store.py demo).
         case demo(String)
@@ -48,6 +49,7 @@ final class TestApp {
             case .tasks(let count): "tasks-\(count)"
             case .states: "states"
             case .proposal: "proposal"
+            case .interactions: "interactions"
             case .demo(let language): "demo-\(language)"
             }
         }

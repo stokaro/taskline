@@ -1,6 +1,16 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "No conflicting values in the saved evidence." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В сохранённых данных нет противоречий."
+          }
+        }
+      }
+    },
     "Follow-up closed after a matching reply." : {
       "localizations" : {
         "ru" : {
