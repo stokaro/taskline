@@ -45,6 +45,7 @@ const (
 type DeliveryKey struct {
 	Workspace  domain.WorkspaceID
 	Channel    domain.ChannelID
+	Digest     bool
 	Occurrence domain.OccurrenceID
 	AlertAt    time.Time
 }
@@ -54,8 +55,9 @@ type DeliveryKey struct {
 type ChannelDelivery struct {
 	DeliveryKey
 	Generation int64
-	Task       domain.TaskID
-	State      domain.DeliveryState
+	DigestPlan
+	Task  domain.TaskID
+	State domain.DeliveryState
 	// Reason is a machine code: why a canceled delivery was not sent, or
 	// the fault of the last failed attempt.
 	Reason   string
@@ -143,6 +145,11 @@ func (s *Service) planWorkspace(ctx context.Context, tx Tx, ws domain.WorkspaceI
 			return planned, err
 		}
 		to := s.target(channels[i])
+		n, err := planDigest(ctx, tx, to, now)
+		if err != nil {
+			return planned, err
+		}
+		planned += n
 		for j := range alerts {
 			if err := planAlert(ctx, tx, to, alerts[j], now); err != nil {
 				return planned, err
@@ -248,6 +255,9 @@ func (s *Service) ClaimChannelDelivery(ctx context.Context, owner domain.Princip
 func (s *Service) decideDelivery(
 	ctx context.Context, tx Tx, d ChannelDelivery, stored StoredChannel, now time.Time,
 ) (channelrouting.Decision, error) {
+	if d.Digest {
+		return decideDigest(ctx, tx, s.target(stored), d, now)
+	}
 	if now.Sub(d.AlertAt) > MaxAlertAge() {
 		return channelrouting.Decision{Verdict: channelrouting.VerdictRefuse, Refusal: DeliveryExpired}, nil
 	}

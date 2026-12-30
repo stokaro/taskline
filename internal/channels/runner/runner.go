@@ -116,7 +116,7 @@ func New(cfg Config) *Runner {
 // sends what is due every [SendInterval], and one consumer for each
 // channel that takes updates, which waits for that channel's updates and
 // starts again when the wait ends. A reminder therefore never waits
-// behind a long poll, nor one channel behind another. A failed step is
+// behind a long poll, and up to twenty polls can run concurrently. A failed step is
 // logged and tried again; Run returns the context's error once every
 // consumer and the sender have stopped.
 func (r *Runner) Run(ctx context.Context) error {
@@ -128,6 +128,7 @@ func (r *Runner) Run(ctx context.Context) error {
 	wg.Go(func() { r.sendLoop(ctx) })
 	// busy holds the channels whose consumer runs; done names a consumer
 	// that ended.
+	next := 0
 	busy := map[domain.ChannelID]bool{}
 	done := make(chan domain.ChannelID)
 	for ctx.Err() == nil {
@@ -135,8 +136,17 @@ func (r *Runner) Run(ctx context.Context) error {
 		if err != nil && ctx.Err() == nil {
 			r.log.LogAttrs(ctx, slog.LevelWarn, "channels not listed", slog.String("error", err.Error()))
 		}
-		for i := range consumed {
-			c := consumed[i]
+		// Rotate the starting point to bound concurrent long polls without
+		// imposing a limit on configured channels or starving the tail.
+		for range consumed {
+			if len(busy) == 20 {
+				break
+			}
+			if next >= len(consumed) {
+				next = 0
+			}
+			c := consumed[next]
+			next++
 			if id := c.Channel.ID(); !busy[id] {
 				busy[id] = true
 				wg.Go(func() { r.consumeOnce(ctx, c, done) })

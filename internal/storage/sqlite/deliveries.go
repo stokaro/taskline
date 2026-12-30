@@ -16,6 +16,9 @@ const deliveryColumns = `workspace_id, channel_id, occurrence_id, alert_at, gene
        provider_message, created_at, updated_at`
 
 func (t txn) ChannelDelivery(ctx context.Context, key application.DeliveryKey) (application.ChannelDelivery, bool, error) {
+	if key.Digest {
+		return t.readDigest(ctx, key)
+	}
 	d, err := scanDelivery(t.tx.QueryRowContext(ctx,
 		`SELECT `+deliveryColumns+` FROM channel_deliveries
 		  WHERE workspace_id = ? AND channel_id = ? AND occurrence_id = ? AND alert_at = ?`,
@@ -29,14 +32,24 @@ func (t txn) ChannelDelivery(ctx context.Context, key application.DeliveryKey) (
 func (t txn) OpenChannelDeliveries(
 	ctx context.Context, ws domain.WorkspaceID, state domain.DeliveryState, by time.Time, limit int,
 ) ([]application.ChannelDelivery, error) {
-	return queryAll(ctx, t.tx, "list channel deliveries", scanDelivery,
+	alerts, err := queryAll(ctx, t.tx, "list channel deliveries", scanDelivery,
 		`SELECT `+deliveryColumns+` FROM channel_deliveries
 		  WHERE workspace_id = ? AND state = ? AND not_before <= ?
 		  ORDER BY not_before, channel_id, occurrence_id LIMIT ?`,
 		ws.String(), string(state), formatTime(by), limit)
+	if err != nil {
+		return nil, err
+	}
+	digests, err := queryAll(ctx, t.tx, "list due context digests", scanDigest,
+		`SELECT `+digestColumns+` FROM context_digests WHERE workspace_id=? AND state=? AND not_before<=?
+		ORDER BY not_before, channel_id LIMIT ?`, ws.String(), string(state), formatTime(by), limit-len(alerts))
+	return append(alerts, digests...), err
 }
 
 func (t txn) SaveChannelDelivery(ctx context.Context, d application.ChannelDelivery) error {
+	if d.Digest {
+		return t.saveDigest(ctx, d)
+	}
 	_, err := t.tx.ExecContext(ctx,
 		`INSERT INTO channel_deliveries (`+deliveryColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		 ON CONFLICT (workspace_id, channel_id, occurrence_id, alert_at) DO UPDATE

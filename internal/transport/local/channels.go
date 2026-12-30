@@ -179,6 +179,7 @@ func checkToken(t ipc.Token) error {
 func addChannelCommand(p *ipc.AddChannelParams) (application.AddChannel, []error) {
 	cmd := application.AddChannel{
 		Name: p.Name, Kind: domain.ChannelKind(p.Kind), Direction: domain.ChannelDirection(p.Direction),
+		Digest:  domain.DigestCadence(p.Digest),
 		Content: domain.ContentLevel(p.ContentLevel), MinUrgency: domain.Urgency(p.MinUrgency), TimeZone: p.TimeZone,
 	}
 	var errs []error
@@ -368,6 +369,7 @@ func (s *Server) updateChannel(ctx context.Context, actor application.Actor, par
 		Name:       patchOf(p.Name, same[string]),
 		Direction:  patchOf(p.Direction, func(v ipc.ChannelDirection) domain.ChannelDirection { return domain.ChannelDirection(v) }),
 		Content:    patchOf(p.ContentLevel, func(v ipc.ContentLevel) domain.ContentLevel { return domain.ContentLevel(v) }),
+		Digest:     patchOf(p.Digest, func(v ipc.DigestCadence) domain.DigestCadence { return domain.DigestCadence(v) }),
 		MinUrgency: patchOf(p.MinUrgency, func(v ipc.Urgency) domain.Urgency { return domain.Urgency(v) }),
 		Grace:      patchOf(p.GraceSeconds, graceOf),
 		TimeZone:   patchOf(p.TimeZone, same[string]),

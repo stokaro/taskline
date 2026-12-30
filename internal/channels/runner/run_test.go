@@ -3,6 +3,7 @@ package runner_test
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -112,5 +113,44 @@ func TestRunSendsWhileItWaitsForUpdates(t *testing.T) {
 		c.Assert(tl.polls["first"], qt.DeepEquals, want, qt.Commentf("a poll of 25 s, then a second's pause"))
 		c.Assert(tl.polls["second"], qt.DeepEquals, want, qt.Commentf("the second channel polls beside the first"))
 		c.Assert(tl.leased, qt.Equals, 6, qt.Commentf("each poll takes the lease first"))
+	})
+}
+
+func TestRunRotatesMoreChannelsThanConcurrentPolls(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		c := qt.New(t)
+		f := newFixture(c)
+		tl := &timeline{polls: map[string][]time.Duration{}, start: clock.Real{}.Now()}
+		secrets := channels.NewMemorySecrets()
+		for i := range 24 {
+			ch := f.channel
+			rec := ch.Channel.Record()
+			var err error
+			rec.ID, err = domain.ParseChannelID(fmt.Sprintf("0c000000-0000-4000-8000-%012d", i+1))
+			c.Assert(err, qt.IsNil)
+			ch.Channel, err = domain.RestoreChannel(rec)
+			c.Assert(err, qt.IsNil)
+			tl.consumed = append(tl.consumed, ch)
+			c.Assert(secrets.Put(t.Context(), channels.TokenRef(domain.ChannelTelegram, rec.ID), []byte(rec.ID.String())), qt.IsNil)
+		}
+		run := runner.New(runner.Config{
+			Commands: tl, Secrets: secrets, Adapters: []channels.Adapter{&slowBot{t: tl}},
+			Clock: clock.Real{}, Holder: "core test", Random: bytes.NewReader(nil),
+		})
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		stopped := make(chan error, 1)
+		go func() { stopped <- run.Run(ctx) }()
+		synctest.Wait()
+		c.Assert(tl.polls, qt.HasLen, 20)
+		c.Assert(clock.Sleep(t.Context(), clock.Real{}, 27*time.Second), qt.IsNil)
+		synctest.Wait()
+		cancel()
+		c.Assert(<-stopped, qt.ErrorIs, context.Canceled)
+		c.Assert(tl.polls, qt.HasLen, 24)
+		for _, ch := range tl.consumed[20:] {
+			c.Assert(tl.polls[ch.Channel.ID().String()], qt.DeepEquals, []time.Duration{26 * time.Second})
+		}
 	})
 }

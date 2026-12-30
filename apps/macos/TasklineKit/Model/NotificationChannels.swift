@@ -4,12 +4,16 @@ public struct TelegramChannelConfiguration: Equatable, Sendable {
     public var name: String
     public var direction: String
     public var contentLevel: String
+    public var digestCadence: String?
     public var organizationID: String?
 
-    public init(name: String, direction: String, contentLevel: String, organizationID: String?) {
+    public init(
+        name: String, direction: String, contentLevel: String, organizationID: String?, digestCadence: String? = nil
+    ) {
         self.name = name
         self.direction = direction
         self.contentLevel = contentLevel
+        self.digestCadence = digestCadence
         self.organizationID = organizationID
     }
 }
@@ -45,10 +49,21 @@ extension TaskStore {
             kind: "telegram", token: token)
         params.direction = configuration.direction
         params.contentLevel = configuration.contentLevel
+        params.digestCadence = configuration.digestCadence
         if let id = configuration.organizationID {
             params.audience = IPC.AudienceSpec(kind: "bound", organizations: [id])
         }
         _ = try await session.call(.channelsAdd, params, as: IPC.MutationResult.self, timeout: IPC.defaultTimeout)
+    }
+
+    public func setDigestCadence(_ cadence: String, for channel: IPC.Channel) async throws {
+        let session = try await settingsSession()
+        let change = IPC.ChangeChannelParams(
+            workspaceID: try workspace(session), idempotencyKey: Self.newKey(), id: channel.id,
+            expectedRevision: channel.revision)
+        var params = IPC.UpdateChannelParams(change: change)
+        params.digestCadence = .set(cadence)
+        _ = try await session.call(.channelsUpdate, params, as: IPC.MutationResult.self, timeout: IPC.defaultTimeout)
     }
 
     public func changeNotificationChannel(_ channel: IPC.Channel, action: NotificationChannelAction) async throws {

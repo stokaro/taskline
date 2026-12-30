@@ -45,11 +45,15 @@ func contextGaps(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, target d
 	if err := c.citations(ctx, tx, target); err != nil {
 		return nil, err
 	}
+	return c.compact(), nil
+}
+
+func (c *coverageCheck) compact() []ContextGap {
 	if len(c.gaps) > MaxContextGaps {
 		c.gaps = c.gaps[:MaxContextGaps]
 		c.gaps[MaxContextGaps-1] = ContextGap{Reason: omittedDependencies}
 	}
-	return c.gaps, nil
+	return c.gaps
 }
 
 // Include accepted obligations, even if the user has recorded no fact

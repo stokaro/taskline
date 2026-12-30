@@ -338,3 +338,26 @@ func TestDeliveryAgeIsCheckedAgainAtClaim(t *testing.T) {
 	c.Assert(d.Key.AlertAt, qt.Equals, e.clock.Now().Add(-application.MaxAlertAge()))
 	c.Assert(e.states(), qt.DeepEquals, []string{"work-bot canceled expired 0", "work-bot attempted  1"})
 }
+
+func TestDigestClaimPinsPairingAndDirections(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newOutbound(c)
+	opt := func(cmd *application.AddChannel) { cmd.Digest = "daily"; cmd.Content = domain.ContentFull }
+	ch := e.sender("personal", opt)
+	e.sender("second", opt)
+	e.sender("other", opt, func(cmd *application.AddChannel) { cmd.Direction = domain.DirectionInbound })
+	e.sender("legacy")
+	e.mustRecord(domain.GroupContext(e.root("Roadmap").ID()), fact("Deliver soon"))
+	e.mustRecord(domain.TaskContext(e.create("Test flows").Task().ID()), fact("Review tomorrow"))
+	c.Assert(e.plan(), qt.Equals, 2)
+	e.pair(ch, peer())
+	got, ok := e.claim()
+	c.Assert(ok, qt.IsTrue)
+	c.Assert(got.Key.Channel == ch.ID(), qt.IsFalse)
+	c.Assert(got.Key.Digest, qt.IsTrue)
+	c.Assert(got.Message.Text(), qt.Equals, "Taskline digest: 2 changes\n- Roadmap: fact: Deliver soon\n- Test flows: fact: Review tomorrow")
+	e.finish(got, application.DeliveryOutcome{MessageID: "test"})
+	_, ok = e.claim()
+	c.Assert(ok, qt.IsFalse)
+}

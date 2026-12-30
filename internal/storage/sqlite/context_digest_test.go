@@ -1,0 +1,194 @@
+package sqlite_test
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	qt "github.com/frankban/quicktest"
+
+	"github.com/stokaro/taskline/internal/application"
+	"github.com/stokaro/taskline/internal/channelrouting"
+	"github.com/stokaro/taskline/internal/channels"
+	"github.com/stokaro/taskline/internal/channels/runner"
+	"github.com/stokaro/taskline/internal/domain"
+	"github.com/stokaro/taskline/internal/storage/sqlite"
+)
+
+type digestEnv struct {
+	*provenanceEnv
+	bots *fakeBots
+	run  *runner.Runner
+}
+
+func newDigestEnv(c *qt.C) *digestEnv {
+	c.Helper()
+	e := &digestEnv{provenanceEnv: newProvenanceEnv(c), bots: &fakeBots{bots: map[string]*fakeBot{}}}
+	e.svc = e.f.channelService(e.s)
+	e.run = runner.New(runner.Config{
+		Commands: e.svc, Secrets: channels.NewMemorySecrets(), Adapters: []channels.Adapter{e.bots},
+		Clock: e.f.clock, Owner: e.owner.Principal, Holder: "digest test", Random: bytes.NewReader(bytes.Repeat([]byte("digest-entropy-"), 32)),
+	})
+	return e
+}
+
+func (e *digestEnv) addBot(c *qt.C, name string, opts ...func(*domain.NewChannel)) domain.Channel {
+	c.Helper()
+	opts = append([]func(*domain.NewChannel){func(in *domain.NewChannel) { in.Digest = "hourly"; in.Content = domain.ContentFull }}, opts...)
+	ch := e.f.newChannel(e.s, name, opts...)
+	state := domain.NewChannelState()
+	state.Pairing = domain.ChannelPairing{
+		Status: domain.PairingDone, Generation: 2,
+		Peer: domain.ChannelPeer{Conversation: "901", Sender: "901"}, PairedAt: e.f.clock.Now(),
+	}
+	c.Assert(write(c, e.s, func(ctx context.Context, tx application.Tx) error {
+		if err := tx.InsertChannel(ctx, ch); err != nil {
+			return err
+		}
+		return tx.SaveChannelState(ctx, e.ws, ch.ID(), state)
+	}), qt.IsNil)
+	c.Assert(e.run.StoreSecrets(bounded(c), domain.ChannelTelegram, ch.ID(), []byte(name)), qt.IsNil)
+	return ch
+}
+
+func (e *digestEnv) restore(c *qt.C) {
+	c.Helper()
+	path := filepath.Join(c.TempDir(), "digest.sqlite")
+	backUp(c, e.s, path)
+	_, manifest := export(c, e.s)
+	c.Assert(e.s.Close(), qt.IsNil)
+	got, err := sqlite.Restore(bounded(c), path, e.f.options(nil), keepAll)
+	c.Assert(err, qt.IsNil)
+	c.Assert(got.Manifest.Tables["context_changes"], qt.DeepEquals, manifest.Tables["context_changes"])
+	c.Assert(got.Manifest.Tables["context_change_reads"], qt.DeepEquals, manifest.Tables["context_change_reads"])
+	c.Assert(column[int](c, e.f.raw(), "SELECT COUNT(*) FROM channel_states WHERE pairing_status!='unpaired'"), qt.DeepEquals, []int{0})
+	e.s = e.f.open()
+	e.svc = e.f.channelService(e.s)
+}
+
+func (e *digestEnv) plan(c *qt.C, n int) {
+	c.Helper()
+	got, err := e.svc.PlanChannelDeliveries(bounded(c), e.owner.Principal)
+	c.Assert(err, qt.IsNil)
+	c.Assert(got, qt.Equals, n)
+}
+
+func (e *digestEnv) send(c *qt.C) {
+	c.Helper()
+	c.Assert(e.run.SendDue(bounded(c)), qt.IsNil)
+}
+
+func (e *digestEnv) states(c *qt.C) []string {
+	c.Helper()
+	return column[string](c, e.f.raw(), `SELECT c.name||':'||d.state||':'||d.included FROM context_digests d JOIN channels c
+	 ON d.channel_id=c.id ORDER BY d.created_at,c.name`)
+}
+
+func TestContextDigestPerChannelReceiptsAreNeverAcknowledgements(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newDigestEnv(c)
+	e.addBot(c, "home")
+	e.addBot(c, "disabled", func(in *domain.NewChannel) { in.Digest = "" })
+	e.addBot(c, "work", func(in *domain.NewChannel) { in.Audience = domain.BoundAudience(e.acme) })
+	target := domain.TaskContext(reviewTask(c, e.provenanceEnv, "Home review").ID())
+	item := recordContextChange(c, e.provenanceEnv, target, domain.ContextItem{}, "Review pending")
+	recordContextChange(c, e.provenanceEnv, target, item, "Review\npending")
+	recordContextChange(c, e.provenanceEnv, domain.GroupContext(e.work), domain.ContextItem{}, "Private decision")
+	e.plan(c, 2)
+	e.plan(c, 0)
+	e.send(c)
+	c.Assert(e.states(c), qt.DeepEquals, []string{"home:provider_accepted:[1]", "work:provider_accepted:[2]"})
+	for _, tc := range []struct{ name, title, text string }{
+		{"home", "Home review", "Review pending"}, {"work", "Work", "Private decision"},
+	} {
+		sent := e.bots.sent(tc.name)
+		c.Assert(sent, qt.HasLen, 1)
+		c.Assert(sent[0].Message.Kind(), qt.Equals, channelrouting.KindDigest)
+		c.Assert(sent[0].Message.Text(), qt.Equals, "Taskline digest: 1 change\n- "+tc.title+": decision: "+tc.text)
+		c.Assert(sent[0].References, qt.HasLen, 0)
+	}
+	c.Assert(e.bots.sent("disabled"), qt.HasLen, 0)
+	c.Assert(column[int](c, e.f.raw(), "SELECT COUNT(*) FROM context_change_reads"), qt.DeepEquals, []int{0})
+	_, err := e.svc.MarkContextSeen(bounded(c), e.owner, application.MarkContextSeen{
+		Workspace: e.ws, Key: e.f.key(),
+		Target: target, ChangeIDs: []int64{1},
+	})
+	c.Assert(err, qt.ErrorIs, domain.ErrValidation)
+	e.send(c)
+	c.Assert(e.states(c), qt.HasLen, 2)
+	e.restore(c)
+	c.Assert(e.states(c), qt.HasLen, 2)
+	c.Assert(changesOfContext(c, e.provenanceEnv, target).Changes, qt.HasLen, 1)
+}
+
+func TestDigestBoundCadenceAndStaleRetry(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newDigestEnv(c)
+	e.addBot(c, "personal")
+	target := domain.TaskContext(reviewTask(c, e.provenanceEnv, "Follow up").ID())
+	for i := range channelrouting.MaxDigestChanges + 1 {
+		recordContextChange(c, e.provenanceEnv, target, domain.ContextItem{}, fmt.Sprintf("Update %d", i))
+	}
+	e.send(c)
+	c.Assert(e.states(c), qt.DeepEquals, []string{"personal:provider_accepted:[1,2,3,4,5,6,7,8,9,10,11,12]"})
+	c.Assert(strings.Count(e.bots.sent("personal")[0].Message.Text(), "\n- "), qt.Equals, 12)
+	e.f.clock.advance(59 * time.Minute)
+	e.plan(c, 0)
+	e.f.clock.advance(time.Minute)
+	e.bots.bot([]byte("personal")).fail = &channels.FaultError{Code: domain.FaultUnavailable, Op: "send"}
+	e.send(c)
+	c.Assert(e.states(c)[1], qt.Equals, "personal:scheduled:[13]")
+	e.assign(c, target.Task(), 1, domain.TaskOrganization{Assignment: domain.AssignmentExplicit, ID: e.acme})
+	e.f.clock.advance(time.Minute)
+	e.send(c)
+	c.Assert(e.states(c)[1], qt.Equals, "personal:canceled:[13]")
+	c.Assert(e.bots.sent("personal"), qt.HasLen, 1)
+	c.Assert(column[int](c, e.f.raw(), "SELECT COUNT(*) FROM context_change_reads"), qt.DeepEquals, []int{0})
+}
+
+func TestDigestQuietClaimRechecksSeenPolicyAndNewEvidence(t *testing.T) {
+	t.Parallel()
+	for _, action := range []string{"seen", "new", "policy", "restore", "send"} {
+		t.Run(action, func(t *testing.T) {
+			t.Parallel()
+			c := qt.New(t)
+			e := newDigestEnv(c)
+			ch := e.addBot(c, "home", func(in *domain.NewChannel) { in.Quiet = domain.QuietHours{Start: 420, End: 540}; in.TimeZone = "UTC" })
+			target := domain.TaskContext(reviewTask(c, e.provenanceEnv, "Baking").ID())
+			item := recordContextChange(c, e.provenanceEnv, target, domain.ContextItem{}, "Prepare dough")
+			e.send(c)
+			c.Assert(e.states(c), qt.DeepEquals, []string{"home:scheduled:[1]"})
+			c.Assert(e.bots.sent("home"), qt.HasLen, 0)
+			switch action {
+			case "seen":
+				markOnlyContextChange(c, e.provenanceEnv, target, changesOfContext(c, e.provenanceEnv, target))
+			case "new":
+				recordContextChange(c, e.provenanceEnv, target, item, "Cancel order")
+			case "policy":
+				_, err := e.svc.UpdateChannel(bounded(c), e.owner, application.UpdateChannel{
+					Workspace: e.ws, Key: e.f.key(), ID: ch.ID(), ExpectedRevision: 1,
+					Patch: domain.ChannelPatch{Digest: domain.Set(domain.DigestCadence("off"))},
+				})
+				c.Assert(err, qt.IsNil)
+			case "restore":
+				e.restore(c)
+				c.Assert(e.states(c), qt.DeepEquals, []string{"home:canceled:[1]"})
+				return
+			}
+			e.f.clock.advance(time.Hour)
+			e.send(c)
+			if action == "send" {
+				c.Assert(e.states(c), qt.DeepEquals, []string{"home:provider_accepted:[1]"})
+				return
+			}
+			c.Assert(e.states(c), qt.DeepEquals, []string{"home:canceled:[1]"})
+			c.Assert(e.bots.sent("home"), qt.HasLen, 0)
+		})
+	}
+}

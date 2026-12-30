@@ -15,7 +15,7 @@ import (
 // channelColumns are the settings of a channel, then its state, as
 // scanChannel reads them from channelFrom.
 const (
-	channelColumns = `c.id, c.workspace_id, c.revision, c.name, c.kind, c.direction, c.paused, c.content_level, c.min_urgency,
+	channelColumns = `c.id, c.workspace_id, c.revision, c.name, c.kind, c.direction, c.paused, c.content_level, c.min_urgency,c.digest_cadence,
        c.grace_seconds, c.quiet_start, c.quiet_end, c.time_zone, c.audience, c.audience_personal, c.owner_id, c.created_at,
        c.updated_at, c.updated_by,
        s.pairing_status, s.pairing_code_hash, s.pairing_expires_at, s.peer_conversation, s.peer_sender,
@@ -76,10 +76,10 @@ func (t txn) Channels(ctx context.Context, ws domain.WorkspaceID) ([]application
 func (t txn) InsertChannel(ctx context.Context, c domain.Channel) error {
 	r := c.Record()
 	_, err := t.tx.ExecContext(ctx,
-		`INSERT INTO channels (id, workspace_id, revision, name, kind, direction, paused, content_level, min_urgency,
+		`INSERT INTO channels (id, workspace_id, revision, name, kind, direction, paused, content_level, min_urgency,digest_cadence,
 		        grace_seconds, quiet_start, quiet_end, time_zone, audience, audience_personal, owner_id, created_at, updated_at,
 		        updated_by)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		append([]any{r.ID.String(), r.WorkspaceID.String()}, channelArgs(r)...)...)
 	if err != nil {
 		return insertRow("channel", r.ID.String(), err)
@@ -102,7 +102,8 @@ func channelArgs(r domain.ChannelRecord) []any {
 		quietStart, quietEnd = sql.NullInt64{Int64: int64(r.Quiet.Start), Valid: true}, sql.NullInt64{Int64: int64(r.Quiet.End), Valid: true}
 	}
 	return []any{
-		int64(r.Revision), r.Name.String(), string(r.Kind), string(r.Direction), r.Paused, string(r.Content), string(r.MinUrgency),
+		int64(r.Revision), r.Name.String(), string(r.Kind), string(r.Direction), r.Paused, string(r.Content),
+		string(r.MinUrgency), string(r.Digest),
 		int64(r.Grace / time.Second), quietStart, quietEnd, nullable(r.TimeZone), string(r.Audience.Kind), r.Audience.Personal,
 		r.Owner.String(), formatTime(r.CreatedAt), formatTime(r.UpdatedAt), r.UpdatedBy.String(),
 	}
@@ -111,7 +112,7 @@ func channelArgs(r domain.ChannelRecord) []any {
 func (t txn) UpdateChannel(ctx context.Context, c domain.Channel, expected domain.Revision) error {
 	r := c.Record()
 	res, err := t.tx.ExecContext(ctx,
-		`UPDATE channels SET revision = ?, name = ?, kind = ?, direction = ?, paused = ?, content_level = ?, min_urgency = ?,
+		`UPDATE channels SET revision = ?, name = ?, kind = ?, direction = ?, paused = ?, content_level = ?, min_urgency = ?,digest_cadence=?,
 		        grace_seconds = ?, quiet_start = ?, quiet_end = ?, time_zone = ?, audience = ?, audience_personal = ?, owner_id = ?,
 		        created_at = ?, updated_at = ?, updated_by = ?
 		  WHERE workspace_id = ? AND id = ? AND revision = ?`,
@@ -246,6 +247,7 @@ func parseOptionalTime(s sql.NullString) (time.Time, error) {
 // channelRow is a channel as its row and the row of its state hold it,
 // before its organizations are known.
 type channelRow struct {
+	digest                                                                                            string
 	id, ws, name, kind, direction, content, urgency, audience, owner, createdAt, updatedAt, updatedBy string
 	revision, grace                                                                                   int64
 	paused, audiencePersonal                                                                          bool
@@ -261,7 +263,7 @@ type channelRow struct {
 
 func scanChannel(row scanner) (channelRow, error) {
 	var r channelRow
-	err := row.Scan(&r.id, &r.ws, &r.revision, &r.name, &r.kind, &r.direction, &r.paused, &r.content, &r.urgency, &r.grace,
+	err := row.Scan(&r.id, &r.ws, &r.revision, &r.name, &r.kind, &r.direction, &r.paused, &r.content, &r.urgency, &r.digest, &r.grace,
 		&r.quietStart, &r.quietEnd, &r.zone, &r.audience, &r.audiencePersonal, &r.owner, &r.createdAt, &r.updatedAt, &r.updatedBy,
 		&r.status, &r.codeHash, &r.expiresAt, &r.conversation, &r.sender, &r.pairedAt, &r.generation, &r.offset, &r.leaseOwner,
 		&r.leaseUntil,
@@ -301,7 +303,8 @@ func (r channelRow) record(orgs []string) (domain.ChannelRecord, error) {
 	rec := domain.ChannelRecord{
 		Revision: domain.Revision(r.revision), Kind: domain.ChannelKind(r.kind), Direction: domain.ChannelDirection(r.direction),
 		Paused: r.paused, Content: domain.ContentLevel(r.content), MinUrgency: domain.Urgency(r.urgency),
-		Grace: time.Duration(r.grace) * time.Second, TimeZone: r.zone.String,
+		Digest: domain.DigestCadence(r.digest),
+		Grace:  time.Duration(r.grace) * time.Second, TimeZone: r.zone.String,
 		Audience: domain.ChannelAudience{Kind: domain.AudienceKind(r.audience), Personal: r.audiencePersonal},
 	}
 	if r.quietStart.Valid {

@@ -24,6 +24,7 @@ type channelDoc struct {
 	Direction        string    `json:"direction"`
 	Paused           bool      `json:"paused,omitzero"`
 	ContentLevel     string    `json:"content_level"`
+	Digest           string    `json:"digest_cadence,omitzero"`
 	MinUrgency       string    `json:"min_urgency"`
 	GraceSeconds     int64     `json:"grace_seconds,omitzero"`
 	QuietStart       *int      `json:"quiet_start,omitzero"`
@@ -50,7 +51,7 @@ func encodeChannel(e ChannelEntity) ([]byte, error) {
 	d := channelDoc{
 		ID: r.ID.String(), WorkspaceID: r.WorkspaceID.String(), Revision: int64(r.Revision), Name: r.Name.String(),
 		Kind: string(r.Kind), Direction: string(r.Direction), Paused: r.Paused, ContentLevel: string(r.Content),
-		MinUrgency: string(r.MinUrgency), GraceSeconds: int64(r.Grace / time.Second), TimeZone: r.TimeZone,
+		Digest: string(r.Digest), MinUrgency: string(r.MinUrgency), GraceSeconds: int64(r.Grace / time.Second), TimeZone: r.TimeZone,
 		Audience: string(r.Audience.Kind), AudiencePersonal: r.Audience.Personal, Owner: r.Owner.String(),
 		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, UpdatedBy: r.UpdatedBy.String(),
 		PairingStatus: string(p.Status), PairingExpiresAt: p.ExpiresAt, PeerConversation: p.Peer.Conversation,
@@ -85,7 +86,8 @@ func restoreChannelDoc(b []byte) (ChannelEntity, error) {
 	r := domain.ChannelRecord{
 		Revision: domain.Revision(d.Revision), Kind: domain.ChannelKind(d.Kind), Direction: domain.ChannelDirection(d.Direction),
 		Paused: d.Paused, Content: domain.ContentLevel(d.ContentLevel), MinUrgency: domain.Urgency(d.MinUrgency),
-		Grace: time.Duration(d.GraceSeconds) * time.Second, TimeZone: d.TimeZone,
+		Digest: domain.DigestCadence(d.Digest),
+		Grace:  time.Duration(d.GraceSeconds) * time.Second, TimeZone: d.TimeZone,
 		Audience:  domain.ChannelAudience{Kind: domain.AudienceKind(d.Audience), Personal: d.AudiencePersonal},
 		CreatedAt: d.CreatedAt, UpdatedAt: d.UpdatedAt,
 	}

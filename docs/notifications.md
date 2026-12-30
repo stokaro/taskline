@@ -105,6 +105,14 @@ Each digest records its exact included change IDs, context/evidence revisions, e
 
 Before sending, revalidate permissions, current evidence/context revision and whether the change is still material. An obsolete planned digest is replaced or canceled rather than sending superseded advice. An unchanged check creates no new digest or notification. Source coverage and interpretation lag accompany a briefing when they limit its conclusions. An unavailable source produces a coalesced actionable status, not a repeated alert per failed scan. See [Refresh and reconciliation](refresh-and-reconciliation.md).
 
+### Delivery of context changes
+
+A new channel defaults to off. Hourly, daily and weekly are elapsed intervals of 1, 24 and 168 hours. The first eligible page may go out immediately. Quiet hours defer a batch in the channel's time zone. The reminder urgency and grace settings apply to occurrences. A digest never delays an occurrence behind a pending digest. A channel can have only one open batch. Completed attempts, cancellations and batches with no permitted entries all respect the minimum interval before another batch.
+
+The runner considers up to twelve unseen, unsuppressed, due changes at a time. It rotates past inaccessible entries and revisits them after wrapping. Generic messages contain only the permitted count, title-only messages name the target, and full messages can include a verified fact or a prompt for review. Each line is bounded separately so every included ID has a place. Changes delivered to an overlapping channel stay eligible here. Accepted and indeterminate outcomes prevent automatic resubmission as a new batch on the same channel.
+
+The ordinary delivery runner claims a batch immediately before sending, checks the pairing and channel revision, recomputes the permitted content from the exact selected IDs and cancels if membership changed. A subsequent change, Mark Seen, a hold, removal, or a narrower audience can prevent a deferred or retried send. Attempts use the same durable retry and health reporting as reminders. No digest creates a task action or a read acknowledgement.
+
 ## Mandatory verification
 
 Fake-clock tests cover date-only vs timed deadlines, DST gaps/folds, timezone changes, sleep recovery, quiet hours, snooze/end snooze, task completion and stale callback generation. Adapter contracts cover permission denial, duplicate updates, network ambiguity, rate limits, invalid token/subscription, device revocation and no alerts after access loss. Follow-up fixtures preserve reminder caps and distinguish condition satisfaction from alert acknowledgement. Digest fixtures cover omitted changes, failed/ambiguous delivery, concurrent context edits, generation replay and unchanged `ContextSeen` after delivery. Native UI tests exercise notification actions; browser tests exercise service workers; provider acceptance is not tested as proof of attention.

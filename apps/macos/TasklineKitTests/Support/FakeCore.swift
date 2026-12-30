@@ -53,6 +53,8 @@ final class FakeCore: Sendable {
         /// The workspace's organizations (FakeCore+Shelf.swift).
         var organizations: [IPC.Organization] = []
         var references = FakeReferences()
+        var channelRequest: Data?
+        var channelList = Data(#"{"channels":[]}"#.utf8)
         var sourcePlan = Data(#"{"schedules":[]}"#.utf8)
         var proposalAnalysis = Data(#"{"state":"unavailable"}"#.utf8)
         var analysisRequests: [IPC.ProposalAnalysisParams] = []
@@ -177,6 +179,24 @@ final class FakeCore: Sendable {
             if let result = try Self.shelfMethod(method, params, decoder, &state) { return result }
             if let result = try Self.referenceMethod(method, params, decoder, &state) { return result }
             switch method {
+            case IPC.Method.channelsList.rawValue:
+                return state.channelList
+            case IPC.Method.channelsAdd.rawValue, IPC.Method.channelsUpdate.rawValue,
+                IPC.Method.channelsPause.rawValue, IPC.Method.channelsRemove.rawValue:
+                state.channelRequest = params
+                let reply = IPC.MutationResult(
+                    outcome: .applied, replayed: nil, command: method, commitSeq: state.seq,
+                    affected: [], task: nil, refetch: nil)
+                return try JSONEncoder.ipc.encode(reply)
+            case IPC.Method.channelsTest.rawValue:
+                state.channelRequest = params
+                return Data(#"{"ok":false,"fault":"blocked"}"#.utf8)
+            case IPC.Method.channelsPair.rawValue:
+                let page = try decoder.decode(IPC.ListChannelsResult.self, from: state.channelList)
+                guard let channel = page.channels.first else { throw LostReply() }
+                let result = IPC.PairChannelResult(
+                    channel: channel, code: "synthetic", expiresAt: channel.updatedAt, commitSeq: state.seq)
+                return try JSONEncoder.ipc.encode(result)
             case IPC.Method.sourcesList.rawValue:
                 let query = try decoder.decode([String: String].self, from: params)
                 guard query.count == 2, query["workspace_id"] == Self.workspace,

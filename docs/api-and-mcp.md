@@ -302,7 +302,7 @@ The `proposals_list`, `proposals_accept`, `proposals_attach`, and `proposals_dis
 ## Notification channel administration
 
 The local `channels.*` methods manage [notification channels](notifications.md#notification-channels-increment-1c).
-`channels.list` returns channel settings, revision, pairing state, and independent receive and send health.
+`channels.list` returns channel settings, revision, pairing state, and independent receive and send health. For `channels.add` and `channels.update`, `digest_cadence` accepts `off`, `hourly`, `daily` or `weekly`. Omission on creation keeps delivery off. Omission on update preserves the setting. The CLI exposes `--digest` and the native notification channel settings expose Context Digest. Each requires outbound delivery and successful pairing before a digest can leave. A context card and `context.changes` may include `gaps` with `reason` and available `provider`, `resource` and `checked_at` fields.
 Use `channels.add`, `channels.update`, `channels.pause`, `channels.resume`, `channels.unpair`, and `channels.remove` for changes.
 Updates and removals use the channel ID and expected revision. `channels.pair` returns a short-lived code for the owner to give to the intended chat, and `channels.test` checks whether the provider recognizes the token. For an explicit test message, pass `deliver: true` with the displayed `expected_revision` and `pairing_generation`. The helper sends one synthetic message to the paired outbound chat. The helper attempts delivery once and reports ambiguous responses.
 `channels.set_token` replaces the stored token. The core redacts the token from replies, logs, and exports.

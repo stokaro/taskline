@@ -339,6 +339,9 @@ type ReadTx interface {
 	// ChannelDelivery returns the delivery with the key, and whether
 	// there is one.
 	ChannelDelivery(ctx context.Context, key DeliveryKey) (ChannelDelivery, bool, error)
+	// DigestCandidates selects an unseen page, or rechecks a fixed manifest without exposing it.
+	DigestCandidates(ctx context.Context, q DigestQuery) ([]ContextChange, error)
+
 	// OpenChannelDeliveries returns up to limit deliveries of ws in the
 	// state, scheduled or attempted, whose next decision is due at or
 	// before by, the earliest first.

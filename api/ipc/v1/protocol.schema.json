@@ -132,6 +132,9 @@
         "content_level": {
           "$ref": "#/$defs/ContentLevel"
         },
+        "digest_cadence": {
+          "$ref": "#/$defs/DigestCadence"
+        },
         "direction": {
           "$ref": "#/$defs/ChannelDirection"
         },
@@ -1025,6 +1028,9 @@
         "created_at": {
           "format": "date-time",
           "type": "string"
+        },
+        "digest_cadence": {
+          "$ref": "#/$defs/DigestCadence"
         },
         "direction": {
           "$ref": "#/$defs/ChannelDirection"
@@ -2870,6 +2876,15 @@
       ],
       "type": "object"
     },
+    "DigestCadence": {
+      "enum": [
+        "off",
+        "hourly",
+        "daily",
+        "weekly"
+      ],
+      "type": "string"
+    },
     "DismissProposalParams": {
       "additionalProperties": false,
       "properties": {
@@ -3847,7 +3862,6 @@
           "items": {
             "$ref": "#/$defs/Channel"
           },
-          "maxItems": 20,
           "type": "array"
         }
       },
@@ -7620,6 +7634,16 @@
             },
             {
               "$ref": "#/$defs/ContentLevel"
+            }
+          ]
+        },
+        "digest_cadence": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/DigestCadence"
             }
           ]
         },

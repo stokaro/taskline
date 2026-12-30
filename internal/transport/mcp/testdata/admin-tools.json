@@ -52,6 +52,16 @@
           ],
           "type": "string"
         },
+        "digest_cadence": {
+          "description": "Opt in to context change digests. Off by default.",
+          "enum": [
+            "off",
+            "hourly",
+            "daily",
+            "weekly"
+          ],
+          "type": "string"
+        },
         "direction": {
           "description": "inbound: the channel takes messages. outbound: it sends notifications. both: it does both.",
           "enum": [
@@ -222,6 +232,16 @@
             },
             "created_at": {
               "format": "date-time",
+              "type": "string"
+            },
+            "digest_cadence": {
+              "description": "Opt in to context change digests. Off by default.",
+              "enum": [
+                "off",
+                "hourly",
+                "daily",
+                "weekly"
+              ],
               "type": "string"
             },
             "direction": {
@@ -572,7 +592,7 @@
       "openWorldHint": false,
       "readOnlyHint": true
     },
-    "description": "Lists the notification channels of the workspace by name, at most 20, each with its settings, whether it is paused, its pairing, the health of taking and of sending messages, and the updates it refused. No answer contains a token or a pairing code.",
+    "description": "Lists the notification channels of the workspace by name, each with its settings, whether it is paused, its pairing, the health of taking and of sending messages, and the updates it refused. No answer contains a token or a pairing code.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -633,6 +653,16 @@
               },
               "created_at": {
                 "format": "date-time",
+                "type": "string"
+              },
+              "digest_cadence": {
+                "description": "Opt in to context change digests. Off by default.",
+                "enum": [
+                  "off",
+                  "hourly",
+                  "daily",
+                  "weekly"
+                ],
                 "type": "string"
               },
               "direction": {
@@ -921,7 +951,6 @@
             ],
             "type": "object"
           },
-          "maxItems": 20,
           "type": "array"
         }
       },
@@ -1008,6 +1037,16 @@
             },
             "created_at": {
               "format": "date-time",
+              "type": "string"
+            },
+            "digest_cadence": {
+              "description": "Opt in to context change digests. Off by default.",
+              "enum": [
+                "off",
+                "hourly",
+                "daily",
+                "weekly"
+              ],
               "type": "string"
             },
             "direction": {
@@ -1438,6 +1477,16 @@
             },
             "created_at": {
               "format": "date-time",
+              "type": "string"
+            },
+            "digest_cadence": {
+              "description": "Opt in to context change digests. Off by default.",
+              "enum": [
+                "off",
+                "hourly",
+                "daily",
+                "weekly"
+              ],
               "type": "string"
             },
             "direction": {
@@ -1900,6 +1949,16 @@
               "format": "date-time",
               "type": "string"
             },
+            "digest_cadence": {
+              "description": "Opt in to context change digests. Off by default.",
+              "enum": [
+                "off",
+                "hourly",
+                "daily",
+                "weekly"
+              ],
+              "type": "string"
+            },
             "direction": {
               "enum": [
                 "inbound",
@@ -2360,6 +2419,16 @@
               "format": "date-time",
               "type": "string"
             },
+            "digest_cadence": {
+              "description": "Opt in to context change digests. Off by default.",
+              "enum": [
+                "off",
+                "hourly",
+                "daily",
+                "weekly"
+              ],
+              "type": "string"
+            },
             "direction": {
               "enum": [
                 "inbound",
@@ -2786,6 +2855,16 @@
             },
             "created_at": {
               "format": "date-time",
+              "type": "string"
+            },
+            "digest_cadence": {
+              "description": "Opt in to context change digests. Off by default.",
+              "enum": [
+                "off",
+                "hourly",
+                "daily",
+                "weekly"
+              ],
               "type": "string"
             },
             "direction": {
@@ -3278,6 +3357,16 @@
               "format": "date-time",
               "type": "string"
             },
+            "digest_cadence": {
+              "description": "Opt in to context change digests. Off by default.",
+              "enum": [
+                "off",
+                "hourly",
+                "daily",
+                "weekly"
+              ],
+              "type": "string"
+            },
             "direction": {
               "enum": [
                 "inbound",
@@ -3673,6 +3762,16 @@
           ],
           "type": "string"
         },
+        "digest_cadence": {
+          "description": "Opt in to context change digests. Off by default.",
+          "enum": [
+            "off",
+            "hourly",
+            "daily",
+            "weekly"
+          ],
+          "type": "string"
+        },
         "direction": {
           "description": "inbound: the channel takes messages. outbound: it sends notifications. both: it does both.",
           "enum": [
@@ -3850,6 +3949,16 @@
             },
             "created_at": {
               "format": "date-time",
+              "type": "string"
+            },
+            "digest_cadence": {
+              "description": "Opt in to context change digests. Off by default.",
+              "enum": [
+                "off",
+                "hourly",
+                "daily",
+                "weekly"
+              ],
               "type": "string"
             },
             "direction": {

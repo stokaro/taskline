@@ -570,3 +570,59 @@ func TestReplayedContextResults(t *testing.T) {
 		e.store.mu.Unlock()
 	}
 }
+
+func TestCoverageIncludesBoundedGroupAndLinkedProposalDependencies(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newEnv(c)
+	group := e.root("Daily")
+	target := domain.GroupContext(group.ID())
+	for range application.MaxSnapshotObligations {
+		e.addIn(group.ID(), domain.Patch[domain.TaskID]{}, "Follow up")
+	}
+	c.Assert(e.unseen(target, 1).Gaps, qt.HasLen, 0)
+	e.addIn(group.ID(), domain.Patch[domain.TaskID]{}, "Overflow")
+	c.Assert(e.unseen(target, 1).Gaps, qt.DeepEquals, []application.ContextGap{{Reason: "more"}})
+	k := e.collectIssues(issue("a", 1), issue("b", 1))
+	k.add(issue("c", 2), issue("d", 2))
+	k.add(issue("e", 3))
+	first, err := e.accept(k.pending("a"))
+	c.Assert(err, qt.IsNil)
+	task := first.Task()
+	for _, id := range []string{"b", "c", "d", "e"} {
+		before := e.unseen(domain.TaskContext(task.ID()), 1)
+		c.Assert(before.Gaps[0].Reason, qt.Equals, "unchecked")
+		for _, gap := range before.Gaps {
+			c.Assert(gap.Reason, qt.Not(qt.Equals), "more")
+		}
+		res, err := e.attach(k.pending(id), task)
+		c.Assert(err, qt.IsNil)
+		task = res.Task()
+	}
+	c.Assert(e.unseen(domain.TaskContext(task.ID()), 1).Gaps[0].Reason, qt.Equals, "more")
+}
+
+func TestCoverageReportsScheduleStatesAndHidesRemovedSources(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newEnv(c)
+	k := e.collectIssues(issue("one", 1))
+	target := domain.TaskContext(e.create("Prepare").Task().ID())
+	e.mustRecord(target, fact("Statement", k.ref("one")))
+	k.completed(application.CoverageComplete)
+	e.clock.advance(time.Minute)
+	e.process(1)
+	e.process(1)
+	key := progressKey{k.conn.ID(), sourceResource}
+	sc := application.SourceSchedule{Workspace: e.ws, Connection: k.conn.ID(), Resource: sourceResource}
+	e.store.state.collection.schedules = map[progressKey]application.SourceSchedule{key: sc}
+	c.Assert(e.unseen(target, 1).Gaps[0].Reason, qt.Equals, "paused")
+	sc.Enabled, sc.Dirty = true, true
+	e.store.state.collection.schedules[key] = sc
+	c.Assert(e.unseen(target, 1).Gaps[0].Reason, qt.Equals, "queued")
+	sc.Dirty = false
+	e.store.state.collection.schedules[key] = sc
+	c.Assert(e.unseen(target, 1).Gaps, qt.HasLen, 0)
+	delete(e.store.state.routing.connections, k.conn.ID())
+	c.Assert(e.unseen(target, 1).Gaps, qt.DeepEquals, []application.ContextGap{{Reason: "unavailable"}})
+}

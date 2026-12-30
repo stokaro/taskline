@@ -229,7 +229,8 @@ CREATE TABLE channels (
     owner_id          TEXT    NOT NULL REFERENCES principals (id),
     created_at        TEXT    NOT NULL,
     updated_at        TEXT    NOT NULL,
-    updated_by        TEXT    NOT NULL REFERENCES principals (id),
+    updated_by        TEXT    NOT NULL REFERENCES principals (id), digest_cadence TEXT NOT NULL DEFAULT ''
+    CHECK (digest_cadence IN ('', 'off', 'hourly', 'daily', 'weekly')),
     CHECK ((quiet_start IS NULL) = (quiet_end IS NULL)),
     CHECK (quiet_start IS NULL OR (quiet_start <> quiet_end AND time_zone IS NOT NULL)),
     CHECK (audience = 'organizations' OR audience_personal = 0),
@@ -329,6 +330,29 @@ CREATE TABLE context_changes (
     FOREIGN KEY (workspace_id, source_evidence_id, source_revision)
         REFERENCES source_evidence_revisions (workspace_id, evidence_id, revision)
 ) STRICT;
+
+CREATE TABLE context_digests (
+    workspace_id TEXT NOT NULL,
+    channel_id TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    generation INTEGER NOT NULL CHECK (generation >= 1),
+    policy_revision INTEGER NOT NULL CHECK (policy_revision > 0),
+    considered TEXT NOT NULL CHECK (json_type(considered) = 'array' AND json_array_length(considered) BETWEEN 1 AND 12),
+    included TEXT NOT NULL CHECK (json_type(included) = 'array' AND json_array_length(included) <= 12),
+    last_considered INTEGER NOT NULL CHECK (last_considered > 0),
+    state TEXT NOT NULL CHECK (state IN ('scheduled','attempted','provider_accepted','failed','unknown','canceled')),
+    reason TEXT CHECK (reason IS NULL OR (length(reason) BETWEEN 1 AND 32 AND reason NOT GLOB '*[^a-z_]*')),
+    attempts INTEGER NOT NULL CHECK (attempts BETWEEN 0 AND 3),
+    not_before TEXT NOT NULL,
+    provider_message TEXT CHECK (provider_message IS NULL OR length(provider_message) BETWEEN 1 AND 128),
+    updated_at TEXT NOT NULL,
+    CHECK (state = 'canceled' OR json_array_length(included) > 0),
+    CHECK (state NOT IN ('canceled','failed') OR reason IS NOT NULL),
+    CHECK (state NOT IN ('attempted','provider_accepted','failed','unknown') OR attempts >= 1),
+    CHECK (provider_message IS NULL OR state = 'provider_accepted'),
+    PRIMARY KEY (workspace_id,channel_id,created_at),
+    FOREIGN KEY (workspace_id,channel_id) REFERENCES channels (workspace_id,id) ON DELETE CASCADE
+) STRICT, WITHOUT ROWID;
 
 CREATE TABLE context_feedback (
     sequence        INTEGER PRIMARY KEY AUTOINCREMENT CHECK (sequence >= 1),
@@ -1443,11 +1467,16 @@ CREATE INDEX command_receipts_by_result_entity ON command_receipts (workspace_id
 CREATE UNIQUE INDEX command_receipts_key
     ON command_receipts (authority_lineage, actor_id, ifnull(client_id, ''), idempotency_key);
 
+CREATE INDEX context_changes_by_item ON context_changes(workspace_id,item_id,sequence);
+
 CREATE UNIQUE INDEX context_changes_by_source_revision
     ON context_changes (workspace_id, item_id, item_revision, source_evidence_id, source_revision)
     WHERE source_revision IS NOT NULL;
 
 CREATE INDEX context_changes_by_target ON context_changes (workspace_id, target_kind, target_id, sequence);
+
+CREATE INDEX context_digests_open ON context_digests(workspace_id,state,not_before)
+    WHERE state IN ('scheduled','attempted');
 
 CREATE INDEX context_feedback_by_change
     ON context_feedback (workspace_id, principal_id, change_sequence, sequence DESC);
