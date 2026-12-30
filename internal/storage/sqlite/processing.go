@@ -18,12 +18,16 @@ const pendingEvidence = ` FROM effect_outbox w
  AND w.not_before<=?2 AND w.created_at<=?3 AND COALESCE(s.enabled,1)=1`
 
 func (t txn) DueEvidence(ctx context.Context, ws domain.WorkspaceID, now time.Time, limit int) ([]string, error) {
-	return queryAll(ctx, t.tx, "select pending source changes", func(row scanner) (string, error) {
-		var id string
-		err := row.Scan(&id)
-		return id, err
-	}, `SELECT w.id`+pendingEvidence+` ORDER BY w.not_before,w.created_at,w.id LIMIT ?4`,
-		ws.String(), formatTime(now), formatTime(now.Add(-application.ProcessingDebounce)), limit)
+	const query = `SELECT w.id` + pendingEvidence + ` ORDER BY w.not_before,w.created_at,w.id LIMIT ?4`
+	cutoff := now.Add(-application.ProcessingDebounce)
+	return queryAll(ctx, t.tx, "select pending source changes", scanEffectID, query,
+		ws.String(), formatTime(now), formatTime(cutoff), limit)
+}
+
+func scanEffectID(row scanner) (string, error) {
+	var id string
+	err := row.Scan(&id)
+	return id, err
 }
 
 func (t txn) EvidenceWork(ctx context.Context, ws domain.WorkspaceID, id string, now time.Time) (application.EvidenceWork, bool, error) {

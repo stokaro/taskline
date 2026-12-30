@@ -1,6 +1,7 @@
 package sqlite_test
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"testing"
@@ -330,4 +331,30 @@ func TestRuleRecheckDuringMaterialProcessingRetainsExplicitIntent(t *testing.T) 
 	c.Assert(e.processing(c).Reconciled, qt.Equals, 4)
 	c.Assert(column[string](c, e.f.raw(), "SELECT outcome FROM flow_evaluations ORDER BY version"),
 		qt.DeepEquals, []string{"ignored", "capture"})
+}
+
+func TestProcessingChecksDebounceAgainAtClaim(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := processingEnv(c)
+	e.put("burst", "Pending", 1)
+	e.scan(c)
+	now := e.f.clock.Now()
+	ready := now.Add(application.ProcessingDebounce)
+	err := e.s.View(bounded(c), func(ctx context.Context, tx application.ReadTx) error {
+		pending, err := tx.DueEvidence(ctx, e.ws, now, 1)
+		c.Assert(err, qt.IsNil)
+		c.Assert(pending, qt.HasLen, 0)
+		due, err := tx.DueEvidence(ctx, e.ws, ready, 1)
+		c.Assert(err, qt.IsNil)
+		c.Assert(due, qt.HasLen, 1)
+		_, ok, err := tx.EvidenceWork(ctx, e.ws, due[0], now)
+		c.Assert(err, qt.IsNil)
+		c.Assert(ok, qt.IsFalse)
+		_, ok, err = tx.EvidenceWork(ctx, e.ws, due[0], ready)
+		c.Assert(err, qt.IsNil)
+		c.Assert(ok, qt.IsTrue)
+		return nil
+	})
+	c.Assert(err, qt.IsNil)
 }
