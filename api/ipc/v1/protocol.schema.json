@@ -2028,6 +2028,9 @@
         "item": {
           "$ref": "#/$defs/ContextItem"
         },
+        "outside_window": {
+          "type": "string"
+        },
         "verification": {
           "$ref": "#/$defs/ContextVerification"
         },
@@ -2190,6 +2193,9 @@
           "maxItems": 12,
           "type": "array"
         },
+        "keep_field": {
+          "type": "string"
+        },
         "kind": {
           "$ref": "#/$defs/ContextItemKind"
         },
@@ -2199,6 +2205,10 @@
         },
         "state": {
           "$ref": "#/$defs/ContextItemState"
+        },
+        "task_revision": {
+          "minimum": 1,
+          "type": "integer"
         },
         "text": {
           "maxLength": 1000,

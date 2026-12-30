@@ -203,11 +203,14 @@ type ReadTx interface {
 		limit int) ([]EvidenceRevision, error)
 	// EvidenceRevision reads the exact snapshot cited by a context item.
 	EvidenceRevision(ctx context.Context, ws domain.WorkspaceID, ref domain.EvidenceRef) (EvidenceRevision, error)
+	// RetainedFields lists fields retained by active decisions on the exact pair of revisions.
+	RetainedFields(ctx context.Context, ws domain.WorkspaceID, task domain.TaskID, revision domain.Revision,
+		ref domain.EvidenceRef) ([]string, error)
 	// ContextItem reads an immutable revision, or the current head when zero.
 	ContextItem(ctx context.Context, ws domain.WorkspaceID, id domain.ContextItemID, rev domain.Revision) (domain.ContextItem, error)
-	// ContextItemIDs lists heads of an exact target after the given ID.
+	// ContextItemIDs lists heads of an exact target after the given ID. A nonzero snapshotAt limits the list to applicable statements.
 	ContextItemIDs(ctx context.Context, ws domain.WorkspaceID, target domain.ContextTarget, after domain.ContextItemID,
-		limit int) ([]domain.ContextItemID, error)
+		limit int, snapshotAt time.Time) ([]domain.ContextItemID, error)
 	// UnseenContextChanges reads one bounded page in its original sequence.
 	UnseenContextChanges(ctx context.Context, q ContextChangeQuery) ([]ContextChange, error)
 	// ContextItemDependents finds only heads that cite the evidence, newest

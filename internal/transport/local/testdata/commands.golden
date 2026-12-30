@@ -138,11 +138,11 @@
 < {"item":{"id":"","revision":0,"statement":{"kind":"","state":"","text":""},"observed_at":"0001-01-01T00:00:00Z","recorded_at":"0001-01-01T00:00:00Z","recorded_by":""},"verification":"due"}
 
 > context_items.list {"workspace_id":"6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b","evidence_id":"cccccccc-0000-4000-8000-000000000001","after_id":"cccccccc-0000-4000-8000-000000000001","limit":2}
-  ListContextItems {Workspace:6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b Target:{task:{u:[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0]} group:{u:[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0]}} Evidence:cccccccc-0000-4000-8000-000000000001 After:cccccccc-0000-4000-8000-000000000001 Limit:2}
+  ListContextItems {Workspace:6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b Target:{task:{u:[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0]} group:{u:[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0]}} Evidence:cccccccc-0000-4000-8000-000000000001 After:cccccccc-0000-4000-8000-000000000001 Limit:2 snapshotAt:{wall:0 ext:0 loc:<nil>}}
 < {"items":[{"item":{"id":"","revision":0,"statement":{"kind":"","state":"","text":""},"observed_at":"0001-01-01T00:00:00Z","recorded_at":"0001-01-01T00:00:00Z","recorded_by":""},"verification":""}],"more":true}
 
 > context_items.record {"workspace_id":"6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b","idempotency_key":"aaaaaaaa-0000-4000-8000-000000000001","task_id":"bbbbbbbb-0000-4000-8000-000000000001","expected_revision":1,"observed_at":"2026-12-01T09:00:00Z","statement":{"kind":"fact","state":"current","text":"Due Friday","evidence":[{"evidence_id":"cccccccc-0000-4000-8000-000000000001","revision":2}]}}
-  RecordContextItem {Workspace:6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b Key:aaaaaaaa-0000-4000-8000-000000000001 ID: Target:{task:{u:[187 187 187 187 0 0 64 0 128 0 0 0 0 0 0 1]} group:{u:[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0]}} Expected:1 Statement:{Kind:fact State:current Text:Due Friday Reason: EffectiveFrom:0001-01-01 00:00:00 +0000 UTC EffectiveUntil:0001-01-01 00:00:00 +0000 UTC Evidence:[{Evidence:cccccccc-0000-4000-8000-000000000001 Revision:2}]} Observed:2026-12-01 09:00:00 +0000 UTC}
+  RecordContextItem {Workspace:6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b Key:aaaaaaaa-0000-4000-8000-000000000001 ID: Target:{task:{u:[187 187 187 187 0 0 64 0 128 0 0 0 0 0 0 1]} group:{u:[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0]}} Expected:1 Statement:{Kind:fact State:current Text:Due Friday Reason: EffectiveFrom:0001-01-01 00:00:00 +0000 UTC EffectiveUntil:0001-01-01 00:00:00 +0000 UTC Evidence:[{Evidence:cccccccc-0000-4000-8000-000000000001 Revision:2}] KeepField: TaskRevision:0} Observed:2026-12-01 09:00:00 +0000 UTC}
 < {"outcome":"applied","command":"RecordContextItem","commit_seq":7,"affected":[]}
 
 > context.changes {"workspace_id":"6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b","task_id":"bbbbbbbb-0000-4000-8000-000000000001","after":3,"limit":5}
@@ -160,6 +160,10 @@
 > analysis.excerpt {"workspace_id":"6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b","task_ids":[],"model":"example","endpoint":"https://example.test","proposal_id":"cccccccc-0000-4000-8000-000000000001","proposal_revision":1,"evidence_revision":2}
   AnalyzeNotes {Workspace:6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b Tasks:[] Proposal:{ID:cccccccc-0000-4000-8000-000000000001 Revision:1 EvidenceRevision:2 ContextRevision:0} Principal:0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d Model:example Endpoint:https://example.test}
 < {"state":"excerpt","excerpt":"Due Friday","attempts":0,"charged_tokens":0}
+
+> context_items.record {"workspace_id":"6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b","idempotency_key":"aaaaaaaa-0000-4000-8000-000000000001","task_id":"bbbbbbbb-0000-4000-8000-000000000001","statement":{"kind":"decision","state":"current","text":"Keep the task open","keep_field":"status","task_revision":4,"evidence":[{"evidence_id":"cccccccc-0000-4000-8000-000000000001","revision":2}]}}
+  RecordContextItem {Workspace:6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b Key:aaaaaaaa-0000-4000-8000-000000000001 ID: Target:{task:{u:[187 187 187 187 0 0 64 0 128 0 0 0 0 0 0 1]} group:{u:[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0]}} Expected:0 Statement:{Kind:decision State:current Text:Keep the task open Reason: EffectiveFrom:0001-01-01 00:00:00 +0000 UTC EffectiveUntil:0001-01-01 00:00:00 +0000 UTC Evidence:[{Evidence:cccccccc-0000-4000-8000-000000000001 Revision:2}] KeepField:status TaskRevision:4} Observed:0001-01-01 00:00:00 +0000 UTC}
+< {"outcome":"applied","command":"RecordContextItem","commit_seq":7,"affected":[]}
 
 > sources.runs {"workspace_id":"6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b","connection_id":"cccccccc-0000-4000-8000-000000000001","resource":"repo:example/project","limit":2}
   ListSourceRuns {Workspace:6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b Connection:cccccccc-0000-4000-8000-000000000001 Resource:repo:example/project Limit:2}

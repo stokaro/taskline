@@ -8,7 +8,7 @@ import (
 )
 
 // ContextSnapshotVersion identifies how the context card derives its rows.
-const ContextSnapshotVersion = 2
+const ContextSnapshotVersion = 3
 
 // Limits of one compact context view.
 const (
@@ -40,9 +40,9 @@ type ContextObligation struct {
 }
 
 func contextSnapshot(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, target domain.ContextTarget, scope cardScope,
-	recipient domain.PrincipalID,
+	recipient domain.PrincipalID, at time.Time,
 ) (*ContextSnapshot, error) {
-	page, err := contextItemsPage(ctx, tx, ListContextItems{Workspace: ws, Target: target}, MaxSnapshotItems)
+	page, err := contextItemsPage(ctx, tx, ListContextItems{Workspace: ws, Target: target, snapshotAt: at}, MaxSnapshotItems, at)
 	if err != nil {
 		return nil, err
 	}

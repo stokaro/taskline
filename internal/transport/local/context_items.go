@@ -75,6 +75,7 @@ func (s *Server) recordContextItem(ctx context.Context, actor application.Actor,
 
 func parseContextStatement(errs []error, in ipc.ContextStatement) (domain.ContextStatement, []error) {
 	out := domain.ContextStatement{
+		KeepField: in.KeepField, TaskRevision: domain.Revision(in.TaskRevision),
 		Kind: domain.ContextItemKind(in.Kind), State: domain.ContextItemState(in.State), Text: in.Text, Reason: in.Reason,
 		EffectiveFrom: in.EffectiveFrom, EffectiveUntil: in.EffectiveUntil,
 	}

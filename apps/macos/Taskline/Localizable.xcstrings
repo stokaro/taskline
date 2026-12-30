@@ -6307,6 +6307,76 @@
         }
       }
     },
+    "Applies From" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Действует с"
+          }
+        }
+      }
+    },
+    "Expired On" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Срок действия истёк"
+          }
+        }
+      }
+    },
+    "Keep Task Value" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оставить значение из задачи"
+          }
+        }
+      }
+    },
+    "Kept the task deadline after reviewing the source." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "После проверки источника оставлен срок из задачи."
+          }
+        }
+      }
+    },
+    "Kept the task open after reviewing the source." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "После проверки источника задача оставлена открытой."
+          }
+        }
+      }
+    },
+    "Kept the task assignees after reviewing the source." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "После проверки источника сохранены исполнители задачи."
+          }
+        }
+      }
+    },
+    "Could not keep this value. Refresh and review the current source." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось сохранить выбор. Обновите данные и проверьте источник ещё раз."
+          }
+        }
+      }
+    },
     "Source Deadline" : {
       "localizations" : {
         "ru" : {

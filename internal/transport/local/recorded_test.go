@@ -450,6 +450,9 @@ func TestRequestsBecomeCommands(t *testing.T) {
 	calls := slices.Concat(succeeding(), []exchange{
 		{ipc.MethodAnalyzeNotes, `,"task_ids":[],"model":"example","endpoint":"https://example.test",
 			"proposal_id":"` + recordedID + `","proposal_revision":1,"evidence_revision":2`},
+		{ipc.MethodContextItemsRecord, withKey + withTask + `,
+			"statement":{"kind":"decision","state":"current","text":"Keep the task open","keep_field":"status","task_revision":4,
+			"evidence":[{"evidence_id":"` + recordedID + `","revision":2}]}`},
 		{ipc.MethodSourcesRuns, withSource + `,"limit":2`},
 		{ipc.MethodSourcesSetSchedule, scheduleParams("0")},
 		{ipc.MethodSourcesSetSchedule, scheduleParams("315360000")},

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"time"
 
 	"github.com/go-extras/errx"
 
@@ -12,7 +13,7 @@ import (
 )
 
 const contextItemColumns = `i.workspace_id, i.id, i.task_id, i.group_id, v.revision, v.kind, v.state, v.text,
-       v.reason, v.effective_from, v.effective_until, v.observed_at, v.recorded_at, v.recorded_by`
+       v.reason, v.effective_from, v.effective_until, v.observed_at, v.recorded_at, v.recorded_by, v.keep_field, v.task_revision`
 
 func (t txn) ContextItem(ctx context.Context, ws domain.WorkspaceID, id domain.ContextItemID, rev domain.Revision,
 ) (domain.ContextItem, error) {
@@ -24,8 +25,19 @@ func (t txn) ContextItem(ctx context.Context, ws domain.WorkspaceID, id domain.C
 }
 
 func (t txn) ContextItemIDs(ctx context.Context, ws domain.WorkspaceID, target domain.ContextTarget, after domain.ContextItemID,
-	limit int,
+	limit int, snapshotAt time.Time,
 ) ([]domain.ContextItemID, error) {
+	if !snapshotAt.IsZero() {
+		return queryAll(ctx, t.tx, "list applicable context items", scanContextItemID,
+			`SELECT i.id FROM context_items i JOIN context_item_versions v
+     ON v.workspace_id=i.workspace_id AND v.item_id=i.id AND v.revision=i.head_revision
+    WHERE i.workspace_id=?1 AND i.task_id IS ?2 AND i.group_id IS ?3 AND i.id>?4
+     AND v.state IN ('current','proposed','disputed')
+     AND (v.effective_from IS NULL OR v.effective_from <= ?5)
+     AND (v.effective_until IS NULL OR v.effective_until > ?5)
+    ORDER BY i.id LIMIT ?6`, ws.String(), nullable(target.Task().String()), nullable(target.Group().String()),
+			after.String(), formatTime(snapshotAt), limit)
+	}
 	return queryAll(ctx, t.tx, "list context items", scanContextItemID,
 		`SELECT id FROM context_items WHERE workspace_id = ? AND task_id IS ? AND group_id IS ? AND id > ? ORDER BY id LIMIT ?`,
 		ws.String(), nullable(target.Task().String()), nullable(target.Group().String()), after.String(), limit)
@@ -72,10 +84,11 @@ func (t txn) AppendContextItem(ctx context.Context, i domain.ContextItem) error 
 func (t txn) insertContextItemRevision(ctx context.Context, i domain.ContextItem) error {
 	s := &i.Statement
 	_, err := t.tx.ExecContext(ctx, `INSERT INTO context_item_versions
-        (workspace_id, item_id, revision, kind, state, text, reason, effective_from, effective_until, observed_at, recorded_at, recorded_by)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, i.Workspace.String(), i.ID.String(), int64(i.Revision),
+        (workspace_id, item_id, revision, kind, state, text, reason, effective_from, effective_until,
+         observed_at, recorded_at, recorded_by, keep_field, task_revision)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, i.Workspace.String(), i.ID.String(), int64(i.Revision),
 		string(s.Kind), string(s.State), s.Text, s.Reason, nullableTime(s.EffectiveFrom), nullableTime(s.EffectiveUntil),
-		formatTime(i.ObservedAt), formatTime(i.RecordedAt), i.RecordedBy.String())
+		formatTime(i.ObservedAt), formatTime(i.RecordedAt), i.RecordedBy.String(), s.KeepField, s.TaskRevision)
 	if err != nil {
 		return insertError("record context item version", err)
 	}
@@ -142,7 +155,7 @@ func scanContextItem(row scanner) (domain.ContextItem, error) {
 	var ws, id, actor, observed, recorded string
 	var task, group, from, until sql.NullString
 	err := row.Scan(&ws, &id, &task, &group, &i.Revision, &i.Statement.Kind, &i.Statement.State, &i.Statement.Text,
-		&i.Statement.Reason, &from, &until, &observed, &recorded, &actor)
+		&i.Statement.Reason, &from, &until, &observed, &recorded, &actor, &i.Statement.KeepField, &i.Statement.TaskRevision)
 	if errors.Is(err, sql.ErrNoRows) {
 		return i, errx.Classify(errors.New("the context item revision does not exist"), application.ErrNotFound)
 	}
@@ -208,4 +221,18 @@ func restoreContextItems(ctx context.Context, tx *sql.Tx) error {
 		return corrupt("check context item evidence lookup", errors.New("a stored dependency disagrees with its item head"))
 	}
 	return nil
+}
+
+func (t txn) RetainedFields(ctx context.Context, ws domain.WorkspaceID, task domain.TaskID, revision domain.Revision,
+	ref domain.EvidenceRef,
+) ([]string, error) {
+	return queryAll(ctx, t.tx, "read retained fields", func(row scanner) (string, error) {
+		var field string
+		err := row.Scan(&field)
+		return field, err
+	}, `SELECT DISTINCT v.keep_field FROM context_item_evidence e
+   JOIN context_items i ON i.workspace_id=e.workspace_id AND i.id=e.item_id AND i.head_revision=e.item_revision
+   JOIN context_item_versions v ON v.workspace_id=i.workspace_id AND v.item_id=i.id AND v.revision=i.head_revision
+  WHERE e.workspace_id=? AND e.evidence_id=? AND e.evidence_revision=? AND e.is_head=1
+    AND i.task_id=? AND v.task_revision=?`, ws.String(), ref.Evidence.String(), ref.Revision, task.String(), revision)
 }

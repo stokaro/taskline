@@ -384,3 +384,7 @@ See [migrations and sync](migrations-and-sync.md) for schema upgrades, backups, 
 ### Review decisions on exposed changes
 
 Migration 0040 appends a local feedback history keyed to the workspace, principal and exact exposed change. The latest sequence for that tuple controls visibility at the transaction time. An active delay or suppression puts the change in the held queue. A restore or expiry returns it to ordinary review unless it was explicitly seen. New change sequences start without preferences. The store includes decisions in backup and export and validates their times, actions and reasons on restore. Decisions have no effect on a task's revision, originating evidence or delivery receipts. See [Gather and context review](api-and-mcp.md#gather-and-context-review).
+
+### Task values retained after a conflict
+
+Migration 0041 adds `keep_field` and `task_revision` to immutable context statement versions. Old versions have no retention choice. A current decision may retain one task field against exactly one observed evidence revision. Only a head with the same task and evidence revisions suppresses that field. Retracting the decision, editing the task or observing new material evidence allows review again. The decision never edits the task, an assignee, its reminders or the evidence. Backup, export and restore use the existing item history and citation tables.

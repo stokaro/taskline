@@ -14,14 +14,27 @@ func contextChangeFixtures() []fixture {
 					Item: ipc.ContextItem{
 						ID: "7bed8af9-9780-4124-ba8e-ac522d2cbb5c", GroupID: fxGroup, Revision: 2,
 						Statement: ipc.ContextStatement{
-							Kind: "decision", State: "current", Text: "Review on Fridays.",
+							Kind: "decision", State: "current", Text: "Review on Fridays.", EffectiveUntil: fxTime(9),
 							Evidence: []ipc.ContextEvidenceRef{{EvidenceID: "709fbad7-bdf1-42ae-af33-5c45c2fb76d2", Revision: 3}},
 						},
 						ObservedAt: fxTime(8), RecordedAt: fxTime(8), RecordedBy: fxOwner,
 					},
-					Verification: "due", VerifiedAt: fxTime(8),
+					Verification: "due", VerifiedAt: fxTime(8), OutsideWindow: "expired",
 				},
 			}},
+		}},
+		{"ContextChangesResult/retained", ipc.ContextChangesResult{
+			Changes: []ipc.ContextChange{{ID: changeID + 1, ChangedAt: fxTime(10), Statement: ipc.ContextItemView{
+				Item: ipc.ContextItem{
+					ID: "7bed8af9-9780-4124-ba8e-ac522d2cbb5d", TaskID: fxTaskA, Revision: 1,
+					Statement: ipc.ContextStatement{
+						Kind: "decision", State: "current", Text: "Keep the task open.",
+						KeepField: "status", TaskRevision: 3,
+						Evidence: []ipc.ContextEvidenceRef{{EvidenceID: "709fbad7-bdf1-42ae-af33-5c45c2fb76d2", Revision: 4}},
+					},
+					ObservedAt: fxTime(10), RecordedAt: fxTime(10), RecordedBy: fxOwner,
+				}, Verification: "current", VerifiedAt: fxTime(9),
+			}}},
 		}},
 		{"MarkContextSeenParams/exposed", ipc.MarkContextSeenParams{
 			WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, GroupID: fxGroup, ChangeIDs: []int64{changeID},

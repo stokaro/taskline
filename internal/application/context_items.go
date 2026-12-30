@@ -88,6 +88,9 @@ func (s *Service) recordContextItem(ctx context.Context, tx Tx, actor Actor, cmd
 	if itemErr := item.Check(); itemErr != nil {
 		return applied{}, itemErr
 	}
+	if err := validateRetention(ctx, tx, &item); err != nil {
+		return applied{}, err
+	}
 	if appendErr := tx.AppendContextItem(ctx, item); appendErr != nil {
 		return applied{}, appendErr
 	}

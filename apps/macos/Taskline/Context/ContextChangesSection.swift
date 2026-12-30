@@ -104,6 +104,7 @@ struct ContextChangesSection: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(verbatim: change.statement.item.statement.text).textSelection(.enabled)
             if let reason = change.statement.item.statement.reason { Text(verbatim: reason).font(.caption) }
+            ContextWindowLabel(view: change.statement)
             decisionDetails(change)
             if change.source != nil {
                 if let sourceURL = change.sourceURL.flatMap(URL.init(string:)) {

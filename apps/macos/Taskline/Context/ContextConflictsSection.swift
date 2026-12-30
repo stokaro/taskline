@@ -51,6 +51,11 @@ struct ContextConflictsSection: View {
                 if row.moreAssignees == true { Text("Additional assignees are listed in the task.") }
                 LabeledContent("Source Assignee") { Text(verbatim: source) }
             }
+            if store.canReviewContextItems {
+                Button("Keep Task Value") { retain(row) }
+                    .disabled(saving != nil)
+                    .accessibilityIdentifier("context.conflicts.keep")
+            }
             if let url = row.sourceURL.flatMap(URL.init(string:)) {
                 Link("Open Source Evidence", destination: url)
             }
@@ -59,6 +64,34 @@ struct ContextConflictsSection: View {
         }
         .font(.caption)
         .accessibilityElement(children: .contain)
+    }
+
+    private func retain(_ row: IPC.ContextConflict) {
+        guard saving == nil else { return }
+        let text: String
+        switch row.field {
+        case "deadline": text = String(localized: "Kept the task deadline after reviewing the source.")
+        case "status": text = String(localized: "Kept the task open after reviewing the source.")
+        case "assignee": text = String(localized: "Kept the task assignees after reviewing the source.")
+        default: return
+        }
+        saving = row.id
+        issue = nil
+        Task {
+            defer { saving = nil }
+            do {
+                var decision = IPC.ContextStatement(kind: .decision, state: .current, text: text)
+                decision.keepField = row.field
+                decision.taskRevision = row.taskRevision
+                decision.evidence = [row.observed]
+                try await store.recordContextItem(
+                    decision, for: .task(row.taskID), replacing: nil, key: UUID().uuidString.lowercased())
+                await refresh()
+                ContextModel.announce(text)
+            } catch {
+                issue = String(localized: "Could not keep this value. Refresh and review the current source.")
+            }
+        }
     }
 
     private func resolve(_ row: IPC.ContextConflict) {

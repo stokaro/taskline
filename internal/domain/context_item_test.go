@@ -80,3 +80,53 @@ func TestContextItemsAreChecked(t *testing.T) {
 		checkField(c, name, item.Check(), tc.field)
 	}
 }
+
+func TestStatementValidityIsHalfOpen(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	start := time.Date(2026, time.December, 1, 9, 0, 0, 0, time.UTC)
+	end := start.Add(time.Hour)
+	s := domain.ContextStatement{EffectiveFrom: start, EffectiveUntil: end}
+	c.Assert(s.OutsideWindow(start.Add(-1)), qt.Equals, "future")
+	c.Assert(s.OutsideWindow(start), qt.Equals, "")
+	c.Assert(s.OutsideWindow(end.Add(-1)), qt.Equals, "")
+	c.Assert(s.OutsideWindow(end), qt.Equals, "expired")
+	c.Assert(s.OutsideWindow(end.Add(1)), qt.Equals, "expired")
+	s.EffectiveUntil = time.Time{}
+	c.Assert(s.OutsideWindow(end), qt.Equals, "")
+	s.EffectiveFrom = time.Time{}
+	c.Assert(s.OutsideWindow(start), qt.Equals, "")
+}
+
+func TestRetentionPinsExactlyOneFieldAndOneSource(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	at := time.Date(2026, time.December, 1, 9, 0, 0, 0, time.UTC)
+	valid := domain.ContextItem{
+		Workspace: parsed(c, domain.ParseWorkspaceID), ID: parsed(c, domain.ParseContextItemID), Revision: 1,
+		Target:     domain.TaskContext(parsed(c, domain.ParseTaskID)),
+		RecordedBy: parsed(c, domain.ParsePrincipalID), ObservedAt: at, RecordedAt: at,
+		Statement: domain.ContextStatement{
+			Kind: domain.ContextDecision, State: domain.ContextCurrent, Text: "Keep the task deadline",
+			KeepField: "deadline", TaskRevision: 1, Evidence: evidenceRefs(c, 1),
+		},
+	}
+	c.Assert(valid.Check(), qt.IsNil)
+	for name, edit := range map[string]func(*domain.ContextItem){
+		"wrong scope":      func(i *domain.ContextItem) { i.Target = domain.GroupContext(parsed(c, domain.ParseGroupID)) },
+		"workspace":        func(i *domain.ContextItem) { i.Target = domain.ContextTarget{} },
+		"missing field":    func(i *domain.ContextItem) { i.Statement.KeepField = "" },
+		"unknown field":    func(i *domain.ContextItem) { i.Statement.KeepField = "title" },
+		"missing revision": func(i *domain.ContextItem) { i.Statement.TaskRevision = 0 },
+		"fact":             func(i *domain.ContextItem) { i.Statement.Kind = domain.ContextFact },
+		"proposal":         func(i *domain.ContextItem) { i.Statement.State = domain.ContextProposed },
+		"missing proof":    func(i *domain.ContextItem) { i.Statement.Evidence = nil },
+		"extra source":     func(i *domain.ContextItem) { i.Statement.Evidence = evidenceRefs(c, 2) },
+		"future":           func(i *domain.ContextItem) { i.Statement.EffectiveFrom = at },
+		"expiry":           func(i *domain.ContextItem) { i.Statement.EffectiveUntil = at },
+	} {
+		item := valid
+		edit(&item)
+		c.Check(item.Check(), qt.ErrorIs, domain.ErrValidation, qt.Commentf("%s", name))
+	}
+}

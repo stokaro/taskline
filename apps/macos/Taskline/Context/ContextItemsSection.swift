@@ -119,6 +119,7 @@ struct ContextItemsSection: View {
             Text(view.item.statement.text).textSelection(.enabled)
             Text("\(stateTitle(view.item.statement.state)) · \(verificationTitle(view.verification))")
                 .font(.caption).foregroundStyle(Color(.secondaryText))
+            ContextWindowLabel(view: view)
             if let reason = view.item.statement.reason { Text(reason).font(.caption) }
         }
     }
@@ -187,6 +188,10 @@ struct ContextItemsSection: View {
         init(item: IPC.ContextItem?) {
             self.item = item
             statement = item?.statement ?? .init(kind: .fact, state: .current, text: "")
+            // Only a new, explicit conflict review may retain a value. A
+            // revision of the decision (including retraction) releases it.
+            statement.keepField = nil
+            statement.taskRevision = nil
         }
 
         var canSave: Bool {
@@ -227,6 +232,24 @@ struct ContextItemsSection: View {
         case .current: String(localized: "Verified")
         case .due: String(localized: "Needs Verification")
         case .unknown: String(localized: "Verification Unknown")
+        }
+    }
+}
+
+struct ContextWindowLabel: View {
+    let view: IPC.ContextItemView
+
+    var body: some View {
+        if view.outsideWindow == "future", let from = view.item.statement.effectiveFrom {
+            LabeledContent("Applies From") {
+                Text(from.date, format: .dateTime.year().month().day().hour().minute())
+            }
+            .font(.caption)
+        } else if view.outsideWindow == "expired", let until = view.item.statement.effectiveUntil {
+            LabeledContent("Expired On") {
+                Text(until.date, format: .dateTime.year().month().day().hour().minute())
+            }
+            .font(.caption)
         }
     }
 }

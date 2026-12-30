@@ -370,7 +370,11 @@ CREATE TABLE context_item_versions (
     effective_until TEXT,
     observed_at     TEXT NOT NULL,
     recorded_at     TEXT NOT NULL,
-    recorded_by     TEXT NOT NULL REFERENCES principals (id),
+    recorded_by     TEXT NOT NULL REFERENCES principals (id), keep_field TEXT NOT NULL DEFAULT ''
+    CHECK (keep_field IN ('', 'deadline', 'status', 'assignee')), task_revision INTEGER NOT NULL DEFAULT 0
+    CHECK ((keep_field = '' AND task_revision = 0) OR
+           (keep_field <> '' AND task_revision >= 1 AND kind = 'decision' AND state = 'current'
+            AND effective_from IS NULL AND effective_until IS NULL)),
     PRIMARY KEY (workspace_id, item_id, revision),
     FOREIGN KEY (workspace_id, item_id) REFERENCES context_items (workspace_id, id)
 ) STRICT;

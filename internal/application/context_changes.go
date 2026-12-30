@@ -102,7 +102,7 @@ func exposeContextChanges(ctx context.Context, tx Tx, q ContextChangeQuery, at t
 		if err != nil {
 			return ContextChangePage{}, err
 		}
-		view, err := verifyContextItem(ctx, tx, item)
+		view, err := verifyContextItem(ctx, tx, item, at)
 		if err != nil {
 			return ContextChangePage{}, err
 		}
@@ -125,7 +125,7 @@ func exposeContextChanges(ctx context.Context, tx Tx, q ContextChangeQuery, at t
 }
 
 func contextChangeCoverage(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, target domain.ContextTarget) (bool, error) {
-	ids, err := tx.ContextItemIDs(ctx, ws, target, domain.ContextItemID{}, MaxContextItems+1)
+	ids, err := tx.ContextItemIDs(ctx, ws, target, domain.ContextItemID{}, MaxContextItems+1, time.Time{})
 	if err != nil {
 		return false, err
 	}
@@ -250,7 +250,7 @@ func validContextChangeIDs(ids []int64) bool {
 }
 
 func sameContextStatement(a, b *domain.ContextStatement) bool {
-	return a.Kind == b.Kind && a.State == b.State &&
+	return a.Kind == b.Kind && a.State == b.State && a.KeepField == b.KeepField && a.TaskRevision == b.TaskRevision &&
 		sameContextText(a.Text, b.Text) && sameContextText(a.Reason, b.Reason) &&
 		a.EffectiveFrom.Equal(b.EffectiveFrom) && a.EffectiveUntil.Equal(b.EffectiveUntil) &&
 		slices.Equal(a.Evidence, b.Evidence)

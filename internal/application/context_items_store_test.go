@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"slices"
+	"time"
 
 	"github.com/stokaro/taskline/internal/application"
 	"github.com/stokaro/taskline/internal/domain"
@@ -45,9 +46,13 @@ func (tx *memTx) ContextItem(_ context.Context, ws domain.WorkspaceID, id domain
 }
 
 func (tx *memTx) ContextItemIDs(ctx context.Context, ws domain.WorkspaceID, scope domain.ContextTarget, after domain.ContextItemID,
-	limit int,
+	limit int, snapshotAt time.Time,
 ) ([]domain.ContextItemID, error) {
-	return tx.contextItemIDs(ctx, ws, after, limit, func(i domain.ContextItem) bool { return i.Target == scope })
+	return tx.contextItemIDs(ctx, ws, after, limit, func(i domain.ContextItem) bool {
+		s := i.Statement
+		return i.Target == scope && (snapshotAt.IsZero() ||
+			(s.State != domain.ContextSuperseded && s.State != domain.ContextRetracted && s.OutsideWindow(snapshotAt) == ""))
+	})
 }
 
 func (tx *memTx) ContextItemDependents(ctx context.Context, ws domain.WorkspaceID, evidence domain.EvidenceID, after domain.ContextItemID,
@@ -76,4 +81,17 @@ func (tx *memTx) contextItemIDs(ctx context.Context, ws domain.WorkspaceID, afte
 	}
 	slices.SortFunc(ids, func(a, b domain.ContextItemID) int { return cmp.Compare(a.String(), b.String()) })
 	return ids[:min(limit, len(ids))], nil
+}
+
+func (tx *memTx) RetainedFields(ctx context.Context, ws domain.WorkspaceID, task domain.TaskID, revision domain.Revision,
+	ref domain.EvidenceRef,
+) ([]string, error) {
+	var fields []string
+	_, err := tx.contextItemIDs(ctx, ws, domain.ContextItemID{}, 0, func(i domain.ContextItem) bool {
+		if i.Target.Task() == task && i.Statement.TaskRevision == revision && slices.Contains(i.Statement.Evidence, ref) {
+			fields = append(fields, i.Statement.KeepField)
+		}
+		return false
+	})
+	return fields, err
 }

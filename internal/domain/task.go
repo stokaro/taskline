@@ -346,7 +346,7 @@ func (t Task) ChangedFields(next Task) []string {
 		{fieldStatus, a.Status != b.Status},
 		{"urgency", a.Urgency != b.Urgency},
 		{"pinned", a.Pinned != b.Pinned},
-		{"deadline", a.Deadline != b.Deadline},
+		{fieldDeadline, a.Deadline != b.Deadline},
 		{"completed_at", !a.CompletedAt.Equal(b.CompletedAt)},
 		{"canceled_at", !a.CanceledAt.Equal(b.CanceledAt)},
 		{"archived_at", !a.ArchivedAt.Equal(b.ArchivedAt)},

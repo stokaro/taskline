@@ -139,7 +139,7 @@ While a core hands off, the handoff marker `core.handoff` lies next to the socke
 | flows_validate / flows_dry_run | Validate or replay a proposed flow without activating it | 1C |
 | tasks_merge / tasks_split | Explicitly reconcile canonical task identity with a preview, expected revisions, retained evidence and reminder reconciliation | 1C |
 | reviews_list / reviews_set / reviews_resolve | Inspect, configure or resolve a task's next check and evidence-based waiting condition, independently of its deadline | 1C |
-| context_items_list / context_items_update | Read or explicitly edit authorized facts and decisions with evidence and revision checks | 1C |
+| context_items_list / context_items_get / context_items_record | Read or explicitly edit authorized facts and decisions with evidence and revision checks | 1C |
 | context_changes / context_mark_seen | Read material changes and explicitly acknowledge the changes actually presented; reading alone never marks them seen | 1C |
 | conflicts_list / conflicts_resolve | Inspect and explicitly resolve a grouped reconciliation conflict against its current evidence and field revisions | 1C |
 
@@ -348,6 +348,16 @@ taskline context mark-seen --task TASK_ID 12
 ```
 
 Use the change IDs actually returned in this context. A group uses `--group GROUP_ID`. IPC `context.feedback` and MCP `context_feedback` accept up to 20 distinct exposed, unseen IDs. The batch is atomic. Only `defer` accepts a delay, from 1 to 2,592,000 seconds. A trimmed optional reason is limited to 200 characters. Reusing the idempotency key cannot extend a deferral. `context.changes` with `held` selects active delays and suppressions, including their latest feedback, reason and return time where present. A later meaningful source or statement change has its own identity. Feedback leaves task status, seen state and evidence untouched. Only an explicit mark-seen command acknowledges a change.
+
+The item and change views expose optional `outside_window` values of `future` or `expired`. The current snapshot excludes either case. Source verification is reported separately.
+
+To keep the task's value after reviewing a source conflict, send a current decision with `keep_field` (`deadline`, `status` or `assignee`), the displayed `task_revision` and one exact `evidence` reference. This uses IPC `context_items.record`, MCP `context_items_record` or the same JSON statement on standard input to `taskline context item record --task TASK_ID`. For example, for the matching task and source revisions:
+
+```json
+{"kind":"decision","state":"current","text":"Keep the task open.","keep_field":"status","task_revision":4,"evidence":[{"evidence_id":"709fbad7-bdf1-42ae-af33-5c45c2fb76d2","revision":2}]}
+```
+
+A stale task, superseded evidence or a field without a matching unresolved conflict is refused. To undo, revise the decision to `retracted` with its original target, item ID, expected item revision and a reason. Omit both retention fields from the replacement.
 
 ### Current context and refresh
 

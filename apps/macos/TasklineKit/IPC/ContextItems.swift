@@ -31,6 +31,8 @@ extension IPC {
         public var effectiveFrom: Timestamp?
         public var effectiveUntil: Timestamp?
         public var evidence: [ContextEvidenceRef]?
+        public var keepField: String?
+        public var taskRevision: Int64?
 
         public init(kind: ContextItemKind, state: ContextItemState, text: String) {
             self.kind = kind
@@ -40,6 +42,8 @@ extension IPC {
 
         public enum CodingKeys: String, CodingKey, CaseIterable {
             case kind, state, text, reason, evidence
+            case keepField = "keep_field"
+            case taskRevision = "task_revision"
             case effectiveFrom = "effective_from"
             case effectiveUntil = "effective_until"
         }
@@ -69,10 +73,12 @@ extension IPC {
         public var item: ContextItem
         public var verification: ContextVerification
         public var verifiedAt: Timestamp?
+        public var outsideWindow: String?
         public var id: String { item.id }
 
         public enum CodingKeys: String, CodingKey, CaseIterable {
             case item, verification
+            case outsideWindow = "outside_window"
             case verifiedAt = "verified_at"
         }
     }
