@@ -67,8 +67,10 @@ func TestAssistanceWire(t *testing.T) {
 		{ipc.MethodAssistanceSet, group + withKey + `,"expected_revision":2,"excluded":["key/` + recordedID + `"]`},
 		{ipc.MethodCollectItems, task},
 		{ipc.MethodTasksAssist, task + `,"mode":"remind"`},
-		{ipc.MethodTasksAssist, task + `,"mode":"gather"`},
 	})
+	c.Assert(got, qt.Contains, `"guide":{"revision":3`)
+	c.Assert(len(wake), qt.Equals, 0)
+	got += r.transcript(s, []exchange{{ipc.MethodTasksAssist, task + `,"mode":"gather"`}})
 	for _, fragment := range []string{
 		`"policy":{"workspace_id":"` + wsID + `","group_id":"` + recordedID, `"assistance":{"workspace_id"`,
 		`"revision":3,"excluded":["key/` + recordedID, "ReadGuide " + recordedID, "Scopes " + recordedID, `"field":"issue"`, `"requested":1`,

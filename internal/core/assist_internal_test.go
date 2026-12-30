@@ -177,3 +177,45 @@ func TestGatherRotatesPastTheBudgetAndNewResources(t *testing.T) {
 	a.rotate(id, out.Scopes)
 	c.Assert(out.Scopes[0].Resource, qt.Equals, "00")
 }
+
+func TestGatherRotationHasAFiniteTaskHistory(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	a := new(noteAssistant)
+	scope := application.AssistScope{ConnectionID: "source", Resource: "one"}
+	for i := range 513 {
+		id, err := domain.ParseTaskID(fmt.Sprintf("1d0fdf69-c774-47ab-86b0-%012d", i))
+		c.Assert(err, qt.IsNil)
+		a.advance(id, scope)
+		if i == 511 {
+			c.Assert(a.last, qt.HasLen, 512)
+		}
+		c.Assert(a.last[id], qt.Equals, "source/one")
+	}
+	c.Assert(a.last, qt.HasLen, 1)
+}
+
+func TestGatherDoesNotSpendDirectReadsOnCancelledOrDelegatedRequests(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newSourcesEnv(c)
+	a := noteAssistant{noteAnalyzer: noteAnalyzer{svc: e.svc}, opts: Options{Clock: e.clock, Adapters: e.withFake()}}
+	actor := application.Actor{Principal: e.info.Owner}
+	id, err := domain.ParseTaskID("1d0fdf69-c774-47ab-86b0-b132b9442123")
+	c.Assert(err, qt.IsNil)
+	scope := application.AssistScope{ConnectionID: e.conn.ID().String(), Resource: "inbox"}
+	out := ipc.AssistResult{Scopes: []application.AssistScope{scope}}
+	ctx, cancel := context.WithCancel(c.Context())
+	cancel()
+	a.gather(ctx, actor, e.info.Workspace, id, &out)
+	c.Assert(out.Incomplete, qt.IsTrue)
+	c.Assert(out.Requested, qt.Equals, 0)
+	c.Assert(a.last, qt.HasLen, 0)
+	actor.Client, err = domain.ParseClientID("831aa675-3abe-41b6-9dc1-048abc5ed34a")
+	c.Assert(err, qt.IsNil)
+	out.Incomplete = false
+	a.gather(c.Context(), actor, e.info.Workspace, id, &out)
+	c.Assert(out.Incomplete, qt.IsTrue)
+	c.Assert(out.Requested, qt.Equals, 0)
+	c.Assert(e.source.Requests(), qt.Equals, 0)
+}

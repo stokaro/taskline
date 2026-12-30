@@ -83,9 +83,6 @@ func (s *Service) CollectionGuide(ctx context.Context, actor Actor, ws domain.Wo
 		if err != nil {
 			return err
 		}
-		if task.Deleted() {
-			return ErrNotFound
-		}
 		policy, err := tx.AssistancePolicy(ctx, ws, task.GroupID())
 		if err != nil {
 			return err
@@ -211,14 +208,11 @@ func (s *Service) GuideRoutes(ctx context.Context, actor Actor, ws domain.Worksp
 		if err != nil {
 			return err
 		}
-		if task.Deleted() {
-			return ErrNotFound
-		}
-		policy, err := tx.AssistancePolicy(ctx, ws, task.GroupID())
+		note, err := readRoutedNote(ctx, tx, ws, id)
 		if err != nil {
 			return err
 		}
-		note, err := readRoutedNote(ctx, tx, ws, id)
+		policy, err := tx.AssistancePolicy(ctx, ws, task.GroupID())
 		if err != nil {
 			return err
 		}
