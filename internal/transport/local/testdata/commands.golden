@@ -40,7 +40,7 @@
 < {"outcome":"applied","command":"AcceptProposal","commit_seq":7,"affected":[]}
 
 > proposals.attach {"workspace_id":"6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b","idempotency_key":"aaaaaaaa-0000-4000-8000-000000000001","id":"cccccccc-0000-4000-8000-000000000001","expected_revision":3,"task_id":"bbbbbbbb-0000-4000-8000-000000000001","expected_task_revision":5}
-  AttachProposal {Workspace:6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b Key:aaaaaaaa-0000-4000-8000-000000000001 ID:cccccccc-0000-4000-8000-000000000001 ExpectedRevision:3 Task:bbbbbbbb-0000-4000-8000-000000000001 ExpectedTaskRevision:5}
+  AttachProposal {Quote: EvidenceRevision:0 Workspace:6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b Key:aaaaaaaa-0000-4000-8000-000000000001 ID:cccccccc-0000-4000-8000-000000000001 ExpectedRevision:3 Task:bbbbbbbb-0000-4000-8000-000000000001 ExpectedTaskRevision:5}
 < {"outcome":"applied","command":"AttachProposal","commit_seq":7,"affected":[]}
 
 > proposals.dismiss {"workspace_id":"6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b","idempotency_key":"aaaaaaaa-0000-4000-8000-000000000001","id":"cccccccc-0000-4000-8000-000000000001","expected_revision":3}

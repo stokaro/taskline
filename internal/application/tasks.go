@@ -43,7 +43,7 @@ type CreateTask struct {
 	// must exist in the workspace.
 	Organization domain.TaskOrganization
 
-	// CollectionGuide requests the deterministic quick-note checklist.
+	// CollectionGuide requests a quick-note checklist after capture.
 	CollectionGuide bool
 }
 

@@ -15,6 +15,7 @@ import (
 
 	qt "github.com/frankban/quicktest"
 
+	"github.com/stokaro/taskline/internal/application"
 	"github.com/stokaro/taskline/internal/domain"
 	"github.com/stokaro/taskline/internal/transport/local/ipc"
 )
@@ -123,6 +124,10 @@ func methods() []method {
 		{ipc.MethodSourcesSetToken, reflect.TypeFor[ipc.SetSourceTokenParams](), reflect.TypeFor[ipc.SourceConnection]()},
 		{ipc.MethodSourcesMetrics, reflect.TypeFor[ipc.SourceMetricsParams](), reflect.TypeFor[ipc.SourceMetricsResult]()},
 		{ipc.MethodSourcesMCP, reflect.TypeFor[ipc.MCPParams](), reflect.TypeFor[ipc.MCPResult]()},
+		{ipc.MethodCollectItems, reflect.TypeFor[ipc.CollectItemsParams](), reflect.TypeFor[ipc.AssistResult]()},
+		{ipc.MethodTasksAssist, reflect.TypeFor[ipc.AssistParams](), reflect.TypeFor[ipc.AssistResult]()},
+		{ipc.MethodAssistanceGet, reflect.TypeFor[ipc.AssistanceParams](), reflect.TypeFor[application.AssistanceSettings]()},
+		{ipc.MethodAssistanceSet, reflect.TypeFor[ipc.SetAssistanceParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodProposalsList, reflect.TypeFor[ipc.ListProposalsParams](), reflect.TypeFor[ipc.ListProposalsResult]()},
 		{ipc.MethodProposalsAccept, reflect.TypeFor[ipc.AcceptProposalParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodProposalsAttach, reflect.TypeFor[ipc.AttachProposalParams](), reflect.TypeFor[ipc.MutationResult]()},

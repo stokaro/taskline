@@ -128,6 +128,7 @@ func changeKinds() map[string]func(string) error {
 		application.KindSourceAccessProfile: checkID(domain.ParseSourceAccessProfileID),
 		// An acknowledgement and a schedule have no ID type of their own;
 		// their IDs have the form of any other.
+		application.KindAssistance:     checkID(domain.ParseTaskID),
 		application.KindAttention:      checkID(domain.ParseTaskID),
 		application.KindContextSeen:    checkID(domain.ParseTaskID),
 		application.KindSourceSchedule: checkID(domain.ParseTaskID),

@@ -37,6 +37,13 @@ func TestCollectionGuideSurvivesReplayAndRestore(t *testing.T) {
 		Patch: domain.TaskPatch{Title: domain.Set("Review the supplier plan")},
 	})
 	c.Assert(err, qt.IsNil)
+	key := "key/1d0fdf69-c774-47ab-86b0-b132b9442123"
+	policy := application.SetAssistance{Workspace: e.ws, Key: e.f.key(), Excluded: []string{key}}
+	_, err = e.svc.SetAssistance(bounded(c), e.owner, policy)
+	c.Assert(err, qt.IsNil)
+	again, err := e.svc.SetAssistance(bounded(c), e.owner, policy)
+	c.Assert(err, qt.IsNil)
+	c.Assert(again.Replayed, qt.IsTrue)
 	backup := filepath.Join(c.TempDir(), "capture.sqlite")
 	backUp(c, e.s, backup)
 	c.Assert(e.s.Close(), qt.IsNil)
@@ -44,6 +51,10 @@ func TestCollectionGuideSurvivesReplayAndRestore(t *testing.T) {
 	c.Assert(err, qt.IsNil)
 	e.s = e.f.open()
 	e.svc = e.f.service(e.s)
+	prefs, err := e.svc.AssistanceSettings(bounded(c), e.owner, e.ws, domain.GroupID{})
+	c.Assert(err, qt.IsNil)
+	c.Assert(prefs.Policy.Excluded, qt.DeepEquals, []string{key})
+	c.Assert(prefs.Policy.Revision, qt.Equals, domain.Revision(1))
 	held := readTaskWithReview(c, e, task.ID()).Task.Record()
 	c.Assert(held.Title, qt.Equals, "Review the supplier plan")
 	c.Assert(held.Details, qt.Equals, cmd.Details)

@@ -218,6 +218,8 @@ type AcceptProposalParams struct {
 // AttachProposalParams associates the displayed evidence with an existing
 // task at the displayed task revision.
 type AttachProposalParams struct {
+	Quote            string `json:"quote,omitzero" jsonschema:"maxLength=500"`
+	EvidenceRevision int64  `json:"evidence_revision,omitzero" jsonschema:"minimum=1"`
 	DismissProposalParams
 	TaskID               string `json:"task_id" jsonschema:"format=uuid"`
 	ExpectedTaskRevision int64  `json:"expected_task_revision" jsonschema:"minimum=1"`

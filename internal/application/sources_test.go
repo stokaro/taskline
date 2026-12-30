@@ -98,6 +98,7 @@ func (s scanned) material() []contract.Change {
 // run is one run: a full resynchronization or not, and the page it loses
 // before the commit, from 1, or 0 for none.
 type run struct {
+	gather domain.TaskID
 	resync bool
 	lose   int
 }
@@ -120,7 +121,7 @@ func (k *collection) scan(r run) scanned {
 	k.e.c.Assert(err, qt.IsNil)
 	res, err := col.Scan(k.e.c.Context(), collector.Job{
 		Workspace: k.e.ws, Connection: k.conn.ID(), Resource: sourceResource, Capability: k.access.Capability,
-		Resync: r.resync,
+		Resync: r.resync, GatherTask: r.gather,
 	})
 	if k.maxPages == 0 {
 		k.e.c.Assert(res.InFlight, qt.IsFalse, qt.Commentf("the scan did not end"))
@@ -771,5 +772,48 @@ func TestPruneEvidenceRemovesOldContent(t *testing.T) {
 	_, err = e.svc.PruneEvidence(t.Context(), e.actor.Principal, application.PruneEvidence{})
 	c.Assert(err, qt.ErrorIs, domain.ErrValidation)
 	_, err = e.svc.PruneEvidence(t.Context(), e.principal(), application.PruneEvidence{Workspace: e.ws})
+	c.Assert(err, qt.ErrorIs, application.ErrNotFound)
+}
+
+func TestGatherDropsThePageIfTheOwnerExcludedItInFlight(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newEnv(c)
+	task := e.create("Check login").Task()
+	k := e.collect(e.addSource(domain.OrganizationID{}, domain.EngineAPI), fake.Config{})
+	k.put("a", "Check login", 1)
+	k.beforeCommit = func() {
+		_, err := e.svc.SetAssistance(c.Context(), e.actor, application.SetAssistance{
+			Workspace: e.ws, Key: e.key(), Excluded: []string{"source/" + k.conn.ID().String()},
+		})
+		c.Assert(err, qt.IsNil)
+	}
+	got := k.scan(run{gather: task.ID()})
+	c.Assert(got.err, qt.ErrorIs, application.ErrForbidden)
+	c.Assert(e.store.snapshot().collection.evidence, qt.HasLen, 0)
+	c.Assert(k.source.Requests(), qt.Equals, 1)
+	c.Assert(k.ok(run{}).changes, qt.HasLen, 1)
+}
+
+func TestUndoOfCaptureDropsTheInFlightPage(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newEnv(c)
+	task := e.create("Check login").Task()
+	k := e.collect(e.addSource(domain.OrganizationID{}, domain.EngineAPI), fake.Config{})
+	k.put("a", "Check login", 1)
+	k.beforeCommit = func() { e.deleteTask(task) }
+	got := k.scan(run{gather: task.ID()})
+	c.Assert(got.err, qt.ErrorIs, application.ErrNotFound)
+	c.Assert(e.store.snapshot().collection.evidence, qt.HasLen, 0)
+	c.Assert(k.scan(run{gather: task.ID()}).err, qt.ErrorIs, application.ErrNotFound)
+	c.Assert(k.source.Requests(), qt.Equals, 1)
+	_, err := e.svc.GatherSources(c.Context(), e.actor, e.ws, task.ID())
+	c.Assert(err, qt.ErrorIs, application.ErrNotFound)
+	_, err = e.svc.AssistScopes(c.Context(), e.actor, e.ws, task.ID(), domain.ScopeWrite)
+	c.Assert(err, qt.ErrorIs, application.ErrNotFound)
+	_, err = e.svc.CollectionGuide(c.Context(), e.actor, e.ws, task.ID())
+	c.Assert(err, qt.ErrorIs, application.ErrNotFound)
+	_, err = e.svc.GuideRoutes(c.Context(), e.actor, e.ws, task.ID())
 	c.Assert(err, qt.ErrorIs, application.ErrNotFound)
 }

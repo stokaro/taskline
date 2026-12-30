@@ -9,6 +9,7 @@ struct GatherSection: View {
         let details: String?
         let exclusions: Set<String>
         let refresh: UUID
+        let preferences: Int
     }
 
     let task: IPC.TaskSummary
@@ -49,8 +50,23 @@ struct GatherSection: View {
                     {
                         Link("View Source", destination: link)
                     }
-                    Button("Attach Evidence") { Task { await attach(item) } }
+                    if store.canAssist, item.evidence.url != nil, item.evidence.revision != nil,
+                        let excerpt = item.evidence.excerpt, !excerpt.isEmpty
+                    {
+                        QuoteEditor(excerpt: excerpt) { quote in
+                            Task { await decide(item, quote: quote) }
+                        }
+                        .id(item.id + String(item.evidence.revision ?? 0))
                         .disabled(deciding || !store.canAttachProposal)
+                    }
+                    HStack {
+                        Button("Attach Evidence") { Task { await decide(item) } }
+                            .disabled(deciding || !store.canAttachProposal)
+                            .accessibilityIdentifier("gather.attach." + item.id)
+                        Button("Dismiss") { Task { await decide(item, dismiss: true) } }
+                            .disabled(deciding)
+                            .accessibilityIdentifier("gather.dismiss." + item.id)
+                    }
                 }
             }
             HStack {
@@ -69,7 +85,8 @@ struct GatherSection: View {
             id: Selection(
                 id: task.id, revision: task.revision, gathering: store.isGathering(task.id),
                 details: store.details(of: task.id),
-                exclusions: store.excludedSources(forGroup: task.groupID), refresh: refresh)
+                exclusions: store.excludedSources(forGroup: task.groupID), refresh: refresh,
+                preferences: store.assistanceVersion)
         ) {
             await load()
         }
@@ -86,6 +103,9 @@ struct GatherSection: View {
             if !Task.isCancelled {
                 coverage = proposals.coverage
                 matches = proposals.items
+                if !store.isGathering(task.id), !matches.isEmpty {
+                    AccessibilityNotification.Announcement(String(localized: "Related Evidence Available")).post()
+                }
             }
         } catch {
             if !Task.isCancelled {
@@ -96,15 +116,37 @@ struct GatherSection: View {
         }
     }
 
-    private func attach(_ item: IPC.ListedProposal) async {
+    private func decide(_ item: IPC.ListedProposal, dismiss: Bool = false, quote: String? = nil) async {
         deciding = true
         defer { deciding = false }
         do {
             try await store.decideProposal(
-                item, .attach(task: task.id, revision: task.revision), key: UUID().uuidString.lowercased())
+                item, dismiss ? .dismiss : .attach(task: task.id, revision: task.revision),
+                key: UUID().uuidString.lowercased(), quote: quote)
             matches.removeAll { $0.id == item.id }
         } catch {
             failed = true
+        }
+    }
+}
+
+private struct QuoteEditor: View {
+    let excerpt: String
+    let attach: (String) -> Void
+    @State private var selection: String?
+
+    var body: some View {
+        DisclosureGroup("Quote in Task Details") {
+            let quote = selection ?? excerpt
+            TextField(
+                "Verbatim Excerpt", text: Binding(get: { selection ?? excerpt }, set: { selection = $0 }),
+                axis: .vertical
+            )
+            .lineLimit(2...5)
+            .accessibilityIdentifier("gather.quote")
+            Button("Attach Link and Quote") { attach(quote) }
+                .disabled(quote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !excerpt.contains(quote))
+                .accessibilityIdentifier("gather.quote.attach")
         }
     }
 }

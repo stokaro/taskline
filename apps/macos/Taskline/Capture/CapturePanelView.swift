@@ -29,7 +29,13 @@ struct CapturePanelView: View {
             .pickerStyle(.segmented)
             .fixedSize()
             .help(Text("Quick Capture remembers this choice for the destination."))
+            .accessibilityHint(Text("Both modes may send this note to an eligible model. Gather also checks sources."))
             .accessibilityIdentifier("capture.panel.assistance")
+            if store.captureAssistance != .off {
+                Text("Both modes may send this note to an eligible model. Gather also checks sources.").font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             let details = store.draftDetails(.panel)
             if !details.isEmpty {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {

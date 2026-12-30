@@ -36,6 +36,8 @@ type Store interface {
 
 // ReadTx reads within a transaction.
 type ReadTx interface {
+	AssistancePolicy(ctx context.Context, ws domain.WorkspaceID, group domain.GroupID) (AssistancePolicy, error)
+	Guide(ctx context.Context, ws domain.WorkspaceID, id domain.TaskID, fingerprint [32]byte) (GuideChoice, error)
 	Attention(ctx context.Context, q AttentionQuery) (*AttentionRule, error)
 	SourceProcessing(ctx context.Context, scope FlowScope) (ProcessingProgress, error)
 	PendingEvidenceStage(ctx context.Context, ws domain.WorkspaceID, target domain.EvidenceRef) (string, error)
@@ -391,6 +393,8 @@ type PendingAlert struct {
 
 // Tx reads and writes within a transaction.
 type Tx interface {
+	SaveAssistancePolicy(ctx context.Context, p AssistancePolicy) error
+	SaveGuide(ctx context.Context, ws domain.WorkspaceID, id domain.TaskID, fingerprint [32]byte, g GuideChoice) error
 	AppendAttention(ctx context.Context, q AttentionQuery, r AttentionRule) error
 	SaveProcessing(ctx context.Context, work *EvidenceWork, now time.Time) error
 	DeferProcessing(ctx context.Context, ws domain.WorkspaceID, id string, now time.Time) error

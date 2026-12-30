@@ -240,7 +240,7 @@ func (s *Service) localSource(ctx context.Context, actor Actor, ws domain.Worksp
 		}
 		for index := range profiles {
 			p := &profiles[index]
-			if p.ID() == conn.AccessProfile() && p.Engine() == engine && p.Host() == "local" &&
+			if p.ID() == conn.AccessProfile() && p.Engine() == engine && p.Host() == localSourceHost &&
 				p.SourceIdentity() == conn.Account() && p.Organization() == conn.Organization() && p.Allows(capability) {
 				return nil
 			}

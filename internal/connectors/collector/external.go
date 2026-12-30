@@ -188,7 +188,7 @@ func (a *external) fetch(ctx context.Context, r contract.Request, p externalProf
 	if err != nil || p.CLI == nil || len(page.Items) == 0 {
 		return page, err
 	}
-	return a.selectItems(ctx, r.Source, p, page, observations)
+	return a.selectItems(ctx, r, p, page, observations)
 }
 
 func (p *externalProfile) read(ctx context.Context, r contract.Request) ([]byte, error) {

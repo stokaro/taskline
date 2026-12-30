@@ -1,6 +1,216 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Related Evidence Available" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Есть связанные материалы"
+          }
+        }
+      }
+    },
+    "Both modes may send this note to an eligible model. Gather also checks sources." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оба режима могут отправить заметку разрешённой модели. Режим сбора также проверяет источники."
+          }
+        }
+      }
+    },
+    "Note Assistance" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Помощь с заметками"
+          }
+        }
+      }
+    },
+    "Each request checks organization, availability and budget. Gather tries up to 12 resources." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перед запросом проверяются организация, доступ и бюджет. Сбор проверяет до 12 ресурсов."
+          }
+        }
+      }
+    },
+    "Excluding a connection stops new requests for this group. Scheduled checks continue independently." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Исключение подключения останавливает новые запросы для этой группы. Проверки по расписанию продолжаются."
+          }
+        }
+      }
+    },
+    "Could Not Load Assistance Settings" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось загрузить настройки помощи"
+          }
+        }
+      }
+    },
+    "Model API receives the saved note and checklist instructions." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "API модели получает сохранённую заметку и инструкции к списку."
+          }
+        }
+      }
+    },
+    "The source gets the account and window. The CLI reads new titles and bodies." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Источник получает учётную запись и период. Профиль CLI читает новые заголовки и тексты."
+          }
+        }
+      }
+    },
+    "MCP receives the account, resource, time window and item limit." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MCP получает учётную запись, ресурс, период и лимит записей."
+          }
+        }
+      }
+    },
+    "Source API receives a request for the configured resource and time range." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "API источника получает запрос на выбранный ресурс и период."
+          }
+        }
+      }
+    },
+    "Model Checklist" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Список от модели"
+          }
+        }
+      }
+    },
+    "Conversation Link" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ссылка на переписку"
+          }
+        }
+      }
+    },
+    "Issue Link" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ссылка на тикет"
+          }
+        }
+      }
+    },
+    "Document Link" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ссылка на документ"
+          }
+        }
+      }
+    },
+    "Decision Details" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подробности решения"
+          }
+        }
+      }
+    },
+    "Quote in Task Details" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Цитата в описании задачи"
+          }
+        }
+      }
+    },
+    "Verbatim Excerpt" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Точная цитата"
+          }
+        }
+      }
+    },
+    "Attach Link and Quote" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Прикрепить ссылку и цитату"
+          }
+        }
+      }
+    },
+    "Stop Note Assistance" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Остановить помощь с заметкой"
+          }
+        }
+      }
+    },
+    "Checking Note…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверка заметки…"
+          }
+        }
+      }
+    },
+    "Retry" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Повторить"
+          }
+        }
+      }
+    },
     "Ready" : {
       "localizations" : {
         "ru" : {

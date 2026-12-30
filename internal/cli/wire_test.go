@@ -664,3 +664,18 @@ func TestSourceListDistinguishesUnfinishedProcessing(t *testing.T) {
 		c.Assert(got, qt.Contains, want)
 	}
 }
+
+func TestTaskAssistanceUsesExplicitMode(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	h := newHarness(c)
+	const reply = `{"guide":{"items":[{"field":"link","collected":false}],"revision":1},"scopes":[],"requested":0,"incomplete":false}`
+	w := h.serveWire(map[string]string{ipc.MethodCollectItems: reply, ipc.MethodTasksAssist: reply})
+	c.Assert(h.ok("task", "assist", wireTask), qt.Contains, "link")
+	c.Assert(strings.Join(w.take(), ""), qt.Contains, ipc.MethodCollectItems)
+	for _, mode := range []string{"remind", "gather"} {
+		c.Assert(h.ok("task", "assist", wireTask, mode), qt.Contains, "link")
+		c.Assert(strings.Join(w.take(), ""), qt.Contains, mode)
+	}
+	c.Assert(h.fails("task", "assist", wireTask, "auto"), qt.Contains, "choose remind or gather")
+}

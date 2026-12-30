@@ -32,7 +32,7 @@ func mcpNote(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, id domain.So
 		return keyrouting.Note{}, err
 	}
 	access, err := grant.Profile()
-	if err != nil || access.Engine() != domain.EngineMCP || access.Host() != "local" {
+	if err != nil || access.Engine() != domain.EngineMCP || access.Host() != localSourceHost {
 		return keyrouting.Note{}, ErrForbidden
 	}
 	return keyrouting.Note{

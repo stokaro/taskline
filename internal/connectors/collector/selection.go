@@ -16,8 +16,9 @@ import (
 const selectionTokens = 65536
 
 func (a *external) selectItems(
-	ctx context.Context, src contract.Source, p externalProfile, page contract.Page, rows []contract.Observation,
+	ctx context.Context, req contract.Request, p externalProfile, page contract.Page, rows []contract.Observation,
 ) (out contract.Page, err error) {
+	src := req.Source
 	id, revision, err := a.account(ctx, src, p)
 	if err != nil {
 		return contract.Page{}, err
@@ -39,7 +40,7 @@ func (a *external) selectItems(
 		page.Usage.OutputTokens = contract.Exactly(0)
 		return page, nil
 	}
-	indexes, err := a.runSelector(ctx, src.Workspace, id, revision, p.CLI, candidates)
+	indexes, err := a.runSelector(ctx, req, id, revision, p.CLI, candidates)
 	if err != nil {
 		return contract.Page{}, err
 	}
@@ -56,9 +57,10 @@ func (a *external) selectItems(
 	return out, nil
 }
 
-func (a *external) runSelector(ctx context.Context, ws domain.WorkspaceID, id domain.CredentialID, revision domain.Revision,
+func (a *external) runSelector(ctx context.Context, req contract.Request, id domain.CredentialID, revision domain.Revision,
 	cli *installedcli.Profile, items []installedcli.Candidate,
 ) (out []int, err error) {
+	ws := req.Source.Workspace
 	run, err := a.svc.StartInferenceRun(ctx, ws, application.NewRun{
 		Purpose: domain.PurposeAcquisition, Duration: time.Minute, MaxAttempts: 1, MaxTokens: selectionTokens,
 	})
@@ -70,9 +72,13 @@ func (a *external) runSelector(ctx context.Context, ws domain.WorkspaceID, id do
 			out, err = nil, contract.Fail(contract.ClassUnavailable, nil)
 		}
 	}()
-	attempt, err := a.svc.ReserveAttempt(ctx, ws, application.AttemptRequest{
-		Run: run.ID(), Credential: id, EligibilityRevision: revision, Tokens: selectionTokens,
-	})
+	reservation := application.AttemptRequest{Run: run.ID(), Credential: id, EligibilityRevision: revision, Tokens: selectionTokens}
+	if !req.GatherTask.IsZero() {
+		reservation.AssistanceTask = req.GatherTask
+		reservation.GatherSource = req.Source.Connection
+		reservation.GatherResource = req.Source.Resource
+	}
+	attempt, err := a.svc.ReserveAttempt(ctx, ws, reservation)
 	if err != nil {
 		return nil, selectionRefusal(err, run.Record().CreatedAt)
 	}

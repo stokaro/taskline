@@ -120,7 +120,7 @@ func TestLimitsAndMethods(t *testing.T) {
 		"channels.list", "channels.get", "channels.add", "channels.set_token", "channels.update", "channels.pause",
 		"channels.resume", "channels.pair", "channels.unpair", "channels.test", "channels.remove",
 		"sources.list", "sources.runs", "sources.set_schedule", "sources.refresh", "sources.add",
-		"sources.set_token", "sources.metrics", "sources.mcp",
+		"sources.set_token", "sources.metrics", "sources.mcp", "collect_items.list", "tasks.assist", "assistance.get", "assistance.set",
 		"proposals.list", "proposals.accept", "proposals.attach", "proposals.dismiss", "proposals.associate", "proposals.separate",
 		"analysis.excerpt",
 		"flows.define", "flows.shadow", "flows.activate", "flows.get", "flows.runs", "flows.suggest",

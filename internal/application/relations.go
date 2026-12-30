@@ -94,6 +94,7 @@ const (
 // relationChange is what a command on a task's relations needs: the
 // task's identity and the revision the caller expects, if any.
 type relationChange struct {
+	quotation string
 	command   string
 	workspace domain.WorkspaceID
 	key       domain.IdempotencyKey
@@ -169,13 +170,17 @@ func applyRelations(
 	next := task
 	entry := AuditEntry{Kind: KindTask, ID: task.ID().String(), Before: task.Revision(), After: task.Revision()}
 	if changed {
-		if next, err = task.TouchRelations(now, actor.Principal); err != nil {
+		next, err = c.touch(task, now, actor.Principal)
+		if err != nil {
 			return applied{}, err
 		}
 		if updateErr := tx.UpdateTask(ctx, next, task.Revision()); updateErr != nil {
 			return applied{}, updateErr
 		}
 		entry.After, entry.Fields = next.Revision(), []string{c.field}
+		if c.quotation != "" {
+			entry.Fields = append(entry.Fields, "details")
+		}
 	}
 	e, err := taskEntity(ctx, tx, next)
 	if err != nil {
@@ -506,4 +511,16 @@ func (s *Service) RemoveTaskContact(ctx context.Context, actor Actor, cmd Remove
 	}, "contact relation", cmd.ID.String(), func(ctx context.Context, tx Tx) error {
 		return tx.DeleteTaskContact(ctx, cmd.Workspace, cmd.Task, cmd.ID)
 	})
+}
+
+func (c relationChange) touch(task domain.Task, now time.Time, by domain.PrincipalID) (domain.Task, error) {
+	if c.quotation == "" {
+		return task.TouchRelations(now, by)
+	}
+	details := task.Record().Details
+	if details != "" {
+		details += "\n\n"
+	}
+	next, _, err := task.Update(domain.TaskPatch{Details: domain.Set(details + c.quotation)}, now, by, nil)
+	return next, err
 }

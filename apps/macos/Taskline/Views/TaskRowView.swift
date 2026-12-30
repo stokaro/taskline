@@ -37,6 +37,13 @@ struct TaskRowView: View {
                 .lineLimit(2)
                 .frame(maxWidth: .infinity, alignment: .leading)
 
+            if store.isGathering(row.id) {
+                ProgressView().controlSize(.small).accessibilityLabel("Checking Note…")
+                Button("Stop Note Assistance", systemImage: "xmark.circle") { store.cancelGather(row.id) }
+                    .buttonStyle(.borderless)
+                    .labelStyle(.iconOnly)
+                    .accessibilityIdentifier("task.cancelAssistance")
+            }
             if let due = row.deadline.shortText() {
                 DeadlineLabel(text: due, row: row)
             }

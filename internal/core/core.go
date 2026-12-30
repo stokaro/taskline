@@ -345,6 +345,7 @@ func serve(ctx context.Context, opts Options, ep *runtime.Endpoint) (target stri
 		MCP:            opts.managed,
 		SourceWake:     wake,
 		Analysis:       analyzer,
+		Assistant:      &noteAssistant{noteAnalyzer: analyzer, opts: opts},
 		MCPCheck:       analyzer.checkExternal,
 	})
 	log.InfoContext(ctx, "serving", slog.String("socket", ep.Socket), slog.String("store_id", info.StoreID))

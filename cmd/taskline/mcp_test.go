@@ -166,6 +166,7 @@ func TestMCPBridgeProcess(t *testing.T) {
 				names = append(names, t.Name)
 			}
 			c.Assert(names, qt.DeepEquals, []string{
+				mcp.ToolCollectItemsList,
 				mcp.ToolContextChanges, mcp.ToolContextFeedback, mcp.ToolContextGet, mcp.ToolContextItemsGet, mcp.ToolContextItemsList,
 				mcp.ToolContextItemsRecord, mcp.ToolContextMarkSeen,
 				mcp.ToolContextPark, mcp.ToolContextResume, mcp.ToolGroupsList,
@@ -173,6 +174,7 @@ func TestMCPBridgeProcess(t *testing.T) {
 				mcp.ToolProposalsList, mcp.ToolProposalsSeparate,
 				mcp.ToolReviewsList, mcp.ToolReviewsResolve, mcp.ToolReviewsSet,
 				mcp.ToolSourcesList, mcp.ToolSourcesRefresh, mcp.ToolSourcesRuns, mcp.ToolTasksAssignOrganization,
+				mcp.ToolTasksAssist,
 				mcp.ToolTasksCancel, mcp.ToolTasksComplete, mcp.ToolTasksCreate, mcp.ToolTasksGet, mcp.ToolTasksList,
 				mcp.ToolTasksMerge, mcp.ToolTasksMove,
 				mcp.ToolTasksReopen, mcp.ToolTasksSearch, mcp.ToolTasksSnooze, mcp.ToolTasksSplit, mcp.ToolTasksUpdate,

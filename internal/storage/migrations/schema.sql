@@ -19,6 +19,14 @@ CREATE TABLE analysis_cache (
            (note_index > 0 AND end_byte > start_byte AND confidence <> ''))
 ) STRICT;
 
+CREATE TABLE assistance_preferences (
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id),
+    group_id TEXT NOT NULL CHECK (group_id='' OR length(group_id)=36),
+    revision INTEGER NOT NULL CHECK (revision>0),
+    exclusions TEXT NOT NULL CHECK (json_valid(exclusions)),
+    PRIMARY KEY(workspace_id,group_id)
+) STRICT, WITHOUT ROWID;
+
 CREATE TABLE attention_preferences (
     workspace_id TEXT NOT NULL,
     principal_id TEXT NOT NULL,
@@ -256,6 +264,16 @@ CREATE TABLE client_kinds (
     kind       TEXT    NOT NULL PRIMARY KEY CHECK (length(kind) BETWEEN 1 AND 32 AND kind NOT GLOB '*[^a-z_]*'),
     identified INTEGER NOT NULL CHECK (identified IN (0, 1)),
     UNIQUE (kind, identified)
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE collection_guides (
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id),
+    task_id TEXT NOT NULL,
+    fingerprint BLOB NOT NULL CHECK (length(fingerprint)=32),
+    fields TEXT NOT NULL,
+    run_id TEXT NOT NULL,
+    credential_id TEXT NOT NULL,
+    PRIMARY KEY(workspace_id,task_id)
 ) STRICT, WITHOUT ROWID;
 
 CREATE TABLE "command_receipts" (

@@ -176,6 +176,9 @@ public final class TaskStore {
     var state: AppState
     @ObservationIgnored var sharedReceipt: PanelCaptureReceipt?
     var gathering: [String: Task<Void, Never>] = [:]
+    var attemptedGather: Set<String> = []
+    var recentAssistance: [String: IPC.AssistResult] = [:]
+    public internal(set) var assistanceVersion = 0
     var tasks: [String: IPC.TaskSummary] = [:]
     /// Every group the core has, archived ones included, as last loaded
     /// (TaskStore+Groups.swift).
@@ -669,12 +672,6 @@ public final class TaskStore {
         // The task's alerts end with it: the adapter withdraws its requests
         // now, not when the core has answered.
         if entry.endsAlerts { onAlerts?() }
-    }
-
-    func settingsSession() async throws -> any CoreCalling {
-        try Task.checkCancellation()
-        if let session { return session }
-        return try await provider.session()
     }
 
     static func newKey() -> String { UUID().uuidString.lowercased() }

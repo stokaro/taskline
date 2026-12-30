@@ -108,6 +108,7 @@ func New(cfg Config) (*Collector, error) {
 // capability it reads with, and whether it starts a full
 // resynchronization instead of going on incrementally.
 type Job struct {
+	GatherTask domain.TaskID
 	Workspace  domain.WorkspaceID
 	Connection domain.SourceConnectionID
 	Resource   string
@@ -159,7 +160,12 @@ func (c *Collector) Scan(ctx context.Context, job Job) (Result, error) {
 
 // begin routes the job and builds the scan.
 func (c *Collector) begin(ctx context.Context, job Job) (*scan, error) {
+	var tasks []domain.TaskID
+	if !job.GatherTask.IsZero() {
+		tasks = []domain.TaskID{job.GatherTask}
+	}
 	grant, err := c.cfg.Core.RouteAcquisition(ctx, c.cfg.Owner, application.RouteAcquisition{
+		Gathering: len(tasks) != 0, Tasks: tasks,
 		Workspace: job.Workspace, Connection: job.Connection, Resource: job.Resource, Capability: job.Capability,
 	})
 	if err != nil {
@@ -234,7 +240,7 @@ func (s *scan) start(ctx context.Context) (contract.Progress, error) {
 func (s *scan) step(ctx context.Context, p contract.Progress) (contract.Progress, error) {
 	manifest := s.adapter.Manifest()
 	req := p.Request(s.src, s.access, min(s.c.cfg.PageLimit, manifest.MaxPage))
-	page, err := s.adapter.Acquire(ctx, req)
+	page, err := s.acquirePage(ctx, req)
 	if contract.ClassOf(err) == contract.ClassCursorExpired {
 		s.out.Expirations++
 		window := s.c.cfg.Window
@@ -255,7 +261,7 @@ func (s *scan) step(ctx context.Context, p contract.Progress) (contract.Progress
 	}
 	res, err := s.c.cfg.Core.CommitSourcePage(ctx, s.c.cfg.Owner.Principal, application.CommitSourcePage{
 		Workspace: s.job.Workspace, Connection: s.job.Connection, Resource: s.job.Resource, Progress: p, Page: checked,
-		Access: s.access, Manifest: manifest,
+		Access: s.access, Manifest: manifest, GatherTask: s.job.GatherTask,
 	})
 	if err != nil {
 		return contract.Progress{}, err
@@ -287,4 +293,20 @@ func (s *scan) move(ctx context.Context, held, to contract.Progress) (contract.P
 
 func (s *scan) position(ctx context.Context) (contract.Progress, error) {
 	return s.c.cfg.Core.SourcePosition(ctx, s.c.cfg.Owner.Principal, s.job.Workspace, s.job.Connection, s.job.Resource)
+}
+
+// Gather checks permissions before each page, including a resumed scan.
+// Keep the original account and profile pinned for the whole window.
+func (s *scan) acquirePage(ctx context.Context, req contract.Request) (contract.Page, error) {
+	if !s.job.GatherTask.IsZero() {
+		current, err := s.c.begin(ctx, s.job)
+		if err != nil {
+			return contract.Page{}, err
+		}
+		if current.src != s.src || current.access != s.access {
+			return contract.Page{}, application.ErrForbidden
+		}
+	}
+	req.GatherTask = s.job.GatherTask
+	return s.adapter.Acquire(ctx, req)
 }

@@ -179,6 +179,9 @@ final class FakeCore: Sendable {
         _ method: String, _ params: Data, _ decoder: JSONDecoder, _ state: inout State
     ) throws -> Data? {
         switch method {
+        case IPC.Method.assistanceGet.rawValue, IPC.Method.assistanceSet.rawValue,
+            IPC.Method.collectItems.rawValue, IPC.Method.tasksAssist.rawValue:
+            return try assistanceReply(method, params, &state)
         case IPC.Method.sourcesAdd.rawValue, IPC.Method.sourcesMCP.rawValue:
             state.externalRequests.append(params)
             return state.externalReply

@@ -171,6 +171,7 @@ func verifyAnalysisNotes(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, 
 // them, in the order it sends them. Tasks is empty for a job that sends no
 // content, as a scheduled scan does.
 type RouteAcquisition struct {
+	Gathering  bool
 	Workspace  domain.WorkspaceID
 	Connection domain.SourceConnectionID
 	Resource   string
@@ -203,6 +204,9 @@ func (s *Service) RouteAcquisition(ctx context.Context, actor Actor, q RouteAcqu
 		for _, id := range q.Tasks {
 			d, err := readTaskDetail(ctx, tx, q.Workspace, id)
 			if err != nil {
+				return err
+			}
+			if err := checkGatherPolicy(ctx, tx, q, d.Task.Task); err != nil {
 				return err
 			}
 			content = append(content, d.Origins)
@@ -284,4 +288,28 @@ func readRoutedNote(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, id do
 		ID: id.String(), Revision: task.Revision(), Origins: origins,
 		Content: strings.Join([]string{r.Title, r.Excerpt, r.Details, ""}, "\n"),
 	}, nil
+}
+
+func checkGatherPolicy(ctx context.Context, tx ReadTx, q RouteAcquisition, task domain.Task) error {
+	if !q.Gathering {
+		return nil
+	}
+	if task.Deleted() {
+		return ErrNotFound
+	}
+	_, scheduled, err := tx.SourceSchedule(ctx, q.Workspace, q.Connection, q.Resource)
+	if err != nil {
+		return err
+	}
+	if scheduled {
+		return ErrForbidden
+	}
+	policy, err := tx.AssistancePolicy(ctx, q.Workspace, task.GroupID())
+	if err != nil {
+		return err
+	}
+	if !policy.AllowsSource(q.Connection) {
+		return ErrForbidden
+	}
+	return nil
 }

@@ -192,7 +192,8 @@ type Config struct {
 	// An outstanding nudge covers the whole queue. Nil keeps polling only.
 	SourceWake chan<- struct{}
 	// Analysis connects the selected-note operation to the core's dispatcher.
-	Analysis NoteAnalyzer
+	Assistant Assistant
+	Analysis  NoteAnalyzer
 }
 
 // StoreOperations writes a copy of the store to a new file for the owner:

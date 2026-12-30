@@ -14,13 +14,16 @@ struct SourceCoverageView: View {
     @State private var selected: Scope?
     @State private var loading = false
     @State private var showingMetrics = false
+    @State private var showingAssistance = false
     @State private var showingMCP = false
     @State private var refresh = 0
     @State private var issue: LocalizedStringKey?
 
     var body: some View {
         Group {
-            if showingMCP {
+            if showingAssistance {
+                AssistanceSettingsView { showingAssistance = false }
+            } else if showingMCP {
                 MCPSettingsView(connections: overview?.connections ?? []) {
                     showingMCP = false
                     Task { await load() }
@@ -59,6 +62,13 @@ struct SourceCoverageView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 Spacer()
+            }
+            if store.canManageAssistance {
+                HStack {
+                    Button("Note Assistance") { showingAssistance = true }
+                        .accessibilityIdentifier("sources.assistance")
+                    Spacer()
+                }
             }
             HStack {
                 Button("Refresh") { Task { await load() } }

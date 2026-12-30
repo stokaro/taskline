@@ -16,6 +16,18 @@ import (
 // SourceService runs the client commands and queries of the source
 // scheduler and of capture proposals.
 type SourceService interface {
+	AssistanceSettings(ctx context.Context, actor application.Actor, ws domain.WorkspaceID, group domain.GroupID) (
+		application.AssistanceSettings, error,
+	)
+	SetAssistance(ctx context.Context, actor application.Actor, cmd application.SetAssistance) (
+		application.MutationResult, error,
+	)
+	CollectionGuide(ctx context.Context, actor application.Actor, ws domain.WorkspaceID, task domain.TaskID) (
+		application.CollectionGuide, error,
+	)
+	AssistScopes(ctx context.Context, actor application.Actor, ws domain.WorkspaceID, task domain.TaskID, scope domain.Scopes) (
+		[]application.AssistScope, error,
+	)
 	MergeTasks(ctx context.Context, actor application.Actor, cmd application.ChangeTaskIdentity) (application.MutationResult, error)
 	SplitTasks(ctx context.Context, actor application.Actor, cmd application.ChangeTaskIdentity) (application.MutationResult, error)
 	SourceMetrics(ctx context.Context, actor application.Actor, ws domain.WorkspaceID) (application.ReviewMetrics, error)
@@ -42,6 +54,14 @@ type SourceService interface {
 // nil for another method.
 func (s *Server) sourceHandler(method string) handlerFunc {
 	switch method {
+	case ipc.MethodCollectItems:
+		return s.collectItems
+	case ipc.MethodTasksAssist:
+		return s.assist
+	case ipc.MethodAssistanceGet:
+		return s.getAssistance
+	case ipc.MethodAssistanceSet:
+		return s.setAssistance
 	case ipc.MethodSourcesMCP:
 		return s.manageMCP
 	case ipc.MethodSourcesMetrics:
@@ -265,13 +285,19 @@ func (s *Server) acceptProposal(ctx context.Context, actor application.Actor, pa
 }
 
 func (s *Server) attachProposal(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error) {
-	change, err := decodeProposalLink[ipc.AttachProposalParams](params, "task_id", domain.ParseTaskID)
-	if err != nil {
+	var p ipc.AttachProposalParams
+	if err := decodeParams(params, &p); err != nil {
+		return nil, invalidParams(err)
+	}
+	change, errs := parseRevisionChange(ipc.ChangeTaskParams(p.DismissProposalParams), domain.ParseProposalID)
+	task, errs := parse(errs, "task_id", p.TaskID, domain.ParseTaskID)
+	if err := domain.JoinInvalid(errs...); err != nil {
 		return nil, err
 	}
 	return s.mutated(s.cfg.Service.AttachProposal(ctx, actor, application.AttachProposal{
 		Workspace: change.workspace, Key: change.key, ID: change.id, ExpectedRevision: change.revision,
-		Task: change.target, ExpectedTaskRevision: change.targetRevision,
+		Task: task, ExpectedTaskRevision: domain.Revision(p.ExpectedTaskRevision),
+		Quote: p.Quote, EvidenceRevision: domain.Revision(p.EvidenceRevision),
 	}))
 }
 

@@ -5,6 +5,12 @@ extension TaskStore {
         gathering taskID: String? = nil, metrics: Bool = false
     ) async throws -> IPC.SourceOverview? {
         let session = try await settingsSession()
+        return try await sourceOverview(using: session, gathering: taskID, metrics: metrics)
+    }
+
+    func sourceOverview(
+        using session: any CoreCalling, gathering taskID: String?, metrics: Bool = false
+    ) async throws -> IPC.SourceOverview? {
         guard session.hello.methods.contains(IPC.Method.sourcesList.rawValue) else { return nil }
         let params = SourceWorkspace(
             workspaceID: try workspace(session), gatherTaskID: taskID, includeMetrics: metrics ? true : nil)
