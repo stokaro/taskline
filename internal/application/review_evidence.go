@@ -61,7 +61,7 @@ func isReply(e *Evidence) bool {
 		return false
 	}
 	switch e.Kind {
-	case "message", "email_message", "comment":
+	case "message", "email_message", "comment", "discussion_comment":
 		return true
 	default:
 		return false

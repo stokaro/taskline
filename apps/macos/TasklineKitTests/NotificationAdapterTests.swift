@@ -255,6 +255,28 @@ struct NotificationAdapterTests {
         #expect(due.trigger(now: now) == nil)
     }
 
+    @Test func reviewSurvivesPartialCoverageThenLosesItsDeliveredBannerOnReply() async {
+        let adapter = adapter()
+        let followUp = alert("wait", "reply", in: 600, generation: 3)
+        let independent = alert("wait", "manual", in: 3600)
+        let listing = IPC.ListAlertsResult(at: Timestamp(now), upcoming: [followUp, independent])
+        source.alerts = listing
+        await adapter.reconcile()
+        // Incomplete source checks leave the same occurrence in the core listing.
+        await adapter.reconcile()
+        let banner = "reminder.reply.3"
+        #expect(center.state.withLock { $0.pending } == [banner, "reminder.manual.1"])
+        #expect(center.state.withLock { $0.scheduled.count } == 2)
+        center.fire(banner)
+        source.alerts = IPC.ListAlertsResult(at: Timestamp(now), upcoming: [independent])
+        await adapter.reconcile()
+        await adapter.reconcile()
+        #expect(center.state.withLock { $0.removedDelivered } == [banner])
+        #expect(center.state.withLock { $0.pending } == ["reminder.manual.1"])
+        #expect(center.state.withLock { $0.delivered.isEmpty })
+        #expect(source.completed.isEmpty)
+    }
+
     @Test func withdrawsWhatLeftTheListing() async {
         let adapter = adapter()
         source.alerts = IPC.ListAlertsResult(at: Timestamp(now), upcoming: [alert("t-1", "o-1", in: 600)])
