@@ -1,6 +1,7 @@
 package sqlite_test
 
 import (
+	"context"
 	"fmt"
 	"path/filepath"
 	"testing"
@@ -321,4 +322,39 @@ func TestRestoreRejectsAnUnreadableDigestAdmission(t *testing.T) {
 	(&fixture{c: c, path: path}).exec("UPDATE digest_admissions SET admitted_at='never'")
 	_, err := sqlite.Restore(bounded(c), path, e.f.options(nil), keepAll)
 	c.Assert(err, qt.ErrorMatches, ".*digest admission.*parse a stored time.*")
+}
+
+// A process can die between claiming a digest and calling the provider.
+// The budget is consumed by that claim even if no outcome was saved.
+func TestAttentionReservesCapacityBeforeAnyProviderResponse(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newDigestEnv(c)
+	e.addBot(c, "first")
+	target := domain.TaskContext(reviewTask(c, e.provenanceEnv, "Review").ID())
+	recordContextChange(c, e.provenanceEnv, target, domain.ContextItem{}, "One change")
+	e.plan(c, 1)
+	counts := func() []string {
+		c.Helper()
+		return column[string](c, e.f.raw(), "SELECT admitted_at FROM digest_admissions")
+	}
+	c.Assert(counts(), qt.HasLen, 0)
+	var d application.ChannelDelivery
+	now := domain.Instant(e.f.clock.Now())
+	c.Assert(write(c, e.s, func(ctx context.Context, tx application.Tx) error {
+		pending, err := tx.OpenChannelDeliveries(ctx, e.ws, domain.DeliveryScheduled, now, 2)
+		c.Assert(err, qt.IsNil)
+		c.Assert(pending, qt.HasLen, 1)
+		d = pending[0]
+		d.State, d.Attempts, d.UpdatedAt = domain.DeliveryAttempted, 1, now
+		return tx.SaveChannelDelivery(ctx, d)
+	}), qt.IsNil)
+	first := counts()
+	c.Assert(first, qt.HasLen, 1)
+	c.Assert(e.bots.sent("first"), qt.HasLen, 0)
+	d.Attempts, d.UpdatedAt = 2, now.Add(2*time.Hour)
+	c.Assert(write(c, e.s, func(ctx context.Context, tx application.Tx) error {
+		return tx.SaveChannelDelivery(ctx, d)
+	}), qt.IsNil)
+	c.Assert(counts(), qt.DeepEquals, first)
 }
