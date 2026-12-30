@@ -623,6 +623,44 @@ func TestCoverageReportsScheduleStatesAndHidesRemovedSources(t *testing.T) {
 	sc.Dirty = false
 	e.store.state.collection.schedules[key] = sc
 	c.Assert(e.unseen(target, 1).Gaps, qt.HasLen, 0)
+	record := k.conn.Record()
+	record.Resources = []string{"elsewhere"}
+	changed, err := domain.RestoreSourceConnection(record)
+	c.Assert(err, qt.IsNil)
+	e.store.state.routing.connections[k.conn.ID()] = changed
+	c.Assert(e.unseen(target, 1).Gaps, qt.DeepEquals, []application.ContextGap{{Reason: "unavailable"}})
 	delete(e.store.state.routing.connections, k.conn.ID())
 	c.Assert(e.unseen(target, 1).Gaps, qt.DeepEquals, []application.ContextGap{{Reason: "unavailable"}})
+}
+
+func TestGroupCoverageTraversesEveryTaskAndSource(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newEnv(c)
+	org := e.createOrg("Synthetic").ID()
+	group := e.newGroup(application.CreateGroup{Name: "Briefing", Organization: org}).Group
+	for _, id := range []string{"slack", "github"} {
+		k := e.collect(e.addProvider(org, domain.EngineAPI, id), fake.Config{})
+		k.put(id, "Request", 1)
+		k.ok(run{})
+		k.completed(application.CoverageComplete)
+		accepted, err := e.accept(k.pending(id))
+		c.Assert(err, qt.IsNil)
+		task := accepted.Task()
+		moved, err := e.move(e.actor, task, group.ID(), domain.Patch[domain.TaskID]{})
+		c.Assert(err, qt.IsNil)
+		mail := e.collect(e.addProvider(org, domain.EngineAPI, "gmail_"+id), fake.Config{})
+		mail.put(id, "Message", 2)
+		mail.ok(run{})
+		mail.completed(application.CoverageComplete)
+		_, err = e.attach(mail.pending(id), moved.Task())
+		c.Assert(err, qt.IsNil)
+	}
+	gaps := e.unseen(domain.GroupContext(group.ID()), 1).Gaps
+	providers := map[string]bool{}
+	for _, g := range gaps {
+		c.Assert(g.Reason, qt.Equals, "interpreting")
+		providers[g.Provider] = true
+	}
+	c.Assert(providers, qt.DeepEquals, map[string]bool{"slack": true, "github": true, "gmail_slack": true, "gmail_github": true})
 }

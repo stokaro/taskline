@@ -313,5 +313,12 @@ func TestValidityPrecedesTheSnapshotLimit(t *testing.T) {
 	c.Assert(later.Knowledge[0].OutsideWindow, qt.Equals, "")
 	page, err := e.svc.ListContextItems(c.Context(), e.owner, application.ListContextItems{Workspace: e.ws, Target: target})
 	c.Assert(err, qt.IsNil)
-	c.Assert(page.Items, qt.HasLen, application.MaxSnapshotItems+3)
+	c.Assert(page.Items, qt.HasLen, application.MaxContextItems)
+	c.Assert(page.More, qt.IsTrue)
+	last, readErr := e.svc.ListContextItems(c.Context(), e.owner, application.ListContextItems{
+		Workspace: e.ws, Target: target, After: page.Items[len(page.Items)-1].Item.ID,
+	})
+	c.Assert(readErr, qt.IsNil)
+	c.Assert(last.Items, qt.HasLen, 3)
+	c.Assert(last.More, qt.IsFalse)
 }
