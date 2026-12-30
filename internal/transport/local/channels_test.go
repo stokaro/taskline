@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json/jsontext"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -990,4 +991,39 @@ func TestChannelMethodsAsTheOwner(t *testing.T) {
 	s.svc.mu.Lock()
 	defer s.svc.mu.Unlock()
 	c.Assert(s.svc.actors, qt.CmpEquals(cmpDomain), []application.Actor{{Principal: owner(c).Principal, LocalClient: "test"}})
+}
+
+func TestChannelPageLimitsAndCursorExpiry(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	s := newChannels(c)
+	var list []application.ChannelEntity
+	for i := range 21 {
+		e := channelEntity(c)
+		r := e.Channel.Record()
+		r.ID = mustParse(c, fmt.Sprintf("eeeeeeee-0000-4000-8000-%012d", i+1), domain.ParseChannelID)
+		var err error
+		e.Channel, err = domain.RestoreChannel(r)
+		c.Assert(err, qt.IsNil)
+		list = append(list, e)
+	}
+	s.svc.set(func(f *fakeChannels) { f.list = list })
+	p := s.peer(c)
+	page := func(n int, after string) ipc.ListChannelsResult {
+		c.Helper()
+		params := jsontext.Value(`{"workspace_id":"` + wsID + `","after_id":"` + after + `"}`)
+		return result[ipc.ListChannelsResult](c, p.call(n, ipc.MethodChannelsList, params))
+	}
+	first := page(1, "")
+	c.Assert(first.Channels, qt.HasLen, 20)
+	c.Assert(first.NextID, qt.Equals, list[19].Channel.ID().String())
+	last := page(2, first.NextID)
+	c.Assert(last.Channels, qt.DeepEquals, []ipc.Channel{ipc.ChannelReadOf(list[20])})
+	c.Assert(last.NextID, qt.Equals, "")
+	exact := page(3, list[0].Channel.ID().String())
+	c.Assert(exact.Channels, qt.HasLen, 20)
+	c.Assert(exact.NextID, qt.Equals, "")
+	s.svc.set(func(f *fakeChannels) { f.list = list[20:] })
+	r := p.call(4, ipc.MethodChannelsList, jsontext.Value(`{"workspace_id":"`+wsID+`","after_id":"`+first.NextID+`"}`))
+	c.Assert(code(c, r), qt.Equals, ipc.CodeValidationFailed)
 }
