@@ -98,7 +98,8 @@ func checkDecisionPages(c *qt.C, e *collectionEnv, target domain.ContextTarget) 
 		c.Assert(page.More, qt.Equals, start == 0)
 		c.Assert(page.CoverageIncomplete, qt.IsTrue)
 		c.Assert(page.Changes, qt.HasLen, min(20, 36-start))
-		for i, v := range page.Changes {
+		for i := range page.Changes {
+			v := &page.Changes[i]
 			c.Assert(v.View.Item.Statement.Text, qt.Equals, fmt.Sprintf("Review decision %02d", start+i))
 			q.After = v.Change.Sequence
 		}
