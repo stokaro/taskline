@@ -107,6 +107,8 @@ func TestChecklistAdmitsOnlyKnownUniqueFieldsAndCanonicalExclusions(t *testing.T
 		{""},
 		{"key/"},
 		{"source/bad"},
+		{"source/" + id, "source/" + id},
+		{"source/" + id, "key/bad"},
 		{"key/" + strings.ToUpper(id)},
 		{"key/" + id, "key/" + id},
 		{"token/" + id},
@@ -234,6 +236,31 @@ func TestGatherIncludesEligibleNewCLIAndMCPProfilesOnlyOnThisHost(t *testing.T) 
 	c.Assert(list(), qt.DeepEquals, map[string]string{cli: string(domain.CapabilityModelAssisted)})
 }
 
+func TestGatherIncludesJiraButDoesNotOfferUnsupportedMCPProviders(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newEnv(c)
+	task := e.create("Check the draft ticket").Task().ID()
+	add := func(provider, account, resource string) string {
+		c.Helper()
+		saved, err := e.svc.AddSource(c.Context(), e.actor, application.AddSource{
+			Workspace: e.ws, Key: e.key(), Provider: provider, Account: account, Resources: []string{resource},
+			Engine: domain.EngineMCP, Host: "local", Capabilities: []domain.AcquisitionCapability{domain.CapabilitySearch},
+		})
+		c.Assert(err, qt.IsNil)
+		entity, ok := saved.Entity.(application.SourceConnectionEntity)
+		c.Assert(ok, qt.IsTrue)
+		return entity.Connection.ID().String()
+	}
+	jira := add("jira", "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/user/acme", "PLAN")
+	add("github", "reviewer", "acme/web")
+	scopes, err := e.svc.AssistScopes(c.Context(), e.actor, e.ws, task, domain.ScopeRead)
+	c.Assert(err, qt.IsNil)
+	c.Assert(scopes, qt.HasLen, 1)
+	c.Assert(scopes[0].ConnectionID, qt.Equals, jira)
+	c.Assert(scopes[0].Capability, qt.Equals, string(domain.CapabilitySearch))
+}
+
 func TestCLISelectionReservesAgainstTheGatherPolicy(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)
@@ -302,4 +329,34 @@ func TestLocalChecklistFollowsTheSavedRelations(t *testing.T) {
 	c.Assert(err, qt.ErrorIs, application.ErrNotFound)
 	_, err = e.svc.GuideRoutes(c.Context(), e.actor, e.ws, other.ID())
 	c.Assert(err, qt.ErrorIs, application.ErrNotFound)
+}
+
+// A scope may be held by the worker when the owner excludes a source.
+// Unscheduled reads have no schedule check to enforce that decision.
+func TestDirectGatherRechecksAnExclusionAfterScopeSelection(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newSchedEnv(c)
+	note := e.create("Check the draft").Task()
+	_, err := e.assignOrg(e.actor, note.ID(), note.Revision(), domain.TaskOrganization{
+		Assignment: domain.AssignmentExplicit, ID: e.conn.Organization(),
+	})
+	c.Assert(err, qt.IsNil)
+	q := application.RouteAcquisition{
+		Workspace: e.ws, Connection: e.conn.ID(), Resource: sourceResource, Capability: domain.CapabilitySearch,
+		Tasks: []domain.TaskID{note.ID()}, Gathering: true,
+	}
+	ctx := c.Context()
+	_, err = e.svc.RouteAcquisition(ctx, e.actor, q)
+	c.Assert(err, qt.IsNil)
+	_, err = e.svc.SetAssistance(ctx, e.actor, application.SetAssistance{
+		Workspace: e.ws, Key: e.key(), Excluded: []string{"source/" + e.conn.ID().String()},
+	})
+	c.Assert(err, qt.IsNil)
+	_, err = e.svc.RouteAcquisition(ctx, e.actor, q)
+	c.Assert(err, qt.ErrorIs, application.ErrForbidden)
+	_, err = e.svc.SetAssistance(ctx, e.actor, application.SetAssistance{Workspace: e.ws, Key: e.key(), Expected: 1})
+	c.Assert(err, qt.IsNil)
+	_, err = e.svc.RouteAcquisition(ctx, e.actor, q)
+	c.Assert(err, qt.IsNil)
 }
