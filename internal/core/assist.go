@@ -125,9 +125,10 @@ func (a *noteAssistant) rotate(id domain.TaskID, scopes []application.AssistScop
 	key := func(v application.AssistScope) string { return v.ConnectionID + "/" + v.Resource }
 	slices.SortFunc(scopes, func(a, b application.AssistScope) int { return strings.Compare(key(a), key(b)) })
 	i := slices.IndexFunc(scopes, func(scope application.AssistScope) bool { return key(scope) > previous })
-	if i > 0 {
-		prefix := slices.Clone(scopes[:i])
-		copy(scopes, scopes[i:])
-		copy(scopes[len(scopes)-i:], prefix)
+	if i == -1 {
+		return // Wrap around after the last resource.
 	}
+	prefix := slices.Clone(scopes[:i])
+	copy(scopes, scopes[i:])
+	copy(scopes[len(scopes)-i:], prefix)
 }
