@@ -90,7 +90,7 @@
           "type": "string"
         },
         "min_urgency": {
-          "description": "The least urgency of a task whose reminders the channel carries.",
+          "description": "Minimum urgency for reminders and context changes.",
           "enum": [
             "low",
             "normal",
@@ -269,7 +269,7 @@
               "type": "string"
             },
             "min_urgency": {
-              "description": "The least urgency of a task whose reminders the channel carries.",
+              "description": "Minimum urgency for reminders and context changes.",
               "enum": [
                 "low",
                 "normal",
@@ -695,7 +695,7 @@
                 "type": "string"
               },
               "min_urgency": {
-                "description": "The least urgency of a task whose reminders the channel carries.",
+                "description": "Minimum urgency for reminders and context changes.",
                 "enum": [
                   "low",
                   "normal",
@@ -1084,7 +1084,7 @@
               "type": "string"
             },
             "min_urgency": {
-              "description": "The least urgency of a task whose reminders the channel carries.",
+              "description": "Minimum urgency for reminders and context changes.",
               "enum": [
                 "low",
                 "normal",
@@ -1524,7 +1524,7 @@
               "type": "string"
             },
             "min_urgency": {
-              "description": "The least urgency of a task whose reminders the channel carries.",
+              "description": "Minimum urgency for reminders and context changes.",
               "enum": [
                 "low",
                 "normal",
@@ -1994,7 +1994,7 @@
               "type": "string"
             },
             "min_urgency": {
-              "description": "The least urgency of a task whose reminders the channel carries.",
+              "description": "Minimum urgency for reminders and context changes.",
               "enum": [
                 "low",
                 "normal",
@@ -2464,7 +2464,7 @@
               "type": "string"
             },
             "min_urgency": {
-              "description": "The least urgency of a task whose reminders the channel carries.",
+              "description": "Minimum urgency for reminders and context changes.",
               "enum": [
                 "low",
                 "normal",
@@ -2902,7 +2902,7 @@
               "type": "string"
             },
             "min_urgency": {
-              "description": "The least urgency of a task whose reminders the channel carries.",
+              "description": "Minimum urgency for reminders and context changes.",
               "enum": [
                 "low",
                 "normal",
@@ -3402,7 +3402,7 @@
               "type": "string"
             },
             "min_urgency": {
-              "description": "The least urgency of a task whose reminders the channel carries.",
+              "description": "Minimum urgency for reminders and context changes.",
               "enum": [
                 "low",
                 "normal",
@@ -3815,7 +3815,7 @@
           "type": "string"
         },
         "min_urgency": {
-          "description": "The least urgency of a task whose reminders the channel carries.",
+          "description": "Minimum urgency for reminders and context changes.",
           "enum": [
             "low",
             "normal",
@@ -3996,7 +3996,7 @@
               "type": "string"
             },
             "min_urgency": {
-              "description": "The least urgency of a task whose reminders the channel carries.",
+              "description": "Minimum urgency for reminders and context changes.",
               "enum": [
                 "low",
                 "normal",

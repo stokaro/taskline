@@ -49,12 +49,12 @@ The direction says what a channel is used for:
 
 The answer to a captured message, with what was created and an Undo, is part of the capture, so an inbound channel sends it. Nothing else is sent through an inbound channel.
 
-One package, `internal/channelrouting`, decides what leaves through a channel and builds every message an adapter sends. An adapter takes only its messages, so no text reaches a provider around these rules. A reminder is refused for the first of these that applies: the channel is paused, its direction is inbound only, it has no peer, the reminder is for another principal than the channel's owner, the audience (below) does not allow the task, or the task is less urgent than the channel's threshold. Otherwise it waits until the channel's grace after the alert has passed, so the native alert comes first and an occurrence acted on in the meantime is not sent, and until the channel's quiet hours are over. A digest is routed item by item: the message lists the tasks the audience allows and leaves out the others; the urgency threshold and the grace are for reminders and do not apply to it, the quiet hours do. A queued delivery is decided again immediately before it is sent, so a change to the channel, to an organization or to the task applies to it.
+One package, `internal/channelrouting`, decides what leaves through a channel and builds every message an adapter sends. An adapter takes only its messages, so no text reaches a provider around these rules. A reminder is refused for the first of these that applies: the channel is paused, its direction is inbound only, it has no peer, the reminder is for another principal than the channel's owner, the audience (below) does not allow the task, or the task is less urgent than the channel's threshold. Otherwise it waits until the channel's grace after the alert has passed, so the native alert comes first and an occurrence acted on in the meantime is not sent, and until the channel's quiet hours are over. A context digest includes only changes that meet both audience and urgency requirements. Quiet hours apply. A queued delivery is decided again immediately before it is sent, so a change to the channel, to an organization or to the task applies to it.
 
 | Setting | Values | Default |
 | --- | --- | --- |
 | Content level | `full` (title and excerpt; the details on Open), `title`, `generic` (no text of any task) | `title` |
-| Urgency threshold | The least urgency of a task whose reminders the channel carries | `urgent` |
+| Urgency threshold | The least urgency for reminders and context changes | `urgent` |
 | Grace | 0 to 24 hours after the alert | 5 minutes |
 | Quiet hours | A daily window of wall-clock time in the channel's IANA zone, which may run over midnight | None |
 | Audience | `personal`, `organizations` (named ones, with or without personal tasks) or `bound` (one organization) | `personal` |

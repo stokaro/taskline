@@ -166,7 +166,7 @@ func channelSchema() schema {
 		memberContent: described(enum(ipc.ContentLevel("").Enum()),
 			"How much of a task a message shows: full, its title, or a generic notice without task text."),
 		memberDigest:    described(enum(ipc.DigestCadence("").Enum()), "Opt in to context change digests. Off by default."),
-		memberMinUrg:    described(enum(ipc.Urgency("").Enum()), "The least urgency of a task whose reminders the channel carries."),
+		memberMinUrg:    described(enum(ipc.Urgency("").Enum()), "Minimum urgency for reminders and context changes."),
 		memberGrace:     described(integer(0).with("maximum", maxGraceSeconds), "How long the channel waits after an alert before it sends."),
 		memberQuiet:     described(quietSchema(), "The daily window in which the channel holds its notifications; absent for none."),
 		memberZone:      described(text(64), "The IANA time zone of the quiet hours; absent when the channel has none."),
@@ -237,7 +237,7 @@ func channelSettingArgs() schema {
 		memberContent: described(enum(ipc.ContentLevel("").Enum()),
 			"How much of a task a message shows: full, its title, or a generic notice without task text."),
 		memberDigest: described(enum(ipc.DigestCadence("").Enum()), "Opt in to context change digests. Off by default."),
-		memberMinUrg: described(enum(ipc.Urgency("").Enum()), "The least urgency of a task whose reminders the channel carries."),
+		memberMinUrg: described(enum(ipc.Urgency("").Enum()), "Minimum urgency for reminders and context changes."),
 		memberGrace: described(integerArg(0).with("maximum", maxGraceSeconds),
 			"How many seconds the channel waits after an alert before it sends, so the alert on the user's device comes "+
 				"first and a task handled meanwhile is not sent. 0 sends at once."),

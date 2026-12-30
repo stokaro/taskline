@@ -207,8 +207,8 @@ type DigestDecision struct {
 // DecideDigest routes a digest to one channel at the time now. Each item
 // is judged on its own: the message lists the items whose organization
 // and content the channel's audience allows, and leaves out the others
-// without a trace. The urgency threshold and the grace are for reminders
-// and do not apply; the quiet hours do. A digest with no item left is
+// without a trace. Context changes also meet the urgency threshold. Legacy
+// task lists only check the audience. Quiet hours apply to both. A digest with no item left is
 // refused.
 func DecideDigest(to Target, d Digest, now time.Time) DigestDecision {
 	if r, refused := to.outbound(); refused {
