@@ -141,7 +141,7 @@ func verifyContextItem(ctx context.Context, tx ReadTx, item domain.ContextItem, 
 			out.VerifiedAt = at
 		}
 	}
-	if item.Statement.KeepField != "" && out.Verification == ContextVerified {
+	if item.Statement.KeepField != "" && out.Verification != ContextVerificationUnknown {
 		task, err := tx.Task(ctx, item.Workspace, item.Target.Task())
 		switch {
 		case errors.Is(err, ErrNotFound):

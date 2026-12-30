@@ -112,13 +112,15 @@ func checkStaleDecisions(c *qt.C, e *env, target domain.ContextTarget) {
 	c.Assert(snapshot.Uncertain, qt.HasLen, 3)
 	changes := e.unseen(target, 4)
 	c.Assert(changes.Changes, qt.HasLen, 3)
-	for _, change := range changes.Changes {
+	for i := range changes.Changes {
+		change := &changes.Changes[i]
 		c.Check(change.View.Verification, qt.Equals, application.ContextVerificationDue)
 	}
 	page, err := e.svc.ListContextItems(c.Context(), e.actor, application.ListContextItems{Workspace: e.ws, Target: target})
 	c.Assert(err, qt.IsNil)
 	c.Assert(page.Items, qt.HasLen, 3)
-	for _, item := range page.Items {
+	for i := range page.Items {
+		item := &page.Items[i]
 		c.Check(item.Verification, qt.Equals, application.ContextVerificationDue)
 		c.Check(e.view(item.Item.ID, 1).Verification, qt.Equals, application.ContextVerificationDue)
 	}
@@ -134,6 +136,9 @@ func TestRetentionCannotOutliveTaskOrSourceAccess(t *testing.T) {
 	moved.Status = contract.StatusDone
 	k.add(moved)
 	item := e.mustRecord(domain.TaskContext(task.ID()), keepDecision(task, "status", k.ref("1")))
+	moved.Version, moved.Body, moved.UpdatedAt = "v4", "Later information", minute(4)
+	k.add(moved)
+	c.Assert(e.view(item.ID, 1).Verification, qt.Equals, application.ContextVerificationDue)
 	e.deleteTask(task)
 	e.clock.advance(day)
 	c.Assert(e.purge().Tasks, qt.Equals, 1)
