@@ -260,3 +260,46 @@ func TestCLISelectionReservesAgainstTheGatherPolicy(t *testing.T) {
 	_, err = e.svc.ReserveAttempt(ctx, e.ws, req)
 	c.Assert(err, qt.IsNil)
 }
+
+// TestLocalChecklistFollowsTheSavedRelations exercises the fallback without a
+// credential. An internal task link cannot answer a request for an external URL.
+func TestLocalChecklistFollowsTheSavedRelations(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newEnv(c)
+	colleague := e.createContact("Casey")
+	other := e.create("Reference").Task()
+	for _, tc := range []struct{ title, field, url string }{
+		{"Открыть тикет", "issue", "https://git.example.test/team/issues/22"},
+		{"Jira review", "issue", "https://jira.example.test/browse/WORK-2"},
+		{"Save document", "document", "https://example.test/plan"},
+		{"Review Slack thread", "thread", "https://example.slack.com/archives/CPLAN"},
+		{"Сверить переписку", "thread", "https://mail.google.com/mail/u/0/#inbox/test"},
+		{"Catch up", "link", "https://example.test/meeting"},
+	} {
+		task := e.create(tc.title).Task()
+		id := task.ID()
+		_, err := e.svc.AddTaskLink(c.Context(), e.actor, application.AddTaskLink{
+			Workspace: e.ws, Key: e.key(), Task: id, Kind: domain.LinkTaskReference, Target: other.ID().String(),
+		})
+		c.Assert(err, qt.IsNil)
+		check := func(attached bool) {
+			c.Helper()
+			got, readErr := e.svc.CollectionGuide(c.Context(), e.actor, e.ws, id)
+			c.Assert(readErr, qt.IsNil)
+			c.Assert(got.Items, qt.DeepEquals, []application.CollectItem{
+				{Field: tc.field, Collected: attached}, {Field: "assignee", Collected: attached}, {Field: "deadline"},
+			})
+		}
+		check(false)
+		e.relate(id, colleague.ID(), domain.RoleAssignee)
+		_, _, err = e.addLink(id, tc.url, nil)
+		c.Assert(err, qt.IsNil)
+		check(true)
+	}
+	e.deleteTask(other)
+	_, err := e.svc.CollectionGuide(c.Context(), e.actor, e.ws, other.ID())
+	c.Assert(err, qt.ErrorIs, application.ErrNotFound)
+	_, err = e.svc.GuideRoutes(c.Context(), e.actor, e.ws, other.ID())
+	c.Assert(err, qt.ErrorIs, application.ErrNotFound)
+}
