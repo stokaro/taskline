@@ -5,6 +5,7 @@ import (
 	"encoding/json/v2"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -16,6 +17,8 @@ import (
 	qt "github.com/frankban/quicktest"
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	"golang.org/x/oauth2"
+
+	"github.com/stokaro/taskline/internal/connectors/contract"
 )
 
 type idp struct {
@@ -166,6 +169,28 @@ func TestAuthorizationAndRotation(t *testing.T) {
 	}
 }
 
+// loginObserver signals the commit of the private slot pointer. Polling
+// Manager.Status in a tight loop could monopolize the same lock the callback
+// must acquire to publish its result.
+type loginObserver struct {
+	contract.SecretStore
+	head      string
+	committed chan struct{}
+}
+
+func (s *loginObserver) Put(ctx context.Context, ref string, value []byte) error {
+	if err := s.SecretStore.Put(ctx, ref, value); err != nil {
+		return err
+	}
+	if ref == s.head {
+		select {
+		case s.committed <- struct{}{}:
+		default:
+		}
+	}
+	return nil
+}
+
 func TestExplicitLoginHandlesRegistrationGapsAndCallback(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)
@@ -185,6 +210,10 @@ func TestExplicitLoginHandlesRegistrationGapsAndCallback(t *testing.T) {
 	c.Assert(status.Health, qt.Equals, "client_information_required")
 	e.cfg.ClientID = "known"
 	e.configure(c)
+	head, err := contract.SecretRef(e.conn.ID(), "mcp")
+	c.Assert(err, qt.IsNil)
+	committed := make(chan struct{}, 1)
+	e.keys = &loginObserver{SecretStore: e.keys, head: head, committed: committed}
 	target, err := e.Login(ctx, e.conn)
 	c.Assert(err, qt.IsNil)
 	u, err := url.Parse(target)
@@ -192,19 +221,41 @@ func TestExplicitLoginHandlesRegistrationGapsAndCallback(t *testing.T) {
 	q := u.Query()
 	redirect := q.Get("redirect_uri")
 	c.Assert(strings.HasPrefix(redirect, "http://127.0.0.1:"), qt.IsTrue)
+	// A browser can preconnect before requesting the callback. That idle
+	// socket must neither invalidate the accepted response nor outlive login.
+	destination, err := url.Parse(redirect)
+	c.Assert(err, qt.IsNil)
+	var dial net.Dialer
+	idle, err := dial.DialContext(ctx, "tcp4", destination.Host)
+	c.Assert(err, qt.IsNil)
+	defer func() { c.Check(idle.Close(), qt.IsNil) }()
 	for _, state := range []string{"forged", q.Get("state")} {
 		req, requestErr := http.NewRequestWithContext(ctx, http.MethodGet, redirect+"?code=owner&state="+url.QueryEscape(state), http.NoBody)
 		c.Assert(requestErr, qt.IsNil)
 		resp, callbackErr := http.DefaultClient.Do(req)
 		c.Assert(callbackErr, qt.IsNil)
 		c.Assert(resp.StatusCode == http.StatusOK, qt.Equals, state != "forged")
+		data, readErr := io.ReadAll(resp.Body)
 		c.Assert(resp.Body.Close(), qt.IsNil)
+		c.Assert(readErr, qt.IsNil)
+		if state != "forged" {
+			c.Assert(string(data), qt.Equals, "Return to Taskline to check authorization.")
+		}
 	}
-	for !status.Authorized {
-		c.Assert(ctx.Err(), qt.IsNil)
-		status, err = e.Status(ctx, e.conn)
-		c.Assert(err, qt.IsNil)
+	select {
+	case <-ctx.Done():
+		c.Fatal(ctx.Err())
+	case <-committed:
 	}
+	status, err = e.Status(ctx, e.conn)
+	c.Assert(err, qt.IsNil)
+	c.Assert(status.Authorized, qt.IsTrue, qt.Commentf("login status: %s", status.Health))
+	deadline, ok := ctx.Deadline()
+	c.Assert(ok, qt.IsTrue)
+	c.Assert(idle.SetReadDeadline(deadline), qt.IsNil)
+	var buf [1]byte
+	_, err = idle.Read(buf[:])
+	c.Assert(err, qt.ErrorIs, io.EOF)
 	c.Assert(provider.exchanges.Load(), qt.Equals, int64(1))
 	c.Assert(provider.registrations.Load(), qt.Equals, int64(0))
 }

@@ -159,7 +159,7 @@ func (m *Manager) Login(ctx context.Context, conn domain.SourceConnection) (stri
 			return awaitCode(inner, listener, result, args.URL)
 		}
 		loginErr := m.authorize(loginCtx, r, redirect, start)
-		// Shutdown already closes the listener after a callback.
+		// Closing the callback server already closes its listener.
 		if closeErr := listener.Close(); !errors.Is(closeErr, net.ErrClosed) {
 			loginErr = errors.Join(loginErr, closeErr)
 		}
@@ -198,11 +198,10 @@ func awaitCode(
 		// a callback is an authorization failure.
 		done <- server.Serve(listener)
 	}()
-	defer func() {
-		stop, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
-		defer cancel()
-		err = errors.Join(err, server.Shutdown(stop))
-	}()
+	// A browser may preconnect without ever sending a request. The
+	// accepted handler flushes its response before publishing the code,
+	// so no outstanding connection needs to keep this one-shot server alive.
+	defer func() { err = errors.Join(err, server.Close()) }()
 	ready <- loginResult{url: target}
 	select {
 	case <-ctx.Done():
@@ -304,7 +303,13 @@ func loginCallback(host, state string, replies chan<- *auth.AuthorizationResult)
 		}
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		if _, writeErr := io.WriteString(w, "Return to Taskline to check authorization."); writeErr != nil {
+		const message = "Return to Taskline to check authorization."
+		w.Header().Set("Content-Length", strconv.Itoa(len(message)))
+		w.Header().Set("Connection", "close")
+		if _, writeErr := io.WriteString(w, message); writeErr != nil {
+			return
+		}
+		if err := http.NewResponseController(w).Flush(); err != nil {
 			return
 		}
 		select {
