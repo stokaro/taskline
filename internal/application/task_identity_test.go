@@ -263,3 +263,17 @@ func TestMergedMemberRejectsOrdinaryWritesAndRecordsStaleNotifications(t *testin
 	c.Assert(old.Outcome, qt.Equals, application.OutcomeStaleAction)
 	c.Assert(e.current(b).Alertable(), qt.IsTrue)
 }
+
+func TestMemberWithOnlyAContactContributesPersonalContent(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newEnv(c)
+	org := e.createOrg("Supplier")
+	root, member := e.summarizedTask(org), e.summarizedTask(org)
+	e.relate(member.ID(), e.createContact("Fixture").ID(), domain.RoleRequester)
+	_, err := e.svc.MergeTasks(t.Context(), e.actor, e.identityPreview(root.ID(), member.ID(), true))
+	c.Assert(err, qt.IsNil)
+	origins := e.detail(root.ID()).Origins
+	c.Assert(origins.Origins.Mixed(), qt.IsTrue)
+	c.Assert(origins.OrganizationKeyEligible(org.ID()), qt.IsFalse)
+}
