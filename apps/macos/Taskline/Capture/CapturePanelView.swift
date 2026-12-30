@@ -15,7 +15,12 @@ struct CapturePanelView: View {
             CaptureField(
                 surface: .panel, focusRequest: controller.opens,
                 onDraftEdit: { Metrics.captureDraftChanged() },
-                onCapture: { id in controller.captured(id, show: false) })
+                onCapture: { id in
+                    // Still inside AppKit's Return callback. Use the event
+                    // timestamp so the synchronous draft save counts too.
+                    InteractionTrace.start(.capture)?.wait(for: id)
+                    controller.captured(id, show: false)
+                })
             CaptureDestinationView()
             Picker(
                 "Assistance",

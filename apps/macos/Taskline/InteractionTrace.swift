@@ -46,6 +46,9 @@ final class InteractionTrace {
         {
             return InteractionTrace(kind, at: event.timestamp)
         }
+        // The panel reports the queued ID after its synchronous save.
+        // Without an input event, timing from here would miss that work.
+        guard kind != .capture else { return nil }
         return InteractionTrace(kind, at: now)
     }
 

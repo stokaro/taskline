@@ -142,9 +142,7 @@ struct CaptureField: View {
     /// Saves the draft; a title the core would refuse stays, and the store
     /// keeps the problem the field shows.
     private func submit() {
-        let timing = surface == .panel ? InteractionTrace.start(.capture) : nil
         if case .queued(let id) = store.capture(from: surface, into: group) {
-            timing?.wait(for: id)
             replaced = true
             text = ""
             focused = true
