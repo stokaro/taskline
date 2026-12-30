@@ -59,18 +59,23 @@ func TestPhaseOneMaintainedContextJourney(t *testing.T) {
 	c.Assert(err, qt.IsNil)
 	waiting, ok := review.Entity.(application.ReviewEntity)
 	c.Assert(ok, qt.IsTrue)
-	task = journeyReassignment(c, repo, task, issue)
+	task, closed := journeyReassignment(c, repo, task, issue)
 	journeyResolution(c, chat, task, waiting.Review)
-	for _, src := range []*collectionEnv{mail, chat, repo} {
-		src.resync(c)
-	}
+	// PutRaw injects a single page. Make the replay contain the actual
+	// closed issue and matching reply as well as both persistent requests.
+	repo.source.PutRaw(repo.account, repo.resource, closed)
+	putReviewReply(chat, "answer", "request", "reviewer", sourceMinute(22))
+	journeyReplay(c, mail, "letter")
+	journeyReplay(c, chat, "request", "answer")
+	journeyReplay(c, repo, "ticket")
 	c.Assert(taskTitles(c, chat.f.path), qt.HasLen, 1)
 	expectEvidenceCount(c, chat, task.ID(), 3)
 	c.Assert(identityDetail(c, chat, task.ID()).Task.Task.Status(), qt.Equals, domain.StatusCompleted)
-	journeyCorrection(c, tracker)
+	split := journeyCorrection(c, tracker)
 	bot := journeyDecision(c, chat, decisions)
 	journeyGap(c, decisions)
 	bot.restore(c)
+	checkSplitEvidence(c, tracker, split)
 	journeyGap(c, decisions)
 	restored := identityDetail(c, chat, task.ID())
 	c.Assert(restored.Task.Task.Status(), qt.Equals, domain.StatusCompleted)
@@ -111,7 +116,7 @@ func journeyAccept(c *qt.C, e *collectionEnv, title string) domain.Task {
 	return accepted.Task()
 }
 
-func journeyReassignment(c *qt.C, e *collectionEnv, task domain.Task, issue contract.Item) domain.Task {
+func journeyReassignment(c *qt.C, e *collectionEnv, task domain.Task, issue contract.Item) (domain.Task, contract.Item) {
 	c.Helper()
 	manual := domain.DeadlineInput{Kind: domain.DeadlineDate, Date: "2026-12-11", TimeZone: "UTC"}
 	edited, err := e.svc.UpdateTask(bounded(c), e.owner, application.UpdateTask{
@@ -157,7 +162,7 @@ func journeyReassignment(c *qt.C, e *collectionEnv, task domain.Task, issue cont
 	e.scan(c)
 	c.Assert(snapshotCard(c, e.provenanceEnv, domain.TaskContext(task.ID())).Snapshot.Conflicts, qt.HasLen, 3)
 	same(c, identityDetail(c, e, task.ID()).Task.Task.Record(), assigned.Task().Record())
-	return assigned.Task()
+	return assigned.Task(), issue
 }
 
 func journeyResolution(c *qt.C, e *collectionEnv, task domain.Task, review domain.ReviewCondition) {
@@ -177,13 +182,27 @@ func journeyResolution(c *qt.C, e *collectionEnv, task domain.Task, review domai
 	c.Assert(err, qt.IsNil)
 }
 
-func journeyCorrection(c *qt.C, e *collectionEnv) {
+func journeyReplay(c *qt.C, e *collectionEnv, ids ...string) {
+	c.Helper()
+	changes := e.resync(c)
+	got := make([]string, 0, len(changes))
+	for _, item := range changes {
+		c.Assert(item.Change, qt.Equals, contract.ChangeNone)
+		c.Assert(item.Evidence.IsZero(), qt.IsFalse)
+		got = append(got, item.ExternalID)
+	}
+	c.Assert(got, qt.ContentEquals, ids)
+}
+
+func journeyCorrection(c *qt.C, e *collectionEnv) map[domain.TaskID]domain.EvidenceID {
 	c.Helper()
 	e.put("next", "Review the January draft", 1)
-	e.scan(c)
+	first := e.scan(c)
+	c.Assert(first, qt.HasLen, 1)
 	a := journeyAccept(c, e, "Review the January draft").ID()
 	e.put("other", "Review a different January draft", 11)
-	e.scan(c)
+	second := e.scan(c)
+	c.Assert(second, qt.HasLen, 1)
 	b := journeyAccept(c, e, "Review a different January draft").ID()
 	c.Assert(a, qt.Not(qt.Equals), b)
 	_, err := e.svc.MergeTasks(bounded(c), e.owner, identityPair(c, e, a, b, true))
@@ -191,10 +210,23 @@ func journeyCorrection(c *qt.C, e *collectionEnv) {
 	expectEvidenceCount(c, e, a, 2)
 	_, err = e.svc.SplitTasks(bounded(c), e.owner, identityPair(c, e, a, b, false))
 	c.Assert(err, qt.IsNil)
-	e.resync(c)
-	for _, id := range []domain.TaskID{a, b} {
-		expectEvidenceCount(c, e, id, 1)
+	journeyReplay(c, e, "next", "other")
+	split := map[domain.TaskID]domain.EvidenceID{a: first[0].Evidence, b: second[0].Evidence}
+	checkSplitEvidence(c, e, split)
+	return split
+}
+
+func checkSplitEvidence(c *qt.C, e *collectionEnv, split map[domain.TaskID]domain.EvidenceID) {
+	c.Helper()
+	for id, want := range split {
 		c.Assert(identityDetail(c, e, id).Task.Task.Archived(), qt.IsFalse)
+		c.Assert(e.s.View(bounded(c), func(ctx context.Context, tx application.ReadTx) error {
+			proposals, err := tx.Proposals(ctx, e.ws, application.ProposalFilter{Task: id}, 2)
+			c.Assert(err, qt.IsNil)
+			c.Assert(proposals, qt.HasLen, 1)
+			c.Assert(proposals[0].Evidence(), qt.Equals, want)
+			return nil
+		}), qt.IsNil)
 	}
 }
 
