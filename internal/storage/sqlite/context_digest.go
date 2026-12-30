@@ -14,21 +14,30 @@ import (
 const digestColumns = `workspace_id,channel_id,created_at,generation,policy_revision,considered,included,last_considered,
 	state,reason,attempts,not_before,provider_message,updated_at`
 
+func (t txn) digestCursor(ctx context.Context, q application.DigestQuery) (after int64, ready bool, err error) {
+	if q.Manifest != "" {
+		return 0, true, nil
+	}
+	r := q.Channel
+	d, err := scanDigest(t.tx.QueryRowContext(ctx, `SELECT `+digestColumns+` FROM context_digests
+		WHERE workspace_id=? AND channel_id=? ORDER BY created_at DESC LIMIT 1`, r.WorkspaceID.String(), r.ID.String()))
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, true, nil
+	}
+	if err != nil {
+		return 0, false, err
+	}
+	if d.State == domain.DeliveryScheduled || d.State == domain.DeliveryAttempted || q.Now.Before(d.UpdatedAt.Add(r.Digest.Interval())) {
+		return 0, false, nil
+	}
+	return d.LastConsidered, true, nil
+}
+
 func (t txn) DigestCandidates(ctx context.Context, q application.DigestQuery) ([]application.ContextChange, error) {
 	r := q.Channel
-	var after int64
-	if q.Manifest == "" {
-		d, err := scanDigest(t.tx.QueryRowContext(ctx, `SELECT `+digestColumns+` FROM context_digests
-		WHERE workspace_id=? AND channel_id=? ORDER BY created_at DESC LIMIT 1`, r.WorkspaceID.String(), r.ID.String()))
-		switch {
-		case errors.Is(err, sql.ErrNoRows):
-		case err != nil:
-			return nil, err
-		case d.State == domain.DeliveryScheduled || d.State == domain.DeliveryAttempted || q.Now.Before(d.UpdatedAt.Add(r.Digest.Interval())):
-			return nil, nil
-		default:
-			after = d.LastConsidered
-		}
+	after, ready, err := t.digestCursor(ctx, q)
+	if err != nil || !ready {
+		return nil, err
 	}
 	// Rotate past denied items, then wrap to revisit them after a policy
 	// change. A claim never substitutes newly eligible items into a retry.

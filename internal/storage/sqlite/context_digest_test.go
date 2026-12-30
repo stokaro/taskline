@@ -248,3 +248,30 @@ func TestFailedDigestExhaustionSurvivesCadence(t *testing.T) {
 		})
 	}
 }
+
+func TestRestoreRejectsInvalidDigestReceipts(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ change, problem string }{
+		{"updated_at='yesterday'", "parse a stored time"},
+		{"included='[99]'", "invalid context digest receipt"},
+		{"considered='[1,1]'", "invalid context digest receipt"},
+		{"last_considered=2", "invalid context digest receipt"},
+	} {
+		t.Run(tc.change, func(t *testing.T) {
+			t.Parallel()
+			c := qt.New(t)
+			e := newDigestEnv(c)
+			e.addBot(c, "personal")
+			target := domain.TaskContext(reviewTask(c, e.provenanceEnv, "Confirm").ID())
+			recordContextChange(c, e.provenanceEnv, target, domain.ContextItem{}, "Review this")
+			e.plan(c, 1)
+			path := filepath.Join(c.TempDir(), "receipt.sqlite")
+			backUp(c, e.s, path)
+			c.Assert(e.s.Close(), qt.IsNil)
+			(&fixture{c: c, path: path}).exec("UPDATE context_digests SET " + tc.change)
+			_, err := sqlite.Restore(bounded(c), path, e.f.options(nil), keepAll)
+			c.Assert(err, qt.ErrorMatches, ".*"+tc.problem+".*")
+			c.Assert(e.states(c), qt.DeepEquals, []string{"personal:scheduled:[1]"})
+		})
+	}
+}

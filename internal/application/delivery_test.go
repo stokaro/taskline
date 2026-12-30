@@ -361,3 +361,37 @@ func TestDigestClaimPinsPairingAndDirections(t *testing.T) {
 	_, ok = e.claim()
 	c.Assert(ok, qt.IsFalse)
 }
+
+func TestDigestClaimDropsRemovedTargetsAndNeverSubstitutesThem(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newOutbound(c)
+	e.sender("personal", func(cmd *application.AddChannel) { cmd.Digest = "daily"; cmd.Content = domain.ContentFull })
+	task := e.create("Work").Task()
+	member := e.create("Request").Task()
+	root := e.create("Original").Task()
+	group := e.root("Topic")
+	e.mustRecord(domain.GroupContext(group.ID()), fact("Do not disclose"))
+	e.mustRecord(domain.TaskContext(task.ID()), fact("Remove tomorrow"))
+	e.mustRecord(domain.TaskContext(member.ID()), fact("Old task"))
+	c.Assert(e.plan(), qt.Equals, 1)
+	e.deleteTask(task)
+	e.put(group, func(r *domain.GroupRecord) { r.DeletedAt = r.CreatedAt })
+	_, err := e.svc.MergeTasks(t.Context(), e.actor, e.identityPreview(root.ID(), member.ID(), true))
+	c.Assert(err, qt.IsNil)
+	_, ok := e.claim()
+	c.Assert(ok, qt.IsFalse)
+}
+
+func TestDigestEvidenceRequiresMatchingAudience(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newOutbound(c)
+	e.sender("personal", func(cmd *application.AddChannel) { cmd.Digest = "daily"; cmd.Content = domain.ContentFull })
+	k := e.collectIssues(issue("37", 1))
+	k.completed(application.CoverageComplete)
+	e.mustRecord(domain.TaskContext(e.create("Private").Task().ID()), fact("Internal", k.ref("37")))
+	c.Assert(e.plan(), qt.Equals, 1)
+	_, ok := e.claim()
+	c.Assert(ok, qt.IsFalse)
+}
