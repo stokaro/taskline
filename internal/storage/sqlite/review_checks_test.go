@@ -41,6 +41,8 @@ func TestWaitingReviewChecksTheSelectedSourceOnce(t *testing.T) {
 	c.Assert(sourceReview(c, e, task.ID()).SourceCheck.Status, qt.Equals, application.ReviewSourceChecking)
 	finishReviewCheck(c, e, run, application.RunOutcome{Pages: 1, Holes: 1})
 
+	planned := listAlerts(c, e.svc, e.s).Upcoming
+	c.Assert(planned, qt.HasLen, 1)
 	assertReviewRestores(c, e.provenanceEnv, review)
 	e.f.clock.advance(10 * time.Minute)
 	_, found = claimReviewCheck(c, e)
@@ -52,6 +54,13 @@ func TestWaitingReviewChecksTheSelectedSourceOnce(t *testing.T) {
 	c.Assert(got.Alert, qt.IsTrue)
 	c.Assert(got.Review.Reminder, qt.Equals, review.Reminder)
 
+	c.Assert(namesOf(listAlerts(c, e.svc, e.s).Due), qt.DeepEquals, namesOf(planned))
+	e.at = 111 // The collector reads through minute 121, after the reply.
+	putReviewReply(e, "late", "vendor-thread", "vendor", sourceMinute(120))
+	changes := e.scan(c)
+	c.Assert(changes, qt.HasLen, 1)
+	assertSourceReviewSatisfied(c, e, task, review, changes[0].Evidence)
+	c.Assert(listAlerts(c, e.svc, e.s).Due, qt.HasLen, 0)
 	e.transition(c, task.ID(), task.Revision(), domain.ActionDelete)
 	e.f.clock.advance(2 * time.Hour)
 	purged, err := e.svc.PurgeDeleted(bounded(c), e.owner.Principal, window)
