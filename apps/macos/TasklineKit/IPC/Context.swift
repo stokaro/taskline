@@ -102,7 +102,19 @@ extension IPC {
         }
     }
 
+    public struct ContextGap: Codable, Hashable, Sendable {
+        public var provider: String?
+        public var resource: String?
+        public var reason: String
+        public var checkedAt: Timestamp?
+        public enum CodingKeys: String, CodingKey, CaseIterable {
+            case provider, resource, reason
+            case checkedAt = "checked_at"
+        }
+    }
+
     public struct ContextSnapshot: Codable, Hashable, Sendable {
+        public var gaps: [ContextGap]?
         public var version: Int
         public var knowledge: [ContextItemView]
         public var uncertain: [ContextItemView]
@@ -114,7 +126,7 @@ extension IPC {
         public var moreConflicts: Bool?
 
         public enum CodingKeys: String, CodingKey, CaseIterable {
-            case version, knowledge, uncertain, actions, waiting, conflicts
+            case version, knowledge, uncertain, actions, waiting, conflicts, gaps
             case moreItems = "more_items"
             case moreTasks = "more_tasks"
             case moreConflicts = "more_conflicts"

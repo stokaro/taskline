@@ -18,6 +18,7 @@ const (
 
 // ContextSnapshot is a bounded projection of task and evidence state.
 type ContextSnapshot struct {
+	Gaps          []ContextGap
 	Version       int
 	Knowledge     []ContextItemView
 	Uncertain     []ContextItemView
@@ -62,10 +63,11 @@ func contextSnapshot(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, targ
 			// Earlier versions remain in the history of the same item.
 		}
 	}
-	if err := snapshotObligations(ctx, tx, ws, scope, recipient, out); err != nil {
-		return nil, err
+	if readErr := snapshotObligations(ctx, tx, ws, scope, recipient, out); readErr != nil {
+		return nil, readErr
 	}
-	return out, nil
+	out.Gaps, err = contextGaps(ctx, tx, ws, target)
+	return out, err
 }
 
 func snapshotObligations(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, scope cardScope, recipient domain.PrincipalID,

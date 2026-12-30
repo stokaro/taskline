@@ -36,7 +36,7 @@ func contextChangesTool() *mcpsdk.Tool {
 		InputSchema: inputOf("context", input),
 		OutputSchema: object(schema{
 			"changes": array(row).with("maxItems", application.MaxContextChanges), memberMore: typed("boolean"),
-			"coverage_incomplete": typed("boolean"),
+			"coverage_incomplete": typed("boolean"), "gaps": contextGapsSchema(),
 		}, "changes", memberMore, "coverage_incomplete"),
 		Annotations: &mcpsdk.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: new(false)},
 	}

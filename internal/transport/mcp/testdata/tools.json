@@ -256,6 +256,31 @@
         "coverage_incomplete": {
           "type": "boolean"
         },
+        "gaps": {
+          "items": {
+            "properties": {
+              "checked_at": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "provider": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "resource": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "reason"
+            ],
+            "type": "object"
+          },
+          "maxItems": 6,
+          "type": "array"
+        },
         "more": {
           "type": "boolean"
         }
@@ -1239,6 +1264,31 @@
                       "accepted",
                       "observed",
                       "verified_at"
+                    ],
+                    "type": "object"
+                  },
+                  "maxItems": 6,
+                  "type": "array"
+                },
+                "gaps": {
+                  "items": {
+                    "properties": {
+                      "checked_at": {
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      "provider": {
+                        "type": "string"
+                      },
+                      "reason": {
+                        "type": "string"
+                      },
+                      "resource": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "reason"
                     ],
                     "type": "object"
                   },

@@ -1,4 +1,12 @@
 {
+  "gaps": [
+    {
+      "provider": "github",
+      "resource": "repo:example/project",
+      "reason": "partial",
+      "checked_at": "2026-11-27T09:09:00.123456Z"
+    }
+  ],
   "changes": [
     {
       "change_id": 12,

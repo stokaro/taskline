@@ -3,7 +3,6 @@ package application
 import (
 	"cmp"
 	"context"
-	"errors"
 	"slices"
 	"strings"
 	"time"
@@ -55,6 +54,7 @@ type ContextChangePage struct {
 	Changes            []ContextChangeView
 	More               bool
 	CoverageIncomplete bool
+	Gaps               []ContextGap
 }
 
 // ListContextChanges exposes exact changes to the caller. Only a separate
@@ -91,11 +91,11 @@ func exposeContextChanges(ctx context.Context, tx Tx, q ContextChangeQuery, at t
 	if err != nil {
 		return ContextChangePage{}, err
 	}
-	incomplete, err := contextChangeCoverage(ctx, tx, q.Workspace, q.Target)
+	gaps, err := contextGaps(ctx, tx, q.Workspace, q.Target)
 	if err != nil {
 		return ContextChangePage{}, err
 	}
-	page := ContextChangePage{More: len(rows) > want, CoverageIncomplete: incomplete}
+	page := ContextChangePage{More: len(rows) > want, CoverageIncomplete: len(gaps) > 0, Gaps: gaps}
 	for i := range min(len(rows), want) {
 		change := &rows[i]
 		item, err := tx.ContextItem(ctx, q.Workspace, change.Item, change.Revision)
@@ -122,57 +122,6 @@ func exposeContextChanges(ctx context.Context, tx Tx, q ContextChangeQuery, at t
 		page.Changes = append(page.Changes, row)
 	}
 	return page, nil
-}
-
-func contextChangeCoverage(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, target domain.ContextTarget) (bool, error) {
-	ids, err := tx.ContextItemIDs(ctx, ws, target, domain.ContextItemID{}, MaxContextItems+1, time.Time{})
-	if err != nil {
-		return false, err
-	}
-	if len(ids) > MaxContextItems {
-		return true, nil
-	}
-	checked := map[domain.EvidenceID]struct{}{}
-	for _, id := range ids {
-		item, err := tx.ContextItem(ctx, ws, id, 0)
-		if err != nil {
-			return false, err
-		}
-		if item.Statement.State == domain.ContextRetracted || item.Statement.State == domain.ContextSuperseded {
-			continue
-		}
-		for _, ref := range item.Statement.Evidence {
-			if _, ok := checked[ref.Evidence]; ok {
-				continue
-			}
-			incomplete, err := incompleteEvidenceCoverage(ctx, tx, ws, ref.Evidence)
-			if err != nil || incomplete {
-				return incomplete, err
-			}
-			checked[ref.Evidence] = struct{}{}
-		}
-	}
-	return false, nil
-}
-
-func incompleteEvidenceCoverage(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, id domain.EvidenceID) (bool, error) {
-	e, err := tx.Evidence(ctx, ws, id)
-	if err != nil || e.State != EvidencePresent || e.VerifiedAt.IsZero() {
-		return true, err
-	}
-	conn, err := tx.SourceConnection(ctx, ws, e.Connection)
-	if errors.Is(err, ErrNotFound) {
-		return true, nil
-	}
-	if err != nil || !conn.Selects(e.Resource) {
-		return true, err
-	}
-	runs, err := tx.SourceRuns(ctx, ws, e.Connection, e.Resource, 1)
-	if err != nil || len(runs) == 0 {
-		return true, err
-	}
-	run := &runs[0]
-	return run.FinishedAt.IsZero() || run.InFlight || run.Coverage != CoverageComplete, nil
 }
 
 // MarkContextSeen names the exact changes the principal read in one context.

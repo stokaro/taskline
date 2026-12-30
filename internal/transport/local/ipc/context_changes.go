@@ -1,6 +1,10 @@
 package ipc
 
-import "time"
+import (
+	"time"
+
+	"github.com/stokaro/taskline/internal/application"
+)
 
 // Methods for explicitly reviewing the changes in one context.
 const (
@@ -33,9 +37,10 @@ type ContextChange struct {
 
 // ContextChangesResult is one page of unseen changes.
 type ContextChangesResult struct {
-	Changes            []ContextChange `json:"changes" jsonschema:"maxItems=20"`
-	More               bool            `json:"more"`
-	CoverageIncomplete bool            `json:"coverage_incomplete"`
+	Gaps               []application.ContextGap `json:"gaps,omitzero" jsonschema:"maxItems=6"`
+	Changes            []ContextChange          `json:"changes" jsonschema:"maxItems=20"`
+	More               bool                     `json:"more"`
+	CoverageIncomplete bool                     `json:"coverage_incomplete"`
 }
 
 // MarkContextSeenParams acknowledges exactly the exposed changes named.

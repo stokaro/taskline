@@ -33,7 +33,8 @@ func (s *Server) contextChanges(ctx context.Context, actor application.Actor, pa
 		return nil, err
 	}
 	out := ipc.ContextChangesResult{
-		Changes: make([]ipc.ContextChange, 0, len(page.Changes)), More: page.More, CoverageIncomplete: page.CoverageIncomplete,
+		Gaps: page.Gaps, Changes: make([]ipc.ContextChange, 0, len(page.Changes)),
+		More: page.More, CoverageIncomplete: page.CoverageIncomplete,
 	}
 	for i := range page.Changes {
 		change := &page.Changes[i]

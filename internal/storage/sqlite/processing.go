@@ -167,3 +167,20 @@ func restoreProcessing(ctx context.Context, tx *sql.Tx) error {
  OR i.task_revision>t.revision OR julianday(i.interpreted_at) IS NULL
  OR (i.reconciled_at IS NOT NULL AND julianday(i.reconciled_at) IS NULL)`, missingTarget)
 }
+
+// PendingEvidenceStage reads only this revision, so work on other objects
+// in the same mailbox cannot make a current task look stale.
+func (t txn) PendingEvidenceStage(ctx context.Context, ws domain.WorkspaceID, target domain.EvidenceRef) (string, error) {
+	var stage string
+	err := t.tx.QueryRowContext(ctx, `SELECT COALESCE(MIN(CASE
+ WHEN w.state='failed' THEN 'blocked'
+ WHEN i.interpreted_at IS NULL THEN 'interpreting' ELSE 'reconciling' END),'')
+ FROM effect_outbox w LEFT JOIN source_interpretations i ON i.effect_id=w.id
+ WHERE w.workspace_id=?1 AND w.kind='source.evidence_changed'
+ AND json_extract(w.payload,'$.evidence_id')=?2 AND json_extract(w.payload,'$.revision')=?3
+ AND (w.state='pending' OR (w.state='failed' AND NOT EXISTS (
+ SELECT 1 FROM source_interpretations later WHERE later.workspace_id=?1 AND later.evidence_id=?2
+ AND later.revision=?3 AND later.reconciled_at>=w.updated_at)))`,
+		ws.String(), target.Evidence.String(), int64(target.Revision)).Scan(&stage)
+	return stage, err
+}

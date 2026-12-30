@@ -10,6 +10,7 @@ struct ContextChangesSection: View {
     @State private var changes: [IPC.ContextChange] = []
     @State private var nextAfter: Int64?
     @State private var coverageIncomplete = false
+    @State private var gaps: [IPC.ContextGap] = []
     @State private var busy = false
     @State private var problem: LocalizedStringResource?
 
@@ -28,7 +29,7 @@ struct ContextChangesSection: View {
                     }
             }
             if loaded && coverageIncomplete {
-                Text("Context coverage is incomplete.").foregroundStyle(Color(.secondaryText))
+                ContextGapsView(gaps: gaps)
             }
             if changes.isEmpty && loaded && nextAfter == nil && !coverageIncomplete && problem == nil {
                 if held {
@@ -148,6 +149,7 @@ struct ContextChangesSection: View {
             changes = after == nil ? page.changes : changes + page.changes
             nextAfter = page.more ? page.changes.last?.id : nil
             coverageIncomplete = page.coverageIncomplete
+            gaps = page.gaps ?? []
             loaded = true
             problem = nil
         } catch {

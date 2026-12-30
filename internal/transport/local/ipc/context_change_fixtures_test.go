@@ -1,12 +1,19 @@
 package ipc_test
 
-import "github.com/stokaro/taskline/internal/transport/local/ipc"
+import (
+	"github.com/stokaro/taskline/internal/application"
+	"github.com/stokaro/taskline/internal/transport/local/ipc"
+)
 
 func contextChangeFixtures() []fixture {
 	const changeID = 12
 	return []fixture{
 		{"ContextChangesResult/decision", ipc.ContextChangesResult{
 			CoverageIncomplete: true,
+			Gaps: []application.ContextGap{{
+				Provider: "github", Resource: "repo:example/project", Reason: "partial",
+				CheckedAt: fxTime(9),
+			}},
 			Changes: []ipc.ContextChange{{
 				ID: changeID, ChangedAt: fxTime(9),
 				Source:    &ipc.ContextEvidenceRef{EvidenceID: "709fbad7-bdf1-42ae-af33-5c45c2fb76d2", Revision: 4},

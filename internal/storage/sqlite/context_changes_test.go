@@ -88,6 +88,11 @@ func TestContextSourceRevisionIsASeparateUnseenChange(t *testing.T) {
 		Workspace: e.ws, Run: run.ID, Generation: run.Generation, Outcome: application.RunOutcome{Pages: 1},
 	})
 	c.Assert(err, qt.IsNil)
+	c.Assert(changesOfContext(c, e.provenanceEnv, target).Gaps[0].Reason, qt.Equals, "interpreting")
+	e.f.clock.advance(time.Minute)
+	e.advanceProcessing(c, 2)
+	c.Assert(changesOfContext(c, e.provenanceEnv, target).Gaps[0].Reason, qt.Equals, "reconciling")
+	e.advanceProcessing(c, 2)
 	c.Assert(changesOfContext(c, e.provenanceEnv, target).CoverageIncomplete, qt.IsFalse)
 
 	e.put("a", "Review date December 12", 11)
@@ -213,4 +218,50 @@ func TestFeedbackNeverAcknowledgesChangesOrHidesLaterEvidence(t *testing.T) {
 	c.Assert(err, qt.ErrorIs, domain.ErrValidation)
 	c.Assert(held().Changes, qt.HasLen, 0)
 	c.Assert(readTaskWithReview(c, e, task.ID()).Task.Revision(), qt.Equals, task.Revision())
+}
+
+func TestContextCoverageIncludesAcceptedTasksWithoutCitations(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := processingEnv(c)
+	e.put("ticket", "Check renewal", 1)
+	e.scan(c)
+	accepted, err := e.svc.AcceptProposal(bounded(c), e.owner, application.AcceptProposal{
+		Workspace: e.ws, Key: e.f.key(), ID: e.proposals(c)[0].Proposal.ID(), ExpectedRevision: 1, Group: e.work,
+	})
+	c.Assert(err, qt.IsNil)
+	task := domain.TaskContext(accepted.Task().ID())
+	group := domain.GroupContext(e.work)
+	compare := func(target domain.ContextTarget, reason string) {
+		c.Helper()
+		gap := changesOfContext(c, e.provenanceEnv, target)
+		card := snapshotCard(c, e.provenanceEnv, target)
+		same(c, card.Snapshot.Gaps, gap.Gaps)
+		c.Assert(gap.Changes, qt.HasLen, 0)
+		c.Assert(gap.CoverageIncomplete, qt.Equals, reason != "")
+		if reason != "" {
+			c.Assert(gap.Gaps[0].Reason, qt.Equals, reason)
+			c.Assert(gap.Gaps[0].Resource, qt.Equals, e.resource)
+		}
+	}
+	compare(task, "unchecked")
+	run := e.claimRun(c)
+	compare(group, "checking")
+	_, err = e.svc.FinishSourceRun(bounded(c), e.owner.Principal, application.FinishSourceRun{
+		Workspace: e.ws, Run: run.ID, Generation: run.Generation, Outcome: application.RunOutcome{Pages: 1},
+	})
+	c.Assert(err, qt.IsNil)
+	compare(group, "interpreting")
+	e.f.clock.advance(time.Minute)
+	e.advanceProcessing(c, 1)
+	compare(task, "reconciling")
+	e.advanceProcessing(c, 1)
+	compare(group, "")
+	e.put("another", "Unrelated change", 2)
+	e.scan(c)
+	compare(task, "")
+	e.put("ticket", "Check renewal again", 3)
+	e.scan(c)
+	compare(task, "interpreting")
+	compare(group, "interpreting")
 }

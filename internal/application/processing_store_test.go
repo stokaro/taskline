@@ -128,3 +128,20 @@ func (tx *memTx) SourceProcessing(ctx context.Context, scope application.FlowSco
 	}
 	return p, nil
 }
+
+func (tx *memTx) PendingEvidenceStage(ctx context.Context, ws domain.WorkspaceID, target domain.EvidenceRef) (string, error) {
+	for i := range tx.s.effects {
+		e := &tx.s.effects[i]
+		work, found, err := tx.EvidenceWork(ctx, ws, e.ID.String(), e.CreatedAt.Add(time.Hour))
+		if err != nil {
+			return "", err
+		}
+		if found && work.Target == target {
+			if work.InterpretedAt.IsZero() {
+				return "interpreting", nil
+			}
+			return "reconciling", nil
+		}
+	}
+	return "", nil
+}

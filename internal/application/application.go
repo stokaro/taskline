@@ -37,6 +37,7 @@ type Store interface {
 // ReadTx reads within a transaction.
 type ReadTx interface {
 	SourceProcessing(ctx context.Context, scope FlowScope) (ProcessingProgress, error)
+	PendingEvidenceStage(ctx context.Context, ws domain.WorkspaceID, target domain.EvidenceRef) (string, error)
 	DueEvidence(ctx context.Context, ws domain.WorkspaceID, now time.Time, limit int) ([]string, error)
 	EvidenceWork(ctx context.Context, ws domain.WorkspaceID, id string, now time.Time) (EvidenceWork, bool, error)
 	RecheckTargets(ctx context.Context, scope FlowScope, limit int) ([]domain.EvidenceRef, error)

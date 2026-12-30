@@ -1,6 +1,116 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Waiting for local interpretation" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ожидает локального анализа"
+          }
+        }
+      }
+    },
+    "Waiting for task reconciliation" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ожидает сверки с задачами"
+          }
+        }
+      }
+    },
+    "Only part of this source was checked" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Источник проверен частично"
+          }
+        }
+      }
+    },
+    "The source check is in progress" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Источник проверяется"
+          }
+        }
+      }
+    },
+    "The source is paused" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверка источника приостановлена"
+          }
+        }
+      }
+    },
+    "A source check is queued" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверка источника в очереди"
+          }
+        }
+      }
+    },
+    "Source evidence is unavailable" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Данные источника недоступны"
+          }
+        }
+      }
+    },
+    "No completed source check" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Источник ещё не проверен"
+          }
+        }
+      }
+    },
+    "Processing is blocked" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обработка заблокирована"
+          }
+        }
+      }
+    },
+    "More dependencies need checking" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Остались непроверенные зависимости"
+          }
+        }
+      }
+    },
+    "Source check failed" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось проверить источник"
+          }
+        }
+      }
+    },
     "Last Model Analysis Attempt" : {
       "localizations" : {
         "ru" : {

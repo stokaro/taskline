@@ -42,9 +42,11 @@ extension IPC {
         public var changes: [ContextChange]
         public var more: Bool
         public var coverageIncomplete: Bool
+        public var gaps: [ContextGap]?
 
         public enum CodingKeys: String, CodingKey, CaseIterable {
             case changes, more
+            case gaps
             case coverageIncomplete = "coverage_incomplete"
         }
     }

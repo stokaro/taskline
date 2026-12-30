@@ -18,6 +18,7 @@ struct ContextCardView: View {
         VStack(alignment: .leading, spacing: 12) {
             header
             note
+            if let gaps = content.snapshot?.gaps, !gaps.isEmpty { ContextGapsView(gaps: gaps) }
             if !nextActions.isEmpty {
                 section(String(localized: "Next")) {
                     ForEach(nextActions) { task in
