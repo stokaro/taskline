@@ -11,7 +11,7 @@ struct ReviewSection: View {
 
     var body: some View {
         Section("Follow-up") {
-            if let review = current, review.condition.state == .waiting {
+            if let review = current, review.condition.taskID == task.id, review.condition.state == .waiting {
                 LabeledContent {
                     let zone = TimeZone(identifier: review.condition.timeZone) ?? .current
                     let format = Date.FormatStyle(date: .abbreviated, time: .shortened, timeZone: zone)
@@ -25,6 +25,10 @@ struct ReviewSection: View {
                 Button("Mark Reviewed") { Task { await resolve(review.condition, state: .satisfied) } }
                     .accessibilityIdentifier("review.resolve")
                 Button("Clear Review") { Task { await resolve(review.condition, state: .canceled) } }
+            } else if let condition = current?.condition, condition.taskID == task.id,
+                condition.state == .satisfied, condition.evidence != nil
+            {
+                ReviewMatchLabel(condition: condition)
             }
             Button(action: startEditing) {
                 if task.reviewAt == nil { Text("Set Review…") } else { Text("Reschedule Review…") }
@@ -32,7 +36,7 @@ struct ReviewSection: View {
             .accessibilityIdentifier("review.edit")
             // On the section, each row would read the review and present
             // the popover for itself.
-            .task(id: task.reviewAt) { await refreshReview() }
+            .task(id: ReviewSelection(id: task.id, at: task.reviewAt)) { await refreshReview() }
             .popover(item: $editing) { draft in
                 ReviewEditor(taskID: task.id, draft: draft) { editing = nil }
             }
@@ -47,7 +51,7 @@ struct ReviewSection: View {
     }
 
     private func startEditing() {
-        guard !busy else { return }
+        guard !busy, current == nil || current?.condition.taskID == task.id else { return }
         problem = nil
         editing = ReviewDraft(current, now: .now)
     }
@@ -66,7 +70,10 @@ struct ReviewSection: View {
 
     private func load() async {
         do {
-            current = try await store.review(of: task.id)
+            let review = try await store.review(of: task.id)
+            guard !Task.isCancelled else { return }
+            current = review
+            problem = nil
         } catch {
             if !Task.isCancelled { problem = String(localized: "Could not read the review.") }
         }
@@ -84,6 +91,37 @@ struct ReviewSection: View {
             await load()
             problem = String(localized: "Could not close the review.")
         }
+    }
+}
+
+private struct ReviewSelection: Equatable {
+    let id: String
+    let at: Timestamp?
+}
+
+/// Report the source event without suggesting that the underlying work is done.
+private struct ReviewMatchLabel: View {
+    let condition: IPC.ReviewCondition
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            if condition.predicate?.kind == .reply {
+                Text("Follow-up closed after a matching reply.")
+            } else {
+                Text("Follow-up closed when the source item was marked done.")
+            }
+            if let predicate = condition.predicate {
+                Text(
+                    verbatim: [predicate.resource, predicate.expectedActor].compactMap { $0 }.joined(separator: " · ")
+                )
+                .textSelection(.enabled)
+            }
+            Text(condition.updatedAt.date, format: .dateTime.month().day().hour().minute())
+        }
+        .font(.caption)
+        .foregroundStyle(Color(.secondaryText))
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("review.match")
     }
 }
 
