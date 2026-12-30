@@ -1,6 +1,26 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Follow-up closed after a matching reply." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ожидание завершено после получения нужного ответа."
+          }
+        }
+      }
+    },
+    "Follow-up closed when the source item was marked done." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ожидание завершено после отметки о выполнении в источнике."
+          }
+        }
+      }
+    },
     "Merge or Split Tasks…" : {
       "localizations" : {
         "ru" : {
