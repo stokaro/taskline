@@ -2,6 +2,7 @@ package application_test
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	qt "github.com/frankban/quicktest"
@@ -101,4 +102,29 @@ func TestAttachQuotationFromTheReviewedVersionOnly(t *testing.T) {
 	cmd.Quote = "Plan A"
 	_, err = e.svc.AttachProposal(c.Context(), e.actor, cmd)
 	c.Assert(err, qt.ErrorIs, application.ErrIdempotencyConflict)
+}
+
+func TestAttachAcceptsTheEntireVisibleUnicodeExcerpt(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newEnv(c)
+	task := e.create("Review the plan").Task()
+	item := issue("review", 1)
+	visible := strings.Repeat("Я", application.ProposalExcerptLength-1) + "界"
+	item.Body = visible + "hidden"
+	k := e.collectIssues(item)
+	p := k.view("review").Proposal
+	cmd := application.AttachProposal{
+		Workspace: e.ws, Key: e.key(), ID: p.ID(), ExpectedRevision: p.Revision(),
+		Task: task.ID(), ExpectedTaskRevision: task.Revision(), EvidenceRevision: 1,
+	}
+	for _, outside := range []string{visible + "h", "界h", "hidden"} {
+		cmd.Quote = outside
+		_, err := e.svc.AttachProposal(c.Context(), e.actor, cmd)
+		c.Assert(err, qt.ErrorIs, domain.ErrValidation)
+	}
+	cmd.Quote = visible
+	got, err := e.svc.AttachProposal(c.Context(), e.actor, cmd)
+	c.Assert(err, qt.IsNil)
+	c.Assert(got.Task().Record().Details, qt.Equals, "> "+visible+"\n"+item.URL)
 }

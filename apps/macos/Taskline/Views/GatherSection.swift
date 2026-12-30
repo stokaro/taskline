@@ -22,7 +22,7 @@ struct GatherSection: View {
     @State private var deciding = false
 
     var body: some View {
-        Section("Related Evidence") {
+        Section {
             Text("Searches up to 100 pending proposals locally. Results may be incomplete.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -79,8 +79,10 @@ struct GatherSection: View {
                     .disabled(loading || deciding)
                 if loading { ProgressView().controlSize(.small) }
             }
+        } header: {
+            Text("Related Evidence")
+                .accessibilityIdentifier("inspector.gather")
         }
-        .accessibilityIdentifier("inspector.gather")
         .task(
             id: Selection(
                 id: task.id, revision: task.revision, gathering: store.isGathering(task.id),
