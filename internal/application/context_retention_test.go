@@ -1,6 +1,7 @@
 package application_test
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -136,6 +137,14 @@ func TestRetentionCannotOutliveTaskOrSourceAccess(t *testing.T) {
 	moved.Status = contract.StatusDone
 	k.add(moved)
 	item := e.mustRecord(domain.TaskContext(task.ID()), keepDecision(task, "status", k.ref("1")))
+	// Storage failures must not erase a retained decision or present it
+	// as unknown. Only a genuinely missing task has that meaning.
+	errIO := errors.New("task read failed")
+	e.store.lookup = errIO
+	_, err := e.svc.GetContextItem(c.Context(), e.actor, e.ws, item.ID, 1)
+	c.Assert(err, qt.ErrorIs, errIO)
+	e.store.lookup = nil
+	c.Assert(e.view(item.ID, 1).Verification, qt.Equals, application.ContextVerified)
 	moved.Version, moved.Body, moved.UpdatedAt = "v4", "Later information", minute(4)
 	k.add(moved)
 	c.Assert(e.view(item.ID, 1).Verification, qt.Equals, application.ContextVerificationDue)
