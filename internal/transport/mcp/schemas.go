@@ -235,6 +235,9 @@ func taskSchema() schema { return object(taskProps(), summaryRequired()...) }
 // and links, and the summary of its origins.
 func taskDetailSchema() schema {
 	props := taskProps()
+	props["merged_into"] = uuidString()
+	props["aliases"] = array(uuidString()).with("maxItems", 20)
+	props["identity_plan"] = str()
 	props["origin_summary"] = described(object(schema{
 		"origins": described(array(object(schema{
 			"scope":            enum(ipc.OriginScope("").Enum()),

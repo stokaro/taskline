@@ -93,6 +93,7 @@ private struct TaskFields: View {
                 }
             }
             TaskReferencesSection(task: task)
+            if store.canReviewTaskIdentity { TaskIdentitySection(task: task) }
         }
         .formStyle(.grouped)
         // While a completion or a cancel waits, the task is on its way out.

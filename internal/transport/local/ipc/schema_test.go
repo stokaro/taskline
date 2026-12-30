@@ -50,6 +50,9 @@ func methods() []method {
 		{ipc.MethodTasksDelete, reflect.TypeFor[ipc.ChangeTaskParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodTasksRestore, reflect.TypeFor[ipc.ChangeTaskParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodTasksMove, reflect.TypeFor[ipc.MoveTaskParams](), reflect.TypeFor[ipc.MutationResult]()},
+
+		{ipc.MethodTasksMerge, reflect.TypeFor[ipc.TaskIdentityParams](), reflect.TypeFor[ipc.MutationResult]()},
+		{ipc.MethodTasksSplit, reflect.TypeFor[ipc.TaskIdentityParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodTasksAssignOrganization, reflect.TypeFor[ipc.AssignTaskOrganizationParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodClientsRegister, reflect.TypeFor[ipc.RegisterClientParams](), reflect.TypeFor[ipc.IssuedClient]()},
 		{ipc.MethodClientsList, reflect.TypeFor[ipc.ListClientsParams](), reflect.TypeFor[ipc.ListClientsResult]()},

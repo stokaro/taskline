@@ -272,8 +272,8 @@ func TestMCPServeBridges(t *testing.T) {
 		mcp.ToolReviewsList, mcp.ToolReviewsResolve, mcp.ToolReviewsSet,
 		mcp.ToolSourcesList, mcp.ToolSourcesRefresh, mcp.ToolSourcesRuns,
 		mcp.ToolTasksAssignOrganization, mcp.ToolTasksCancel, mcp.ToolTasksComplete, mcp.ToolTasksCreate,
-		mcp.ToolTasksGet, mcp.ToolTasksList, mcp.ToolTasksMove,
-		mcp.ToolTasksReopen, mcp.ToolTasksSearch, mcp.ToolTasksSnooze, mcp.ToolTasksUpdate,
+		mcp.ToolTasksGet, mcp.ToolTasksList, mcp.ToolTasksMerge, mcp.ToolTasksMove,
+		mcp.ToolTasksReopen, mcp.ToolTasksSearch, mcp.ToolTasksSnooze, mcp.ToolTasksSplit, mcp.ToolTasksUpdate,
 	})
 
 	res, err := cs.CallTool(ctx, &mcpsdk.CallToolParams{Name: mcp.ToolTasksCreate, Arguments: map[string]any{"title": "Ship it"}})

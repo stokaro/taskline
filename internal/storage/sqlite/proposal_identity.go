@@ -17,7 +17,8 @@ func (t txn) ProposalCandidate(
 	var candidate application.ProposalCandidate
 	var key string
 	var task sql.NullString
-	err := t.tx.QueryRowContext(ctx, `SELECT c.id, c.task_id FROM proposal_candidates c
+	err := t.tx.QueryRowContext(ctx, `SELECT c.id, COALESCE(a.canonical_id,c.task_id) FROM proposal_candidates c
+ LEFT JOIN task_aliases a ON a.workspace_id=c.workspace_id AND a.member_id=c.task_id
 		WHERE c.workspace_id = ? AND c.id = (
 		    SELECT candidate_id FROM proposal_identity_decisions WHERE workspace_id = ? AND proposal_id = ?
 		    ORDER BY revision DESC LIMIT 1)`, ws.String(), ws.String(), id.String()).Scan(&key, &task)

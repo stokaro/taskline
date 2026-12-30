@@ -173,8 +173,9 @@ func TestMCPBridgeProcess(t *testing.T) {
 				mcp.ToolProposalsList, mcp.ToolProposalsSeparate,
 				mcp.ToolReviewsList, mcp.ToolReviewsResolve, mcp.ToolReviewsSet,
 				mcp.ToolSourcesList, mcp.ToolSourcesRefresh, mcp.ToolSourcesRuns, mcp.ToolTasksAssignOrganization,
-				mcp.ToolTasksCancel, mcp.ToolTasksComplete, mcp.ToolTasksCreate, mcp.ToolTasksGet, mcp.ToolTasksList, mcp.ToolTasksMove,
-				mcp.ToolTasksReopen, mcp.ToolTasksSearch, mcp.ToolTasksSnooze, mcp.ToolTasksUpdate,
+				mcp.ToolTasksCancel, mcp.ToolTasksComplete, mcp.ToolTasksCreate, mcp.ToolTasksGet, mcp.ToolTasksList,
+				mcp.ToolTasksMerge, mcp.ToolTasksMove,
+				mcp.ToolTasksReopen, mcp.ToolTasksSearch, mcp.ToolTasksSnooze, mcp.ToolTasksSplit, mcp.ToolTasksUpdate,
 			})
 
 			var proposals ipc.ListProposalsResult

@@ -318,6 +318,14 @@ func fixtures(c *qt.C) []fixture {
 		{"ReopenTaskParams/in-progress", ipc.ReopenTaskParams{
 			WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, ID: fxTaskA, ExpectedRevision: 4, Status: "in_progress",
 		}},
+		{"TaskIdentityParams/merge", ipc.TaskIdentityParams{
+			WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, ID: fxTaskA, ExpectedRevision: 3,
+			MemberID: fxTaskB, MemberRevision: 7, MemberPlan: "preview", KeepCanonical: true,
+		}},
+		{"TaskIdentityParams/split", ipc.TaskIdentityParams{
+			WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, ID: fxTaskA, ExpectedRevision: 4,
+			MemberID: fxTaskB, MemberRevision: 8,
+		}},
 		{"ChangeTaskParams/basic", ipc.ChangeTaskParams{
 			WorkspaceID: fxWorkspace, IdempotencyKey: fxKey, ID: fxTaskA, ExpectedRevision: 3,
 		}},
@@ -377,6 +385,10 @@ func fixtures(c *qt.C) []fixture {
 		{"Task/with-reminders", reminded},
 		// Content of the organization, personal and unknown: no
 		// organization's key may process it.
+		{"TaskDetail/merged", ipc.TaskDetail{
+			Task: done, OriginSummary: ipc.OriginSummary{Origins: []ipc.Origin{}}, Aliases: []string{fxTaskA}, IdentityPlan: "plan",
+		}},
+		{"TaskDetail/alias", ipc.TaskDetail{Task: created, OriginSummary: ipc.OriginSummary{Origins: []ipc.Origin{}}, MergedInto: fxTaskB}},
 		{"TaskDetail/mixed", ipc.TaskDetail{Task: done, OriginSummary: ipc.OriginSummary{Origins: []ipc.Origin{
 			{Scope: "organization", OrganizationID: fxOrg}, {Scope: "personal"}, {Scope: "unknown"},
 		}}}},

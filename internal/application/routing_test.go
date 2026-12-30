@@ -200,6 +200,10 @@ func TestRouteTasksForAnotherPrincipal(t *testing.T) {
 // addSource stores a profile of the engine for the organization, allowed
 // to search, and a connection through it that selects acme/web.
 func (e *env) addSource(org domain.OrganizationID, engine domain.AcquisitionEngine) domain.SourceConnection {
+	return e.addProvider(org, engine, "github")
+}
+
+func (e *env) addProvider(org domain.OrganizationID, engine domain.AcquisitionEngine, provider string) domain.SourceConnection {
 	e.c.Helper()
 	at := time.Date(2026, 11, 26, 8, 0, 0, 0, time.UTC)
 	pid, err := domain.SourceAccessProfileIDFrom(e.uuid())
@@ -218,7 +222,7 @@ func (e *env) addSource(org domain.OrganizationID, engine domain.AcquisitionEngi
 	cid, err := domain.SourceConnectionIDFrom(e.uuid())
 	e.c.Assert(err, qt.IsNil)
 	conn, err := domain.CreateSourceConnection(domain.NewSourceConnection{
-		ID: cid, WorkspaceID: e.ws, Provider: "github", Account: "dev@acme.example", Organization: org,
+		ID: cid, WorkspaceID: e.ws, Provider: provider, Account: "dev@acme.example", Organization: org,
 		Resources: []string{"acme/web"}, AccessProfile: pid, At: at, By: e.actor.Principal,
 	})
 	e.c.Assert(err, qt.IsNil)

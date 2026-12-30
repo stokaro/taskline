@@ -238,6 +238,8 @@ type ReadTx interface {
 	// Proposal returns the capture proposal, or an error classified
 	// [ErrNotFound].
 	Proposal(ctx context.Context, ws domain.WorkspaceID, id domain.ProposalID) (domain.CaptureProposal, error)
+	// TaskIdentity reads aliases and the canonical ID of a former task.
+	TaskIdentity(ctx context.Context, ws domain.WorkspaceID, id domain.TaskID) (TaskIdentity, error)
 	// ProposalCandidate returns the latest reviewed association, if any.
 	ProposalCandidate(ctx context.Context, ws domain.WorkspaceID, id domain.ProposalID) (ProposalCandidate, error)
 	// ProposalByKey returns the proposal of ws with the deduplication
@@ -563,6 +565,8 @@ type Tx interface {
 	// UpdateProposal replaces the stored proposal when its revision is
 	// still expected, and reports [ErrRevisionConflict] otherwise.
 	UpdateProposal(ctx context.Context, p domain.CaptureProposal, expected domain.Revision) error
+	// RecordTaskIdentity appends one merge or split decision.
+	RecordTaskIdentity(ctx context.Context, d TaskIdentityDecision) error
 	// InsertProposalCandidate starts a reviewed identity for related proposals.
 	InsertProposalCandidate(ctx context.Context, ws domain.WorkspaceID, id domain.ProposalCandidateID) error
 	// RecordProposalIdentity appends an association or separation decision.

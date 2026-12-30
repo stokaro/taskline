@@ -246,6 +246,8 @@ extension IPC {
         case tasksDelete = "tasks.delete"
         case tasksRestore = "tasks.restore"
         case tasksMove = "tasks.move"
+        case tasksMerge = "tasks.merge"
+        case tasksSplit = "tasks.split"
         case tasksAssignOrganization = "tasks.assign_organization"
         case organizationsCreate = "organizations.create"
         case organizationsRename = "organizations.rename"

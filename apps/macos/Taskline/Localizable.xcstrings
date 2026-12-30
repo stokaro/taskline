@@ -1,6 +1,136 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Merge or Split Tasks…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Объединить или разделить задачи…"
+          }
+        }
+      }
+    },
+    "Merge or Split Tasks" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Объединение и разделение задач"
+          }
+        }
+      }
+    },
+    "Back" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Назад"
+          }
+        }
+      }
+    },
+    "Split Tasks" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разделить задачи"
+          }
+        }
+      }
+    },
+    "Keep First and Merge" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оставить первую и объединить"
+          }
+        }
+      }
+    },
+    "Find by title or task ID" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Поиск по названию или ID задачи"
+          }
+        }
+      }
+    },
+    "Merged Tasks" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Объединённые задачи"
+          }
+        }
+      }
+    },
+    "Other Tasks in the Same Organization or Personal Inbox" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Другие задачи этой организации или личные задачи"
+          }
+        }
+      }
+    },
+    "Showing up to 50 matches. Select a task to compare before making changes." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показано до 50 совпадений. Выберите задачу для сравнения перед внесением изменений."
+          }
+        }
+      }
+    },
+    "The second task will return with its original fields and links. Future reminders will resume." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вторая задача вернётся с исходными полями и ссылками. Будущие напоминания возобновятся."
+          }
+        }
+      }
+    },
+    "Keep the first task. Pause the second task’s alerts and preserve its fields and links." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оставить первую задачу. Приостановить уведомления второй задачи, сохранив её поля и ссылки."
+          }
+        }
+      }
+    },
+    "Wait for pending edits and resolve conflicts on both tasks before continuing." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Дождитесь сохранения изменений и разрешите конфликты в обеих задачах."
+          }
+        }
+      }
+    },
+    "Could not confirm the current tasks. Refresh and review both tasks again." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось подтвердить состояние задач. Обновите список и проверьте обе задачи ещё раз."
+          }
+        }
+      }
+    },
     "Closing the window keeps reminders running. After Quit, macOS may still deliver scheduled alerts. Reopen Taskline to schedule more." : {
       "localizations" : {
         "ru" : {

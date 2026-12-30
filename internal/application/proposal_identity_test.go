@@ -225,3 +225,57 @@ func TestProposalMatchesTheTaskOfItsLinks(t *testing.T) {
 	e.assign(first, domain.TaskOrganization{Assignment: domain.AssignmentExplicit, ID: beta})
 	c.Assert(k.view("mention-1").MatchingTask.ID().IsZero(), qt.IsTrue, qt.Commentf("the task is of another organization now"))
 }
+
+// Three independent provider connections and object IDs, one confirmed
+// request. A later request on the same project needs its own evidence.
+func TestOneCommitmentAcrossThreeSources(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newEnv(c)
+	org := e.createOrg("Synthetic").ID()
+	source := func(provider, id, title string) *collection {
+		k := e.collect(e.addProvider(org, domain.EngineAPI, provider), fake.Config{})
+		k.put(id, title, 1)
+		k.ok(run{})
+		return k
+	}
+	slack := source("slack", "thread-1", "Review the draft")
+	mail := source("gmail", "mail-2", "Please review this draft")
+	issues := source("github", "issue-3", "Review draft")
+	for _, member := range []domain.CaptureProposal{slack.pending("thread-1"), mail.pending("mail-2")} {
+		_, err := e.associate(issues.pending("issue-3"), member)
+		c.Assert(err, qt.IsNil)
+	}
+	accepted, err := e.accept(mail.pending("mail-2"))
+	c.Assert(err, qt.IsNil)
+	task := accepted.Task()
+	for _, other := range []struct {
+		k  *collection
+		id string
+	}{{slack, "thread-1"}, {issues, "issue-3"}} {
+		c.Assert(other.k.view(other.id).CandidateTask.ID(), qt.Equals, task.ID())
+		_, err = e.attach(other.k.pending(other.id), e.current(task.ID()))
+		c.Assert(err, qt.IsNil)
+	}
+	detail := e.detail(task.ID())
+	c.Assert(detail.Links, qt.HasLen, 3)
+	c.Assert(detail.Origins.OrganizationKeyEligible(org), qt.IsTrue)
+	_, err = e.transition(task.ID(), detail.Task.Task.Revision(), domain.Transition{Action: domain.ActionComplete})
+	c.Assert(err, qt.IsNil)
+	slack.put("thread-1", "Could you review the draft?", 20)
+	for _, src := range []*collection{issues, slack, mail, slack} {
+		src.ok(run{resync: true})
+	}
+	c.Assert(e.store.snapshot().tasks, qt.HasLen, 1)
+	c.Assert(e.current(task.ID()).Status(), qt.Equals, domain.StatusCompleted)
+	c.Assert(e.store.snapshot().collection.proposals, qt.HasLen, 3)
+	slack.put("thread-1/reply-4", "Review next month's draft", 30)
+	slack.ok(run{})
+	next := slack.view("thread-1/reply-4")
+	c.Assert(next.Candidate.ID.IsZero(), qt.IsTrue)
+	c.Assert(next.MatchingTask.ID().IsZero(), qt.IsTrue)
+	c.Assert(next.Evidence.ExternalID, qt.Equals, "thread-1/reply-4")
+	_, err = e.accept(next.Proposal)
+	c.Assert(err, qt.IsNil)
+	c.Assert(e.store.snapshot().tasks, qt.HasLen, 2)
+}

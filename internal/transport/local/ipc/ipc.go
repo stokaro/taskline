@@ -52,7 +52,9 @@ const (
 	MethodTasksRestore   = "tasks.restore"
 	// The move method places a task in a group or in Inbox, or reorders
 	// it in its list (docs/data-model.md §5).
-	MethodTasksMove = "tasks.move"
+	MethodTasksMerge = "tasks.merge"
+	MethodTasksSplit = "tasks.split"
+	MethodTasksMove  = "tasks.move"
 	// The assignment method sets a task's organization (docs/data-model.md
 	// §8). It applies at once, with no approval step.
 	MethodTasksAssignOrganization = "tasks.assign_organization"
@@ -89,7 +91,7 @@ func Methods() []string {
 		MethodHello, MethodDrain, MethodTasksCreate, MethodTasksUpdate, MethodTasksList, MethodTasksGet, MethodTasksSearch,
 		MethodTasksComplete,
 		MethodTasksCancel, MethodTasksReopen, MethodTasksSetStatus, MethodTasksArchive, MethodTasksUnarchive,
-		MethodTasksDelete, MethodTasksRestore, MethodTasksMove, MethodTasksAssignOrganization,
+		MethodTasksDelete, MethodTasksRestore, MethodTasksMove, MethodTasksMerge, MethodTasksSplit, MethodTasksAssignOrganization,
 		MethodClientsRegister, MethodClientsList, MethodClientsSetScopes, MethodClientsRotate, MethodClientsRevoke,
 		MethodChangesList, MethodChangesSubscribe,
 		MethodOrganizationsCreate, MethodOrganizationsRename, MethodOrganizationsUpdate, MethodOrganizationsList,

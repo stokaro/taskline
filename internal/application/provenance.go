@@ -148,6 +148,8 @@ func provenanceRules() map[string]provenanceRule {
 		CommandUpdateReminder:      none("a reminder's time says when to alert the recipient, never a field of the task"),
 		CommandDeleteReminder:      none("removing a reminder changes who is alerted when, never a field of the task"),
 
+		CommandMergeTasks:         none("the task identity history retains the provenance and revisions of both original tasks"),
+		CommandSplitTasks:         none("the task identity history ends a redirection without copying fields"),
 		CommandAcceptProposal:     {kind: provenanceAcceptance},
 		CommandAttachProposal:     none("the attachment records its source origin and a derived edge in the same transaction"),
 		CommandDismissProposal:    none("a dismissal decides a proposal; no task exists or changes"),
@@ -376,7 +378,9 @@ func saveOverride(
 // links, and what key routing knows about it, read in one transaction. It
 // is a query's answer, not an [Entity].
 type TaskDetail struct {
-	Task TaskEntity
+	Identity     TaskIdentity
+	IdentityPlan string
+	Task         TaskEntity
 	// Origins are the task's current effective organization and the
 	// origins of its content ([domain.NoteOrigins]).
 	Origins domain.NoteOrigins
@@ -419,6 +423,12 @@ func (s *Service) GetTaskDetail(ctx context.Context, actor Actor, q GetTask) (Ta
 		}
 		var err error
 		if out, err = readTaskDetail(ctx, tx, q.Workspace, q.ID); err != nil {
+			return err
+		}
+		if out.Identity, err = tx.TaskIdentity(ctx, q.Workspace, q.ID); err != nil {
+			return err
+		}
+		if out.IdentityPlan, err = identityPlan(ctx, tx, q.Workspace, q.ID); err != nil {
 			return err
 		}
 		return readTaskAttention(ctx, tx, &out.Task, actor.Principal)
@@ -551,6 +561,34 @@ func contactSummaries(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, tas
 // owner or an MCP client acting for them, so a task that has any has
 // typed content.
 func noteOrigins(ctx context.Context, tx ReadTx, e TaskEntity, related bool) (domain.NoteOrigins, error) {
+	base, err := ownOrigins(ctx, tx, e, related)
+	if err != nil {
+		return domain.NoteOrigins{}, err
+	}
+	ws := e.Task.WorkspaceID()
+	identity, err := tx.TaskIdentity(ctx, ws, e.Task.ID())
+	if err != nil {
+		return domain.NoteOrigins{}, err
+	}
+	for _, id := range identity.Aliases {
+		member, err := tx.Task(ctx, ws, id)
+		if err != nil {
+			return domain.NoteOrigins{}, err
+		}
+		side, err := taskEntity(ctx, tx, member)
+		if err != nil {
+			return domain.NoteOrigins{}, err
+		}
+		other, err := memberOrigins(ctx, tx, side)
+		if err != nil {
+			return domain.NoteOrigins{}, err
+		}
+		base.Origins = domain.NewOriginSet(append(base.Origins.Origins(), other.Origins.Origins()...)...)
+	}
+	return base, nil
+}
+
+func ownOrigins(ctx context.Context, tx ReadTx, e TaskEntity, related bool) (domain.NoteOrigins, error) {
 	ws, id := e.Task.WorkspaceID(), e.Task.ID()
 	edges, err := tx.ProvenanceEdges(ctx, ws, id)
 	if err != nil {
@@ -610,4 +648,19 @@ func taskConflict(ctx context.Context, tx ReadTx, task domain.Task, expected dom
 	return errx.Classify(
 		&RevisionConflictError{Expected: expected, Current: current, ConflictingFields: slices.Compact(conflicting)},
 		ErrRevisionConflict)
+}
+
+// A retained member contributes all of its origins. Do not infer typed
+// content merely because the member was chosen in an identity decision.
+func memberOrigins(ctx context.Context, tx ReadTx, side TaskEntity) (domain.NoteOrigins, error) {
+	ws, id := side.Task.WorkspaceID(), side.Task.ID()
+	links, err := tx.TaskLinks(ctx, ws, id)
+	if err != nil {
+		return domain.NoteOrigins{}, err
+	}
+	contacts, err := tx.TaskContacts(ctx, ws, id)
+	if err != nil {
+		return domain.NoteOrigins{}, err
+	}
+	return ownOrigins(ctx, tx, side, len(links)+len(contacts) > 0)
 }

@@ -92,6 +92,7 @@ type memState struct {
 	flowRuns     []application.FlowEvaluation
 	// identities are only ever appended; the last decision on a proposal
 	// names its candidate, and candidates holds the task of each.
+	merges     []application.TaskIdentityDecision
 	identities []application.ProposalIdentityDecision
 	candidates map[domain.ProposalCandidateID]domain.TaskID
 	analyses   map[analysisKey]application.CachedAnalysis
@@ -182,6 +183,7 @@ func (s memState) forUpdate() memState {
 		flowVersions: maps.Clone(s.flowVersions),
 		flowBindings: maps.Clone(s.flowBindings),
 		flowRuns:     s.flowRuns,
+		merges:       slices.Clone(s.merges),
 		identities:   s.identities,
 		candidates:   maps.Clone(s.candidates),
 		analyses:     maps.Clone(s.analyses),
@@ -433,13 +435,17 @@ func cursorCompare(at time.Time, id domain.TaskID, c application.Cursor) int {
 	return cmp.Or(at.Compare(c.At()), cmp.Compare(id.String(), c.TaskID().String()))
 }
 
+func (tx *memTx) visibleTask(t domain.Task, ws domain.WorkspaceID, filter application.TaskFilter) bool {
+	return t.WorkspaceID() == ws && t.Visibility() == filter.Visibility && tx.canonical(t.ID()) == t.ID()
+}
+
 func (tx *memTx) Tasks(
 	ctx context.Context, ws domain.WorkspaceID, filter application.TaskFilter, after application.Cursor, limit int,
 ) ([]domain.Task, error) {
 	var out []domain.Task
 	for id := range tx.s.tasks {
 		t := tx.s.tasks[id]
-		if t.WorkspaceID() != ws || t.Visibility() != filter.Visibility {
+		if !tx.visibleTask(t, ws, filter) {
 			continue
 		}
 		if len(filter.Statuses) > 0 && !slices.Contains(filter.Statuses, t.Status()) || !inFilter(filter, t) {

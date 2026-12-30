@@ -282,7 +282,8 @@ func visibilityCondition(v domain.Visibility) (string, error) {
 	case domain.VisibilityWorking:
 		return `archived_at IS NULL AND deleted_at IS NULL`, nil
 	case domain.VisibilityArchived:
-		return `archived_at IS NOT NULL AND deleted_at IS NULL`, nil
+		return `archived_at IS NOT NULL AND deleted_at IS NULL AND NOT EXISTS (
+                SELECT 1 FROM task_aliases a WHERE a.workspace_id=tasks.workspace_id AND a.member_id=tasks.id)`, nil
 	case domain.VisibilityDeleted:
 		return `deleted_at IS NOT NULL`, nil
 	}

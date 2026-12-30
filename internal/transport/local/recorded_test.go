@@ -131,6 +131,16 @@ func (r *recorder) DismissProposal(
 	return r.done("DismissProposal", cmd)
 }
 
+func (r *recorder) MergeTasks(_ context.Context, _ application.Actor, cmd application.ChangeTaskIdentity,
+) (application.MutationResult, error) {
+	return r.done("MergeTasks", cmd)
+}
+
+func (r *recorder) SplitTasks(_ context.Context, _ application.Actor, cmd application.ChangeTaskIdentity,
+) (application.MutationResult, error) {
+	return r.done("SplitTasks", cmd)
+}
+
 func (r *recorder) AssociateProposals(
 	_ context.Context, _ application.Actor, cmd application.AssociateProposals,
 ) (application.MutationResult, error) {
@@ -418,6 +428,8 @@ func succeeding() []exchange {
 		{ipc.MethodFlowsRuns, `,"flow_id":"refresh","limit":5`},
 		{ipc.MethodFlowsSuggest, `,"task_ids":["` + taskA + `"],` + model},
 		{ipc.MethodAnalyzeNotes, `,"task_ids":["` + taskA + `"],` + model},
+		{ipc.MethodTasksMerge, withChange + `,"member_id":"` + taskA + `","member_revision":1,"member_plan":"plan","keep_canonical":true`},
+		{ipc.MethodTasksSplit, withChange + `,"member_id":"` + taskA + `","member_revision":2`},
 		{ipc.MethodReviewsList, withTask + `,"after_id":"` + recordedID + `","limit":2`},
 		{ipc.MethodReviewsSet, withReview + `,"review_at":"2026-12-01T09:00:00Z","time_zone":"UTC","alert":true`},
 		{ipc.MethodReviewsResolve, withReview + `,"state":"satisfied"`},

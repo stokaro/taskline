@@ -178,6 +178,7 @@ func (tx *memTx) TasksBySourceLink(
 		if l.WorkspaceID != ws || l.Kind != domain.LinkSourceReference || l.Target != target {
 			continue
 		}
+		l.TaskID = tx.canonical(l.TaskID)
 		task := tx.s.tasks[l.TaskID].Record()
 		if !task.DeletedAt.IsZero() || !task.ArchivedAt.IsZero() || tx.s.origins[l.SourceOrigin].Record().Origin != origin {
 			continue

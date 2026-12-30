@@ -121,6 +121,14 @@
   AnalyzeNotes {Workspace:6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b Tasks:[bbbbbbbb-0000-4000-8000-000000000001] Proposal:{ID: Revision:0 EvidenceRevision:0 ContextRevision:0} Principal:0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d Model:example Endpoint:https://example.test/v1}
 < {"state":"excerpt","excerpt":"Due Friday","attempts":0,"charged_tokens":0}
 
+> tasks.merge {"workspace_id":"6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b","idempotency_key":"aaaaaaaa-0000-4000-8000-000000000001","id":"cccccccc-0000-4000-8000-000000000001","expected_revision":3,"member_id":"bbbbbbbb-0000-4000-8000-000000000001","member_revision":1,"member_plan":"plan","keep_canonical":true}
+  MergeTasks {Workspace:6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b Key:aaaaaaaa-0000-4000-8000-000000000001 Canonical:cccccccc-0000-4000-8000-000000000001 Member:bbbbbbbb-0000-4000-8000-000000000001 CanonicalRevision:3 MemberRevision:1 MemberPlan:plan KeepCanonical:true}
+< {"outcome":"applied","command":"MergeTasks","commit_seq":7,"affected":[]}
+
+> tasks.split {"workspace_id":"6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b","idempotency_key":"aaaaaaaa-0000-4000-8000-000000000001","id":"cccccccc-0000-4000-8000-000000000001","expected_revision":3,"member_id":"bbbbbbbb-0000-4000-8000-000000000001","member_revision":2}
+  SplitTasks {Workspace:6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b Key:aaaaaaaa-0000-4000-8000-000000000001 Canonical:cccccccc-0000-4000-8000-000000000001 Member:bbbbbbbb-0000-4000-8000-000000000001 CanonicalRevision:3 MemberRevision:2 MemberPlan: KeepCanonical:false}
+< {"outcome":"applied","command":"SplitTasks","commit_seq":7,"affected":[]}
+
 > reviews.list {"workspace_id":"6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b","task_id":"bbbbbbbb-0000-4000-8000-000000000001","after_id":"cccccccc-0000-4000-8000-000000000001","limit":2}
   ListReviews {Workspace:6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b Task:bbbbbbbb-0000-4000-8000-000000000001 After:cccccccc-0000-4000-8000-000000000001 Limit:2}
 < {"reviews":[{"condition":{"id":"","task_id":"","revision":0,"state":"","review_at":"0001-01-01T00:00:00Z","time_zone":"","started_at":"0001-01-01T00:00:00Z","updated_at":"0001-01-01T00:00:00Z"},"current_state":"waiting","alert_enabled":true}],"more":true}

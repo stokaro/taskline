@@ -94,6 +94,7 @@ func exportRules() map[string]exportRule {
 		"organizations":                      {},
 		"principals":                         {},
 		"provenance_edges":                   {},
+		"task_identity_decisions":            {},
 		"proposal_candidates":                {},
 		"proposal_identity_decisions":        {},
 		"reminder_occurrences":               {},

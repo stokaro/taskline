@@ -207,6 +207,24 @@ idempotency_key: the idempotency_key is required [{"field":"workspace_id","reaso
 > analysis.excerpt {"workspace_id":"6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b","surprise":1}
 < validation_failed: the params do not match the method: json: cannot unmarshal JSON string into Go ipc.AnalysisParams: unknown object member name "surprise" []
 
+> tasks.merge {"workspace_id":"none"}
+< validation_failed: workspace_id: the workspace_id must be a lowercase canonical UUID
+idempotency_key: the idempotency_key is required
+id: the id is required
+member_id: the member_id is required [{"field":"workspace_id","reason":"invalid_id","message":"the workspace_id must be a lowercase canonical UUID"},{"field":"idempotency_key","reason":"required","message":"the idempotency_key is required"},{"field":"id","reason":"required","message":"the id is required"},{"field":"member_id","reason":"required","message":"the member_id is required"}]
+
+> tasks.merge {"workspace_id":"6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b","surprise":1}
+< validation_failed: the params do not match the method: json: cannot unmarshal JSON string into Go ipc.TaskIdentityParams: unknown object member name "surprise" []
+
+> tasks.split {"workspace_id":"none"}
+< validation_failed: workspace_id: the workspace_id must be a lowercase canonical UUID
+idempotency_key: the idempotency_key is required
+id: the id is required
+member_id: the member_id is required [{"field":"workspace_id","reason":"invalid_id","message":"the workspace_id must be a lowercase canonical UUID"},{"field":"idempotency_key","reason":"required","message":"the idempotency_key is required"},{"field":"id","reason":"required","message":"the id is required"},{"field":"member_id","reason":"required","message":"the member_id is required"}]
+
+> tasks.split {"workspace_id":"6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b","surprise":1}
+< validation_failed: the params do not match the method: json: cannot unmarshal JSON string into Go ipc.TaskIdentityParams: unknown object member name "surprise" []
+
 > reviews.list {"workspace_id":"none"}
 < validation_failed: workspace_id: the workspace_id must be a lowercase canonical UUID [{"field":"workspace_id","reason":"invalid_id","message":"the workspace_id must be a lowercase canonical UUID"}]
 

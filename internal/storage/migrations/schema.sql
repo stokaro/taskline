@@ -1242,6 +1242,19 @@ CREATE TABLE "task_contacts" (
     FOREIGN KEY (client_kind, client_identified) REFERENCES client_kinds (kind, identified)
 ) STRICT;
 
+CREATE TABLE task_identity_decisions (
+    workspace_id       TEXT NOT NULL REFERENCES workspaces (id),
+    member_id          TEXT NOT NULL CHECK (length(member_id) = 36),
+    member_revision    INTEGER NOT NULL CHECK (member_revision > 1),
+    canonical_id       TEXT NOT NULL CHECK (length(canonical_id) = 36 AND canonical_id <> member_id),
+    canonical_revision INTEGER NOT NULL CHECK (canonical_revision > 1),
+    merged             INTEGER NOT NULL CHECK (merged IN (0, 1)),
+    actor_id           TEXT NOT NULL REFERENCES principals (id),
+    decided_at         TEXT NOT NULL,
+    PRIMARY KEY (workspace_id, member_id, member_revision),
+    UNIQUE (workspace_id, canonical_id, canonical_revision)
+) STRICT;
+
 CREATE TABLE "task_links" (
     workspace_id     TEXT NOT NULL,
     id               TEXT NOT NULL UNIQUE
@@ -1540,6 +1553,14 @@ WHEN EXISTS (SELECT 1 FROM provenance_edges WHERE workspace_id = OLD.workspace_i
 BEGIN
     SELECT RAISE(ABORT, 'a source origin is removed only when no provenance edge refers to it');
 END;
+
+CREATE VIEW task_aliases AS
+    SELECT d.workspace_id, d.member_id, d.canonical_id, d.member_revision, d.canonical_revision
+      FROM task_identity_decisions d
+     WHERE d.merged = 1 AND NOT EXISTS (
+         SELECT 1 FROM task_identity_decisions later
+          WHERE later.workspace_id = d.workspace_id AND later.member_id = d.member_id
+            AND later.member_revision > d.member_revision);
 
 CREATE VIEW task_search_text (task_rowid, title, excerpt, details) AS
 SELECT rowid,

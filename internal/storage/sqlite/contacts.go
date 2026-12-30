@@ -316,9 +316,10 @@ func (t txn) TasksBySourceLink(
 	ctx context.Context, ws domain.WorkspaceID, target string, origin domain.Origin,
 ) ([]domain.TaskID, error) {
 	return queryAll(ctx, t.tx, "find tasks by source link", scanSourceTaskID, `
-		SELECT DISTINCT l.task_id FROM task_links l
+		SELECT DISTINCT t.id FROM task_links l
 		JOIN source_origins o ON o.workspace_id = l.workspace_id AND o.id = l.source_origin_id
-		JOIN tasks t ON t.workspace_id = l.workspace_id AND t.id = l.task_id
+		LEFT JOIN task_aliases a ON a.workspace_id=l.workspace_id AND a.member_id=l.task_id
+ JOIN tasks t ON t.workspace_id = l.workspace_id AND t.id = COALESCE(a.canonical_id,l.task_id)
 		WHERE l.workspace_id = ? AND l.kind = 'source_reference' AND l.target = ?
 		  AND o.scope = ? AND o.organization_id IS ? AND t.deleted_at IS NULL AND t.archived_at IS NULL
 		LIMIT 2`, ws.String(), target, string(origin.Scope), nullable(origin.Organization.String()))

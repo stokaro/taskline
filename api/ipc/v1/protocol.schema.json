@@ -7059,6 +7059,13 @@
           "minimum": 1,
           "type": "integer"
         },
+        "aliases": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 20,
+          "type": "array"
+        },
         "archived_at": {
           "format": "date-time",
           "type": "string"
@@ -7116,12 +7123,19 @@
           "format": "uuid",
           "type": "string"
         },
+        "identity_plan": {
+          "type": "string"
+        },
         "links": {
           "items": {
             "$ref": "#/$defs/TaskLink"
           },
           "maxItems": 100,
           "type": "array"
+        },
+        "merged_into": {
+          "format": "uuid",
+          "type": "string"
         },
         "organization_assigned_by": {
           "$ref": "#/$defs/OrganizationAssignedBy"
@@ -7217,6 +7231,50 @@
         "origin_summary",
         "contacts",
         "links"
+      ],
+      "type": "object"
+    },
+    "TaskIdentityParams": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "keep_canonical": {
+          "type": "boolean"
+        },
+        "member_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "member_plan": {
+          "type": "string"
+        },
+        "member_revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "idempotency_key",
+        "id",
+        "expected_revision",
+        "member_id",
+        "member_revision"
       ],
       "type": "object"
     },
@@ -8412,6 +8470,10 @@
         "params": "#/$defs/ListTasksParams",
         "result": "#/$defs/ListTasksResult"
       },
+      "tasks.merge": {
+        "params": "#/$defs/TaskIdentityParams",
+        "result": "#/$defs/MutationResult"
+      },
       "tasks.move": {
         "params": "#/$defs/MoveTaskParams",
         "result": "#/$defs/MutationResult"
@@ -8442,6 +8504,10 @@
       },
       "tasks.snooze": {
         "params": "#/$defs/SnoozeTaskParams",
+        "result": "#/$defs/MutationResult"
+      },
+      "tasks.split": {
+        "params": "#/$defs/TaskIdentityParams",
         "result": "#/$defs/MutationResult"
       },
       "tasks.unarchive": {

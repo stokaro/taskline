@@ -42,6 +42,8 @@ func changeTools() []forwarded {
 		{mcp.ToolProposalsAccept, ipc.MethodProposalsAccept, change + `,"group_id":"ID"}`},
 		{mcp.ToolProposalsAttach, ipc.MethodProposalsAttach, change + `,"task_id":"ID","expected_task_revision":1}`},
 		{mcp.ToolProposalsDismiss, ipc.MethodProposalsDismiss, change + `}`},
+		{mcp.ToolTasksMerge, ipc.MethodTasksMerge, change + `,"member_id":"ID","member_revision":2,"member_plan":"plan","keep_canonical":true}`},
+		{mcp.ToolTasksSplit, ipc.MethodTasksSplit, change + `,"member_id":"ID","member_revision":3}`},
 		{mcp.ToolProposalsAssociate, ipc.MethodProposalsAssociate, change + `,"anchor_id":"ID","anchor_revision":1}`},
 		{mcp.ToolProposalsSeparate, ipc.MethodProposalsSeparate, change + `}`},
 		{mcp.ToolContextItemsRecord, ipc.MethodContextItemsRecord, `{"id":"ID","group_id":"ID","expected_revision":1,
@@ -149,7 +151,7 @@ func TestToolsRefuseArgumentsOfAnotherTool(t *testing.T) {
 	}
 	for _, tool := range changeTools() {
 		args := arguments(c, tool.args, otherID)
-		for _, revision := range []string{"expected_revision", "expected_task_revision", "anchor_revision"} {
+		for _, revision := range []string{"expected_revision", "expected_task_revision", "anchor_revision", "member_revision"} {
 			if _, has := args[revision]; !has || args["id"] == nil || args["statement"] != nil {
 				continue
 			}

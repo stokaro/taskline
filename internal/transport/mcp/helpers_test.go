@@ -60,13 +60,15 @@ var (
 		mcp.ToolReviewsList, mcp.ToolReviewsResolve, mcp.ToolReviewsSet,
 		mcp.ToolSourcesList, mcp.ToolSourcesRefresh, mcp.ToolSourcesRuns, mcp.ToolTasksAssignOrganization,
 		mcp.ToolTasksCancel, mcp.ToolTasksComplete, mcp.ToolTasksCreate, mcp.ToolTasksGet, mcp.ToolTasksList,
-		mcp.ToolTasksMove, mcp.ToolTasksReopen, mcp.ToolTasksSearch, mcp.ToolTasksSnooze, mcp.ToolTasksUpdate,
+		mcp.ToolTasksMerge, mcp.ToolTasksMove, mcp.ToolTasksReopen, mcp.ToolTasksSearch,
+		mcp.ToolTasksSnooze, mcp.ToolTasksSplit, mcp.ToolTasksUpdate,
 	}
 	readWrite = []string{
 		ipc.MethodHello, ipc.MethodTasksList, ipc.MethodTasksGet, ipc.MethodTasksSearch, ipc.MethodOrganizationsList,
 		ipc.MethodGroupsList, ipc.MethodContextGet, ipc.MethodProposalsList, ipc.MethodSourcesList, ipc.MethodSourcesRuns,
 		ipc.MethodTasksCreate, ipc.MethodTasksUpdate, ipc.MethodTasksComplete, ipc.MethodTasksCancel, ipc.MethodTasksReopen,
-		ipc.MethodTasksSetStatus, ipc.MethodTasksMove, ipc.MethodTasksAssignOrganization, ipc.MethodContextPark,
+		ipc.MethodTasksSetStatus, ipc.MethodTasksMove, ipc.MethodTasksMerge, ipc.MethodTasksSplit,
+		ipc.MethodTasksAssignOrganization, ipc.MethodContextPark,
 		ipc.MethodContextResume, ipc.MethodTasksSnooze, ipc.MethodTasksEndSnooze, ipc.MethodRemindersAcknowledge,
 		ipc.MethodProposalsAccept, ipc.MethodProposalsAttach, ipc.MethodProposalsDismiss, ipc.MethodSourcesRefresh,
 		ipc.MethodProposalsAssociate, ipc.MethodProposalsSeparate,

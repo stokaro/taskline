@@ -16,6 +16,8 @@ import (
 // SourceService runs the client commands and queries of the source
 // scheduler and of capture proposals.
 type SourceService interface {
+	MergeTasks(ctx context.Context, actor application.Actor, cmd application.ChangeTaskIdentity) (application.MutationResult, error)
+	SplitTasks(ctx context.Context, actor application.Actor, cmd application.ChangeTaskIdentity) (application.MutationResult, error)
 	SourceMetrics(ctx context.Context, actor application.Actor, ws domain.WorkspaceID) (application.ReviewMetrics, error)
 	GatherSources(ctx context.Context, actor application.Actor, ws domain.WorkspaceID, id domain.TaskID) (application.SourceOverview, error)
 	AddSource(ctx context.Context, actor application.Actor, cmd application.AddSource) (application.MutationResult, error)

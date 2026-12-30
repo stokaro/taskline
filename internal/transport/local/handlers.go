@@ -33,6 +33,10 @@ func (s *Server) handler(method string) handlerFunc {
 		return s.getTask
 	case ipc.MethodTasksSearch:
 		return s.searchTasks
+	case ipc.MethodTasksMerge:
+		return s.changeIdentity(ipc.MethodTasksMerge)
+	case ipc.MethodTasksSplit:
+		return s.changeIdentity(ipc.MethodTasksSplit)
 	case ipc.MethodTasksMove:
 		return s.moveTask
 	case ipc.MethodTasksAssignOrganization:
@@ -81,7 +85,7 @@ func clientMethods(scopes domain.Scopes) []string {
 	// part of the write scope too.
 	if scopes.Has(domain.ScopeWrite) {
 		out = append(out, ipc.MethodTasksCreate, ipc.MethodTasksUpdate, ipc.MethodTasksComplete,
-			ipc.MethodTasksCancel, ipc.MethodTasksReopen, ipc.MethodTasksSetStatus, ipc.MethodTasksMove,
+			ipc.MethodTasksCancel, ipc.MethodTasksReopen, ipc.MethodTasksSetStatus, ipc.MethodTasksMove, ipc.MethodTasksMerge, ipc.MethodTasksSplit,
 			ipc.MethodTasksAssignOrganization,
 			ipc.MethodOrganizationsCreate, ipc.MethodOrganizationsRename,
 			ipc.MethodGroupsCreate, ipc.MethodGroupsUpdate, ipc.MethodGroupsMove,
@@ -616,4 +620,26 @@ func fieldErrors(err error) []ipc.FieldError {
 		return []ipc.FieldError{ipc.FieldErrorOf(fe)}
 	}
 	return nil
+}
+
+func (s *Server) changeIdentity(method string) handlerFunc {
+	return func(ctx context.Context, actor application.Actor, params jsontext.Value) (any, error) {
+		var p ipc.TaskIdentityParams
+		if err := decodeParams(params, &p); err != nil {
+			return nil, invalidParams(err)
+		}
+		ch, errs := parseRevisionChange(p.ChangeTaskParams, domain.ParseTaskID)
+		member, errs := parse(errs, "member_id", p.MemberID, domain.ParseTaskID)
+		if err := domain.JoinInvalid(errs...); err != nil {
+			return nil, err
+		}
+		cmd := application.ChangeTaskIdentity{
+			Workspace: ch.workspace, Key: ch.key, Canonical: ch.id, CanonicalRevision: ch.revision,
+			Member: member, MemberRevision: domain.Revision(p.MemberRevision), MemberPlan: p.MemberPlan, KeepCanonical: p.KeepCanonical,
+		}
+		if method == ipc.MethodTasksMerge {
+			return s.mutated(s.cfg.Service.MergeTasks(ctx, actor, cmd))
+		}
+		return s.mutated(s.cfg.Service.SplitTasks(ctx, actor, cmd))
+	}
 }

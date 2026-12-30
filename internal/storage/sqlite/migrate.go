@@ -321,7 +321,7 @@ func restoreAll(ctx context.Context, tx *sql.Tx) error {
 		restoreProvenance,
 		records("current context",
 			`SELECT workspace_id || '/' || principal_id, `+contextColumns+` FROM current_contexts`, scanContext),
-		restoreContextTargets, restoreReminders, restoreContacts, restoreRouting, restoreCollection, restoreChannels,
+		restoreTaskAliases, restoreContextTargets, restoreReminders, restoreContacts, restoreRouting, restoreCollection, restoreChannels,
 		func(ctx context.Context, tx *sql.Tx) error {
 			return eachRecord(ctx, tx, "audit record",
 				`SELECT id, client_kind, outcome, ifnull(reason, '') FROM audit_records`, restoreAudit)

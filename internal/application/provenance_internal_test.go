@@ -62,15 +62,15 @@ func TestEveryCommandHasAProvenanceRule(t *testing.T) {
 func TestUnclassifiedCommandsFailClosed(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)
-	_, err := provenanceRuleOf("tasks.split")
-	c.Assert(err, qt.ErrorMatches, "the command type tasks.split has no provenance rule")
+	_, err := provenanceRuleOf("tasks.unknown")
+	c.Assert(err, qt.ErrorMatches, "the command type tasks.unknown has no provenance rule")
 
 	s := &Service{}
 	at := time.Date(2026, 11, 26, 8, 0, 0, 0, time.UTC)
-	_, _, err = s.commit(t.Context(), nil, ReceiptKey{}, auditActor{}, mutation{command: "tasks.split"}, applied{}, at)
-	c.Assert(err, qt.ErrorMatches, "the command type tasks.split has no provenance rule")
-	_, err = s.commitSystem(t.Context(), nil, domain.PrincipalID{}, domain.WorkspaceID{}, "tasks.split", "", applied{}, at)
-	c.Assert(err, qt.ErrorMatches, "the command type tasks.split has no provenance rule")
+	_, _, err = s.commit(t.Context(), nil, ReceiptKey{}, auditActor{}, mutation{command: "tasks.unknown"}, applied{}, at)
+	c.Assert(err, qt.ErrorMatches, "the command type tasks.unknown has no provenance rule")
+	_, err = s.commitSystem(t.Context(), nil, domain.PrincipalID{}, domain.WorkspaceID{}, "tasks.unknown", "", applied{}, at)
+	c.Assert(err, qt.ErrorMatches, "the command type tasks.unknown has no provenance rule")
 	_, err = s.commitSystem(t.Context(), nil, domain.PrincipalID{}, domain.WorkspaceID{}, CommandUpdateTask, "", applied{}, at)
 	c.Assert(err, qt.ErrorMatches, "the system change tasks.update has a provenance rule that it does not write")
 }

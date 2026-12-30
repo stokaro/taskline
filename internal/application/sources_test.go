@@ -42,7 +42,7 @@ type collection struct {
 
 func (e *env) collect(conn domain.SourceConnection, cfg fake.Config) *collection {
 	e.c.Helper()
-	cfg.Provider = "github"
+	cfg.Provider = conn.Record().Provider
 	source := fake.New(cfg)
 	return &collection{
 		e: e, conn: conn, source: source, limit: 2,

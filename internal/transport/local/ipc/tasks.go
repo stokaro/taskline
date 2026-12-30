@@ -192,6 +192,9 @@ type Task struct {
 // comes from, read together. The embedded task's members are inlined.
 type TaskDetail struct {
 	Task
+	MergedInto   string   `json:"merged_into,omitzero" jsonschema:"format=uuid"`
+	Aliases      []string `json:"aliases,omitzero" jsonschema:"maxItems=20"`
+	IdentityPlan string   `json:"identity_plan,omitzero"`
 
 	OriginSummary OriginSummary `json:"origin_summary"`
 	// Contacts are the task's contacts with each contact's current display
@@ -348,6 +351,15 @@ type ChangeTaskParams struct {
 	IdempotencyKey   string `json:"idempotency_key" jsonschema:"format=uuid"`
 	ID               string `json:"id" jsonschema:"format=uuid"`
 	ExpectedRevision int64  `json:"expected_revision" jsonschema:"minimum=1"`
+}
+
+// TaskIdentityParams changes which of two reviewed tasks represents an obligation.
+type TaskIdentityParams struct {
+	ChangeTaskParams
+	MemberID       string `json:"member_id" jsonschema:"format=uuid"`
+	MemberRevision int64  `json:"member_revision" jsonschema:"minimum=1"`
+	MemberPlan     string `json:"member_plan,omitzero"`
+	KeepCanonical  bool   `json:"keep_canonical,omitzero"`
 }
 
 // ReopenTaskParams reopens a completed or canceled task: to open, or to

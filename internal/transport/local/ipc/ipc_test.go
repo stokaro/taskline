@@ -104,7 +104,7 @@ func TestLimitsAndMethods(t *testing.T) {
 	c.Assert(ipc.Methods(), qt.DeepEquals, []string{
 		"hello", "drain", "tasks.create", "tasks.update", "tasks.list", "tasks.get", "tasks.search", "tasks.complete",
 		"tasks.cancel", "tasks.reopen", "tasks.set_status", "tasks.archive", "tasks.unarchive", "tasks.delete", "tasks.restore",
-		"tasks.move", "tasks.assign_organization",
+		"tasks.move", "tasks.merge", "tasks.split", "tasks.assign_organization",
 		"clients.register", "clients.list", "clients.set_scopes", "clients.rotate", "clients.revoke", "changes.list",
 		"changes.subscribe",
 		"organizations.create", "organizations.rename", "organizations.update", "organizations.list",

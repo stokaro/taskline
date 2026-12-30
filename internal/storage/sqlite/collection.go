@@ -342,8 +342,8 @@ func (t txn) Proposals(
 	query := `SELECT ` + proposalColumns + ` FROM capture_proposals WHERE workspace_id = ?`
 	args := []any{ws.String()}
 	if !filter.Task.IsZero() {
-		query += ` AND task_id = ?`
-		args = append(args, filter.Task.String())
+		query += ` AND (task_id = ? OR task_id IN (SELECT member_id FROM task_aliases WHERE workspace_id=? AND canonical_id=?))`
+		args = append(args, filter.Task.String(), ws.String(), filter.Task.String())
 	}
 	if len(filter.States) > 0 {
 		query += ` AND state IN (?` + strings.Repeat(", ?", len(filter.States)-1) + `)`

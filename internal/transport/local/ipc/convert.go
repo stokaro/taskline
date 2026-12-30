@@ -93,11 +93,15 @@ func TaskOf(e application.TaskEntity, now time.Time) Task {
 func TaskDetailOf(d application.TaskDetail, now time.Time) TaskDetail {
 	origins := d.Origins.Origins.Origins()
 	out := TaskDetail{
+		MergedInto: d.Identity.MergedInto.String(), IdentityPlan: d.IdentityPlan,
 		Task: TaskOf(d.Task, now),
 		OriginSummary: OriginSummary{
 			Origins:                 make([]Origin, 0, len(origins)),
 			OrganizationKeyEligible: d.Origins.OrganizationKeyEligible(d.Origins.Effective),
 		},
+	}
+	for _, alias := range d.Identity.Aliases {
+		out.Aliases = append(out.Aliases, alias.String())
 	}
 	for _, o := range origins {
 		out.OriginSummary.Origins = append(out.OriginSummary.Origins,
