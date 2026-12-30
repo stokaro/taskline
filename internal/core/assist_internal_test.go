@@ -199,7 +199,8 @@ func TestGatherDoesNotSpendDirectReadsOnCancelledOrDelegatedRequests(t *testing.
 	t.Parallel()
 	c := qt.New(t)
 	e := newSourcesEnv(c)
-	a := noteAssistant{noteAnalyzer: noteAnalyzer{svc: e.svc}, opts: Options{Clock: e.clock, Adapters: e.withFake()}}
+	analyzer := noteAnalyzer{svc: e.svc}
+	a := noteAssistant{noteAnalyzer: analyzer, opts: Options{Clock: e.clock, Adapters: e.withFake()}}
 	actor := application.Actor{Principal: e.info.Owner}
 	id, err := domain.ParseTaskID("1d0fdf69-c774-47ab-86b0-b132b9442123")
 	c.Assert(err, qt.IsNil)
