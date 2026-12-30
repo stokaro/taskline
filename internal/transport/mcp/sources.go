@@ -20,14 +20,15 @@ const (
 )
 
 const (
-	memberGather     = "gather_task_id"
-	memberProvider   = "provider"
-	memberConnection = "connection_id"
-	memberResource   = "resource"
-	memberSchedule   = "schedule"
-	memberCapability = "capability"
-	memberEnabled    = "enabled"
-	memberJitter     = "jitter_seconds"
+	memberGather         = "gather_task_id"
+	memberProvider       = "provider"
+	memberConnection     = "connection_id"
+	memberResource       = "resource"
+	memberSchedule       = "schedule"
+	memberSourceSchedule = "source_schedule"
+	memberCapability     = "capability"
+	memberEnabled        = "enabled"
+	memberJitter         = "jitter_seconds"
 )
 
 func sourceTools(methods []string) []tool {
@@ -205,7 +206,7 @@ func sourceScheduleTool() *mcpsdk.Tool {
 			"This tool requires an admin session.",
 		InputSchema: inputOf("source", args, memberConnection, memberResource, memberRevisionX,
 			memberSchedule, memberCapability, memberEnabled),
-		OutputSchema: mutationOf(schema{"source_schedule": sourceScheduleSchema()}),
+		OutputSchema: mutationOf(schema{memberSourceSchedule: sourceScheduleSchema()}),
 		Annotations:  collectionAnnotations(),
 	}
 }
@@ -218,7 +219,7 @@ func sourceRecheckTool() *mcpsdk.Tool {
 		Name: ToolSourcesRefresh, Title: "Recheck saved evidence",
 		Description:  "Apply current local rules to at most 32 retained records in one enabled scope without calling the source or a model.",
 		InputSchema:  inputOf("source", args, memberConnection, memberResource, "reevaluate"),
-		OutputSchema: mutationOf(schema{"source_schedule": sourceScheduleSchema()}),
+		OutputSchema: mutationOf(schema{memberSourceSchedule: sourceScheduleSchema()}),
 		Annotations:  changeAnnotations(),
 	}
 }
@@ -232,7 +233,7 @@ func sourceRefreshTool() *mcpsdk.Tool {
 		Description: "Requests a refresh of one configured source resource. Overlapping requests coalesce. " +
 			"The returned schedule reports the state of the request.",
 		InputSchema:  inputOf("source", args, memberConnection, memberResource),
-		OutputSchema: mutationOf(schema{"source_schedule": sourceScheduleSchema()}),
+		OutputSchema: mutationOf(schema{memberSourceSchedule: sourceScheduleSchema()}),
 		Annotations:  collectionAnnotations(),
 	}
 }
