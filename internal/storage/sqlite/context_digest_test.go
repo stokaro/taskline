@@ -275,3 +275,52 @@ func TestRestoreRejectsInvalidDigestReceipts(t *testing.T) {
 		})
 	}
 }
+
+func TestDigestAndRemindersShareOneDeliveryLimit(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newDigestEnv(c)
+	channel := e.addBot(c, "personal")
+	task := reviewTask(c, e.provenanceEnv, "Alert")
+	recordContextChange(c, e.provenanceEnv, domain.TaskContext(task.ID()), domain.ContextItem{}, "Review this")
+	e.plan(c, 1)
+	now := domain.Instant(e.f.clock.Now())
+	occurrence, err := domain.ParseOccurrenceID("0d000000-0000-4000-8000-000000000001")
+	c.Assert(err, qt.IsNil)
+	d := application.ChannelDelivery{
+		Workspace: e.ws, Channel: channel.ID(), Occurrence: occurrence, AlertAt: now,
+		Generation: 2, Task: task.ID(), State: domain.DeliveryScheduled, NotBefore: now, CreatedAt: now, UpdatedAt: now,
+	}
+	c.Assert(write(c, e.s, func(ctx context.Context, tx application.Tx) error { return tx.SaveChannelDelivery(ctx, d) }), qt.IsNil)
+	c.Assert(e.s.View(bounded(c), func(ctx context.Context, tx application.ReadTx) error {
+		for _, limit := range []int{1, 2} {
+			rows, readErr := tx.OpenChannelDeliveries(ctx, e.ws, domain.DeliveryScheduled, now, limit)
+			c.Assert(readErr, qt.IsNil)
+			c.Assert(rows, qt.HasLen, limit)
+			c.Assert(rows[0], qt.Equals, d)
+			c.Assert(rows[limit-1].Digest, qt.Equals, limit == 2)
+		}
+		return nil
+	}), qt.IsNil)
+}
+
+func TestOpenDigestBlocksAnotherBatchBeyondCadence(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newDigestEnv(c)
+	e.addBot(c, "personal")
+	target := domain.TaskContext(reviewTask(c, e.provenanceEnv, "Review").ID())
+	recordContextChange(c, e.provenanceEnv, target, domain.ContextItem{}, "First")
+	e.plan(c, 1)
+	recordContextChange(c, e.provenanceEnv, target, domain.ContextItem{}, "Second")
+	e.f.clock.advance(2 * time.Hour)
+	e.plan(c, 0)
+	claim, ok, err := e.svc.ClaimChannelDelivery(bounded(c), e.owner.Principal)
+	c.Assert(err, qt.IsNil)
+	c.Assert(ok, qt.IsTrue)
+	c.Assert(claim.Key.Digest, qt.IsTrue)
+	e.f.clock.advance(2 * time.Hour)
+	e.plan(c, 0)
+	e.restore(c)
+	c.Assert(e.states(c), qt.DeepEquals, []string{"personal:unknown:[1]"})
+}
