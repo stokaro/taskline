@@ -16,6 +16,8 @@ func TestDigestFreshnessHidesUnverifiedTextAndResourceNames(t *testing.T) {
 		verification  ContextVerification
 		gap, expected string
 	}{
+		{"new", ContextVerified, "", "Unable to verify this statement. Check the context card."},
+		{"", "new", "", "Unable to verify this statement. Check the context card."},
 		{"expired", ContextVerified, "", "Validity ended. Review the saved history."},
 		{"future", ContextVerified, "", "Not yet effective. Review the saved history."},
 		{"", ContextVerificationDue, "", "Supporting information changed. Verify this statement."},

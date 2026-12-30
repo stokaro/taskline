@@ -150,11 +150,15 @@ func digestChange(
 // group may also depend on sources outside this channel's audience.
 // The local card is the place to inspect resource names and details.
 func digestExplanation(v *ContextItemView, gaps []ContextGap) string {
+	const unknown = "Unable to verify this statement. Check the context card."
 	switch v.OutsideWindow {
+	case "":
 	case "expired":
 		return "Validity ended. Review the saved history."
 	case "future":
 		return "Not yet effective. Review the saved history."
+	default:
+		return unknown
 	}
 	if v.Item.Statement.State != domain.ContextCurrent {
 		return "Statement no longer current. Review its history."
@@ -168,8 +172,10 @@ func digestExplanation(v *ContextItemView, gaps []ContextGap) string {
 				return "Access to a source was denied. Check the context card."
 			}
 		}
-		return "Unable to verify this statement. Check the context card."
+		return unknown
 	case ContextVerified:
+	default:
+		return unknown
 	}
 	if len(gaps) == 0 {
 		return string(v.Item.Statement.Kind) + ": " + v.Item.Statement.Text

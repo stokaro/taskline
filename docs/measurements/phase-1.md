@@ -69,7 +69,7 @@ On 2026-12-30 the SQLite fixtures exercised these paths with synthetic evidence.
 | --- | --- |
 | `TestAttentionGroupsBeforePagingAndHonorsTopicOverrides` | 22 related proposals plus one independent proposal produce two review rows. The user can reach all 22 via pages of 20 and two. The fixture establishes 21 associations explicitly. |
 | `TestAttentionPriorityBeforeLimitAndSourceRollback` | The single explicit deadline remains visible ahead of 22 routine proposals with a 20-row limit and after suppression. Restoring an earlier policy keeps the material revisions. |
-| `TestDigestExplainsTheCurrentCheckpointAtSend` | Across four stages (unchecked, interpreting, reconciling, current), only the last delivery includes the fact. Two send attempts yield one message and zero acknowledgements per case. |
+| `TestDigestExplainsTheCurrentCheckpointAtSend` | Across four stages (unchecked, interpreting, reconciling, current), only the last delivery includes the fact. Two passes of the delivery runner yield one provider call and zero acknowledgements per case. |
 | `TestContextDigestPerChannelReceiptsAreNeverAcknowledgements`, `TestContextSeenAcknowledgesOnlyWhatWasExposed` | An accepted delivery and a read receipt are independent. Exact exposure bounds acknowledgement. |
 | `TestAttentionBoundsRoutineDigestsAcrossChannelsWithoutDroppingAny`, `TestAttentionRetryKeepsItsAdmissionAfterAnAmbiguousOutcome` | Four distinct batches can start in a rolling hour across five channels. Retrying an uncertain delivery retains its original admission. |
 
