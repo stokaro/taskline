@@ -16,7 +16,7 @@ func identityTool(name, method, title, description string) tool {
 	args["member_plan"] = described(str(), "The member's identity_plan from tasks_get, if present.")
 	required := []string{"id", "expected_revision", "member_id", "member_revision"}
 	if method == ipc.MethodTasksMerge {
-		args["keep_canonical"] = described(schema{"type": "boolean", "const": true}, "Confirm the first task's values and alerts.")
+		args["keep_canonical"] = described(typed("boolean").with("const", true), "Confirm the first task's values and alerts.")
 		required = append(required, "keep_canonical")
 	}
 	return tool{

@@ -431,8 +431,8 @@ func (s *Service) GetTaskDetail(ctx context.Context, actor Actor, q GetTask) (Ta
 		if out.IdentityPlan, err = identityPlan(ctx, tx, q.Workspace, q.ID); err != nil {
 			return err
 		}
-		if err = readTaskAttention(ctx, tx, &out.Task, actor.Principal); err != nil {
-			return err
+		if attentionErr := readTaskAttention(ctx, tx, &out.Task, actor.Principal); attentionErr != nil {
+			return attentionErr
 		}
 		// A split preview must include a waiting review even without an alert.
 		if !out.Identity.MergedInto.IsZero() {
