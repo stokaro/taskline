@@ -45,7 +45,7 @@
   },
   "internal/cli": {
     "efficacy": 100,
-    "coverage": 99.66
+    "coverage": 99.67
   },
   "internal/config": {
     "efficacy": 100,
@@ -53,7 +53,7 @@
   },
   "internal/connectors/collector": {
     "efficacy": 100,
-    "coverage": 48.62
+    "coverage": 71.3
   },
   "internal/connectors/contract": {
     "efficacy": 97.84,
@@ -91,6 +91,10 @@
     "efficacy": 100,
     "coverage": 86.81
   },
+  "internal/connectors/mcpaccess": {
+    "efficacy": 100,
+    "coverage": 100
+  },
   "internal/connectors/schedule": {
     "efficacy": 97.87,
     "coverage": 94
@@ -101,7 +105,7 @@
   },
   "internal/core": {
     "efficacy": 100,
-    "coverage": 99.3
+    "coverage": 99.47
   },
   "internal/domain": {
     "efficacy": 100,
@@ -114,6 +118,10 @@
   "internal/keyrouting": {
     "efficacy": 100,
     "coverage": 65.62
+  },
+  "internal/mcptools": {
+    "efficacy": 100,
+    "coverage": 100
   },
   "internal/platform/buildinfo": {
     "efficacy": 100,
@@ -161,11 +169,11 @@
   },
   "internal/storage/sqlite": {
     "efficacy": 100,
-    "coverage": 97.73
+    "coverage": 97.75
   },
   "internal/transport/local": {
     "efficacy": 100,
-    "coverage": 88.95
+    "coverage": 89.41
   },
   "internal/transport/local/ipc": {
     "efficacy": 100,
@@ -173,10 +181,10 @@
   },
   "internal/transport/mcp": {
     "efficacy": 100,
-    "coverage": 95.12
+    "coverage": 95.16
   },
   "internal/transport/mcpclient": {
-    "efficacy": 96.63,
-    "coverage": 97.8
+    "efficacy": 97,
+    "coverage": 98.04
   }
 }
