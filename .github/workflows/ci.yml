@@ -302,8 +302,10 @@ jobs:
   # The mutation ratchet of the changed packages, on the pull request's
   # head, against the darwin baseline on macOS runners and against the Linux
   # one on Linux. One runner cannot sweep many packages within the timeout,
-  # so the packages are swept in shards: 4 on macOS, where GitHub runs 5
-  # jobs at a time, and 8 on Linux. Every shard makes the same selection
+  # so use 9 shards on macOS and 8 on Linux. With the Phase 1 package
+  # weights, 9 gives application and SQLite a full macOS job each.
+  # Each shard has six hours once it starts, independent of how many
+  # runners are available at once. Every shard makes the same selection
   # from the head and sweeps its part of it, largest package first into the
   # lightest shard (scripts/mutation.sh --shard). For each system, the job
   # whose check run is named after it, mutation-darwin or mutation-linux,
@@ -341,19 +343,39 @@ jobs:
           - system: darwin
             runner: xcode-27
             shard: 1
-            shards: 4
+            shards: 9
           - system: darwin
             runner: xcode-27
             shard: 2
-            shards: 4
+            shards: 9
           - system: darwin
             runner: xcode-27
             shard: 3
-            shards: 4
+            shards: 9
           - system: darwin
             runner: xcode-27
             shard: 4
-            shards: 4
+            shards: 9
+          - system: darwin
+            runner: xcode-27
+            shard: 5
+            shards: 9
+          - system: darwin
+            runner: xcode-27
+            shard: 6
+            shards: 9
+          - system: darwin
+            runner: xcode-27
+            shard: 7
+            shards: 9
+          - system: darwin
+            runner: xcode-27
+            shard: 8
+            shards: 9
+          - system: darwin
+            runner: xcode-27
+            shard: 9
+            shards: 9
           - system: linux
             runner: ubuntu-24.04
             shard: 1
