@@ -27,4 +27,4 @@ go build -o apps/web/dist/taskline-server ./cmd/taskline/server
 npm --prefix apps/web test
 ```
 
-An installed Chromium may be selected with `CHROMIUM`. CI runs the build comparison and tests in a network namespace with loopback only. The tests start a private temporary HTTPS service, generate a throwaway certificate and use the real local CLI and browser together. They check keyboard access, narrow layouts, light and dark colors, automated axe rules, lost replies, concurrent changes and revoked sessions. They do not exercise platform assistive technology or prove compatibility with other browsers.
+An installed Chromium may be selected with `CHROMIUM`. CI runs the build comparison and tests in a network namespace with loopback only. The tests start a private temporary HTTPS service, generate a throwaway certificate and use the real local CLI and browser together. They check keyboard access, narrow layouts, light and dark colors, automated accessibility rules, lost replies, concurrent changes and revoked sessions. They do not exercise platform assistive technology or prove compatibility with other browsers.

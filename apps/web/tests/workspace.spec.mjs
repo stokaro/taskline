@@ -1,5 +1,5 @@
 import { test as base, expect } from "@playwright/test";
-import { AxeBuilder } from "@axe-core/playwright";
+import AccessibilityBuilder from "@axe-core/playwright";
 import { spawn, execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -55,7 +55,7 @@ async function enter(page, value) {
 }
 
 async function audit(page) {
-  const result = await new AxeBuilder({page}).withTags(["wcag2a","wcag2aa","wcag21a","wcag21aa"]).analyze();
+  const result = await new AccessibilityBuilder({page}).withTags(["wcag2a","wcag2aa","wcag21a","wcag21aa"]).analyze();
   expect(result.violations.map(v => [v.id,v.nodes.map(n => [n.target,n.failureSummary])])).toEqual([]);
 }
 
