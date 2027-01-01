@@ -46,6 +46,7 @@ shell:
 	scripts/mutation-test.sh
 	python3 -I scripts/test_mutation_cache.py
 	python3 -I -B scripts/test_reference.py
+	python3 -I -B scripts/test_source_build.py
 
 ## lint-selftest: prove the guardrail linters still fire on known violations
 lint-selftest:
@@ -116,7 +117,7 @@ images:
 native-check:
 	scripts/native-check.sh fast
 
-## native-check-full: checkpoint lane (adds sanitizers and measurements)
+## native-check-full: add notification integration and performance measurements on a prepared Mac
 native-check-full:
 	scripts/native-check.sh full
 

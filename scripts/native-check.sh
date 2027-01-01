@@ -7,12 +7,11 @@
 #
 #   fast  darwin/arm64 build and tests with cgo, the helper build-info check,
 #         project generation, the Xcode build, the Swift linters, the String
-#         Catalog check, unit tests under Thread Sanitizer, helper reproducibility
-#         and isolated Release installation and recovery. Never takes
-#         over the keyboard or mouse.
-#   full  fast plus the Address Sanitizer pass, notification integration,
-#         and performance measurements.
-#         Used at checkpoints and weekly.
+#         Catalog check, separate Thread and Address Sanitizer test runs,
+#         helper reproducibility and isolated Release installation and
+#         recovery. Never takes over the keyboard or mouse.
+#   full  fast plus notification integration and performance measurements
+#         on a prepared Mac.
 #   ui    XCUITest and accessibility audits. CI runs them in the native-ui
 #         job; run on a Mac in use, they take over its keyboard and mouse.
 #
@@ -264,9 +263,9 @@ fast | full)
 	run_step swift-lint xcode_lanes lint
 	run_step string-catalog xcode_lanes strings
 	run_step xcode-unit-tsan xcode_lanes unit-tsan
+	run_step xcode-unit-asan xcode_lanes unit-asan
 	run_step source-build xcode_lanes verify-release
 	if [[ $mode == full ]]; then
-		run_step xcode-unit-asan xcode_lanes unit-asan
 		run_step notifications xcode_lanes notifications
 		run_step xcode-performance xcode_lanes performance
 	fi
