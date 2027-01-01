@@ -23,8 +23,10 @@ type ClaimSourceRun struct {
 
 // SourceRunClaim is a claimed run with what the collector needs.
 type SourceRunClaim struct {
-	Run        SourceRun
-	Capability domain.AcquisitionCapability
+	// ScheduleRevision fences this attempt, even on a retry of an older occurrence.
+	ScheduleRevision domain.Revision
+	Run              SourceRun
+	Capability       domain.AcquisitionCapability
 }
 
 // ClaimSourceRun claims the due schedule of the workspace that has waited
@@ -142,7 +144,7 @@ func (s *Service) claimSource(
 	if serr := tx.SaveSourceSchedule(ctx, c); serr != nil {
 		return SourceRunClaim{}, false, serr
 	}
-	return SourceRunClaim{Run: run, Capability: c.Capability}, true, nil
+	return SourceRunClaim{Run: run, Capability: c.Capability, ScheduleRevision: c.Revision}, true, nil
 }
 
 // RunOutcome is what a run's scan did, as the core saw it.

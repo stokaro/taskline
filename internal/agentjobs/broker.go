@@ -41,6 +41,7 @@ type peer struct {
 }
 
 type pending struct {
+	check func(context.Context) error
 	ticket
 	parts    [][]byte
 	publish  func(context.Context, []byte) error
@@ -186,6 +187,10 @@ func (b *Broker) disconnect(id string, p *peer) {
 	task := b.pending[id]
 	// An ordinary disconnect can resume until the authoritative deadline.
 	// Explicit revocation or a storage fault fences the attempt immediately.
+	if task != nil && !task.accepted {
+		b.finish(task, contract.Fail(contract.ClassUnavailable, nil))
+		return
+	}
 	cause := context.Cause(p.session.Context())
 	if task != nil && (errors.Is(cause, agents.ErrDenied) || errors.Is(cause, agents.ErrClosed)) {
 		b.finish(task, contract.Fail(contract.ClassAccessDenied, nil))
@@ -210,14 +215,15 @@ func (b *Broker) Dispatch(ctx context.Context, job agents.Assignment, publish fu
 	timer := b.clock.NewTimer(job.Until.Sub(b.clock.Now()))
 	defer timer.Stop()
 	select {
-	case err := <-j.done:
-		return true, err
+	case err = <-j.done:
+		return j.accepted, err
 	case <-ctx.Done():
 		b.cancel(j, ctx.Err())
 	case <-timer.C():
 		b.cancel(j, contract.Fail(contract.ClassUnavailable, nil))
 	}
-	return true, <-j.done
+	err = <-j.done
+	return j.accepted, err
 }
 
 func (b *Broker) offer(ctx context.Context, a agents.Assignment, publish func(context.Context, []byte) error) (*pending, error) {
@@ -238,7 +244,7 @@ func (b *Broker) offer(ctx context.Context, a agents.Assignment, publish func(co
 		Host: a.Host, Authority: p.session.Authority(), Revision: p.session.Identity().Revision, Grant: a.Grant,
 		Run: a.Run, Fence: a.Generation, Attempt: nonce.String(), Deadline: a.Until.UnixMilli(),
 	}
-	j := &pending{ticket: t, publish: publish, done: make(chan error, 1)}
+	j := &pending{ticket: t, check: a.Check, publish: publish, done: make(chan error, 1)}
 	err = p.session.Commit(a.Grant, func(context.Context) error {
 		if saveErr := save(b.dir, t.Host+".json", t); saveErr != nil {
 			return saveErr

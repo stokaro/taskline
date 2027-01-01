@@ -82,7 +82,8 @@ func (d *delegated) collect(ctx context.Context, s *scan, p contract.Progress, r
 		Run: run.ID.String(), Generation: run.Generation, Revision: int64(s.revision), Until: deadline, Input: input,
 	}
 	lease := application.RemoteLease{
-		Run: run.ID, Generation: run.Generation, Deadline: deadline,
+		ScheduleRevision: s.job.ScheduleRevision,
+		Run:              run.ID, Generation: run.Generation, Deadline: deadline,
 		ConnectionRevision: s.revision, ProfileRevision: s.profileRevision,
 	}
 	result, err := d.dispatch(ctx, s, p, r, job, lease, in.Budget)
@@ -100,7 +101,17 @@ func (d *delegated) dispatch(ctx context.Context, s *scan, p contract.Progress, 
 		return application.SourcePage{}, err
 	}
 	var page application.SourcePage
-	offered, err := d.broker.Dispatch(ctx, job, func(commit context.Context, raw []byte) error {
+	cmd := application.CommitSourcePage{
+		Remote: &lease, Workspace: s.job.Workspace, Connection: s.job.Connection, Resource: s.job.Resource,
+		Access: s.access, Manifest: d.Manifest(), Progress: p,
+	}
+	job.Check = func(start context.Context) error {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return d.svc.CheckRemoteStart(start, s.c.cfg.Owner.Principal, cmd)
+	}
+	permitted, err := d.broker.Dispatch(ctx, job, func(commit context.Context, raw []byte) error {
 		checked, calls, checkErr := d.validate(raw, job.Input, r)
 		if checkErr != nil {
 			return checkErr
@@ -109,15 +120,13 @@ func (d *delegated) dispatch(ctx context.Context, s *scan, p contract.Progress, 
 			return usageErr
 		}
 		var applyErr error
-		page, applyErr = s.c.cfg.Core.CommitSourcePage(commit, s.c.cfg.Owner.Principal, application.CommitSourcePage{
-			Remote: &lease, Workspace: s.job.Workspace, Connection: s.job.Connection, Resource: s.job.Resource,
-			Access: s.access, Manifest: d.Manifest(), Progress: p, Page: checked,
-		})
+		cmd.Page = checked
+		page, applyErr = s.c.cfg.Core.CommitSourcePage(commit, s.c.cfg.Owner.Principal, cmd)
 		return applyErr
 	})
-	// Loss after an offer can hide a vendor call. Charge the reservation
+	// Loss after a start acknowledgement can hide a vendor call. Charge the reservation
 	// conservatively in that case, even if no complete page arrived.
-	if endErr := settle(offered); endErr != nil {
+	if endErr := settle(permitted); endErr != nil {
 		return application.SourcePage{}, endErr
 	}
 	if err != nil {

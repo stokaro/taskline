@@ -76,7 +76,7 @@ An idle stream alone cannot read a source. The server needs a source connection,
 
 1. Choose a new UUIDv4 for the worker. On the running server host follow [private CLI setup](server.md). Create the connection with that UUID as the host and record the connection ID and `access_profile_id`. Use an organization the owner has created.
 2. Create and enroll the worker as above. Pass `-id` with the same UUID and `-grant` with the exact IDs, capability and resource. Multiple grants may share an agent. Never give the server the source token, MCP configuration or installed CLI home.
-3. On the worker, inspect the read tool and author a private file such as `/private/profiles.json` (0600). Its `reader` uses the [pinned reader format](connectors-and-agents.md) with an explicit `"classification":"read"`. Substitute the actual locally verified definition digest. A launcher runs with the worker's filesystem privileges. Approve only a trusted program. Restart after changing profiles.
+3. On the worker, inspect the read tool and author a private file such as `/private/profiles.json` (0600). Its `reader` uses the [pinned reader format](connectors-and-agents.md) with an explicit `"classification":"read"`. Substitute the actual locally verified definition digest. A launcher runs with the worker's filesystem privileges. Approve only a trusted foreground program that keeps its children in the same process group and waits for them. Detached descendants are unsupported. Restart after changing profiles.
 4. Start the agent and schedule collection through the server owner's private socket. Check the source runs and review the resulting proposals. A general analysis key can process an accepted task. No analysis key gains source access through this path.
 
 ```sh
@@ -117,7 +117,7 @@ taskline source refresh CONNECTION_ID CPLANNING
 taskline source runs CONNECTION_ID CPLANNING
 ```
 
-For installed selection, choose `agent_cli` and `model_assisted` at registration, then `model_assisted` in the grant and schedule. Add the documented `cli` and `budget_id` fields to the private reader. Provision a matching organization budget on the server. Pass `-agent-budgets /private/budgets.json` to the server's check and serve commands. That private 0600 file maps profile IDs to accounting references, for example `{"PROFILE_ID":{"engine":"claude","credential_id":"CREDENTIAL_ID"}}`. The allowed engines are `claude` and `codex`. The server reserves 65,536 tokens before offering the read. An offline host costs zero. An uncertain submission consumes the reservation conservatively. A valid no-model response releases it. No vendor key is transmitted.
+For installed selection, choose `agent_cli` and `model_assisted` at registration, then `model_assisted` in the grant and schedule. Add the documented `cli` and `budget_id` fields to the private reader. Provision a matching organization budget on the server. Pass `-agent-budgets /private/budgets.json` to the server's check and serve commands. That private 0600 file maps profile IDs to accounting references, for example `{"PROFILE_ID":{"engine":"claude","credential_id":"CREDENTIAL_ID"}}`. The allowed engines are `claude` and `codex`. The server reserves 65,536 tokens before offering the read. An offline host or an explicit refusal before the start acknowledgement costs zero. An uncertain submission consumes the reservation conservatively. A valid no-model response releases it. No vendor key is transmitted.
 
 ### Interruption and coverage
 

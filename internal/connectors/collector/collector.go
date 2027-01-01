@@ -108,13 +108,14 @@ func New(cfg Config) (*Collector, error) {
 // capability it reads with, and whether it starts a full
 // resynchronization instead of going on incrementally.
 type Job struct {
-	Run        application.SourceRun
-	GatherTask domain.TaskID
-	Workspace  domain.WorkspaceID
-	Connection domain.SourceConnectionID
-	Resource   string
-	Capability domain.AcquisitionCapability
-	Resync     bool
+	ScheduleRevision domain.Revision
+	Run              application.SourceRun
+	GatherTask       domain.TaskID
+	Workspace        domain.WorkspaceID
+	Connection       domain.SourceConnectionID
+	Resource         string
+	Capability       domain.AcquisitionCapability
+	Resync           bool
 	// Renew, when set, runs after each committed page, such as to extend
 	// the lease of the scheduled run the scan serves. An error stops the
 	// scan before it reads another page and is returned.

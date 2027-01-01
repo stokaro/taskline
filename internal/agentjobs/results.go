@@ -32,11 +32,7 @@ func (b *Broker) receive(ctx context.Context, id string, p *peer, m *pb.AgentEnv
 		return b.fail(p, j, pb.Status_EXPIRED, contract.Fail(contract.ClassUnavailable, nil))
 	}
 	if a := m.GetAcceptance(); a != nil && proto.Equal(a.Attempt, j.ref()) {
-		if j.accepted || !a.Accepted {
-			return b.fail(p, j, pb.Status_REJECTED, contract.Fail(contract.ClassAccessDenied, nil))
-		}
-		j.accepted = true
-		return p.ack(j.ticket)
+		return b.start(p, j, a)
 	}
 	if s := m.GetStatus(); s != nil && proto.Equal(s.Attempt, j.ref()) {
 		return b.fail(p, j, pb.Status_FAILED, contract.Fail(contract.ClassUnavailable, nil))
@@ -106,4 +102,31 @@ func (b *Broker) commit(p *peer, j *pending, c *pb.ResultCommit) error {
 		return agents.ErrClosed
 	}
 	return p.status(j.ticket, pb.Status_COMMITTED)
+}
+
+func (b *Broker) start(p *peer, j *pending, ack *pb.Acceptance) error {
+	if j.accepted || !ack.Accepted {
+		return b.fail(p, j, pb.Status_REJECTED, contract.Fail(contract.ClassAccessDenied, nil))
+	}
+	// A positive acceptance alone cannot launch the reader. Revalidate
+	// both the host and the scheduler claim before the start acknowledgement.
+	err := p.session.Commit(j.Grant, func(ctx context.Context) error {
+		if j.check != nil {
+			if checkErr := j.check(ctx); checkErr != nil {
+				return checkErr
+			}
+		}
+		if !b.valid(j.ticket) {
+			return contract.Fail(contract.ClassUnavailable, nil)
+		}
+		if ackErr := p.ack(j.ticket); ackErr != nil {
+			return ackErr
+		}
+		j.accepted = true
+		return nil
+	})
+	if err != nil {
+		return b.fail(p, j, pb.Status_REJECTED, err)
+	}
+	return nil
 }

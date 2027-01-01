@@ -123,8 +123,13 @@ func remoteJob(c *qt.C, e *provenanceEnv, conn domain.SourceConnection) collecto
 		Capability: domain.CapabilityModelAssisted, Enabled: true,
 	})
 	c.Assert(err, qt.IsNil)
-	run := (&collectionEnv{provenanceEnv: e}).claimRun(c)
-	return collector.Job{Run: run, Workspace: e.ws, Connection: conn.ID(), Resource: "CPLAN", Capability: domain.CapabilityModelAssisted}
+	claim, ok, err := e.svc.ClaimSourceRun(bounded(c), e.owner.Principal, application.ClaimSourceRun{Workspace: e.ws})
+	c.Assert(err, qt.IsNil)
+	c.Assert(ok, qt.IsTrue)
+	return collector.Job{
+		Run: claim.Run, ScheduleRevision: claim.ScheduleRevision, Workspace: e.ws,
+		Connection: conn.ID(), Resource: "CPLAN", Capability: domain.CapabilityModelAssisted,
+	}
 }
 
 func remoteCollector(c *qt.C, e *provenanceEnv, conn domain.SourceConnection, budget domain.CredentialID,
@@ -295,4 +300,137 @@ func damagePage(ctx context.Context, c *qt.C, mode string, e *provenanceEnv, job
 		return altered
 	}
 	return raw
+}
+
+func TestRemoteWorkerRefusalDoesNotConsumeBudget(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e, budget := installedSource(c)
+	now := clock.Real{}.Now().UTC()
+	e.f.clock.advance(now.Sub(e.f.clock.Now()))
+	_, secrets, conn := externalFixtureOn(c, e, budget.String(), corporateHost)
+	// The local operator chose a different budget for this exact profile.
+	secrets.data = []byte(strings.ReplaceAll(string(secrets.data), budget.String(), corporateHost))
+	reader := privateReader(c, secrets, conn, now)
+	job := remoteJob(c, e, conn)
+	broker, err := agentjobs.New(filepath.Join(t.TempDir(), "jobs"), clock.Real{})
+	c.Assert(err, qt.IsNil)
+	col := remoteCollector(c, e, conn, budget, broker)
+	startRemoteWorker(t, broker, conn, reader)
+	result, err := col.Scan(bounded(c), job)
+	c.Assert(contract.ClassOf(err), qt.Equals, contract.ClassAccessDenied)
+	c.Assert(result.Pages, qt.HasLen, 0)
+	metrics, err := e.svc.SourceMetrics(bounded(c), e.owner, e.ws)
+	c.Assert(err, qt.IsNil)
+	c.Assert(metrics.AcquisitionAttempts, qt.Equals, int64(1))
+	c.Assert(metrics.AcquisitionCharged, qt.Equals, int64(0))
+	c.Assert(metrics.UnmeasuredAttempts, qt.Equals, int64(0))
+}
+
+func TestRemoteWorkerRetriesOccurrenceAfterScheduleEdit(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	ctx := bounded(c)
+	e, budget := installedSource(c)
+	now := clock.Real{}.Now().UTC()
+	e.f.clock.advance(now.Sub(e.f.clock.Now()))
+	_, secrets, conn := externalFixtureOn(c, e, budget.String(), corporateHost)
+	reader := privateReader(c, secrets, conn, now)
+	job := remoteJob(c, e, conn)
+	// The occurrence keeps its identity through retry. Only the new
+	// claim's schedule revision authorizes a result for the new settings.
+	calls := 0
+	dispatcher := testDispatch(func(ctx context.Context, a agents.Assignment, publish func(context.Context, []byte) error) (bool, error) {
+		raw, err := reader.Execute(ctx, a.Grant, a.Input)
+		c.Assert(err, qt.IsNil)
+		calls++
+		if calls == 1 {
+			damagePage(ctx, c, "replaced", e, job, raw)
+		}
+		return true, publish(ctx, raw)
+	})
+	col := remoteCollector(c, e, conn, budget, dispatcher)
+	_, err := col.Scan(ctx, job)
+	c.Assert(err, qt.ErrorIs, application.ErrRunFenced)
+	failed, err := e.svc.FinishSourceRun(ctx, e.owner.Principal, application.FinishSourceRun{
+		Workspace: e.ws, Run: job.Run.ID, Generation: job.Run.Generation, Outcome: application.RunOutcome{Failure: "transient"},
+	})
+	c.Assert(err, qt.IsNil)
+	e.f.clock.advance(failed.RetryAt.Sub(e.f.clock.Now()) + time.Hour)
+	claim, ok, err := e.svc.ClaimSourceRun(ctx, e.owner.Principal, application.ClaimSourceRun{Workspace: e.ws})
+	c.Assert(err, qt.IsNil)
+	c.Assert(ok, qt.IsTrue)
+	c.Assert(claim.Run.Occurrence, qt.Equals, job.Run.Occurrence)
+	c.Assert(claim.ScheduleRevision, qt.Equals, job.ScheduleRevision+1)
+	job.Run, job.ScheduleRevision = claim.Run, claim.ScheduleRevision
+	result, err := col.Scan(ctx, job)
+	c.Assert(err, qt.IsNil)
+	c.Assert(result.Pages, qt.HasLen, 1)
+	c.Assert(calls, qt.Equals, 2)
+	checkCentralTask(c, e)
+}
+
+type gatedReader struct {
+	*collector.HostProfiles
+	checked  chan struct{}
+	proceed  chan struct{}
+	executed chan struct{}
+}
+
+func (g gatedReader) Check(grant agents.Grant, input []byte) error {
+	close(g.checked)
+	<-g.proceed
+	return g.HostProfiles.Check(grant, input)
+}
+
+func (g gatedReader) Execute(ctx context.Context, grant agents.Grant, input []byte) ([]byte, error) {
+	close(g.executed)
+	return g.HostProfiles.Execute(ctx, grant, input)
+}
+
+func TestRemoteWorkerLeaseFencedBeforeStart(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	ctx := bounded(c)
+	e, budget := installedSource(c)
+	now := clock.Real{}.Now().UTC()
+	e.f.clock.advance(now.Sub(e.f.clock.Now()))
+	_, secrets, conn := externalFixtureOn(c, e, budget.String(), corporateHost)
+	reader := gatedReader{
+		HostProfiles: privateReader(c, secrets, conn, now),
+		checked:      make(chan struct{}), proceed: make(chan struct{}), executed: make(chan struct{}),
+	}
+	release := sync.OnceFunc(func() { close(reader.proceed) })
+	job := remoteJob(c, e, conn)
+	broker, err := agentjobs.New(filepath.Join(t.TempDir(), "jobs"), clock.Real{})
+	c.Assert(err, qt.IsNil)
+	col := remoteCollector(c, e, conn, budget, broker)
+	startRemoteWorker(t, broker, conn, reader)
+	defer release()
+	done := make(chan error, 1)
+	go func() { _, scanErr := col.Scan(ctx, job); done <- scanErr }()
+	select {
+	case <-reader.checked:
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	case scanErr := <-done:
+		t.Fatalf("no offer: %v", scanErr)
+	}
+	_, err = e.svc.SetSourceSchedule(ctx, e.owner.Principal, application.SetSourceSchedule{
+		Workspace: e.ws, Connection: job.Connection, Resource: job.Resource,
+		Schedule:   schedule.Schedule{Kind: schedule.KindInterval, Every: time.Hour},
+		Capability: job.Capability, Enabled: false, ExpectedRevision: 1,
+	})
+	c.Assert(err, qt.IsNil)
+	release()
+	c.Assert(<-done, qt.ErrorIs, application.ErrRunFenced)
+	select {
+	case <-reader.executed:
+		t.Fatal("disabled read started")
+	default:
+	}
+	metrics, err := e.svc.SourceMetrics(ctx, e.owner, e.ws)
+	c.Assert(err, qt.IsNil)
+	c.Assert(metrics.AcquisitionCharged, qt.Equals, int64(0))
+	c.Assert(metrics.AcquisitionAttempts, qt.Equals, int64(1))
 }

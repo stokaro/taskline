@@ -323,3 +323,119 @@ func TestAgentSpoolRefusesCorruptionOrChangedEnrollment(t *testing.T) {
 		c.Assert(writes.Load(), qt.Equals, int32(0))
 	}
 }
+
+func TestAgentNoStartBeforeAcceptance(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	h := setup(t)
+	x := h.connect(t)
+	done := make(chan bool, 1)
+	go func() {
+		possible, err := h.server.Dispatch(t.Context(), assignment(), func(context.Context, []byte) error { return nil })
+		done <- possible || err == nil
+	}()
+	x.toWorker(t)
+	x.close()
+	c.Assert(receive(t, done), qt.IsFalse)
+	c.Assert(h.reader.calls.Load(), qt.Equals, int32(0))
+}
+
+type changedReader struct{ *fakeReader }
+
+func (changedReader) Check(agents.Grant, []byte) error { return agents.ErrDenied }
+
+func TestAgentRecoveryUsesCurrentLocalProfile(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	h := setup(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	var writes atomic.Int32
+	x := h.connect(t)
+	done := h.dispatch(ctx, &writes)
+	x.toWorker(t)
+	x.toServer(t)
+	x.toWorker(t)
+	x.toServer(t)
+	x.close()
+	inv, err := h.worker.Inventory()
+	c.Assert(err, qt.IsNil)
+	c.Assert(inv.Resume, qt.IsNotNil)
+	h.worker.Reader = changedReader{h.reader}
+	recovered := h.connect(t)
+	defer recovered.close()
+	c.Assert(receive(t, done), qt.IsNotNil)
+	c.Assert(writes.Load(), qt.Equals, int32(0))
+	_, err = os.Stat(filepath.Join(h.worker.Directory, "result.json"))
+	c.Assert(os.IsNotExist(err), qt.IsTrue)
+}
+
+func TestAgentFailureCrossesCancel(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	h := setup(t)
+	h.reader.output = nil
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	var writes atomic.Int32
+	x := h.connect(t)
+	defer x.close()
+	done := h.dispatch(ctx, &writes)
+	x.toWorker(t)
+	x.toServer(t)
+	x.toWorker(t)
+	failed := receive(t, x.worker.Send)
+	c.Assert(failed.GetStatus().Code, qt.Equals, pb.Status_FAILED)
+	cancel()
+	c.Assert(receive(t, done), qt.ErrorIs, context.Canceled)
+	c.Assert(x.toWorker(t).GetCancel(), qt.IsNotNil)
+	c.Assert(x.server.Receive(t.Context(), failed), qt.IsNil)
+	c.Assert(x.toWorker(t).GetStatus().Code, qt.Equals, pb.Status_CANCELED)
+	done = h.dispatch(t.Context(), &writes)
+	x.toWorker(t)
+	c.Assert(x.toServer(t).GetAcceptance().Accepted, qt.IsTrue)
+	x.toWorker(t)
+	c.Assert(x.toServer(t).GetStatus().Code, qt.Equals, pb.Status_FAILED)
+	c.Assert(receive(t, done), qt.IsNotNil)
+	c.Assert(writes.Load(), qt.Equals, int32(0))
+}
+
+type slowReader struct {
+	*fakeReader
+	started, stopped chan struct{}
+}
+
+func (r slowReader) Execute(ctx context.Context, _ agents.Grant, _ []byte) ([]byte, error) {
+	close(r.started)
+	<-ctx.Done()
+	close(r.stopped)
+	return nil, ctx.Err()
+}
+
+func TestAgentCancelInProgress(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	h := setup(t)
+	reader := slowReader{fakeReader: h.reader, started: make(chan struct{}), stopped: make(chan struct{})}
+	h.worker.Reader = reader
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	var writes atomic.Int32
+	x := h.connect(t)
+	defer x.close()
+	done := h.dispatch(ctx, &writes)
+	x.toWorker(t)
+	x.toServer(t)
+	x.toWorker(t)
+	receive(t, reader.started)
+	cancel()
+	c.Assert(receive(t, done), qt.ErrorIs, context.Canceled)
+	x.toWorker(t)
+	x.toServer(t)
+	c.Assert(x.toWorker(t).GetStatus().Code, qt.Equals, pb.Status_CANCELED)
+	select {
+	case <-reader.stopped:
+	default:
+		t.Fatal("reader still running after terminal receipt")
+	}
+}

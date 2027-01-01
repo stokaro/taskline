@@ -35,6 +35,7 @@ type Worker struct {
 }
 
 type spool struct {
+	Input   []byte       `json:"input"`
 	Host    string       `json:"host"`
 	Version int64        `json:"version"`
 	Grant   agents.Grant `json:"grant"`
@@ -60,7 +61,7 @@ func (w Worker) read() (spool, error) {
 		sha256.Sum256(s.Bytes) != s.Digest {
 		return spool{}, agents.ErrClosed
 	}
-	if s.Host != w.Host.ID || s.Version != w.Host.Version {
+	if s.Host != w.Host.ID || s.Version != w.Host.Version || w.Reader.Check(s.Grant, s.Input) != nil {
 		return spool{}, privfile.Remove(w.Directory, spoolFile)
 	}
 	return s, nil
@@ -81,14 +82,14 @@ func (w Worker) Inventory() (agentstream.Inventory, error) {
 }
 
 type execution struct {
-	worker  Worker
-	send    chan *pb.AgentEnvelope
-	mu      sync.Mutex
-	job     *pb.Job
-	running bool
-	result  spool
-	cancel  context.CancelFunc
-	wait    sync.WaitGroup
+	worker            Worker
+	send              chan *pb.AgentEnvelope
+	mu                sync.Mutex
+	job               *pb.Job
+	running, reported bool
+	result            spool
+	cancel            context.CancelFunc
+	wait              sync.WaitGroup
 }
 
 func grantOf(j *pb.Job) agents.Grant {
@@ -135,6 +136,7 @@ func (e *execution) receive(ctx context.Context, m *pb.ServerEnvelope) error {
 		e.close()
 		e.mu.Lock()
 		defer e.mu.Unlock()
+		e.reported = false
 		e.job, e.result, e.cancel, e.running = nil, spool{}, nil, false
 		return privfile.Remove(e.worker.Directory, spoolFile)
 	}
@@ -168,6 +170,11 @@ func (e *execution) receive(ctx context.Context, m *pb.ServerEnvelope) error {
 }
 
 func (e *execution) terminal(ref *pb.Attempt, code pb.Status_Code) error {
+	// A local failure and a crossing cancellation share one terminal frame.
+	if e.reported {
+		return nil
+	}
+	e.reported = true
 	return e.emit(&pb.AgentEnvelope{Body: &pb.AgentEnvelope_Status{Status: &pb.Status{Attempt: ref, Code: code}}})
 }
 
@@ -180,7 +187,8 @@ func (e *execution) execute(ctx context.Context, j *pb.Job) {
 		return
 	}
 	s := spool{
-		Host: e.worker.Host.ID, Version: e.worker.Host.Version, Grant: grant, Run: j.Attempt.JobId, Attempt: j.Attempt.AttemptId,
+		Input: j.Request,
+		Host:  e.worker.Host.ID, Version: e.worker.Host.Version, Grant: grant, Run: j.Attempt.JobId, Attempt: j.Attempt.AttemptId,
 		Fence: j.Attempt.Fence, Bytes: data, Digest: sha256.Sum256(data),
 	}
 	if err != nil || len(data) == 0 || len(data) > agentstream.ResultLimit || save(e.worker.Directory, spoolFile, s) != nil {
