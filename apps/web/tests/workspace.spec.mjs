@@ -311,3 +311,24 @@ test("retry cannot bypass edits made after a link request",async ({page,host,con
   release();
   await expect(page.getByRole("dialog")).toBeHidden();
 });
+
+test("opening a task during a delayed refresh keeps the requested identity",async ({page,host}) => {
+  host.cli("task","add","Pending refresh","--json");
+  await enter(page,host.owner);
+  let unblock, signal;
+  const held = new Promise(resolve => {unblock = resolve;});
+  const started = new Promise(resolve => {signal = resolve;});
+  await page.route("**/api/v1/command",async route => {
+    if (route.request().postDataJSON().method === "groups.list") {
+      signal();
+      await held;
+    }
+    await route.continue();
+  });
+  await named(page,"Refresh").click();
+  await started;
+  await task(page,"Pending refresh").click();
+  unblock();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(page.getByLabel("Title",{exact:true})).toHaveValue("Pending refresh");
+});
