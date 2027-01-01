@@ -332,3 +332,22 @@ test("opening a task during a delayed refresh keeps the requested identity",asyn
   await expect(page.getByRole("dialog")).toBeVisible();
   await expect(page.getByLabel("Title",{exact:true})).toHaveValue("Pending refresh");
 });
+
+test("switching lists during a delayed refresh keeps the requested destination",async ({page,host}) => {
+  await enter(page,host.owner);
+  let unblock, signal;
+  const held = new Promise(resolve => {unblock = resolve;});
+  const started = new Promise(resolve => {signal = resolve;});
+  await page.route("**/api/v1/command",async route => {
+    if (route.request().postDataJSON().method === "groups.list") {
+      signal();
+      await held;
+    }
+    await route.continue();
+  });
+  await named(page,"Refresh").click();
+  await started;
+  await named(page,"Snoozed").click();
+  unblock();
+  await expect(page.getByRole("heading",{name:"Snoozed",exact:true})).toBeVisible();
+});
