@@ -75,7 +75,12 @@ function taskRow(task) {
         check.append(icon("M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0" + (done ? "M8 12l3 3 5-6" : "")));
         el.append(check);
     }
-    const link = button("", () => taskEditor(id, view), "row");
+    // A refresh can replace this row while the request waits. Resolve
+    // the original task ID against the live session even if its DOM node
+    // has gone away. Mutating controls still require a connected node.
+    const link = node("button", "", "row");
+    link.type = "button";
+    link.onclick = () => { void run(() => taskEditor(id, view)); };
     const meta = node("span", "", "meta");
     const place = groups.find(g => g.id === task.group_id)?.name;
     meta.append(node("span", place ?? (task.group_id ? "Group" : "Inbox")));
