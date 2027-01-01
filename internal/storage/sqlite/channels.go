@@ -191,7 +191,8 @@ func (t txn) CountChannelRefusal(
 ) error {
 	_, err := t.tx.ExecContext(ctx,
 		`INSERT INTO channel_refusals (workspace_id, channel_id, reason, count, first_at, last_at) VALUES (?, ?, ?, 1, ?, ?)
-		 ON CONFLICT (workspace_id, channel_id, reason) DO UPDATE SET count = count + 1, last_at = max(last_at, excluded.last_at)`,
+		 ON CONFLICT (workspace_id, channel_id, reason) DO UPDATE SET count = channel_refusals.count + 1,
+ last_at = max(channel_refusals.last_at, excluded.last_at)`,
 		ws.String(), id.String(), string(reason), formatTime(at), formatTime(at))
 	return wrapRow("count a refused update of channel", id.String(), err)
 }

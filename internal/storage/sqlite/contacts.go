@@ -40,7 +40,7 @@ func (t txn) Contacts(ctx context.Context, ws domain.WorkspaceID) ([]domain.Cont
 	if err != nil {
 		return nil, err
 	}
-	methods, err := t.methods(ctx, ws, `1`)
+	methods, err := t.methods(ctx, ws, `TRUE`)
 	if err != nil {
 		return nil, err
 	}

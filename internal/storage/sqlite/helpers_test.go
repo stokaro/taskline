@@ -26,6 +26,7 @@ import (
 	"github.com/stokaro/taskline/internal/platform/ids"
 	"github.com/stokaro/taskline/internal/platform/tz"
 	"github.com/stokaro/taskline/internal/storage/migrations"
+	"github.com/stokaro/taskline/internal/storage/postgres"
 	"github.com/stokaro/taskline/internal/storage/sqlite"
 	"github.com/stokaro/taskline/internal/testlimit"
 )
@@ -165,6 +166,7 @@ type fixture struct {
 	// base is the migration set of options(nil); nil means the built-in
 	// set.
 	base []migrations.Migration
+	pg   *postgres.Config
 }
 
 func newFixture(c *qt.C) *fixture {
@@ -239,6 +241,9 @@ func (f *fixture) open() *sqlite.Store {
 		f.c.Assert(err, qt.IsNil)
 		f.c.Assert(os.WriteFile(f.path, raw, 0o600), qt.IsNil)
 	}
+	if strings.HasPrefix(f.c.Name(), "TestPostgresRepository/") {
+		return f.openPostgres()
+	}
 	s, err := sqlite.Open(bounded(f.c), f.options(nil))
 	f.c.Assert(err, qt.IsNil)
 	f.c.Cleanup(func() { f.c.Check(s.Close(), qt.IsNil) })
@@ -265,6 +270,12 @@ func setMode(c *qt.C, path string, mode fs.FileMode) {
 // tampering with it behind the adapter's back.
 func (f *fixture) raw() *sql.DB {
 	f.c.Helper()
+	if f.pg != nil {
+		db, err := f.pg.Pool(postgres.Reader)
+		f.c.Assert(err, qt.IsNil)
+		f.c.Cleanup(func() { f.c.Check(db.Close(), qt.IsNil) })
+		return db
+	}
 	db, err := sql.Open("sqlite", f.path)
 	f.c.Assert(err, qt.IsNil)
 	f.c.Cleanup(func() { f.c.Check(db.Close(), qt.IsNil) })

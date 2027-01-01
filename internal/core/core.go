@@ -41,6 +41,7 @@ import (
 	"github.com/stokaro/taskline/internal/platform/runtime"
 	"github.com/stokaro/taskline/internal/platform/tz"
 	"github.com/stokaro/taskline/internal/secrets"
+	"github.com/stokaro/taskline/internal/storage/engine"
 	"github.com/stokaro/taskline/internal/storage/sqlite"
 	"github.com/stokaro/taskline/internal/transport/local"
 	"github.com/stokaro/taskline/internal/transport/local/ipc"
@@ -784,8 +785,8 @@ func sourceAdapters(opts Options, svc *application.Service) (collector.Adapters,
 	// The hosted core dispatches only explicitly registered remote profiles.
 	// A transferred local profile can never select an executable here.
 	if opts.ServerID != "" && opts.AgentJobs != nil {
-		for _, engine := range []domain.AcquisitionEngine{domain.EngineMCP, domain.EngineAgentCLI} {
-			adapters = append(adapters, collector.Delegated(engine, svc, opts.AgentJobs, opts.AgentBudgets))
+		for _, acquisition := range []domain.AcquisitionEngine{domain.EngineMCP, domain.EngineAgentCLI} {
+			adapters = append(adapters, collector.Delegated(acquisition, svc, opts.AgentJobs, opts.AgentBudgets))
 		}
 	}
 	return contract.NewRegistry(adapters...)
@@ -820,7 +821,7 @@ func openAuthority(ctx context.Context, opts Options, storeOpts sqlite.Options) 
 	if err != nil {
 		return nil, err
 	}
-	db, err := sqlite.Open(ctx, storeOpts)
+	db, err := engine.Open(ctx, storeOpts, opts.ServerID)
 	if err != nil {
 		return nil, err
 	}

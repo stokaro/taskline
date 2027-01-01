@@ -297,6 +297,10 @@ func TestViewIsReadOnly(t *testing.T) {
 		c.Assert(ok, qt.IsTrue)
 		return w.InsertTask(ctx, f.newTask(s, "Sneaky"))
 	})
+	if f.pg != nil {
+		c.Assert(err, qt.ErrorMatches, "insert task .*read-only transaction .*25006.*")
+		return
+	}
 	c.Assert(err, qt.ErrorMatches, "insert task .*readonly database.*")
 }
 

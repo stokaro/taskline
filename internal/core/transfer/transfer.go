@@ -15,6 +15,7 @@ import (
 	"github.com/stokaro/taskline/internal/platform/ids"
 	"github.com/stokaro/taskline/internal/platform/privfile"
 	"github.com/stokaro/taskline/internal/platform/runtime"
+	"github.com/stokaro/taskline/internal/storage/engine"
 	"github.com/stokaro/taskline/internal/storage/sqlite"
 )
 
@@ -57,6 +58,9 @@ func (c Command) Run(ctx context.Context) (result any, err error) {
 		return nil, err
 	}
 	defer func() { err = errors.Join(err, lock.Release()) }()
+	if engineErr := engine.RequireSQLite(c.Dir); engineErr != nil {
+		return nil, engineErr
+	}
 	m := machine{Command: c}
 	m.last, err = load(c.Dir)
 	if err != nil {

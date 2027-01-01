@@ -15,6 +15,7 @@ import (
 	"github.com/stokaro/taskline/internal/platform/clock"
 	"github.com/stokaro/taskline/internal/platform/ids"
 	"github.com/stokaro/taskline/internal/platform/runtime"
+	"github.com/stokaro/taskline/internal/storage/engine"
 	"github.com/stokaro/taskline/internal/storage/sqlite"
 	"github.com/stokaro/taskline/internal/transport/local/ipc"
 )
@@ -52,6 +53,9 @@ func RestoreStore(ctx context.Context, opts RestoreOptions) (ipc.RestoreReport, 
 	}
 	if origin, readErr := replica.Origin(opts.Paths.DataDir); readErr != nil || origin != "" {
 		return ipc.RestoreReport{}, errors.Join(errors.New("restore requires an authority"), readErr, lock.Release())
+	}
+	if engineErr := engine.RequireSQLite(opts.Paths.DataDir); engineErr != nil {
+		return ipc.RestoreReport{}, errors.Join(engineErr, lock.Release())
 	}
 	binding, guardErr := transfer.Guard(opts.Paths.DataDir, opts.ServerID)
 	if guardErr != nil {

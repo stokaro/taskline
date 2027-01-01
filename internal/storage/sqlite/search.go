@@ -10,6 +10,7 @@ import (
 
 	"github.com/stokaro/taskline/internal/application"
 	"github.com/stokaro/taskline/internal/domain"
+	"github.com/stokaro/taskline/internal/storage/postgres"
 )
 
 // The weights of the fields in the rank of a match: a word in the title
@@ -34,7 +35,7 @@ func matchQuery(words []string) string {
 func (t txn) SearchTasks(
 	ctx context.Context, ws domain.WorkspaceID, filter application.SearchFilter, limit int,
 ) (out []application.SearchMatch, err error) {
-	query, args := searchQuery(ws, filter, limit)
+	query, args := t.searchQuery(ws, filter, limit)
 	rows, err := t.tx.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, errx.Wrap("search tasks", err)
@@ -61,7 +62,7 @@ func (t txn) SearchTasks(
 // stamp and ID that break ties. Only the tasks it keeps are then read in
 // full. Reading every match in full would copy the details of every task a
 // one-letter word finds, which is all of them, for the few the page holds.
-func searchQuery(ws domain.WorkspaceID, filter application.SearchFilter, limit int) (string, []any) {
+func (t txn) searchQuery(ws domain.WorkspaceID, filter application.SearchFilter, limit int) (string, []any) {
 	// A field matched when its weight alone gives a score: bm25 is below
 	// zero exactly when a word appears in a field of nonzero weight.
 	query := `WITH hits AS (
@@ -70,6 +71,11 @@ func searchQuery(ws domain.WorkspaceID, filter application.SearchFilter, limit i
 	      FROM task_search JOIN tasks AS t ON t.rowid = task_search.rowid
 	     WHERE task_search MATCH ? AND t.workspace_id = ? AND t.deleted_at IS NULL`
 	args := []any{matchQuery(filter.Words), ws.String()}
+	hit := "t.rowid"
+	if t.serverSQL {
+		query, args = postgres.Search(filter.Words, ws.String())
+		hit = "t.id"
+	}
 	if !filter.Archived {
 		query += ` AND t.archived_at IS NULL`
 	} else {
@@ -95,9 +101,12 @@ func searchQuery(ws domain.WorkspaceID, filter application.SearchFilter, limit i
 		}
 		query += `)`
 	}
+	if t.serverSQL {
+		query += " GROUP BY t.id,t.created_at HAVING min(m.weight)>0"
+	}
 	query += ` ORDER BY score, created, tid LIMIT ?)
 	SELECT ` + qualified("t", taskColumns) + `, hits.in_title, hits.in_excerpt
-	  FROM hits JOIN tasks AS t ON t.rowid = hits.hit
+	  FROM hits JOIN tasks AS t ON ` + hit + ` = hits.hit
 	 ORDER BY hits.score, hits.created, hits.tid`
 	return query, append(args, limit)
 }

@@ -82,3 +82,31 @@ func restore(ctx context.Context, cfg server.Config, path string, out io.Writer)
 	}
 	return json.MarshalWrite(out, report)
 }
+
+func convert(ctx context.Context, args []string, out io.Writer) error {
+	if len(args) == 0 {
+		return errors.New("expected prepare, activate, abort, sqlite or status")
+	}
+	fs := flag.NewFlagSet("convert", flag.ContinueOnError)
+	data := fs.String("data", "", "server installation")
+	params := fs.String("postgres-config", "", "absolute private PostgreSQL configuration file for prepare")
+	if err := fs.Parse(args[1:]); err != nil {
+		return err
+	}
+	if fs.NArg() != 0 || !filepath.IsAbs(*data) || (args[0] == "prepare") != (*params != "") {
+		return errors.New("use -data and provide -postgres-config only for prepare")
+	}
+	a, err := server.Directory(*data).Access()
+	if err != nil {
+		return err
+	}
+	b, err := buildinfo.Current()
+	if err != nil {
+		return err
+	}
+	report, err := core.ConvertStore(ctx, filepath.Join(*data, "workspace"), a.ServerID, b.ID, args[0], *params)
+	if err != nil {
+		return err
+	}
+	return json.MarshalWrite(out, report)
+}

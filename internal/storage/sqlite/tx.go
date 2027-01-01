@@ -16,6 +16,7 @@ import (
 
 	"github.com/stokaro/taskline/internal/application"
 	"github.com/stokaro/taskline/internal/domain"
+	"github.com/stokaro/taskline/internal/storage/postgres"
 )
 
 // Update runs fn in a write transaction. The writer has one connection and
@@ -31,7 +32,7 @@ func (s *Store) Update(ctx context.Context, fn func(ctx context.Context, tx appl
 	var seqs commitSeqs
 	err = s.update(ctx, func(tx *sql.Tx) error {
 		seqs = commitSeqs{}
-		return fn(ctx, txn{tx: tx, seqs: &seqs})
+		return fn(ctx, txn{tx: tx, serverSQL: s.installation != "", seqs: &seqs})
 	})
 	if err == nil {
 		s.raiseMark(&seqs)
@@ -51,7 +52,7 @@ func (s *Store) View(ctx context.Context, fn func(ctx context.Context, tx applic
 	if err != nil {
 		return errx.Wrap("begin a read transaction", err)
 	}
-	return finish(tx, fn(ctx, txn{tx: tx}))
+	return finish(tx, fn(ctx, txn{tx: tx, serverSQL: s.installation != ""}))
 }
 
 // bind returns ctx for a transaction, canceled as well when the store
@@ -105,8 +106,9 @@ func finish(tx *sql.Tx, fnErr error) error {
 // txn implements application.Tx over one SQL transaction. Its seqs, nil
 // in a read transaction, collects the change sequences it takes.
 type txn struct {
-	tx   *sql.Tx
-	seqs *commitSeqs
+	serverSQL bool
+	tx        *sql.Tx
+	seqs      *commitSeqs
 }
 
 var _ application.Tx = txn{}
@@ -469,7 +471,7 @@ func (t txn) InsertTask(ctx context.Context, task domain.Task) error {
 		return errx.Wrap("insert task "+r.ID.String(), err, application.ErrDuplicate)
 	}
 	// The only trigger on inserted tasks refuses the IDs of purged ones.
-	if isTriggerAbort(err) {
+	if isTriggerAbort(err) || postgres.Purged(err) {
 		return errx.Wrap("insert task "+r.ID.String(), err, application.ErrPurged)
 	}
 	if err != nil {
@@ -610,6 +612,9 @@ func (t txn) SaveReceipt(ctx context.Context, r application.Receipt) error {
 }
 
 func isUniqueViolation(err error) bool {
+	if postgres.UniqueViolation(err) {
+		return true
+	}
 	var se *msqlite.Error
 	if !errors.As(err, &se) {
 		return false

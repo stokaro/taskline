@@ -145,10 +145,11 @@ type Info struct {
 
 // Store is an open SQLite store.
 type Store struct {
-	writer *sql.DB
-	reader *sql.DB
-	info   Info
-	clock  Clock
+	installation string // populated only for a converted PostgreSQL authority
+	writer       *sql.DB
+	reader       *sql.DB
+	info         Info
+	clock        Clock
 	// maxSchema is the newest schema this build knows.
 	maxSchema int
 	// mark keeps the high-water mark, or is nil without a mark file.

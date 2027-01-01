@@ -92,3 +92,7 @@ Copy backups to a separate protected failure domain. Check UID mappings when usi
 For a desktop cache, see [Offline work on a Mac](replica.md).
 
 See [agent registration](agents.md) for private host enrollment, scoped grants, token rotation and revocation.
+
+## Database engine
+
+For an optional dedicated database, follow the [PostgreSQL conversion and recovery procedure](postgresql.md). The default server and standalone desktop continue to use SQLite.

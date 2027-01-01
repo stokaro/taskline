@@ -36,7 +36,10 @@ func execute(args []string, out io.Writer) error {
 
 func run(ctx context.Context, args []string, out io.Writer) error {
 	if len(args) == 0 {
-		return errors.New("usage: taskline-server init|rotate|reader|check|serve|health|backup|restore|transfer|agents [options]")
+		return errors.New("usage: taskline-server init|rotate|reader|check|serve|health|backup|restore|transfer|convert|agents [options]")
+	}
+	if args[0] == "convert" {
+		return convert(ctx, args[1:], out)
 	}
 	if args[0] == "agents" {
 		return administer(ctx, args[1:], out)

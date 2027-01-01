@@ -57,6 +57,9 @@ type database interface {
 // any finding as [ErrCorrupt]. It repairs nothing; opening a store rebuilds
 // a damaged search index ([Info.SearchRebuilt]).
 func (s *Store) Check(ctx context.Context) error {
+	if s.installation != "" {
+		return s.checkPostgres(ctx)
+	}
 	_, err := checkDB(ctx, s.writer, nil)
 	return err
 }
@@ -305,6 +308,9 @@ type backupFile struct {
 // rebuild its search index, and syncs it. It returns the findings that the
 // rebuild cleared, or "".
 func (s *Store) copyTo(ctx context.Context, path string) (string, error) {
+	if s.installation != "" {
+		return s.logicalSnapshot(ctx, path, "")
+	}
 	conn, err := s.writer.Conn(ctx)
 	if err != nil {
 		return "", errx.Wrap("reserve a connection for the backup", err)
