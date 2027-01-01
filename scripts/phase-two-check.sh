@@ -121,15 +121,32 @@ start
 verify_task "$cli"
 printf 'Authorization: Bearer %s\n' "$(cat "$tmp/owner")" >"$tmp/header"
 request() { curl --cacert "$tmp/cert" --fail --silent --show-error --max-time 10 -H "@$tmp/header" "$@"; }
-ws=$(request "$origin/api/v1/hello" | jq -er '.core.workspaces[0].id')
+request "$origin/api/v1/hello" >"$tmp/hello"
+ws=$(jq -er '.core.workspaces[0].id' "$tmp/hello")
+store=$(jq -er '.core.store.store_id' "$tmp/hello")
+jq -e --arg store "$store" '.manifest.store_id==$store' "$tmp/old.json"
 request -H 'Content-Type: application/json' --data '{"method":"tasks.list","params":{"workspace_id":"'"$ws"'"}}' \
 	"$origin/api/v1/command" | jq -e --arg id "$task" '.result.tasks[0].id==$id'
 "$server" backup -data "$app" -out "$tmp/upgrade.sqlite" >"$tmp/backup"
+jq -e '.schema_version==46' "$tmp/backup"
+"$cli" task add 'Created after the backup' >/dev/null
+verify_two() {
+	"$cli" task list --json | jq -e --arg id "$task" \
+		'.tasks | length==2 and any(.[]; .id==$id) and any(.[]; .title=="Created after the backup")'
+}
+verify_two
 stop
 refuse "$server" restore -data "$app" -in "$tmp/truncated"
+start
+verify_two
+"$server" support -data "$app" | jq -e '.history.restore.failed'
+stop
 "$server" restore -data "$app" -in "$tmp/upgrade.sqlite" >"$tmp/restored"
+jq -e --arg store "$store" '.store_id==$store and .schema_version==46 and any(.tables[]; .name=="tasks" and .rows==1)' "$tmp/restored"
 start
 verify_task "$cli"
+request "$origin/api/v1/hello" | jq -e --arg store "$store" --arg ws "$ws" \
+	'.core.store.store_id==$store and .core.store.schema_version==46 and .core.workspaces[0].id==$ws'
 echo 'Verified transfer, refusal of damaged input, HTTPS read and offline recovery'
 
 admin() { "$server" agents "$1" -data "$app" "${@:2}"; }
