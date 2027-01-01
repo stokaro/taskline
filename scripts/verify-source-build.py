@@ -117,6 +117,23 @@ def probe(base, helper, replace):
     return {"schema": schema, "verified": ["capture", "backup", "export", "reinstall", "restore"]}
 
 
+def helper_modules(info):
+    """Record the modules actually linked into the installed helper."""
+    require(info["Path"] == "github.com/stokaro/taskline/cmd/taskline", "wrong helper")
+    settings = {item["Key"]: item["Value"] for item in info["Settings"]}
+    for key, expected in (("GOOS", "darwin"), ("GOARCH", "arm64"),
+                          ("CGO_ENABLED", "1"), ("-trimpath", "true")):
+        require(settings.get(key) == expected, "unexpected helper setting " + key)
+    modules = {}
+    for dep in info["Deps"]:
+        name = dep["Path"]
+        require(name and name not in modules and not dep.get("Replace"), "ambiguous module " + name)
+        require(dep["Version"] and dep["Sum"].startswith("h1:"), "unversioned module " + name)
+        modules[name] = {"version": dep["Version"], "sum": dep["Sum"]}
+    require(modules, "no helper modules")
+    return modules
+
+
 def verify(source, base, helper_hash):
     installed = base / "Applications/Taskline.app"
     installed.parent.mkdir()
@@ -138,8 +155,13 @@ def verify(source, base, helper_hash):
 
     stage().rename(installed)
     require(inspect(installed) == original, "installation changed the bundle")
-    result = probe(base, installed / "Contents/Helpers/taskline", replace)
+    helper = installed / "Contents/Helpers/taskline"
+    modules = helper_modules(json.loads(output("go", "version", "-m", "-json", helper)))
+    result = probe(base, helper, replace)
     return dict(original, **result, tree=output("git", "rev-parse", "HEAD^{tree}"),
+                commit=output("git", "rev-parse", "HEAD"), helper_modules=modules,
+                swift=output("xcrun", "swiftc", "--version"),
+                macOS_sdk=output("xcrun", "--sdk", "macosx", "--show-sdk-version"),
                 macOS=output("sw_vers", "-productVersion"), hardware=output("sysctl", "-n", "hw.model"),
                 xcode=output("xcodebuild", "-version"), go=output("go", "version"),
                 xcodegen=output("xcodegen", "--version"), helper_before_signing_sha256=helper_hash)
