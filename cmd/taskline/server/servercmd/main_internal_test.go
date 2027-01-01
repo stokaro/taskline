@@ -1,7 +1,8 @@
-package main
+package servercmd
 
 import (
 	"bytes"
+	"io"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -38,4 +39,21 @@ func TestExplicitBootstrap(t *testing.T) {
 	c.Assert(run(t.Context(), []string{"init", "-data", dir}, &out), qt.IsNotNil)
 	c.Assert(run(t.Context(), []string{"check", "-data", dir, "-origin", "https://server.example"}, &out), qt.IsNotNil)
 	c.Assert(out.Len(), qt.Equals, 0)
+}
+
+func TestServerExitStatus(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	var out, diagnostic bytes.Buffer
+	c.Assert(Main([]string{"init", "-data", filepath.Join(t.TempDir(), "state")}, &out, &diagnostic), qt.Equals, 0)
+	c.Assert(strings.HasPrefix(out.String(), "tlsrv_"), qt.IsTrue)
+	c.Assert(diagnostic.Len(), qt.Equals, 0)
+	out.Reset()
+	c.Assert(Main([]string{"init", "-missing"}, &out, &diagnostic), qt.Equals, 1)
+	c.Assert(out.Len(), qt.Equals, 0)
+	c.Assert(diagnostic.String(), qt.Contains, "missing")
+	reader, writer := io.Pipe()
+	c.Assert(reader.Close(), qt.IsNil)
+	c.Assert(Main(nil, &out, writer), qt.Equals, 2)
+	c.Assert(writer.Close(), qt.IsNil)
 }
