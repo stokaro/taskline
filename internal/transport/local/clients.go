@@ -15,6 +15,8 @@ import (
 // another method.
 func (s *Server) clientHandler(method string) handlerFunc {
 	switch method {
+	case ipc.MethodAgentsManage:
+		return s.manageAgents
 	case ipc.MethodClientsRegister:
 		return s.registerClient
 	case ipc.MethodClientsList:

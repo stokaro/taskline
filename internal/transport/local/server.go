@@ -20,6 +20,7 @@ import (
 
 	"github.com/go-extras/errx"
 
+	"github.com/stokaro/taskline/internal/agents"
 	"github.com/stokaro/taskline/internal/application"
 	"github.com/stokaro/taskline/internal/connectors/mcpaccess"
 	"github.com/stokaro/taskline/internal/domain"
@@ -30,6 +31,7 @@ import (
 
 // Service is the part of the command layer the protocol exposes.
 type Service interface {
+	AuthorizeAgentAdmin(ctx context.Context, actor application.Actor, ws domain.WorkspaceID) error
 	Workspaces(ctx context.Context, actor application.Actor) ([]domain.WorkspaceID, error)
 	CreateTask(ctx context.Context, actor application.Actor, cmd application.CreateTask) (application.MutationResult, error)
 	UpdateTask(ctx context.Context, actor application.Actor, cmd application.UpdateTask) (application.MutationResult, error)
@@ -106,6 +108,7 @@ const (
 
 // Config configures a [Server].
 type Config struct {
+	Agents  *agents.Registry
 	Replica Replica
 	Service Service
 	// Actor is the principal of a connection whose hello carries no MCP

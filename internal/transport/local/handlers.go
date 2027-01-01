@@ -108,7 +108,7 @@ func clientMethods(scopes domain.Scopes) []string {
 	// how, an administrative control.
 	// The admin scope also manages notification channels.
 	if scopes.Has(domain.ScopeAdmin) {
-		out = append(out, ipc.MethodSourcesSetSchedule, ipc.MethodSourcesRefresh, ipc.MethodSourcesAdd,
+		out = append(out, ipc.MethodAgentsManage, ipc.MethodSourcesSetSchedule, ipc.MethodSourcesRefresh, ipc.MethodSourcesAdd,
 			ipc.MethodSourcesSetToken, ipc.MethodSourcesMetrics, ipc.MethodAttentionGet, ipc.MethodAttentionSet)
 		out = append(out, ipc.ChannelMethods()...)
 		out = append(out, ipc.CredentialMethods()...)

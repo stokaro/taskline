@@ -142,7 +142,8 @@ func TestHelloOffersTheNotifications(t *testing.T) {
 	p := connect(c, newServerWith(c, newFake(c), withSubscriber(&subscriber{})))
 	got := result[ipc.HelloResult](c, p.call(1, ipc.MethodHello, helloParams()))
 	c.Assert(got.Methods, qt.DeepEquals, slices.DeleteFunc(ipc.Methods(), func(m string) bool {
-		return m == ipc.MethodStoreBackup || m == ipc.MethodStoreExport || m == ipc.MethodReplicaStatus || m == ipc.MethodReplicaResolve
+		return m == ipc.MethodStoreBackup || m == ipc.MethodStoreExport ||
+			m == ipc.MethodReplicaStatus || m == ipc.MethodReplicaResolve || m == ipc.MethodAgentsManage
 	}), qt.Commentf("all but the store and replica methods"))
 	c.Assert(got.Features, qt.DeepEquals, []string{ipc.FeatureFeedIndex, ipc.FeatureNotifications})
 }

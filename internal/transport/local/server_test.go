@@ -44,7 +44,7 @@ func TestHello(t *testing.T) {
 		// methods (TestStoreMethods).
 		Methods: slices.DeleteFunc(ipc.Methods(), func(m string) bool {
 			return m == ipc.MethodChangesSubscribe || m == ipc.MethodStoreBackup || m == ipc.MethodStoreExport ||
-				m == ipc.MethodReplicaStatus || m == ipc.MethodReplicaResolve
+				m == ipc.MethodReplicaStatus || m == ipc.MethodReplicaResolve || m == ipc.MethodAgentsManage
 		}),
 		Features:   []string{ipc.FeatureFeedIndex},
 		Workspaces: []ipc.Workspace{{ID: wsID, Kind: ipc.WorkspaceLocal}},

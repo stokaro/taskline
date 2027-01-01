@@ -93,7 +93,7 @@ func Methods() []string {
 		MethodTasksCancel, MethodTasksReopen, MethodTasksSetStatus, MethodTasksArchive, MethodTasksUnarchive,
 		MethodTasksDelete, MethodTasksRestore, MethodTasksMove, MethodTasksMerge, MethodTasksSplit, MethodTasksAssignOrganization,
 		MethodClientsRegister, MethodClientsList, MethodClientsSetScopes, MethodClientsRotate, MethodClientsRevoke,
-		MethodChangesList, MethodChangesSubscribe, MethodReplicaStatus, MethodReplicaResolve,
+		MethodChangesList, MethodChangesSubscribe, MethodReplicaStatus, MethodReplicaResolve, MethodAgentsManage,
 		MethodOrganizationsCreate, MethodOrganizationsRename, MethodOrganizationsUpdate, MethodOrganizationsList,
 		MethodGroupsCreate, MethodGroupsUpdate, MethodGroupsMove, MethodGroupsArchive, MethodGroupsUnarchive, MethodGroupsList,
 		MethodGroupsDelete,

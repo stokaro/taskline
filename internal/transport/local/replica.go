@@ -51,5 +51,5 @@ func (s *Server) unavailable(method string) bool {
 	if s.cfg.Replica != nil {
 		return !s.cfg.Replica.Supports(method)
 	}
-	return method == ipc.MethodReplicaResolve || method == ipc.MethodReplicaStatus
+	return method == ipc.MethodAgentsManage && s.cfg.Agents == nil || method == ipc.MethodReplicaResolve || method == ipc.MethodReplicaStatus
 }

@@ -144,7 +144,7 @@ func TestMethodMatrix(t *testing.T) {
 		ipc.MethodContextChanges, ipc.MethodReviewsList, ipc.MethodProposalsList, ipc.MethodAlertsList, ipc.MethodCollectItems,
 	}
 	private := []string{
-		ipc.MethodHello, ipc.MethodDrain, ipc.MethodReplicaStatus, ipc.MethodReplicaResolve,
+		ipc.MethodHello, ipc.MethodDrain, ipc.MethodReplicaStatus, ipc.MethodReplicaResolve, ipc.MethodAgentsManage,
 		ipc.MethodStoreBackup, ipc.MethodStoreExport, ipc.MethodChangesSubscribe,
 		ipc.MethodClientsList, ipc.MethodClientsRegister, ipc.MethodClientsRevoke, ipc.MethodClientsRotate, ipc.MethodClientsSetScopes,
 		ipc.MethodOrganizationsUpdate, ipc.MethodChannelsAdd, ipc.MethodChannelsSetToken, ipc.MethodChannelsUpdate,

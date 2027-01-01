@@ -18,6 +18,7 @@ import (
 
 	"github.com/go-extras/errx"
 
+	"github.com/stokaro/taskline/internal/agents"
 	"github.com/stokaro/taskline/internal/application"
 	"github.com/stokaro/taskline/internal/channels"
 	"github.com/stokaro/taskline/internal/config"
@@ -79,9 +80,12 @@ var ErrAlreadyRunning = errx.NewSentinel("a core is already running")
 type Options struct {
 	// ServerID pins the activated server installation. Local stores leave it empty.
 	ServerID string
-	managed  *mcpaccess.Manager
-	Paths    config.Paths
-	BuildID  string
+	// Agents is provided only by the owner server under the process lock.
+	Agents         *agents.Registry
+	AgentDirectory string
+	managed        *mcpaccess.Manager
+	Paths          config.Paths
+	BuildID        string
 	// Version is the application version; audit records keep it with
 	// the build ID.
 	Version string
@@ -265,7 +269,7 @@ func serve(ctx context.Context, opts Options, ep *runtime.Endpoint) (target stri
 	if err != nil {
 		return "", nil, errors.Join(err, starting.Stop())
 	}
-	defer func() { err = errors.Join(err, store.Close()) }()
+	defer func() { err = errors.Join(err, closeAuthority(opts, store)) }()
 	info := store.Info()
 	logOpened(ctx, log, info)
 	// One database for the process: the zones a request resolves in are
@@ -327,13 +331,13 @@ func serve(ctx context.Context, opts Options, ep *runtime.Endpoint) (target stri
 	wake := make(chan struct{}, 1)
 	analyzer := opts.analyzer(svc, info.StoreID)
 	srv := local.NewServer(local.Config{
-		Service: svc,
-		Actor:   application.Actor{Principal: info.Owner},
-		Server:  ipc.ServerInfo{BuildID: opts.BuildID, PID: os.Getpid()},
-		Store:   ipc.StoreInfo{StoreID: info.StoreID, SchemaVersion: info.SchemaVersion, MinSchema: lo, MaxSchema: hi},
-		Clock:   opts.Clock,
-		Zones:   zones,
-		Logger:  log,
+		Service: svc, Agents: opts.Agents,
+		Actor:  application.Actor{Principal: info.Owner},
+		Server: ipc.ServerInfo{BuildID: opts.BuildID, PID: os.Getpid()},
+		Store:  ipc.StoreInfo{StoreID: info.StoreID, SchemaVersion: info.SchemaVersion, MinSchema: lo, MaxSchema: hi},
+		Clock:  opts.Clock,
+		Zones:  zones,
+		Logger: log,
 		// The domain class covers sqlite.ErrCorrupt, a subclass, and the
 		// corrupt receipts the command layer finds.
 		Corrupt:    []error{domain.ErrCorruptRecord},
@@ -815,7 +819,19 @@ func openAuthority(ctx context.Context, opts Options, storeOpts sqlite.Options) 
 	if matchErr := binding.Bind(ctx, opts.Paths.DataDir, opts.ServerID, db); matchErr != nil {
 		return nil, errors.Join(matchErr, db.Close())
 	}
+	if opts.Agents != nil {
+		if bindErr := opts.Agents.Bind(opts.AgentDirectory, opts.ServerID, db.Info().AuthorityEpoch, opts.Clock); bindErr != nil {
+			return nil, errors.Join(bindErr, db.Close())
+		}
+	}
 	return db, nil
+}
+
+func closeAuthority(opts Options, store *sqlite.Store) error {
+	if opts.Agents != nil {
+		opts.Agents.Close()
+	}
+	return store.Close()
 }
 
 func (opts *Options) bindAuthority(cfg *application.Config, info sqlite.Info) {

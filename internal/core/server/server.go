@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/stokaro/taskline/internal/agents"
 	"github.com/stokaro/taskline/internal/config"
 	"github.com/stokaro/taskline/internal/core"
 	"github.com/stokaro/taskline/internal/platform/buildinfo"
@@ -115,6 +116,7 @@ func (cfg Config) Serve(ctx context.Context) error {
 	ready := make(chan struct{}, 1)
 	opts := core.Options{
 		ServerID: serverID, Secrets: provider,
+		Agents: new(agents.Registry), AgentDirectory: cfg.Directory.path("agents"),
 		Paths: cfg.paths(), BuildID: build.ID, Version: "0.4.0", Clock: clock.Real{}, IDs: ids.Random(),
 		Ready: func(string) { ready <- struct{}{} },
 	}

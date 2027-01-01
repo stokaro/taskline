@@ -584,3 +584,7 @@ func jsonSize(v any) (int, error) {
 	b, err := json.Marshal(v)
 	return len(b), err
 }
+
+func (f *fakeService) AuthorizeAgentAdmin(context.Context, application.Actor, domain.WorkspaceID) error {
+	return f.unexpected(ipc.MethodAgentsManage)
+}

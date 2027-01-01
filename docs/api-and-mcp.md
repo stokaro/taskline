@@ -323,7 +323,7 @@ A token provided through MCP passes through the MCP client, so use the CLI to en
 
 Credentials support list/status, create, replace-secret, retry-now, resume, pause-until, disable, enable and delete. Retry-now requires an enabled desired state and clears only automatic cooldown. Explicit enable-and-retry or resume-and-retry commands atomically change the manual state and request a bounded probe; automatic recovery cannot perform those actions. Replacing a secret preserves the desired state unless an explicit combined enable action is requested. Every change checks the expected revision and advances the credential generation. The status returns provider, name, organization/general scope, last success, sanitized last failure, failure reason, consecutive failures, next retry, manual override and whether the key is presently eligible. Never return the credential value after initial creation or secret entry.
 
-Agent commands support create, list/status, issue-or-reset-token, disable/enable, delete, inspect runs and cancel. Creating the record precedes connection. Token reset invalidates old connection epochs and streams; deleting the agent denies reconnect and late results. The gRPC details and authentication lifecycle are specified in connectors-and-agents.md.
+The server exposes `agents.manage` through private IPC to the owner and admin-scoped clients. See [agent registration](agents.md) for the corresponding MCP tools, single-use issuance response, desired state and revocation. The stream and execution contracts are specified in [connectors and agents](connectors-and-agents.md).
 
 ## Query and change contracts
 

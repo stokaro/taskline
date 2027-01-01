@@ -427,6 +427,111 @@
       ],
       "type": "object"
     },
+    "Agent": {
+      "properties": {
+        "connection_epoch": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "deleted": {
+          "type": "boolean"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "grants": {
+          "items": {
+            "$ref": "#/$defs/Grant"
+          },
+          "type": "array"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "last_connected": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "state": {
+          "type": "string"
+        },
+        "token_version": {
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "revision",
+        "token_version",
+        "connection_epoch",
+        "enabled",
+        "deleted",
+        "state",
+        "grants"
+      ],
+      "type": "object"
+    },
+    "AgentParams": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "expected_revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "grants": {
+          "items": {
+            "$ref": "#/$defs/Grant"
+          },
+          "type": "array"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "action"
+      ],
+      "type": "object"
+    },
+    "AgentResult": {
+      "properties": {
+        "agents": {
+          "items": {
+            "$ref": "#/$defs/Agent"
+          },
+          "type": "array"
+        },
+        "token": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "agents"
+      ],
+      "type": "object"
+    },
     "Alert": {
       "properties": {
         "activation_seq": {
@@ -3849,6 +3954,32 @@
       "required": [
         "workspace_id",
         "id"
+      ],
+      "type": "object"
+    },
+    "Grant": {
+      "additionalProperties": false,
+      "properties": {
+        "capability": {
+          "type": "string"
+        },
+        "connection_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "profile_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "resource": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "profile_id",
+        "connection_id",
+        "capability",
+        "resource"
       ],
       "type": "object"
     },
@@ -9034,6 +9165,10 @@
     },
     "max_frame_bytes": 1048576,
     "methods": {
+      "agents.manage": {
+        "params": "#/$defs/AgentParams",
+        "result": "#/$defs/AgentResult"
+      },
       "alerts.list": {
         "params": "#/$defs/ListAlertsParams",
         "result": "#/$defs/ListAlertsResult"

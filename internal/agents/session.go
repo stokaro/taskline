@@ -1,0 +1,97 @@
+package agents
+
+import (
+	"context"
+	"crypto/sha256"
+	"crypto/subtle"
+	"slices"
+	"strings"
+)
+
+// Session is the capability for one specific transport. Tokens cannot
+// authorize a result directly. Closing a session cancels its job contexts.
+type Session struct {
+	registry *Registry
+	ctx      context.Context //nolint:containedctx // The lifetime of this connection owns all its job leases.
+	cancel   context.CancelFunc
+	agent    Agent
+}
+
+// Context ends on disconnect, replacement, disable, reset or deletion.
+func (s *Session) Context() context.Context { return s.ctx }
+
+// Identity is a copy of the scopes admitted at handshake.
+func (s *Session) Identity() Agent {
+	a := s.agent
+	a.Grants = slices.Clone(a.Grants)
+	return a
+}
+
+// Connect authenticates an already enrolled host and fences its old stream.
+// The monotonically increasing epoch is durable before Welcome is sent.
+func (r *Registry) Connect(ctx context.Context, id string, token Token) (*Session, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if ctx.Err() != nil || r.active == nil || len(token) != 47 || !strings.HasPrefix(string(token), "tla_") {
+		return nil, ErrDenied
+	}
+	index := r.index(id)
+	if index < 0 {
+		return nil, ErrDenied
+	}
+	rec := r.data.Records[index]
+	digest := sha256.Sum256([]byte(token))
+	if subtle.ConstantTimeCompare(digest[:], rec.Digest[:]) != 1 || !rec.Agent.Enabled || rec.Agent.Deleted {
+		return nil, ErrDenied
+	}
+	rec.Agent.Epoch++
+	rec.Agent.LastConnected = r.clock.Now().UTC()
+	rec.Agent.State = offline
+	next := r.data
+	next.Records = slices.Clone(next.Records)
+	next.Records[index] = rec
+	if err := r.publish(next); err != nil {
+		return nil, err
+	}
+	r.revoke(id)
+	child, cancel := context.WithCancel(ctx)
+	rec.Agent.State = linked
+	s := &Session{registry: r, agent: rec.Agent, ctx: child, cancel: cancel}
+	r.active[id] = s
+	return s, nil
+}
+
+func (r *Registry) revoke(id string) {
+	if s := r.active[id]; s != nil {
+		s.cancel()
+		delete(r.active, id)
+	}
+}
+
+// Close never tears down a later connection.
+func (s *Session) Close() {
+	r := s.registry
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.active[s.agent.ID] == s {
+		r.revoke(s.agent.ID)
+	}
+}
+
+// Allows is a preflight only. The final state transition uses Commit.
+func (s *Session) Allows(g Grant) bool {
+	return s.ctx.Err() == nil && slices.Contains(s.agent.Grants, g)
+}
+
+// Commit serializes an assignment or result transaction with revocation.
+// The function must be bounded and local and must not re-enter the registry.
+// Execution of a remote command and receipt of its bytes occur outside it.
+func (s *Session) Commit(g Grant, apply func(context.Context) error) error {
+	r := s.registry
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.active[s.agent.ID] != s || !s.Allows(g) {
+		return ErrDenied
+	}
+	return apply(s.ctx)
+}

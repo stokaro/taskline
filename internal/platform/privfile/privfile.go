@@ -55,7 +55,7 @@ func Stage(dir, name string, data []byte) (*Staged, error) {
 	if name == "" || filepath.Base(name) != name || name == "." || name == ".." {
 		return nil, errx.Classify(errors.New("the file name "+strconv.Quote(name)+" is not a plain name"), ErrInsecure)
 	}
-	if err := ensureDir(dir); err != nil {
+	if err := PrepareDirectory(dir); err != nil {
 		return nil, err
 	}
 	f, err := os.CreateTemp(dir, "."+name+".*.tmp")
@@ -144,9 +144,9 @@ func readPrivate(f *os.File, path string, limit int64) ([]byte, error) {
 	return data, nil
 }
 
-// ensureDir creates dir with [DirMode], or checks the one that exists, and
+// PrepareDirectory creates dir with [DirMode], or checks the one that exists, and
 // removes its extended ACL, if any.
-func ensureDir(dir string) error {
+func PrepareDirectory(dir string) error {
 	err := os.Mkdir(dir, DirMode)
 	if err != nil && !errors.Is(err, fs.ErrExist) {
 		return errx.Wrap("create "+dir, err)
