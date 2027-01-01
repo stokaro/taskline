@@ -162,11 +162,7 @@ func (cfg Config) serveNetwork(ctx context.Context, cert tls.Certificate, handle
 			cfg.AgentReady(worker.Addr())
 		}
 	}
-	srv := &http.Server{
-		Handler: handler, TLSConfig: &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{cert}},
-		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 20 * time.Second,
-		IdleTimeout: time.Minute, MaxHeaderBytes: 32 << 10,
-	}
+	srv := newHTTPServer(handler, cert)
 	listener, err := lc.Listen(ctx, "tcp", cfg.Address)
 	if err != nil {
 		return err
@@ -192,8 +188,16 @@ func (cfg Config) serveNetwork(ctx context.Context, cert tls.Certificate, handle
 	return err
 }
 
+func newHTTPServer(handler http.Handler, cert tls.Certificate) *http.Server {
+	return &http.Server{
+		Handler: handler, TLSConfig: &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{cert}},
+		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 20 * time.Second,
+		IdleTimeout: time.Minute, MaxHeaderBytes: 32 << 10,
+	}
+}
+
 func drain(ctx context.Context, srv *http.Server, serving <-chan error) error {
-	grace, cancel := context.WithTimeout(context.WithoutCancel(ctx), 20*time.Second)
+	grace, cancel := context.WithTimeout(context.WithoutCancel(ctx), srv.WriteTimeout)
 	defer cancel()
 	err := srv.Shutdown(grace)
 	if err != nil {

@@ -1,8 +1,9 @@
-package main
+package agentcmd
 
 import (
 	"bytes"
 	"encoding/json/v2"
+	"io"
 	"path/filepath"
 	"testing"
 
@@ -30,13 +31,36 @@ func TestAgentEnrollmentCommand(t *testing.T) {
 		c.Assert(err, qt.IsNil)
 		raw, err := json.Marshal(result)
 		c.Assert(err, qt.IsNil)
-		c.Assert(run(args, bytes.NewReader(raw)), qt.IsNil)
+		c.Assert(Main(args, bytes.NewReader(raw), io.Discard), qt.Equals, 0)
 		c.Assert(run(args, bytes.NewReader(raw)), qt.IsNotNil)
 		enrolled, err := agents.LoadHost(dir)
 		c.Assert(err, qt.IsNil)
 		c.Assert(enrolled.Version, qt.Equals, version)
 		c.Assert(enrolled.Token == result.Issued, qt.IsTrue)
+		c.Assert(serve([]string{"-data", dir, "-ca", filepath.Join(base, "missing.pem")}), qt.ErrorMatches, "cannot load trusted CA")
 		args = append(args, "-replace")
 		cmd = agents.Command{Action: "reset", ID: cmd.ID, Expected: version}
+	}
+}
+
+func TestWorkerExitStatus(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	var out bytes.Buffer
+	c.Assert(Main(nil, new(bytes.Buffer), &out), qt.Equals, 1)
+	c.Assert(out.String(), qt.Contains, "taskline-agent")
+	r, w := io.Pipe()
+	c.Assert(r.Close(), qt.IsNil)
+	c.Assert(Main(nil, new(bytes.Buffer), w), qt.Equals, 2)
+	c.Assert(w.Close(), qt.IsNil)
+}
+
+func TestAgentServeRequiresEnrollment(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	for _, args := range [][]string{
+		{"serve"}, {"serve", "-data"}, {"serve", "-data", "relative"}, {"serve", "-data", t.TempDir(), "extra"}, {"serve", "-data", t.TempDir()},
+	} {
+		c.Assert(run(args, new(bytes.Buffer)), qt.IsNotNil)
 	}
 }
