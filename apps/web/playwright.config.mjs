@@ -7,6 +7,7 @@ export default defineConfig({
   reporter: "line",
   use: {
     browserName: "chromium",
+    channel: process.env.CHROMIUM ? undefined : "chromium",
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
     actionTimeout: 9000,

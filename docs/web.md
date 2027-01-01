@@ -28,7 +28,7 @@ Edit `apps/web/src`. The browser has no third-party runtime dependencies. `schem
 From the repository root with Node 24, npm, Go and OpenSSL available, install the locked development dependencies and browser, then run the checks.
 
 ```sh
-(cd apps/web && npm ci --ignore-scripts --no-audit --no-fund && ./node_modules/.bin/playwright install --only-shell chromium)
+(cd apps/web && npm ci --ignore-scripts --no-audit --no-fund && ./node_modules/.bin/playwright install --no-shell chromium)
 npm --prefix apps/web run check
 go build -o apps/web/dist/taskline ./cmd/taskline
 go build -o apps/web/dist/taskline-server ./cmd/taskline/server

@@ -105,7 +105,7 @@ jobs:
           go mod download
           cd apps/web
           npm ci --ignore-scripts --no-audit --no-fund
-          ./node_modules/.bin/playwright install --only-shell chromium
+          ./node_modules/.bin/playwright install --no-shell chromium
       - name: Type check and verify embedded assets
         run: scripts/offline.sh npm --prefix apps/web run check
       - name: Exercise browser and socket clients on loopback
