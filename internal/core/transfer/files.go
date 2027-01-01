@@ -64,7 +64,12 @@ func enough(dir string, size int64) error {
 	if err := unix.Statfs(dir, &st); err != nil {
 		return err
 	}
-	if size <= 0 || st.Bsize <= 0 || uint64(size)/uint64(st.Bsize)+1 > st.Bavail/3 {
+	return checkSpace(size, st.Bsize, st.Bavail)
+}
+
+// Reserve one extra block per copy for growth and metadata.
+func checkSpace[B int64 | uint32 | int32](size int64, block B, available uint64) error {
+	if size <= 0 || block <= 0 || uint64(size)/uint64(block)+1 > available/3 {
 		return errors.New("need space for three copies of the store")
 	}
 	return nil
@@ -86,9 +91,7 @@ func (m *machine) install(file, want string) error {
 		return errors.New("staged database missing or changed")
 	}
 	if path != live {
-		if renameErr := os.Rename(path, live); renameErr != nil {
-			return renameErr
-		}
+		return errors.Join(os.Rename(path, live), syncDir(m.Dir))
 	}
 	return syncDir(m.Dir)
 }
