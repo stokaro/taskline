@@ -1,0 +1,16 @@
+{
+  "name": "taskline-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node schema.mjs && tsc",
+    "check": "npm run build && node verify.mjs",
+    "test": "playwright test",
+    "publish-assets": "npm run build && node verify.mjs --publish"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.66.1",
+    "typescript": "7.1.2"
+  }
+}

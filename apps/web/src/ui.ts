@@ -1,0 +1,162 @@
+import { Refused, confirmed, sessionID } from "./api.js";
+
+export type Action = () => Promise<void>;
+export function byId<T extends HTMLElement = HTMLElement>(id: string) {
+  const item = document.getElementById(id);
+  if (!item) throw new Error("Missing control " + id);
+  return item as T;
+}
+
+export function node<K extends keyof HTMLElementTagNameMap>(tag: K, text = "", classes = "") {
+  const el = document.createElement(tag);
+  el.textContent = text;
+  el.className = classes;
+  return el;
+}
+
+export const panel = byId<HTMLDialogElement>("panel");
+export const content = byId("panel-content");
+let retry: Action | undefined;
+export function clear() {
+  retry = undefined;
+  byId("notice").hidden = byId("panel-notice").hidden = true;
+}
+
+export function show(title: string, ...children: Node[]) {
+  clear();
+  byId("panel-title").textContent = title;
+  content.replaceChildren(...children);
+  if (!panel.open) panel.showModal();
+  panel.scrollTop = 0;
+  byId("close").focus();
+}
+
+export function message(text: string, again?: Action) {
+  const prefix = panel.open ? "panel-" : "";
+  byId(prefix + "notice").hidden = false;
+  byId(prefix + "message").textContent = text;
+  byId(prefix + "again").hidden = !again;
+  retry = again;
+}
+
+let sequence = Promise.resolve();
+let pending = 0;
+let refreshView: Action;
+export function onRefresh(action: Action) { refreshView = action; }
+
+// Serialize foreground intents with background reads. Never silently
+// discard a submission or carry queued work into another session.
+export function run(action: Action, background = false) {
+  if (background && pending) return sequence;
+  const session = sessionID();
+  pending++;
+  sequence = sequence.then(async () => {
+    try {
+      if (session === sessionID()) await attempt(action, background);
+    } finally { pending--; }
+  });
+  return sequence;
+}
+async function attempt(action: Action, background: boolean) {
+  if (!background) clear();
+  const before = confirmed;
+  try {
+    await action();
+  } catch (error) {
+    if (error instanceof Refused && error.code === "signin") {
+      document.dispatchEvent(new CustomEvent("expired", {detail: error.message}));
+    } else if (background && (panel.open || !byId("notice").hidden)) {
+      return;
+    } else if (confirmed !== before) {
+      // A subsequent read can fail after commit. Retrying the whole
+      // callback would generate a new key and create a second record.
+      panel.close();
+      message("Saved. Refresh to see the latest changes.", refreshView);
+    } else explain(error,action);
+  }
+}
+
+export function explain(error: unknown, action: Action) {
+  if (error instanceof Refused && error.code === "signin") throw error;
+  if (error instanceof Refused) message(error.message, error.retry ? action : undefined);
+  else message("Connection lost. This view may be out of date. Keep the tab open to retain your draft.", action);
+}
+
+export function invoke(action: Action) {
+  return (event?: Event) => {
+    const target = event?.currentTarget;
+    if (target instanceof HTMLButtonElement) target.disabled = true;
+    void run(async () => {
+      if (!(target instanceof HTMLElement) || target.isConnected) await action();
+    }).finally(() => { if (target instanceof HTMLButtonElement) target.disabled = false; });
+  };
+}
+export function submit(el: HTMLFormElement, action: Action) {
+  const button = el.querySelector("button")!;
+  if (button.disabled) return;
+  button.disabled = true;
+  void run(async () => { if (el.isConnected) await action(); })
+    .finally(() => { button.disabled = false; });
+}
+export function button(text: string, action: Action, classes = "outline") {
+  const el = node("button", text, classes);
+  el.type = "button";
+  el.onclick = invoke(action);
+  return el;
+}
+export function icon(path: string) {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("width", "20");
+  svg.setAttribute("height", "20");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  const stroke = document.createElementNS(ns, "path");
+  stroke.setAttribute("d", path);
+  svg.append(stroke);
+  return svg;
+}
+export function field(text: string, control: HTMLElement) {
+  const label = node("label", text);
+  label.append(control);
+  return label;
+}
+export function input(value = "", type = "text", required = false) {
+  const el = node("input");
+  el.type = type;
+  el.value = value;
+  el.required = required;
+  el.autocomplete = "off";
+  return el;
+}
+export function options(items: string[][], value?: string) {
+  const select = node("select");
+  for (const [id, name] of items) select.add(new Option(name, id));
+  if (value !== undefined) select.value = value;
+  return select;
+}
+export function section(title: string, ...children: Node[]) {
+  const part = node("section");
+  part.append(node("h3", title), ...children);
+  return part;
+}
+export function row(...children: Node[]) {
+  const el = node("div", "", "actions");
+  el.append(...children);
+  return el;
+}
+export function form(text: string, action: Action, ...children: Node[]) {
+  const el = node("form");
+  el.append(...children, node("button", text, "primary"));
+  el.onsubmit = event => { event.preventDefault(); submit(el, action); };
+  return el;
+}
+export function dateTime(iso: string) { return new Date(iso).toLocaleString(undefined, {dateStyle:"medium", timeStyle:"short"}); }
+byId("close").onclick = () => panel.close();
+panel.onclose = () => {
+  if (panel.open) return;
+  if (byId("notice").hidden) clear();
+  content.replaceChildren();
+};
+byId("clear").onclick = clear;
+byId("again").onclick = byId("panel-again").onclick = () => { if (retry) void run(retry); };

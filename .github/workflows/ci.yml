@@ -84,6 +84,36 @@ jobs:
       - name: Modules, vulnerabilities and darwin cross-check
         run: make mod vuln cross
 
+  # Every client shares the command schema and server-side behavior.
+  web:
+    name: web
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          version: 2026.11.11
+          install_args: go
+      - name: Fetch locked dependencies
+        run: |
+          go mod download
+          cd apps/web
+          npm ci --ignore-scripts --no-audit --no-fund
+          ./node_modules/.bin/playwright install --only-shell chromium
+      - name: Type check and verify embedded assets
+        run: scripts/offline.sh npm --prefix apps/web run check
+      - name: Exercise browser and socket clients on loopback
+        run: |
+          go build -o apps/web/dist/taskline ./cmd/taskline
+          go build -o apps/web/dist/taskline-server ./cmd/taskline/server
+          scripts/offline.sh npm --prefix apps/web test
+
   repo:
     name: repo
     runs-on: ubuntu-24.04
@@ -580,7 +610,7 @@ jobs:
   ci:
     name: ci
     if: always()
-    needs: [changes, go, repo, native-check, native-ui, native-min-os-build, native-min-os, screenshots, mutation-shard, mutation]
+    needs: [changes, go, web, repo, native-check, native-ui, native-min-os-build, native-min-os, screenshots, mutation-shard, mutation]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
@@ -594,6 +624,7 @@ jobs:
         env:
           CHANGES: ${{ needs.changes.result }}
           GO: ${{ needs.go.result }}
+          WEB: ${{ needs.web.result }}
           REPO: ${{ needs.repo.result }}
           NATIVE: ${{ needs.changes.outputs.native }}
           MUTATION: ${{ needs.changes.outputs.mutation }}
@@ -629,6 +660,7 @@ jobs:
           }
           require changes "$CHANGES" true
           require go "$GO" true
+          require web "$WEB" true
           require repo "$REPO" true
           for decision in "$NATIVE" "$MUTATION" "$RATCHET" "$SCREENSHOTS"; do
             if [ "$decision" != true ] && [ "$decision" != false ]; then
@@ -649,5 +681,5 @@ jobs:
           require "the mutation shards" "$MUTATION_SHARDS" "$mutation"
           require "mutation-darwin and mutation-linux" "$MUTATION_LEGS" "$mutation"
           require screenshots "$SCREENSHOTS_JOB" "$SCREENSHOTS"
-          echo "native=$NATIVE, mutation=$mutation, ratchet=$RATCHET, screenshots=$SCREENSHOTS; lanes: changes $CHANGES, go $GO, repo $REPO, native-check $NATIVE_CHECK, native-ui $NATIVE_UI, native-min-os-build $NATIVE_MIN_OS_BUILD, native-min-os $NATIVE_MIN_OS, screenshots $SCREENSHOTS_JOB, mutation shards $MUTATION_SHARDS, mutation-darwin and mutation-linux $MUTATION_LEGS"
+          echo "native=$NATIVE, mutation=$mutation, ratchet=$RATCHET, screenshots=$SCREENSHOTS; lanes: changes $CHANGES, go $GO, web $WEB, repo $REPO, native-check $NATIVE_CHECK, native-ui $NATIVE_UI, native-min-os-build $NATIVE_MIN_OS_BUILD, native-min-os $NATIVE_MIN_OS, screenshots $SCREENSHOTS_JOB, mutation shards $MUTATION_SHARDS, mutation-darwin and mutation-linux $MUTATION_LEGS"
           exit "$failed"

@@ -57,9 +57,13 @@ func (cfg Config) handler() (*remote.API, error) {
 	if _, err := netip.ParseAddrPort(cfg.Address); err != nil {
 		return nil, errors.New("specify a listener IP address and port")
 	}
+	assets := cfg.Assets
+	if assets == nil {
+		assets = http.HandlerFunc(browserAsset)
+	}
 	return remote.New(remote.Options{
 		Origin: cfg.Origin, Clock: clock.Real{},
-		Access: cfg.access, Dial: cfg.Dial, Assets: cfg.Assets, Snapshot: cfg.snapshot,
+		Access: cfg.access, Dial: cfg.Dial, Assets: assets, Snapshot: cfg.snapshot,
 	})
 }
 

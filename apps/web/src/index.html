@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Taskline</title>
+  <link rel="icon" href="/mark.svg">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/main.js"></script>
+</head>
+<body>
+  <a class="skip" href="#heading">Skip to tasks</a>
+  <main id="login" hidden>
+    <form id="auth" autocomplete="off">
+      <div class="brand"><img src="/mark.svg" alt="" width="34" height="34">Taskline</div>
+      <h1>Open your workspace</h1>
+      <p>Use the access token issued by your Taskline server.</p>
+      <label>Access token
+        <input name="access" type="password" id="token" autocomplete="off" required spellcheck="false">
+      </label>
+      <button class="primary">Sign in</button>
+      <p id="login-status" role="alert"></p>
+    </form>
+  </main>
+  <div id="shell" hidden>
+    <aside id="rail">
+      <div class="brand"><img src="/mark.svg" alt="" width="30" height="30">Taskline</div>
+      <nav aria-label="Task lists" id="lists"></nav>
+      <div class="subhead"><h2>Groups</h2><button id="new-group" hidden aria-label="New group" title="New group">+</button></div>
+      <nav aria-label="Groups" id="groups"></nav>
+      <footer>
+        <button id="people">Contacts</button>
+        <button id="settings">Settings &amp; health</button>
+        <button id="logout">Sign out</button>
+      </footer>
+    </aside>
+    <main id="workspace">
+      <header>
+        <button id="menu" aria-controls="rail" aria-expanded="false">Lists</button>
+        <label id="find">
+          <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="m15 15 6 6"/></svg>
+          <input type="search" id="search" placeholder="Search tasks" aria-label="Search tasks">
+        </label>
+        <button id="refresh" title="Refresh workspace">Refresh</button>
+      </header>
+      <div class="content">
+        <p id="today"></p>
+        <div class="title"><h1 id="heading" tabindex="-1">Open tasks</h1><button id="rename" hidden>Edit group</button></div>
+        <form id="capture" hidden>
+          <span aria-hidden="true">+</span>
+          <input aria-label="New task" placeholder="Add a task" id="draft" required autocomplete="off">
+          <button class="primary">Add</button>
+        </form>
+        <p id="mode" role="status"></p>
+        <ul id="tasks" aria-labelledby="heading"></ul>
+        <p id="empty" hidden></p>
+        <button id="more" hidden>Load more</button>
+      </div>
+    </main>
+  </div>
+  <div id="notice" hidden>
+    <span role="alert" id="message"></span>
+    <button id="again" hidden>Retry</button>
+    <button id="clear" aria-label="Dismiss message">×</button>
+  </div>
+  <dialog id="panel" aria-labelledby="panel-title">
+    <div class="title"><h2 id="panel-title">Task details</h2><button aria-label="Close" id="close">×</button></div>
+    <div id="panel-content"></div>
+    <div id="panel-notice" hidden>
+      <p role="alert" id="panel-message"></p>
+      <button id="panel-again" hidden>Retry</button>
+    </div>
+  </dialog>
+  <noscript>Taskline needs JavaScript to connect to your server.</noscript>
+</body>
+</html>

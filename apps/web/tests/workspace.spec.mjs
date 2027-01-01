@@ -1,0 +1,227 @@
+import { test as base, expect } from "@playwright/test";
+import { AxeBuilder } from "@axe-core/playwright";
+import { spawn, execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { createServer } from "node:net";
+import { once } from "node:events";
+
+const server = resolve("dist/taskline-server");
+const native = resolve("dist/taskline");
+const test = base.extend({
+  host: async ({page}, use) => {
+    const dir = mkdtempSync("/tmp/taskline-web-");
+    const options = ["-data", dir];
+    const command = name => execFileSync(server, [name,...options], {encoding:"utf8"}).trim();
+    const owner = command("init");
+    const reader = command("reader");
+    const key = join(dir,"key.pem");
+    const cert = join(dir,"cert.pem");
+    execFileSync("openssl",["req","-x509","-newkey","ec","-pkeyopt","ec_paramgen_curve:prime256v1",
+      "-nodes","-subj","/CN=localhost","-addext","subjectAltName=IP:127.0.0.1","-days","1","-keyout",key,"-out",cert],
+      {stdio:"ignore"});
+    const port = createServer().listen(0,"127.0.0.1");
+    await once(port,"listening");
+    const address = "127.0.0.1:" + port.address().port;
+    await new Promise(resolve => port.close(resolve));
+    const origin = "https://" + address;
+    const service = spawn(server,["serve",...options,"-cert",cert,"-key",key,"-listen",address,"-origin",origin],
+      {stdio:["ignore","ignore","inherit"]});
+    const closed = once(service,"close");
+    const cli = (...args) => execFileSync(native,args,{
+      encoding:"utf8",env:{...process.env,TASKLINE_DATA_DIR:join(dir,"workspace"), TASKLINE_RUNTIME_DIR:join(dir,"run")}
+    });
+    try {
+      await expect.poll(async () => {
+        try { return (await page.request.get(origin,{timeout:1000})).status(); } catch { return 0; }
+      },{timeout:15000}).toEqual(200);
+      await page.goto(origin);
+      await use({origin, owner, reader, cli, command});
+    } finally {
+      service.kill("SIGTERM");
+      await closed;
+      rmSync(dir,{recursive:true,force:true});
+    }
+  }
+});
+
+const named = (page, name) => page.getByRole("button",{name,exact:true});
+const task = (page, title) => page.getByRole("listitem").filter({hasText:title}).locator("button.row");
+
+async function enter(page, value) {
+  await page.getByLabel("Access token").fill(value);
+  await named(page,"Sign in").click();
+  await expect(page.getByRole("heading",{name:"Open tasks"})).toBeVisible();
+}
+
+async function audit(page) {
+  const result = await new AxeBuilder({page}).withTags(["wcag2a","wcag2aa","wcag21a","wcag21aa"]).analyze();
+  expect(result.violations.map(v => [v.id,v.nodes.map(n => [n.target,n.failureSummary])])).toEqual([]);
+}
+
+test("owner uses the real task, contact and reminder commands over HTTPS",async ({page,host}) => {
+  const errors = [];
+  page.on("pageerror",error => errors.push(error.message));
+  const created = JSON.parse(host.cli("task","add","Book a train","--json"));
+  await audit(page);
+  await enter(page,host.owner);
+  await expect(task(page,"Book a train")).toBeVisible();
+  await audit(page);
+  await named(page,"New group").click();
+  await page.getByLabel("Group name").fill("Travel");
+  await named(page,"Create group").click();
+  await expect(page.getByRole("heading",{name:"Travel"})).toBeVisible();
+  await page.getByLabel("New task").fill("Check luggage");
+  await page.getByLabel("New task").press("Enter");
+  await task(page,"Check luggage").click();
+  await audit(page);
+  await page.getByLabel("Details",{exact:true}).fill("Pack the blue scarf");
+  await page.getByLabel("Due date").fill("2038-05-10");
+  await named(page,"Save task").click();
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await page.getByLabel("Search tasks").fill("scarf");
+  await expect(page.getByRole("heading",{name:"Search results"})).toBeVisible();
+  await expect(task(page,"Check luggage")).toContainText("Due 2038-05-10");
+  await task(page,"Check luggage").click();
+  await page.getByLabel("URL").fill("https://example.org/packing");
+  await named(page,"Add link").click();
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await task(page,"Check luggage").click();
+  await expect(page.getByRole("link",{name:"https://example.org/packing"})).toBeVisible();
+  await named(page,"New contact").click();
+  await page.getByLabel("Display name").fill("Example Traveler");
+  await named(page,"Create contact").click();
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await task(page,"Check luggage").click();
+  await expect(page.getByText("Example Traveler · collaborator")).toBeVisible();
+  await named(page,"Close").click();
+  await named(page,"Inbox").click();
+  await task(page,"Book a train").click();
+  await page.getByRole("combobox",{name:"Action",exact:true}).selectOption("snooze");
+  await page.getByLabel("Local date and time").fill("2038-03-01T10:00");
+  await named(page,"Set time").click();
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await named(page,"Snoozed").click();
+  await expect(task(page,"Book a train")).toContainText("Snoozed until");
+  const detail = JSON.parse(host.cli("task","show",created.task.id,"--json"));
+  expect(detail.snoozed_until).toBeTruthy();
+  await named(page,"Complete Book a train").click();
+  await expect(task(page,"Book a train")).toBeHidden();
+  await named(page,"Completed").click();
+  await expect(task(page,"Book a train")).toBeVisible();
+  await named(page,"Settings & health").click();
+  await expect(page.getByText("No keys configured on this server.")).toBeVisible();
+  await expect(page.getByText("No assistance options available.")).toBeVisible();
+  await audit(page);
+  expect(errors).toEqual([]);
+});
+
+test("mobile drafts survive disconnect and repeated delivery uses one receipt",async ({page,host,context}) => {
+  await page.setViewportSize({width:375,height:720});
+  await enter(page,host.owner);
+  const draft = page.getByLabel("New task");
+  const text = "Read <b>guide</b>";
+  await draft.fill(text);
+  await context.setOffline(true);
+  await named(page,"Add").click();
+  await expect(named(page,"Retry")).toBeVisible();
+  await expect(draft).toHaveValue(text);
+  await context.setOffline(false);
+  let lost = false;
+  await page.route("**/api/v1/command",async route => {
+    if (!lost && route.request().postDataJSON().method === "tasks.create") {
+      lost = true;
+      await route.fetch();
+      await route.abort("failed");
+    } else await route.continue();
+  });
+  await named(page,"Retry").click();
+  await expect.poll(() => lost).toEqual(true);
+  await expect(named(page,"Retry")).toBeVisible();
+  await named(page,"Retry").click();
+  await expect(task(page,text)).toHaveCount(1);
+  await expect(draft).toHaveValue("");
+  await expect(page.locator("b")).toHaveCount(0);
+  expect(JSON.parse(host.cli("task","list","--json")).tasks).toHaveLength(1);
+  await task(page,text).click();
+  await audit(page);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toEqual(true);
+  await page.keyboard.press("Escape");
+  await named(page,"Lists").click();
+  await named(page,"Sign out").click();
+  await expect(page.getByLabel("Access token")).toBeVisible();
+  expect(await page.evaluate(() => [document.cookie,localStorage.length,sessionStorage.length])).toEqual(["",0,0]);
+});
+
+test("reader cannot write and rotation ends access",async ({page,host}) => {
+  host.cli("task","add","Private example");
+  await enter(page,host.reader);
+  await expect(task(page,"Private example")).toBeVisible();
+  await expect(page.getByLabel("New task")).toBeHidden();
+  await expect(page.getByText("Read only",{exact:false})).toBeVisible();
+  await page.reload();
+  await expect(task(page,"Private example")).toBeVisible();
+  host.command("rotate");
+  await named(page,"Refresh").click();
+  await expect(page.getByLabel("Access token")).toBeVisible();
+  await expect(page.getByText("Private example")).toHaveCount(0);
+  expect((await page.request.get(host.origin + "/api/v1/hello")).status()).toEqual(401);
+  expect((await page.request.get(host.origin + "/src/main.ts")).status()).toEqual(404);
+});
+
+
+test("failed refresh cannot resubmit a committed capture", async ({page,host}) => {
+  await enter(page,host.owner);
+  await expect(page.getByText("No tasks in this list.")).toBeVisible();
+  let block = true;
+  await page.route("**/api/v1/command",async route => {
+    if (block && route.request().postDataJSON().method === "changes.list") {
+      block = false;
+      await route.abort("failed");
+    } else await route.continue();
+  });
+  await page.getByLabel("New task").fill("Confirmed");
+  await named(page,"Add").click();
+  await expect(page.getByText("Saved. Refresh to see the latest changes.")).toBeVisible();
+  await named(page,"Retry").click();
+  await expect(task(page,"Confirmed")).toHaveCount(1);
+  expect(JSON.parse(host.cli("task","list","--json")).tasks).toHaveLength(1);
+});
+
+test("desktop revision conflict preserves both inputs until rotation",async ({page,host}) => {
+  const {task:created} = JSON.parse(host.cli("task","add","Before","--json"));
+  await enter(page,host.owner);
+  await task(page,"Before").click();
+  const field = page.getByLabel("Title",{exact:true});
+  await field.fill("Web draft");
+  host.cli("task","edit",created.id,"--title","Desktop version","--revision",String(created.revision));
+  await named(page,"Save task").click();
+  await expect(page.getByText(/This changed elsewhere/)).toBeVisible();
+  await expect(field).toHaveValue("Web draft");
+  expect(JSON.parse(host.cli("task","show",created.id,"--json")).title).toEqual("Desktop version");
+  host.command("rotate");
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(page.getByLabel("Access token")).toBeVisible();
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await expect(page.locator("body")).not.toContainText("Before");
+});
+
+test("links open the canonical task and the feed notices a desktop edit", async ({page,host}) => {
+  await page.emulateMedia({colorScheme:"dark"});
+  const {task:created} = JSON.parse(host.cli("task","add","Buy tickets","--json"));
+  host.cli("task","add","Plan a trip");
+  await enter(page,host.owner);
+  await task(page,"Plan a trip").click();
+  await page.getByLabel("Related task").fill("tickets");
+  await named(page,"Find related tasks").click();
+  await named(page,"Link to Buy tickets").click();
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await task(page,"Plan a trip").click();
+  await named(page,"Buy tickets").click();
+  await expect(page.getByLabel("Title",{exact:true})).toHaveValue("Buy tickets");
+  await named(page,"Close").click();
+  await audit(page);
+  host.cli("task","edit",created.id,"--title","Reserve seats","--revision",String(created.revision));
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(task(page,"Reserve seats")).toBeVisible();
+});

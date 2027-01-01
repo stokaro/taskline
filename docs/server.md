@@ -22,6 +22,8 @@ Run `init` once. Secure its single line of output in your secret manager. Keep i
 
 This build starts the service without a provider secret store. It can manage stored tasks and settings. Live collection, model calls and messaging that need those secrets require separate provisioning support.
 
+Open the HTTPS origin in a browser to [use the web workspace](web.md).
+
 ## API version 1
 
 Use `Authorization: Bearer <credential>` over HTTPS. The [local contract](api-and-mcp.md) defines the parameters, results and error codes. Query strings are refused. Pass JSON as `application/json`. Request bodies are limited to 1 MiB. At most 48 requests enter the handler concurrently.
