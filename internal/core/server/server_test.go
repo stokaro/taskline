@@ -165,6 +165,8 @@ func TestOwnerHTTPSParityAndRecovery(t *testing.T) {
 	var current remote.Hello
 	b.do(t, http.MethodGet, "/api/v1/hello", "", http.StatusOK, &current)
 	c.Assert(current.Write, qt.IsFalse)
+	c.Assert(current.Core.Actor.Scopes, qt.DeepEquals, []ipc.Scope{"read"})
+	checkReader(t, b, current, hello)
 	c.Assert(current.Core.Methods, qt.Not(qt.Contains), ipc.MethodTasksCreate)
 	c.Assert(current.ServerID, qt.Equals, hello.ServerID)
 	var list ipc.ListTasksResult
@@ -175,7 +177,11 @@ func TestOwnerHTTPSParityAndRecovery(t *testing.T) {
 	b.call(t, ipc.MethodChangesList, ipc.ListChangesParams{WorkspaceID: ws}, &changes)
 	c.Assert(changes.NextSeq >= created.CommitSeq, qt.IsTrue)
 	b.do(t, http.MethodPost, "/api/v1/command", `{"method":"tasks.create","params":{}}`, http.StatusForbidden, nil)
+	_, err = cfg.Directory.Issue("reader")
+	c.Assert(err, qt.IsNil)
+	b.do(t, http.MethodGet, "/api/v1/hello", "", http.StatusUnauthorized, nil)
 	b.token = owner
+	b.do(t, http.MethodGet, "/api/v1/hello", "", http.StatusOK, nil)
 	for _, m := range []string{"drain", "store.backup", "clients.register", "sources.add", "credentials.add", "new.admin"} {
 		b.do(t, http.MethodPost, "/api/v1/command", `{"method":"`+m+`","params":{}}`, http.StatusForbidden, nil)
 	}
@@ -263,4 +269,54 @@ func TestServerDirectoryMustStayPrivate(t *testing.T) {
 	c.Assert(cfg.Check(), qt.IsNotNil)
 	_, err = cfg.Directory.Issue("rotate")
 	c.Assert(err, qt.IsNotNil)
+}
+
+func checkReader(t *testing.T, b browser, current, owner remote.Hello) {
+	t.Helper()
+	c := qt.New(t)
+	var login remote.Session
+	web := b
+	web.cookie = b.do(t, http.MethodPost, "/api/v1/session", "", http.StatusOK, &login)[0]
+	c.Assert(login.Write, qt.IsFalse)
+	web.token = ""
+	web.csrf = login.CSRF
+	for _, m := range []string{ipc.MethodAttentionGet, ipc.MethodAssistanceGet, ipc.MethodOrganizationsCreate, ipc.MethodOrganizationsRename} {
+		c.Assert(current.Core.Methods, qt.Not(qt.Contains), m)
+		c.Assert(owner.Core.Methods, qt.Contains, m)
+		for _, client := range []browser{b, web} {
+			client.do(t, http.MethodPost, "/api/v1/command", `{"method":"`+m+`","params":{}}`, http.StatusForbidden, nil)
+		}
+	}
+}
+
+func TestOwnerOrganizationParity(t *testing.T) {
+	c := qt.New(t)
+	cfg, client := setup(t)
+	owner, err := cfg.Directory.Issue("init")
+	c.Assert(err, qt.IsNil)
+	base, stop := serve(t, cfg)
+	defer stop()
+	b := browser{base: base, client: client, token: owner}
+	cl, err := cfg.Dial(t.Context())
+	c.Assert(err, qt.IsNil)
+	defer func() { c.Check(cl.Close(), qt.IsNil) }()
+	create := ipc.CreateOrganizationParams{
+		WorkspaceID: cl.Hello().Workspaces[0].ID, IdempotencyKey: "5f35b2f3-1222-4c3b-a1ec-a24b2b112ea1",
+		Name: "Museum", ID: "6c6d6f1a-eb41-4cf3-90e3-d19fd83aa0c5",
+	}
+	rename := ipc.RenameOrganizationParams{
+		WorkspaceID: create.WorkspaceID, ID: create.ID, Name: "Gallery", ExpectedRevision: 1,
+		IdempotencyKey: "9b1300ae-d664-4d05-bacd-fba12ad91596",
+	}
+	for _, cmd := range []struct {
+		name   string
+		params any
+	}{{ipc.MethodOrganizationsCreate, create}, {ipc.MethodOrganizationsRename, rename}} {
+		var result, replay ipc.MutationResult
+		b.call(t, cmd.name, cmd.params, &result)
+		c.Assert(result.Replayed, qt.IsFalse)
+		c.Assert(cl.Call(t.Context(), cmd.name, cmd.params, &replay), qt.IsNil)
+		c.Assert(replay.Replayed, qt.IsTrue)
+		c.Assert(replay.Affected, qt.DeepEquals, result.Affected)
+	}
 }

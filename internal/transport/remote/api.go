@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/stokaro/taskline/internal/domain"
 	"github.com/stokaro/taskline/internal/platform/clock"
 	"github.com/stokaro/taskline/internal/transport/local"
 	"github.com/stokaro/taskline/internal/transport/local/ipc"
@@ -213,6 +214,9 @@ func (h *API) dispatch(w http.ResponseWriter, r *http.Request, id identity) {
 	}
 	if cmd.Method == "" {
 		hello := client.Hello()
+		if !id.write {
+			hello.Actor.Scopes = ipc.ScopesOf(domain.ScopeRead)
+		}
 		hello.Methods = slices.DeleteFunc(hello.Methods, func(m string) bool { return !allowed(m, id.write) })
 		hello.Features = []string{ipc.FeatureFeedIndex}
 		if closeErr := client.Close(); closeErr != nil {

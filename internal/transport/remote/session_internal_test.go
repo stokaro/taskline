@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -131,5 +132,29 @@ func TestSocketAdministrationNeverRemote(t *testing.T) {
 	for _, name := range []string{ipc.MethodTasksComplete, ipc.MethodTasksUpdate, ipc.MethodTasksCreate, ipc.MethodTasksDelete} {
 		c.Assert(allowed(name, false), qt.IsFalse)
 		c.Assert(allowed(name, true), qt.IsTrue)
+	}
+}
+
+func TestMethodMatrix(t *testing.T) {
+	c := qt.New(t)
+	reads := []string{
+		ipc.MethodTasksList, ipc.MethodTasksSearch, ipc.MethodTasksGet, ipc.MethodChangesList,
+		ipc.MethodOrganizationsList, ipc.MethodGroupsList, ipc.MethodContactsList, ipc.MethodContactsGet,
+		ipc.MethodContextGet, ipc.MethodContextRecent, ipc.MethodContextItemsGet, ipc.MethodContextItemsList,
+		ipc.MethodContextChanges, ipc.MethodReviewsList, ipc.MethodProposalsList, ipc.MethodAlertsList, ipc.MethodCollectItems,
+	}
+	private := []string{
+		ipc.MethodHello, ipc.MethodDrain, ipc.MethodStoreBackup, ipc.MethodStoreExport, ipc.MethodChangesSubscribe,
+		ipc.MethodClientsList, ipc.MethodClientsRegister, ipc.MethodClientsRevoke, ipc.MethodClientsRotate, ipc.MethodClientsSetScopes,
+		ipc.MethodOrganizationsUpdate, ipc.MethodChannelsAdd, ipc.MethodChannelsSetToken, ipc.MethodChannelsUpdate,
+		ipc.MethodChannelsPause, ipc.MethodChannelsResume, ipc.MethodChannelsPair, ipc.MethodChannelsUnpair, ipc.MethodChannelsTest,
+		ipc.MethodChannelsRemove, ipc.MethodSourcesAdd, ipc.MethodSourcesMCP, ipc.MethodSourcesSetToken, ipc.MethodTasksAssist,
+		ipc.MethodAnalyzeNotes, ipc.MethodFlowsDefine, ipc.MethodFlowsShadow, ipc.MethodFlowsActivate, ipc.MethodFlowsGet,
+		ipc.MethodFlowsRuns, ipc.MethodFlowsSuggest, ipc.MethodCredentialsAdd, ipc.MethodCredentialsReplaceSecret,
+		ipc.MethodCredentialsDisable, ipc.MethodCredentialsEnable, ipc.MethodCredentialsDelete, ipc.MethodCredentialsRetry,
+	}
+	for _, m := range ipc.Methods() {
+		c.Check(allowed(m, false), qt.Equals, slices.Contains(reads, m), qt.Commentf("reader: %s", m))
+		c.Check(allowed(m, true), qt.Equals, !slices.Contains(private, m), qt.Commentf("owner: %s", m))
 	}
 }

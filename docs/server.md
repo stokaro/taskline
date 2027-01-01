@@ -18,7 +18,9 @@ umask 077
 
 Run `init` once. Secure its single line of output in your secret manager. Keep it out of command arguments, browser storage, logs and URLs. The service persists a random installation ID and SHA-256 digests of random 256-bit credentials in `access.json`. A missing or malformed identity prevents startup. `check` validates identity, listener syntax, origin and key pair without binding the port. Verify DNS, certificate trust, hostname and reachability separately. Use TLS 1.3 through to the process, preserving the original Host. Do not terminate TLS on a plaintext backend.
 
-`rotate -data /srv/tl` replaces the owner credential. `reader -data /srv/tl` issues or replaces a credential with read access to the owner's planning data. Protect its output the same way. To retire a reader, rotate and discard the replacement. Both operations invalidate existing browser logins on subsequent requests. Previously authorized commands may still complete. There is no anonymous setup endpoint.
+`rotate -data /srv/tl` replaces the owner credential. `reader -data /srv/tl` issues or replaces a credential with read access to the owner's planning data. Protect its output the same way. To retire a reader run `reader -data /srv/tl >/dev/null` to discard the replacement. The `rotate` command leaves reader credentials valid. Both operations invalidate existing browser logins on subsequent requests. Previously authorized commands may still complete. There is no anonymous setup endpoint.
+
+This build starts the service without a provider secret store. It can manage stored tasks and settings. Live collection, model calls and messaging that need those secrets require separate provisioning support.
 
 ## API version 1
 
@@ -26,7 +28,7 @@ Use `Authorization: Bearer <credential>` over HTTPS. The [local contract](api-an
 
 - `GET /api/v1/hello` returns `server_id`, `write` and `core`. Check the server identity, workspace, protocol, store and allowed methods before writing. File operations, local credential provisioning, MCP registration, executable configuration and process control stay on the host.
 - `POST /api/v1/command` accepts one method and a parameters object. For example, send `{"method":"tasks.list","params":{"workspace_id":"<id from hello>"}}`. Read `result` or `error` even on HTTP 200. Validation, revision and idempotency checks run in the core. Retain the original key on retries after an unknown outcome. Reauthenticate on 401, check permissions on 403 and back off on 429 or 503.
-- Poll `changes.list` with the workspace ID. Record the epoch, next sequence and next index only after applying a page. Resume with `epoch`, `after_seq` and `after_index`. Refetch affected records and respect feed resets. A mutation's commit sequence cannot replace the last applied position.
+- Poll `changes.list` with the workspace ID and `after_index: 0` on the first request. Record the epoch, next sequence and next index only after applying a page. Resume with `epoch`, `after_seq` and `after_index`. Refetch affected records and respect feed resets. A mutation's commit sequence cannot replace the last applied position.
 - A same-origin browser can exchange a bearer for a session using `POST /api/v1/session` with its Origin header. Use the resulting `__Host-taskline` cookie alone on subsequent requests. It is Secure, HttpOnly, SameSite=Strict and scoped to the host and root path. The response and `GET /api/v1/session` return `csrf`, `write` and `expires`. Send `X-Taskline-Csrf` with the returned value on every cookie-authenticated command and on `DELETE /api/v1/session` to log out. The 64 in-memory sessions expire after eight hours or on restart. The server checks the request host, any Origin and fetch metadata. Use a dedicated origin.
 
 ## Maintenance
@@ -51,7 +53,7 @@ cp /etc/ssl/certs/ca-certificates.crt "$context/"
 docker build -t taskline-owner:local -f deploy/server/Dockerfile "$context"
 ```
 
-Provision a private persistent directory `/srv/tl` owned by UID/GID 65532 in the container and a read-only certificate directory `/srv/tl-tls` accessible to that user. Run the following on the container host. Protect stdout from init, including from the container log driver.
+Provision a private persistent directory `/srv/tl` (mode 0700) owned by UID/GID 65532 in the container and a read-only certificate directory `/srv/tl-tls` accessible to that user. Run the following on the container host. Protect stdout from init, including from the container log driver.
 
 ```sh
 umask 077
