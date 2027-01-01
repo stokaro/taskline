@@ -129,7 +129,7 @@ func normalize(cmd remote.Command) (remote.Command, string, error) {
 }
 
 func (e *Engine) status() ipc.ReplicaStatus {
-	s := ipc.ReplicaStatus{Origin: e.state.Origin, State: "synced"}
+	s := ipc.ReplicaStatus{Origin: e.state.Origin}
 	if !e.state.LastSync.IsZero() {
 		s.LastSync = e.state.LastSync.UTC().Format(time.RFC3339)
 	}
@@ -144,19 +144,27 @@ func (e *Engine) status() ipc.ReplicaStatus {
 			s.Pending++
 		}
 	}
-	switch {
-	case e.state.Stop != "":
-		s.State = e.state.Stop
-	case e.failed || e.view == nil || len(e.state.Queue) >= maxQueue:
-		s.State = "storage_unavailable"
-	case e.offline:
-		s.State = "offline"
-	case s.Conflicts > 0:
-		s.State = "conflict"
-	case len(e.state.Queue) > 0:
-		s.State = "pending"
-	}
+	s.State = e.deviceState(s.Conflicts)
 	return s
+}
+
+func (e *Engine) deviceState(conflicts int) string {
+	if e.state.Stop != "" {
+		return e.state.Stop
+	}
+	if e.failed || e.view == nil || len(e.state.Queue) >= maxQueue {
+		return "storage_unavailable"
+	}
+	if e.offline {
+		return "offline"
+	}
+	if conflicts > 0 {
+		return "conflict"
+	}
+	if len(e.state.Queue) > 0 {
+		return "pending"
+	}
+	return "synced"
 }
 
 func (e *Engine) signal() {

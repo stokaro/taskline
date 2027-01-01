@@ -1,4 +1,4 @@
-package replica_test
+package replica
 
 import (
 	"context"
@@ -13,7 +13,6 @@ import (
 	qt "github.com/frankban/quicktest"
 
 	"github.com/stokaro/taskline/internal/application"
-	"github.com/stokaro/taskline/internal/core/replica"
 	"github.com/stokaro/taskline/internal/platform/clock"
 	"github.com/stokaro/taskline/internal/platform/ids"
 	"github.com/stokaro/taskline/internal/storage/sqlite"
@@ -43,7 +42,7 @@ func (p *peer) Call(_ context.Context, _ remote.Hello, cmd remote.Command) (json
 	return json.Marshal(ipc.ListChangesResult{Epoch: "feed", Reset: p.reset, NextSeq: p.seq})
 }
 
-func fixture(c *qt.C) (replica.Config, *peer) {
+func fixture(c *qt.C) (Config, *peer) {
 	c.Helper()
 	dir := c.TempDir()
 	options := sqlite.Options{Path: filepath.Join(dir, "origin.sqlite"), Clock: clock.Real{}, IDs: ids.Random(), BuildID: "fixture"}
@@ -65,7 +64,7 @@ func fixture(c *qt.C) (replica.Config, *peer) {
 	}}
 	cache := filepath.Join(dir, "cache")
 	c.Assert(os.Mkdir(cache, 0o700), qt.IsNil)
-	return replica.Config{Dir: cache, Origin: "https://tasks.example.org", Clock: clock.Real{}, BuildID: "device", Peer: p}, p
+	return Config{Dir: cache, Origin: "https://tasks.example.org", Clock: clock.Real{}, BuildID: "device", Peer: p}, p
 }
 
 func TestPrivateBootstrap(t *testing.T) {
@@ -73,29 +72,29 @@ func TestPrivateBootstrap(t *testing.T) {
 	cfg, p := fixture(c)
 	enrolled := false
 	cfg.Enroll = func(context.Context) error { enrolled = true; return errors.New("locked") }
-	_, err := replica.Connect(t.Context(), cfg, "other")
+	_, err := Connect(t.Context(), cfg, "other")
 	c.Assert(err, qt.ErrorIs, remote.ErrAuthority)
 	c.Assert(enrolled, qt.IsFalse)
 	p.hello.Write = false
-	_, err = replica.Connect(t.Context(), cfg, "server")
+	_, err = Connect(t.Context(), cfg, "server")
 	c.Assert(err, qt.ErrorIs, remote.ErrAuthority)
 	c.Assert(enrolled, qt.IsFalse)
 	p.hello.Write = true
-	_, err = replica.Connect(t.Context(), cfg, "server")
+	_, err = Connect(t.Context(), cfg, "server")
 	c.Assert(err, qt.ErrorMatches, "locked")
 	c.Assert(enrolled, qt.IsTrue)
 	entries, err := os.ReadDir(cfg.Dir)
 	c.Assert(err, qt.IsNil)
 	c.Assert(entries, qt.HasLen, 0)
 	c.Assert(os.WriteFile(filepath.Join(cfg.Dir, "taskline.sqlite"), []byte("existing"), 0o600), qt.IsNil)
-	_, err = replica.Connect(t.Context(), cfg, "server")
+	_, err = Connect(t.Context(), cfg, "server")
 	c.Assert(err, qt.IsNotNil)
 }
 
 func TestStaleImageCannotReplaceVerifiedView(t *testing.T) {
 	c := qt.New(t)
 	cfg, p := fixture(c)
-	engine, err := replica.Connect(t.Context(), cfg, "server")
+	engine, err := Connect(t.Context(), cfg, "server")
 	c.Assert(err, qt.IsNil)
 	c.Cleanup(func() { c.Check(engine.Close(), qt.IsNil) })
 	ws := engine.Workspace().String()
@@ -142,7 +141,7 @@ func TestStaleImageCannotReplaceVerifiedView(t *testing.T) {
 func TestAuthorityFenceSurvivesUnavailableStorage(t *testing.T) {
 	c := qt.New(t)
 	cfg, p := fixture(c)
-	engine, err := replica.Connect(t.Context(), cfg, "server")
+	engine, err := Connect(t.Context(), cfg, "server")
 	c.Assert(err, qt.IsNil)
 	c.Cleanup(func() { c.Check(engine.Close(), qt.IsNil) })
 	moved := filepath.Join(t.TempDir(), "moved")

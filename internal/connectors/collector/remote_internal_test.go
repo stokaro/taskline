@@ -1,6 +1,7 @@
 package collector
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/json/v2"
 	"fmt"
@@ -13,6 +14,7 @@ import (
 	qt "github.com/frankban/quicktest"
 
 	"github.com/stokaro/taskline/internal/agents"
+	"github.com/stokaro/taskline/internal/application"
 	"github.com/stokaro/taskline/internal/connectors/contract"
 	"github.com/stokaro/taskline/internal/domain"
 )
@@ -143,4 +145,100 @@ func TestDelegatedPageBoundToWindowAndUsage(t *testing.T) {
 	_, calls, err = reader.validate(windowBytes(c, receipt), input, r)
 	c.Assert(err, qt.IsNil)
 	c.Assert(calls, qt.Equals, 0)
+}
+
+type assignmentLoop struct {
+	Core
+	now        time.Time
+	reply      readReceipt
+	assignment agents.Assignment
+	commits    []application.CommitSourcePage
+}
+
+func (l *assignmentLoop) Now() time.Time { return l.now }
+func (l *assignmentLoop) Dispatch(ctx context.Context, job agents.Assignment, publish func(context.Context, []byte) error) (bool, error) {
+	l.assignment = job
+	l.reply.Input = sha256.Sum256(job.Input)
+	raw, err := json.Marshal(l.reply)
+	if err != nil {
+		return false, err
+	}
+	return true, publish(ctx, raw)
+}
+
+func (l *assignmentLoop) CommitSourcePage(
+	_ context.Context, _ domain.PrincipalID, cmd application.CommitSourcePage,
+) (application.SourcePage, error) {
+	l.commits = append(l.commits, cmd)
+	return application.SourcePage{Progress: contract.Progress{Through: l.reply.Through}}, nil
+}
+
+func TestDelegationChecksGrantDeadlineAndPageBeforeCommit(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	row, g, w := hostWindow(c)
+	host := HostProfiles{profiles: map[agents.Grant]externalProfile{g: row.Reader}}
+	_, r, err := host.resolve(g, windowBytes(c, w))
+	c.Assert(err, qt.IsNil)
+	profile, err := domain.ParseSourceAccessProfileID(g.Profile)
+	c.Assert(err, qt.IsNil)
+	r.Access = contract.Access{
+		Profile: profile, Engine: domain.EngineMCP, Host: "office", Identity: r.Source.Account, Capability: domain.CapabilitySearch,
+	}
+	loop := &assignmentLoop{now: w.Until, reply: readReceipt{
+		Through: w.Until, Coverage: contract.CoveragePartial, SourceCalls: 1,
+		Answer: externalAnswer{Version: 1, Account: w.Account, Resource: g.Resource, Truncated: new(bool), Items: []externalItem{}},
+	}}
+	run, err := domain.ParseSourceRunID("ac790051-988f-4f5c-bb29-94603e010da8")
+	c.Assert(err, qt.IsNil)
+	d := &delegated{engine: domain.EngineMCP, broker: loop}
+	s := &scan{
+		c: &Collector{cfg: Config{Core: loop, Clock: loop}}, adapter: d, access: r.Access, revision: 7, profileRevision: 5,
+		job: Job{Connection: r.Source.Connection, Resource: g.Resource, ScheduleRevision: 4, Run: application.SourceRun{
+			ID: run, Generation: 3, LeaseUntil: loop.now.Add(time.Hour),
+		}},
+	}
+	progress := contract.Progress{}.Begin(loop.now, contract.DefaultWindow())
+	for _, change := range []func(*contract.Request){
+		func(req *contract.Request) { req.Access.Host = "local" },
+		func(req *contract.Request) { req.Access.Identity = "different" },
+		func(req *contract.Request) { req.Access.Capability = domain.CapabilityFullScan },
+		func(req *contract.Request) { req.Cursor = "second" },
+	} {
+		bad := r
+		change(&bad)
+		_, err = d.collect(t.Context(), s, progress, bad)
+		c.Assert(contract.ClassOf(err), qt.Equals, contract.ClassAccessDenied)
+	}
+	c.Assert(loop.assignment.Host, qt.Equals, "")
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	next, err := d.collect(ctx, s, progress, r)
+	c.Assert(err, qt.IsNil)
+	c.Assert(next.Through, qt.Equals, w.Until)
+	c.Assert(loop.assignment.Grant, qt.Equals, g)
+	c.Assert(loop.assignment.Host, qt.Equals, r.Access.Host)
+	c.Assert(loop.assignment.Until, qt.Equals, loop.now.Add(2*time.Minute))
+	c.Assert(loop.assignment.Run, qt.Equals, run.String())
+	c.Assert(loop.assignment.Generation, qt.Equals, int64(3))
+	c.Assert(loop.assignment.Revision, qt.Equals, int64(7))
+	c.Assert(host.Check(g, loop.assignment.Input), qt.IsNil)
+	cancel()
+	c.Assert(loop.assignment.Check(t.Context()), qt.ErrorIs, context.Canceled)
+	c.Assert(loop.commits, qt.HasLen, 1)
+	c.Assert(*loop.commits[0].Remote, qt.Equals, application.RemoteLease{
+		Run: run, ScheduleRevision: 4, Generation: 3, Deadline: loop.assignment.Until, ConnectionRevision: 7, ProfileRevision: 5,
+	})
+	c.Assert(s.out.Selective, qt.IsTrue)
+	s.job.Run.LeaseUntil = loop.now.Add(time.Second)
+	loop.reply.SourceCalls = 0
+	_, err = d.collect(t.Context(), s, progress, r)
+	c.Assert(contract.ClassOf(err), qt.Equals, contract.ClassMalformed)
+	c.Assert(loop.assignment.Until, qt.Equals, s.job.Run.LeaseUntil)
+	c.Assert(loop.commits, qt.HasLen, 1)
+	d.engine = domain.EngineAgentCLI
+	r.Access.Capability = domain.CapabilityModelAssisted
+	_, err = d.collect(t.Context(), s, progress, r)
+	c.Assert(contract.ClassOf(err), qt.Equals, contract.ClassAccessDenied)
+	c.Assert(loop.commits, qt.HasLen, 1)
 }

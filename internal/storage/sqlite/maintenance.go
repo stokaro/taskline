@@ -309,7 +309,7 @@ type backupFile struct {
 // rebuild cleared, or "".
 func (s *Store) copyTo(ctx context.Context, path string) (string, error) {
 	if s.installation != "" {
-		return s.logicalSnapshot(ctx, path, "")
+		return s.logicalSnapshot(ctx, path, recoveryImage)
 	}
 	conn, err := s.writer.Conn(ctx)
 	if err != nil {
@@ -323,13 +323,27 @@ func (s *Store) copyTo(ctx context.Context, path string) (string, error) {
 	if err != nil {
 		return "", errx.Wrap("copy the database", err)
 	}
-	err = toSingleFile(ctx, uri)
-	if err != nil {
+	return finishImage(ctx, path, recoveryImage)
+}
+
+type imageKind uint8
+
+const (
+	recoveryImage imageKind = iota
+	returnImage
+)
+
+// Both physical and logical backups must be self-contained before the
+// caller publishes them. Only a reverse conversion keeps the generation.
+func finishImage(ctx context.Context, path string, kind imageKind) (string, error) {
+	uri := fileURI(path, nil)
+	if err := toSingleFile(ctx, uri); err != nil {
 		return "", err
 	}
-	err = unopened(ctx, uri)
-	if err != nil {
-		return "", err
+	if kind == recoveryImage {
+		if err := unopened(ctx, uri); err != nil {
+			return "", err
+		}
 	}
 	rebuilt, err := verifyBackup(ctx, path)
 	if err != nil {

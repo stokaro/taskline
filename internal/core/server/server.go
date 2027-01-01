@@ -198,10 +198,9 @@ func (cfg Config) serveNetwork(ctx context.Context, cert tls.Certificate, handle
 	case <-ctx.Done():
 		return drain(ctx, srv, serving)
 	case err = <-agentsDone:
-		if err == nil && ctx.Err() != nil {
-			return drain(ctx, srv, serving)
-		}
-		return errors.Join(err, srv.Close(), <-serving)
+		// A stopped worker listener ends the service. In-flight web requests
+		// get the same bounded shutdown even if the worker failed first.
+		return errors.Join(err, drain(ctx, srv, serving))
 	case err = <-serving:
 		err = errors.Join(err, srv.Close())
 	case err = <-done:

@@ -42,7 +42,11 @@ func (s *Store) StagePostgres(ctx context.Context, cfg postgres.Config, installa
 		return stepErr
 	}
 	target := Store{writer: db}
-	return target.update(ctx, func(tx *sql.Tx) error {
+	return target.installPostgres(ctx, source, installation)
+}
+
+func (s *Store) installPostgres(ctx context.Context, source *sql.Tx, installation string) error {
+	return s.update(ctx, func(tx *sql.Tx) error {
 		if e := postgres.Install(ctx, tx, installation); e != nil {
 			return e
 		}
@@ -53,22 +57,33 @@ func (s *Store) StagePostgres(ctx context.Context, cfg postgres.Config, installa
 // OpenPostgres uses the existing record decoders, transaction and command
 // ports. No network connection is attempted by a local desktop.
 func OpenPostgres(ctx context.Context, opts Options, cfg postgres.Config, installation string) (*Store, error) {
+	return openPostgres(ctx, opts, installation, cfg.BoundPool, postgres.Verify)
+}
+
+// Bind the reader and writer to the same installation. Keep the physical
+// layout check separate from the logical schema and restore checks.
+func openPostgres(ctx context.Context, opts Options, installation string,
+	bind func(postgres.Mode, string) (*sql.DB, error), verify func(context.Context, *sql.Tx, string) error,
+) (*Store, error) {
 	migs, err := migrations.All()
 	if err != nil {
 		return nil, err
 	}
-	db, err := cfg.BoundPool(postgres.Writer, installation)
+	db, err := bind(postgres.Writer, installation)
 	if err != nil {
 		return nil, err
 	}
-	s := &Store{writer: db, clock: opts.Clock, maxSchema: len(migs), running: map[*running]struct{}{}, installation: installation}
+	s := &Store{
+		writer: db, clock: opts.Clock, maxSchema: len(migs), running: map[*running]struct{}{},
+		installation: installation, verifyLayout: verify,
+	}
 	if opts.HighWaterMark != "" {
 		s.mark = &markFile{path: filepath.Clean(opts.HighWaterMark)}
 	}
 	if stepErr := s.initPostgres(ctx, opts, migs); stepErr != nil {
 		return nil, errors.Join(stepErr, db.Close())
 	}
-	s.reader, err = cfg.BoundPool(postgres.Reader, installation)
+	s.reader, err = bind(postgres.Reader, installation)
 	if err != nil {
 		return nil, errors.Join(err, db.Close())
 	}
@@ -100,7 +115,7 @@ func (s *Store) initPostgres(ctx context.Context, opts Options, migs []migration
 
 func (s *Store) checkPostgres(ctx context.Context) error {
 	return s.update(ctx, func(tx *sql.Tx) error {
-		if stepErr := postgres.Verify(ctx, tx, s.installation); stepErr != nil {
+		if stepErr := s.verifyLayout(ctx, tx, s.installation); stepErr != nil {
 			return stepErr
 		}
 		var registered bool
@@ -115,7 +130,7 @@ func (s *Store) checkPostgres(ctx context.Context) error {
 // logicalSnapshot builds an ordinary SQLite recovery image for the
 // existing snapshot, replica and verification paths. PostgreSQL readers
 // keep a stable view during the copy, without blocking the command writer.
-func (s *Store) logicalSnapshot(ctx context.Context, path, preserve string) (string, error) {
+func (s *Store) logicalSnapshot(ctx context.Context, path string, kind imageKind) (string, error) {
 	opts := Options{Path: path, Clock: s.clock, BuildID: "postgres-snapshot"}
 	db, err := openPool(ctx, opts, url.Values{"_txlock": {"immediate"}}, 1)
 	if err != nil {
@@ -125,20 +140,7 @@ func (s *Store) logicalSnapshot(ctx context.Context, path, preserve string) (str
 	if stepErr := errors.Join(s.snapshotRows(ctx, opts, &target), db.Close()); stepErr != nil {
 		return "", stepErr
 	}
-	uri := fileURI(path, nil)
-	if stepErr := toSingleFile(ctx, uri); stepErr != nil {
-		return "", stepErr
-	}
-	if preserve == "" {
-		if stepErr := unopened(ctx, uri); stepErr != nil {
-			return "", stepErr
-		}
-	}
-	rebuilt, err := verifyBackup(ctx, path)
-	if err != nil {
-		return "", err
-	}
-	return rebuilt, syncPath(path)
+	return finishImage(ctx, path, kind)
 }
 
 func (s *Store) snapshotRows(ctx context.Context, opts Options, target *Store) (err error) {
@@ -154,7 +156,7 @@ func (s *Store) snapshotRows(ctx context.Context, opts Options, target *Store) (
 		return err
 	}
 	defer func() { err = finish(source, err) }()
-	if stepErr := postgres.Verify(ctx, source, s.installation); stepErr != nil {
+	if stepErr := s.verifyLayout(ctx, source, s.installation); stepErr != nil {
 		return stepErr
 	}
 	return target.update(ctx, func(tx *sql.Tx) error {
@@ -195,6 +197,6 @@ func (s *Store) ReturnImage(ctx context.Context, path string) error {
 	if closeErr := f.Close(); closeErr != nil {
 		return closeErr
 	}
-	_, err = s.logicalSnapshot(ctx, path, s.installation)
+	_, err = s.logicalSnapshot(ctx, path, returnImage)
 	return err
 }

@@ -46,21 +46,21 @@ func (e *Engine) Sync(ctx context.Context) error {
 	if e.state.Snapshot == "" {
 		return err
 	}
-	switch {
-	case errors.Is(err, remote.ErrAccess):
+	if errors.Is(err, remote.ErrAccess) {
 		return errors.Join(err, e.revoke())
-	case errors.Is(err, remote.ErrAuthority):
+	}
+	if errors.Is(err, remote.ErrAuthority) {
 		// Once observed, refuse local scheduling and replay even if the
 		// durable fence cannot be written (for example, on a full disk).
 		e.state.Stop = "authority_changed"
 		return errors.Join(err, e.save(e.state))
-	case err != nil:
-		return err
-	default:
-		next := e.state
-		next.LastSync = e.cfg.Clock.Now()
-		return e.save(next)
 	}
+	if err != nil {
+		return err
+	}
+	next := e.state
+	next.LastSync = e.cfg.Clock.Now()
+	return e.save(next)
 }
 
 func (e *Engine) sync(ctx context.Context) error {

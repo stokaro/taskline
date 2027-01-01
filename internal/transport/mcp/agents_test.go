@@ -36,6 +36,23 @@ func TestAgentAdminBridge(t *testing.T) {
 			return ipc.AgentResult(result), err
 		}
 		b := startAt(c, core, rev)
+		b.list(c)
+		list := resolve(c, b.tools["agents_list"].InputSchema)
+		statusSchema := resolve(c, b.tools["agents_status"].InputSchema)
+		c.Assert(list.Validate(map[string]any{}), qt.IsNil)
+		c.Assert(list.Validate(map[string]any{"id": chanID}), qt.IsNotNil)
+		c.Assert(statusSchema.Validate(map[string]any{}), qt.IsNotNil)
+		c.Assert(statusSchema.Validate(map[string]any{"id": chanID}), qt.IsNil)
+		for _, action := range []string{"list", "status", "create", "reset", "disable", "enable", "delete"} {
+			tool := b.tools["agents_"+action]
+			var advertised struct {
+				Properties map[string]any `json:"properties"`
+			}
+			c.Assert(json.Unmarshal(mustJSON(c, tool.OutputSchema), &advertised), qt.IsNil)
+			_, issues := advertised.Properties["token"]
+			c.Assert(issues, qt.Equals, action == "create" || action == "reset", qt.Commentf("output of %s", action))
+			c.Assert(tool.Annotations.ReadOnlyHint, qt.Equals, action == "list" || action == "status")
+		}
 		created := ok[ipc.AgentResult](c, b, "agents_create", map[string]any{"name": "Travel", "grants": []agents.Grant{{
 			Profile: chanID, Connection: chanOrgID, Capability: "delta", Resource: "project",
 		}}})

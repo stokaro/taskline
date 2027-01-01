@@ -146,6 +146,7 @@ type Info struct {
 // Store is an open SQLite store.
 type Store struct {
 	installation string // populated only for a converted PostgreSQL authority
+	verifyLayout func(context.Context, *sql.Tx, string) error
 	writer       *sql.DB
 	reader       *sql.DB
 	info         Info

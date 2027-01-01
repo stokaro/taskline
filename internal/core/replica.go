@@ -26,6 +26,10 @@ import (
 // ConnectReplica provisions a new device cache. The credential enters on
 // stdin, never through an argument, a preferences file or the journal.
 func ConnectReplica(ctx context.Context, dir, origin, server string, in io.Reader) error {
+	return connectReplica(ctx, dir, origin, server, in, defaultSecrets)
+}
+
+func connectReplica(ctx context.Context, dir, origin, server string, in io.Reader, open func() (secrets.Store, error)) error {
 	if !filepath.IsAbs(dir) || server == "" {
 		return errors.New("pass an absolute cache directory and server ID")
 	}
@@ -33,7 +37,7 @@ func ConnectReplica(ctx context.Context, dir, origin, server string, in io.Reade
 	if err != nil {
 		return err
 	}
-	store, err := defaultSecrets()
+	store, err := open()
 	if err != nil {
 		return err
 	}
