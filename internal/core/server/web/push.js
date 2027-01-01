@@ -33,6 +33,8 @@ async function unsubscribeLocal() {
 }
 export async function disableBrowser() {
     const id = device(false);
+    if (!id && !supported())
+        return;
     // Losing the session or the network must not suppress local removal.
     const [local, remote] = await Promise.allSettled([
         unsubscribeLocal(), id ? pushCommand({ action: "remove", device: id }) : Promise.resolve()
