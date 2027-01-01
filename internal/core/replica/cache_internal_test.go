@@ -86,6 +86,11 @@ func TestPrivateBootstrap(t *testing.T) {
 	entries, err := os.ReadDir(cfg.Dir)
 	c.Assert(err, qt.IsNil)
 	c.Assert(entries, qt.HasLen, 0)
+	// A device lock is allowed at bootstrap, but a second store is not.
+	c.Assert(os.WriteFile(filepath.Join(cfg.Dir, "core.lock"), nil, 0o600), qt.IsNil)
+	stage, err := prepare(cfg.Dir)
+	c.Assert(err, qt.IsNil)
+	c.Assert(stage.Discard(), qt.IsNil)
 	c.Assert(os.WriteFile(filepath.Join(cfg.Dir, "taskline.sqlite"), []byte("existing"), 0o600), qt.IsNil)
 	_, err = Connect(t.Context(), cfg, "server")
 	c.Assert(err, qt.IsNotNil)

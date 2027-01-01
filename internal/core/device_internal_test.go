@@ -14,6 +14,7 @@ import (
 	qt "github.com/frankban/quicktest"
 
 	"github.com/stokaro/taskline/internal/agents"
+	"github.com/stokaro/taskline/internal/application"
 	"github.com/stokaro/taskline/internal/config"
 	"github.com/stokaro/taskline/internal/core/replica"
 	"github.com/stokaro/taskline/internal/platform/clock"
@@ -178,4 +179,26 @@ func TestRegisteredConversionHoldsOwnerLock(t *testing.T) {
 	c.Assert(err, qt.IsNil)
 	c.Cleanup(func() { c.Check(lock.Release(), qt.IsNil) })
 	c.Assert(read(opts.ServerID), qt.IsNotNil)
+}
+
+func TestOnlyAuthorityDerivesTheSameIDsAsAnOfflineDevice(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	var desktop, server Options
+	var localCfg, remoteCfg application.Config
+	desktop.bindAuthority(&localCfg, sqlite.Info{})
+	c.Assert(localCfg.ReplicaIDs, qt.IsNil)
+	server.ServerID = "primary"
+	server.bindAuthority(&remoteCfg, sqlite.Info{})
+	c.Assert(remoteCfg.ReplicaIDs, qt.IsNotNil)
+	const key = "job-identity"
+	offline := replica.PlanIDs(key)
+	online := remoteCfg.ReplicaIDs(key)
+	for range 3 {
+		expected, err := offline.NewUUID()
+		c.Assert(err, qt.IsNil)
+		actual, err := online.NewUUID()
+		c.Assert(err, qt.IsNil)
+		c.Assert(actual, qt.Equals, expected)
+	}
 }

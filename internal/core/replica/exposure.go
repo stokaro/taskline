@@ -53,9 +53,7 @@ func (e *Engine) changes(ctx context.Context, cmd remote.Command) (any, error) {
 		next.Seen = append(next.Seen, x)
 	}
 	const recent = 512
-	if len(next.Seen) > recent {
-		next.Seen = next.Seen[len(next.Seen)-recent:]
-	}
+	next.Seen = next.Seen[max(0, len(next.Seen)-recent):]
 	if len(page.Changes) > 0 {
 		if err = e.save(next); err != nil {
 			return nil, e.storageError(err)

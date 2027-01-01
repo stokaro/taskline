@@ -17,6 +17,7 @@ import (
 	"github.com/stokaro/taskline/internal/platform/clock"
 	"github.com/stokaro/taskline/internal/platform/ids"
 	"github.com/stokaro/taskline/internal/platform/privfile"
+	"github.com/stokaro/taskline/internal/transport/local"
 	"github.com/stokaro/taskline/internal/transport/local/ipc"
 	"github.com/stokaro/taskline/internal/transport/remote"
 )
@@ -24,6 +25,7 @@ import (
 type cacheSession struct {
 	c      *qt.C
 	engine *Engine
+	actor  application.Actor
 	peer   *peer
 	cfg    Config
 	ws     string
@@ -34,7 +36,7 @@ func openSession(c *qt.C) *cacheSession {
 	cfg, p := fixture(c)
 	e, err := Connect(c.Context(), cfg, p.hello.ServerID)
 	c.Assert(err, qt.IsNil)
-	s := &cacheSession{c: c, engine: e, peer: p, cfg: cfg, ws: e.Workspace().String()}
+	s := &cacheSession{c: c, engine: e, actor: e.Owner(), peer: p, cfg: cfg, ws: e.Workspace().String()}
 	c.Cleanup(func() { c.Check(s.engine.Close(), qt.IsNil) })
 	return s
 }
@@ -45,6 +47,7 @@ func (s *cacheSession) restart() {
 	e, err := Open(s.c.Context(), s.cfg)
 	s.c.Assert(err, qt.IsNil)
 	s.engine = e
+	s.actor = e.Owner()
 }
 
 func (s *cacheSession) id() string {
@@ -63,7 +66,7 @@ func wireValue(c *qt.C, v any) jsontext.Value {
 
 func (s *cacheSession) invoke(method string, v any) (any, error) {
 	s.c.Helper()
-	return s.engine.Invoke(s.c.Context(), s.engine.Owner(), method, wireValue(s.c, v))
+	return s.engine.Invoke(s.c.Context(), s.actor, method, wireValue(s.c, v))
 }
 
 func (s *cacheSession) call(method string, v any) any {
@@ -171,6 +174,8 @@ func TestReopenAndRevokePrivateDevice(t *testing.T) {
 	c.Assert(s.engine.Sync(t.Context()), qt.ErrorIs, remote.ErrAccess)
 	c.Assert(s.engine.status().State, qt.Equals, denied)
 	c.Assert(s.engine.status().Pending, qt.Equals, 0)
+	_, err = s.invoke(ipc.MethodTasksGet, ipc.GetTaskParams{WorkspaceID: s.ws, ID: id})
+	c.Assert(err, qt.ErrorIs, application.ErrForbidden)
 	files, err := os.ReadDir(app)
 	c.Assert(err, qt.IsNil)
 	c.Assert(files, qt.HasLen, 1)
@@ -199,7 +204,7 @@ func TestCacheRejectsAnInsecureProjection(t *testing.T) {
 
 // Publish the local projection as the next synthetic server image. This
 // gives the next device a real command ledger, revisions and change feed.
-func (s *cacheSession) publish() {
+func (s *cacheSession) captureImage() {
 	s.c.Helper()
 	path := filepath.Join(s.c.TempDir(), "copy.sqlite")
 	db := s.engine.view.db
@@ -211,6 +216,11 @@ func (s *cacheSession) publish() {
 	s.c.Assert(err, qt.IsNil)
 	s.peer.seq = m.ChangeSeqs[s.ws]
 	s.peer.image = image
+}
+
+func (s *cacheSession) publish() {
+	s.c.Helper()
+	s.captureImage()
 	for i := range s.engine.state.Queue {
 		q := s.engine.state.Queue[i]
 		s.c.Assert(s.engine.record(q, nil), qt.IsNil)
@@ -229,6 +239,8 @@ func TestSnapshotRetainsOriginalRevisionReceipts(t *testing.T) {
 	c := qt.New(t)
 	s := openSession(c)
 	id := s.create()
+	creation := s.engine.state.Queue[0]
+	original := creation.Command.Params.Clone()
 	link := ipc.AddTaskLinkParams{
 		WorkspaceID: s.ws, IdempotencyKey: s.id(), TaskID: id, ID: s.id(),
 		Kind: "external_url", Target: "https://example.org/",
@@ -237,6 +249,11 @@ func TestSnapshotRetainsOriginalRevisionReceipts(t *testing.T) {
 	c.Assert(s.engine.status().State, qt.Equals, "pending")
 	s.publish()
 	s.restart()
+	// No guard was inferred for creation. Replaying it must not inject a zero revision.
+	_, handled, retryErr := s.engine.retry(t.Context(), &creation)
+	c.Assert(retryErr, qt.IsNil)
+	c.Assert(handled, qt.IsTrue)
+	c.Assert(creation.Command.Params, qt.DeepEquals, original)
 	c.Assert(s.engine.state.Inferred[link.IdempotencyKey], qt.Equals, int64(1))
 	result, ok := s.call(ipc.MethodTasksAddLink, link).(ipc.MutationResult)
 	c.Assert(ok, qt.IsTrue)
@@ -261,7 +278,7 @@ func TestConflictingEditsSurviveRestartAndResolution(t *testing.T) {
 	remoteCache, err := Connect(t.Context(), other, s.peer.hello.ServerID)
 	c.Assert(err, qt.IsNil)
 	c.Cleanup(func() { c.Check(remoteCache.Close(), qt.IsNil) })
-	second := &cacheSession{c: c, engine: remoteCache, peer: s.peer, ws: s.ws, cfg: other}
+	second := &cacheSession{c: c, engine: remoteCache, actor: remoteCache.Owner(), peer: s.peer, ws: s.ws, cfg: other}
 	draft := s.edit(id, "Local", 1)
 	s.call(ipc.MethodTasksUpdate, draft)
 	second.call(ipc.MethodTasksUpdate, s.edit(id, "Remote", 1))
@@ -281,8 +298,10 @@ func TestConflictingEditsSurviveRestartAndResolution(t *testing.T) {
 	_, err = s.invoke(ipc.MethodReplicaResolve, r)
 	c.Assert(err, qt.ErrorIs, application.ErrForbidden)
 	r.Revision = 2
-	s.call(ipc.MethodReplicaResolve, r)
-	c.Assert(s.engine.status().Pending, qt.Equals, 1)
+	resolved, ok := s.call(ipc.MethodReplicaResolve, r).(ipc.ReplicaStatus)
+	c.Assert(ok, qt.IsTrue)
+	c.Assert(resolved, qt.DeepEquals, s.engine.status())
+	c.Assert(resolved.Pending, qt.Equals, 1)
 	c.Assert(s.engine.state.Queue[0].Supersedes, qt.Equals, draft.IdempotencyKey)
 	s.restart()
 	detail, ok := s.call(ipc.MethodTasksGet, ipc.GetTaskParams{WorkspaceID: s.ws, ID: id}).(ipc.TaskDetail)
@@ -353,7 +372,7 @@ func TestIndependentFieldsRebaseOnANewerSnapshot(t *testing.T) {
 	e, err := Connect(t.Context(), other, s.peer.hello.ServerID)
 	c.Assert(err, qt.IsNil)
 	c.Cleanup(func() { c.Check(e.Close(), qt.IsNil) })
-	second := &cacheSession{c: c, engine: e, peer: s.peer, ws: s.ws, cfg: other}
+	second := &cacheSession{c: c, engine: e, actor: e.Owner(), peer: s.peer, ws: s.ws, cfg: other}
 	draft := s.edit(id, "Local", 1)
 	s.call(ipc.MethodTasksUpdate, draft)
 	second.call(ipc.MethodTasksUpdate, ipc.UpdateTaskParams{
@@ -391,6 +410,12 @@ func TestExposureRetentionAndQueueBoundaries(t *testing.T) {
 	c.Assert(s.engine.status().State, qt.Equals, "pending")
 	s.engine.state.Queue = append(s.engine.state.Queue, proposal{})
 	c.Assert(s.engine.status().State, qt.Equals, "storage_unavailable")
+	_, fullErr := s.invoke(ipc.MethodTasksUpdate, s.edit(id, "No space", 1))
+	c.Assert(fullErr, qt.ErrorIs, local.ErrReplicaUnavailable)
+	c.Assert(s.engine.state.Queue, qt.HasLen, maxQueue)
+	unchanged, ok := s.call(ipc.MethodTasksGet, ipc.GetTaskParams{WorkspaceID: s.ws, ID: id}).(ipc.TaskDetail)
+	c.Assert(ok, qt.IsTrue)
+	c.Assert(unchanged.Title, qt.Equals, "First")
 
 	// Legacy clients may submit opaque idempotency keys instead of UUIDs.
 	cmd := remote.Command{Method: ipc.MethodTasksCreate, Params: jsontext.Value(`{"idempotency_key":"old-device-command"}`)}
@@ -403,4 +428,57 @@ func TestExposureRetentionAndQueueBoundaries(t *testing.T) {
 	c.Assert(json.Unmarshal(first.Params, &created), qt.IsNil)
 	c.Assert(created.ID, qt.HasLen, 36)
 	c.Assert(created.IdempotencyKey, qt.Equals, "old-device-command")
+}
+
+func TestNoReceiptWriteForAnEmptyChangePage(t *testing.T) {
+	c := qt.New(t)
+	s := openSession(c)
+	id := s.create()
+	query := ipc.ContextChangesParams{WorkspaceID: s.ws, TaskID: id}
+	// The projection is readable, but further writes to the journal fail.
+	s.engine.cfg.Dir = filepath.Join(s.cfg.Dir, "missing", "journal")
+	page, ok := s.call(ipc.MethodContextChanges, query).(ipc.ContextChangesResult)
+	c.Assert(ok, qt.IsTrue)
+	c.Assert(page.Changes, qt.HasLen, 0)
+	c.Assert(s.engine.failed, qt.IsFalse)
+}
+
+func TestSeenScopesAndExactChangeMembership(t *testing.T) {
+	c := qt.New(t)
+	const workspace = "home"
+	const task = "read"
+	x := exposure{Query: ipc.ContextChangesParams{WorkspaceID: workspace, TaskID: task, After: 6, Limit: 1}, ID: 7}
+	mark := ipc.MarkContextSeenParams{WorkspaceID: workspace, TaskID: task, ChangeIDs: []int64{x.ID}}
+	for _, method := range []string{ipc.MethodContextMarkSeen, ipc.MethodContextFeedback} {
+		q := proposal{Command: remote.Command{Method: method, Params: wireValue(c, mark)}}
+		c.Assert(q.bindShown([]exposure{x}), qt.IsNil)
+		c.Assert(q.Shown, qt.DeepEquals, []exposure{x})
+		for _, change := range []func(*exposure){
+			func(e *exposure) { e.Query.WorkspaceID = "other" },
+			func(e *exposure) { e.Query.GroupID = "different" },
+			func(e *exposure) { e.Query.TaskID = "other" },
+			func(e *exposure) { e.ID++ },
+		} {
+			wrong := x
+			change(&wrong)
+			c.Assert(q.bindShown([]exposure{wrong}), qt.ErrorIs, application.ErrForbidden)
+		}
+		q.Command.Params = jsontext.Value("{")
+		c.Assert(q.bindShown([]exposure{x}), qt.IsNotNil)
+	}
+	page := ipc.ContextChangesResult{Changes: []ipc.ContextChange{{ID: 7}, {ID: 8}}}
+	c.Assert(x.matches(page), qt.IsFalse)
+	page.Changes = page.Changes[:1]
+	c.Assert(x.matches(page), qt.IsTrue)
+	page.Changes[0].Statement.Item.Revision++
+	c.Assert(x.matches(page), qt.IsFalse)
+}
+
+func TestSnapshotDirectoryMustStillExistAtSync(t *testing.T) {
+	c := qt.New(t)
+	dir := t.TempDir()
+	c.Assert(os.Mkdir(cacheDir(dir), privfile.DirMode), qt.IsNil)
+	c.Assert(syncSnapshotDir(dir), qt.IsNil)
+	c.Assert(os.Remove(cacheDir(dir)), qt.IsNil)
+	c.Assert(syncSnapshotDir(dir), qt.ErrorIs, fs.ErrNotExist)
 }

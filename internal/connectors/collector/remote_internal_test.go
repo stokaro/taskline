@@ -17,6 +17,7 @@ import (
 	"github.com/stokaro/taskline/internal/application"
 	"github.com/stokaro/taskline/internal/connectors/contract"
 	"github.com/stokaro/taskline/internal/domain"
+	"github.com/stokaro/taskline/internal/platform/installedcli"
 )
 
 func hostWindow(c *qt.C) (binding, agents.Grant, readWindow) {
@@ -241,4 +242,33 @@ func TestDelegationChecksGrantDeadlineAndPageBeforeCommit(t *testing.T) {
 	_, err = d.collect(t.Context(), s, progress, r)
 	c.Assert(contract.ClassOf(err), qt.Equals, contract.ClassAccessDenied)
 	c.Assert(loop.commits, qt.HasLen, 1)
+}
+
+func TestHostAdvertisesBothCapabilitiesAndBindsTheExactBudget(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	row, g, w := hostWindow(c)
+	cli := row
+	cli.Profile = "ac790051-988f-4f5c-bb29-94603e010da6"
+	cli.Reader.Budget = "ac790051-988f-4f5c-bb29-94603e010da7"
+	cli.Reader.CLI = &installedcli.Profile{
+		Engine: "claude", Version: "1.2.3", Home: t.TempDir(), Executable: filepath.Join(t.TempDir(), "selector"),
+	}
+	path := filepath.Join(t.TempDir(), "bindings.json")
+	c.Assert(os.WriteFile(path, windowBytes(c, []binding{cli, row}), 0o600), qt.IsNil)
+	h, err := LoadProfiles(path)
+	c.Assert(err, qt.IsNil)
+	c.Assert(h.Capabilities(), qt.DeepEquals, []string{g.Capability, string(domain.CapabilityModelAssisted)})
+	g.Capability = string(domain.CapabilityModelAssisted)
+	c.Assert(h.Check(g, windowBytes(c, w)), qt.ErrorIs, agents.ErrDenied)
+	g.Profile = cli.Profile
+	w.Budget = agents.Budget{Credential: cli.Reader.Budget, Engine: "claude"}
+	c.Assert(h.Check(g, windowBytes(c, w)), qt.IsNil)
+	wrong := w
+	wrong.Budget.Engine = "codex"
+	c.Assert(h.Check(g, windowBytes(c, wrong)), qt.ErrorIs, agents.ErrDenied)
+	wrong = w
+	wrong.Budget.Credential = row.Profile
+	_, err = h.Execute(t.Context(), g, windowBytes(c, wrong))
+	c.Assert(err, qt.ErrorIs, agents.ErrDenied)
 }

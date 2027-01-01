@@ -119,6 +119,16 @@ func Origin(dir string) (string, error) {
 	return j.Origin, err
 }
 
+// Leave room for remote conflict details and receipts even when new
+// commands have filled the offline queue.
+func fitsJournal(size, previous, next int) bool {
+	limit := maxState
+	if next > previous {
+		limit -= 4 << 20
+	}
+	return size <= limit
+}
+
 func (e *Engine) save(next journal) error {
 	if e.failed {
 		return errors.New("device queue unavailable")
@@ -127,7 +137,7 @@ func (e *Engine) save(next journal) error {
 	if err != nil {
 		return err
 	}
-	if len(b) > maxState || (len(next.Queue) > len(e.state.Queue) && len(b) > maxState-(4<<20)) {
+	if !fitsJournal(len(b), len(e.state.Queue), len(next.Queue)) {
 		return errors.New("device queue is full")
 	}
 	staged, err := privfile.Stage(e.cfg.Dir, file, b)

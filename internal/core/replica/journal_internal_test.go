@@ -215,3 +215,32 @@ func TestCreateKeysAreStableAfterNormalization(t *testing.T) {
 		c.Assert(err, qt.IsNotNil)
 	}
 }
+
+func TestFullJournalReservesRoomToRecordResults(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	c.Assert(fitsJournal(60<<20, 3, 4), qt.IsTrue)
+	c.Assert(fitsJournal((60<<20)+1, 3, 4), qt.IsFalse)
+	for _, n := range []int{2, 3} {
+		c.Assert(fitsJournal(64<<20, 3, n), qt.IsTrue)
+		c.Assert(fitsJournal((64<<20)+1, 3, n), qt.IsFalse)
+	}
+}
+
+func TestAmbiguousReplyKeepsTheOriginalRequest(t *testing.T) {
+	c := qt.New(t)
+	q := offlineCommand("op", pending)
+	e := &Engine{cfg: Config{Dir: t.TempDir()}, state: journal{Queue: []proposal{q}}}
+	c.Assert(e.preflight(t.Context(), remote.Hello{}, &q), qt.IsNil)
+	c.Assert(q.Phase, qt.Equals, sent)
+	c.Assert(e.state.Refresh, qt.IsFalse)
+	c.Assert(e.state.Queue[0].Phase, qt.Equals, sent)
+	reply := new(local.CallError)
+	c.Assert(e.record(q, reply), qt.ErrorIs, reply)
+	c.Assert(e.state.Queue[0], qt.DeepEquals, q)
+	c.Assert(e.state.Refresh, qt.IsFalse)
+	// The next send must not rebind the request to newer context.
+	e.failed = true
+	c.Assert(e.preflight(t.Context(), remote.Hello{}, &q), qt.IsNil)
+	c.Assert(e.state.Queue[0], qt.DeepEquals, q)
+}

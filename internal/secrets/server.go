@@ -104,13 +104,17 @@ func (v *vault) read() (*Memory, error) {
 	return store, nil
 }
 
-func (v *vault) write(store *Memory) (err error) {
+func (v *vault) write(store *Memory) error {
 	plain, err := json.Marshal(store.values)
 	if err != nil {
 		return ErrUnavailable
 	}
 	defer clear(plain)
 	data := v.aead.Seal(nil, nil, plain, v.label) // #nosec G407 -- NewGCMWithRandomNonce generates the nonce and requires nil here.
+	return v.publish(data)
+}
+
+func (v *vault) publish(data []byte) (err error) {
 	if len(data) > vaultLimit {
 		return ErrUnavailable
 	}
