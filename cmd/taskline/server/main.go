@@ -33,13 +33,14 @@ func execute(args []string, out io.Writer) error {
 
 func run(ctx context.Context, args []string, out io.Writer) error {
 	if len(args) == 0 {
-		return errors.New("usage: taskline-server init|rotate|reader|check|serve|health|backup|transfer [options]")
+		return errors.New("usage: taskline-server init|rotate|reader|check|serve|health|backup|restore|transfer [options]")
 	}
 	if args[0] == "transfer" {
 		return move(ctx, args[1:], out)
 	}
 	flags := flag.NewFlagSet(args[0], flag.ContinueOnError)
 	data := flags.String("data", "", "absolute path of the private installation directory")
+	input := flags.String("in", "", "absolute backup path for offline restore")
 	backup := flags.String("out", "", "new absolute backup path on the server")
 	var cfg server.Config
 	flags.StringVar(&cfg.Runtime, "runtime", "", "absolute runtime directory")
@@ -69,6 +70,8 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		return cfg.Check()
 	case "serve":
 		return cfg.Serve(ctx)
+	case "restore":
+		return restore(ctx, cfg, *input, out)
 	case "health", "backup":
 		return inspect(ctx, cfg, args[0], *backup, out)
 	default:

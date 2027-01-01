@@ -26,6 +26,7 @@ const (
 )
 
 const (
+	registering = "registering"
 	offered     = "offered"
 	frozen      = "frozen"
 	prepared    = "prepared"

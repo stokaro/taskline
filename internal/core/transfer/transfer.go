@@ -67,6 +67,9 @@ func (c Command) Run(ctx context.Context) (result any, err error) {
 		return nil, err
 	}
 	m.self = Endpoint{Key: public(m.key), Server: c.Server}
+	if queueErr := m.checkLocalQueue(); queueErr != nil {
+		return nil, queueErr
+	}
 	return m.apply(ctx)
 }
 
@@ -161,8 +164,9 @@ func blocked(r Receipt) error {
 
 // Binding is the only identity that may serve the installation.
 type Binding struct {
-	StoreID string
-	Epoch   int64
+	register bool
+	StoreID  string
+	Epoch    int64
 }
 
 // Guard must run under the instance lock before starting a writer.
@@ -174,13 +178,13 @@ func Guard(dir, server string) (Binding, error) {
 	switch r.Phase {
 	case "":
 		return Binding{}, nil
-	case active:
+	case registering, active:
 		if r.Plan.Target.Server == server {
-			return Binding{r.Plan.Manifest.StoreID, r.Plan.Epoch + 1}, nil
+			return Binding{StoreID: r.Plan.Manifest.StoreID, Epoch: r.Plan.Epoch + 1, register: r.Phase == registering}, nil
 		}
 	case aborted:
 		if r.Plan.Source.Server == server {
-			return Binding{r.Plan.Manifest.StoreID, r.Plan.Epoch}, nil
+			return Binding{StoreID: r.Plan.Manifest.StoreID, Epoch: r.Plan.Epoch}, nil
 		}
 	}
 	return Binding{}, blocked(r)
@@ -188,7 +192,8 @@ func Guard(dir, server string) (Binding, error) {
 
 // Match prevents an older copy from being opened under an activated binding.
 func (b Binding) Match(info sqlite.Info) error {
-	if (b.StoreID == "" && info.AuthorityEpoch > 1) || (b.StoreID != "" && (b.StoreID != info.StoreID || b.Epoch != info.AuthorityEpoch)) {
+	if b.register || (b.StoreID == "" && info.AuthorityEpoch > 1) ||
+		(b.StoreID != "" && (b.StoreID != info.StoreID || b.Epoch != info.AuthorityEpoch)) {
 		return errors.New("wrong workspace authority; check transfer status")
 	}
 	return nil

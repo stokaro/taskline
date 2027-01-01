@@ -8,9 +8,13 @@ import (
 	"io"
 	"path/filepath"
 
+	"github.com/stokaro/taskline/internal/config"
+	"github.com/stokaro/taskline/internal/core"
 	"github.com/stokaro/taskline/internal/core/server"
 	"github.com/stokaro/taskline/internal/core/transfer"
 	"github.com/stokaro/taskline/internal/platform/buildinfo"
+	"github.com/stokaro/taskline/internal/platform/clock"
+	"github.com/stokaro/taskline/internal/platform/ids"
 )
 
 func move(ctx context.Context, args []string, out io.Writer) error {
@@ -55,4 +59,26 @@ func move(ctx context.Context, args []string, out io.Writer) error {
 		return err
 	}
 	return json.MarshalWrite(out, result)
+}
+
+func restore(ctx context.Context, cfg server.Config, path string, out io.Writer) error {
+	if !filepath.IsAbs(path) {
+		return errors.New("pass -in with an absolute backup path")
+	}
+	a, err := cfg.Directory.Access()
+	if err != nil {
+		return err
+	}
+	b, err := buildinfo.Current()
+	if err != nil {
+		return err
+	}
+	report, err := core.RestoreStore(ctx, core.RestoreOptions{
+		Paths:    config.Paths{DataDir: filepath.Join(string(cfg.Directory), "workspace"), RuntimeBase: cfg.Runtime},
+		ServerID: a.ServerID, BuildID: b.ID, Clock: clock.Real{}, IDs: ids.Random(), Backup: path,
+	})
+	if err != nil {
+		return err
+	}
+	return json.MarshalWrite(out, report)
 }

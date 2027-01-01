@@ -282,7 +282,7 @@ func TestRetiredCannotRestoreOrServe(t *testing.T) {
 			Paths: paths, Clock: clock.Real{}, IDs: ids.Random(),
 			ServerID: destination.Server, BuildID: "transfer-test", Backup: b.Snapshot,
 		})
-		c.Assert(restoreErr, qt.ErrorMatches, ".*(authority transfer|another authority).*")
+		c.Assert(restoreErr, qt.ErrorMatches, ".*(authority transfer|wrong workspace authority).*")
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
@@ -308,4 +308,89 @@ func shortRuntime(c *qt.C) string {
 	c.Assert(err, qt.IsNil)
 	c.Cleanup(func() { c.Check(os.RemoveAll(rt), qt.IsNil) })
 	return rt
+}
+
+func TestDetachedCopyCannotReplaceWorkspace(t *testing.T) {
+	c := qt.New(t)
+	a, b, other := newHost(t, ""), newHost(t, "server"), newHost(t, "")
+	original := a.task("create")
+	untouched := other.task("create")
+	a.moveTo(b, 1)
+	var ws string
+	copyPath := filepath.Join(t.TempDir(), "copy.sqlite")
+	b.online(func(client *local.Client) {
+		var result ipc.BackupResult
+		c.Assert(client.Call(t.Context(), ipc.MethodStoreBackup, ipc.StoreFileParams{Path: copyPath}, &result), qt.IsNil)
+		ws = client.Hello().Workspaces[0].ID
+	})
+	rt := shortRuntime(c)
+	restore := func(h host) error {
+		_, err := core.RestoreStore(t.Context(), core.RestoreOptions{
+			Paths: config.Paths{DataDir: h.Dir, RuntimeBase: rt}, Clock: clock.Real{}, IDs: ids.Random(),
+			ServerID: h.Server, BuildID: h.BuildID, Backup: copyPath,
+		})
+		return err
+	}
+	c.Assert(restore(other), qt.ErrorMatches, ".*wrong workspace authority.*")
+	other.online(func(client *local.Client) { c.Assert(client.Hello().Workspaces[0].ID, qt.Not(qt.Equals), ws) })
+	c.Assert(other.task("replay"), qt.DeepEquals, untouched)
+	c.Assert(restore(b), qt.IsNil)
+	c.Assert(b.task("replay"), qt.DeepEquals, original)
+}
+
+func TestServerFirstRequiresHandoff(t *testing.T) {
+	c := qt.New(t)
+	server, mac := newHost(t, "remote"), newHost(t, "")
+	original := server.task("create")
+	backup := filepath.Join(t.TempDir(), "copy.sqlite")
+	server.online(func(client *local.Client) {
+		var result ipc.BackupResult
+		c.Assert(client.Call(t.Context(), ipc.MethodStoreBackup, ipc.StoreFileParams{Path: backup}, &result), qt.IsNil)
+	})
+	_, err := core.RestoreStore(t.Context(), core.RestoreOptions{
+		Paths: config.Paths{DataDir: mac.Dir, RuntimeBase: shortRuntime(c)}, Clock: clock.Real{}, IDs: ids.Random(),
+		BuildID: mac.BuildID, Backup: backup,
+	})
+	c.Assert(err, qt.ErrorMatches, ".*wrong workspace authority.*")
+	_, err = os.Stat(filepath.Join(mac.Dir, core.StoreFile))
+	c.Assert(os.IsNotExist(err), qt.IsTrue)
+	server.moveTo(mac, 2)
+	c.Assert(mac.task("replay"), qt.DeepEquals, original)
+}
+
+func TestOutboxCannotFollowAuthorityBlindly(t *testing.T) {
+	c := qt.New(t)
+	a, b := newHost(t, ""), newHost(t, "server-id")
+	original := a.task("create")
+	a.Peer = b.endpoint.Key
+	b.Peer = a.endpoint.Key
+	offer := b.step("offer", transfer.Receipt{})
+	dir := filepath.Join(a.Dir, "app")
+	c.Assert(os.Mkdir(dir, 0o700), qt.IsNil)
+	root := openRoot(t, dir)
+	for _, raw := range []string{"{", "{}", `{"outbox":null}`, `{"outbox":[{}]}`} {
+		c.Assert(root.WriteFile("state.json", []byte(raw), 0o600), qt.IsNil)
+		a.denied("freeze", offer)
+	}
+	c.Assert(root.WriteFile("state.json", []byte(`{"outbox":[]}`), 0o600), qt.IsNil)
+	fr := a.step("freeze", offer)
+	b.Snapshot = a.snapshot(fr)
+	prepared := b.step("prepare", fr)
+	c.Assert(root.WriteFile("state.json", []byte(`{"outbox":[{}]}`), 0o600), qt.IsNil)
+	a.denied("surrender", prepared)
+	c.Assert(root.Remove("state.json"), qt.IsNil)
+	b.step("activate", a.step("surrender", prepared))
+	c.Assert(b.task("replay"), qt.DeepEquals, original)
+	offer = a.step("offer", transfer.Receipt{})
+	fr = b.step("freeze", offer)
+	a.Snapshot = b.snapshot(fr)
+	c.Assert(root.WriteFile("state.json", []byte(`{"outbox":[{}]}`), 0o600), qt.IsNil)
+	a.denied("prepare", fr)
+	c.Assert(root.Remove("state.json"), qt.IsNil)
+	s := b.step("surrender", a.step("prepare", fr))
+	c.Assert(root.WriteFile("state.json", []byte(`{"outbox":[{}]}`), 0o600), qt.IsNil)
+	a.denied("activate", s)
+	c.Assert(root.Remove("state.json"), qt.IsNil)
+	a.step("activate", s)
+	c.Assert(a.task("replay"), qt.DeepEquals, original)
 }

@@ -53,14 +53,10 @@ func RestoreStore(ctx context.Context, opts RestoreOptions) (ipc.RestoreReport, 
 	if guardErr != nil {
 		return ipc.RestoreReport{}, errors.Join(guardErr, lock.Release())
 	}
-	if binding.StoreID != "" {
-		if checkErr := sqlite.CheckAuthority(ctx, opts.Backup, binding.StoreID, binding.Epoch); checkErr != nil {
-			return ipc.RestoreReport{}, errors.Join(checkErr, lock.Release())
-		}
-	}
 	tokens := tokenFiles{paths: opts.Paths}
 	r, err := sqlite.Restore(ctx, opts.Backup, sqlite.Options{
-		Path: filepath.Join(opts.Paths.DataDir, StoreFile), BuildID: opts.BuildID, Clock: opts.Clock, IDs: opts.IDs,
+		BeforeRestore: binding.Match,
+		Path:          filepath.Join(opts.Paths.DataDir, StoreFile), BuildID: opts.BuildID, Clock: opts.Clock, IDs: opts.IDs,
 	}, tokens.current)
 	if err == nil {
 		err = tokens.removeRevoked(r.Revoked)

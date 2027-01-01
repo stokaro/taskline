@@ -137,11 +137,11 @@ func restoreDigests(ctx context.Context, tx *sql.Tx) error {
 	return nil
 }
 
-func closeRestoredDigests(ctx context.Context, tx *sql.Tx) error {
+func closeRestoredDigests(ctx context.Context, tx *sql.Tx, keepFuture string) error {
 	_, err := tx.ExecContext(ctx, `UPDATE context_digests
 		SET reason=CASE state WHEN 'scheduled' THEN 'restored' ELSE reason END,
 		state=CASE state WHEN 'scheduled' THEN 'canceled' ELSE 'unknown' END
-		WHERE state IN ('scheduled','attempted')`)
+		WHERE state IN ('scheduled','attempted') AND (?1='' OR attempts>0 OR not_before<=?1)`, keepFuture)
 	return errx.Wrap("close restored context digests", err)
 }
 

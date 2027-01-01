@@ -802,11 +802,14 @@ func openAuthority(ctx context.Context, opts Options, storeOpts sqlite.Options) 
 	if err != nil {
 		return nil, err
 	}
+	if statErr := binding.Exists(opts.Paths.DataDir); statErr != nil {
+		return nil, statErr
+	}
 	db, err := sqlite.Open(ctx, storeOpts)
 	if err != nil {
 		return nil, err
 	}
-	if matchErr := binding.Match(db.Info()); matchErr != nil {
+	if matchErr := binding.Bind(ctx, opts.Paths.DataDir, opts.ServerID, db); matchErr != nil {
 		return nil, errors.Join(matchErr, db.Close())
 	}
 	return db, nil

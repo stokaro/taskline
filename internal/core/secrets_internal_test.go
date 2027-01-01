@@ -4,6 +4,7 @@ package core
 // this test is white-box.
 
 import (
+	"math"
 	"testing"
 
 	qt "github.com/frankban/quicktest"
@@ -116,5 +117,25 @@ func TestAuthorityRequiresSecretRebinding(t *testing.T) {
 		original, err := base.Get(ctx, ref)
 		c.Assert(err, qt.IsNil)
 		c.Assert(string(original.Reveal()), qt.Equals, "previous")
+	}
+}
+
+func TestCredentialRefAfterAuthorityMove(t *testing.T) {
+	c := qt.New(t)
+	ctx := t.Context()
+	base := &secrets.Memory{}
+	const storeID = "64ecf00a-bef2-4c64-861e-353c1bde7f20"
+	const ref = "credential/4453ea01-fe46-41d9-b022-91a517835094/6e18197a-a485-4949-b2d0-216bc1e90d96"
+	for _, epoch := range []int64{1, 2, 3, math.MaxInt64} {
+		a := credentialSecrets{store: boundSecrets(base, epoch), scope: storeID}
+		c.Assert(a.Put(ctx, ref, []byte("synthetic")), qt.IsNil)
+		got, err := a.List(ctx)
+		c.Assert(err, qt.IsNil)
+		c.Assert(got, qt.DeepEquals, []string{ref})
+		_, err = a.key(ctx, ref)
+		c.Assert(err, qt.IsNil)
+		c.Assert(a.Delete(ctx, ref), qt.IsNil)
+		_, err = a.key(ctx, ref)
+		c.Assert(err, qt.ErrorIs, secrets.ErrNotFound)
 	}
 }

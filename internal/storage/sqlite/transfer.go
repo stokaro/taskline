@@ -2,7 +2,6 @@ package sqlite
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"io"
 	"maps"
@@ -22,7 +21,7 @@ func PrepareTransfer(ctx context.Context, src string, opts Options, want Manifes
 		return Restored{}, errors.New("source epoch or canonical manifest disagrees with transfer")
 	}
 	// A moved database never keeps host-local client grants or channel peers.
-	result, err := check(ctx, opts.Path, opts, fences{channels: true})
+	result, err := check(ctx, opts.Path, opts, fences{channels: true, keepFuture: formatTime(opts.Clock.Now())})
 	if err != nil {
 		return Restored{}, err
 	}
@@ -64,20 +63,21 @@ func (s *Store) advanceEpoch(ctx context.Context, epoch int64, result *Restored)
 	return err
 }
 
-// CheckAuthority refuses a backup from an earlier authority before restore.
-func CheckAuthority(ctx context.Context, path, id string, epoch int64) error {
-	db, err := sql.Open("sqlite", fileURI(path, readOnly()))
-	if err != nil {
-		return err
+// RegisterServer permanently distinguishes a fresh server's backups
+// from local stores. Only the core starting under the instance lock can
+// perform registration, before sharing this Store with any other caller.
+func (s *Store) RegisterServer(ctx context.Context) error {
+	switch s.info.AuthorityEpoch {
+	case 2:
+		return nil
+	case 1:
+		_, err := s.writer.ExecContext(ctx, "UPDATE store_metadata SET authority_epoch=2 WHERE singleton=1 AND authority_epoch=1")
+		if err != nil {
+			return err
+		}
+		s.info.AuthorityEpoch = 2
+		return nil
+	default:
+		return errors.New("unexpected server registration epoch")
 	}
-	var got string
-	var e int64
-	err = db.QueryRowContext(ctx, "SELECT store_id, authority_epoch FROM store_metadata WHERE singleton=1").Scan(&got, &e)
-	if closeErr := errors.Join(err, db.Close()); closeErr != nil {
-		return closeErr
-	}
-	if got != id || e != epoch {
-		return errors.New("backup belongs to another authority")
-	}
-	return nil
 }

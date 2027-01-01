@@ -1,12 +1,16 @@
 package sqlite_test
 
 import (
+	"context"
 	"maps"
 	"path/filepath"
 	"testing"
+	"time"
 
 	qt "github.com/frankban/quicktest"
 
+	"github.com/stokaro/taskline/internal/application"
+	"github.com/stokaro/taskline/internal/domain"
 	"github.com/stokaro/taskline/internal/storage/sqlite"
 )
 
@@ -21,10 +25,6 @@ func TestPrepareTransfer(t *testing.T) {
 	info := db.Info()
 	c.Assert(db.Close(), qt.IsNil)
 	ctx := bounded(t)
-	c.Assert(sqlite.CheckAuthority(ctx, backup, info.StoreID, info.AuthorityEpoch), qt.IsNil)
-	c.Assert(sqlite.CheckAuthority(ctx, backup, "wrong", info.AuthorityEpoch), qt.IsNotNil)
-	c.Assert(sqlite.CheckAuthority(ctx, backup, info.StoreID, info.AuthorityEpoch+1), qt.IsNotNil)
-	c.Assert(sqlite.CheckAuthority(ctx, backup+".absent", info.StoreID, info.AuthorityEpoch), qt.IsNotNil)
 	opts := f.options(nil)
 	opts.Path = filepath.Join(t.TempDir(), "prepared.sqlite")
 	result, err := sqlite.PrepareTransfer(ctx, backup, opts, manifest, info.AuthorityEpoch)
@@ -41,8 +41,10 @@ func TestPrepareTransfer(t *testing.T) {
 			c.Check(result.Manifest.Tables[name], qt.DeepEquals, table, qt.Commentf("table %s", name))
 		}
 	}
-	c.Assert(sqlite.CheckAuthority(ctx, opts.Path, info.StoreID, info.AuthorityEpoch+1), qt.IsNil)
-	c.Assert(sqlite.CheckAuthority(ctx, backup, info.StoreID, info.AuthorityEpoch), qt.IsNil)
+	reopened, openErr := sqlite.Open(ctx, opts)
+	c.Assert(openErr, qt.IsNil)
+	c.Assert(reopened.Info().AuthorityEpoch, qt.Equals, info.AuthorityEpoch+1)
+	c.Assert(reopened.Close(), qt.IsNil)
 	_, err = sqlite.PrepareTransfer(ctx, backup, opts, manifest, info.AuthorityEpoch)
 	c.Assert(err, qt.IsNotNil)
 }
@@ -83,4 +85,44 @@ func TestRejectMismatchedTransfer(t *testing.T) {
 			qt.New(t).Assert(err, qt.ErrorMatches, ".*epoch or canonical manifest.*")
 		})
 	}
+}
+
+func TestTransferFencesOnlyUnsafeDeliveryAttempts(t *testing.T) {
+	c := qt.New(t)
+	f := newFixture(c)
+	db := f.open()
+	ws := db.Info().Workspace
+	now := domain.Instant(f.clock.Now())
+	ch := f.newChannel(db, "work-bot")
+	task := f.newTask(db, "Send the agenda")
+	occ, err := domain.ParseOccurrenceID("0d000000-0000-4000-8000-000000000001")
+	c.Assert(err, qt.IsNil)
+	c.Assert(write(c, db, func(ctx context.Context, tx application.Tx) error {
+		if insertErr := tx.InsertChannel(ctx, ch); insertErr != nil {
+			return insertErr
+		}
+		for i, state := range []domain.DeliveryState{domain.DeliveryScheduled, domain.DeliveryScheduled, domain.DeliveryAttempted} {
+			at := now.Add(time.Duration(i) * time.Hour)
+			d := application.ChannelDelivery{
+				Workspace: ws, Channel: ch.ID(), Occurrence: occ, AlertAt: at,
+				Generation: 2, Task: task.ID(), State: state, NotBefore: at, CreatedAt: now, UpdatedAt: now,
+			}
+			if state == domain.DeliveryAttempted {
+				d.Attempts = 1
+			}
+			if saveErr := tx.SaveChannelDelivery(ctx, d); saveErr != nil {
+				return saveErr
+			}
+		}
+		return nil
+	}), qt.IsNil)
+	_, want := export(c, db)
+	backup := filepath.Join(t.TempDir(), "backup.sqlite")
+	backUp(c, db, backup)
+	c.Assert(db.Close(), qt.IsNil)
+	staged := newFixture(c)
+	_, err = sqlite.PrepareTransfer(bounded(t), backup, staged.options(nil), want, 1)
+	c.Assert(err, qt.IsNil)
+	c.Assert(column[string](c, staged.raw(), "SELECT state FROM channel_deliveries ORDER BY alert_at"),
+		qt.DeepEquals, []string{"canceled", "scheduled", "unknown"})
 }

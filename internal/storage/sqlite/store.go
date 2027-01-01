@@ -79,6 +79,9 @@ type IDSource interface {
 
 // Options configure [Open].
 type Options struct {
+	// BeforeRestore checks the exact staged database after validation and
+	// before touching the live database. It may refuse an older authority.
+	BeforeRestore func(Info) error
 	// Path is the absolute path of the database file. Its directory must
 	// exist.
 	Path string

@@ -42,6 +42,8 @@ To move an existing workspace to or from the server follow the [authority transf
 
 Health reports the core state and schema via the private socket. Also check authenticated HTTPS hello from a client. If the socket path is too long, supply the same short absolute `-runtime` directory to the service and maintenance commands. The backup path must be new, absolute and writable by the service. Backups contain sensitive planning data. Encrypt them separately, test restoration in isolation and retain the original server identity, TLS material and external secret bindings separately. A database backup grants no authority to take over another live installation.
 
+To recover on a stopped server use `taskline-server restore -data /srv/tl -in /backups/before-upgrade.sqlite`. Restore checks the staged database against the installation and authority epoch before replacement. Use the same private data directory with its original identity, transfer journal and key. Check the returned recovery path, revoked clients and unpaired channels before restarting. A backup from a different authority requires a signed handoff.
+
 Before an upgrade, back up, stop the old process with SIGTERM and wait for it to drain. Keep the whole data directory, including `workspace` and its high-water mark. Replace the executable, run `check`, start, verify `health` and compare the server ID and workspace IDs from hello. Check a known task and its reminders. Never start a second writer or downgrade a migrated database in place. See [migration and recovery](migrations-and-sync.md).
 
 ## Linux container
