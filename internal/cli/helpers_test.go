@@ -612,6 +612,6 @@ func key(c *qt.C, n int) string {
 	return u.String()
 }
 
-func (f *fakeCore) AuthorizeAgentAdmin(context.Context, application.Actor, domain.WorkspaceID) error {
+func (*fakeCore) AuthorizeAgentAdmin(context.Context, application.Actor, domain.WorkspaceID) error {
 	return application.ErrNotFound
 }
