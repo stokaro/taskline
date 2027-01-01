@@ -2,91 +2,10 @@
 package main
 
 import (
-	"context"
-	"encoding/json/v2"
-	"errors"
-	"flag"
-	"fmt"
-	"io"
 	"os"
-	"os/signal"
-	"path/filepath"
-	"syscall"
 	_ "time/tzdata"
 
-	"github.com/stokaro/taskline/internal/core/server"
-	"github.com/stokaro/taskline/internal/transport/local/ipc"
+	"github.com/stokaro/taskline/cmd/taskline/server/servercmd"
 )
 
-func main() {
-	if err := execute(os.Args[1:], os.Stdout); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
-	}
-}
-
-func execute(args []string, out io.Writer) error {
-	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer cancel()
-	return run(ctx, args, out)
-}
-
-func run(ctx context.Context, args []string, out io.Writer) error {
-	if len(args) == 0 {
-		return errors.New("usage: taskline-server init|rotate|reader|check|serve|health|backup [options]")
-	}
-	flags := flag.NewFlagSet(args[0], flag.ContinueOnError)
-	data := flags.String("data", "", "absolute path of the private installation directory")
-	backup := flags.String("out", "", "new absolute backup path on the server")
-	var cfg server.Config
-	flags.StringVar(&cfg.Runtime, "runtime", "", "absolute runtime directory")
-	flags.StringVar(&cfg.Address, "listen", "127.0.0.1:8443", "HTTPS listener")
-	flags.StringVar(&cfg.Origin, "origin", "", "public HTTPS origin, with the port if non-default")
-	flags.StringVar(&cfg.Cert, "cert", "", "server certificate chain in PEM format")
-	flags.StringVar(&cfg.Key, "key", "", "server private key in PEM format")
-	if err := flags.Parse(args[1:]); err != nil {
-		return err
-	}
-	if flags.NArg() != 0 || !filepath.IsAbs(*data) {
-		return errors.New("use an absolute -data path and named options only")
-	}
-	cfg.Directory = server.Directory(*data)
-	if cfg.Runtime == "" {
-		cfg.Runtime = filepath.Join(*data, "run")
-	}
-	switch args[0] {
-	case "init", "rotate", "reader":
-		token, err := cfg.Directory.Issue(args[0])
-		if err != nil {
-			return err
-		}
-		_, err = fmt.Fprintln(out, token)
-		return err
-	case "check":
-		return cfg.Check()
-	case "serve":
-		return cfg.Serve(ctx)
-	case "health", "backup":
-		return inspect(ctx, cfg, args[0], *backup, out)
-	default:
-		return errors.New("unknown server command")
-	}
-}
-
-func inspect(ctx context.Context, cfg server.Config, cmd, path string, out io.Writer) (err error) {
-	cl, err := cfg.Dial(ctx)
-	if err != nil {
-		return err
-	}
-	defer func() { err = errors.Join(err, cl.Close()) }()
-	if cmd == "health" {
-		hello := cl.Hello()
-		_, err = fmt.Fprintf(out, "%s schema %d\n", hello.State, hello.Store.SchemaVersion)
-		return err
-	}
-	var result ipc.BackupResult
-	if err := cl.Call(ctx, ipc.MethodStoreBackup, ipc.StoreFileParams{Path: path}, &result); err != nil {
-		return err
-	}
-	return json.MarshalWrite(out, result)
-}
+func main() { os.Exit(servercmd.Main(os.Args[1:], os.Stdout, os.Stderr)) }
