@@ -31,6 +31,13 @@ type cacheSession struct {
 	ws     string
 }
 
+func privateDeviceDir(c *qt.C) string {
+	c.Helper()
+	dir := filepath.Join(c.TempDir(), "device")
+	c.Assert(os.Mkdir(dir, privfile.DirMode), qt.IsNil)
+	return dir
+}
+
 func openSession(c *qt.C) *cacheSession {
 	c.Helper()
 	cfg, p := fixture(c)
@@ -279,7 +286,7 @@ func TestConflictingEditsSurviveRestartAndResolution(t *testing.T) {
 	id := s.create()
 	s.publish()
 	other := s.cfg
-	other.Dir = t.TempDir()
+	other.Dir = privateDeviceDir(c)
 	remoteCache, err := Connect(t.Context(), other, s.peer.hello.ServerID)
 	c.Assert(err, qt.IsNil)
 	c.Cleanup(func() { c.Check(remoteCache.Close(), qt.IsNil) })
@@ -373,7 +380,7 @@ func TestIndependentFieldsRebaseOnANewerSnapshot(t *testing.T) {
 	id := s.create()
 	s.publish()
 	other := s.cfg
-	other.Dir = t.TempDir()
+	other.Dir = privateDeviceDir(c)
 	e, err := Connect(t.Context(), other, s.peer.hello.ServerID)
 	c.Assert(err, qt.IsNil)
 	c.Cleanup(func() { c.Check(e.Close(), qt.IsNil) })

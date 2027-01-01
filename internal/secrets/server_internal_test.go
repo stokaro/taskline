@@ -12,7 +12,9 @@ import (
 
 func TestVaultPublicationLimitIncludesEnvelope(t *testing.T) {
 	c := qt.New(t)
-	v := vault{dir: t.TempDir()}
+	dir := filepath.Join(t.TempDir(), "vault")
+	c.Assert(os.Mkdir(dir, 0o700), qt.IsNil)
+	v := vault{dir: dir}
 	file := filepath.Join(v.dir, vaultName)
 	data := make([]byte, vaultLimit+1)
 	data[vaultLimit-1] = 1

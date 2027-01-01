@@ -70,7 +70,7 @@ func TestJournalBindingAndRevocation(t *testing.T) {
 		Workspace: "home", Store: "store", Origin: "https://tasks.example.org",
 		Server: "server", Epoch: 1, Cursor: "feed", Snapshot: "snapshot-1",
 	}
-	e := &Engine{cfg: Config{Dir: c.TempDir()}}
+	e := &Engine{cfg: Config{Dir: privateDeviceDir(c)}}
 	origin, err := Origin(e.cfg.Dir)
 	c.Assert(err, qt.IsNil)
 	c.Assert(origin, qt.Equals, "")
@@ -164,7 +164,7 @@ func TestUnknownReceiptAndRetryableFailure(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)
 	first, second := offlineCommand("a", sent), offlineCommand("b", pending)
-	e := &Engine{cfg: Config{Dir: c.TempDir()}, view: &projection{}, state: journal{Queue: []proposal{first, second}}}
+	e := &Engine{cfg: Config{Dir: privateDeviceDir(c)}, view: &projection{}, state: journal{Queue: []proposal{first, second}}}
 	c.Assert(e.status().Pending, qt.Equals, 2)
 	c.Assert(e.record(first, io.EOF), qt.ErrorIs, io.EOF)
 	call := &local.CallError{Err: ipc.Error{Data: &ipc.ErrorData{Retryable: true, Code: ipc.CodeRevisionConflict}}}
@@ -230,7 +230,7 @@ func TestFullJournalReservesRoomToRecordResults(t *testing.T) {
 func TestAmbiguousReplyKeepsTheOriginalRequest(t *testing.T) {
 	c := qt.New(t)
 	q := offlineCommand("op", pending)
-	e := &Engine{cfg: Config{Dir: t.TempDir()}, state: journal{Queue: []proposal{q}}}
+	e := &Engine{cfg: Config{Dir: privateDeviceDir(c)}, state: journal{Queue: []proposal{q}}}
 	c.Assert(e.preflight(t.Context(), remote.Hello{}, &q), qt.IsNil)
 	c.Assert(q.Phase, qt.Equals, sent)
 	c.Assert(e.state.Refresh, qt.IsFalse)

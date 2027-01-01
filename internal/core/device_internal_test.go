@@ -157,7 +157,8 @@ func serveDevice(c *qt.C, opts Options, h remote.Hello, origin string) {
 
 func TestRegisteredConversionHoldsOwnerLock(t *testing.T) {
 	c := qt.New(t)
-	dir := t.TempDir()
+	dir := filepath.Join(t.TempDir(), "authority")
+	c.Assert(os.Mkdir(dir, 0o700), qt.IsNil)
 	opts := Options{
 		Paths: config.Paths{DataDir: dir}, ServerID: "ac790051-988f-4f5c-bb29-94603e010da2", Clock: clock.Real{},
 		Agents: new(agents.Registry), AgentDirectory: filepath.Join(dir, "agents"),
