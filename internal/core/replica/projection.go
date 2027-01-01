@@ -90,12 +90,8 @@ func (p *projection) detail(ctx context.Context, cmd remote.Command) jsontext.Va
 	if keys.ID == "" {
 		return nil
 	}
-	b, err := json.Marshal(ipc.GetTaskParams{WorkspaceID: keys.Workspace, ID: keys.ID})
-	if err != nil {
-		return nil
-	}
-	result, err := p.invoke(ctx, remote.Command{Method: ipc.MethodTasksGet, Params: b})
-	if err != nil {
+	result := p.current(ctx, cmd.Method, keys.Workspace, keys.ID)
+	if result == nil {
 		return nil
 	}
 	raw, err := json.Marshal(result)
@@ -115,11 +111,17 @@ func (e *Engine) rebuild(ctx context.Context, j journal) error {
 	j.Queue = slices.Clone(j.Queue)
 	for i := range j.Queue {
 		q := &j.Queue[i]
+		q.Current = p.detail(ctx, q.Command)
+	}
+	blocked := blockedIDs{}
+	for i := range j.Queue {
+		q := &j.Queue[i]
+		blocked.inspect(q)
 		if q.Phase == conflict {
 			continue
 		}
 		rctx := application.WithRequestID(ctx, "projection-"+strconv.Itoa(i))
-		if _, applyErr := p.invoke(rctx, q.Command); applyErr != nil && q.Phase == pending {
+		if _, applyErr := p.apply(rctx, q); applyErr != nil && q.Phase == pending {
 			if ctx.Err() != nil {
 				return errors.Join(ctx.Err(), p.close())
 			}
@@ -129,6 +131,12 @@ func (e *Engine) rebuild(ctx context.Context, j journal) error {
 				q.Phase = conflict
 				q.Reason = "the change is no longer valid"
 			}
+			blocked.inspect(q)
+		}
+	}
+	for i := range j.Queue {
+		if j.Queue[i].Phase != conflict {
+			j.Queue[i].Current = nil
 		}
 	}
 	if saveErr := e.save(j); saveErr != nil {
@@ -178,7 +186,7 @@ func writable(m string) bool {
 		ipc.MethodAssistanceSet, ipc.MethodRemindersCreate, ipc.MethodRemindersUpdate, ipc.MethodRemindersDelete,
 		ipc.MethodRemindersAcknowledge, ipc.MethodTasksSnooze, ipc.MethodTasksEndSnooze,
 		ipc.MethodProposalsAccept, ipc.MethodProposalsAttach, ipc.MethodProposalsDismiss, ipc.MethodProposalsAssociate,
-		ipc.MethodProposalsSeparate:
+		ipc.MethodProposalsSeparate, ipc.MethodSourcesSetSchedule:
 		return true
 	default:
 		return false

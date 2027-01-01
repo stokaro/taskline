@@ -64,6 +64,7 @@ type Occurrence struct {
 // Generation, from a notification's Snooze action, only that occurrence
 // is snoozed, and one that is no longer open answers stale_action.
 type SnoozeTaskParams struct {
+	ExpectedPlan   string `json:"expected_plan,omitzero" jsonschema:"maxLength=640"`
 	WorkspaceID    string `json:"workspace_id" jsonschema:"format=uuid"`
 	IdempotencyKey string `json:"idempotency_key" jsonschema:"format=uuid"`
 	ID             string `json:"id" jsonschema:"format=uuid"`
@@ -81,6 +82,7 @@ type SnoozeTaskParams struct {
 // snooze created is canceled, and any other snoozed occurrence alerts at
 // its due time again, or is acknowledged when that time has passed.
 type EndSnoozeParams struct {
+	ExpectedPlan   string `json:"expected_plan,omitzero" jsonschema:"maxLength=640"`
 	WorkspaceID    string `json:"workspace_id" jsonschema:"format=uuid"`
 	IdempotencyKey string `json:"idempotency_key" jsonschema:"format=uuid"`
 	ID             string `json:"id" jsonschema:"format=uuid"`
@@ -101,6 +103,7 @@ type AcknowledgeReminderParams struct {
 // instant, without changing the task (docs/data-model.md §7). The task
 // must be active and not archived.
 type CreateReminderParams struct {
+	ExpectedPlan   string `json:"expected_plan,omitzero" jsonschema:"maxLength=640"`
 	WorkspaceID    string `json:"workspace_id" jsonschema:"format=uuid"`
 	IdempotencyKey string `json:"idempotency_key" jsonschema:"format=uuid"`
 	ID             string `json:"id" jsonschema:"format=uuid"`
@@ -116,6 +119,7 @@ type CreateReminderParams struct {
 // another instant. It takes no expected revision: it names the
 // reminder's whole new plan, which replaces a snooze of it.
 type UpdateReminderParams struct {
+	ExpectedPlan   string `json:"expected_plan,omitzero" jsonschema:"maxLength=640"`
 	WorkspaceID    string `json:"workspace_id" jsonschema:"format=uuid"`
 	IdempotencyKey string `json:"idempotency_key" jsonschema:"format=uuid"`
 	ID             string `json:"id" jsonschema:"format=uuid"`
@@ -125,6 +129,7 @@ type UpdateReminderParams struct {
 
 // DeleteReminderParams removes one of the caller's reminders of a task.
 type DeleteReminderParams struct {
+	ExpectedPlan   string `json:"expected_plan,omitzero" jsonschema:"maxLength=640"`
 	WorkspaceID    string `json:"workspace_id" jsonschema:"format=uuid"`
 	IdempotencyKey string `json:"idempotency_key" jsonschema:"format=uuid"`
 	ID             string `json:"id" jsonschema:"format=uuid"`

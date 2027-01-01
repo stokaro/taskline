@@ -86,7 +86,7 @@ func (c *Client) request(ctx context.Context, path, pin string, body []byte) (*h
 	}
 	closeErr := resp.Body.Close()
 	switch resp.StatusCode {
-	case http.StatusUnauthorized, http.StatusForbidden:
+	case http.StatusUnauthorized:
 		return nil, errors.Join(ErrAccess, closeErr)
 	case http.StatusConflict:
 		return nil, errors.Join(ErrAuthority, closeErr)

@@ -65,7 +65,11 @@ func (e *Engine) Sync(ctx context.Context) error {
 func (e *Engine) sync(ctx context.Context) error {
 	e.mu.Lock()
 	j := e.state
+	failed := e.failed
 	e.mu.Unlock()
+	if failed {
+		return local.ErrReplicaUnavailable
+	}
 	if j.Stop == denied {
 		return remote.ErrAccess
 	}
@@ -97,7 +101,7 @@ func (e *Engine) sync(ctx context.Context) error {
 
 func (e *Engine) flush(ctx context.Context, h remote.Hello) error {
 	for n := range 32 {
-		q, claimErr := e.claim()
+		q, claimErr := e.next()
 		if claimErr != nil {
 			return claimErr
 		}
@@ -109,6 +113,12 @@ func (e *Engine) flush(ctx context.Context, h remote.Hello) error {
 		}
 		if !slices.Contains(h.Core.Methods, q.Command.Method) {
 			return errors.New("the server does not support a queued command")
+		}
+		if prepareErr := e.preflight(ctx, h, &q); prepareErr != nil {
+			return prepareErr
+		}
+		if q.Phase == conflict {
+			return e.pull(ctx, h)
 		}
 		_, callErr := e.cfg.Peer.Call(ctx, h, q.Command)
 		if recordErr := e.record(q, callErr); recordErr != nil {
@@ -162,7 +172,7 @@ func (e *Engine) refresh(ctx context.Context, h remote.Hello, cursor string) err
 	}
 	path := f.Name()
 	seq, downloadErr := e.cfg.Peer.Download(ctx, h, f)
-	if closeErr := errors.Join(downloadErr, f.Sync(), f.Close()); closeErr != nil {
+	if closeErr := errors.Join(downloadErr, f.Sync(), f.Close(), syncSnapshotDir(e.cfg.Dir)); closeErr != nil {
 		return errors.Join(closeErr, os.Remove(path))
 	}
 	e.mu.Lock()
@@ -175,7 +185,7 @@ func (e *Engine) refresh(ctx context.Context, h remote.Hello, cursor string) err
 	next.Seq = seq
 	next.Queue = slices.DeleteFunc(slices.Clone(next.Queue), func(q proposal) bool { return q.Phase == accepted })
 	if rebuildErr := e.rebuild(ctx, next); rebuildErr != nil {
-		if e.state.Snapshot == next.Snapshot {
+		if e.failed || e.state.Snapshot == next.Snapshot {
 			return rebuildErr
 		}
 		return errors.Join(rebuildErr, os.Remove(path))
@@ -186,9 +196,7 @@ func (e *Engine) refresh(ctx context.Context, h remote.Hello, cursor string) err
 	return nil
 }
 
-// claim commits the uncertain state before any network write. A timeout
-// therefore reuses the same key and payload, including after a restart.
-func (e *Engine) claim() (proposal, error) {
+func (e *Engine) next() (proposal, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	for i := range e.state.Queue {
@@ -198,14 +206,8 @@ func (e *Engine) claim() (proposal, error) {
 			return proposal{}, nil
 		case accepted:
 			continue
-		case sent:
+		case sent, pending:
 			return q, nil
-		case pending:
-			next := e.state
-			next.Queue = slices.Clone(next.Queue)
-			q.Phase = sent
-			next.Queue[i] = q
-			return q, e.save(next)
 		default:
 			return proposal{}, errors.New("invalid command state")
 		}
@@ -223,6 +225,11 @@ func (e *Engine) record(q proposal, callErr error) error {
 		q.Phase = conflict
 		q.Reason = string(call.Code())
 	}
+	return e.replace(q)
+}
+
+// A network write always follows durable publication of sent_unknown.
+func (e *Engine) replace(q proposal) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	next := e.state
@@ -232,18 +239,40 @@ func (e *Engine) record(q proposal, callErr error) error {
 		return errors.New("outbound command is missing")
 	}
 	next.Queue[i] = q
-	next.Refresh = true
-	e.signal()
+	if q.Phase != sent {
+		next.Refresh = true
+		e.signal()
+	}
 	return e.save(next)
 }
 
 func (e *Engine) revoke() error {
 	next := e.state
+	fileErr := revokeFiles(e.cfg.Dir)
 	next.Stop = denied
 	next.Snapshot = ""
+	next.Seen = nil
 	next.Queue = nil
 	if err := e.save(next); err != nil {
-		return errors.Join(err, e.closeView())
+		e.state = next
+		return errors.Join(err, fileErr, e.closeView(), cleanCache(e.cfg.Dir, ""))
 	}
-	return errors.Join(e.closeView(), cleanCache(e.cfg.Dir, ""))
+	return errors.Join(fileErr, e.closeView(), cleanCache(e.cfg.Dir, ""))
+}
+
+func (e *Engine) preflight(ctx context.Context, h remote.Hello, q *proposal) error {
+	if q.Phase != pending {
+		return nil
+	}
+	ok, err := e.expose(ctx, h, *q)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		q.Phase = conflict
+		q.Reason = "context version changed"
+	} else {
+		q.Phase = sent
+	}
+	return e.replace(*q)
 }

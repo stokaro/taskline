@@ -3,11 +3,15 @@ package local
 import (
 	"context"
 	"encoding/json/jsontext"
+	"errors"
 
 	"github.com/stokaro/taskline/internal/application"
 	"github.com/stokaro/taskline/internal/domain"
 	"github.com/stokaro/taskline/internal/transport/local/ipc"
 )
+
+// ErrReplicaUnavailable asks the caller to retain unsaved edits.
+var ErrReplicaUnavailable = errors.New("device queue unavailable")
 
 // Replica handles a device's private socket without running the canonical
 // scheduler on a cache. Only an uncredentialed local owner can use it.

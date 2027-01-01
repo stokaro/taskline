@@ -546,18 +546,16 @@ func (s *Server) failed(ctx context.Context, req ipc.Request, rid string, err er
 		r.Error.Code, r.Error.Message = ipc.RPCInternalError, internalMessage
 		s.log.ErrorContext(ctx, "stored data is corrupt",
 			slog.String("request_id", rid), slog.String("method", req.Method), slog.String("error", err.Error()))
+	case errors.Is(err, ErrReplicaUnavailable):
+		data.Code, data.Retryable = ipc.CodeTemporarilyUnavailable, true
+		r.Error.Message = "the device cache could not save changes"
 	case errors.Is(err, errInvalidParams):
 		r.Error.Code, data.Code = ipc.RPCInvalidParams, ipc.CodeValidationFailed
 	case errors.Is(err, domain.ErrValidation):
 		r.Error.Code, data.Code = ipc.RPCInvalidParams, ipc.CodeValidationFailed
 		data.Fields = fieldErrors(err)
 	case errors.Is(err, errIncompatible):
-		if !errors.Is(err, errNotReplaced) {
-			r.Error.Message = "the client and the server have no protocol version in common"
-		}
-		data.Code = ipc.CodeIncompatibleVersion
-		supported := ipc.Supported()
-		data.Supported = &supported
+		incompatibleResponse(err, &r)
 	case errors.As(err, &rc):
 		data.Code = ipc.CodeRevisionConflict
 		current := ipc.MutationOf(application.MutationResult{Entity: rc.Current}, s.cfg.Clock.Now())
@@ -646,4 +644,13 @@ func (s *Server) changeIdentity(method string) handlerFunc {
 		}
 		return s.mutated(s.cfg.Service.SplitTasks(ctx, actor, cmd))
 	}
+}
+
+func incompatibleResponse(err error, r *ipc.Response) {
+	if !errors.Is(err, errNotReplaced) {
+		r.Error.Message = "the client and the server have no protocol version in common"
+	}
+	r.Error.Data.Code = ipc.CodeIncompatibleVersion
+	supported := ipc.Supported()
+	r.Error.Data.Supported = &supported
 }

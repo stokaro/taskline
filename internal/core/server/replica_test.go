@@ -195,6 +195,11 @@ func TestOfflineRevocation(t *testing.T) {
 	c := qt.New(t)
 	d := connectDevice(t)
 	d.create()
+	app := filepath.Join(d.cfg.Dir, "app")
+	c.Assert(os.Mkdir(app, 0o700), qt.IsNil)
+	for _, name := range []string{"state.json", "state.json.drafts"} {
+		c.Assert(os.WriteFile(filepath.Join(app, name), []byte("draft"), 0o600), qt.IsNil)
+	}
 	_, err := d.server.Directory.Issue("rotate")
 	c.Assert(err, qt.IsNil)
 	c.Assert(d.engine.Sync(t.Context()), qt.ErrorIs, remote.ErrAccess)
@@ -202,6 +207,11 @@ func TestOfflineRevocation(t *testing.T) {
 	entries, err := os.ReadDir(filepath.Join(d.cfg.Dir, ".replica-data"))
 	c.Assert(err, qt.IsNil)
 	c.Assert(entries, qt.HasLen, 0)
+	files, err := os.ReadDir(app)
+	c.Assert(err, qt.IsNil)
+	c.Assert(files, qt.HasLen, 0)
+	_, err = os.Stat(filepath.Join(d.cfg.Dir, "replica.revoked"))
+	c.Assert(err, qt.IsNil)
 	b, err := os.ReadFile(filepath.Join(d.cfg.Dir, "replica.json"))
 	c.Assert(err, qt.IsNil)
 	c.Assert(string(b), qt.Not(qt.Contains), "Pack charger")
@@ -375,4 +385,149 @@ func TestReplicaExpiredCursorAndKnowledge(t *testing.T) {
 		c.Assert(d.host.Call(t.Context(), ipc.MethodContextItemsGet, params, &item), qt.IsNil)
 		c.Assert(item.Item.Statement.Text, qt.Equals, want)
 	}
+}
+
+func TestOfflineDependentEdits(t *testing.T) {
+	c := qt.New(t)
+	d := connectDevice(t)
+	a := d.create()
+	c.Assert(d.engine.Sync(t.Context()), qt.IsNil)
+	edit := func(rev int64, title string) ipc.UpdateTaskParams {
+		return ipc.UpdateTaskParams{WorkspaceID: d.ws, ID: a.ID, IdempotencyKey: d.uuid(), ExpectedRevision: rev, Title: ipc.Set(title)}
+	}
+	d.invoke(ipc.MethodTasksUpdate, edit(1, "First choice"))
+	d.invoke(ipc.MethodTasksUpdate, edit(2, "Second choice"))
+	var m ipc.MutationResult
+	c.Assert(d.host.Call(t.Context(), ipc.MethodTasksUpdate, edit(1, "Server choice"), &m), qt.IsNil)
+	c.Assert(d.engine.Sync(t.Context()), qt.IsNil)
+	d.reset()
+	for i, want := range []string{"First choice", "Second choice"} {
+		s := d.status()
+		c.Assert(s.Conflicts, qt.Equals, 2-i)
+		c.Assert(s.First.Proposed, qt.Contains, want)
+		c.Assert(s.First.Current, qt.Contains, "Server choice")
+		c.Assert(s.First.Reapply, qt.Equals, i == 0)
+		d.invoke(ipc.MethodReplicaResolve, ipc.Resolution{WorkspaceID: d.ws, Key: s.First.Key, KeepServer: true})
+		c.Assert(d.engine.Sync(t.Context()), qt.IsNil)
+		c.Assert(d.task(a.ID).Title, qt.Equals, "Server choice")
+	}
+}
+
+func TestOfflinePlanAndLinkRaces(t *testing.T) {
+	c := qt.New(t)
+	d := connectDevice(t)
+	a, b := d.create(), d.create()
+	link := ipc.AddTaskLinkParams{
+		WorkspaceID: d.ws, TaskID: a.ID, ID: d.uuid(), IdempotencyKey: d.uuid(),
+		Kind: "external_url", Target: "https://example.org/",
+	}
+	d.invoke(ipc.MethodTasksAddLink, link)
+	reminder := ipc.CreateReminderParams{
+		WorkspaceID: d.ws, ID: b.ID, ReminderID: d.uuid(), IdempotencyKey: d.uuid(),
+		RemindAt: d.cfg.Clock.Now().UTC().Add(time.Hour).Format(time.RFC3339),
+	}
+	d.invoke(ipc.MethodRemindersCreate, reminder)
+	c.Assert(d.engine.Sync(t.Context()), qt.IsNil)
+	change := func(label string) ipc.UpdateTaskLinkParams {
+		return ipc.UpdateTaskLinkParams{WorkspaceID: d.ws, TaskID: a.ID, ID: link.ID, IdempotencyKey: d.uuid(), Label: ipc.Set(label)}
+	}
+	move := func(delay time.Duration) ipc.UpdateReminderParams {
+		return ipc.UpdateReminderParams{
+			WorkspaceID: d.ws, ID: b.ID, ReminderID: reminder.ReminderID, IdempotencyKey: d.uuid(),
+			RemindAt: d.cfg.Clock.Now().UTC().Add(delay).Format(time.RFC3339),
+		}
+	}
+	d.invoke(ipc.MethodTasksUpdateLink, change("Device"))
+	plan := move(2 * time.Hour)
+	d.invoke(ipc.MethodRemindersUpdate, plan)
+	d.invoke(ipc.MethodRemindersUpdate, plan)
+	var m ipc.MutationResult
+	other := move(3 * time.Hour)
+	c.Assert(d.host.Call(t.Context(), ipc.MethodTasksUpdateLink, change("Server"), &m), qt.IsNil)
+	c.Assert(d.host.Call(t.Context(), ipc.MethodRemindersUpdate, other, &m), qt.IsNil)
+	c.Assert(d.engine.Sync(t.Context()), qt.IsNil)
+	c.Assert(d.status().Conflicts, qt.Equals, 2)
+	c.Assert(d.task(a.ID).Links[0].Label, qt.Equals, "Server")
+	c.Assert(d.task(b.ID).Reminders[0].RemindAt.Format(time.RFC3339), qt.Equals, other.RemindAt)
+}
+
+func TestOfflineMarkSeen(t *testing.T) {
+	c := qt.New(t)
+	d := connectDevice(t)
+	a := d.create()
+	d.invoke(ipc.MethodContextItemsRecord, ipc.RecordContextItemParams{
+		WorkspaceID: d.ws, IdempotencyKey: d.uuid(), TaskID: a.ID,
+		Statement: ipc.ContextStatement{Kind: "decision", State: "current", Text: "Buy a ticket"},
+	})
+	c.Assert(d.engine.Sync(t.Context()), qt.IsNil)
+	query := ipc.ContextChangesParams{WorkspaceID: d.ws, TaskID: a.ID}
+	page, ok := d.invoke(ipc.MethodContextChanges, query).(ipc.ContextChangesResult)
+	c.Assert(ok, qt.IsTrue)
+	c.Assert(page.Changes, qt.HasLen, 1)
+	d.reset()
+	d.invoke(ipc.MethodContextMarkSeen, ipc.MarkContextSeenParams{
+		WorkspaceID: d.ws, IdempotencyKey: d.uuid(),
+		TaskID: a.ID, ChangeIDs: []int64{page.Changes[0].ID},
+	})
+	d.reset()
+	d.peer.lose = ipc.MethodContextMarkSeen
+	c.Assert(d.engine.Sync(t.Context()), qt.ErrorMatches, "response lost")
+	d.reset()
+	c.Assert(d.engine.Sync(t.Context()), qt.IsNil)
+	c.Assert(d.status().Conflicts, qt.Equals, 0)
+	var serverPage ipc.ContextChangesResult
+	c.Assert(d.host.Call(t.Context(), ipc.MethodContextChanges, query, &serverPage), qt.IsNil)
+	c.Assert(serverPage.Changes, qt.HasLen, 0)
+}
+
+func TestOfflineRefreshPolicy(t *testing.T) {
+	c := qt.New(t)
+	d := connectDevice(t)
+	var m ipc.MutationResult
+	params := ipc.AddSourceParams{
+		WorkspaceID: d.ws, IdempotencyKey: d.uuid(), Provider: "github", Account: "314",
+		Resources: []string{"example/project"}, Engine: "api", Host: "local", Capabilities: []ipc.AcquisitionCapability{"search"},
+	}
+	c.Assert(d.host.Call(t.Context(), ipc.MethodSourcesAdd, params, &m), qt.IsNil)
+	c.Assert(d.engine.Sync(t.Context()), qt.IsNil)
+	change := func(rev, every int64) ipc.SetSourceScheduleParams {
+		return ipc.SetSourceScheduleParams{
+			WorkspaceID: d.ws, IdempotencyKey: d.uuid(), ConnectionID: m.SourceConnection.ID,
+			Resource: params.Resources[0], ExpectedRevision: rev, Schedule: ipc.Schedule{
+				Kind: "interval", EverySeconds: every,
+				AdaptiveMinSeconds: 60, AdaptiveMaxSeconds: 7200,
+			}, Capability: "search", Enabled: false,
+		}
+	}
+	d.invoke(ipc.MethodSourcesSetSchedule, change(0, 600))
+	d.reset()
+	c.Assert(d.engine.Sync(t.Context()), qt.IsNil)
+	c.Assert(d.status().Conflicts, qt.Equals, 0)
+	d.invoke(ipc.MethodSourcesSetSchedule, change(1, 900))
+	var changed ipc.MutationResult
+	c.Assert(d.host.Call(t.Context(), ipc.MethodSourcesSetSchedule, change(1, 1200), &changed), qt.IsNil)
+	c.Assert(d.engine.Sync(t.Context()), qt.IsNil)
+	c.Assert(d.status().Conflicts, qt.Equals, 1)
+	c.Assert(d.status().First.Proposed, qt.Contains, "900")
+	c.Assert(d.engine.Supports(ipc.MethodSourcesRefresh), qt.IsFalse)
+}
+
+func TestReplicaStorageFailureKeepsOutbox(t *testing.T) {
+	c := qt.New(t)
+	d := connectDevice(t)
+	d.create()
+	moved := d.cfg.Dir + "-unavailable"
+	c.Assert(os.Rename(d.cfg.Dir, moved), qt.IsNil)
+	c.Assert(os.WriteFile(d.cfg.Dir, []byte("busy"), 0o600), qt.IsNil)
+	for range 2 {
+		raw, err := json.Marshal(ipc.CreateTaskParams{WorkspaceID: d.ws, IdempotencyKey: d.uuid(), Title: "Waiting"})
+		c.Assert(err, qt.IsNil)
+		_, err = d.engine.Invoke(application.WithRequestID(t.Context(), "write"), application.Actor{}, ipc.MethodTasksCreate, raw)
+		c.Assert(err, qt.ErrorIs, local.ErrReplicaUnavailable)
+	}
+	c.Assert(d.status().State, qt.Equals, "storage_unavailable")
+	c.Assert(os.Remove(d.cfg.Dir), qt.IsNil)
+	c.Assert(os.Rename(moved, d.cfg.Dir), qt.IsNil)
+	d.reset()
+	c.Assert(d.status().Pending, qt.Equals, 1)
 }

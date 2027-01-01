@@ -2682,6 +2682,10 @@
     "CreateReminderParams": {
       "additionalProperties": false,
       "properties": {
+        "expected_plan": {
+          "maxLength": 640,
+          "type": "string"
+        },
         "id": {
           "format": "uuid",
           "type": "string"
@@ -3128,6 +3132,10 @@
     "DeleteReminderParams": {
       "additionalProperties": false,
       "properties": {
+        "expected_plan": {
+          "maxLength": 640,
+          "type": "string"
+        },
         "id": {
           "format": "uuid",
           "type": "string"
@@ -3265,6 +3273,10 @@
     "EndSnoozeParams": {
       "additionalProperties": false,
       "properties": {
+        "expected_plan": {
+          "maxLength": 640,
+          "type": "string"
+        },
         "id": {
           "format": "uuid",
           "type": "string"
@@ -7268,6 +7280,10 @@
     "SnoozeTaskParams": {
       "additionalProperties": false,
       "properties": {
+        "expected_plan": {
+          "maxLength": 640,
+          "type": "string"
+        },
         "generation": {
           "minimum": 1,
           "type": "integer"
@@ -8731,6 +8747,10 @@
     "UpdateReminderParams": {
       "additionalProperties": false,
       "properties": {
+        "expected_plan": {
+          "maxLength": 640,
+          "type": "string"
+        },
         "id": {
           "format": "uuid",
           "type": "string"

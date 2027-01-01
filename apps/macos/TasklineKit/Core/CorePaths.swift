@@ -48,6 +48,7 @@ public struct CorePaths: Hashable, Sendable {
             guard let home = environment["HOME"], !home.isEmpty else { throw .noHome }
             data = try absolute("HOME", home) + "/Library/Application Support/Taskline"
         }
+        if revoked(data) { throw .missingReplica }
         let base = try environment[runtimeDirVariable].map { value throws(Failure) in
             try absolute(runtimeDirVariable, value)
         }
@@ -68,8 +69,13 @@ public struct CorePaths: Hashable, Sendable {
 
     public static let replicaPreference = "TasklineReplicaDirectory"
 
+    private static func revoked(_ path: String) -> Bool {
+        let marker = URL(fileURLWithPath: path, isDirectory: true).appending(path: "replica.revoked")
+        return FileManager.default.fileExists(atPath: marker.path)
+    }
+
     public static func isReplica(_ path: String) -> Bool {
-        guard path.hasPrefix("/") else { return false }
+        guard path.hasPrefix("/"), !revoked(path) else { return false }
         let root = URL(fileURLWithPath: path, isDirectory: true)
         return ["replica.json", "taskline.sqlite"].allSatisfy {
             FileManager.default.isReadableFile(atPath: root.appending(path: $0).path)

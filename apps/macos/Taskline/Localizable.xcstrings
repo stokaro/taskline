@@ -1,6 +1,66 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Waiting for storage" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ожидание записи на диск"
+          }
+        }
+      }
+    },
+    "Changes are waiting on this Mac. Check free space and reopen Taskline." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изменения ожидают записи на этом Mac. Проверьте свободное место и снова откройте Taskline."
+          }
+        }
+      }
+    },
+    "This edit depends on a conflicting change." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Правка зависит от другого изменения с конфликтом."
+          }
+        }
+      }
+    },
+    "The reviewed version changed." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Просмотренная версия изменилась."
+          }
+        }
+      }
+    },
+    "This change no longer applies." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Это изменение больше неприменимо."
+          }
+        }
+      }
+    },
+    "The server has a different version." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На сервере другая версия."
+          }
+        }
+      }
+    },
     "The server cache is missing. Choose an available workspace in Settings, then reopen Taskline." : {
       "localizations" : {
         "ru" : {
@@ -221,12 +281,12 @@
         }
       }
     },
-    "No current task to display." : {
+    "Current value unavailable." : {
       "localizations" : {
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Нет данных о текущем состоянии задачи."
+            "value" : "Текущее значение недоступно."
           }
         }
       }

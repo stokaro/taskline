@@ -76,6 +76,7 @@ struct ReplicaIndicator: View {
     private var summary: LocalizedStringResource {
         switch status.state {
         case "synced": "Up to date"
+        case "storage_unavailable": "Waiting for storage"
         case "pending": "Waiting to sync"
         case "authorization_lost": "Access revoked"
         case "authority_changed": "Server changed"
@@ -102,6 +103,9 @@ private struct ReplicaSheet: View {
                 if status.blocked {
                     Text("Sync stopped. Choose an authorized workspace in Settings.")
                 } else {
+                    if status.state == "storage_unavailable" {
+                        Text("Changes are waiting on this Mac. Check free space and reopen Taskline.")
+                    }
                     Text("Pending changes: \(status.pending)")
                     Text("Conflicts: \(status.conflicts)")
                     if let conflict = status.first { comparison(conflict) }
@@ -119,14 +123,15 @@ private struct ReplicaSheet: View {
 
     private func comparison(_ conflict: IPC.ReplicaConflict) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(verbatim: conflict.method).font(.subheadline)
+            Text(reason(conflict)).font(.subheadline)
+            Text(verbatim: conflict.method).font(.caption)
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Your change").bold()
                     Text(verbatim: Self.format(conflict.proposed))
                     Text("On the server").bold()
                     if conflict.current.isEmpty {
-                        Text("No current task to display.")
+                        Text("Current value unavailable.")
                     } else {
                         Text(verbatim: Self.format(conflict.current))
                     }
@@ -145,6 +150,28 @@ private struct ReplicaSheet: View {
         }
     }
 
+    private func reason(_ conflict: IPC.ReplicaConflict) -> LocalizedStringResource {
+        switch conflict.reason {
+        case "depends on an earlier conflict": "This edit depends on a conflicting change."
+        case "context version changed": "The reviewed version changed."
+        case "the change is no longer valid": "This change no longer applies."
+        default: "The server has a different version."
+        }
+    }
+
+    private static func field(_ key: String) -> String {
+        switch key {
+        case "title": String(localized: "Title")
+        case "details": String(localized: "Details")
+        case "display_name", "name": String(localized: "Name")
+        case "status": String(localized: "Status")
+        case "pinned": String(localized: "Pinned")
+        case "urgency": String(localized: "Urgency")
+        case "deadline": String(localized: "Deadline")
+        default: key
+        }
+    }
+
     private static func format(_ json: String) -> String {
         guard let fields = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any] else {
             return json
@@ -153,7 +180,7 @@ private struct ReplicaSheet: View {
         let keys = primary + fields.keys.filter { !primary.contains($0) }.sorted()
         return keys.compactMap { key in
             guard let value = fields[key] else { return nil }
-            return "\(key)   \(value)"
+            return "\(field(key))   \(value)"
         }.joined(separator: "\n")
     }
 

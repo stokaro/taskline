@@ -4,12 +4,12 @@ import (
 	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
-	"errors"
 	"slices"
 	"time"
 
 	"github.com/stokaro/taskline/internal/application"
 	"github.com/stokaro/taskline/internal/domain"
+	"github.com/stokaro/taskline/internal/transport/local"
 	"github.com/stokaro/taskline/internal/transport/local/ipc"
 	"github.com/stokaro/taskline/internal/transport/remote"
 )
@@ -25,7 +25,10 @@ func (e *Engine) Invoke(ctx context.Context, actor application.Actor, method str
 		return nil, application.ErrForbidden
 	}
 	if method == ipc.MethodReplicaStatus {
-		return e.status(ctx), nil
+		return e.status(), nil
+	}
+	if e.failed || e.view == nil && e.state.Stop == "" {
+		return nil, local.ErrReplicaUnavailable
 	}
 	if e.state.Stop != "" || e.view == nil {
 		return nil, application.ErrForbidden
@@ -34,6 +37,9 @@ func (e *Engine) Invoke(ctx context.Context, actor application.Actor, method str
 		return e.resolve(ctx, params)
 	}
 	cmd := remote.Command{Method: method, Params: params}
+	if method == ipc.MethodContextChanges {
+		return e.changes(ctx, cmd)
+	}
 	if readable(method) {
 		return e.view.invoke(ctx, cmd)
 	}
@@ -56,20 +62,29 @@ func (e *Engine) queue(ctx context.Context, cmd remote.Command) (any, error) {
 		if other.Key != q.Key {
 			continue
 		}
-		if other.Command.Method != cmd.Method || string(other.Command.Params) != string(q.Command.Params) {
+		if !other.repeated(q.Command) {
 			return nil, application.ErrIdempotencyConflict
 		}
 		if other.Phase == conflict {
 			return nil, application.ErrForbidden
 		}
-		return e.view.invoke(ctx, q.Command)
+		return e.view.invoke(ctx, other.Command)
 	}
 	if len(next.Queue) >= maxQueue {
-		return nil, errors.New("device queue is full")
+		return nil, local.ErrReplicaUnavailable
+	}
+	if bindErr := q.bindShown(next.Seen); bindErr != nil {
+		return nil, bindErr
 	}
 	q.Base = e.view.detail(ctx, q.Command)
 	q.Phase = pending
-	result, err := e.view.invoke(ctx, q.Command)
+	if guardErr := q.guard(); guardErr != nil {
+		return nil, guardErr
+	}
+	if dependsOnConflict(next.Queue, q) {
+		return nil, local.ErrReplicaUnavailable
+	}
+	result, err := e.view.apply(ctx, &q)
 	if err != nil {
 		return nil, err
 	}
@@ -79,7 +94,7 @@ func (e *Engine) queue(ctx context.Context, cmd remote.Command) (any, error) {
 	next.Queue = append(slices.Clone(next.Queue), q)
 	if saveErr := e.save(next); saveErr != nil {
 		// Fail closed on ambiguous durability. Re-open from the journal.
-		return nil, errors.Join(saveErr, e.closeView())
+		return nil, e.storageError(saveErr)
 	}
 	e.signal()
 	return result, nil
@@ -115,7 +130,7 @@ func normalize(cmd remote.Command) (remote.Command, string, error) {
 	return cmd, key, err
 }
 
-func (e *Engine) status(ctx context.Context) ipc.ReplicaStatus {
+func (e *Engine) status() ipc.ReplicaStatus {
 	s := ipc.ReplicaStatus{Origin: e.state.Origin, State: "synced"}
 	if !e.state.LastSync.IsZero() {
 		s.LastSync = e.state.LastSync.UTC().Format(time.RFC3339)
@@ -124,8 +139,8 @@ func (e *Engine) status(ctx context.Context) ipc.ReplicaStatus {
 		q := &e.state.Queue[i]
 		if q.Phase == conflict {
 			s.Conflicts++
-			if s.First == nil && e.view != nil {
-				s.First = e.view.conflict(ctx, *q)
+			if s.First == nil && e.view != nil && !e.state.Refresh {
+				s.First = conflictOf(*q)
 			}
 		} else if q.Phase != accepted {
 			s.Pending++
@@ -134,6 +149,8 @@ func (e *Engine) status(ctx context.Context) ipc.ReplicaStatus {
 	switch {
 	case e.state.Stop != "":
 		s.State = e.state.Stop
+	case e.failed || e.view == nil || len(e.state.Queue) >= maxQueue:
+		s.State = "storage_unavailable"
 	case e.offline:
 		s.State = "offline"
 	case s.Conflicts > 0:
@@ -149,4 +166,15 @@ func (e *Engine) signal() {
 	case e.wake <- struct{}{}:
 	default:
 	}
+}
+
+func dependsOnConflict(queue []proposal, q proposal) bool {
+	blocked := blockedIDs{}
+	for i := range queue {
+		if queue[i].Phase == conflict {
+			blocked.inspect(&queue[i])
+		}
+	}
+	blocked.inspect(&q)
+	return q.Phase == conflict
 }

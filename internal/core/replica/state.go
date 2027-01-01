@@ -49,6 +49,9 @@ type Config struct {
 }
 
 type proposal struct {
+	Shown      []exposure     `json:"shown,omitzero"`
+	Dependent  bool           `json:"dependent,omitzero"`
+	Current    jsontext.Value `json:"current,omitzero"`
 	Key        string         `json:"key"`
 	Command    remote.Command `json:"command"`
 	Base       jsontext.Value `json:"base,omitzero"`
@@ -58,6 +61,7 @@ type proposal struct {
 }
 
 type journal struct {
+	Seen      []exposure `json:"seen,omitzero"`
 	Refresh   bool       `json:"refresh,omitzero"`
 	Origin    string     `json:"origin"`
 	Server    string     `json:"server"`
@@ -82,6 +86,7 @@ type Engine struct {
 	state   journal
 	view    *projection
 	offline bool
+	failed  bool
 	wake    chan struct{}
 }
 
@@ -94,7 +99,8 @@ func read(dir string) (journal, error) {
 	if decodeErr := json.Unmarshal(b, &j, json.RejectUnknownMembers(true)); decodeErr != nil {
 		return journal{}, decodeErr
 	}
-	if j.Server == "" || j.Origin == "" || j.Store == "" || j.Epoch < 1 || j.Workspace == "" || j.Cursor == "" || j.Seq < 0 ||
+	if !validQueue(j) ||
+		j.Server == "" || j.Origin == "" || j.Store == "" || j.Epoch < 1 || j.Workspace == "" || j.Cursor == "" || j.Seq < 0 ||
 		(j.Stop != denied && (!strings.HasPrefix(j.Snapshot, "snapshot-") || filepath.Base(j.Snapshot) != j.Snapshot)) {
 		return journal{}, errors.New("invalid replica journal")
 	}
@@ -112,6 +118,9 @@ func Origin(dir string) (string, error) {
 }
 
 func (e *Engine) save(next journal) error {
+	if e.failed {
+		return errors.New("device queue unavailable")
+	}
 	b, err := json.Marshal(next)
 	if err != nil {
 		return err
@@ -124,6 +133,7 @@ func (e *Engine) save(next journal) error {
 		return err
 	}
 	if publishErr := staged.Publish(); publishErr != nil {
+		e.failed = true
 		return publishErr
 	}
 	e.state = next
@@ -142,7 +152,7 @@ func Open(ctx context.Context, cfg Config) (*Engine, error) {
 	if cleanErr := cleanCache(cfg.Dir, j.Snapshot); cleanErr != nil {
 		return nil, cleanErr
 	}
-	if j.Stop == denied {
+	if _, markErr := os.Lstat(filepath.Join(cfg.Dir, "replica.revoked")); j.Stop == denied || !errors.Is(markErr, os.ErrNotExist) {
 		return nil, remote.ErrAccess
 	}
 	ws, err := domain.ParseWorkspaceID(j.Workspace)

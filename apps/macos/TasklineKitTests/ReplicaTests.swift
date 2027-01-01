@@ -21,6 +21,11 @@ struct ReplicaTests {
         }
         #expect(try CorePaths.appEnvironment([:], bundleID: id, replica: dir.path)[key] == dir.path)
         #expect(try CorePaths.appEnvironment([:], bundleID: id, replica: "")[key] == nil)
+        try Data().write(to: root.appending(path: "replica.revoked"))
+        #expect(!CorePaths.isReplica(dir.path))
+        #expect(throws: CorePaths.Failure.missingReplica) {
+            try CorePaths.resolve(environment: [key: dir.path])
+        }
         #expect(throws: CorePaths.Failure.noStoreForIdentity(bundleID: "preview")) {
             try CorePaths.appEnvironment([:], bundleID: "preview", replica: dir.path)
         }

@@ -13,6 +13,8 @@ import (
 	"github.com/stokaro/taskline/internal/transport/local/ipc"
 )
 
+const workspaceField = "workspace_id"
+
 type fields map[string]jsontext.Value
 
 func decode(v jsontext.Value) fields {
@@ -27,7 +29,7 @@ func decode(v jsontext.Value) fields {
 // deadlines, organization, source evidence and revisioned plans require
 // their own current basis and are never guessed here.
 func rebase(q proposal, current jsontext.Value) (fields, int64, bool) {
-	if q.Command.Method != ipc.MethodTasksUpdate {
+	if !q.editable() {
 		return nil, 0, false
 	}
 	base, now, edit := decode(q.Base), decode(current), decode(q.Command.Params)
@@ -35,7 +37,7 @@ func rebase(q proposal, current jsontext.Value) (fields, int64, bool) {
 		return nil, 0, false
 	}
 	for _, k := range []string{
-		"id", "workspace_id", "status", "archived_at", "deleted_at", "merged_into", "group_id",
+		"id", workspaceField, "status", "archived_at", "deleted_at", "merged_into", "group_id",
 		"sort_key", "activation_seq", "organization_id", "organization_assignment", "effective_organization_id", "aliases",
 	} {
 		if !bytes.Equal(base[k], now[k]) {
@@ -52,7 +54,7 @@ func rebase(q proposal, current jsontext.Value) (fields, int64, bool) {
 	clean := true
 	for k := range edit {
 		switch k {
-		case "id", "workspace_id", "expected_revision", "idempotency_key":
+		case "id", workspaceField, "expected_revision", "idempotency_key":
 		case "title", "excerpt", "details", "pinned", "urgency":
 			if !bytes.Equal(base[k], now[k]) {
 				clean = false
@@ -85,8 +87,8 @@ func replacement(q proposal, current jsontext.Value, rev int64) (proposal, error
 	return proposal{Command: cmd, Key: key, Base: current, Supersedes: q.Key, Phase: pending}, nil
 }
 
-func (p *projection) conflict(ctx context.Context, q proposal) *ipc.ReplicaConflict {
-	current := p.detail(ctx, q.Command)
+func conflictOf(q proposal) *ipc.ReplicaConflict {
+	current := q.Current
 	edit, rev, _ := rebase(q, current)
 	return &ipc.ReplicaConflict{
 		Key: q.Key, Method: q.Command.Method, Reason: q.Reason, Revision: rev, Reapply: edit != nil,
@@ -106,13 +108,13 @@ func (e *Engine) resolve(ctx context.Context, raw jsontext.Value) (any, error) {
 		return nil, application.ErrNotFound
 	}
 	q := next.Queue[i]
-	if q.Phase != conflict {
+	if q.Phase != conflict || next.Refresh {
 		return nil, application.ErrForbidden
 	}
 	if r.KeepServer {
 		next.Queue = slices.Delete(next.Queue, i, i+1)
 	} else {
-		current := e.view.detail(ctx, q.Command)
+		current := q.Current
 		updated, err := replacement(q, current, r.Revision)
 		if err != nil {
 			return nil, err
@@ -123,5 +125,7 @@ func (e *Engine) resolve(ctx context.Context, raw jsontext.Value) (any, error) {
 		return nil, err
 	}
 	e.signal()
-	return e.status(ctx), nil
+	return e.status(), nil
 }
+
+func (q *proposal) editable() bool { return !q.Dependent && q.Command.Method == ipc.MethodTasksUpdate }

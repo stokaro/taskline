@@ -245,6 +245,9 @@ func changeReminders(
 	if err != nil {
 		return applied{}, err
 	}
+	if planErr := checkPlan(ctx, task, rs); planErr != nil {
+		return applied{}, planErr
+	}
 	target, stale := rs, ""
 	if !alert.IsZero() {
 		var m domain.Reminder
