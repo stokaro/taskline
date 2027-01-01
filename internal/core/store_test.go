@@ -188,3 +188,18 @@ func TestARestoredStoreReconcilesItsReminders(t *testing.T) {
 	}, &back), qt.IsNil)
 	c.Assert(back.Task.Reminders, qt.HasLen, 0)
 }
+
+func TestRestoreUnregisteredServer(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newClientEnv(c)
+	backup := filepath.Join(t.TempDir(), "local.sqlite")
+	c.Assert(e.call(e.owner, ipc.MethodStoreBackup, ipc.StoreFileParams{Path: backup}, nil), qt.IsNil)
+	dst := paths(c)
+	_, err := core.RestoreStore(t.Context(), core.RestoreOptions{
+		Paths: dst, ServerID: "unregistered", Backup: backup, BuildID: buildID, Clock: clock.Real{}, IDs: ids.Random(),
+	})
+	c.Assert(err, qt.ErrorMatches, ".*registered server workspace.*")
+	_, err = os.Stat(filepath.Join(dst.DataDir, core.StoreFile))
+	c.Assert(err, qt.ErrorIs, fs.ErrNotExist)
+}
