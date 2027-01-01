@@ -51,7 +51,10 @@ func setup(t *testing.T) (server.Config, *http.Client) {
 
 func serve(t *testing.T, cfg server.Config) (string, func()) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	// Keep the startup budget independent of a long-running replica session.
+	startup, stopWaiting := context.WithTimeout(t.Context(), time.Minute)
+	defer stopWaiting()
+	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)
 	ready := make(chan net.Addr, 1)
 	cfg.Ready = func(addr net.Addr) { ready <- addr }
@@ -63,7 +66,7 @@ func serve(t *testing.T, cfg server.Config) (string, func()) {
 	case err := <-done:
 		cancel()
 		t.Fatalf("startup: %v", err)
-	case <-ctx.Done():
+	case <-startup.Done():
 		cancel()
 		t.Fatal("server did not start")
 	}

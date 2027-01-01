@@ -398,6 +398,6 @@ See [release-operations.md](release-operations.md) for packaging, update, backup
 
 ## 11. What is validated now
 
-At the planning stage, validate document structure, internal references, phase consistency, the backlog's acceptance criteria, and the external API assumptions checked above. Record any automated plan-validation result separately from future application tests.
+[Phase 1 evidence](measurements/phase-1.md) identifies the first local source release. The [Phase 2 test matrix](measurements/phase-2.md) lists the paired versions and isolated environments needed for server, desktop, browser, worker and recovery checks. Record automated plan validation separately from application tests.
 
-Do not claim that Swift, Go, database migrations, UI automation, live model providers, notifications, or signed updates have been tested until those implementations and their recorded test runs exist. “Designed to be automatically tested” is the present deliverable; “tested release” is a later, evidence-backed milestone.
+Run `scripts/phase-two-check.sh PATH_TO_V0.3.0` with a clean checkout of the tagged source and `scripts/postgres-check.sh` with an unprivileged PostgreSQL toolchain. The required postgres job runs both on loopback with locked modules already downloaded. Keep live provider traffic, public push services and personal workspaces out of these tests. Only claim results for recorded runs.

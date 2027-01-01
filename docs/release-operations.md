@@ -1,6 +1,6 @@
 # Release and operations
 
-Updated 2026-12-30. Phase 1 uses the [local source build](../CONTRIBUTING.md). Later distribution channels and server operations remain plans.
+The [local source build](../CONTRIBUTING.md) remains available. Phase 2 adds an optional [single-owner deployment](server.md). Read the [compatibility and recovery guide](measurements/phase-2.md) before upgrading. Multiuser deployment and binary distribution remain plans.
 
 ## 1. Distribution and operating modes
 

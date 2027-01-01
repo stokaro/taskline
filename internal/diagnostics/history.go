@@ -177,11 +177,10 @@ func Export(path string, data []byte) (err error) {
 	if err != nil {
 		return err
 	}
-	defer func() { err = errors.Join(err, stage.Discard()) }()
+	defer func() { err = errors.Join(err, stage.Discard(), privfile.Remove(dir, name)) }()
 	if stepErr := stage.Publish(); stepErr != nil {
 		return stepErr
 	}
 	src := filepath.Join(dir, name)
-	defer func() { err = errors.Join(err, os.Remove(src)) }()
 	return os.Link(src, path)
 }

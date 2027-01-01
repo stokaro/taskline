@@ -10,8 +10,8 @@ GENERATE_INFOPLIST_FILE = YES
 INFOPLIST_KEY_LSUIElement = YES
 INFOPLIST_KEY_CFBundleDisplayName = $(PRODUCT_NAME)
 INFOPLIST_KEY_LSMinimumSystemVersion = $(MACOSX_DEPLOYMENT_TARGET)
-MARKETING_VERSION = 0.3.0
-CURRENT_PROJECT_VERSION = 1
+MARKETING_VERSION = 0.4.0
+CURRENT_PROJECT_VERSION = 2
 LD_RUNPATH_SEARCH_PATHS = $(inherited) @executable_path/../Frameworks
 // The test bundle is injected into this process, which the hardened
 // runtime's library validation would refuse for an ad hoc signed bundle,

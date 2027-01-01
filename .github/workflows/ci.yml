@@ -99,13 +99,21 @@ jobs:
         with:
           version: 2026.11.11
           install_args: go
+      - name: Check out the previous source release
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: fc5def54a11da533b02d7797a89e160093ade0d0 # v0.3.0
+          path: .previous
+          persist-credentials: false
       - name: Fetch locked modules
-        run: go mod download
+        run: go mod download && go -C .previous mod download
       - name: Verify the two repositories and exercise offline conversion
         run: |
           pgbin=$(pg_config --bindir)
           export PATH="$pgbin:$PATH"
           scripts/offline.sh scripts/postgres-check.sh
+      - name: Upgrade, transfer, restore, revoke and replay offline
+        run: scripts/offline.sh scripts/phase-two-check.sh .previous
 
   # Every client shares the command schema and server-side behavior.
   web:
