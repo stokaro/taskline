@@ -71,7 +71,7 @@ func (s *Service) CreateReminder(ctx context.Context, actor Actor, cmd CreateRem
 		return MutationResult{}, err
 	}
 	return s.planReminders(ctx, actor, CommandCreateReminder, cmd.Workspace, cmd.Key, cmd.ID, hash,
-		func(_ context.Context, _ ReadTx, now time.Time) reminderChange {
+		func(ctx context.Context, _ ReadTx, now time.Time) reminderChange {
 			return func(task domain.Task, rs []domain.Reminder) ([]domain.Reminder, []domain.Reminder, error) {
 				if err := belowReminderCap(rs); err != nil {
 					return nil, nil, err
@@ -80,7 +80,7 @@ func (s *Service) CreateReminder(ctx context.Context, actor Actor, cmd CreateRem
 				if err != nil {
 					return nil, nil, err
 				}
-				occurrence, err := s.occurrenceID()
+				occurrence, err := s.planOccurrence(ctx, cmd.Key)
 				if err != nil {
 					return nil, nil, err
 				}
@@ -121,7 +121,7 @@ func (s *Service) UpdateReminder(ctx context.Context, actor Actor, cmd UpdateRem
 				if err != nil {
 					return nil, nil, err
 				}
-				occurrence, err := s.occurrenceID()
+				occurrence, err := s.planOccurrence(ctx, cmd.Key)
 				if err != nil {
 					return nil, nil, err
 				}

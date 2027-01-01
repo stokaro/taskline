@@ -183,6 +183,7 @@ func (e *Engine) refresh(ctx context.Context, h remote.Hello, cursor string) err
 	next.Cursor = cursor
 	next.Refresh = false
 	next.Seq = seq
+	next.rememberGuards()
 	next.Queue = slices.DeleteFunc(slices.Clone(next.Queue), func(q proposal) bool { return q.Phase == accepted })
 	if rebuildErr := e.rebuild(ctx, next); rebuildErr != nil {
 		if e.failed || e.state.Snapshot == next.Snapshot {
@@ -251,6 +252,7 @@ func (e *Engine) revoke() error {
 	fileErr := revokeFiles(e.cfg.Dir)
 	next.Stop = denied
 	next.Snapshot = ""
+	next.Inferred = nil
 	next.Seen = nil
 	next.Queue = nil
 	if err := e.save(next); err != nil {

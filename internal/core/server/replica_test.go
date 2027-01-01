@@ -428,6 +428,16 @@ func TestOfflinePlanAndLinkRaces(t *testing.T) {
 	}
 	d.invoke(ipc.MethodRemindersCreate, reminder)
 	c.Assert(d.engine.Sync(t.Context()), qt.IsNil)
+	d.reset()
+	replayed, ok := d.invoke(ipc.MethodTasksAddLink, link).(ipc.MutationResult)
+	c.Assert(ok, qt.IsTrue)
+	c.Assert(replayed.Replayed, qt.IsTrue)
+	c.Assert(d.status().Pending, qt.Equals, 0)
+	link.Label = "Changed"
+	raw, err := json.Marshal(link)
+	c.Assert(err, qt.IsNil)
+	_, err = d.engine.Invoke(application.WithRequestID(t.Context(), "changed"), d.engine.Owner(), ipc.MethodTasksAddLink, raw)
+	c.Assert(err, qt.ErrorIs, application.ErrIdempotencyConflict)
 	change := func(label string) ipc.UpdateTaskLinkParams {
 		return ipc.UpdateTaskLinkParams{WorkspaceID: d.ws, TaskID: a.ID, ID: link.ID, IdempotencyKey: d.uuid(), Label: ipc.Set(label)}
 	}
@@ -465,16 +475,22 @@ func TestOfflineMarkSeen(t *testing.T) {
 	c.Assert(ok, qt.IsTrue)
 	c.Assert(page.Changes, qt.HasLen, 1)
 	d.reset()
-	d.invoke(ipc.MethodContextMarkSeen, ipc.MarkContextSeenParams{
+	mark := ipc.MarkContextSeenParams{
 		WorkspaceID: d.ws, IdempotencyKey: d.uuid(),
 		TaskID: a.ID, ChangeIDs: []int64{page.Changes[0].ID},
-	})
+	}
+	d.invoke(ipc.MethodContextMarkSeen, mark)
 	d.reset()
 	d.peer.lose = ipc.MethodContextMarkSeen
 	c.Assert(d.engine.Sync(t.Context()), qt.ErrorMatches, "response lost")
 	d.reset()
 	c.Assert(d.engine.Sync(t.Context()), qt.IsNil)
 	c.Assert(d.status().Conflicts, qt.Equals, 0)
+	d.reset()
+	replayed, ok := d.invoke(ipc.MethodContextMarkSeen, mark).(ipc.MutationResult)
+	c.Assert(ok, qt.IsTrue)
+	c.Assert(replayed.Replayed, qt.IsTrue)
+	c.Assert(d.status().Pending, qt.Equals, 0)
 	var serverPage ipc.ContextChangesResult
 	c.Assert(d.host.Call(t.Context(), ipc.MethodContextChanges, query, &serverPage), qt.IsNil)
 	c.Assert(serverPage.Changes, qt.HasLen, 0)
@@ -530,4 +546,44 @@ func TestReplicaStorageFailureKeepsOutbox(t *testing.T) {
 	c.Assert(os.Rename(moved, d.cfg.Dir), qt.IsNil)
 	d.reset()
 	c.Assert(d.status().Pending, qt.Equals, 1)
+}
+
+func TestOfflineSnoozeUndo(t *testing.T) {
+	c := qt.New(t)
+	d := connectDevice(t)
+	a := d.create()
+	c.Assert(d.engine.Sync(t.Context()), qt.IsNil)
+	d.invoke(ipc.MethodTasksSnooze, ipc.SnoozeTaskParams{
+		WorkspaceID: d.ws, ID: a.ID, IdempotencyKey: d.uuid(),
+		Until: d.cfg.Clock.Now().UTC().Add(time.Hour).Format(time.RFC3339),
+	})
+	d.invoke(ipc.MethodTasksEndSnooze, ipc.EndSnoozeParams{WorkspaceID: d.ws, ID: a.ID, IdempotencyKey: d.uuid()})
+	d.reset()
+	c.Assert(d.status().Conflicts, qt.Equals, 0)
+	c.Assert(d.engine.Sync(t.Context()), qt.IsNil)
+	c.Assert(d.status().Conflicts, qt.Equals, 0)
+	c.Assert(d.status().Pending, qt.Equals, 0)
+	c.Assert(d.task(a.ID).Reminders, qt.HasLen, 0)
+}
+
+func TestOfflineGroupDependency(t *testing.T) {
+	c := qt.New(t)
+	d := connectDevice(t)
+	group := ipc.CreateGroupParams{WorkspaceID: d.ws, IdempotencyKey: d.uuid(), Name: "Remote", ID: d.uuid()}
+	d.invoke(ipc.MethodGroupsCreate, group)
+	c.Assert(d.engine.Sync(t.Context()), qt.IsNil)
+	park := func(rev int64, note string) ipc.ParkContextParams {
+		return ipc.ParkContextParams{WorkspaceID: d.ws, IdempotencyKey: d.uuid(), GroupID: group.ID, ExpectedRevision: rev, ResumeNote: &note}
+	}
+	d.invoke(ipc.MethodContextPark, park(1, "First"))
+	d.invoke(ipc.MethodContextPark, park(2, "Second"))
+	var m ipc.MutationResult
+	c.Assert(d.host.Call(t.Context(), ipc.MethodContextPark, park(1, "Server"), &m), qt.IsNil)
+	c.Assert(d.engine.Sync(t.Context()), qt.IsNil)
+	c.Assert(d.status().Conflicts, qt.Equals, 2)
+	d.invoke(ipc.MethodReplicaResolve, ipc.Resolution{WorkspaceID: d.ws, Key: d.status().First.Key, KeepServer: true})
+	d.reset()
+	c.Assert(d.engine.Sync(t.Context()), qt.IsNil)
+	c.Assert(d.status().Conflicts, qt.Equals, 1)
+	c.Assert(d.status().First.Proposed, qt.Contains, "Second")
 }

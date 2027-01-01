@@ -50,3 +50,20 @@ func checkPlan(ctx context.Context, task domain.Task, rs []domain.Reminder) erro
 	}
 	return nil
 }
+
+// Guarded native plans must allocate the same identifiers on every
+// projection rebuild and on the server. An operation creates at most one
+// occurrence. Reminder and occurrence identifiers have separate types.
+func (s *Service) planOccurrence(ctx context.Context, key domain.IdempotencyKey) (domain.OccurrenceID, error) {
+	if _, ok := ctx.Value(planKey{}).(string); ok {
+		return domain.ParseOccurrenceID(key.String())
+	}
+	return s.occurrenceID()
+}
+
+func (s *Service) snoozeID(ctx context.Context, key domain.IdempotencyKey) (domain.ReminderID, error) {
+	if _, ok := ctx.Value(planKey{}).(string); ok {
+		return domain.ParseReminderID(key.String())
+	}
+	return newID(s.ids, domain.ReminderID{}, domain.ReminderIDFrom, "a reminder")
+}

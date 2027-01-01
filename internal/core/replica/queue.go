@@ -57,18 +57,8 @@ func (e *Engine) queue(ctx context.Context, cmd remote.Command) (any, error) {
 		return nil, err
 	}
 	next := e.state
-	for i := range next.Queue {
-		other := &next.Queue[i]
-		if other.Key != q.Key {
-			continue
-		}
-		if !other.repeated(q.Command) {
-			return nil, application.ErrIdempotencyConflict
-		}
-		if other.Phase == conflict {
-			return nil, application.ErrForbidden
-		}
-		return e.view.invoke(ctx, other.Command)
+	if result, done, retryErr := e.retry(ctx, &q); done || retryErr != nil {
+		return result, retryErr
 	}
 	if len(next.Queue) >= maxQueue {
 		return nil, local.ErrReplicaUnavailable

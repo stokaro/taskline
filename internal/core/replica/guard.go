@@ -73,10 +73,10 @@ func revokeFiles(dir string) error {
 type blockedIDs map[string]bool
 
 func (b blockedIDs) inspect(q *proposal) {
-	fields := decode(q.Command.Params)
+	ids := dependencies(q)
 	if q.Phase == pending {
-		for k, v := range fields {
-			if k != workspaceField && b[string(v)] {
+		for _, id := range ids {
+			if b[id] {
 				q.Phase = conflict
 				q.Reason = "depends on an earlier conflict"
 				q.Dependent = true
@@ -85,10 +85,8 @@ func (b blockedIDs) inspect(q *proposal) {
 		}
 	}
 	if q.Phase == conflict {
-		for k, v := range fields {
-			if k == "id" || k == "task_id" || k == "member_id" || k == "reminder_id" || k == "subject_id" || k == "connection_id" {
-				b[string(v)] = true
-			}
+		for _, id := range ids {
+			b[id] = true
 		}
 	}
 }
@@ -138,6 +136,9 @@ func (q *proposal) guard() error {
 		v := decode(q.Base)["revision"]
 		if v == nil {
 			return application.ErrNotFound
+		}
+		if err := json.Unmarshal(v, &q.Inferred); err != nil {
+			return err
 		}
 		fields["expected_revision"] = v
 	case ipc.MethodTasksSnooze, ipc.MethodTasksEndSnooze, ipc.MethodRemindersCreate, ipc.MethodRemindersUpdate, ipc.MethodRemindersDelete:

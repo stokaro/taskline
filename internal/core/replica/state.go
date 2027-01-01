@@ -49,9 +49,10 @@ type Config struct {
 }
 
 type proposal struct {
+	Inferred   int64          `json:"inferred,omitzero"`
 	Shown      []exposure     `json:"shown,omitzero"`
 	Dependent  bool           `json:"dependent,omitzero"`
-	Current    jsontext.Value `json:"current,omitzero"`
+	Current    jsontext.Value `json:"-"`
 	Key        string         `json:"key"`
 	Command    remote.Command `json:"command"`
 	Base       jsontext.Value `json:"base,omitzero"`
@@ -61,19 +62,20 @@ type proposal struct {
 }
 
 type journal struct {
-	Seen      []exposure `json:"seen,omitzero"`
-	Refresh   bool       `json:"refresh,omitzero"`
-	Origin    string     `json:"origin"`
-	Server    string     `json:"server"`
-	Epoch     int64      `json:"epoch"`
-	Workspace string     `json:"workspace"`
-	Store     string     `json:"store"`
-	Snapshot  string     `json:"snapshot"`
-	Cursor    string     `json:"cursor"`
-	Seq       int64      `json:"seq"`
-	LastSync  time.Time  `json:"last_sync,omitzero"`
-	Stop      string     `json:"stop,omitzero"`
-	Queue     []proposal `json:"queue"`
+	Inferred  map[string]int64 `json:"inferred,omitzero"`
+	Seen      []exposure       `json:"seen,omitzero"`
+	Refresh   bool             `json:"refresh,omitzero"`
+	Origin    string           `json:"origin"`
+	Server    string           `json:"server"`
+	Epoch     int64            `json:"epoch"`
+	Workspace string           `json:"workspace"`
+	Store     string           `json:"store"`
+	Snapshot  string           `json:"snapshot"`
+	Cursor    string           `json:"cursor"`
+	Seq       int64            `json:"seq"`
+	LastSync  time.Time        `json:"last_sync,omitzero"`
+	Stop      string           `json:"stop,omitzero"`
+	Queue     []proposal       `json:"queue"`
 }
 
 // Engine serializes projection changes and publishes a new immutable
@@ -125,7 +127,7 @@ func (e *Engine) save(next journal) error {
 	if err != nil {
 		return err
 	}
-	if len(b) > maxState {
+	if len(b) > maxState || (len(next.Queue) > len(e.state.Queue) && len(b) > maxState-(4<<20)) {
 		return errors.New("device queue is full")
 	}
 	staged, err := privfile.Stage(e.cfg.Dir, file, b)
