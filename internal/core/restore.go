@@ -9,6 +9,7 @@ import (
 	"github.com/go-extras/errx"
 
 	"github.com/stokaro/taskline/internal/config"
+	"github.com/stokaro/taskline/internal/core/transfer"
 	"github.com/stokaro/taskline/internal/platform/buildinfo"
 	"github.com/stokaro/taskline/internal/platform/clock"
 	"github.com/stokaro/taskline/internal/platform/ids"
@@ -19,10 +20,11 @@ import (
 
 // RestoreOptions configure [RestoreStore].
 type RestoreOptions struct {
-	Paths   config.Paths
-	BuildID string
-	Clock   clock.Clock
-	IDs     ids.Source
+	ServerID string
+	Paths    config.Paths
+	BuildID  string
+	Clock    clock.Clock
+	IDs      ids.Source
 	// Backup is the file to restore.
 	Backup string
 }
@@ -46,6 +48,15 @@ func RestoreStore(ctx context.Context, opts RestoreOptions) (ipc.RestoreReport, 
 	}
 	if err != nil {
 		return ipc.RestoreReport{}, err
+	}
+	binding, guardErr := transfer.Guard(opts.Paths.DataDir, opts.ServerID)
+	if guardErr != nil {
+		return ipc.RestoreReport{}, errors.Join(guardErr, lock.Release())
+	}
+	if binding.StoreID != "" {
+		if checkErr := sqlite.CheckAuthority(ctx, opts.Backup, binding.StoreID, binding.Epoch); checkErr != nil {
+			return ipc.RestoreReport{}, errors.Join(checkErr, lock.Release())
+		}
 	}
 	tokens := tokenFiles{paths: opts.Paths}
 	r, err := sqlite.Restore(ctx, opts.Backup, sqlite.Options{

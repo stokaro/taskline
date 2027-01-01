@@ -88,3 +88,33 @@ func TestCredentialKeysKeepToTheirStore(t *testing.T) {
 	c.Assert(err, qt.IsNil)
 	c.Assert(got, qt.HasLen, 2, qt.Commentf("deleting one store's key leaves the other's"))
 }
+
+func TestAuthorityRequiresSecretRebinding(t *testing.T) {
+	c := qt.New(t)
+	ctx := t.Context()
+	base := &secrets.Memory{}
+	c.Assert(boundSecrets(nil, 2), qt.IsNil)
+	c.Assert(boundSecrets(base, 1), qt.Equals, base)
+	after := boundSecrets(base, 2)
+	back := boundSecrets(base, 3)
+	for _, ref := range []secrets.Ref{"connector/source", "channel/telegram/test/token", "credential/store/key/1"} {
+		c.Assert(base.Put(ctx, ref, secrets.NewValue([]byte("previous"))), qt.IsNil)
+		_, err := after.Get(ctx, ref)
+		c.Assert(err, qt.ErrorIs, secrets.ErrNotFound)
+		c.Assert(after.Put(ctx, ref, secrets.NewValue([]byte("new"))), qt.IsNil)
+		held, err := after.Get(ctx, ref)
+		c.Assert(err, qt.IsNil)
+		c.Assert(string(held.Reveal()), qt.Equals, "new")
+		_, err = back.Get(ctx, ref)
+		c.Assert(err, qt.ErrorIs, secrets.ErrNotFound)
+		names, err := after.List(ctx, string(ref))
+		c.Assert(err, qt.IsNil)
+		c.Assert(names, qt.DeepEquals, []secrets.Ref{ref})
+		c.Assert(after.Delete(ctx, ref), qt.IsNil)
+		_, err = after.Get(ctx, ref)
+		c.Assert(err, qt.ErrorIs, secrets.ErrNotFound)
+		original, err := base.Get(ctx, ref)
+		c.Assert(err, qt.IsNil)
+		c.Assert(string(original.Reveal()), qt.Equals, "previous")
+	}
+}

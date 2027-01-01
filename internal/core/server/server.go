@@ -83,6 +83,10 @@ func (cfg Config) Serve(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	access, err := cfg.Directory.Access()
+	if err != nil {
+		return err
+	}
 	build, err := buildinfo.Current()
 	if err != nil {
 		return err
@@ -92,7 +96,8 @@ func (cfg Config) Serve(ctx context.Context) error {
 	done := make(chan error, 1)
 	ready := make(chan struct{}, 1)
 	opts := core.Options{
-		Paths: cfg.paths(), BuildID: build.ID, Version: "0.4.0", Clock: clock.Real{}, IDs: ids.Random(),
+		ServerID: access.ServerID,
+		Paths:    cfg.paths(), BuildID: build.ID, Version: "0.4.0", Clock: clock.Real{}, IDs: ids.Random(),
 		Ready: func(string) { ready <- struct{}{} },
 	}
 	go func() { done <- core.ServeLocal(run, opts) }()

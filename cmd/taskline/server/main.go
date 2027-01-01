@@ -33,7 +33,10 @@ func execute(args []string, out io.Writer) error {
 
 func run(ctx context.Context, args []string, out io.Writer) error {
 	if len(args) == 0 {
-		return errors.New("usage: taskline-server init|rotate|reader|check|serve|health|backup [options]")
+		return errors.New("usage: taskline-server init|rotate|reader|check|serve|health|backup|transfer [options]")
+	}
+	if args[0] == "transfer" {
+		return move(ctx, args[1:], out)
 	}
 	flags := flag.NewFlagSet(args[0], flag.ContinueOnError)
 	data := flags.String("data", "", "absolute path of the private installation directory")

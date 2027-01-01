@@ -29,6 +29,7 @@ import (
 	"github.com/stokaro/taskline/internal/connectors/linear"
 	"github.com/stokaro/taskline/internal/connectors/mcpaccess"
 	"github.com/stokaro/taskline/internal/connectors/slack"
+	"github.com/stokaro/taskline/internal/core/transfer"
 	"github.com/stokaro/taskline/internal/domain"
 	"github.com/stokaro/taskline/internal/platform/buildinfo"
 	"github.com/stokaro/taskline/internal/platform/clock"
@@ -44,7 +45,7 @@ import (
 )
 
 // StoreFile is the name of the database in the data directory.
-const StoreFile = "taskline.sqlite"
+const StoreFile = transfer.StoreFile
 
 // HighWaterFile is the name of the file in the data directory that keeps
 // the store's high-water mark, outside the database file
@@ -75,9 +76,11 @@ var ErrAlreadyRunning = errx.NewSentinel("a core is already running")
 
 // Options configures [ServeLocal].
 type Options struct {
-	managed *mcpaccess.Manager
-	Paths   config.Paths
-	BuildID string
+	// ServerID pins the activated server installation. Local stores leave it empty.
+	ServerID string
+	managed  *mcpaccess.Manager
+	Paths    config.Paths
+	BuildID  string
 	// Version is the application version; audit records keep it with
 	// the build ID.
 	Version string
@@ -257,7 +260,7 @@ func serve(ctx context.Context, opts Options, ep *runtime.Endpoint) (target stri
 		Path: filepath.Join(opts.Paths.DataDir, StoreFile), BuildID: opts.BuildID, Clock: opts.Clock, IDs: opts.IDs,
 		HighWaterMark: filepath.Join(opts.Paths.DataDir, HighWaterFile),
 	}
-	store, err := sqlite.Open(ctx, storeOpts)
+	store, err := openAuthority(ctx, opts, storeOpts)
 	if err != nil {
 		return "", nil, errors.Join(err, starting.Stop())
 	}
@@ -278,7 +281,7 @@ func serve(ctx context.Context, opts Options, ep *runtime.Endpoint) (target stri
 		Store: appStore, Clock: opts.Clock, IDs: opts.IDs, Lineage: info.AuthorityLineage, Tokens: tokenFiles{paths: opts.Paths},
 		Logger: log, Version: opts.Version, BuildID: opts.BuildID, Zones: zones, Publisher: hub,
 	}
-	opts.bindSecrets(&cfg, info.StoreID)
+	opts.bindAuthority(&cfg, info)
 	svc := application.New(cfg)
 	// The rules of a zone may have changed since the last start; while the
 	// pass runs, connections still get the starting answer. So do they
@@ -792,4 +795,24 @@ func (opts *Options) bindSecrets(cfg *application.Config, storeID string) {
 		cfg.Secrets = credentialSecrets{store: opts.Secrets, scope: storeID}
 		opts.managed = mcpaccess.New(connectorSecrets(opts.Secrets))
 	}
+}
+
+func openAuthority(ctx context.Context, opts Options, storeOpts sqlite.Options) (*sqlite.Store, error) {
+	binding, err := transfer.Guard(opts.Paths.DataDir, opts.ServerID)
+	if err != nil {
+		return nil, err
+	}
+	db, err := sqlite.Open(ctx, storeOpts)
+	if err != nil {
+		return nil, err
+	}
+	if matchErr := binding.Match(db.Info()); matchErr != nil {
+		return nil, errors.Join(matchErr, db.Close())
+	}
+	return db, nil
+}
+
+func (opts *Options) bindAuthority(cfg *application.Config, info sqlite.Info) {
+	opts.Secrets = boundSecrets(opts.Secrets, info.AuthorityEpoch)
+	opts.bindSecrets(cfg, info.StoreID)
 }

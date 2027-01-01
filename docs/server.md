@@ -33,6 +33,8 @@ Use `Authorization: Bearer <credential>` over HTTPS. The [local contract](api-an
 
 ## Maintenance
 
+To move an existing workspace to or from the server follow the [authority transfer procedure](authority-transfer.md).
+
 ```sh
 ./taskline-server health -data /srv/tl
 ./taskline-server backup -data /srv/tl -out /backups/before-upgrade.sqlite
