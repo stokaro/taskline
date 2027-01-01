@@ -1,6 +1,6 @@
 # Delivery roadmap
 
-Status: planned product work, not implemented capabilities. Updated 2026-11-26. The latest owner clarifications about maintained context, efficient refresh, key routing and bidirectional gRPC are authoritative. Merged tooling and planning documents do not establish working application behavior.
+Phase 1 ships as a [native desktop built from source](measurements/phase-1.md). Phases 2–4 describe planned work. The latest owner clarifications about maintained context, efficient refresh, key routing and bidirectional gRPC are authoritative. Merged tooling and planning documents do not establish working application behavior.
 
 ## Delivery rule
 

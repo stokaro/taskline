@@ -1,0 +1,73 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.7.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.7",
+  "serialNumber": "urn:uuid:916cb64a-a69b-406b-adde-29e5e866daef",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2027-01-01T10:07:25+01:00",
+    "tools": {
+      "components": [
+        {
+          "type": "application",
+          "author": "anchore",
+          "name": "syft",
+          "version": "1.58.0"
+        }
+      ]
+    },
+    "component": {
+      "bom-ref": "6be87cef2d46e179",
+      "type": "file",
+      "name": "Taskline",
+      "version": "0.3.0"
+    }
+  },
+  "components": [
+    {
+      "bom-ref": "pkg:swift/github.com/sindresorhus/KeyboardShortcuts@3.1.0?package-id=b1c7d885352d2a5d",
+      "type": "library",
+      "name": "keyboardshortcuts",
+      "version": "3.1.0",
+      "cpe": "cpe:2.3:a:keyboardshortcuts:keyboardshortcuts:3.1.0:*:*:*:*:*:*:*",
+      "purl": "pkg:swift/github.com/sindresorhus/KeyboardShortcuts@3.1.0",
+      "properties": [
+        {
+          "name": "syft:package:foundBy",
+          "value": "swift-package-manager-cataloger"
+        },
+        {
+          "name": "syft:package:language",
+          "value": "swift"
+        },
+        {
+          "name": "syft:package:type",
+          "value": "swift"
+        },
+        {
+          "name": "syft:package:metadataType",
+          "value": "swift-package-manager-lock-entry"
+        },
+        {
+          "name": "syft:location:0:path",
+          "value": "/Package.resolved"
+        }
+      ]
+    },
+    {
+      "bom-ref": "422be40057ad28e9",
+      "type": "file",
+      "name": "/Package.resolved",
+      "hashes": [
+        {
+          "alg": "SHA-1",
+          "content": "b20cead93a0fcfa8a58ca49eb1738c252b472db2"
+        },
+        {
+          "alg": "SHA-256",
+          "content": "8acb9dd12df593d3830024901bd0b9c5df539d47e690992dc69a351519d5579b"
+        }
+      ]
+    }
+  ]
+}

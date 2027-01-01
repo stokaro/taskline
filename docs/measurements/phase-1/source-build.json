@@ -1,0 +1,135 @@
+{
+  "ad_hoc": true,
+  "binaries": {
+    "app": {
+      "architectures": [
+        "arm64"
+      ],
+      "sha256": "9aca7c873aba5d4de8f63b82015264292a22fcdf5cfe8761a950c65bc3511548"
+    },
+    "helper": {
+      "architectures": [
+        "arm64"
+      ],
+      "sha256": "fc5536d72843a9b8b281dadafda68a6afe64dd8c5544b1b94bf8029c661f9c91"
+    },
+    "share": {
+      "architectures": [
+        "arm64"
+      ],
+      "sha256": "3f16f6cbb16db02b8d0150a15bdfa61e9bf0135d119c933a1508de4ca815ab00"
+    }
+  },
+  "build": "1",
+  "commit": "fc5def54a11da533b02d7797a89e160093ade0d0",
+  "go": "go version go1.27.5 darwin/arm64",
+  "hardware": "VirtualMac2,1",
+  "helper_before_signing_sha256": "6bb7f6bba83d266e6308246d40692eeb12d99e888ef119a57ad46fbf173831d5",
+  "helper_modules": {
+    "github.com/dustin/go-humanize": {
+      "sum": "h1:dbKTrvD0klcbBV/h4AWJdMuZogJACoMlvWIWZ5b2xWg=",
+      "version": "v1.1.0"
+    },
+    "github.com/go-extras/errx": {
+      "sum": "h1:yVpzdfZZh4pXPLhBxS1svncMmqgeKUZ6A0nNb8V+F5c=",
+      "version": "v1.3.0"
+    },
+    "github.com/google/jsonschema-go": {
+      "sum": "h1:/DBOLZTfDow7pe2GmaJNhltueGTtDKICi8V8p+DQPd0=",
+      "version": "v0.4.3"
+    },
+    "github.com/google/uuid": {
+      "sum": "h1:NIvaJDMOsjHA8n1jAhLSgzrAzy1Hgr+hNrb57e+94F0=",
+      "version": "v1.6.0"
+    },
+    "github.com/mattn/go-isatty": {
+      "sum": "h1:tGZZoVgT/KiqK1c8ocVLeDS8BSWMRd47J3Lbz7vsReI=",
+      "version": "v0.0.24"
+    },
+    "github.com/modelcontextprotocol/go-sdk": {
+      "sum": "h1:KIvahhYqwtbeniWVPs3TcXEA7b8jEtwfBpOTAI+Urx4=",
+      "version": "v1.8.0"
+    },
+    "github.com/ncruces/go-strftime": {
+      "sum": "h1:vtPmPWMkb539RGV9WpWT9EwJGvrOCKvMNI4obWL47Hk=",
+      "version": "v1.1.0"
+    },
+    "github.com/remyoudompheng/bigfft": {
+      "sum": "h1:W09IVJc94icq4NjY3clb7Lk8O1qJ8BdBEF8z0ibU0rE=",
+      "version": "v0.0.0-20230129092748-24d4a6f8daec"
+    },
+    "github.com/segmentio/asm": {
+      "sum": "h1:WM03sfUOENvvKexOLp+pCqgb/WDjsi7EK8gIsICtzhc=",
+      "version": "v1.1.3"
+    },
+    "github.com/segmentio/encoding": {
+      "sum": "h1:OW1VRern8Nw6ITAtwSZ7Idrl3MXCFwXHPgqESYfvNt0=",
+      "version": "v0.5.4"
+    },
+    "github.com/spf13/cobra": {
+      "sum": "h1:DMTTonx5m65Ic0GOoRY2c16WCbHxOOw6xxezuLaBpcU=",
+      "version": "v1.10.2"
+    },
+    "github.com/spf13/pflag": {
+      "sum": "h1:9exaQaMOCwffKiiiYk6/BndUBv+iRViNW+4lEMi0PvY=",
+      "version": "v1.0.9"
+    },
+    "github.com/yosida95/uritemplate/v3": {
+      "sum": "h1:Ed3Oyj9yrmi9087+NczuL5BwkIc4wvTb5zIM+UJPGz4=",
+      "version": "v3.0.2"
+    },
+    "golang.org/x/oauth2": {
+      "sum": "h1:Mv2mzuHuZuY2+bkyWXIHMfhNdJAdwW3FuWeCPYN5GVQ=",
+      "version": "v0.35.0"
+    },
+    "golang.org/x/sync": {
+      "sum": "h1:dJnifr0nMV8/SBnBvdo4eSGGnrc3O4FFx6IqvtLcmRs=",
+      "version": "v0.25.0"
+    },
+    "golang.org/x/sys": {
+      "sum": "h1:dkKZEFTEKaLr1sjhs0WiKqoi8Jj5nHbS3Njmx1UoMJs=",
+      "version": "v0.50.0"
+    },
+    "golang.org/x/time": {
+      "sum": "h1:bbrp8t3bGUeFOx08pvsMYRTCVSMk89u4tKbNOZbp88U=",
+      "version": "v0.15.0"
+    },
+    "modernc.org/libc": {
+      "sum": "h1:ejn7HtTV3GknNKbklqWQ1nvUrfX8mTxs1D+xp/JQwy4=",
+      "version": "v1.80.1"
+    },
+    "modernc.org/mathutil": {
+      "sum": "h1:GCZVGXdaN8gTqB1Mf/usp1Y/hSqgI2vAGGP4jZMCxOU=",
+      "version": "v1.7.1"
+    },
+    "modernc.org/memory": {
+      "sum": "h1:nFMiWrpStgZczNl6XI9GnIk/rWhYIyHGUaR04pGbp9g=",
+      "version": "v1.12.1"
+    },
+    "modernc.org/sqlite": {
+      "sum": "h1:gMaCjSM1qpl+iOjiWhR1LYP3zqrYDI+5GYLGt6veP2g=",
+      "version": "v1.62.0"
+    }
+  },
+  "macOS": "27.0.1",
+  "macOS_sdk": "27.2",
+  "schema": 46,
+  "supported": {
+    "architectures": [
+      "arm64"
+    ],
+    "macOS": "26.0+"
+  },
+  "swift": "swift-driver version: 1.168.6 Apple Swift version 6.4.2 (swiftlang-6.4.2.1.9 clang-2100.4.1.1)\nTarget: arm64-apple-macosx27.0.0",
+  "tree": "215275bdbdbab582024f4e2ae91faa4903a00b6e",
+  "verified": [
+    "capture",
+    "backup",
+    "export",
+    "reinstall",
+    "restore"
+  ],
+  "version": "0.3.0",
+  "xcode": "Xcode 27.2\nBuild version 27B52",
+  "xcodegen": "Version: 2.48.0"
+}

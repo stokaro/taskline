@@ -1,10 +1,10 @@
 # Interaction design and UX quality
 
-Status: implementation specification. Updated 2026-11-26.
+Implementation specification updated 2026-12-30.
 
 Taskline is used dozens of times a day in short bursts: capture a thought, check what is next, finish something, switch to another piece of work. Each of those moments must be fast, predictable and forgiving. This document turns that into rules that tests can check. [Product](product.md) describes what the surfaces contain; this document describes how they behave.
 
-Owner decision (2026-11-25): ergonomics and usability are a release requirement, not polish. A UI change that breaks a budget or rule below fails the native gate like a functional regression.
+The owner made ergonomics and usability a release requirement on 2026-11-25. The native checks enforce interaction rules, accessibility and the [automated latency checks](#8-interaction-budgets) for Phase 1.
 
 ## 1. Principles
 
@@ -104,7 +104,9 @@ In **Source Coverage → Note Assistance**, choose Inbox or a group. Each row de
 
 ## 8. Interaction budgets
 
-These are release gates on the reference Mac with 10,000 synthetic tasks. Step counts are keystrokes or pointer actions after the surface is open; they are deterministic and checked on every run. Latency is the p95 of at least 30 measured runs after three warm-up runs, from the input event to the first frame that shows the result (for durability, to the core's commit acknowledgment), recorded with signposts. The latency numbers are provisional until the first implementation baseline (P1-03) and are then calibrated as [quality and testing](quality-and-testing.md#53-screenshots-and-performance) describes. After calibration a latency budget fails a release when it is exceeded in two consecutive full runs on an unchanged host and toolchain, never on one noisy run.
+The Phase 1 owner decision of 2026-12-30 keeps the automated interaction, accessibility and existing CI latency checks mandatory. The owner will use the app in daily work and report problems. There is no separate benchmark or manual acceptance session on a personal Mac. Dedicated-machine timings below are engineering targets. Report hosted observations with their actual environment and leave unmeasured items explicit.
+
+For optional comparisons use 10,000 synthetic tasks. Step counts are keystrokes or pointer actions after the surface is open; they are deterministic and checked on every run. Latency is the p95 of at least 30 measured runs after three warm-up runs, from the input event to the first frame that shows the result (for durability, to the core's commit acknowledgment), recorded with signposts. The latency numbers are provisional until the first implementation baseline (P1-03) and are then calibrated as [quality and testing](quality-and-testing.md#53-screenshots-and-performance) describes. For a dedicated comparison, investigate a budget exceeded in two consecutive full runs on an unchanged host and toolchain.
 
 | Interaction | Steps | Latency |
 | --- | --- | --- |

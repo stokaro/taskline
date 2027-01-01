@@ -35,7 +35,7 @@ Each requirement is traced to concrete planned GitHub work and automated verific
 | R29 | Never lose a task; resume notes and fast context switching | P1-03, P1-05, P1-21, P1-27, P1-29 |
 | R30 | A short note becomes gathered context or a collection checklist (Off, Remind, Gather) | P1-22, P1-27 |
 | R31 | Connect to external MCP servers when using AI through an API | P1-23 |
-| R32 | Keyboard-first, accessible native UX with measured interaction budgets | P1-03, P1-20, P1-21, P1-22, P1-27, P1-29, P1-30 |
+| R32 | Keyboard-first, accessible native UX with automated interaction checks and documented latency targets | P1-03, P1-20, P1-21, P1-22, P1-27, P1-29, P1-30 |
 | R33 | Stable cross-source obligation identity and reversible semantic deduplication | P1-20, P1-24, P2-03, P3-03 |
 | R34 | Evidence validity, conflicts, supersession and dependency-based invalidation | P1-20, P1-25, P2-03, P3-03 |
 | R35 | Waiting-for response tracking and evidence-aware follow-up | P1-20, P1-26, P2-03 |

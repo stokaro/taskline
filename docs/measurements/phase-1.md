@@ -1,6 +1,56 @@
 # Phase 1 verification and recovery
 
-This is development evidence for [issue 1](https://github.com/stokaro/taskline/issues/1). The [roadmap exit journeys](../roadmap.md#phase-1-native-local-single-user-desktop) still require a supported Mac and a review of the individual work items. The subprocess test `TestLocalReviewJourney` creates an undated task with a group, contact and link, schedules a review, snoozes the task, parks and resumes context, records and hides a decision, then completes the task through MCP. It stops the helper, restores the earlier backup, verifies the original ID, links, contact and note, then returns the decision to review and acknowledges it.
+[Phase 1](https://github.com/stokaro/taskline/issues/1) ships through the [source-build channel](../../CONTRIBUTING.md#building-the-mac-app) for Apple Silicon on macOS 26.0 or later. Daily tasks run locally with the bundled helper and SQLite. You can start without an account, a model key or a separately installed server. Before replacing an existing installation, [back up the store](#recovery).
+
+See the [roadmap](../roadmap.md#phase-1-native-local-single-user-desktop) for the three journeys and [verification by journey](#verification-by-journey) for the scope of the tests.
+
+## Taskline 0.3.0
+
+[Taskline v0.3.0](https://github.com/stokaro/taskline/tree/v0.3.0) is the first Phase 1 source release (build 1, SQLite schema 46). [The tested candidate](https://github.com/stokaro/taskline/commit/fc5def54a11da533b02d7797a89e160093ade0d0) and [the squash on master](https://github.com/stokaro/taskline/commit/5cb50c2ac5a8a79ab6e26c36e6cd3bc159d25f99) have the same tree `215275bdbdbab582024f4e2ae91faa4903a00b6e`. The tag identifies the candidate that ran both the installation and full mutation checks. The [release inventory](phase-1/README.md) records supported versions, dependency licenses and reproduction steps. The [compatibility manifest](phase-1/support.json) binds the build, inputs and test runs to the candidate.
+
+- **Daily work.** Capture from other apps, search, complete and undo tasks, snooze reminders, park notes and resume context. The CLI and MCP share the local core.
+- **Optional assistance.** Select Off, Remind or Gather for quick notes. Choose eligible API keys, installed CLI profiles and external MCP connections. Review evidence and exact write proposals before applying them.
+- **Maintained context.** Reconcile linked obligations, split mistaken matches and see stale or conflicting evidence. Review responses and delivery history separately. Control refresh, grouped attention, digests and notification channels. Incomplete source coverage remains visible.
+
+### Automated checks
+
+| Check | Result |
+| --- | --- |
+| [PR #134](https://github.com/stokaro/taskline/actions/runs/53118833587) | Linux Go 1.27.5 suites, race detection, fuzz smoke tests, migration and compatibility fixtures passed. |
+| [Full mutation dispatch](https://github.com/stokaro/taskline/actions/runs/53118811975) | All 52 packages on each system. All shards and both baseline comparisons passed ([eight Linux](https://github.com/stokaro/taskline/actions/runs/53118811975/job/164597661189), [nine Darwin](https://github.com/stokaro/taskline/actions/runs/53118811975/job/164597661207)). |
+| [Minimum runtime](https://github.com/stokaro/taskline/actions/runs/53118833587/job/164490925215) | 441 tests passed on macOS 26.7.3. The advertised deployment target is macOS 26.0. |
+| [Native checks](https://github.com/stokaro/taskline/actions/runs/53118833587/job/164489258719) | 441 tests passed under Thread Sanitizer and 441 under Address Sanitizer on macOS 27.0.1. |
+| [UI and accessibility](https://github.com/stokaro/taskline/actions/runs/53118833587/job/164489258739) | 78 tests passed, including keyboard paths, automated audits with the [documented exceptions](../quality-and-testing.md) and CI latency checks. |
+| [Installed source build](phase-1/source-build.json) | App, Share extension and helper passed arm64 and ad hoc signature checks. Capture, backup, export, same-revision replacement, offline restore and restart passed using the installed helper. |
+
+The installation runner used VirtualMac2,1, Xcode 27.2, macOS SDK 27.2, Swift 6.4.2 and Go 1.27.5. Two helper builds with fresh caches matched the pre-signing helper. Signed hashes identify only that build. All 21 Go module paths, versions and sums in the installed helper match the Go inventory. The Swift inventory matches the sole package pin. See the [post-merge checks](https://github.com/stokaro/taskline/actions/runs/53154969508).
+
+The [schema matrix](../../internal/storage/sqlite/matrix_test.go) checks the direct upgrade from each reconstructed schema 1–45. Populated local and connected workspaces at 18 and 40 exercise additional recovery paths. No earlier tagged binary existed. [Back up before upgrading](#recovery).
+
+Under the [owner decision](https://github.com/stokaro/taskline/issues/24), personal-Mac performance and actual system notification delivery with manually provisioned hosts remain unverified. Provider tests use synthetic data. Live accounts, manual VoiceOver use, Developer ID distribution and notarization were outside this run.
+
+### Hosted UI observations
+
+The UI suite used synthetic fixtures with 10,000 tasks. These warm observations are in milliseconds. The hosted p95 exceeded the 150 ms menu target and the 100 ms targets for panel presentation, save, completion and Undo. The [interaction targets](../ux.md#8-interaction-budgets) are provisional on a dedicated Mac. Timings on this shared runner cannot predict performance on the owner's Mac.
+
+| Action | Samples | p50 | p95 | Maximum |
+| --- | ---: | ---: | ---: | ---: |
+| Open the menu | 30 | 128.3 | 172.4 | 196.3 |
+| Search | 34 | 57.2 | 86.8 | 102.0 |
+| Open Quickly | 69 | 25.6 | 76.7 | 88.0 |
+| Show a context card | 36 | 58.9 | 70.0 | 70.7 |
+| Save a draft edit | 34 | 16.7 | 21.5 | 22.5 |
+| Show Quick Capture | 32 | 107.5 | 148.0 | 150.0 |
+| Save a task | 32 | 125.8 | 179.8 | 203.7 |
+| Complete a task | 32 | 109.1 | 179.6 | 197.5 |
+| Undo completion | 32 | 104.8 | 149.5 | 163.8 |
+| Park context | 32 | 10.8 | 39.6 | 54.2 |
+| Mark seen | 32 | 42.7 | 77.5 | 81.0 |
+| Show conflicts | 32 | 107.7 | 153.2 | 161.9 |
+
+## Local capture and restore
+
+The subprocess test `TestLocalReviewJourney` creates an undated task with a group, contact and link, schedules a review, snoozes the task, parks and resumes context, records and hides a decision, then completes the task through MCP. It stops the helper, restores the earlier backup, verifies the original ID, links, contact and note, then returns the decision to review and acknowledges it.
 
 The [previous checkpoint](https://github.com/stokaro/taskline/pull/90) records the starting point. Its native results apply to that revision only.
 
@@ -77,11 +127,13 @@ The [MCP verification suite](../../internal/connectors/mcpaccess/manager_interna
 
 ## Verification by journey
 
-| Journey | Automated coverage on this branch | Outstanding release evidence |
+Phase 1 requires the hosted build, launch, native UI, keyboard and accessibility tests, the automated CI latency checks, the source installation and the recovery exercise. The final column lists unverified observations. Real-world behavior on the owner's Mac is learned through normal use. Live vendor connections are outside the synthetic test suite.
+
+| Journey | Automated coverage | Additional observations outside the Phase 1 gate |
 | --- | --- | --- |
-| 1A daily work | Migration and rollback fixtures through 0046, application and transport compatibility, backup and restore with decisions, native outbox and destination preferences | Clean installed launch, keyboard and accessibility, actual notification delivery, restart and restore on macOS, distribution and latency |
+| 1A daily work | Migration and rollback fixtures through 0046, application and transport compatibility, backup and restore with decisions, native outbox and destination preferences | Real notification prompts and delivery, personal Mac timings, Developer ID distribution |
 | 1B assistance | Share URL validation and outbox recovery, post-save Gather, cancellation, model tailoring and revocation, OAuth registration, tool approval, synthetic stdio and HTTP servers, installed CLI selection fixtures and quota settlement | End-to-end installed Gather and Share extension invocation, authenticated vendor compatibility |
-| 1C maintained context | Three-source identity and reversible merge/split, manual overrides and validity, matching replies, per-stage recovery, grouped review, per-channel digests, exact read receipts and the comparisons above | Installed notification and provider delivery, hosted and reference-Mac timing for the changed surfaces, model-assisted quality evaluation |
+| 1C maintained context | Three-source identity and reversible merge/split, manual overrides and validity, matching replies, per-stage recovery, grouped review, per-channel digests, exact read receipts and the comparisons above | Real notification and provider delivery, reference Mac timings, live-model quality evaluation |
 
 The [maintained-context journey](../../internal/storage/sqlite/phase_one_journey_test.go) uses a single SQLite workspace with synthetic events. One Gmail request, a Slack thread and a GitHub issue become one task with three links. The issue moves its deadline, changes assignee and closes. The task keeps the manual choices and shows three discrepancies. A Slack reply satisfies the waiting condition and cancels its reminder. Only the user's completion command completes the task. A full rescan observes all four external IDs, including the closed issue and reply. Each event is unchanged and the task stays complete.
 
@@ -91,11 +143,11 @@ Run `go test -count=1 -run '^TestPhaseOneMaintainedContextJourney$' ./internal/s
 
 The identity checks are `TestOneCommitmentAcrossThreeSources` and `TestTaskAliasesSurviveRescanRestoreAndSplit`. `TestContextSourceConflictsPreserveManualDeadlineAndOpenStatus`, `TestJiraReconcilesClosureAndReassignmentWithoutReplacingManualFields` and `TestValidityPrecedesTheSnapshotLimit` protect current and manual values. `TestReviewWaitsForANewMatchingReply` checks follow-up resolution. `TestProcessingSeparatesCheckpointsAndFencesSupersededEvidence` and `TestLocalRecheckIsBoundedCoalescedAndPreservesTerminalDecisions` check stale work and dismissed proposals. These are separate contract fixtures.
 
-Use `make check` and `make ci` for the Go and repository lanes. On the supported macOS toolchain run `make native-check-full` and the hosted native UI and minimum-OS lanes. Follow the [gate matrix](../quality-and-testing.md) and [release operations](../release-operations.md) for a release. Keep the two hosted mutation baselines under independent review. This checkpoint does not freeze a release or authorize a baseline reduction.
+Use `make check` and `make ci` for the Go and repository lanes. Use the hosted native, UI and minimum-OS lanes for macOS. The full local lane is optional for Phase 1. Follow the [gate matrix](../quality-and-testing.md) and [release operations](../release-operations.md) for a release. Keep the two hosted mutation baselines under independent review. All 46 migration checksums are frozen in [released.sum](../../internal/storage/migrations/released.sum).
 
 ## Quick Capture typing
 
-Run `NATIVE_UI_ONLY=CaptureTypingPerformanceTests mise exec -- scripts/native-xcode.sh ui` on a dedicated Mac. The UI test takes over the keyboard and mouse. It starts with 10,000 synthetic tasks, opens Quick Capture over Finder and types one character per key event. XCTest sends isolated key events directly to the panel field and compares the final title with the typed string. This does not measure continuous typing or verify which app stays active. Only the test build with `TASKLINE_MEASURE_CAPTURE=1` logs `capture-edit` durations. No title or key value is logged.
+For an optional targeted run, use `NATIVE_UI_ONLY=CaptureTypingPerformanceTests mise exec -- scripts/native-xcode.sh ui` on a dedicated Mac. The UI test takes over the keyboard and mouse. It starts with 10,000 synthetic tasks, opens Quick Capture over Finder and types one character per key event. XCTest sends isolated key events directly to the panel field and compares the final title with the typed string. This does not measure continuous typing or verify which app stays active. Only the test build with `TASKLINE_MEASURE_CAPTURE=1` logs `capture-edit` durations. No title or key value is logged.
 
 The UI summary reports the first sample separately, skips three warm-ups and requires at least 30 measured edits. Each interval starts at the key event timestamp and ends when the synchronous draft save callback returns. It includes main-thread queuing. This diagnostic has no separate threshold. It cannot certify frame presentation, successful recovery from disk, panel opening time or the core commit after Return. Record the machine and OS with the results. Hosted results cannot establish reference-Mac performance.
 
@@ -114,10 +166,10 @@ The UI summary reports the first sample separately, skips three warm-ups and req
 
 The isolated [source build](../release-operations.md#10-evidence-supplied-now) records its own manifest. `ActionPerformanceTests` uses a separate synthetic SQLite fixture generated by `TestInteractionFixture`. It keeps 9,999 tasks in a group and the pinned task in Inbox. The fake issue closes and changes its deadline after the user edits the task deadline. The UI opens both discrepancies and a link to the evidence from one Inbox button, then acknowledges 36 distinct changes. Other runs exercise capture from Finder, completion and Undo in the menu, and Park on the current card. Every launch starts from a new copy. No connected account or paid model is used.
 
-The UI log reports panel presentation from the shortcut callback, capture from Return to core acknowledgement, completion and Undo to the changed row, Park and Mark Seen to a successful save, and conflict opening to the first layout with source values. Event timestamps are used where AppKit supplies them. The next main-actor turn after layout approximates a presented frame. XCTest also checks focus and the resulting control or saved state. Keep the first sample separate, discard three warm-ups and require at least 30 remaining observations per action. Shared-runner results are diagnostics. Reference-machine evidence remains necessary for [release acceptance](../ux.md#8-interaction-budgets).
+The UI log reports panel presentation from the shortcut callback, capture from Return to core acknowledgement, completion and Undo to the changed row, Park and Mark Seen to a successful save, and conflict opening to the first layout with source values. Event timestamps are used where AppKit supplies them. The next main-actor turn after layout approximates a presented frame. XCTest also checks focus and the resulting control or saved state. Keep the first sample separate, discard three warm-ups and require at least 30 remaining observations per action. Shared-runner results are diagnostics. Under the [2026-12-30 owner decision](../ux.md#8-interaction-budgets), a separate personal Mac run is optional for Phase 1.
 
 ### Two-run comparison
 
-On the designated idle Mac, complete the one-time test-host notification setup in [CONTRIBUTING.md](../../CONTRIBUTING.md), then run `mise exec -- make native-reference` in a clean checkout. The command takes over the keyboard and mouse. It runs the full and UI lanes twice, forces fresh observations even on an unchanged tree, keeps the two sets of summaries under a unique `build/evidence/reference-*` directory and publishes no commit status. A failed lane stops the comparison and leaves the failed run in the native evidence directory.
+For an optional dedicated comparison, complete the one-time test-host notification setup in [CONTRIBUTING.md](../../CONTRIBUTING.md), then run `mise exec -- make native-reference` in a clean checkout. The command takes over the keyboard and mouse. It runs the full and UI lanes twice, forces fresh observations even on an unchanged tree, keeps the two sets of summaries under a unique `build/evidence/reference-*` directory and publishes no commit status. A failed lane stops the comparison and leaves the failed run in the native evidence directory.
 
 `interactions.json` contains both p95 values, the provisional limit and a flag for consecutive misses per action. The scorer rejects reused observations, changed trees or toolchains, incomplete series and repeated misses. The existing CI limits for search and context still apply inside each UI lane. Read the separate cold-start, idle and memory observations in `performance.txt`. A successful comparison covers the warm interactions only. It cannot certify notification permissions on another Mac, a historical binary update or a distribution signature.

@@ -1,0 +1,162 @@
+{
+  "version": "0.3.0",
+  "build": "1",
+  "channel": "source",
+  "source_tag": "v0.3.0",
+  "candidate_commit": "fc5def54a11da533b02d7797a89e160093ade0d0",
+  "master_commit": "5cb50c2ac5a8a79ab6e26c36e6cd3bc159d25f99",
+  "tree": "215275bdbdbab582024f4e2ae91faa4903a00b6e",
+  "platform": {
+    "architectures": [
+      "arm64"
+    ],
+    "macOS": "26.0+"
+  },
+  "build_manifest": "source-build.json",
+  "signing": "ad hoc on CI",
+  "notarization": "not applicable to source installation",
+  "schema": {
+    "engine": "SQLite",
+    "version": 46,
+    "oldest_supported_release": "0.3.0",
+    "latest_three_releases": [
+      "0.3.0"
+    ],
+    "previous_tagged_releases": [],
+    "migration_ledger": "internal/storage/migrations/released.sum",
+    "historical_fixtures": [
+      {
+        "test": "TestUpgradeMatrix",
+        "from": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31,
+          32,
+          33,
+          34,
+          35,
+          36,
+          37,
+          38,
+          39,
+          40,
+          41,
+          42,
+          43,
+          44,
+          45
+        ],
+        "to": 46,
+        "type": "reconstructed tasks"
+      },
+      {
+        "test": "TestPhaseOneUpgradeLocalWorkspace",
+        "from": [
+          18
+        ],
+        "to": 46,
+        "type": "populated local workspace"
+      },
+      {
+        "test": "TestPhaseOneUpgradeConnectedWorkspace",
+        "from": [
+          40
+        ],
+        "to": 46,
+        "type": "populated connected workspace"
+      }
+    ],
+    "intermediate_release_required": false
+  },
+  "export": {
+    "format": "taskline-export",
+    "version": 1
+  },
+  "supported_pairings": [
+    {
+      "desktop": "0.3.0",
+      "helper": "bundled",
+      "local_ipc": "1.0",
+      "server": null,
+      "worker": null
+    }
+  ],
+  "ci": {
+    "pull_request": "https://github.com/stokaro/taskline/actions/runs/53118833587",
+    "full_mutation_sweep": "https://github.com/stokaro/taskline/actions/runs/53118811975",
+    "master": "https://github.com/stokaro/taskline/actions/runs/53154969508"
+  },
+  "pull_request": 134,
+  "full_sweep": {
+    "darwin": {
+      "shards": 9,
+      "packages": 52
+    },
+    "linux": {
+      "shards": 8,
+      "packages": 52
+    }
+  },
+  "native_tests": {
+    "minimum_os": {
+      "version": "26.7.3",
+      "passed": 441
+    },
+    "build_os": {
+      "version": "27.0.1",
+      "tsan_passed": 441,
+      "asan_passed": 441,
+      "ui_passed": 78
+    }
+  },
+  "unverified": [
+    "personal Mac timings",
+    "manual notification permission and delivery",
+    "live provider accounts",
+    "manual VoiceOver use",
+    "historical binary replacement"
+  ],
+  "input_sha256": {
+    "go.mod": "a39d2f6424ef31563d9dcd00eeacca27b35b4d573a10f2ee147cb943e44c8f1d",
+    "go.sum": "fc33630ca0b85e976bdc691a726f867820f47d993215c8936124b751e9e493a2",
+    "mise.toml": "4fb3c821fddf9ab99b0149504420ca1a8ae48a84db0b0ece35aa54e6b1363736",
+    "mise.lock": "932defc6abba88cb9173818690574d2c3dc84c47cfef9f0a1fea6bffceea0e1c",
+    ".xcode-version": "53e1ae253beb3b8a3b99dd2d4ec1eb641d392378329fcdccb560779fdf46de0b",
+    "internal/storage/migrations/released.sum": "cdbf3448758954d96d551fa9d71b1d118680b166a6824d2383ab90652210b8f6",
+    "apps/macos/Taskline.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved": "8acb9dd12df593d3830024901bd0b9c5df539d47e690992dc69a351519d5579b"
+  },
+  "inventory_sha256": {
+    "helper.cdx.json": "7d122f9ae1cf4decb339eea4bb388c4656589eb78a3b039e455e062d553ec843",
+    "desktop.cdx.json": "2d4f73318fa02b05f3586b7b3c2a59adba5b2c05cc0716b5322c943de43d3ff2",
+    "licenses.json": "77aad180e1910ee44cfdef4bc5a1a3fc9200dab06e00067fab3abaea7f8a7e52",
+    "source-build.json": "41a885bc06613d6211e7bc8d8d4048d80072c8cd87789f999f43a2f5fbc9264e"
+  }
+}

@@ -1,0 +1,205 @@
+{
+  "candidate": "fc5def54a11da533b02d7797a89e160093ade0d0",
+  "components": [
+    {
+      "component": "github.com/dustin/go-humanize",
+      "version": "v1.1.0",
+      "license": "MIT",
+      "notices_sha256": {
+        "LICENSE": "a973b4498c13eb74baa2a8e5c351426a6826f2fcdd909916dbe53ee2e755fd71"
+      }
+    },
+    {
+      "component": "github.com/go-extras/errx",
+      "version": "v1.3.0",
+      "license": "MIT",
+      "notices_sha256": {
+        "LICENSE": "1fdaf6da6413d8bdaaf42c9e8c8c9e05b9cf11b3576e6f92207395081729ef50"
+      }
+    },
+    {
+      "component": "github.com/google/jsonschema-go",
+      "version": "v0.4.3",
+      "license": "MIT",
+      "notices_sha256": {
+        "LICENSE": "2d56c53449691d85d9aea245eb8dac12713e9075d70d5557b82ae1e94805b357"
+      }
+    },
+    {
+      "component": "github.com/google/uuid",
+      "version": "v1.6.0",
+      "license": "BSD-3-Clause",
+      "notices_sha256": {
+        "LICENSE": "0a8d61ed3cbfd5312326e8126c31ce9c627a283adc99131b56896d29ada04b2d"
+      }
+    },
+    {
+      "component": "github.com/mattn/go-isatty",
+      "version": "v0.0.24",
+      "license": "MIT",
+      "notices_sha256": {
+        "LICENSE": "08eab1118c80885fa1fa6a6dd7303f65a379fcb3733e063d20d1bbc2c76e6fa1"
+      }
+    },
+    {
+      "component": "github.com/modelcontextprotocol/go-sdk",
+      "version": "v1.8.0",
+      "license": "Apache-2.0 AND MIT",
+      "notices_sha256": {
+        "LICENSE": "af679003d933f045393a6a029f43da113f9ae364eac651d9ae268392985580f5"
+      }
+    },
+    {
+      "component": "github.com/ncruces/go-strftime",
+      "version": "v1.1.0",
+      "license": "MIT",
+      "notices_sha256": {
+        "LICENSE": "38ae43959daf953a393a585b2988672cb65a5a541aca0d0be5e72595a0a16883"
+      }
+    },
+    {
+      "component": "github.com/remyoudompheng/bigfft",
+      "version": "v0.0.0-20230129092748-24d4a6f8daec",
+      "license": "BSD-3-Clause",
+      "notices_sha256": {
+        "LICENSE": "dd26a7abddd02e2d0aba97805b31f248ef7835d9e10da289b22e3b8ab78b324d"
+      }
+    },
+    {
+      "component": "github.com/segmentio/asm",
+      "version": "v1.1.3",
+      "license": "MIT",
+      "notices_sha256": {
+        "LICENSE": "e2a78de21d6d8ded2dff0f3189cd32e011630d785da127ebfbc8949012c0947b"
+      }
+    },
+    {
+      "component": "github.com/segmentio/encoding",
+      "version": "v0.5.4",
+      "license": "MIT",
+      "notices_sha256": {
+        "LICENSE": "d6d71a1f7dc6539e371120cc7af6e3257e55ca79634d473211f217b8965b0f16"
+      }
+    },
+    {
+      "component": "github.com/spf13/cobra",
+      "version": "v1.10.2",
+      "license": "Apache-2.0",
+      "notices_sha256": {
+        "LICENSE.txt": "5e3400b93bbb099e83e52bab885e7441750673c21f97988ca3f1240639b63283"
+      }
+    },
+    {
+      "component": "github.com/spf13/pflag",
+      "version": "v1.0.9",
+      "license": "BSD-3-Clause",
+      "notices_sha256": {
+        "LICENSE": "b8514c577c1c4b46cee454d5a882b15fa411e72c5bd7f801f241591789fce61a"
+      }
+    },
+    {
+      "component": "github.com/yosida95/uritemplate/v3",
+      "version": "v3.0.2",
+      "license": "BSD-3-Clause",
+      "notices_sha256": {
+        "LICENSE": "0761aadfb1921103752869ee942d4a71bdd54494697684d4b13dc17ad9781191"
+      }
+    },
+    {
+      "component": "golang.org/x/oauth2",
+      "version": "v0.35.0",
+      "license": "BSD-3-Clause",
+      "notices_sha256": {
+        "LICENSE": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad"
+      }
+    },
+    {
+      "component": "golang.org/x/sync",
+      "version": "v0.25.0",
+      "license": "BSD-3-Clause",
+      "notices_sha256": {
+        "LICENSE": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad"
+      }
+    },
+    {
+      "component": "golang.org/x/sys",
+      "version": "v0.50.0",
+      "license": "BSD-3-Clause",
+      "notices_sha256": {
+        "LICENSE": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad"
+      }
+    },
+    {
+      "component": "golang.org/x/time",
+      "version": "v0.15.0",
+      "license": "BSD-3-Clause",
+      "notices_sha256": {
+        "LICENSE": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad"
+      }
+    },
+    {
+      "component": "modernc.org/libc",
+      "version": "v1.80.1",
+      "license": "BSD-3-Clause",
+      "notices_sha256": {
+        "LICENSE": "95ff867eb55a56935fa7492406cfa953fb7c13ca73f4c0a86ae05756b4605600",
+        "LICENSE-3RD-PARTY.md": "f597097efe3d97021f89170746bd3a0fb9a8b6fb26b82043ed68a4e0283bee6c"
+      }
+    },
+    {
+      "component": "modernc.org/mathutil",
+      "version": "v1.7.1",
+      "license": "BSD-3-Clause",
+      "notices_sha256": {
+        "LICENSE": "bfa9bf72a72ca009fd62a8f84fca3dca67e51d93af96352723646599898b6cf5"
+      }
+    },
+    {
+      "component": "modernc.org/memory",
+      "version": "v1.12.1",
+      "license": "BSD-3-Clause",
+      "notices_sha256": {
+        "LICENSE": "59895e669f48f168b6b858358f6005779cdf40a265f7828813061b56af67b496",
+        "LICENSE-GO": "2d36597f7117c38b006835ae7f537487207d8ec407aa9d9980794b2030cbc067",
+        "LICENSE-LOGO": "5ae5bee3072a841376451b48d8cfcec7188e10543926d5870828d36c8a750dc5",
+        "LICENSE-MMAP-GO": "c2eba69f20d05414538c3a5df7694dde392e065ff70882e1625e90f5d6659fff"
+      }
+    },
+    {
+      "component": "modernc.org/sqlite",
+      "version": "v1.62.0",
+      "license": "BSD-3-Clause",
+      "notices_sha256": {
+        "LICENSE": "c6fe05491a60ae13bcd223088d2705e36dede24e5587226231d2459ada5c4822",
+        "LICENSE-3RD-PARTY.md": "f4a00ade8f4057ab0ea49097d9c459df8559fcf10ca78da0c950343fb7428d37",
+        "LICENSE-SQLITE": "8438c9c89b849131ead81d5435cb97fcf052df5b0b286dda8a2d4c29e6cb3fd0",
+        "LICENSE-SQLITE_VEC": "6ce72bbe12d975bd5286e5ab0a064c069693300c47bccbc57bec18485f1621ea"
+      }
+    },
+    {
+      "component": "std",
+      "version": "go1.27.5",
+      "license": "BSD-3-Clause",
+      "notices_sha256": {
+        "LICENSE": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad"
+      }
+    },
+    {
+      "component": "keyboardshortcuts",
+      "version": "3.1.0",
+      "license": "MIT",
+      "revision": "772133d9dbe800fdac0473226822994c5c162c58",
+      "notices_sha256": {
+        "license": "5c932d88256b4ab958f64a856fa48e8bd1f55bc1d96b8149c65689e0c61789d3"
+      }
+    },
+    {
+      "component": "Taskline",
+      "version": "0.3.0",
+      "license": "PolyForm-Strict-1.0.0",
+      "notices_sha256": {
+        "LICENSE": "39bacf5a13b622940a248d41d8116af9919460f7f212dbd70f2f2f8d8fa0709b"
+      }
+    }
+  ]
+}

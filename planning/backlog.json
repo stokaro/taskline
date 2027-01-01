@@ -131,7 +131,7 @@
     },
     {
       "id": "R32",
-      "description": "Keyboard-first, accessible native UX with measured interaction budgets"
+      "description": "Keyboard-first, accessible native UX with automated interaction checks and documented latency targets"
     },
     {
       "id": "R33",
@@ -1279,7 +1279,7 @@
         "Reproducible build and supported architecture matrix recorded",
         "Upgrade 1A data to final P1 without loss",
         "Normal use needs no server or recurring manual regression procedure",
-        "Every interaction budget in docs/ux.md passes on the reference Mac",
+        "Automated interaction and accessibility checks in docs/ux.md pass, including the latency checks enforced by CI. Dedicated reference-Mac measurements are optional under the 2026-12-30 owner decision.",
         "Canonical obligations, evidence lifecycle, waiting follow-up, maintained knowledge, attention controls and adaptive refresh pass the P1-30 journey with honest source coverage",
         "Upgrade earlier P1 data with stable task IDs and complete export/restore of new associations, knowledge history, review checkpoints, policies and follow-up plans"
       ],

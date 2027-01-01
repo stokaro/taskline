@@ -2,7 +2,7 @@
 
 ## Product constraints
 
-Keep the desktop native SwiftUI/AppKit. Preserve a usable local-only mode. Favor a small, direct user interface; advanced configuration belongs outside daily task flows. UI changes follow docs/ux.md; its interaction budgets and accessibility rules are release gates. Follow the domain and migration contracts in docs before adding a shortcut through storage or a provider SDK.
+Keep the desktop native SwiftUI/AppKit. Preserve a usable local-only mode. Favor a small, direct user interface; advanced configuration belongs outside daily task flows. UI changes follow docs/ux.md, including the interaction checks and accessibility rules it identifies as release gates. Follow the domain and migration contracts in docs before adding a shortcut through storage or a provider SDK.
 
 ## Architecture boundaries
 

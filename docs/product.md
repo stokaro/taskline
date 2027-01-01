@@ -137,7 +137,7 @@ The maintained-context capabilities P1-24 through P1-30 belong to increment 1C, 
 
 ## Initial usability and performance budgets
 
-These are targets to measure, not claims about existing code; [interaction design](ux.md#8-interaction-budgets) adds step-count and latency budgets per journey. On the documented reference Mac with 10,000 tasks: warm menu opening p95 under 150 ms; local common commands p95 under 100 ms; search p95 under 200 ms; cold first useful window under 2 s. Background polling respects a configured battery/network schedule. Establish CPU, memory, energy and accessibility baselines with the first native slice and fail regressions above its agreed budget.
+The [interaction design](ux.md#8-interaction-budgets) sets step counts and latency targets for each journey. Under the 2026-12-30 owner decision, Phase 1 uses the automated checks and feedback from daily use. A dedicated benchmark is optional. Targets for a reference Mac with 10,000 tasks are warm menu opening p95 under 150 ms; local common commands p95 under 100 ms; search p95 under 200 ms; cold first useful window under 2 s. Background polling respects a configured battery/network schedule. Keep accessibility audits mandatory. Record CPU, memory and energy observations when available.
 
 Initial language coverage: English and Russian, including screen-reader labels, dates, pluralization and long text layouts. Czech-ready localization structure; no commitment to translated content before a tested release.
 
