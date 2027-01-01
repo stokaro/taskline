@@ -59,7 +59,7 @@ func (cfg Config) handler() (*remote.API, error) {
 	}
 	return remote.New(remote.Options{
 		Origin: cfg.Origin, Clock: clock.Real{},
-		Access: cfg.Directory.Access, Dial: cfg.Dial, Assets: cfg.Assets,
+		Access: cfg.access, Dial: cfg.Dial, Assets: cfg.Assets, Snapshot: cfg.snapshot,
 	})
 }
 

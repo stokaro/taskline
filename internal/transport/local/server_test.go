@@ -43,7 +43,8 @@ func TestHello(t *testing.T) {
 		// feed index; one without Config.StoreOps does not offer the store
 		// methods (TestStoreMethods).
 		Methods: slices.DeleteFunc(ipc.Methods(), func(m string) bool {
-			return m == ipc.MethodChangesSubscribe || m == ipc.MethodStoreBackup || m == ipc.MethodStoreExport
+			return m == ipc.MethodChangesSubscribe || m == ipc.MethodStoreBackup || m == ipc.MethodStoreExport ||
+				m == ipc.MethodReplicaStatus || m == ipc.MethodReplicaResolve
 		}),
 		Features:   []string{ipc.FeatureFeedIndex},
 		Workspaces: []ipc.Workspace{{ID: wsID, Kind: ipc.WorkspaceLocal}},

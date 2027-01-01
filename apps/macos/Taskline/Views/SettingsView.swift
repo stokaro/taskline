@@ -101,6 +101,7 @@ struct SettingsView: View {
                 Button("Source Coverage…") { sheet = .sourceCoverage }
                     .accessibilityIdentifier("settings.sourceCoverage")
             }
+            WorkspaceSection()
         }
         .formStyle(.grouped)
         .accessibilityIdentifier("settings.form")

@@ -99,6 +99,10 @@ enum ProtocolMembers {
 
     /// The change feed.
     static let changes: [Entry] = [
+        ("ReplicaParams", keys(IPC.ReplicaParams.CodingKeys.self)),
+        ("ReplicaConflict", keys(IPC.ReplicaConflict.CodingKeys.self)),
+        ("ReplicaStatus", keys(IPC.ReplicaStatus.CodingKeys.self)),
+        ("Resolution", keys(IPC.Resolution.CodingKeys.self)),
         ("ListChangesParams", keys(IPC.ListChangesParams.CodingKeys.self)),
         ("Change", keys(IPC.Change.CodingKeys.self)),
         ("ListChangesResult", keys(IPC.ListChangesResult.CodingKeys.self)),

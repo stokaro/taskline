@@ -101,7 +101,9 @@ final class AppModel {
             // build uses the development store, and a test build only the
             // store its environment names. The runtime directory, which the
             // data directory selects, follows.
-            let environment = try CorePaths.appEnvironment(environment, bundleID: bundle.bundleIdentifier)
+            let environment = try CorePaths.appEnvironment(
+                environment, bundleID: bundle.bundleIdentifier,
+                replica: UserDefaults.standard.string(forKey: CorePaths.replicaPreference))
             let paths = try CorePaths.resolve(environment: environment)
             let log = Self.logURL(paths: paths, environment: environment)
             let helper = bundle.bundleURL.appending(path: "Contents/Helpers/taskline")

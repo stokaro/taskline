@@ -188,6 +188,8 @@ extension CorePaths.Failure {
             HOME is not set, so Taskline cannot find your data folder. Open Taskline from the Finder or the Dock \
             instead. Until then nothing can be saved.
             """
+        case .missingReplica:
+            "The server cache is missing. Choose an available workspace in Settings, then reopen Taskline."
         case .noStoreForIdentity(let bundleID):
             """
             This copy of Taskline runs under the identifier “\(bundleID)”, not the app’s own, and TASKLINE_DATA_DIR \

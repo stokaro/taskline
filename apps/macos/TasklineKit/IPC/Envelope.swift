@@ -261,6 +261,8 @@ extension IPC {
         case groupsUnarchive = "groups.unarchive"
         case groupsDelete = "groups.delete"
         case changesList = "changes.list"
+        case replicaStatus = "replica.status"
+        case replicaResolve = "replica.resolve"
         case contextPark = "context.park"
         case contextResume = "context.resume"
         case contextGet = "context.get"

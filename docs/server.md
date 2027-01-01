@@ -73,3 +73,5 @@ docker stop --time 60 taskline
 ```
 
 Copy backups to a separate protected failure domain. Check UID mappings when using user namespaces. The image has no shell. For the container flags and browser cookie rules see the [Docker run reference](https://docs.docker.com/reference/cli/docker/container/run/) and [MDN Set-Cookie](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie) (checked 2027-01-01).
+
+For a desktop cache, see [Offline work on a Mac](replica.md).

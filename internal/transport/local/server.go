@@ -106,6 +106,7 @@ const (
 
 // Config configures a [Server].
 type Config struct {
+	Replica Replica
 	Service Service
 	// Actor is the principal of a connection whose hello carries no MCP
 	// client credential. The socket is owner-only (mode 0600 in a 0700

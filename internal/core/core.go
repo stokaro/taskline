@@ -160,7 +160,7 @@ func ServeLocal(ctx context.Context, opts Options) error {
 	}
 	var abandoned error
 	for {
-		target, lost, err := serve(ctx, opts, ep)
+		target, lost, err := serveWorkspace(ctx, opts, ep)
 		abandoned = errors.Join(abandoned, lost)
 		if err != nil || target == "" || ctx.Err() != nil {
 			// The lock is still held, so a marker is this core's, or stale.

@@ -8,7 +8,6 @@ import (
 	"io"
 	"mime"
 	"net/http"
-	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -28,26 +27,28 @@ const (
 
 // Options binds one HTTPS origin to one core. Public files have no task data.
 type Options struct {
-	Origin string
-	Clock  clock.Clock
-	Access func() (Access, error)
-	Dial   func(ctx context.Context) (*local.Client, error)
-	Assets http.Handler
+	Snapshot SnapshotFunc
+	Origin   string
+	Clock    clock.Clock
+	Access   func() (Access, error)
+	Dial     func(ctx context.Context) (*local.Client, error)
+	Assets   http.Handler
 }
 
 // API serves the command layer. The caller must serve it over TLS.
 type API struct {
-	cfg      Options
-	host     string
-	sessions sessions
-	slots    chan struct{}
+	snapshotSlot chan struct{}
+	cfg          Options
+	host         string
+	sessions     sessions
+	slots        chan struct{}
 }
 
 // New refuses anonymous operation or an ambiguous origin.
 func New(opts Options) (*API, error) {
-	u, err := url.Parse(opts.Origin)
-	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || opts.Origin != "https://"+u.Host {
-		return nil, errors.New("configure the public HTTPS origin without a path")
+	u, err := parseOrigin(opts.Origin)
+	if err != nil {
+		return nil, err
 	}
 	if opts.Access == nil || opts.Dial == nil || opts.Clock == nil {
 		return nil, errors.New("missing server configuration")
@@ -57,7 +58,7 @@ func New(opts Options) (*API, error) {
 		return nil, errors.New("initialize the owner first")
 	}
 	return &API{
-		cfg: opts, host: u.Host, slots: make(chan struct{}, maxInflight),
+		cfg: opts, snapshotSlot: make(chan struct{}, 1), host: u.Host, slots: make(chan struct{}, maxInflight),
 		sessions: sessions{clock: opts.Clock, entries: map[[32]byte]session{}},
 	}, nil
 }
@@ -102,6 +103,19 @@ func (h *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	id, ok := h.authenticate(r, a)
 	if !ok {
 		problem(w, http.StatusUnauthorized, ipc.CodeUnauthenticated)
+		return
+	}
+	h.bound(w, r, id)
+}
+
+func (h *API) bound(w http.ResponseWriter, r *http.Request, id identity) {
+	a := id.access
+	if pin := r.Header.Values(authorityHeader); len(pin) > 0 && (len(pin) != 1 || pin[0] != authority(a.ServerID, a.Epoch)) {
+		problem(w, http.StatusConflict, ipc.CodeRevisionConflict)
+		return
+	}
+	if r.Method == http.MethodGet && r.URL.Path == snapshotPath {
+		h.snapshot(w, r, id)
 		return
 	}
 	h.dispatch(w, r, id)
@@ -172,6 +186,7 @@ func (h *API) handleSession(w http.ResponseWriter, r *http.Request, a Access) {
 
 // Hello binds the protocol range and store lineage to the server identity.
 type Hello struct {
+	Epoch    int64           `json:"authority_epoch"`
 	ServerID string          `json:"server_id"`
 	Write    bool            `json:"write"`
 	Core     ipc.HelloResult `json:"core"`
@@ -223,7 +238,7 @@ func (h *API) dispatch(w http.ResponseWriter, r *http.Request, id identity) {
 			problem(w, http.StatusServiceUnavailable, ipc.CodeTemporarilyUnavailable)
 			return
 		}
-		send(w, http.StatusOK, Hello{ServerID: id.access.ServerID, Write: id.write, Core: hello})
+		send(w, http.StatusOK, Hello{Epoch: id.access.Epoch, ServerID: id.access.ServerID, Write: id.write, Core: hello})
 		return
 	}
 	var result jsontext.Value

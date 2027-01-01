@@ -570,6 +570,15 @@ func fixtures(c *qt.C) []fixture {
 			},
 		}}},
 		{"ListGroupsResult/empty", ipc.ListGroupsResult{Groups: []ipc.Group{}}},
+		{"ReplicaParams/status", ipc.ReplicaParams{WorkspaceID: fxWorkspace}},
+		{"Resolution/keep", ipc.Resolution{WorkspaceID: fxWorkspace, Key: fxKey, KeepServer: true, Revision: 3}},
+		{"ReplicaStatus/conflict", ipc.ReplicaStatus{
+			Origin: "https://tasks.example.org", State: "conflict", Pending: 1, Conflicts: 1, LastSync: "2026-03-07T08:00:00Z",
+			First: &ipc.ReplicaConflict{
+				Key: fxKey, Method: ipc.MethodTasksUpdate, Reason: "revision", Proposed: "{}",
+				Current: "{}", Revision: 3, Reapply: true,
+			},
+		}},
 		{"ListChangesParams/start", ipc.ListChangesParams{WorkspaceID: fxWorkspace}},
 		{"ListChangesParams/position", ipc.ListChangesParams{WorkspaceID: fxWorkspace, Epoch: fxEpoch, AfterSeq: 12, Limit: 100}},
 		{"ListChangesParams/inside-a-commit", ipc.ListChangesParams{

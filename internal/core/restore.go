@@ -9,6 +9,7 @@ import (
 	"github.com/go-extras/errx"
 
 	"github.com/stokaro/taskline/internal/config"
+	"github.com/stokaro/taskline/internal/core/replica"
 	"github.com/stokaro/taskline/internal/core/transfer"
 	"github.com/stokaro/taskline/internal/platform/buildinfo"
 	"github.com/stokaro/taskline/internal/platform/clock"
@@ -48,6 +49,9 @@ func RestoreStore(ctx context.Context, opts RestoreOptions) (ipc.RestoreReport, 
 	}
 	if err != nil {
 		return ipc.RestoreReport{}, err
+	}
+	if origin, readErr := replica.Origin(opts.Paths.DataDir); readErr != nil || origin != "" {
+		return ipc.RestoreReport{}, errors.Join(errors.New("restore requires an authority"), readErr, lock.Release())
 	}
 	binding, guardErr := transfer.Guard(opts.Paths.DataDir, opts.ServerID)
 	if guardErr != nil {

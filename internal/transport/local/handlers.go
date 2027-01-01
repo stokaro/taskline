@@ -161,7 +161,7 @@ func (s *Server) hello(ctx context.Context, params jsontext.Value, claim func(na
 		// The audit records of a local program's commands name it.
 		id.actor.LocalClient = p.Client.Name
 	}
-	ws, err := s.cfg.Service.Workspaces(ctx, id.actor)
+	ws, err := s.workspaces(ctx, id.actor)
 	if err != nil {
 		return ipc.HelloResult{}, application.Actor{}, err
 	}
@@ -219,6 +219,9 @@ func (s *Server) authenticate(ctx context.Context, cred *ipc.Credential) (identi
 			wire:    ipc.Actor{Kind: ipc.ActorOwner, Scopes: ipc.ScopesOf(domain.DefaultScopes)},
 			methods: ipc.Methods(),
 		}, nil
+	}
+	if s.cfg.Replica != nil {
+		return identity{}, application.ErrUnauthenticated
 	}
 	actor, c, err := s.cfg.Service.AuthenticateClient(ctx, cred.Client, cred.Token)
 	if err != nil {

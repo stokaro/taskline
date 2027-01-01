@@ -144,6 +144,7 @@ public final class TaskStore {
     /// Timing hook at the core response, before local projection and notices.
     @ObservationIgnored public var onCaptureAcknowledged: (@MainActor (String) -> Void)?
 
+    public internal(set) var replicaStatus: IPC.ReplicaStatus?
     public internal(set) var connection: Connection = .connecting
     /// Whether a list was loaded since the app started.
     public internal(set) var hasLoaded = false
@@ -170,7 +171,7 @@ public final class TaskStore {
     /// Whether a capture can be saved. It cannot when the app found no
     /// place for its store, so it would neither reach a core nor survive a
     /// restart.
-    public let canCapture: Bool
+    public internal(set) var canCapture: Bool
 
     let provider: any CoreProviding
     let stateStore: AppStateStore?

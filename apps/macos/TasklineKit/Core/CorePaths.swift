@@ -1,3 +1,5 @@
+import Foundation
+
 /// The file-system locations of one store, resolved from the environment
 /// the same way internal/config resolves them on darwin. Every client of a
 /// store must arrive at the same paths, or it would start a second core.
@@ -20,6 +22,7 @@ public struct CorePaths: Hashable, Sendable {
     public enum Failure: Error, Equatable, Sendable {
         case notAbsolute(variable: String, value: String)
         case noHome
+        case missingReplica
         /// The app runs under an identifier that has no default store,
         /// such as a test build's, and the environment names no store.
         case noStoreForIdentity(bundleID: String)
@@ -63,6 +66,16 @@ public struct CorePaths: Hashable, Sendable {
         return out
     }
 
+    public static let replicaPreference = "TasklineReplicaDirectory"
+
+    public static func isReplica(_ path: String) -> Bool {
+        guard path.hasPrefix("/") else { return false }
+        let root = URL(fileURLWithPath: path, isDirectory: true)
+        return ["replica.json", "taskline.sqlite"].allSatisfy {
+            FileManager.default.isReadableFile(atPath: root.appending(path: $0).path)
+        }
+    }
+
     static let handoffLockVariable = "TASKLINE_HANDOFF_LOCK_FD"
 
     /// The environment the app with the bundle identifier bundleID finds
@@ -76,8 +89,16 @@ public struct CorePaths: Hashable, Sendable {
     /// without the variable; such a build then refuses to open a store
     /// instead of opening the user's.
     public static func appEnvironment(
-        _ environment: [String: String], bundleID: String?
+        _ environment: [String: String], bundleID: String?, replica: String? = nil
     ) throws(Failure) -> [String: String] {
+        if let replica, !replica.isEmpty, environment[dataDirVariable] == nil,
+            bundleID == releaseBundleID || bundleID == developmentBundleID
+        {
+            guard isReplica(replica) else { throw .missingReplica }
+            var bound = environment
+            bound[dataDirVariable] = replica
+            return bound
+        }
         switch bundleID {
         case releaseBundleID: return environment
         case developmentBundleID: return developmentEnvironment(environment)

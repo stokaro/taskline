@@ -6125,6 +6125,87 @@
       ],
       "type": "object"
     },
+    "ReplicaConflict": {
+      "properties": {
+        "current": {
+          "type": "string"
+        },
+        "key": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "method": {
+          "type": "string"
+        },
+        "proposed": {
+          "type": "string"
+        },
+        "reapply": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "revision": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "key",
+        "method",
+        "reason",
+        "proposed",
+        "current",
+        "revision",
+        "reapply"
+      ],
+      "type": "object"
+    },
+    "ReplicaParams": {
+      "additionalProperties": false,
+      "properties": {
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id"
+      ],
+      "type": "object"
+    },
+    "ReplicaStatus": {
+      "properties": {
+        "conflicts": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "first": {
+          "$ref": "#/$defs/ReplicaConflict"
+        },
+        "last_sync": {
+          "type": "string"
+        },
+        "origin": {
+          "type": "string"
+        },
+        "pending": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "state": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "origin",
+        "state",
+        "pending",
+        "conflicts"
+      ],
+      "type": "object"
+    },
     "Request": {
       "properties": {
         "id": {},
@@ -6147,6 +6228,33 @@
         "jsonrpc",
         "id",
         "method"
+      ],
+      "type": "object"
+    },
+    "Resolution": {
+      "additionalProperties": false,
+      "properties": {
+        "keep_server": {
+          "type": "boolean"
+        },
+        "key": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "revision": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "key",
+        "keep_server",
+        "revision"
       ],
       "type": "object"
     },
@@ -9221,6 +9329,14 @@
       "reminders.update": {
         "params": "#/$defs/UpdateReminderParams",
         "result": "#/$defs/MutationResult"
+      },
+      "replica.resolve": {
+        "params": "#/$defs/Resolution",
+        "result": "#/$defs/ReplicaStatus"
+      },
+      "replica.status": {
+        "params": "#/$defs/ReplicaParams",
+        "result": "#/$defs/ReplicaStatus"
       },
       "reviews.list": {
         "params": "#/$defs/ListReviewsParams",

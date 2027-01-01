@@ -17,6 +17,7 @@ import (
 // Access is a snapshot of the explicitly provisioned server identities.
 // The caller reloads it before each request, so rotation fences sessions too.
 type Access struct {
+	Epoch    int64 `json:"-"`
 	ServerID string
 	Owner    [sha256.Size]byte
 	Reader   [sha256.Size]byte
