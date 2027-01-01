@@ -113,11 +113,7 @@ func (cfg Config) Serve(ctx context.Context) error {
 		return err
 	case <-ready:
 	}
-	srv := &http.Server{
-		Handler: handler, TLSConfig: &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{cert}},
-		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 20 * time.Second,
-		IdleTimeout: time.Minute, MaxHeaderBytes: 32 << 10,
-	}
+	srv := newHTTPServer(handler, cert)
 	var lc net.ListenConfig
 	listener, err := lc.Listen(ctx, "tcp", cfg.Address)
 	if err != nil {
@@ -131,7 +127,7 @@ func (cfg Config) Serve(ctx context.Context) error {
 	}
 	select {
 	case <-ctx.Done():
-		grace, cancel := context.WithTimeout(context.WithoutCancel(ctx), 20*time.Second)
+		grace, cancel := context.WithTimeout(context.WithoutCancel(ctx), srv.WriteTimeout)
 		defer cancel()
 		err = srv.Shutdown(grace)
 		if err != nil {
@@ -147,4 +143,12 @@ func (cfg Config) Serve(ctx context.Context) error {
 	}
 	stop()
 	return errors.Join(err, <-done)
+}
+
+func newHTTPServer(handler http.Handler, cert tls.Certificate) *http.Server {
+	return &http.Server{
+		Handler: handler, TLSConfig: &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{cert}},
+		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 20 * time.Second,
+		IdleTimeout: time.Minute, MaxHeaderBytes: 32 << 10,
+	}
 }
