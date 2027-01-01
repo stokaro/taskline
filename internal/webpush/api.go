@@ -25,9 +25,10 @@ type request struct {
 }
 
 type result struct {
-	Key    string `json:"key,omitzero"`
-	Active bool   `json:"active"`
-	Task   string `json:"task,omitzero"`
+	Key     string `json:"key,omitzero"`
+	Active  bool   `json:"active"`
+	Matches bool   `json:"matches,omitzero"`
+	Task    string `json:"task,omitzero"`
 }
 
 // Handle runs only inside the server's authenticated same-origin boundary.
@@ -82,7 +83,7 @@ func (s *Service) manage(ctx context.Context, req request, a remote.Access, user
 		}
 		return res, s.deliver(ctx, a, d, notice{Kind: testKind})
 	case "open":
-		if !res.Active || !slices.Contains(d.Sent, req.Receipt) {
+		if !res.Active || !d.openable(req.Receipt) {
 			return result{}, errExpired
 		}
 		return s.open(ctx, req, a, d)
@@ -103,7 +104,7 @@ func (s *Service) open(ctx context.Context, req request, a remote.Access, d devi
 		}
 		st, current, loadErr := s.snapshot()
 		j := st.find(d.ID, d.Binding)
-		if loadErr != nil || current != a || j < 0 || !slices.Contains(st.Devices[j].Sent, req.Receipt) {
+		if loadErr != nil || current != a || j < 0 || st.Devices[j].Enrollment != d.Enrollment || !st.Devices[j].openable(req.Receipt) {
 			return result{}, errExpired
 		}
 		return result{Active: true, Task: item.TaskID}, nil
@@ -148,6 +149,7 @@ func (s *Service) change(req request, a remote.Access, user audience) (result, d
 		return res, device{}, nil
 	}
 	res.Active = true
+	res.Matches = st.Devices[i].Subscription == req.Subscription
 	return res, st.Devices[i], nil
 }
 

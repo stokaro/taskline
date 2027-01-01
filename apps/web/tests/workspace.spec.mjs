@@ -446,3 +446,43 @@ test("switching lists during a delayed refresh keeps the requested destination",
   unblock();
   await expect(page.getByRole("heading",{name:"Snoozed",exact:true})).toBeVisible();
 });
+
+test("browser removal survives a server refusal and a different role",async ({page,context,host}) => {
+  await context.grantPermissions(["notifications"],{origin:host.origin});
+  await context.addInitScript(() => {
+    const fake = {
+      toJSON: () => ({endpoint:"https://fcm.googleapis.com/fcm/send/earlier",keys:{auth:"old",p256dh:"old"}}),
+      unsubscribe:async () => {
+        if (window.refuseLocal) return false;
+        localStorage.setItem("test-removed","yes");
+        return true;
+      }
+    };
+    navigator.serviceWorker.getRegistration = async () => ({pushManager:{
+      getSubscription:async () => localStorage.getItem("test-removed") ? null : fake
+    }});
+  });
+  await page.route("**/api/v1/push", async route => {
+    if (route.request().postDataJSON().action === "remove") await route.fulfill({status:503,json:{}});
+    else await route.continue();
+  });
+  await page.reload();
+  await enter(page,host.owner);
+  await page.evaluate(() => localStorage.setItem("taskline.push.device",crypto.randomUUID()));
+  await named(page,"Sign out").click();
+  await expect(page.getByLabel("Access token")).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("test-removed"))).toEqual("yes");
+  await enter(page,host.owner);
+  await context.clearCookies();
+  await page.evaluate(() => localStorage.removeItem("test-removed"));
+  await page.reload();
+  await enter(page,host.reader);
+  await page.evaluate(() => {window.refuseLocal = true;});
+  await named(page,"Settings & health").click();
+  await expect(page.getByText(/earlier subscription may still be active/)).toBeVisible();
+  await expect(named(page,"Turn on notifications")).toHaveCount(0);
+  await page.evaluate(() => {window.refuseLocal = false;});
+  await named(page,"Retry removal").click();
+  await expect(named(page,"Turn on notifications")).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("test-removed"))).toEqual("yes");
+});

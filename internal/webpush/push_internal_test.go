@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -38,6 +39,8 @@ type testClock struct {
 func (c *testClock) Now() time.Time { return c.now }
 
 type sink struct {
+	first  func()
+	lost   bool
 	mu     sync.Mutex
 	status int
 	calls  int
@@ -56,6 +59,12 @@ func (s *sink) Do(r *http.Request) (*http.Response, error) {
 	s.body = data
 	s.header = r.Header.Clone()
 	s.calls++
+	if s.calls == 1 && s.first != nil {
+		s.first()
+	}
+	if s.lost {
+		return nil, errors.New("gateway reply lost")
+	}
 	return &http.Response{StatusCode: s.status, Body: http.NoBody}, nil
 }
 
@@ -84,7 +93,7 @@ func newFixture(t *testing.T) *fixture {
 	f.service = &Service{
 		Directory: dir, Origin: "https://tasks.example.test", Clock: f.now, client: f.vendor,
 		Access: func() (remote.Access, error) { return f.access, nil },
-		Alerts: func(context.Context) ([]ipc.Alert, error) { return f.due, nil },
+		Alerts: func(context.Context) ([]ipc.Alert, error) { return slices.Clone(f.due), nil },
 	}
 	f.due = []ipc.Alert{{TaskID: deviceID, OccurrenceID: secondID, Title: "private task", Generation: 1, AlertAt: f.now.Now()}}
 	return f
@@ -283,4 +292,81 @@ func TestBrowserPushValidationAndPrivacy(t *testing.T) {
 	_, err = f.act(t, request{Action: "status", Device: deviceID})
 	c.Assert(errors.Is(err, errUnavailable), qt.IsTrue)
 	c.Assert(f.vendor.calls, qt.Equals, 0)
+}
+
+func TestBrowserRechecksEachDeviceBeforeDelivery(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	f := newFixture(t)
+	f.register(t)
+	sub := f.sub
+	sub.Endpoint += "-second"
+	_, err := f.act(t, request{Action: "subscribe", Device: secondID, Subscription: sub})
+	c.Assert(err, qt.IsNil)
+	f.vendor.first = func() { f.due[0].Generation++ }
+	f.service.tick(t.Context())
+	c.Assert(f.vendor.calls, qt.Equals, 1)
+	f.service.tick(t.Context())
+	c.Assert(f.vendor.calls, qt.Equals, 3)
+}
+
+func TestBrowserAmbiguousAndPermanentFailures(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		code int
+		want int
+	}{{0, 3}, {http.StatusServiceUnavailable, 3}, {http.StatusForbidden, 1}, {http.StatusBadRequest, 1}, {http.StatusTooManyRequests, 3}} {
+		c := qt.New(t)
+		f := newFixture(t)
+		f.register(t)
+		f.vendor.lost = tc.code == 0
+		f.vendor.status = tc.code
+		s := f.service
+		s.tick(t.Context())
+		f.service = &Service{Directory: s.Directory, Origin: s.Origin, Clock: f.now, client: f.vendor, Alerts: s.Alerts, Access: s.Access}
+		open := request{Action: "open", Device: deviceID, Receipt: receipt(f.due[0])}
+		_, err := f.act(t, open)
+		c.Assert(err == nil, qt.Equals, f.vendor.lost)
+		for range 6 {
+			f.now.now = f.now.now.Add(time.Hour)
+			f.service.tick(t.Context())
+		}
+		c.Assert(f.vendor.calls, qt.Equals, tc.want)
+		_, err = f.act(t, open)
+		c.Assert(err == nil, qt.Equals, f.vendor.lost)
+	}
+}
+
+func TestBrowserStaleSendCannotRemoveNewRegistration(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	f := newFixture(t)
+	f.register(t)
+	st, err := f.service.load()
+	c.Assert(err, qt.IsNil)
+	old := st.Devices[0]
+	f.vendor.first = func() {
+		_, removeErr := f.act(t, request{Action: "remove", Device: deviceID})
+		c.Assert(removeErr, qt.IsNil)
+		f.register(t)
+	}
+	f.vendor.status = http.StatusGone
+	f.service.tick(t.Context())
+	st, err = f.service.load()
+	c.Assert(err, qt.IsNil)
+	c.Assert(st.Devices, qt.HasLen, 1)
+	c.Assert(st.Devices[0].Enrollment == old.Enrollment, qt.IsFalse)
+	_, err = f.service.claim(f.access, old, notice{Kind: testKind}, nil)
+	c.Assert(err, qt.ErrorIs, errExpired)
+}
+
+func TestBrowserReceiptWindowKeepsOpenGenerations(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	var d device
+	d.Receipts = make([]delivery, noticeLimit)
+	d.Receipts[0] = delivery{ID: "visible", State: accepted}
+	c.Assert(d.mark(notice{Kind: "reminder", Receipt: "new"}, clock.Real{}.Now(), map[string]bool{"visible": true}), qt.IsTrue)
+	c.Assert(d.Receipts, qt.HasLen, noticeLimit)
+	c.Assert(d.openable("visible"), qt.IsTrue)
 }

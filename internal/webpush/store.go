@@ -4,6 +4,7 @@ package webpush
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json/v2"
@@ -29,6 +30,7 @@ const (
 )
 
 var (
+	errRetry       = errors.New("push service busy")
 	errUnavailable = errors.New("push unavailable")
 	errInvalid     = errors.New("invalid subscription")
 	errExpired     = errors.New("subscription expired")
@@ -58,8 +60,8 @@ type device struct {
 	Subscription push.Subscription `json:"subscription"`
 	Since        time.Time         `json:"since"`
 	Until        time.Time         `json:"until"`
-	Sent         []string          `json:"sent"`
-	Retry        time.Time         `json:"retry,omitzero"`
+	Receipts     []delivery        `json:"receipts"`
+	Enrollment   string            `json:"enrollment"`
 	NextTest     time.Time         `json:"next_test,omitzero"`
 }
 
@@ -79,7 +81,7 @@ func (user audience) binding(a remote.Access) string {
 
 func (s *Service) load() (state, error) {
 	var data state
-	raw, err := privfile.Read(filepath.Join(s.Directory, fileName), 2<<20)
+	raw, err := privfile.Read(filepath.Join(s.Directory, fileName), 4<<20)
 	if errors.Is(err, fs.ErrNotExist) {
 		return data, nil
 	}
@@ -92,7 +94,7 @@ func (s *Service) load() (state, error) {
 
 func (s *Service) persist(data state) (err error) {
 	raw, err := json.Marshal(data)
-	if err != nil || len(raw) > 2<<20 {
+	if err != nil || len(raw) > 4<<20 {
 		return errUnavailable
 	}
 	stage, err := privfile.Stage(s.Directory, fileName, raw)
@@ -130,6 +132,7 @@ func (st *state) install(d device) error {
 	if len(st.Devices) >= maxDevices {
 		return errUnavailable
 	}
+	d.Enrollment = rand.Text()
 	st.Devices = append(st.Devices, d)
 	return nil
 }

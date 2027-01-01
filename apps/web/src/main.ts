@@ -214,7 +214,13 @@ byId("capture").onsubmit = event => {
     draft.focus();
   });
 };
-byId("logout").onclick = invoke(async () => { try { await disableBrowser(); } catch { /* Expiry and revocation also fence delivery. */ } await api.signOut(); signedOut(); });
+byId("logout").onclick = invoke(async () => {
+  let warning = "";
+  try { await disableBrowser(); }
+  catch { warning = "Notification removal was not confirmed. Check your browser’s site settings."; }
+  await api.signOut();
+  signedOut(warning);
+});
 byId("menu").onclick = () => menu(!shell.classList.contains("expanded"));
 byId("refresh").onclick = invoke(refresh);
 byId("more").onclick = invoke(() => load(true));

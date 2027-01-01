@@ -108,5 +108,5 @@ export function plan(task: TaskDetail) {
 export function pushCommand(body: {action:"status"|"subscribe"|"test"|"remove"|"open", device:string,
     subscription?: Pick<PushSubscriptionJSON,"endpoint"|"keys">, expires?:number, receipt?:string}) {
   if (!binding) throw new Refused("signin", "Sign in again to continue.");
-  return request<{key?:string,active:boolean,task?:string}>("push","POST",JSON.stringify(body));
+  return request<{key?:string,active:boolean,matches?:boolean,task?:string}>("push","POST",JSON.stringify(body));
 }

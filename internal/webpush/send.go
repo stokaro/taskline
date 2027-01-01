@@ -81,7 +81,12 @@ func (s *Service) send(ctx context.Context, data state, d device, n notice) erro
 		return nil
 	case http.StatusGone, http.StatusNotFound:
 		return errExpired
+	case http.StatusTooManyRequests, http.StatusRequestTimeout:
+		return errRetry
 	default:
-		return errUnavailable
+		if response.StatusCode >= 500 {
+			return errRetry
+		}
+		return errInvalid
 	}
 }

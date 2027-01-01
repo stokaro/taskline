@@ -26,12 +26,23 @@ async function subscription() {
   return await registration?.pushManager.getSubscription();
 }
 
+async function unsubscribeLocal() {
+  if (!supported()) return false;
+  const sub = await subscription();
+  if (!sub) return true;
+  return await sub.unsubscribe() || !await subscription();
+}
+
 export async function disableBrowser() {
   const id = device(false);
-  if (!id) return;
-  await pushCommand({action:"remove", device:id});
-  if (supported()) await (await subscription())?.unsubscribe();
-
+  // Losing the session or the network must not suppress local removal.
+  const [local,remote] = await Promise.allSettled([
+    unsubscribeLocal(), id ? pushCommand({action:"remove",device:id}) : Promise.resolve()
+  ]);
+  if (local.status !== "fulfilled" || !local.value) {
+    throw new Refused("push", "Could not confirm local removal. Block notifications in browser settings.");
+  }
+  if (remote.status === "rejected" && remote.reason instanceof Refused && remote.reason.code === "signin") throw remote.reason;
 }
 
 async function subscribe(id: string, key: string) {
@@ -100,10 +111,23 @@ export async function notificationPanel() {
   }
   let state: Awaited<ReturnType<typeof pushCommand>>;
   try {
-    state = await pushCommand({action:"status", device:id});
-    const active = state.active && Notification.permission === "granted" && !!await subscription();
-    if (state.active && !active) await pushCommand({action:"remove",device:id});
+    const local = await subscription();
+    const localKeys = local?.toJSON();
+    state = await pushCommand({action:"status", device:id,
+      subscription:localKeys && {endpoint:localKeys.endpoint, keys:localKeys.keys}});
+    const active = state.active && !!state.matches && !!local && Notification.permission === "granted";
+    if (!active && (state.active || local)) {
+      try {
+        await disableBrowser();
+      } catch (error) {
+        if (error instanceof Refused && error.code === "signin") throw error;
+        info.textContent = "An earlier subscription may still be active. Block notifications in browser settings.";
+        controls.append(button("Retry removal", async () => { await disableBrowser(); change(false); }));
+        return area;
+      }
+    }
     change(active);
+    if (!active && local) info.textContent = "Previous browser subscription removed. Enable notifications for this login separately.";
   } catch (error) {
     if (error instanceof Refused && error.code === "signin") throw error;
     info.textContent = "Notification settings are unavailable.";
