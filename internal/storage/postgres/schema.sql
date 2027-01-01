@@ -4,6 +4,7 @@ CREATE TABLE engine_state (
     singleton boolean PRIMARY KEY CHECK (singleton),
     layout bigint NOT NULL,
     checksum text NOT NULL,
+    catalog text NOT NULL,
     installation text NOT NULL
 );
 
@@ -961,13 +962,21 @@ CREATE TABLE source_evidence_revisions (
     CHECK (due_date IS NULL OR due_at IS NULL)
 );
 
+-- A pair of valid 500-code-point identifiers can exceed one btree
+-- entry. Preserve the full logical key for reads, copies and exports.
+CREATE FUNCTION version_digest(input text) RETURNS bytea
+    LANGUAGE sql IMMUTABLE STRICT AS $$
+    SELECT sha256(convert_to(input, 'UTF8'))
+$$;
+
 CREATE TABLE source_evidence_versions (
     workspace_id  TEXT COLLATE "C" NOT NULL,
     connection_id TEXT COLLATE "C" NOT NULL,
     external_id   TEXT COLLATE "C" NOT NULL CHECK (length(external_id) BETWEEN 1 AND 500),
     version       TEXT COLLATE "C" NOT NULL CHECK (length(version) BETWEEN 1 AND 500),
     seen_at       TEXT COLLATE "C" NOT NULL,
-    PRIMARY KEY (workspace_id, connection_id, external_id, version)
+    version_key   BYTEA GENERATED ALWAYS AS (taskline.version_digest(version)) STORED,
+    PRIMARY KEY (workspace_id, connection_id, external_id, version_key)
 );
 
 CREATE TABLE source_interpretations (
@@ -1661,7 +1670,8 @@ SELECT table_name::text COLLATE "C" AS name, 'table'::text AS type
 CREATE FUNCTION pragma_table_info(tab text) RETURNS TABLE(name text, cid bigint, pk bigint)
     LANGUAGE sql STABLE STRICT AS $$
     SELECT a.attname::text, a.attnum::bigint,
-           coalesce(array_position(k.conkey, a.attnum), 0)::bigint
+           CASE WHEN tab='source_evidence_versions' AND a.attname='version' THEN 4
+                ELSE coalesce(array_position(k.conkey, a.attnum), 0)::bigint END
       FROM pg_attribute a
       JOIN pg_class c ON c.oid=a.attrelid AND c.relnamespace='taskline'::regnamespace
       LEFT JOIN pg_constraint k ON k.conrelid=c.oid AND k.contype='p'

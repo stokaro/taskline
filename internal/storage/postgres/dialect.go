@@ -18,6 +18,7 @@ var (
 func sharedSQL() *strings.Replacer {
 	return strings.NewReplacer(
 		"ifnull(", "coalesce(",
+		"LIMIT -1 OFFSET ", "LIMIT ALL OFFSET ",
 		"max(v.recorded_at,", "greatest(v.recorded_at,",
 		"max(last_seen_at,", "greatest(last_seen_at,",
 		"max(channel_refusals.last_at,", "greatest(channel_refusals.last_at,",

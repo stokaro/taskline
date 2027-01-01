@@ -103,7 +103,7 @@ func (t txn) RecheckTargets(ctx context.Context, scope application.FlowScope, li
  AND json_extract(w.payload,'$.revision')=e.revision AND w.state='pending'
  AND json_extract(w.payload,'$.reason') IN ('review','rule_changed'))
  ORDER BY (SELECT MAX(i.interpreted_at) FROM source_interpretations i
- WHERE i.workspace_id=e.workspace_id AND i.evidence_id=e.id AND i.revision=e.revision),e.id LIMIT ?`,
+ WHERE i.workspace_id=e.workspace_id AND i.evidence_id=e.id AND i.revision=e.revision) NULLS FIRST,e.id LIMIT ?`,
 		scope.Workspace.String(), scope.Connection.String(), scope.Resource, limit)
 }
 

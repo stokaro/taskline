@@ -83,7 +83,16 @@ refuse prepare
 chmod 0600 "$root/database"
 prepare
 refuse timeout 15 "$server" "${serve[@]}"
-psql rejected -v ON_ERROR_STOP=1 -c "UPDATE taskline.tasks SET title='different'"
+psql rejected -v ON_ERROR_STOP=1 -c 'DELETE FROM taskline.search_terms'
+refuse convert activate
+psql rejected -v ON_ERROR_STOP=1 -c 'SET search_path=taskline; UPDATE tasks SET title=title'
+psql rejected -v ON_ERROR_STOP=1 -c 'DROP INDEX taskline.command_receipts_key'
+refuse convert activate
+convert abort
+createdb modified
+configure modified
+prepare
+psql modified -v ON_ERROR_STOP=1 -c "UPDATE taskline.tasks SET title='different'"
 refuse convert activate
 convert abort
 start
@@ -108,6 +117,11 @@ pg_dump -Fc -f "$root/database.dump" primary_store
 createdb recovery
 pg_restore --exit-on-error --no-owner --no-acl --single-transaction -d recovery "$root/database.dump"
 configure absent
+refuse timeout 15 "$server" "${serve[@]}"
+createdb incomplete
+pg_restore --exit-on-error --no-owner --no-acl --single-transaction -d incomplete "$root/database.dump"
+psql incomplete -v ON_ERROR_STOP=1 -c 'ALTER TABLE taskline.tasks DISABLE TRIGGER index_task'
+configure incomplete
 refuse timeout 15 "$server" "${serve[@]}"
 configure recovery
 start

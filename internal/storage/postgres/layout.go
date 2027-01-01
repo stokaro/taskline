@@ -12,6 +12,9 @@ import (
 //go:embed schema.sql
 var schema string
 
+//go:embed catalog.sql
+var catalog string
+
 // An engine layout migration is separate from changing the application
 // schema. A different checksum requires an explicit layout upgrade.
 const layout = 1
@@ -36,18 +39,44 @@ func Install(ctx context.Context, tx *sql.Tx, installation string) error {
 	if _, err = tx.ExecContext(ctx, schema); err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, `INSERT INTO engine_state(singleton,layout,checksum,installation) VALUES(TRUE,?,?,?)`,
-		layout, checksum(), installation)
+	var signature string
+	if readErr := tx.QueryRowContext(ctx, catalog).Scan(&signature); readErr != nil {
+		return readErr
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO engine_state(singleton,layout,checksum,installation,catalog)
+     VALUES(TRUE,?,?,?,?)`,
+		layout, checksum(), installation, signature)
 	return err
 }
 
 // Verify rejects a missing, retired or unrelated deployment even when its
 // application store has the same logical identity as a backup.
 func Verify(ctx context.Context, tx *sql.Tx, installation string) error {
+	var signature string
+	if err := tx.QueryRowContext(ctx, catalog).Scan(&signature); err != nil {
+		return errors.Join(ErrFenced, err)
+	}
 	var ok bool
 	err := tx.QueryRowContext(ctx, `SELECT layout=? AND checksum=? AND installation=? AND installation<>''
-   FROM taskline.engine_state WHERE singleton`, layout, checksum(), installation).Scan(&ok)
+   AND catalog=?
+   FROM taskline.engine_state WHERE singleton`, layout, checksum(), installation, signature).Scan(&ok)
 	if err != nil || !ok {
+		return errors.Join(ErrFenced, err)
+	}
+	return verifySearch(ctx, tx)
+}
+
+// Reject a truncated or stale search projection even when all canonical
+// table digests match. Generated keys are derived from these same fields.
+func verifySearch(ctx context.Context, tx *sql.Tx) error {
+	var valid bool
+	err := tx.QueryRowContext(ctx, `SELECT NOT EXISTS (
+       SELECT 1 FROM tasks t FULL JOIN search_terms s ON t.id=s.task_id
+        WHERE s.task_id IS NULL OR t.id IS NULL
+           OR s.title <> ' ' || taskline.search_words(t.title) || ' '
+           OR s.excerpt <> ' ' || taskline.search_words(t.excerpt) || ' '
+           OR s.details <> ' ' || taskline.search_words(t.details) || ' ')`).Scan(&valid)
+	if err != nil || !valid {
 		return errors.Join(ErrFenced, err)
 	}
 	return nil
