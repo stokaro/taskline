@@ -15,7 +15,7 @@ A native macOS task companion that keeps commitments visible, collects actionabl
 
 Capture, search, reminders, resume notes and Open Quickly work with local SQLite storage. The bundled Go helper also serves the CLI and MCP. No account or model key is required for daily tasks.
 
-Optional [source connections](docs/api-and-mcp.md) can read GitHub, Gmail, Slack, Jira and Linear. Collection coverage depends on the adapter and the selected scope. Inference adapters and reviewed proposals are in the tree. The [Phase 1 review](docs/phase-one-review.md) records the implementation before PR #91. The [verification and recovery notes](docs/measurements/phase-1.md) cover Gather, installed CLI selection and the remaining release checks. The server and web app are planned for Phase 2.
+Optional [source connections](docs/api-and-mcp.md) can read GitHub, Gmail, Slack, Jira and Linear. Collection coverage depends on the adapter and the selected scope. Quick Capture can suggest a checklist with Remind or look for evidence with Gather. [MCP connections](docs/mcp-connections.md) let you choose the tools an API model can use and review proposed writes. See the [Phase 1 verification and recovery notes](docs/measurements/phase-1.md) for the tested source build, upgrade paths and limits. The server and web app are planned for Phase 2.
 
 **Taskline is source-available, not open source.** You may read the code and use Taskline for free for personal and other noncommercial purposes. Selling it, sharing copies, changing it, reusing any part of it and any commercial use are prohibited without written permission from the author. See [License](#license). Taskline is a working name.
 
@@ -127,11 +127,11 @@ SwiftUI/AppKit renders the desktop. A bundled Go executable owns task rules, per
 
 SQLite is the local store. Server storage supports SQLite for a small single-user installation, with PostgreSQL introduced and verified before multiuser release. Storage choice does not change task identifiers or domain semantics.
 
-The [roadmap](docs/roadmap.md) describes the target product. The [implementation review](docs/phase-one-review.md) links to code, tests and open issues for each Phase 1 task.
+The [roadmap](docs/roadmap.md) describes the target product. The [implementation review](docs/phase-one-review.md) records the first Phase 1 checkpoint. The [journey evidence](docs/measurements/phase-1.md#verification-by-journey) covers daily tasks, assisted capture and maintained context.
 
 ## Development approach
 
-Start with the Phase 1A vertical slice in the [roadmap](docs/roadmap.md), then follow the dependency graph in [planning/backlog.json](planning/backlog.json). See [AGENTS.md](AGENTS.md) and [CONTRIBUTING.md](CONTRIBUTING.md). Do not replace the native desktop with a web view or require cloud setup to complete the first task.
+Choose a dependency-ready item in [planning/backlog.json](planning/backlog.json) and follow the [roadmap](docs/roadmap.md). See [AGENTS.md](AGENTS.md) and [CONTRIBUTING.md](CONTRIBUTING.md). Do not replace the native desktop with a web view or require cloud setup to complete the first task.
 
 Run `make check` during development and `make ci` before pushing. Run `python3 scripts/validate_plan.py` to validate the plan alone. See [testing and release checks](docs/quality-and-testing.md) for the macOS and mutation suites.
 
