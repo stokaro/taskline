@@ -254,9 +254,11 @@ linters:
       os-temp-dir: true
 
   exclusions:
-    # No generated code exists yet, and a "Code generated" header is easy to
-    # forge. When sqlc output arrives, exclude its directory by path instead.
+    # A generated header alone never exempts a file. Only the two
+    # protoc outputs for the agent RPC use upstream formatting and style.
     generated: disable
+    paths:
+      - '^api/agent/v1/stream(_grpc)?\.pb\.go$'
     presets: []
     rules:
       # Tests may be long and table-driven, and declare package-level fixtures.
@@ -319,6 +321,8 @@ formatters:
         group-params: true
         clothe-returns: true
   exclusions:
-    # No generated code exists yet, and a "Code generated" header is easy to
-    # forge. When sqlc output arrives, exclude its directory by path instead.
+    # A generated header alone never exempts a file. Only the two
+    # protoc outputs for the agent RPC use upstream formatting and style.
     generated: disable
+    paths:
+      - '^api/agent/v1/stream(_grpc)?\.pb\.go$'

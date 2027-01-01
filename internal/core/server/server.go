@@ -18,6 +18,7 @@ import (
 	"github.com/stokaro/taskline/internal/platform/ids"
 	"github.com/stokaro/taskline/internal/platform/runtime"
 	"github.com/stokaro/taskline/internal/secrets"
+	"github.com/stokaro/taskline/internal/transport/agentstream"
 	"github.com/stokaro/taskline/internal/transport/local"
 	"github.com/stokaro/taskline/internal/transport/local/ipc"
 	"github.com/stokaro/taskline/internal/transport/remote"
@@ -25,15 +26,18 @@ import (
 
 // Config requires a private data directory, a canonical HTTPS origin and a TLS certificate.
 type Config struct {
-	Directory   Directory
-	Runtime     string
-	Origin      string
-	Address     string
-	Cert        string
-	Key         string
-	ProviderKey string
-	Assets      http.Handler
-	Ready       func(addr net.Addr)
+	Directory    Directory
+	Runtime      string
+	Origin       string
+	Address      string
+	AgentAddress string
+	AgentReady   func(net.Addr)
+	Coordinator  agentstream.Coordinator
+	Cert         string
+	Key          string
+	ProviderKey  string
+	Assets       http.Handler
+	Ready        func(addr net.Addr)
 }
 
 func (cfg Config) paths() config.Paths {
@@ -59,6 +63,11 @@ func (cfg Config) handler() (*remote.API, error) {
 	}
 	if _, err := netip.ParseAddrPort(cfg.Address); err != nil {
 		return nil, errors.New("specify a listener IP address and port")
+	}
+	if cfg.AgentAddress != "" {
+		if _, err := netip.ParseAddrPort(cfg.AgentAddress); err != nil {
+			return nil, errors.New("specify an agent listener IP address and port")
+		}
 	}
 	assets := cfg.Assets
 	if assets == nil {
@@ -120,7 +129,7 @@ func (cfg Config) Serve(ctx context.Context) error {
 		Paths: cfg.paths(), BuildID: build.ID, Version: "0.4.0", Clock: clock.Real{}, IDs: ids.Random(),
 		Ready: func(string) { ready <- struct{}{} },
 	}
-	go func() { done <- core.ServeLocal(run, opts) }()
+	go func() { done <- core.ServeLocal(run, opts); close(done) }()
 	select {
 	case <-ctx.Done():
 		stop()
@@ -129,16 +138,38 @@ func (cfg Config) Serve(ctx context.Context) error {
 		return err
 	case <-ready:
 	}
+	err = cfg.serveNetwork(ctx, cert, handler, opts.Agents, done)
+	stop()
+	return errors.Join(err, <-done)
+}
+
+func (cfg Config) serveNetwork(ctx context.Context, cert tls.Certificate, handler http.Handler,
+	registry *agents.Registry, done chan error,
+) (err error) {
+	var lc net.ListenConfig
+	var agentsDone chan error
+	if cfg.AgentAddress != "" {
+		worker, listenErr := lc.Listen(ctx, "tcp", cfg.AgentAddress)
+		if listenErr != nil {
+			return listenErr
+		}
+		run, stop := context.WithCancel(ctx)
+		agentsDone = make(chan error, 1)
+		server := agentstream.Server{Registry: registry, Clock: clock.Real{}, Coordinator: cfg.Coordinator}
+		go func() { agentsDone <- server.Serve(run, worker, cert); close(agentsDone) }()
+		defer func() { stop(); err = errors.Join(err, <-agentsDone) }()
+		if cfg.AgentReady != nil {
+			cfg.AgentReady(worker.Addr())
+		}
+	}
 	srv := &http.Server{
 		Handler: handler, TLSConfig: &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{cert}},
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 20 * time.Second,
 		IdleTimeout: time.Minute, MaxHeaderBytes: 32 << 10,
 	}
-	var lc net.ListenConfig
 	listener, err := lc.Listen(ctx, "tcp", cfg.Address)
 	if err != nil {
-		stop()
-		return errors.Join(err, <-done)
+		return err
 	}
 	serving := make(chan error, 1)
 	go func() { serving <- srv.ServeTLS(listener, "", "") }()
@@ -147,20 +178,29 @@ func (cfg Config) Serve(ctx context.Context) error {
 	}
 	select {
 	case <-ctx.Done():
-		grace, cancel := context.WithTimeout(context.WithoutCancel(ctx), 20*time.Second)
-		defer cancel()
-		err = srv.Shutdown(grace)
-		if err != nil {
-			err = errors.Join(err, srv.Close())
+		return drain(ctx, srv, serving)
+	case err = <-agentsDone:
+		if err == nil && ctx.Err() != nil {
+			return drain(ctx, srv, serving)
 		}
-		if serveErr := <-serving; !errors.Is(serveErr, http.ErrServerClosed) {
-			err = errors.Join(err, serveErr)
-		}
+		return errors.Join(err, srv.Close(), <-serving)
 	case err = <-serving:
 		err = errors.Join(err, srv.Close())
 	case err = <-done:
 		return errors.Join(err, srv.Close(), <-serving)
 	}
-	stop()
-	return errors.Join(err, <-done)
+	return err
+}
+
+func drain(ctx context.Context, srv *http.Server, serving <-chan error) error {
+	grace, cancel := context.WithTimeout(context.WithoutCancel(ctx), 20*time.Second)
+	defer cancel()
+	err := srv.Shutdown(grace)
+	if err != nil {
+		err = errors.Join(err, srv.Close())
+	}
+	if serveErr := <-serving; !errors.Is(serveErr, http.ErrServerClosed) {
+		err = errors.Join(err, serveErr)
+	}
+	return err
 }

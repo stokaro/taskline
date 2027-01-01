@@ -30,6 +30,19 @@ func (s *Session) Identity() Agent {
 // Connect authenticates an already enrolled host and fences its old stream.
 // The monotonically increasing epoch is durable before Welcome is sent.
 func (r *Registry) Connect(ctx context.Context, id string, token Token) (*Session, error) {
+	return r.connect(ctx, id, token, 0)
+}
+
+// Admit checks the declared credential generation before it can replace
+// an existing stream. The secret alone cannot negotiate an old version.
+func (r *Registry) Admit(ctx context.Context, id string, token Token, version int64) (*Session, error) {
+	if version < 1 {
+		return nil, ErrDenied
+	}
+	return r.connect(ctx, id, token, version)
+}
+
+func (r *Registry) connect(ctx context.Context, id string, token Token, version int64) (*Session, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if ctx.Err() != nil || r.active == nil || len(token) != 47 || !strings.HasPrefix(string(token), "tla_") {
@@ -41,7 +54,8 @@ func (r *Registry) Connect(ctx context.Context, id string, token Token) (*Sessio
 	}
 	rec := r.data.Records[index]
 	digest := sha256.Sum256([]byte(token))
-	if subtle.ConstantTimeCompare(digest[:], rec.Digest[:]) != 1 || !rec.Agent.Enabled || rec.Agent.Deleted {
+	if subtle.ConstantTimeCompare(digest[:], rec.Digest[:]) != 1 || !rec.Agent.Enabled || rec.Agent.Deleted ||
+		version != 0 && version != rec.Agent.Generation {
 		return nil, ErrDenied
 	}
 	rec.Agent.Epoch++
