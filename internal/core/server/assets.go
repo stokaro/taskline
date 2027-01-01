@@ -21,6 +21,8 @@ func browserAsset(w http.ResponseWriter, r *http.Request) {
 		"/main.js":   {"web/main.js", js},
 		"/panels.js": {"web/panels.js", js},
 		"/ui.js":     {"web/ui.js", js},
+		"/push.js":   {"web/push.js", js},
+		"/sw.js":     {"web/sw.js", js},
 	}
 	asset, ok := files[r.URL.Path]
 	if !ok || r.URL.RawPath != "" || r.URL.RawQuery != "" {

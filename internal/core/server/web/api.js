@@ -32,7 +32,7 @@ async function request(path, method, body, token) {
         headers.set("Authorization", "Bearer " + token);
     if (csrf && method !== "GET")
         headers.set("X-Taskline-Csrf", csrf);
-    if (binding && path === "command")
+    if (binding && (path === "command" || path === "push"))
         headers.set("X-Taskline-Authority", binding);
     const response = await fetch("/api/v1/" + path, {
         method, headers, body, credentials: "same-origin", mode: "same-origin", cache: "no-store",
@@ -45,6 +45,8 @@ async function request(path, method, body, token) {
         throw new Refused("signin", "Sign in again to continue.");
     if (response.status === 409)
         throw new Refused("signin", "The server changed. Sign in again.");
+    if (response.status === 410)
+        throw new Refused("gone", "This browser subscription or reminder has expired. Reopen settings.");
     if (response.status === 403)
         throw new Refused("forbidden", "This session cannot make that change.");
     if (response.status === 429)
@@ -106,4 +108,9 @@ export async function write(method, input) {
 export function plan(task) {
     const revisions = (task.reminders ?? []).map(r => r.id + "/" + r.revision).sort();
     return { id: task.id, expected_plan: task.revision + ":" + revisions.join(",") };
+}
+export function pushCommand(body) {
+    if (!binding)
+        throw new Refused("signin", "Sign in again to continue.");
+    return request("push", "POST", JSON.stringify(body));
 }

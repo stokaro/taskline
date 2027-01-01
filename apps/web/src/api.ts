@@ -34,7 +34,7 @@ async function request<T>(path: string, method: string, body?: string, token?: s
   if (body) headers.set("Content-Type", "application/json");
   if (token) headers.set("Authorization", "Bearer " + token);
   if (csrf && method !== "GET") headers.set("X-Taskline-Csrf", csrf);
-  if (binding && path === "command") headers.set("X-Taskline-Authority", binding);
+  if (binding && (path === "command" || path === "push")) headers.set("X-Taskline-Authority", binding);
   const response = await fetch("/api/v1/" + path, {
     method, headers, body, credentials: "same-origin", mode: "same-origin", cache: "no-store",
     redirect: "error", signal: AbortSignal.timeout(25000)
@@ -43,6 +43,7 @@ async function request<T>(path: string, method: string, body?: string, token?: s
   if (started !== login) throw new Refused("expired", "The session changed.");
   if (response.status === 401) throw new Refused("signin", "Sign in again to continue.");
   if (response.status === 409) throw new Refused("signin", "The server changed. Sign in again.");
+  if (response.status === 410) throw new Refused("gone", "This browser subscription or reminder has expired. Reopen settings.");
   if (response.status === 403) throw new Refused("forbidden", "This session cannot make that change.");
   if (response.status === 429) throw new Refused("busy", "Too many requests. Try again shortly.", true);
   if (!response.ok) throw new Refused("request", "The server could not finish this request.", response.status >= 500);
@@ -102,4 +103,10 @@ export async function write<K extends Mutation>(method: K, input: Input<K>): Pro
 export function plan(task: TaskDetail) {
   const revisions = (task.reminders ?? []).map(r => r.id + "/" + r.revision).sort();
   return {id: task.id, expected_plan: task.revision + ":" + revisions.join(",")};
+}
+
+export function pushCommand(body: {action:"status"|"subscribe"|"test"|"remove"|"open", device:string,
+    subscription?: Pick<PushSubscriptionJSON,"endpoint"|"keys">, expires?:number, receipt?:string}) {
+  if (!binding) throw new Refused("signin", "Sign in again to continue.");
+  return request<{key?:string,active:boolean,task?:string}>("push","POST",JSON.stringify(body));
 }

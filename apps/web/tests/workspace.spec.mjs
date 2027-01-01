@@ -1,10 +1,17 @@
 import { test as base, expect } from "@playwright/test";
 import AccessibilityBuilder from "@axe-core/playwright";
 import { spawn, execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { createHash, generateKeyPairSync } from "node:crypto";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { createServer } from "node:net";
 import { once } from "node:events";
+
+// Chromium fetches a service worker outside the page's TLS context.
+// Trust just this test worker's ephemeral SPKI for the loopback server.
+const keys = generateKeyPairSync("ec", {namedCurve:"prime256v1"});
+const spki = keys.publicKey.export({format:"der",type:"spki"});
+const pin = createHash("sha256").update(spki).digest("base64");
 
 const server = resolve("dist/taskline-server");
 const native = resolve("dist/taskline");
@@ -17,8 +24,9 @@ const test = base.extend({
     const reader = command("reader");
     const key = join(dir,"key.pem");
     const cert = join(dir,"cert.pem");
-    execFileSync("openssl",["req","-x509","-newkey","ec","-pkeyopt","ec_paramgen_curve:prime256v1",
-      "-nodes","-subj","/CN=localhost","-addext","subjectAltName=IP:127.0.0.1","-days","1","-keyout",key,"-out",cert],
+    writeFileSync(key,keys.privateKey.export({type:"pkcs8",format:"pem"}),{mode:0o600});
+    execFileSync("openssl",["req","-x509","-new","-key",key,
+      "-nodes","-subj","/CN=localhost","-addext","subjectAltName=IP:127.0.0.1","-days","1","-out",cert],
       {stdio:"ignore"});
     const port = createServer().listen(0,"127.0.0.1");
     await once(port,"listening");
@@ -44,6 +52,11 @@ const test = base.extend({
     }
   }
 });
+
+test.use({launchOptions: {
+  executablePath:process.env.CHROMIUM || undefined,
+  args:["--ignore-certificate-errors-spki-list=" + pin]
+}});
 
 const named = (page, name) => page.getByRole("button",{name,exact:true});
 const task = (page, title) => page.getByRole("listitem").filter({hasText:title}).locator("button.row");
@@ -310,4 +323,126 @@ test("retry cannot bypass edits made after a link request",async ({page,host,con
   await expect(page.locator("form[inert]").filter({has:field})).toHaveCount(1);
   release();
   await expect(page.getByRole("dialog")).toBeHidden();
+});
+
+test("browser permissions follow a user gesture and denial has no side effects",async ({page,host}) => {
+  await page.evaluate(() => {
+    window.requests = 0;
+    Object.defineProperty(Notification, "permission", {value:"default", configurable:true});
+    Notification.requestPermission = async () => { window.requests++; return "denied"; };
+  });
+  await enter(page,host.owner);
+  await named(page,"Settings & health").click();
+  await expect(named(page,"Turn on notifications")).toBeVisible();
+  expect(await page.evaluate(() => window.requests)).toEqual(0);
+  await named(page,"Turn on notifications").click();
+  await expect(page.getByText(/Permission not granted/)).toBeVisible();
+  expect(await page.evaluate(() => window.requests)).toEqual(1);
+  expect(await page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length)).toEqual(0);
+  await audit(page);
+});
+
+test("browser registers the service worker and checks the current reminder on a click",async ({page,host,context}) => {
+  await context.grantPermissions(["notifications"],{origin:host.origin});
+  // Supply an in-memory PushManager transport. The actual service worker,
+  // HTTPS session and subscription store run against the test installation.
+  await page.evaluate(async () => {
+    const pair = await crypto.subtle.generateKey({name:"ECDH",namedCurve:"P-256"},true,["deriveBits"]);
+    const encode = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes))).replaceAll("+","-").replaceAll("/","_").replace(/=+$/,"");
+    const keys = {p256dh:encode(await crypto.subtle.exportKey("raw",pair.publicKey)),auth:encode(crypto.getRandomValues(new Uint8Array(16)))};
+    let current;
+    PushManager.prototype.subscribe = async options => {
+      if (!options.userVisibleOnly || options.applicationServerKey.length !== 65) throw new Error("Missing VAPID key");
+      current = {options:{applicationServerKey:options.applicationServerKey.buffer},expirationTime:Date.now()+3600000,
+        toJSON:() => ({endpoint:"https://fcm.googleapis.com/fcm/send/browser-fixture",keys}),
+        unsubscribe:async () => {current = undefined;return true;}};
+      return current;
+    };
+    PushManager.prototype.getSubscription = async () => current ?? null;
+  });
+  let tested = 0;
+  await page.route("**/api/v1/push", async route => {
+    if (route.request().postDataJSON().action === "test") {
+      tested++;
+      await route.fulfill({json:{active:true}});
+    } else await route.continue();
+  });
+  await enter(page,host.owner);
+  await named(page,"Settings & health").click();
+  await named(page,"Turn on notifications").click();
+  await expect(named(page,"Send test")).toBeVisible();
+  await named(page,"Send test").click();
+  await expect(page.getByText(/Test sent/)).toBeVisible();
+  expect(tested).toEqual(1);
+  const worker = context.serviceWorkers().find(w => w.url() === host.origin + "/sw.js");
+  expect(worker).toBeTruthy();
+  const result = await worker.evaluate(async () => {
+    const events = [];
+    let opened = "";
+    self.registration.showNotification = async (label,opts) => {events.push({label,opts});};
+    self.clients.openWindow = async value => {opened = value;};
+    const receipt = "f".repeat(32);
+    async function fire(kind,props) {
+      let work;
+      self.dispatchEvent(Object.assign(new Event(kind),props,{waitUntil:promise => {work = promise;}}));
+      await work;
+    }
+    await fire("push",{data:{json:()=>({kind:"reminder",receipt:"https://outside.example"})}});
+    for (let i=0;i<2;i++) await fire("push",{data:{json:()=>({kind:"reminder",receipt,title:"PRIVATE",url:"https://outside.example"})}});
+    await fire("notificationclick",{notification:{data:events[0].opts.data,close:()=>{}}});
+    return {events,opened};
+  });
+  expect(result.events).toHaveLength(2);
+  expect(result.events[0].opts.tag).toEqual(result.events[1].opts.tag);
+  expect(JSON.stringify(result.events)).not.toContain("PRIVATE");
+  expect(result.opened).toEqual(host.origin + "/#notice=" + "f".repeat(32));
+  await named(page,"Turn off notifications").click();
+  await expect(named(page,"Turn on notifications")).toBeVisible();
+  await context.clearCookies();
+  await page.goto(result.opened);
+  await page.reload();
+  await expect(page.getByLabel("Access token")).toBeVisible();
+  await enter(page,host.reader);
+  await expect(page.getByText(/reminder is no longer available/)).toBeVisible();
+  await expect(page.getByRole("dialog")).toBeHidden();
+});
+
+test("opening a task during a delayed refresh keeps the requested identity",async ({page,host}) => {
+  host.cli("task","add","Pending refresh","--json");
+  await enter(page,host.owner);
+  let unblock, signal;
+  const held = new Promise(resolve => {unblock = resolve;});
+  const started = new Promise(resolve => {signal = resolve;});
+  await page.route("**/api/v1/command",async route => {
+    if (route.request().postDataJSON().method === "groups.list") {
+      signal();
+      await held;
+    }
+    await route.continue();
+  });
+  await named(page,"Refresh").click();
+  await started;
+  await task(page,"Pending refresh").click();
+  unblock();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(page.getByLabel("Title",{exact:true})).toHaveValue("Pending refresh");
+});
+
+test("switching lists during a delayed refresh keeps the requested destination",async ({page,host}) => {
+  await enter(page,host.owner);
+  let unblock, signal;
+  const held = new Promise(resolve => {unblock = resolve;});
+  const started = new Promise(resolve => {signal = resolve;});
+  await page.route("**/api/v1/command",async route => {
+    if (route.request().postDataJSON().method === "groups.list") {
+      signal();
+      await held;
+    }
+    await route.continue();
+  });
+  await named(page,"Refresh").click();
+  await started;
+  await named(page,"Snoozed").click();
+  unblock();
+  await expect(page.getByRole("heading",{name:"Snoozed",exact:true})).toBeVisible();
 });

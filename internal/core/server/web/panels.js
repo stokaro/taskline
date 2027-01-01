@@ -1,3 +1,4 @@
+import { notificationPanel } from "./push.js";
 import { plan, read, writable, write } from "./api.js";
 import { button, content, run, explain, guardEdits, dateTime, field, form, input, node, options, panel, row, section, show } from "./ui.js";
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -87,7 +88,7 @@ export async function contacts(view, attach) {
 }
 export async function settings(view) {
     if (!writable) {
-        show("Settings & health", node("p", "Read-only session. Sign in as the owner to manage personal settings."));
+        show("Settings & health", node("p", "Read-only session. Sign in as the owner to manage personal settings."), await notificationPanel());
         return;
     }
     const allGroups = await read("groups.list", { include_archived: true });
@@ -120,7 +121,7 @@ export async function settings(view) {
     const preferences = section("Personal assistance", field("Destination", destination));
     const methods = node("div", "", "stack");
     preferences.append(methods);
-    show("Settings & health", preferences, keys, coverage);
+    show("Settings & health", preferences, await notificationPanel(), keys, coverage);
     if (archive.childElementCount > 1)
         content.append(archive);
     const update = async () => {

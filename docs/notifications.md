@@ -91,6 +91,16 @@ The web UI uses HTTPS, a service worker and a user-initiated permission request.
 
 A browser may receive a push without the page open, subject to platform behavior. A foreground websocket/event stream is not push. Keep payloads small; the application loads current authorized details when opened. A click revalidates login and task access. Push endpoints and subscription keys are credentials and are redacted from logs.
 
+The server stores VAPID keys and up to 32 subscriptions in the installation's private `browser-push.json` (0600). Keep this file out of exports and diagnostics. Subscriptions are bound to a login role, its provisioned identity, the authority epoch and an individual browser ID. Revocation or authority changes fence sends and invalidate the affected subscriptions. A replacement installation starts without devices. Enroll again if the private file is lost. No task text or account secrets go into notification payloads. Treat gateway endpoints, subscription keys and the application server private key as secrets.
+
+The browser asks for permission only on explicit activation. A CSRF-protected session on the exact authority is required for registration, test, removal and opening a reminder. A reader can subscribe without acquiring write access. The service accepts only HTTPS endpoints at `fcm.googleapis.com`, `updates.push.services.mozilla.com` and `web.push.apple.com`. It never follows redirects. Other gateways need explicit support. The VAPID contact uses the server origin. Browser and gateway availability vary by platform.
+
+Every 20 seconds the active server reads at most 200 recent due alerts through `alerts.list`. A device receives at most one per pass. It skips alerts due before enrollment and retains 512 recent delivery receipts. The occurrence ID, generation and alert time identify a reminder across channels. A matching topic and browser tag coalesce repeat deliveries. Native and browser notifications are independent surfaces. Snooze, completion and acknowledgement use the same commands and generations. A banner already delivered may remain visible. Opening it rechecks the current due list and task access. There is no unauthenticated callback action.
+
+A private receipt is staged before sending. A crash at this point may leave an unsent push with its receipt recorded. The alert remains visible in Taskline. Transient errors back off five minutes. HTTP 404 or 410 removes the subscription. Other subscriptions expire at the earlier of the browser expiry or 90 days. The test button is limited to one send per minute per enrollment.
+
+The [Push API](https://www.w3.org/TR/push-api/), [Web Push protocol](https://www.rfc-editor.org/rfc/rfc8030) and [VAPID](https://www.rfc-editor.org/rfc/rfc8292) define the browser and gateway interfaces. Checked 2027-01-01 with Chromium on loopback, an in-memory PushManager and an HTTP test transport. Live vendor delivery and Safari were not exercised.
+
 ## Distributed ownership
 
 The active authority alone runs the source and delivery workers. A server uses the same service, scheduler and transactional outbox as the local process. Configure its [provider vault](server.md#enabling-server-scheduling) to enable live delivery. A replica runs no collection, inference or channel sender. It projects commands for its own UI, including local reminder changes.

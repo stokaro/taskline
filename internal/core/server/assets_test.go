@@ -15,7 +15,7 @@ func TestWebAssetsStayPublicAndSeparate(t *testing.T) {
 	base, stop := serve(t, cfg)
 	defer stop()
 	visitor := browser{client: client, base: base}
-	for _, path := range []string{"/", "/mark.svg", "/style.css", "/api.js", "/main.js", "/panels.js", "/ui.js"} {
+	for _, path := range []string{"/", "/mark.svg", "/style.css", "/api.js", "/main.js", "/panels.js", "/ui.js", "/push.js", "/sw.js"} {
 		cookies := visitor.do(t, http.MethodGet, path, "", http.StatusOK, nil)
 		c.Assert(cookies, qt.HasLen, 0)
 	}

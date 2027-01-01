@@ -1,3 +1,4 @@
+import { notificationPanel } from "./push.js";
 import { plan, read, writable, write } from "./api.js";
 import type { ActiveStatus, ContactRole, Group, TaskDetail, Urgency } from "./protocol.js";
 import { button, content, run, explain, guardEdits, dateTime, field, form, input, node, options, panel, row, section, show } from "./ui.js";
@@ -89,7 +90,7 @@ export async function contacts(view: View, attach?: TaskDetail) {
 
 export async function settings(view: View) {
   if (!writable) {
-    show("Settings & health", node("p","Read-only session. Sign in as the owner to manage personal settings."));
+    show("Settings & health", node("p","Read-only session. Sign in as the owner to manage personal settings."), await notificationPanel());
     return;
   }
   const allGroups = await read("groups.list", {include_archived:true});
@@ -119,7 +120,7 @@ export async function settings(view: View) {
   const preferences = section("Personal assistance", field("Destination", destination));
   const methods = node("div", "", "stack");
   preferences.append(methods);
-  show("Settings & health", preferences, keys, coverage);
+  show("Settings & health", preferences, await notificationPanel(), keys, coverage);
   if (archive.childElementCount > 1) content.append(archive);
   const update = async () => {
     const group_id = destination.value || undefined;

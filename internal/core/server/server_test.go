@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -70,11 +71,12 @@ func serve(t *testing.T, cfg server.Config) (string, func()) {
 }
 
 type browser struct {
-	client *http.Client
-	base   string
-	token  string
-	cookie *http.Cookie
-	csrf   string
+	authority string
+	client    *http.Client
+	base      string
+	token     string
+	cookie    *http.Cookie
+	csrf      string
 }
 
 func (b browser) do(t *testing.T, method, path, body string, status int, result any) []*http.Cookie {
@@ -83,6 +85,9 @@ func (b browser) do(t *testing.T, method, path, body string, status int, result 
 	req, err := http.NewRequestWithContext(t.Context(), method, b.base+path, strings.NewReader(body))
 	c.Assert(err, qt.IsNil)
 	req.Host = "example.com"
+	if b.authority != "" {
+		req.Header.Set("X-Taskline-Authority", b.authority)
+	}
 	req.Header.Set("Origin", "https://example.com")
 	req.Header.Set("Content-Type", "application/json")
 	if b.token != "" {
@@ -319,4 +324,42 @@ func TestOwnerOrganizationParity(t *testing.T) {
 		c.Assert(replay.Replayed, qt.IsTrue)
 		c.Assert(replay.Affected, qt.DeepEquals, result.Affected)
 	}
+}
+
+func TestBrowserPushRequiresBrowserSessionAndAuthority(t *testing.T) {
+	c := qt.New(t)
+	cfg, client := setup(t)
+	owner, err := cfg.Directory.Issue("init")
+	c.Assert(err, qt.IsNil)
+	base, stop := serve(t, cfg)
+	defer stop()
+	const path = "/api/v1/push"
+	const payload = `{"action":"status","device":"00000000-0000-4000-8000-000000000033"}`
+	b := browser{base: base, client: client}
+	b.do(t, http.MethodPost, path, payload, http.StatusUnauthorized, nil)
+	b.token = owner
+	var hello remote.Hello
+	b.do(t, http.MethodGet, "/api/v1/hello", "", http.StatusOK, &hello)
+	pin := hello.ServerID + "/" + strconv.FormatInt(hello.Epoch, 10)
+	b.authority = pin
+	b.do(t, http.MethodPost, path, payload, http.StatusForbidden, nil)
+	var login remote.Session
+	b.cookie = b.do(t, http.MethodPost, "/api/v1/session", "", http.StatusOK, &login)[0]
+	b.token = ""
+	b.do(t, http.MethodPost, path, payload, http.StatusUnauthorized, nil)
+	b.csrf = login.CSRF
+	b.authority = ""
+	b.do(t, http.MethodPost, path, payload, http.StatusForbidden, nil)
+	b.authority = "prior/1"
+	b.do(t, http.MethodPost, path, payload, http.StatusConflict, nil)
+	b.authority = pin
+	b.do(t, http.MethodGet, path, "", http.StatusForbidden, nil)
+	b.do(t, http.MethodPost, path, "{}", http.StatusBadRequest, nil)
+	var reply struct {
+		Key string `json:"key"`
+	}
+	b.do(t, http.MethodPost, path, payload, http.StatusOK, &reply)
+	c.Assert(reply.Key, qt.HasLen, 87)
+	b.do(t, http.MethodDelete, "/api/v1/session", "", http.StatusNoContent, nil)
+	b.do(t, http.MethodPost, path, payload, http.StatusUnauthorized, nil)
 }

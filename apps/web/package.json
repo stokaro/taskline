@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "node schema.mjs && tsc",
+    "build": "node schema.mjs && tsc && tsc -p tsconfig.worker.json",
     "check": "npm run build && node verify.mjs",
     "test": "playwright test",
     "publish-assets": "npm run build && node verify.mjs --publish"

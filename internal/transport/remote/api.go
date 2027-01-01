@@ -27,6 +27,7 @@ const (
 
 // Options binds one HTTPS origin to one core. Public files have no task data.
 type Options struct {
+	Push     func(http.ResponseWriter, *http.Request, Access, bool)
 	Snapshot SnapshotFunc
 	Origin   string
 	Clock    clock.Clock
@@ -112,6 +113,16 @@ func (h *API) bound(w http.ResponseWriter, r *http.Request, id identity) {
 	a := id.access
 	if pin := r.Header.Values(authorityHeader); len(pin) > 0 && (len(pin) != 1 || pin[0] != authority(a.ServerID, a.Epoch)) {
 		problem(w, http.StatusConflict, ipc.CodeRevisionConflict)
+		return
+	}
+	if r.URL.Path == "/api/v1/push" && h.cfg.Push != nil {
+		// Subscription management is restricted to a CSRF-checked browser
+		// session on this exact authority, including notification callbacks.
+		if !h.pushBrowser(r, a) {
+			problem(w, http.StatusForbidden, ipc.CodeForbidden)
+			return
+		}
+		h.cfg.Push(w, r, a, id.write)
 		return
 	}
 	if r.Method == http.MethodGet && r.URL.Path == snapshotPath {
@@ -301,4 +312,9 @@ func commandError(w http.ResponseWriter, err error) {
 	default:
 		problem(w, http.StatusServiceUnavailable, ipc.CodeTemporarilyUnavailable)
 	}
+}
+
+func (h *API) pushBrowser(r *http.Request, a Access) bool {
+	return r.Method == http.MethodPost && len(r.CookiesNamed(sessionName)) == 1 &&
+		r.Header.Get("Origin") == h.cfg.Origin && r.Header.Get(authorityHeader) == authority(a.ServerID, a.Epoch)
 }

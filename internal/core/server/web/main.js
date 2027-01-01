@@ -1,3 +1,4 @@
+import { disableBrowser, openNotification } from "./push.js";
 import * as api from "./api.js";
 import { byId, button, clear, content, dateTime, icon, invoke, message, node, panel, run, onRefresh, submit } from "./ui.js";
 import { contacts, groupEditor, settings, taskEditor } from "./panels.js";
@@ -33,8 +34,17 @@ function menu(open) {
     shell.classList.toggle("expanded", open);
     byId("menu").setAttribute("aria-expanded", String(open));
 }
+// A refresh can replace a row or list while navigation waits. Resolve
+// the original ID against the live session even if that DOM node has
+// gone away. Mutating controls still require a connected node.
+function destination(text, action, classes) {
+    const item = node("button", text, classes);
+    item.type = "button";
+    item.onclick = () => { void run(action); };
+    return item;
+}
 function choice(id, label, path, nested = false) {
-    const item = button(label, async () => {
+    const item = destination(label, async () => {
         menu(false);
         filter = id;
         search.value = "";
@@ -75,7 +85,7 @@ function taskRow(task) {
         check.append(icon("M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0" + (done ? "M8 12l3 3 5-6" : "")));
         el.append(check);
     }
-    const link = button("", () => taskEditor(id, view), "row");
+    const link = destination("", () => taskEditor(id, view), "row");
     const meta = node("span", "", "meta");
     const place = groups.find(g => g.id === task.group_id)?.name;
     meta.append(node("span", place ?? (task.group_id ? "Group" : "Inbox")));
@@ -171,6 +181,7 @@ async function signIn(value) {
             draft.focus();
         else
             title.focus();
+        await openNotification(id => taskEditor(id, view));
     }
     catch (error) {
         if (error instanceof api.Refused && error.code === "signin")
@@ -215,7 +226,10 @@ byId("capture").onsubmit = event => {
         draft.focus();
     });
 };
-byId("logout").onclick = invoke(async () => { await api.signOut(); signedOut(); });
+byId("logout").onclick = invoke(async () => { try {
+    await disableBrowser();
+}
+catch { /* Expiry and revocation also fence delivery. */ } await api.signOut(); signedOut(); });
 byId("menu").onclick = () => menu(!shell.classList.contains("expanded"));
 byId("refresh").onclick = invoke(refresh);
 byId("more").onclick = invoke(() => load(true));

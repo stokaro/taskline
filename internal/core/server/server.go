@@ -22,6 +22,7 @@ import (
 	"github.com/stokaro/taskline/internal/transport/local"
 	"github.com/stokaro/taskline/internal/transport/local/ipc"
 	"github.com/stokaro/taskline/internal/transport/remote"
+	"github.com/stokaro/taskline/internal/webpush"
 )
 
 // Config requires a private data directory, a canonical HTTPS origin and a TLS certificate.
@@ -58,7 +59,7 @@ func (cfg Config) Dial(ctx context.Context) (*local.Client, error) {
 	return local.Dial(ctx, layout.Socket, ipc.ClientInfo{Name: "taskline-server"}, clock.Real{})
 }
 
-func (cfg Config) handler() (*remote.API, error) {
+func (cfg Config) handler(push *webpush.Service) (*remote.API, error) {
 	if !filepath.IsAbs(string(cfg.Directory)) || !filepath.IsAbs(cfg.Runtime) {
 		return nil, errors.New("specify absolute data and runtime directories")
 	}
@@ -76,13 +77,13 @@ func (cfg Config) handler() (*remote.API, error) {
 	}
 	return remote.New(remote.Options{
 		Origin: cfg.Origin, Clock: clock.Real{},
-		Access: cfg.access, Dial: cfg.Dial, Assets: assets, Snapshot: cfg.snapshot,
+		Push: push.Handle, Access: cfg.access, Dial: cfg.Dial, Assets: assets, Snapshot: cfg.snapshot,
 	})
 }
 
 // Check verifies configuration without opening the workspace or a network listener.
 func (cfg Config) Check() error {
-	if _, err := cfg.handler(); err != nil {
+	if _, err := cfg.handler(cfg.notifications()); err != nil {
 		return err
 	}
 	if _, err := tls.LoadX509KeyPair(cfg.Cert, cfg.Key); err != nil {
@@ -107,7 +108,8 @@ func (cfg Config) host() (string, secrets.Store, error) {
 // Serve starts exactly one core, then accepts HTTPS. Shutdown drains HTTP
 // before stopping the core. Unexpected loss of the core closes HTTPS.
 func (cfg Config) Serve(ctx context.Context) error {
-	handler, err := cfg.handler()
+	push := cfg.notifications()
+	handler, err := cfg.handler(push)
 	if err != nil {
 		return err
 	}
@@ -145,8 +147,11 @@ func (cfg Config) Serve(ctx context.Context) error {
 		return err
 	case <-ready:
 	}
+	pushDone := make(chan struct{})
+	go func() { defer close(pushDone); push.Run(run) }()
 	err = cfg.serveNetwork(ctx, cert, handler, opts.Agents, done)
 	stop()
+	<-pushDone
 	return errors.Join(err, <-done)
 }
 

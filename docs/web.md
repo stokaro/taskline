@@ -13,6 +13,14 @@ The server supplies the change cursor. The browser checks when visible and every
 
 The browser needs connectivity to read and commit. During an outage keep the tab open. Retry an uncertain submission without changing it so the browser can reuse its receipt key. If the server already confirmed a change, retry only reloads data. Creating a contact and linking it are separate commands. A failed link leaves the new contact available. Reloading or closing the tab loses drafts and retry keys. Check server state before repeating an uncertain operation. For durable offline use, configure a [native replica](replica.md).
 
+## Browser notifications
+
+In Settings & health choose **Turn on notifications**, accept the browser prompt and choose **Send test**. Permission is per site and device. An owner or a reader may enroll their own browser. Use **Turn off notifications** before giving someone else access to a device. Signing out attempts to remove this browser. If the site is unreachable, revoke notification permission in browser settings. After browser data is cleared or the subscription expires, enroll again. A new VAPID key requires a new subscription.
+
+Taskline needs a trusted HTTPS origin and a browser that supports the Push API. The service worker does not cache pages, intercept requests or retain a session. Only an opaque device ID goes into local storage. Delivery can continue with every tab closed. A click opens a new document at the configured origin. If your login expired, sign in again. Completed, replaced, acknowledged and snoozed reminders may already be unavailable. Review the current task before making changes.
+
+See [Web Push operations](notifications.md#web-push-phase-2) for supported origins, coverage limits and recovery.
+
 ## Development and verification
 
 Edit `apps/web/src`. The browser has no third-party runtime dependencies. `schema.mjs` projects the checked-in IPC schema into TypeScript declarations. `npm run publish-assets` rebuilds the files embedded in Go. Commit the sources and the generated files together. No schema or data migration is needed.
