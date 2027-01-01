@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	qt "github.com/frankban/quicktest"
 
@@ -264,4 +265,36 @@ func TestAgentInvalidRequests(t *testing.T) {
 	c.Assert(r.Bind(dir, "another", 1, clock.Real{}), qt.ErrorIs, agents.ErrClosed)
 	c.Assert(os.WriteFile(path, []byte("{"), 0o600), qt.IsNil)
 	c.Assert(r.Bind(dir, "installation", 1, clock.Real{}), qt.ErrorIs, agents.ErrClosed)
+}
+
+type lastSeenClock struct {
+	clock.Real
+	at time.Time
+}
+
+func (c *lastSeenClock) Now() time.Time { return c.at }
+
+func TestLastSeenFencedAndRetained(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	dir := filepath.Join(t.TempDir(), "state")
+	r := new(agents.Registry)
+	ts := &lastSeenClock{at: time.Date(2026, time.December, 15, 12, 0, 0, 0, time.UTC)}
+	c.Assert(r.Bind(dir, "installation", 2, ts), qt.IsNil)
+	grant := manage(t, r, "create", 0)
+	old, err := r.Connect(t.Context(), workerID, grant.Issued)
+	c.Assert(err, qt.IsNil)
+	current, err := r.Connect(t.Context(), workerID, grant.Issued)
+	c.Assert(err, qt.IsNil)
+	ts.at = ts.at.Add(time.Minute)
+	old.Observe()
+	c.Assert(manage(t, r, "status", 0).Agents[0].LastSeen, qt.Equals, current.Identity().LastConnected)
+	current.Observe()
+	c.Assert(manage(t, r, "status", 0).Agents[0].LastSeen, qt.Equals, ts.at)
+	current.Close()
+	r.Close()
+	current.Observe()
+	restored := manage(t, bind(t, dir, 2), "status", 0).Agents[0]
+	c.Assert(restored.LastSeen, qt.Equals, ts.at)
+	c.Assert(restored.State, qt.Equals, "disconnected")
 }

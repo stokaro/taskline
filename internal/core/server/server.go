@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/netip"
@@ -13,6 +14,7 @@ import (
 	"github.com/stokaro/taskline/internal/agents"
 	"github.com/stokaro/taskline/internal/config"
 	"github.com/stokaro/taskline/internal/core"
+	"github.com/stokaro/taskline/internal/diagnostics"
 	"github.com/stokaro/taskline/internal/platform/buildinfo"
 	"github.com/stokaro/taskline/internal/platform/clock"
 	"github.com/stokaro/taskline/internal/platform/ids"
@@ -105,6 +107,11 @@ func (cfg Config) host() (string, secrets.Store, error) {
 	return access.ServerID, provider, err
 }
 
+// Journal scopes private operational observations to this installation.
+func (cfg Config) Journal(id string) diagnostics.Journal {
+	return diagnostics.Journal{Dir: cfg.Directory.path("diagnostics"), Server: id}
+}
+
 // Serve starts exactly one core, then accepts HTTPS. Shutdown drains HTTP
 // before stopping the core. Unexpected loss of the core closes HTTPS.
 func (cfg Config) Serve(ctx context.Context) error {
@@ -138,6 +145,8 @@ func (cfg Config) Serve(ctx context.Context) error {
 	if jobsErr := initJobs(&cfg, &opts); jobsErr != nil {
 		return jobsErr
 	}
+	events := diagnostics.NewRecorder(opts.Clock)
+	opts.Logger = slog.New(events)
 	go func() { done <- core.ServeLocal(run, opts); close(done) }()
 	select {
 	case <-ctx.Done():
@@ -147,6 +156,8 @@ func (cfg Config) Serve(ctx context.Context) error {
 		return err
 	case <-ready:
 	}
+	flush := cfg.Journal(serverID).Start(events)
+	defer flush()
 	pushDone := make(chan struct{})
 	go func() { defer close(pushDone); push.Run(run) }()
 	err = cfg.serveNetwork(ctx, cert, handler, opts.Agents, done)

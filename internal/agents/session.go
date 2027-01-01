@@ -68,6 +68,7 @@ func (r *Registry) connect(ctx context.Context, id string, token Token, version 
 	}
 	rec.Agent.Epoch++
 	rec.Agent.LastConnected = r.clock.Now().UTC()
+	rec.Agent.LastSeen = rec.Agent.LastConnected
 	rec.Agent.State = offline
 	next := r.data
 	next.Records = slices.Clone(next.Records)
@@ -92,6 +93,16 @@ func (r *Registry) revoke(id string) {
 	}
 }
 
+// Observe records the receipt of a validated envelope from the current stream.
+func (s *Session) Observe() {
+	r := s.registry
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.active[s.agent.ID] == s && s.ctx.Err() == nil {
+		r.data.Records[r.index(s.agent.ID)].Agent.LastSeen = r.clock.Now().UTC()
+	}
+}
+
 // Close never tears down a later connection.
 func (s *Session) Close() {
 	r := s.registry
@@ -100,6 +111,7 @@ func (s *Session) Close() {
 	if r.active[s.agent.ID] == s {
 		s.cancel(context.Canceled)
 		delete(r.active, s.agent.ID)
+		r.checkpoint()
 	}
 }
 

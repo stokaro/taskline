@@ -14,6 +14,8 @@ import (
 	"syscall"
 
 	"github.com/stokaro/taskline/internal/core/server"
+	"github.com/stokaro/taskline/internal/diagnostics"
+	"github.com/stokaro/taskline/internal/platform/clock"
 	"github.com/stokaro/taskline/internal/transport/local/ipc"
 )
 
@@ -36,7 +38,7 @@ func execute(args []string, out io.Writer) error {
 
 func run(ctx context.Context, args []string, out io.Writer) error {
 	if len(args) == 0 {
-		return errors.New("usage: taskline-server init|rotate|reader|check|serve|health|backup|restore|transfer|convert|agents [options]")
+		return errors.New("usage: taskline-server init|rotate|reader|check|serve|health|support|backup|restore|transfer|convert|agents [options]")
 	}
 	if args[0] == "convert" {
 		return convert(ctx, args[1:], out)
@@ -50,7 +52,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	flags := flag.NewFlagSet(args[0], flag.ContinueOnError)
 	data := flags.String("data", "", "absolute path of the private installation directory")
 	input := flags.String("in", "", "absolute backup path for offline restore")
-	backup := flags.String("out", "", "new absolute backup path on the server")
+	backup := flags.String("out", "", "new absolute backup or support file path")
 	var cfg server.Config
 	flags.StringVar(&cfg.Runtime, "runtime", "", "absolute runtime directory")
 	flags.StringVar(&cfg.AgentBudgets, "agent-budgets", "", "private file of CLI account bindings by profile")
@@ -84,7 +86,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		return cfg.Serve(ctx)
 	case "restore":
 		return restore(ctx, cfg, *input, out)
-	case "health", "backup":
+	case "health", "support", "backup":
 		return inspect(ctx, cfg, args[0], *backup, out)
 	default:
 		return errors.New("unknown server command")
@@ -102,9 +104,38 @@ func inspect(ctx context.Context, cfg server.Config, cmd, path string, out io.Wr
 		_, err = fmt.Fprintf(out, "%s schema %d\n", hello.State, hello.Store.SchemaVersion)
 		return err
 	}
-	var result ipc.BackupResult
-	if err := cl.Call(ctx, ipc.MethodStoreBackup, ipc.StoreFileParams{Path: path}, &result); err != nil {
+	a, err := cfg.Directory.Access()
+	if err != nil {
 		return err
 	}
+	journal := cfg.Journal(a.ServerID)
+	if cmd == "support" {
+		return support(ctx, cl, journal, path, out)
+	}
+	var result ipc.BackupResult
+	err = cl.Call(ctx, ipc.MethodStoreBackup, ipc.StoreFileParams{Path: path}, &result)
+	if resultErr := errors.Join(err, journal.Backup(clock.Real{}.Now(), err)); resultErr != nil {
+		return resultErr
+	}
 	return json.MarshalWrite(out, result)
+}
+
+func support(ctx context.Context, cl diagnostics.Client, journal diagnostics.Journal, path string, out io.Writer) error {
+	report, err := diagnostics.Collect(ctx, cl, clock.Real{}.Now())
+	if err != nil {
+		return err
+	}
+	report.History = journal.Load(report.AsOf)
+	data, err := json.Marshal(report)
+	if err != nil {
+		return err
+	}
+	data = append(data, '\n')
+	if _, err = out.Write(data); err != nil {
+		return err
+	}
+	if path != "" {
+		return diagnostics.Export(path, data)
+	}
+	return nil
 }

@@ -64,6 +64,29 @@ func TestServerHealthAndBackup(t *testing.T) {
 	c.Assert(info.Size() > 0, qt.IsTrue)
 	c.Assert(out.Len() > 0, qt.IsTrue)
 	c.Assert(run(ctx, args, io.Discard), qt.IsNotNil)
+	checkSupportCLI(c, data, root)
+}
+
+func checkSupportCLI(c *qt.C, data, root string) {
+	c.Helper()
+	args := []string{"support", "-data", data}
+	var out bytes.Buffer
+	c.Assert(run(c.Context(), args, &out), qt.IsNil)
+	c.Assert(out.String(), qt.Contains, `"failed":true`)
+	c.Assert(out.String(), qt.Contains, `"last_success"`)
+	c.Assert(out.String(), qt.Contains, `"token_version":2`)
+	for _, private := range []string{"Travel", "team/alpha", "copy.sqlite", root, "tla_"} {
+		c.Assert(out.String(), qt.Not(qt.Contains), private)
+	}
+	out.Reset()
+	path := filepath.Join(root, "review.json")
+	args = append(args, "-out", path)
+	c.Assert(run(c.Context(), args, &out), qt.IsNil)
+	raw, err := os.ReadFile(filepath.Clean(path))
+	c.Assert(err, qt.IsNil)
+	c.Assert(raw, qt.DeepEquals, out.Bytes())
+	c.Assert(run(c.Context(), args, io.Discard), qt.ErrorIs, os.ErrExist)
+	c.Assert(run(c.Context(), []string{"support", "-data", data, "-out", "relative"}, io.Discard), qt.IsNotNil)
 }
 
 // Keep the socket name within Darwin's Unix socket path limit.

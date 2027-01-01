@@ -83,6 +83,7 @@ type Agent struct {
 	Deleted       bool      `json:"deleted"`
 	State         string    `json:"state"`
 	Grants        []Grant   `json:"grants"`
+	LastSeen      time.Time `json:"last_seen,omitzero"`
 	LastConnected time.Time `json:"last_connected,omitzero"`
 }
 
@@ -204,7 +205,18 @@ func validGrants(grants []Grant) bool {
 func (r *Registry) Close() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if len(r.active) > 0 {
+		r.checkpoint()
+	}
 	r.halt()
+}
+
+// Heartbeats are observations, never a new grant. Retain the last
+// observation at disconnect without doing a disk write per frame.
+func (r *Registry) checkpoint() {
+	if err := r.publish(r.data); err != nil {
+		r.halt()
+	}
 }
 
 func (r *Registry) halt() {

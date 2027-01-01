@@ -203,7 +203,11 @@ func (f *flow) receiveAgent(m *pb.AgentEnvelope, seq, sent uint64) (bool, error)
 	if !f.agent(m) {
 		return false, errInvalid
 	}
-	return f.check(m.GetHeartbeat(), sent)
+	beat, err := f.check(m.GetHeartbeat(), sent)
+	if err == nil && f.session != nil {
+		f.session.Observe()
+	}
+	return beat, err
 }
 
 func (f *flow) receiveServer(m *pb.ServerEnvelope, seq, sent uint64) (bool, error) {

@@ -77,8 +77,8 @@ func restore(ctx context.Context, cfg server.Config, path string, out io.Writer)
 		Paths:    config.Paths{DataDir: filepath.Join(string(cfg.Directory), "workspace"), RuntimeBase: cfg.Runtime},
 		ServerID: a.ServerID, BuildID: b.ID, Clock: clock.Real{}, IDs: ids.Random(), Backup: path,
 	})
-	if err != nil {
-		return err
+	if resultErr := errors.Join(err, cfg.Journal(a.ServerID).Restore(clock.Real{}.Now(), err)); resultErr != nil {
+		return resultErr
 	}
 	return json.MarshalWrite(out, report)
 }
