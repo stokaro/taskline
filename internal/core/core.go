@@ -95,6 +95,9 @@ type Options struct {
 	Clock   clock.Clock
 	IDs     ids.Source
 	Logger  *slog.Logger
+	// StartLog binds persistent observations for the duration of a
+	// workspace, including the final flush before releasing its lock.
+	StartLog func() func()
 	// Ready, when set, is called once the core accepts connections.
 	Ready func(socket string)
 	// Handoff configures the handoff to the binary at the launch path.

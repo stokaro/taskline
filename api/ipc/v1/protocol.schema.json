@@ -453,6 +453,10 @@
           "format": "date-time",
           "type": "string"
         },
+        "last_seen": {
+          "format": "date-time",
+          "type": "string"
+        },
         "name": {
           "type": "string"
         },

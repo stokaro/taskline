@@ -60,7 +60,7 @@ type scan struct {
 	Started     time.Time `json:"started_at"`
 	Finished    time.Time `json:"finished_at,omitzero"`
 	Retry       time.Time `json:"retry_at,omitzero"`
-	Expirations int       `json:"expirations"`
+	Expirations int       `json:"cursor_expirations"`
 	Changes     int       `json:"changes"`
 	Pages       int       `json:"pages"`
 }
@@ -97,7 +97,8 @@ func label(value string, allowed ...string) string {
 }
 
 func failure(value string) string {
-	return label(value, "transient", "rate_limited", "needs_user_action", "access_denied", "cursor_expired",
+	return label(value, "transient", "rate_limited", "needs_user_action", "access_denied",
+		"no_adapter", "source_moved", "refused", "cursor_expired",
 		"unavailable", "malformed", "canceled", "credential", "quota", "rate_limit", "uncertain", "lease_expired", "interrupted")
 }
 

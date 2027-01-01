@@ -94,6 +94,10 @@ func (opts *Options) device(ctx context.Context, origin string) (*remote.Client,
 }
 
 func serveWorkspace(ctx context.Context, opts Options, ep *runtime.Endpoint) (target string, abandoned, err error) {
+	if opts.StartLog != nil {
+		finish := opts.StartLog()
+		defer finish()
+	}
 	origin, err := replica.Origin(opts.Paths.DataDir)
 	if err != nil {
 		return "", nil, err

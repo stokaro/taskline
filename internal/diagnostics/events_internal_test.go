@@ -103,18 +103,75 @@ func TestBackupAndRestoreStatusSurviveFailures(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)
 	j := journal(t)
-	c.Assert(j.Backup(instant, nil), qt.IsNil)
-	c.Assert(j.Restore(instant, os.ErrPermission), qt.IsNil)
+	c.Assert(j.Backup(t.Context(), instant, nil), qt.IsNil)
+	c.Assert(j.Restore(t.Context(), instant, os.ErrPermission), qt.IsNil)
 	next := instant.Add(time.Hour)
-	c.Assert(j.Backup(next, os.ErrExist), qt.IsNil)
+	c.Assert(j.Backup(t.Context(), next, os.ErrExist), qt.IsNil)
 	h := j.Load(next)
 	c.Assert(h.Backup, qt.Equals, Recovery{Attempt: next, Verified: instant, Failed: true})
 	c.Assert(h.Restore, qt.Equals, Recovery{Attempt: instant, Failed: true})
-	c.Assert(j.Restore(next, nil), qt.IsNil)
+	c.Assert(j.Restore(t.Context(), next, nil), qt.IsNil)
 	c.Assert(j.Load(next).Restore, qt.Equals, Recovery{Attempt: next, Verified: next})
 	j.Server = jobID
 	h = j.Load(next)
 	c.Assert(h.Backup, qt.Equals, Recovery{})
 	c.Assert(h.Restore, qt.Equals, Recovery{})
 	c.Assert(h.Incomplete, qt.IsTrue)
+}
+
+func TestFullQueueStillRetainsLastDailyResult(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	h := NewRecorder(fixedTime{})
+	log := slog.New(h)
+	for range maxRows {
+		log.Warn(canary)
+	}
+	log.Info("made the daily backup, which a restore check passed")
+	log.Error("the daily backup failed")
+	j := journal(t)
+	var history History
+	h.flush(j, &history)
+	got := j.Load(instant)
+	c.Assert(got.Events, qt.HasLen, maxRows)
+	c.Assert(got.Dropped, qt.Equals, uint64(2))
+	c.Assert(got.Daily, qt.Equals, Recovery{Attempt: instant, Verified: instant, Failed: true})
+	c.Assert(h.retry, qt.IsFalse)
+}
+
+func TestOutOfOrderRecoveryObservations(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	j := journal(t)
+	results := make(chan error, 8)
+	for i := range cap(results) {
+		go func() {
+			var outcome error
+			if i%2 != 0 {
+				outcome = os.ErrExist
+			}
+			results <- j.Backup(t.Context(), instant.Add(time.Duration(i)*time.Minute), outcome)
+		}()
+	}
+	for range cap(results) {
+		c.Assert(<-results, qt.IsNil)
+	}
+	c.Assert(j.Backup(t.Context(), instant, nil), qt.IsNil)
+	got := j.Load(instant.Add(time.Hour))
+	c.Assert(got.Backup, qt.Equals, Recovery{Attempt: instant.Add(7 * time.Minute), Verified: instant.Add(6 * time.Minute), Failed: true})
+	c.Assert(Journal{}.Restore(t.Context(), instant, nil), qt.ErrorIs, privfile.ErrInsecure)
+}
+
+func TestSchedulerReasonCodes(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	for _, code := range []string{"no_adapter", "source_moved", "refused"} {
+		f := synthetic()
+		f.runs.Runs[0].Failure = code
+		report, err := Collect(t.Context(), f, instant)
+		c.Assert(err, qt.IsNil)
+		c.Assert(report.Sources[0].Latest.Failure, qt.Equals, code)
+		e := Event{Failure: code}
+		c.Assert(e.cleaned().Failure, qt.Equals, code)
+	}
 }

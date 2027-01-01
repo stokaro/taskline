@@ -114,7 +114,7 @@ func inspect(ctx context.Context, cfg server.Config, cmd, path string, out io.Wr
 	}
 	var result ipc.BackupResult
 	err = cl.Call(ctx, ipc.MethodStoreBackup, ipc.StoreFileParams{Path: path}, &result)
-	if resultErr := errors.Join(err, journal.Backup(clock.Real{}.Now(), err)); resultErr != nil {
+	if resultErr := errors.Join(err, journal.Backup(ctx, clock.Real{}.Now(), err)); resultErr != nil {
 		return resultErr
 	}
 	return json.MarshalWrite(out, result)

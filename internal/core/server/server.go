@@ -147,6 +147,7 @@ func (cfg Config) Serve(ctx context.Context) error {
 	}
 	events := diagnostics.NewRecorder(opts.Clock)
 	opts.Logger = slog.New(events)
+	opts.StartLog = func() func() { return cfg.Journal(serverID).Start(events) }
 	go func() { done <- core.ServeLocal(run, opts); close(done) }()
 	select {
 	case <-ctx.Done():
@@ -156,8 +157,6 @@ func (cfg Config) Serve(ctx context.Context) error {
 		return err
 	case <-ready:
 	}
-	flush := cfg.Journal(serverID).Start(events)
-	defer flush()
 	pushDone := make(chan struct{})
 	go func() { defer close(pushDone); push.Run(run) }()
 	err = cfg.serveNetwork(ctx, cert, handler, opts.Agents, done)

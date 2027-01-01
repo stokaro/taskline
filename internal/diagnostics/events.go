@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"regexp"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -74,6 +75,9 @@ type Recorder struct {
 	clock   clock.Clock
 	queue   chan Event
 	dropped atomic.Uint64
+	mu      sync.Mutex
+	daily   Recovery
+	retry   bool
 }
 
 // NewRecorder buffers startup events until the core acquires the writer lock.
@@ -81,7 +85,7 @@ func NewRecorder(clk clock.Clock) *Recorder {
 	return &Recorder{clock: clk, queue: make(chan Event, maxRows)}
 }
 
-// Start is called once, after the core is ready. A rejected second
+// Start is called once while holding the workspace lock. A rejected second
 // process must never overwrite the first writer's observations.
 func (j Journal) Start(h *Recorder) func() {
 	stop := make(chan struct{})
@@ -120,6 +124,11 @@ func (h *Recorder) Handle(ctx context.Context, r slog.Record) error {
 			e.Kind = "error"
 		}
 	}
+	if e.Kind == dailyOK || e.Kind == dailyFailed {
+		h.mu.Lock()
+		h.daily.merge(Recovery{Attempt: e.At, Failed: e.Kind == dailyFailed})
+		h.mu.Unlock()
+	}
 	r.Attrs(e.collect)
 	select {
 	case h.queue <- e.cleaned():
@@ -131,14 +140,15 @@ func (h *Recorder) Handle(ctx context.Context, r slog.Record) error {
 
 func (h *Recorder) run(j Journal, stop <-chan struct{}) {
 	history, ok := read[History](j, eventFile)
-	history.Incomplete = !ok
+	history.Incomplete = history.Incomplete || !ok
 	history.Backup, history.Restore = Recovery{}, Recovery{}
 	h.flush(j, &history)
 	for {
 		timer := h.clock.NewTimer(5 * time.Second)
 		select {
 		case <-timer.C():
-			if len(h.queue) > 0 || len(history.Events) > 0 && !history.Events[0].At.After(h.clock.Now().Add(-retention)) {
+			if h.retry || h.dropped.Load() > 0 || len(h.queue) > 0 ||
+				len(history.Events) > 0 && !history.Events[0].At.After(h.clock.Now().Add(-retention)) {
 				h.flush(j, &history)
 			}
 		case <-stop:
@@ -154,12 +164,14 @@ func (h *Recorder) flush(j Journal, history *History) {
 	for range len(h.queue) {
 		e := <-h.queue
 		history.Events = append(history.Events, e)
-		if e.Kind == dailyOK || e.Kind == dailyFailed {
-			history.Daily.record(e.At, e.Kind == dailyOK)
-		}
 	}
+	h.mu.Lock()
+	daily := h.daily
+	h.mu.Unlock()
+	history.Daily.merge(daily)
 	history.prune(h.clock.Now())
-	if err := save(j, eventFile, *history); err != nil {
+	h.retry = save(j, eventFile, *history) != nil
+	if h.retry {
 		history.Incomplete = true
 	}
 }
