@@ -1,6 +1,26 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Local alerts through" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Уведомления на этом Mac до"
+          }
+        }
+      }
+    },
+    "Offline changes cannot recall alerts the server has already sent." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изменения без сети не отзовут уведомления, уже отправленные сервером."
+          }
+        }
+      }
+    },
     "Waiting for storage" : {
       "localizations" : {
         "ru" : {

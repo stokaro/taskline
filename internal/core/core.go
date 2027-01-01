@@ -769,6 +769,11 @@ func sourceAdapters(opts Options, svc *application.Service) (collector.Adapters,
 		return contract.NewRegistry()
 	}
 	keys := connectorSecrets(opts.Secrets)
+	// Enabling hosted API credentials must not opt in to executing
+	// installed agents or MCP profiles from a transferred workspace.
+	if opts.ServerID != "" {
+		return contract.NewRegistry(github.New(keys, nil), gmail.New(keys, nil), jira.New(keys, nil), linear.New(keys, nil), slack.New(keys, nil))
+	}
 	return contract.NewRegistry(github.New(keys, nil), gmail.New(keys, nil), jira.New(keys, nil), linear.New(keys, nil),
 		slack.New(keys, nil), collector.ManagedExternal(keys, svc, opts.managed),
 		collector.External(keys, domain.EngineAgentCLI, svc))

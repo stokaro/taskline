@@ -47,6 +47,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	flags.StringVar(&cfg.Address, "listen", "127.0.0.1:8443", "HTTPS listener")
 	flags.StringVar(&cfg.Origin, "origin", "", "public HTTPS origin, with the port if non-default")
 	flags.StringVar(&cfg.Cert, "cert", "", "server certificate chain in PEM format")
+	flags.StringVar(&cfg.ProviderKey, "provider-key", "", "absolute private path to a separate 32-byte provider vault key")
 	flags.StringVar(&cfg.Key, "key", "", "server private key in PEM format")
 	if err := flags.Parse(args[1:]); err != nil {
 		return err

@@ -20,7 +20,7 @@ The UI may present a task in one compact row. That does not justify one overload
 
 ## 2. Identity, scope and revisions
 
-All durable entities have a cryptographically random UUIDv4 created before their first command is submitted. IDs remain stable through retry, backup restore, local-to-server handoff and database-engine conversion. They are never regenerated to make imported data look new. UUID format follows RFC 9562; ID order is not a substitute for a change sequence or a deadline ([source](https://www.rfc-editor.org/rfc/rfc9562.html), checked 2026-11-25).
+Clients normally create a cryptographically random UUIDv4 before submitting a command. For offline replay a missing entity ID can use the random version 4 receipt key or a stable version 4 identifier derived from another valid receipt key. Related reminder and review identities use a reproducible sequence scoped to the command. This lets the projection and the authority agree after a lost reply. Identifiers are public references and confer no access. IDs remain stable through retry, backup restore, local-to-server handoff and database-engine conversion. They are never regenerated to make imported data look new. UUID format follows RFC 9562; ID order is not a substitute for a change sequence or a deadline ([source](https://www.rfc-editor.org/rfc/rfc9562.html), checked 2026-11-25).
 
 Use lowercase canonical UUID strings in public JSON. SQLite may store text UUIDs and PostgreSQL may use its UUID type; adapters must produce the same external value. Entity IDs are not secrets and are never authorization evidence.
 

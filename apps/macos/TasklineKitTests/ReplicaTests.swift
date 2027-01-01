@@ -55,4 +55,40 @@ struct ReplicaTests {
         #expect(file.load().drafts.isEmpty)
         #expect(store.replicaStatus?.blocked == true)
     }
+
+    @Test func alertHorizonAndRevocation() throws {
+        let clock = try Timestamp(text: "2030-01-01T10:00:00Z").date
+        let store = TaskStore(provider: FakeProvider(core: FakeCore()), stateStore: nil, now: { clock })
+        func alert(_ seconds: TimeInterval) -> IPC.Alert {
+            IPC.Alert(
+                taskID: "one", title: "Test", reminderID: "two", occurrenceID: "three",
+                generation: 1, alertAt: Timestamp(clock.addingTimeInterval(seconds)))
+        }
+        let list = IPC.ListAlertsResult(
+            at: Timestamp(clock), due: [alert(-30)],
+            upcoming: [alert(30), alert(86400), alert(90000)])
+        store.alerts = list
+        #expect(store.deliveryAlerts == list)
+        var status = IPC.ReplicaStatus(origin: "https://tasks.example.org", state: "offline", pending: 0, conflicts: 0)
+        store.recordReplica(status)
+        #expect(store.deliveryAlerts?.due.isEmpty == true)
+        status.lastSync = "2030-01-01T10:00:00Z"
+        store.recordReplica(status)
+        #expect(store.deliveryAlerts?.upcoming == [alert(30)])
+        #expect(store.deliveryAlerts?.due == [alert(-30)])
+        #expect(store.alerts == list)
+        status.lastSync = "2029-12-31T10:00:00Z"
+        store.recordReplica(status)
+        #expect(store.deliveryAlerts?.upcoming.isEmpty == true)
+        status.lastSync = "2030-01-01T11:00:00Z"
+        store.recordReplica(status)
+        #expect(store.deliveryAlerts?.due.isEmpty == true)
+        var reconciled = false
+        store.onAlerts = { reconciled = true }
+        status.state = "authority_changed"
+        store.recordReplica(status)
+        #expect(reconciled)
+        #expect(store.deliveryAlerts?.upcoming.isEmpty == true)
+        #expect(store.deliveryAlerts?.due.isEmpty == true)
+    }
 }

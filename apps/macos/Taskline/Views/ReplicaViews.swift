@@ -108,6 +108,13 @@ private struct ReplicaSheet: View {
                     }
                     Text("Pending changes: \(status.pending)")
                     Text("Conflicts: \(status.conflicts)")
+                    if let end = status.alertHorizon {
+                        LabeledContent("Local alerts through") { Text(end, format: .dateTime) }
+                    }
+                    Text(
+                        "Offline changes cannot recall alerts the server has already sent."
+                    )
+                    .font(.callout)
                     if let conflict = status.first { comparison(conflict) }
                 }
             }

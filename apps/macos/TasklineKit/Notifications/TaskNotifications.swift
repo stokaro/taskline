@@ -243,6 +243,8 @@ extension UNUserNotificationCenter: NotificationCenterClient {
 public protocol AlertSource: AnyObject {
     /// The caller's open alerts as the core last listed them.
     var alerts: IPC.ListAlertsResult? { get }
+    /// The authorized subset this device can still schedule.
+    var deliveryAlerts: IPC.ListAlertsResult? { get }
     var deliveryLedger: DeliveryLedger { get set }
     /// The occurrences with an action of the person that the core has not
     /// acknowledged yet.
@@ -257,6 +259,10 @@ public protocol AlertSource: AnyObject {
     func completeFromAlert(_ alert: AlertRef, key: String)
     func snooze(_ alert: AlertRef, until: Date, key: String)
     func acknowledge(_ alert: AlertRef, key: String)
+}
+
+extension AlertSource {
+    public var deliveryAlerts: IPC.ListAlertsResult? { alerts }
 }
 
 /// The native notification adapter of docs/notifications.md: Swift owns the
@@ -399,7 +405,7 @@ public final class TaskNotifications {
         self.permission = permission
         let pending = await center.pendingIdentifiers()
         let delivered = await center.deliveredIdentifiers()
-        guard !stopped, generation == sleepGeneration, let alerts = source.alerts else { return }
+        guard !stopped, generation == sleepGeneration, let alerts = source.deliveryAlerts else { return }
         let time = now()
         var plan = planner.plan(
             alerts: alerts,

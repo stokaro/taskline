@@ -20,7 +20,20 @@ Run `init` once. Secure its single line of output in your secret manager. Keep i
 
 `rotate -data /srv/tl` replaces the owner credential. `reader -data /srv/tl` issues or replaces a credential with read access to the owner's planning data. Protect its output the same way. To retire a reader run `reader -data /srv/tl >/dev/null` to discard the replacement. The `rotate` command leaves reader credentials valid. Both operations invalidate existing browser logins on subsequent requests. Previously authorized commands may still complete. There is no anonymous setup endpoint.
 
-This build starts the service without a provider secret store. It can manage stored tasks and settings. Live collection, model calls and messaging that need those secrets require separate provisioning support.
+### Enabling server scheduling
+
+The core owns collection, reminder occurrences and channel delivery. Without a provider store the server can manage tasks and settings, but cannot use provider credentials. To enable them, generate a random 32-byte key once in a separate private location, such as a secret mount. The directory and file must be accessible only to the service account. Keep this key outside the installation and its backups.
+
+```sh
+umask 077
+( set -C && openssl rand 32 > /private/provider.key )
+```
+
+Add `-provider-key /private/provider.key` to both `check` and `serve`. The core encrypts provider values and their references together using the Go standard library's AES-256-GCM with a fresh random nonce for each write. The installation ID binds the file to this host. Writes use private staged files and atomic replacement. An existing `provider-secrets.v1` requires the original key on restart. Check the file and mount if startup reports an unavailable secret store. Do not initialize a replacement over missing data.
+
+Provision provider secrets and pair channels through the private core on the server host. Run the existing owner CLI as the service user, with `TASKLINE_DATA_DIR` pointing to the installation's `workspace` directory and `TASKLINE_RUNTIME_DIR` to its runtime base. Keep the service running. The HTTPS command surface excludes secret entry and file operations. Hosted schedules use API adapters. Enabling this store grants no permission to run a transferred CLI or MCP profile.
+
+The encrypted file is outside workspace snapshots. Keep a separate protected backup for recovery on the original installation. Restore and authority transfer change the active secret namespace, so re-provision credentials and pair the new host. See [distributed scheduling](notifications.md#distributed-ownership) for delivery and retry behavior.
 
 Open the HTTPS origin in a browser to [use the web workspace](web.md).
 

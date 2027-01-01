@@ -12,6 +12,7 @@ extension TaskStore {
     func recordReplica(_ status: IPC.ReplicaStatus) {
         guard status != replicaStatus else { return }
         replicaStatus = status
+        alertsStale = true
         guard status.blocked else { return }
         canCapture = false
         if status.state == "authorization_lost" {
@@ -45,6 +46,7 @@ extension TaskStore {
         context = ContextState()
         alerts = nil
         feed = nil
+        onAlerts?()
     }
 
     /// The helper compares the displayed revision once more under the
@@ -59,5 +61,32 @@ extension TaskStore {
         recordReplica(result)
         poke()
         try await resync(session)
+    }
+}
+
+extension IPC.ReplicaStatus {
+    /// Each successful exchange authorizes local banners for one day.
+    /// A disconnected device cannot extend this deadline by reopening.
+    public var alertHorizon: Date? {
+        guard !blocked, state != "storage_unavailable", let lastSync,
+            let instant = try? Timestamp(text: lastSync)
+        else { return nil }
+        return instant.date.addingTimeInterval(24 * 3600)
+    }
+}
+
+extension TaskStore {
+    /// Preserve the complete listing for the Snoozed shelf. An empty
+    /// delivery plan actively withdraws requests after access is lost.
+    public var deliveryAlerts: IPC.ListAlertsResult? {
+        guard let status = replicaStatus else { return alerts }
+        let instant = now()
+        guard let end = status.alertHorizon, instant < end, end.timeIntervalSince(instant) <= 24 * 3600 else {
+            return IPC.ListAlertsResult(at: Timestamp(instant))
+        }
+        guard var listing = alerts else { return nil }
+        listing.upcoming.removeAll { $0.alertAt.date >= end }
+        listing.due.removeAll { $0.alertAt.date >= end }
+        return listing
     }
 }

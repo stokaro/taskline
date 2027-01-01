@@ -16,6 +16,7 @@ import (
 	"github.com/stokaro/taskline/internal/platform/clock"
 	"github.com/stokaro/taskline/internal/platform/ids"
 	"github.com/stokaro/taskline/internal/platform/runtime"
+	"github.com/stokaro/taskline/internal/secrets"
 	"github.com/stokaro/taskline/internal/transport/local"
 	"github.com/stokaro/taskline/internal/transport/local/ipc"
 	"github.com/stokaro/taskline/internal/transport/remote"
@@ -23,14 +24,15 @@ import (
 
 // Config requires a private data directory, a canonical HTTPS origin and a TLS certificate.
 type Config struct {
-	Directory Directory
-	Runtime   string
-	Origin    string
-	Address   string
-	Cert      string
-	Key       string
-	Assets    http.Handler
-	Ready     func(addr net.Addr)
+	Directory   Directory
+	Runtime     string
+	Origin      string
+	Address     string
+	Cert        string
+	Key         string
+	ProviderKey string
+	Assets      http.Handler
+	Ready       func(addr net.Addr)
 }
 
 func (cfg Config) paths() config.Paths {
@@ -72,8 +74,20 @@ func (cfg Config) Check() error {
 	if _, err := cfg.handler(); err != nil {
 		return err
 	}
-	_, err := tls.LoadX509KeyPair(cfg.Cert, cfg.Key)
+	if _, err := tls.LoadX509KeyPair(cfg.Cert, cfg.Key); err != nil {
+		return err
+	}
+	_, _, err := cfg.host()
 	return err
+}
+
+func (cfg Config) host() (string, secrets.Store, error) {
+	access, err := cfg.Directory.Access()
+	if err != nil {
+		return "", nil, err
+	}
+	provider, err := secrets.OpenServer(string(cfg.Directory), access.ServerID, cfg.ProviderKey)
+	return access.ServerID, provider, err
 }
 
 // Serve starts exactly one core, then accepts HTTPS. Shutdown drains HTTP
@@ -87,7 +101,7 @@ func (cfg Config) Serve(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	access, err := cfg.Directory.Access()
+	serverID, provider, err := cfg.host()
 	if err != nil {
 		return err
 	}
@@ -100,8 +114,8 @@ func (cfg Config) Serve(ctx context.Context) error {
 	done := make(chan error, 1)
 	ready := make(chan struct{}, 1)
 	opts := core.Options{
-		ServerID: access.ServerID,
-		Paths:    cfg.paths(), BuildID: build.ID, Version: "0.4.0", Clock: clock.Real{}, IDs: ids.Random(),
+		ServerID: serverID, Secrets: provider,
+		Paths: cfg.paths(), BuildID: build.ID, Version: "0.4.0", Clock: clock.Real{}, IDs: ids.Random(),
 		Ready: func(string) { ready <- struct{}{} },
 	}
 	go func() { done <- core.ServeLocal(run, opts) }()

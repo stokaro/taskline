@@ -93,7 +93,15 @@ A browser may receive a push without the page open, subject to platform behavior
 
 ## Distributed ownership
 
-In local mode the local core owns reminder scheduling. In server mode the server owns canonical occurrences and escalation; the desktop may schedule authorized offline local alerts within a declared horizon. A per-device delivery ledger and generation prevent routine duplicates. Offline snoozes and completions are queued and reconciled on reconnect; if Telegram already sent while the device was offline, the UI explains that state instead of claiming cancellation reached the server.
+The active authority alone runs the source and delivery workers. A server uses the same service, scheduler and transactional outbox as the local process. Configure its [provider vault](server.md#enabling-server-scheduling) to enable live delivery. A replica runs no collection, inference or channel sender. It projects commands for its own UI, including local reminder changes.
+
+The core owns a process lock for the installation. Within that lock, source claims persist the occurrence and advance a fencing generation before dispatch. A stalled lease or startup recovery permits one continuation, including on the receiving side of an [authority move](authority-transfer.md). Late finishes are rejected after the fence. Concurrent invalidations during that scan coalesce into one follow-up. The same schedule retains adaptive bounds, cadence, partial-page progress and the last complete watermark. Shared inference reservations move with it. At startup, abandoned attempts are charged once even if the provider did not return usage.
+
+The scheduler plans channels from committed occurrences. A delivery key contains the workspace, channel, occurrence and alert time. The runner rechecks generation and policy at claim, records the attempt before sending and retains unknown outcomes after interruption. Quiet hours, the catch-up window and backoff apply on the server too. An adapter receipt does not acknowledge the alert for the person.
+
+A Mac signed in as the owner may schedule up to 48 local requests through the next 24 hours after its last successful synchronization. The deadline is exclusive. A restart, local edit or stale cache cannot extend it. Each successful sync updates the window. Loss of access, a change of authority, a clock earlier than the recorded sync time or an expired window yields an empty delivery plan. The native adapter removes requests when it reconciles. A suspended device may display an already scheduled request before it learns of a server change. The per-device ledger uses occurrence and generation to suppress routine repeats. Separate enrolled devices each have their own notification permission.
+
+Completing or snoozing offline changes the local projection first. Workspace Sync shows pending changes and the authorization horizon. Other devices and external channels still follow the last committed server state until reconciliation. Already sent messages cannot be recalled.
 
 ## Attention, digests and follow-up checks: increment 1C
 
