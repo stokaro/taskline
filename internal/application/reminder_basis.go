@@ -51,19 +51,26 @@ func checkPlan(ctx context.Context, task domain.Task, rs []domain.Reminder) erro
 	return nil
 }
 
-// Guarded native plans must allocate the same identifiers on every
-// projection rebuild and on the server. An operation creates at most one
-// occurrence. Reminder and occurrence identifiers have separate types.
-func (s *Service) planOccurrence(ctx context.Context, key domain.IdempotencyKey) (domain.OccurrenceID, error) {
-	if _, ok := ctx.Value(planKey{}).(string); ok {
-		return domain.ParseOccurrenceID(key.String())
+type receiptSeed struct{}
+
+// Derive display identities, never grants, from the key and its full
+// receipt scope. A purpose suffix keeps IDs independent of call order.
+// Local stores and background work keep the normal random source.
+func (s *Service) receiptContext(ctx context.Context, key ReceiptKey) context.Context {
+	if s.replicaIDs == nil {
+		return ctx
 	}
-	return s.occurrenceID()
+	seed := strings.Join([]string{key.Lineage, key.Actor.String(), key.Client.String(), key.Key.String()}, "/")
+	return context.WithValue(ctx, receiptSeed{}, seed)
 }
 
-func (s *Service) snoozeID(ctx context.Context, key domain.IdempotencyKey) (domain.ReminderID, error) {
-	if _, ok := ctx.Value(planKey{}).(string); ok {
-		return domain.ParseReminderID(key.String())
+func (s *Service) planIDs(ctx context.Context, purpose string) IDSource {
+	if seed, ok := ctx.Value(receiptSeed{}).(string); ok && s.replicaIDs != nil {
+		return s.replicaIDs(seed + "/" + purpose)
 	}
-	return newID(s.ids, domain.ReminderID{}, domain.ReminderIDFrom, "a reminder")
+	return s.ids
+}
+
+func (s *Service) planOccurrence(ctx context.Context, purpose string) (domain.OccurrenceID, error) {
+	return newID(s.planIDs(ctx, "occurrence/"+purpose), domain.OccurrenceID{}, domain.OccurrenceIDFrom, "an occurrence")
 }

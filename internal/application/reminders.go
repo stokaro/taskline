@@ -128,7 +128,7 @@ func (s *Service) snoozeTask(ctx context.Context, actor Actor, cmd SnoozeTask, t
 				if len(changed) > 0 || !cmd.Alert.IsZero() || alertsAt(rs, until) {
 					return changed, nil, nil
 				}
-				created, err := s.snoozeReminder(ctx, cmd.Key, task, actor.Principal, rs, until, now)
+				created, err := s.snoozeReminder(ctx, task, actor.Principal, rs, until, now)
 				return nil, []domain.Reminder{created}, err
 			})
 		},
@@ -384,17 +384,17 @@ func alertsAt(rs []domain.Reminder, at time.Time) bool {
 // snoozeReminder creates the one-off reminder of a snooze, within the cap
 // of live reminders, rs, that a task has for one recipient.
 func (s *Service) snoozeReminder(
-	ctx context.Context, key domain.IdempotencyKey,
+	ctx context.Context,
 	task domain.Task, recipient domain.PrincipalID, rs []domain.Reminder, until, now time.Time,
 ) (domain.Reminder, error) {
 	if err := belowReminderCap(rs); err != nil {
 		return domain.Reminder{}, err
 	}
-	id, err := s.snoozeID(ctx, key)
+	id, err := newID(s.planIDs(ctx, "snooze"), domain.ReminderID{}, domain.ReminderIDFrom, "a reminder")
 	if err != nil {
 		return domain.Reminder{}, err
 	}
-	occurrence, err := s.planOccurrence(ctx, key)
+	occurrence, err := s.planOccurrence(ctx, "snooze")
 	if err != nil {
 		return domain.Reminder{}, err
 	}
@@ -433,7 +433,7 @@ func (s *Service) followTaskReminders(ctx context.Context, tx Tx, before, after 
 			changed bool
 		)
 		if after.Alertable() {
-			occurrence, err := s.occurrenceID()
+			occurrence, err := s.planOccurrence(ctx, "resume/"+m.ID().String())
 			if err != nil {
 				return nil, err
 			}

@@ -587,3 +587,58 @@ func TestOfflineGroupDependency(t *testing.T) {
 	c.Assert(d.status().Conflicts, qt.Equals, 1)
 	c.Assert(d.status().First.Proposed, qt.Contains, "Second")
 }
+
+func TestOfflineReviewAndResumeIdentity(t *testing.T) {
+	c := qt.New(t)
+	d := connectDevice(t)
+	a, b := d.create(), d.create()
+	c.Assert(d.engine.Sync(t.Context()), qt.IsNil)
+	future := d.cfg.Clock.Now().UTC().Truncate(time.Second).Add(time.Hour)
+	d.invoke(ipc.MethodReviewsSet, ipc.SetReviewParams{
+		WorkspaceID: d.ws, IdempotencyKey: d.uuid(), TaskID: a.ID,
+		ReviewAt: future, Alert: true,
+	})
+	d.invoke(ipc.MethodTasksSnooze, ipc.SnoozeTaskParams{
+		WorkspaceID: d.ws, ID: a.ID, IdempotencyKey: "00000000-0000-7000-8000-000000000001",
+		Until: future.Add(time.Hour).Format(time.RFC3339),
+	})
+	for hour := range 2 {
+		d.invoke(ipc.MethodRemindersCreate, ipc.CreateReminderParams{
+			WorkspaceID: d.ws, ID: b.ID, IdempotencyKey: d.uuid(),
+			RemindAt: future.Add(time.Duration(hour) * time.Hour).Format(time.RFC3339),
+		})
+	}
+	rev := int64(1)
+	d.invoke(ipc.MethodTasksComplete, ipc.CompleteTaskParams{WorkspaceID: d.ws, ID: b.ID, ExpectedRevision: &rev, IdempotencyKey: d.uuid()})
+	d.invoke(ipc.MethodTasksReopen, ipc.ReopenTaskParams{
+		WorkspaceID: d.ws, ID: b.ID, ExpectedRevision: 2, IdempotencyKey: d.uuid(),
+	})
+	readIDs := func(id string, fetch func(string) ipc.TaskDetail) map[string]string {
+		var task ipc.TaskDetail
+		if fetch != nil {
+			task = fetch(id)
+		} else {
+			found, ok := d.invoke(ipc.MethodTasksGet, ipc.GetTaskParams{WorkspaceID: d.ws, ID: id}).(ipc.TaskDetail)
+			c.Assert(ok, qt.IsTrue)
+			task = found
+		}
+		out := map[string]string{}
+		for i := range task.Reminders {
+			r := &task.Reminders[i]
+			c.Assert(r.Occurrence, qt.IsNotNil)
+			out[r.ID] = r.Occurrence.ID
+		}
+		return out
+	}
+	review, plans := readIDs(a.ID, nil), readIDs(b.ID, nil)
+	c.Assert(review, qt.HasLen, 1)
+	c.Assert(plans, qt.HasLen, 2)
+	d.reset()
+	c.Assert(d.status().Conflicts, qt.Equals, 0)
+	c.Assert(readIDs(a.ID, nil), qt.DeepEquals, review)
+	c.Assert(readIDs(b.ID, nil), qt.DeepEquals, plans)
+	c.Assert(d.engine.Sync(t.Context()), qt.IsNil)
+	c.Assert(d.status().Conflicts, qt.Equals, 0)
+	c.Assert(readIDs(a.ID, d.task), qt.DeepEquals, review)
+	c.Assert(readIDs(b.ID, d.task), qt.DeepEquals, plans)
+}

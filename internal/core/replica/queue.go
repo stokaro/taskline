@@ -9,6 +9,7 @@ import (
 
 	"github.com/stokaro/taskline/internal/application"
 	"github.com/stokaro/taskline/internal/domain"
+	"github.com/stokaro/taskline/internal/platform/ids"
 	"github.com/stokaro/taskline/internal/transport/local"
 	"github.com/stokaro/taskline/internal/transport/local/ipc"
 	"github.com/stokaro/taskline/internal/transport/remote"
@@ -114,6 +115,13 @@ func normalize(cmd remote.Command) (remote.Command, string, error) {
 	}
 	if id != "" && fields[id] == nil {
 		fields[id] = raw
+		if _, parseErr := domain.ParseTaskID(key); parseErr != nil {
+			stable, err := ids.NewSequence("device/entity/" + key).NewUUID()
+			if err != nil {
+				return cmd, "", err
+			}
+			fields[id] = jsontext.Value(`"` + stable.String() + `"`)
+		}
 	}
 	b, err := json.Marshal(fields, json.Deterministic(true))
 	cmd.Params = b

@@ -29,6 +29,7 @@ import (
 	"github.com/stokaro/taskline/internal/connectors/linear"
 	"github.com/stokaro/taskline/internal/connectors/mcpaccess"
 	"github.com/stokaro/taskline/internal/connectors/slack"
+	"github.com/stokaro/taskline/internal/core/replica"
 	"github.com/stokaro/taskline/internal/core/transfer"
 	"github.com/stokaro/taskline/internal/domain"
 	"github.com/stokaro/taskline/internal/platform/buildinfo"
@@ -813,6 +814,9 @@ func openAuthority(ctx context.Context, opts Options, storeOpts sqlite.Options) 
 }
 
 func (opts *Options) bindAuthority(cfg *application.Config, info sqlite.Info) {
+	if opts.ServerID != "" {
+		cfg.ReplicaIDs = replica.PlanIDs
+	}
 	opts.Secrets = boundSecrets(opts.Secrets, info.AuthorityEpoch)
 	opts.bindSecrets(cfg, info.StoreID)
 }

@@ -63,7 +63,8 @@ func (e *Engine) load(ctx context.Context, dir string, j journal) (*projection, 
 	}
 	zones := tz.NewDatabase()
 	svc := application.New(application.Config{
-		Store: db, Clock: e.cfg.Clock, IDs: ids.Random(), Lineage: info.AuthorityLineage,
+		ReplicaIDs: PlanIDs,
+		Store:      db, Clock: e.cfg.Clock, IDs: ids.Random(), Lineage: info.AuthorityLineage,
 		Version: "replica", BuildID: e.cfg.BuildID, Zones: zones,
 	})
 	actor := application.Actor{Principal: info.Owner, LocalClient: "taskline-replica"}
@@ -222,3 +223,7 @@ func (e *Engine) StoreID() string {
 	defer e.mu.Unlock()
 	return e.state.Store
 }
+
+// PlanIDs scopes linked identities to a single mutation and purpose.
+// Never use this source for authentication or enrollment material.
+func PlanIDs(seed string) application.IDSource { return ids.NewSequence(seed) }
