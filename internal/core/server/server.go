@@ -1,0 +1,150 @@
+package server
+
+import (
+	"context"
+	"crypto/tls"
+	"errors"
+	"net"
+	"net/http"
+	"net/netip"
+	"path/filepath"
+	"time"
+
+	"github.com/stokaro/taskline/internal/config"
+	"github.com/stokaro/taskline/internal/core"
+	"github.com/stokaro/taskline/internal/platform/buildinfo"
+	"github.com/stokaro/taskline/internal/platform/clock"
+	"github.com/stokaro/taskline/internal/platform/ids"
+	"github.com/stokaro/taskline/internal/platform/runtime"
+	"github.com/stokaro/taskline/internal/transport/local"
+	"github.com/stokaro/taskline/internal/transport/local/ipc"
+	"github.com/stokaro/taskline/internal/transport/remote"
+)
+
+// Config requires a private data directory, a canonical HTTPS origin and a TLS certificate.
+type Config struct {
+	Directory Directory
+	Runtime   string
+	Origin    string
+	Address   string
+	Cert      string
+	Key       string
+	Assets    http.Handler
+	Ready     func(addr net.Addr)
+}
+
+func (cfg Config) paths() config.Paths {
+	return config.Paths{DataDir: cfg.Directory.path("workspace"), RuntimeBase: cfg.Runtime}
+}
+
+// Dial opens the private core on this host. It never starts another writer.
+func (cfg Config) Dial(ctx context.Context) (*local.Client, error) {
+	p := cfg.paths()
+	layout, err := runtime.Locate(p.RuntimeBase, p.DataDir)
+	if err != nil {
+		return nil, err
+	}
+	if err := runtime.Verify(layout); err != nil {
+		return nil, err
+	}
+	return local.Dial(ctx, layout.Socket, ipc.ClientInfo{Name: "taskline-server"}, clock.Real{})
+}
+
+func (cfg Config) handler() (*remote.API, error) {
+	if !filepath.IsAbs(string(cfg.Directory)) || !filepath.IsAbs(cfg.Runtime) {
+		return nil, errors.New("specify absolute data and runtime directories")
+	}
+	if _, err := netip.ParseAddrPort(cfg.Address); err != nil {
+		return nil, errors.New("specify a listener IP address and port")
+	}
+	return remote.New(remote.Options{
+		Origin: cfg.Origin, Clock: clock.Real{},
+		Access: cfg.Directory.Access, Dial: cfg.Dial, Assets: cfg.Assets,
+	})
+}
+
+// Check verifies configuration without opening the workspace or a network listener.
+func (cfg Config) Check() error {
+	if _, err := cfg.handler(); err != nil {
+		return err
+	}
+	_, err := tls.LoadX509KeyPair(cfg.Cert, cfg.Key)
+	return err
+}
+
+// Serve starts exactly one core, then accepts HTTPS. Shutdown drains HTTP
+// before stopping the core. Unexpected loss of the core closes HTTPS.
+func (cfg Config) Serve(ctx context.Context) error {
+	handler, err := cfg.handler()
+	if err != nil {
+		return err
+	}
+	cert, err := tls.LoadX509KeyPair(cfg.Cert, cfg.Key)
+	if err != nil {
+		return err
+	}
+	build, err := buildinfo.Current()
+	if err != nil {
+		return err
+	}
+	run, stop := context.WithCancel(context.WithoutCancel(ctx))
+	defer stop()
+	done := make(chan error, 1)
+	ready := make(chan struct{}, 1)
+	opts := core.Options{
+		Paths: cfg.paths(), BuildID: build.ID, Version: "0.4.0", Clock: clock.Real{}, IDs: ids.Random(),
+		Ready: func(string) { ready <- struct{}{} },
+	}
+	go func() { done <- core.ServeLocal(run, opts) }()
+	select {
+	case <-ctx.Done():
+		stop()
+		return errors.Join(ctx.Err(), <-done)
+	case err = <-done:
+		return err
+	case <-ready:
+	}
+	srv := newHTTPServer(handler, cert)
+	var lc net.ListenConfig
+	listener, err := lc.Listen(ctx, "tcp", cfg.Address)
+	if err != nil {
+		stop()
+		return errors.Join(err, <-done)
+	}
+	serving := make(chan error, 1)
+	go func() { serving <- srv.ServeTLS(listener, "", "") }()
+	if cfg.Ready != nil {
+		cfg.Ready(listener.Addr())
+	}
+	select {
+	case <-ctx.Done():
+		err = drain(ctx, srv, serving)
+	case err = <-serving:
+		err = errors.Join(err, srv.Close())
+	case err = <-done:
+		return errors.Join(err, srv.Close(), <-serving)
+	}
+	stop()
+	return errors.Join(err, <-done)
+}
+
+func newHTTPServer(handler http.Handler, cert tls.Certificate) *http.Server {
+	return &http.Server{
+		Handler: handler, TLSConfig: &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{cert}},
+		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 20 * time.Second,
+		IdleTimeout: time.Minute, MaxHeaderBytes: 32 << 10,
+	}
+}
+
+func drain(ctx context.Context, srv *http.Server, serving <-chan error) error {
+	grace, cancel := context.WithTimeout(context.WithoutCancel(ctx), srv.WriteTimeout)
+	defer cancel()
+	err := srv.Shutdown(grace)
+	if err != nil {
+		err = errors.Join(err, srv.Close())
+	}
+	if serveErr := <-serving; !errors.Is(serveErr, http.ErrServerClosed) {
+		err = errors.Join(err, serveErr)
+	}
+	return err
+}

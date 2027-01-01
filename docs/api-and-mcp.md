@@ -10,6 +10,8 @@ Commands check schema, authorization, organization-key eligibility when inferenc
 
 ## Transports
 
+See [the single-owner HTTPS API](server.md#api-version-1) for authentication, browser sessions, request limits and change polling.
+
 | Surface | Transport | Identity |
 | --- | --- | --- |
 | Native local client | Private versioned JSON-RPC over Unix domain socket | Local OS user plus explicit client capability |

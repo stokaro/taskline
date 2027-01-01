@@ -1,6 +1,6 @@
 # Architecture
 
-Status: implementation contract; no application features exist yet. Working name: Taskline. Updated 2026-11-26.
+This document includes planned components. See [server operations](server.md) for the available HTTPS service.
 
 ## 1. Outcome and constraints
 
