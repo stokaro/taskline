@@ -66,6 +66,8 @@ message Attempt {
 message Resume {
   Attempt attempt = 1;
   uint32 next_chunk = 2;
+  // Supplied only by the authority in Welcome.
+  int64 deadline_unix_ms = 3;
 }
 
 message Job {

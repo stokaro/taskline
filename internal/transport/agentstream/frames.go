@@ -28,12 +28,15 @@ type flow struct {
 	lastAck                     uint64
 }
 
-func (f *flow) resume(r *pb.Resume) {
+func (f *flow) resume(r *pb.Resume) bool {
 	if r != nil {
 		f.attempt = r.Attempt
 		f.accepted = true
 		f.next = r.NextChunk
+		f.deadline = time.UnixMilli(r.DeadlineUnixMs)
+		return f.clock.Now().Before(f.deadline)
 	}
+	return true
 }
 
 func validAttempt(a *pb.Attempt) bool {
@@ -181,14 +184,26 @@ func (f *flow) check(b *pb.Heartbeat, sent uint64) (bool, error) {
 }
 
 func (f *flow) receiveAgent(m *pb.AgentEnvelope, seq, sent uint64) (bool, error) {
-	if m.Sequence != seq || m.Epoch != f.epoch || !f.agent(m) {
+	if m.Sequence != seq || m.Epoch != f.epoch {
+		return false, errInvalid
+	}
+	if f.late(m) {
+		return false, errTimeout
+	}
+	if !f.agent(m) {
 		return false, errInvalid
 	}
 	return f.check(m.GetHeartbeat(), sent)
 }
 
 func (f *flow) receiveServer(m *pb.ServerEnvelope, seq, sent uint64) (bool, error) {
-	if m.Sequence != seq || m.Epoch != f.epoch || !f.server(m) {
+	if m.Sequence != seq || m.Epoch != f.epoch {
+		return false, errInvalid
+	}
+	if f.expired(m) {
+		return false, errTimeout
+	}
+	if !f.server(m) {
 		return false, errInvalid
 	}
 	return f.check(m.GetHeartbeat(), sent)
@@ -196,6 +211,9 @@ func (f *flow) receiveServer(m *pb.ServerEnvelope, seq, sent uint64) (bool, erro
 
 func (f *flow) sendServer(m *pb.ServerEnvelope, seq uint64) error {
 	m.Epoch, m.Sequence = f.epoch, seq
+	if f.expired(m) {
+		return errTimeout
+	}
 	if !f.server(m) {
 		return errInvalid
 	}
@@ -204,8 +222,23 @@ func (f *flow) sendServer(m *pb.ServerEnvelope, seq uint64) error {
 
 func (f *flow) sendAgent(m *pb.AgentEnvelope, seq uint64) error {
 	m.Epoch, m.Sequence = f.epoch, seq
+	if f.late(m) {
+		return errTimeout
+	}
 	if !f.agent(m) {
 		return errInvalid
 	}
 	return nil
+}
+
+// Crossing a cancellation or a deadline in transit ends only this RPC.
+// The worker can authenticate again and check its authoritative cursor.
+func (f *flow) late(m *pb.AgentEnvelope) bool {
+	return m.GetHeartbeat() == nil && m.GetStatus() == nil &&
+		(f.finished || !f.deadline.IsZero() && !f.clock.Now().Before(f.deadline))
+}
+
+func (f *flow) expired(m *pb.ServerEnvelope) bool {
+	job := m.GetJob()
+	return job != nil && !f.clock.Now().Before(time.UnixMilli(job.DeadlineUnixMs))
 }

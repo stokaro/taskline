@@ -208,7 +208,7 @@ func (r *Registry) Close() {
 
 func (r *Registry) halt() {
 	for _, s := range r.active {
-		s.cancel()
+		s.cancel(ErrClosed)
 	}
 	r.active = nil
 }

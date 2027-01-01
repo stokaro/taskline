@@ -131,7 +131,9 @@ func (c Client) exchange(ctx context.Context, stream grpc.BidiStreamingClient[pb
 		return errVersion
 	}
 	f := flow{clock: c.Clock, epoch: response.Epoch, caps: h.Capabilities}
-	f.resume(w.Resume)
+	if !f.resume(w.Resume) {
+		return errTimeout
+	}
 	p := pump[pb.ServerEnvelope, pb.AgentEnvelope]{
 		clock: c.Clock, beat: time.Duration(w.HeartbeatMs) * time.Millisecond, rx: rx, tx: stream.Send,
 		prepare: f.sendAgent, accept: f.receiveServer,
@@ -140,10 +142,13 @@ func (c Client) exchange(ctx context.Context, stream grpc.BidiStreamingClient[pb
 		},
 	}
 	if c.Worker != nil {
-		link, openErr := c.Worker.Open(ctx, w)
+		run, cancel := context.WithCancel(ctx)
+		defer cancel()
+		link, openErr := c.Worker.Open(run, w)
 		if openErr != nil {
 			return errInvalid
 		}
+		defer link.shutdown(cancel)
 		p.Link = link
 	}
 	return p.run(ctx)

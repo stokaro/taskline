@@ -13,7 +13,7 @@ import (
 type Session struct {
 	registry *Registry
 	ctx      context.Context //nolint:containedctx // The lifetime of this connection owns all its job leases.
-	cancel   context.CancelFunc
+	cancel   context.CancelCauseFunc
 	agent    Agent
 }
 
@@ -68,7 +68,7 @@ func (r *Registry) connect(ctx context.Context, id string, token Token, version 
 		return nil, err
 	}
 	r.revoke(id)
-	child, cancel := context.WithCancel(ctx)
+	child, cancel := context.WithCancelCause(ctx)
 	rec.Agent.State = linked
 	s := &Session{registry: r, agent: rec.Agent, ctx: child, cancel: cancel}
 	r.active[id] = s
@@ -77,7 +77,7 @@ func (r *Registry) connect(ctx context.Context, id string, token Token, version 
 
 func (r *Registry) revoke(id string) {
 	if s := r.active[id]; s != nil {
-		s.cancel()
+		s.cancel(ErrDenied)
 		delete(r.active, id)
 	}
 }
@@ -88,7 +88,8 @@ func (s *Session) Close() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.active[s.agent.ID] == s {
-		r.revoke(s.agent.ID)
+		s.cancel(context.Canceled)
+		delete(r.active, s.agent.ID)
 	}
 }
 

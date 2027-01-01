@@ -52,13 +52,15 @@ func TestStreamCheckpointAndHeartbeat(t *testing.T) {
 		_, err := f.check(&pb.Heartbeat{Received: seq}, 5)
 		c.Assert(err, qt.ErrorIs, errInvalid)
 	}
-	f.resume(req)
+	req.DeadlineUnixMs = f.clock.Now().Add(-time.Hour).UnixMilli()
+	c.Assert(f.resume(req), qt.IsFalse)
 	msg := &pb.AgentEnvelope{Body: &pb.AgentEnvelope_Commit{Commit: &pb.ResultCommit{
 		Attempt: req.Attempt, Count: 1, Sha256: make([]byte, 32),
 	}}}
-	f.deadline = f.clock.Now().Add(-time.Hour)
+	c.Assert(f.sendAgent(msg, 2), qt.ErrorIs, errTimeout)
 	c.Assert(f.agent(msg), qt.IsFalse)
-	f.deadline = f.clock.Now().Add(time.Hour)
+	req.DeadlineUnixMs = f.clock.Now().Add(time.Hour).UnixMilli()
+	c.Assert(f.resume(req), qt.IsTrue)
 	c.Assert(f.agent(msg), qt.IsTrue)
 	c.Assert(f.agent(msg), qt.IsFalse)
 }

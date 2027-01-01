@@ -43,7 +43,7 @@ type Server struct {
 func (s *Server) Serve(ctx context.Context, listener net.Listener, cert tls.Certificate) error {
 	srv := grpc.NewServer(
 		grpc.Creds(credentials.NewTLS(&tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{cert}})),
-		grpc.MaxConcurrentStreams(4), grpc.MaxRecvMsgSize(maxMessage), grpc.MaxSendMsgSize(maxMessage),
+		grpc.WaitForHandlers(true), grpc.MaxConcurrentStreams(4), grpc.MaxRecvMsgSize(maxMessage), grpc.MaxSendMsgSize(maxMessage),
 		grpc.MaxHeaderListSize(8<<10), grpc.ConnectionTimeout(handshake),
 	)
 	pb.RegisterAgentsServer(srv, s)
@@ -99,12 +99,17 @@ func (s *Server) Connect(stream grpc.BidiStreamingServer[pb.AgentEnvelope, pb.Se
 	}
 	session, err := s.Registry.Admit(ctx, hello.AgentId, secret, hello.TokenVersion)
 	if err != nil {
-		return errAuth
+		if errors.Is(err, agents.ErrDenied) {
+			return errAuth
+		}
+		return errUnavailable
 	}
 	defer session.Close()
 	err = s.exchange(session, hello, rx, stream.Send)
 	switch {
-	case session.Context().Err() != nil && ctx.Err() == nil:
+	case errors.Is(context.Cause(session.Context()), agents.ErrClosed):
+		return errUnavailable
+	case errors.Is(context.Cause(session.Context()), agents.ErrDenied):
 		return errAuth
 	case errors.Is(err, io.EOF):
 		return nil
@@ -133,15 +138,14 @@ func (s *Server) exchange(session *agents.Session, h *pb.Hello,
 		if err != nil {
 			return errInvalid
 		}
-		if link.Close != nil {
-			defer link.Close()
-			link.Close = nil
-		}
+		defer link.shutdown(session.Close)
 		if !resumeOK(h.Resume, resume) {
 			return errInvalid
 		}
 		welcome.Resume = resume
-		f.resume(resume)
+		if !f.resume(resume) {
+			return errTimeout
+		}
 		p.Link = link
 	}
 	frame := &pb.ServerEnvelope{Epoch: f.epoch, Sequence: 1, Body: &pb.ServerEnvelope_Welcome{Welcome: welcome}}

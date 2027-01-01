@@ -29,10 +29,11 @@ const (
 )
 
 var (
-	errVersion = status.Error(codes.FailedPrecondition, "incompatible agent protocol")
-	errAuth    = status.Error(codes.Unauthenticated, "enrollment required")
-	errInvalid = status.Error(codes.InvalidArgument, "invalid stream frame")
-	errTimeout = status.Error(codes.DeadlineExceeded, "agent stream timed out")
+	errUnavailable = status.Error(codes.Unavailable, "agent service unavailable")
+	errVersion     = status.Error(codes.FailedPrecondition, "incompatible agent protocol")
+	errAuth        = status.Error(codes.Unauthenticated, "enrollment required")
+	errInvalid     = status.Error(codes.InvalidArgument, "invalid stream frame")
+	errTimeout     = status.Error(codes.DeadlineExceeded, "agent stream timed out")
 )
 
 // Link is single-consumer and scoped to one authenticated session. The
@@ -43,6 +44,15 @@ type Link[I, O any] struct {
 	Send    <-chan *O
 	Receive func(context.Context, *I) error
 	Close   func()
+}
+
+// End the scoped work before joining it. A worker can be waiting on
+// its connection context even when a normal EOF triggers shutdown.
+func (l Link[I, O]) shutdown(cancel func()) {
+	cancel()
+	if l.Close != nil {
+		l.Close()
+	}
 }
 
 type received[T any] struct {
@@ -113,9 +123,6 @@ type pump[I, O any] struct {
 }
 
 func (p *pump[I, O]) run(ctx context.Context) error {
-	if p.Close != nil {
-		defer p.Close()
-	}
 	p.in, p.out = 1, 1
 	pulse := p.clock.NewTimer(p.beat)
 	idle := p.clock.NewTimer(3 * p.beat)
@@ -150,8 +157,11 @@ func (p *pump[I, O]) run(ctx context.Context) error {
 
 func (p *pump[I, O]) send(ctx context.Context, msg *O) error {
 	p.out++
-	if msg == nil || p.prepare(msg, p.out) != nil {
+	if msg == nil {
 		return errInvalid
+	}
+	if err := p.prepare(msg, p.out); err != nil {
+		return err
 	}
 	return write(ctx, p.clock, 2*p.beat, p.tx, msg)
 }

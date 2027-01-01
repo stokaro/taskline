@@ -680,11 +680,13 @@ func (x *Attempt) GetFence() int64 {
 
 // next_chunk is zero-based. Only the server can advance a checkpoint.
 type Resume struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Attempt       *Attempt               `protobuf:"bytes,1,opt,name=attempt,proto3" json:"attempt,omitempty"`
-	NextChunk     uint32                 `protobuf:"varint,2,opt,name=next_chunk,json=nextChunk,proto3" json:"next_chunk,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Attempt   *Attempt               `protobuf:"bytes,1,opt,name=attempt,proto3" json:"attempt,omitempty"`
+	NextChunk uint32                 `protobuf:"varint,2,opt,name=next_chunk,json=nextChunk,proto3" json:"next_chunk,omitempty"`
+	// Supplied only by the authority in Welcome.
+	DeadlineUnixMs int64 `protobuf:"varint,3,opt,name=deadline_unix_ms,json=deadlineUnixMs,proto3" json:"deadline_unix_ms,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *Resume) Reset() {
@@ -727,6 +729,13 @@ func (x *Resume) GetAttempt() *Attempt {
 func (x *Resume) GetNextChunk() uint32 {
 	if x != nil {
 		return x.NextChunk
+	}
+	return 0
+}
+
+func (x *Resume) GetDeadlineUnixMs() int64 {
+	if x != nil {
+		return x.DeadlineUnixMs
 	}
 	return 0
 }
@@ -1258,11 +1267,12 @@ const file_api_agent_v1_stream_proto_rawDesc = "" +
 	"\x06job_id\x18\x01 \x01(\tR\x05jobId\x12\x1d\n" +
 	"\n" +
 	"attempt_id\x18\x02 \x01(\tR\tattemptId\x12\x14\n" +
-	"\x05fence\x18\x03 \x01(\x03R\x05fence\"]\n" +
+	"\x05fence\x18\x03 \x01(\x03R\x05fence\"\x87\x01\n" +
 	"\x06Resume\x124\n" +
 	"\aattempt\x18\x01 \x01(\v2\x1a.taskline.agent.v1.AttemptR\aattempt\x12\x1d\n" +
 	"\n" +
-	"next_chunk\x18\x02 \x01(\rR\tnextChunk\"\x9b\x02\n" +
+	"next_chunk\x18\x02 \x01(\rR\tnextChunk\x12(\n" +
+	"\x10deadline_unix_ms\x18\x03 \x01(\x03R\x0edeadlineUnixMs\"\x9b\x02\n" +
 	"\x03Job\x124\n" +
 	"\aattempt\x18\x01 \x01(\v2\x1a.taskline.agent.v1.AttemptR\aattempt\x12\x1d\n" +
 	"\n" +

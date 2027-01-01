@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -66,6 +67,7 @@ func ack(next uint32) *pb.ServerEnvelope {
 
 type attachment struct {
 	session *agents.Session
+	closed  chan struct{}
 	tx      chan *pb.ServerEnvelope
 	rx      chan *pb.AgentEnvelope
 }
@@ -73,7 +75,10 @@ type attachment struct {
 type coordinator chan attachment
 
 func (d coordinator) Attach(s *agents.Session, h *pb.Hello) (agentstream.Link[pb.AgentEnvelope, pb.ServerEnvelope], *pb.Resume, error) {
-	a := attachment{session: s, tx: make(chan *pb.ServerEnvelope, 2), rx: make(chan *pb.AgentEnvelope, 4)}
+	a := attachment{
+		session: s, closed: make(chan struct{}),
+		tx: make(chan *pb.ServerEnvelope, 2), rx: make(chan *pb.AgentEnvelope, 4),
+	}
 	d <- a
 	link := agentstream.Link[pb.AgentEnvelope, pb.ServerEnvelope]{Send: a.tx, Receive: func(ctx context.Context, m *pb.AgentEnvelope) error {
 		select {
@@ -83,8 +88,9 @@ func (d coordinator) Attach(s *agents.Session, h *pb.Hello) (agentstream.Link[pb
 			return ctx.Err()
 		}
 	}}
+	link.Close = func() { <-s.Context().Done(); close(a.closed) }
 	if h.Resume != nil && proto.Equal(h.Resume.Attempt, attempt()) {
-		return link, &pb.Resume{Attempt: attempt(), NextChunk: 1}, nil
+		return link, &pb.Resume{Attempt: attempt(), NextChunk: 1, DeadlineUnixMs: clock.Real{}.Now().Add(time.Minute).UnixMilli()}, nil
 	}
 	return link, nil, nil
 }
@@ -93,6 +99,7 @@ type fixture struct {
 	server   *agentstream.Server
 	dial     agentstream.Client
 	sessions coordinator
+	stop     func()
 }
 
 func start(t *testing.T, interval time.Duration) fixture {
@@ -117,10 +124,11 @@ func start(t *testing.T, interval time.Duration) fixture {
 	srv := &agentstream.Server{Registry: &r, Clock: clock.Real{}, Interval: interval, Coordinator: sessions}
 	done := make(chan error, 1)
 	go func() { done <- srv.Serve(ctx, listener, seed.TLS.Certificates[0]) }()
-	t.Cleanup(func() { cancel(); c.Check(<-done, qt.IsNil) })
+	stop := sync.OnceFunc(func() { cancel(); c.Check(<-done, qt.IsNil) })
+	t.Cleanup(stop)
 	host := agents.Host{Address: listener.Addr().String(), ID: workerID, Token: enrollment.Issued, Version: 1}
 	client := agentstream.Client{Host: host, Clock: clock.Real{}, Roots: pool, Capabilities: []string{"delta"}}
-	return fixture{server: srv, dial: client, sessions: sessions}
+	return fixture{server: srv, dial: client, sessions: sessions, stop: stop}
 }
 
 type wire = grpc.BidiStreamingClient[pb.AgentEnvelope, pb.ServerEnvelope]
@@ -265,15 +273,18 @@ func (worker) Inventory() (agentstream.Inventory, error) {
 	return agentstream.Inventory{Capabilities: []string{"delta"}}, nil
 }
 
-func (w worker) Open(context.Context, *pb.Welcome) (agentstream.Link[pb.ServerEnvelope, pb.AgentEnvelope], error) {
-	return agentstream.Link[pb.ServerEnvelope, pb.AgentEnvelope]{Send: w.tx, Receive: func(ctx context.Context, v *pb.ServerEnvelope) error {
-		select {
-		case w.rx <- v:
-			return nil
-		case <-ctx.Done():
-			return ctx.Err()
-		}
-	}}, nil
+func (w worker) Open(run context.Context, _ *pb.Welcome) (agentstream.Link[pb.ServerEnvelope, pb.AgentEnvelope], error) {
+	return agentstream.Link[pb.ServerEnvelope, pb.AgentEnvelope]{
+		Send: w.tx, Close: func() { <-run.Done() },
+		Receive: func(ctx context.Context, v *pb.ServerEnvelope) error {
+			select {
+			case w.rx <- v:
+				return nil
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		},
+	}, nil
 }
 
 func TestStreamReconnectAndCancellation(t *testing.T) {
@@ -330,13 +341,66 @@ func TestStreamIdleAndLate(t *testing.T) {
 		c.Assert(err, qt.IsNil)
 		b := take(t, f.sessions)
 		job := offer()
+		expected := codes.InvalidArgument
 		if changed == "deadline" {
+			expected = codes.DeadlineExceeded
 			job.GetJob().DeadlineUnixMs = 1
 		} else {
 			job.GetJob().Resource = "unrelated"
 		}
 		b.tx <- job
 		_, err = s.Recv()
-		c.Assert(status.Code(err), qt.Equals, codes.InvalidArgument)
+		c.Assert(status.Code(err), qt.Equals, expected)
+	}
+}
+
+func TestStreamCrossingCancel(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	f := start(t, 10*time.Second)
+	s := f.open(t, hello())
+	frame, err := s.Recv()
+	c.Assert(err, qt.IsNil)
+	a := take(t, f.sessions)
+	a.tx <- offer()
+	_, err = s.Recv()
+	c.Assert(err, qt.IsNil)
+	send(t, s, frame.Epoch, 2, accept())
+	take(t, a.rx)
+	a.tx <- &pb.ServerEnvelope{Body: &pb.ServerEnvelope_Cancel{Cancel: &pb.Cancellation{Attempt: attempt()}}}
+	canceled, err := s.Recv()
+	c.Assert(err, qt.IsNil)
+	c.Assert(canceled.GetCancel(), qt.IsNotNil)
+	send(t, s, frame.Epoch, 3, piece(0))
+	_, err = s.Recv()
+	c.Assert(status.Code(err), qt.Equals, codes.DeadlineExceeded)
+	c.Assert(len(a.rx), qt.Equals, 0)
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- f.dial.Run(ctx) }()
+	b := take(t, f.sessions)
+	stale := offer()
+	stale.GetJob().DeadlineUnixMs = 1
+	b.tx <- stale
+	renewed := take(t, f.sessions)
+	c.Assert(renewed.session.Identity().Epoch > b.session.Identity().Epoch, qt.IsTrue)
+	cancel()
+	c.Assert(take(t, done), qt.ErrorIs, context.Canceled)
+}
+
+func TestStreamStopsHandlers(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	f := start(t, 10*time.Second)
+	s := f.open(t, hello())
+	_, err := s.Recv()
+	c.Assert(err, qt.IsNil)
+	a := take(t, f.sessions)
+	f.stop()
+	select {
+	case <-a.closed:
+	default:
+		t.Fatal("server returned with an active handler")
 	}
 }
