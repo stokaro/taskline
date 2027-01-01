@@ -55,13 +55,15 @@ The [version 1 protobuf contract](../api/agent/v1/stream.proto) declares a duple
 
 ### Regenerating the bindings
 
+The v1.35.2 message generator emits ordinary byte literals for file descriptors. This preserves the repository ban on importing unsafe outside the secrets adapter. The application still links the protobuf runtime pinned by go.mod.
+
 Generate the two Go outputs from the repository root using the following versions. Only the exact output paths use the upstream generator's formatting and naming conventions. The rest of the code, including hand-written transport validation, uses the normal lint and formatting rules.
 
 ```sh
 python3 -m venv /tmp/taskline-proto
 . /tmp/taskline-proto/bin/activate
 python -m pip install grpcio-tools==1.86.1
-GOBIN="$VIRTUAL_ENV/bin" go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.12
+GOBIN="$VIRTUAL_ENV/bin" go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.35.2
 GOBIN="$VIRTUAL_ENV/bin" go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.6.2
 python -m grpc_tools.protoc -I . --go_out=paths=source_relative:. \
   --go-grpc_out=paths=source_relative:. api/agent/v1/stream.proto
