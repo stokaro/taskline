@@ -200,6 +200,10 @@ extension TaskStore {
             }
             guard !page.reset else { return false }
             noteContextChanges(page.changes)
+            if page.changes.contains(where: { $0.kind == "assistance" }) {
+                recentAssistance.removeAll()
+                assistanceVersion += 1
+            }
             // A derived record keeps the task's revision: a commit changed
             // what the task shows, such as its effective organization after
             // a group change. An operation this app does not know, from a
@@ -352,5 +356,13 @@ func withTimeout<T: Sendable>(
         defer { group.cancelAll() }
         guard let first = try await group.next() else { throw CancellationError() }
         return first
+    }
+}
+
+extension TaskStore {
+    func settingsSession() async throws -> any CoreCalling {
+        try Task.checkCancellation()
+        if let session { return session }
+        return try await provider.session()
     }
 }

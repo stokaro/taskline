@@ -47,7 +47,9 @@ extension TaskStore {
     }
 
     /// Records the decision at the proposal revision the reviewer saw.
-    public func decideProposal(_ proposal: IPC.ListedProposal, _ decision: ProposalDecision, key: String) async throws {
+    public func decideProposal(
+        _ proposal: IPC.ListedProposal, _ decision: ProposalDecision, key: String, quote: String? = nil
+    ) async throws {
         let session = try await settingsSession()
         var params = IPC.DecideProposalParams(
             workspaceID: try workspace(session), idempotencyKey: key, id: proposal.id,
@@ -55,6 +57,13 @@ extension TaskStore {
         if case .attach(let id, let revision) = decision {
             params.taskID = id
             params.expectedTaskRevision = revision
+            if let quote {
+                guard canAssist, let evidenceRevision = proposal.evidence.revision else {
+                    throw CocoaError(.featureUnsupported)
+                }
+                params.quote = quote
+                params.evidenceRevision = evidenceRevision
+            }
         }
         if case .associate(let id, let revision) = decision {
             params.anchorID = id

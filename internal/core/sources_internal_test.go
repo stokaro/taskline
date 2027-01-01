@@ -126,7 +126,7 @@ func (e *sourcesEnv) addConnection(idSrc ids.Source) domain.SourceConnection {
 	pid, err := domain.SourceAccessProfileIDFrom(u)
 	e.c.Assert(err, qt.IsNil)
 	p, err := domain.CreateSourceAccessProfile(domain.NewSourceAccessProfile{
-		ID: pid, WorkspaceID: e.info.Workspace, Engine: domain.EngineAPI, Host: "work-laptop", SourceIdentity: sourcesAccount,
+		ID: pid, WorkspaceID: e.info.Workspace, Engine: domain.EngineAPI, Host: "local", SourceIdentity: sourcesAccount,
 		Capabilities: []domain.AcquisitionCapability{domain.CapabilityDelta, domain.CapabilityFullScan},
 		At:           e.clock.Now(), By: e.info.Owner,
 	})

@@ -19,10 +19,14 @@ const MaxRoutedTasks = 100
 // carries, in the order it sends them, and who runs it, with which model
 // and endpoint.
 type RouteTasks struct {
-	Reanalysis string
-	Workspace  domain.WorkspaceID
-	Tasks      []domain.TaskID
-	Proposal   ProposalSelection
+	// MCP selects one owner-configured connection for a bounded API tool run.
+	MCP domain.SourceConnectionID
+	// ToolContent is the inventory or result read by the core, never a client parameter.
+	ToolContent string
+	Reanalysis  string
+	Workspace   domain.WorkspaceID
+	Tasks       []domain.TaskID
+	Proposal    ProposalSelection
 	// Principal is the execution principal the call runs for.
 	Principal domain.PrincipalID
 	Model     string
@@ -70,6 +74,16 @@ func (s *Service) RouteTasks(ctx context.Context, actor Actor, q RouteTasks) (Ta
 		notes, err := routedNotes(ctx, tx, q)
 		if err != nil {
 			return err
+		}
+		if !q.MCP.IsZero() {
+			if !actor.Client.IsZero() || !q.Proposal.ID.IsZero() {
+				return ErrForbidden
+			}
+			extra, routeErr := mcpNote(ctx, tx, q.Workspace, q.MCP, q.ToolContent, notes)
+			if routeErr != nil {
+				return routeErr
+			}
+			notes = append(notes, extra)
 		}
 		creds, err := tx.CredentialEligibilities(ctx, q.Workspace)
 		if err != nil {
@@ -138,8 +152,8 @@ func (s *Service) verifyAnalysisResult(
 }
 
 func verifyAnalysisNotes(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, notes []keyrouting.Note) error {
-	for _, sent := range notes {
-		now, err := currentAnalysisNote(ctx, tx, ws, sent.ID)
+	for i, sent := range notes {
+		now, err := currentRoutedNote(ctx, tx, ws, notes, i)
 		if err != nil {
 			return err
 		}
@@ -157,6 +171,7 @@ func verifyAnalysisNotes(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, 
 // them, in the order it sends them. Tasks is empty for a job that sends no
 // content, as a scheduled scan does.
 type RouteAcquisition struct {
+	Gathering  bool
 	Workspace  domain.WorkspaceID
 	Connection domain.SourceConnectionID
 	Resource   string
@@ -189,6 +204,9 @@ func (s *Service) RouteAcquisition(ctx context.Context, actor Actor, q RouteAcqu
 		for _, id := range q.Tasks {
 			d, err := readTaskDetail(ctx, tx, q.Workspace, id)
 			if err != nil {
+				return err
+			}
+			if err := checkGatherPolicy(ctx, tx, q, d.Task.Task); err != nil {
 				return err
 			}
 			content = append(content, d.Origins)
@@ -270,4 +288,28 @@ func readRoutedNote(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, id do
 		ID: id.String(), Revision: task.Revision(), Origins: origins,
 		Content: strings.Join([]string{r.Title, r.Excerpt, r.Details, ""}, "\n"),
 	}, nil
+}
+
+func checkGatherPolicy(ctx context.Context, tx ReadTx, q RouteAcquisition, task domain.Task) error {
+	if !q.Gathering {
+		return nil
+	}
+	if task.Deleted() {
+		return ErrNotFound
+	}
+	_, scheduled, err := tx.SourceSchedule(ctx, q.Workspace, q.Connection, q.Resource)
+	if err != nil {
+		return err
+	}
+	if scheduled {
+		return ErrForbidden
+	}
+	policy, err := tx.AssistancePolicy(ctx, q.Workspace, task.GroupID())
+	if err != nil {
+		return err
+	}
+	if !policy.AllowsSource(q.Connection) {
+		return ErrForbidden
+	}
+	return nil
 }

@@ -77,6 +77,7 @@ func purgeSteps() []string {
 		`UPDATE capture_proposals SET task_id = NULL WHERE workspace_id = ?1 AND task_id = ?2`,
 		`UPDATE source_interpretations SET task_id=NULL,task_revision=NULL,result='no_action'
           WHERE workspace_id=?1 AND task_id=?2`,
+		`DELETE FROM collection_guides WHERE workspace_id=?1 AND task_id=?2`,
 		`DELETE FROM tasks WHERE workspace_id = ?1 AND id = ?2`,
 	}
 }

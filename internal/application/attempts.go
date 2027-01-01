@@ -75,9 +75,13 @@ func (s *Service) EndInferenceRun(ctx context.Context, ws domain.WorkspaceID, id
 // belongs to, the credential of a ranked grant and the tokens it may use,
 // its input and its output bound.
 type AttemptRequest struct {
-	Run        domain.RunID
-	Credential domain.CredentialID
-	Tokens     int64
+	// AssistanceTask binds a private checklist or CLI selection to its saved task.
+	AssistanceTask domain.TaskID
+	GatherSource   domain.SourceConnectionID
+	GatherResource string
+	Run            domain.RunID
+	Credential     domain.CredentialID
+	Tokens         int64
 	// Check the route again at the write boundary, including during fallback.
 	EligibilityRevision domain.Revision
 	Notes               []keyrouting.Note
@@ -136,13 +140,8 @@ func (s *Service) reserveAttempt(
 	if err != nil {
 		return Attempt{}, err
 	}
-	if req.EligibilityRevision != 0 {
-		if bindErr := verifyCredentialBinding(ctx, tx, ws, req.Credential, req.EligibilityRevision); bindErr != nil {
-			return Attempt{}, bindErr
-		}
-	}
-	if notesErr := verifyAnalysisNotes(ctx, tx, ws, req.Notes); notesErr != nil {
-		return Attempt{}, notesErr
+	if checkErr := checkAttemptInputs(ctx, tx, ws, req); checkErr != nil {
+		return Attempt{}, checkErr
 	}
 	run, err := tx.InferenceRun(ctx, ws, req.Run)
 	if err != nil {
@@ -309,4 +308,23 @@ func (s *Service) SettleAbandonedAttempts(ctx context.Context) (int, error) {
 		return 0, err
 	}
 	return n, nil
+}
+
+func checkAttemptInputs(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, req AttemptRequest) error {
+	if req.EligibilityRevision != 0 {
+		if bindErr := verifyCredentialBinding(ctx, tx, ws, req.Credential, req.EligibilityRevision); bindErr != nil {
+			return bindErr
+		}
+	}
+	if !req.AssistanceTask.IsZero() {
+		if err := checkGuideKey(ctx, tx, ws, req.AssistanceTask, req.Credential); err != nil {
+			return err
+		}
+	}
+	if !req.GatherSource.IsZero() {
+		return recheckGatherScope(ctx, tx, ws, req.AssistanceTask, &SourceSchedule{
+			Connection: req.GatherSource, Resource: req.GatherResource, Capability: domain.CapabilityModelAssisted,
+		})
+	}
+	return verifyAnalysisNotes(ctx, tx, ws, req.Notes)
 }

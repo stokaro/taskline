@@ -1,5 +1,7 @@
 # Phase 1 implementation review
 
+This review describes the 2026-12-27 snapshot. For the later implementation and its remaining release checks, see the [journey evidence](measurements/phase-1.md#verification-by-journey) and [desktop release issue](https://github.com/stokaro/taskline/issues/24).
+
 On 2026-12-27, [master at ee12a22](https://github.com/stokaro/taskline/commit/ee12a22ecc0b8a43cb2c857396e3934119033b81) had 25 open and six closed [Phase 1 tasks](https://github.com/stokaro/taskline/milestone/1). This snapshot covers the 31 tasks in the [backlog](../planning/backlog.json). The epic and planning issues are separate. Follow each issue for its current state. Each row points to one place to start checking the implementation. A closed issue can still require release regression tests.
 
 [PR 90](https://github.com/stokaro/taskline/pull/90) and the [master build](https://github.com/stokaro/taskline/actions/runs/52054884391) passed CI. The [PR run](https://github.com/stokaro/taskline/actions/runs/51998817252) included Linux Go 1.27.5, 400 native tests on each of macOS 26.7.3 and 27.0.1, and 66 UI tests on 27.0.1. The UI suite applies the documented accessibility audit exceptions. Connectors used fixtures. A clean user installation, VoiceOver use and reference-Mac performance remain separate release checks.
@@ -32,8 +34,8 @@ Use the [1A exit scenario](roadmap.md) as the acceptance test. Build from source
 | [P1-15 · #19](https://github.com/stokaro/taskline/issues/19) | Open | [Inference](../internal/ai/inference) — Anthropic and OpenAI adapters use synthetic responses and usage accounting | Provider compatibility and relative usage reporting need separate evidence |
 | [P1-16 · #20](https://github.com/stokaro/taskline/issues/20) | Open | [Installed CLIs](../internal/platform/installedcli/probe_test.go) — Version and executable probes are bounded | Prove isolated profile execution, validated results and cancellation before enabling unattended reads |
 | [P1-17 · #21](https://github.com/stokaro/taskline/issues/21) | Open | [AI capture](../internal/storage/sqlite/analysis_cache_test.go) — Cached analysis is bounded and fenced across restore | Exercise evidence-backed titles, priority overrides and invalidation through the native review flow |
-| [P1-22 · #54](https://github.com/stokaro/taskline/issues/54) | Open | [Note assistance](../internal/storage/sqlite/collection_guide_test.go) — Off and Remind work without a provider. The checklist survives replay and restore | Exercise Gather with scoped evidence and failure recovery |
-| [P1-23 · #53](https://github.com/stokaro/taskline/issues/53) | Open | [External MCP](../internal/transport/mcpclient/inspect_test.go) — Stdio and HTTPS probes inspect available tools | Verify persistent registration, tool permissions and bounded use in model runs |
+| [P1-22 · #54](https://github.com/stokaro/taskline/issues/54) | In review | [Post-save collection](../internal/core/assist_internal_test.go), [credential checks](../internal/application/collection_guide_test.go), [quotation review](../internal/application/proposal_attachment_test.go) and [restore](../internal/storage/sqlite/collection_guide_test.go) | [Installed UI checks](../apps/macos/TasklineUITests/AssistanceUITests.swift) and release evidence in #24 |
+| [P1-23 · #53](https://github.com/stokaro/taskline/issues/53) | Open | [External MCP](mcp-connections.md) — Owner-managed stdio and HTTPS connections, bounded model calls and exact write review | Verify the authorization handoff and Keychain on the installed Mac |
 
 ## 1C · Maintained context
 

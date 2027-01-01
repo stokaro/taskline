@@ -208,6 +208,19 @@ func (s *Service) ListSourceConnections(
 func (s *Service) InstalledSource(
 	ctx context.Context, actor Actor, ws domain.WorkspaceID, id domain.SourceConnectionID,
 ) (domain.SourceConnection, error) {
+	return s.localSource(ctx, actor, ws, id, domain.EngineAgentCLI, domain.CapabilityModelAssisted)
+}
+
+// MCPSource binds a private MCP configuration to its exact, local acquisition identity.
+func (s *Service) MCPSource(ctx context.Context, actor Actor, ws domain.WorkspaceID,
+	id domain.SourceConnectionID,
+) (domain.SourceConnection, error) {
+	return s.localSource(ctx, actor, ws, id, domain.EngineMCP, domain.CapabilitySearch)
+}
+
+func (s *Service) localSource(ctx context.Context, actor Actor, ws domain.WorkspaceID, id domain.SourceConnectionID,
+	engine domain.AcquisitionEngine, capability domain.AcquisitionCapability,
+) (domain.SourceConnection, error) {
 	if !actor.Client.IsZero() {
 		return domain.SourceConnection{}, ErrForbidden
 	}
@@ -227,8 +240,8 @@ func (s *Service) InstalledSource(
 		}
 		for index := range profiles {
 			p := &profiles[index]
-			if p.ID() == conn.AccessProfile() && p.Engine() == domain.EngineAgentCLI && p.Host() == "local" &&
-				p.SourceIdentity() == conn.Account() && p.Organization() == conn.Organization() && p.Allows(domain.CapabilityModelAssisted) {
+			if p.ID() == conn.AccessProfile() && p.Engine() == engine && p.Host() == localSourceHost &&
+				p.SourceIdentity() == conn.Account() && p.Organization() == conn.Organization() && p.Allows(capability) {
 				return nil
 			}
 		}

@@ -189,8 +189,8 @@ func MutationOf(res application.MutationResult, now time.Time) MutationResult {
 	case application.ReviewEntity:
 		review := ReviewConditionOf(e.Review)
 		out.Review = &review
-	case application.AttentionRule:
-		out.Attention = &e
+	case application.AssistancePolicy, application.AttentionRule:
+		out.setPreference(e)
 	case application.ContextSeenEntity:
 		out.ContextSeen = &ContextSeen{
 			Kind: ContextKind(e.Target.Kind()), TargetID: e.Target.ID(), ChangeIDs: e.ChangeIDs, Marked: e.Marked,
@@ -202,11 +202,20 @@ func MutationOf(res application.MutationResult, now time.Time) MutationResult {
 		*application.OrganizationEntity, *application.ContactEntity,
 		*application.ProposalEntity, *application.ChannelEntity, *application.CredentialEntity,
 		*application.SourceScheduleEntity, *application.SourceConnectionEntity, *application.FlowEntity, *application.ContextItemEntity,
-		*application.ReviewEntity, *application.ContextSeenEntity, *application.AttentionRule:
+		*application.ReviewEntity, *application.ContextSeenEntity, *application.AttentionRule, *application.AssistancePolicy:
 		// Credential methods have their own results.
 	}
 	out.Refetch = refetchOf(res)
 	return out
+}
+
+func (out *MutationResult) setPreference(e any) {
+	switch v := e.(type) {
+	case application.AssistancePolicy:
+		out.Assistance = &v
+	case application.AttentionRule:
+		out.Attention = &v
+	}
 }
 
 func refetchOf(res application.MutationResult) []Ref {

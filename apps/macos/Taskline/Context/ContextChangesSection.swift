@@ -32,8 +32,11 @@ struct ContextChangesSection: View {
             if loaded && coverageIncomplete {
                 ContextGapsView(gaps: gaps)
             }
-            if changes.isEmpty && loaded && nextAfter == nil && !coverageIncomplete && problem == nil {
-                if held {
+            if changes.isEmpty && loaded && nextAfter == nil && problem == nil && !busy {
+                if coverageIncomplete {
+                    Text("No more saved changes in this view. Source coverage is incomplete.")
+                        .accessibilityIdentifier("context.changes.incompleteEmpty")
+                } else if held {
                     Text("No deferred or hidden changes.").foregroundStyle(Color(.secondaryText))
                 } else {
                     Text("No changes in the review queue.").foregroundStyle(Color(.secondaryText))
@@ -135,8 +138,11 @@ struct ContextChangesSection: View {
                     }
                     .fixedSize()
                 }
-                Button("Mark Seen") { Task { await mark(change) } }
-                    .accessibilityIdentifier("context.change.seen")
+                Button("Mark Seen") {
+                    let timing = InteractionTrace.start(.seen)
+                    Task { await update([change.id], decision: nil, timing: timing) }
+                }
+                .accessibilityIdentifier("context.change.seen")
             }
         }
         .accessibilityElement(children: .contain)
@@ -169,7 +175,7 @@ struct ContextChangesSection: View {
         await update([change.id], decision: decision)
     }
 
-    private func update(_ ids: [Int64], decision: TaskStore.ReviewDecision?) async {
+    private func update(_ ids: [Int64], decision: TaskStore.ReviewDecision?, timing: InteractionTrace? = nil) async {
         guard !busy else { return }
         busy = true
         defer { busy = false }
@@ -178,6 +184,7 @@ struct ContextChangesSection: View {
                 try await store.reviewChanges(ids, in: target, decision: decision)
             } else {
                 try await store.markContextChanges(ids, asSeenIn: target)
+                timing?.finish()
             }
             changes.removeAll { ids.contains($0.id) }
             problem = nil

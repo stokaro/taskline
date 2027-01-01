@@ -298,6 +298,8 @@ func (f *fakeCore) tasksLogic(method string, p map[string]any) (any, error) {
 		return ipc.ListGroupsResult{Groups: append([]ipc.Group{}, f.groups...)}, nil
 	case ipc.MethodOrganizationsList:
 		return ipc.ListOrganizationsResult{Organizations: append([]ipc.Organization{}, f.orgs...)}, nil
+	case ipc.MethodTasksAssist, ipc.MethodCollectItems:
+		return fakeGuide(method, str("task_id"), str("mode")), nil
 	case ipc.MethodContextGet, ipc.MethodContextPark, ipc.MethodContextResume:
 		return f.contextLogic(method, p, str)
 	}

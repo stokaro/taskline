@@ -149,6 +149,7 @@ func receiptResults() map[string]func([]byte) (Entity, error) {
 		CommandResumeContext:     decodeContextEntity,
 		CommandRecordContextItem: decodeContextItemEntity,
 		CommandMarkContextSeen:   decodeContextSeenEntity,
+		CommandSetAssistance:     decodeAssistance,
 		CommandSetAttention:      decodeAttention,
 		CommandContextFeedback:   decodeContextSeenEntity,
 		CommandSetReview:         decodeReviewEntity,

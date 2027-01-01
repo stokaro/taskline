@@ -155,6 +155,7 @@ func sameProgress(a, b contract.Progress) bool {
 
 // CommitSourcePage asks to store one checked page of a source.
 type CommitSourcePage struct {
+	GatherTask domain.TaskID
 	Workspace  domain.WorkspaceID
 	Connection domain.SourceConnectionID
 	Resource   string
@@ -252,6 +253,9 @@ func (s *Service) commitSourcePage(
 	conn, err := sourceOf(ctx, tx, owner, cmd.Workspace, cmd.Connection, cmd.Resource)
 	if err != nil {
 		return SourcePage{}, Commit{}, err
+	}
+	if guardErr := recheckGatherPage(ctx, tx, cmd); guardErr != nil {
+		return SourcePage{}, Commit{}, guardErr
 	}
 	if !cmd.Progress.Scanning {
 		return SourcePage{}, Commit{}, errors.New("a page is committed to a scan in flight; the position has none")

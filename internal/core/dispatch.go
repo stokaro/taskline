@@ -70,6 +70,7 @@ func defaultAdapters() map[domain.CredentialProvider]inference.Adapter {
 // dispatchRequest is one logical note analysis. Each attempt uses the
 // same run and sends only the notes in the route.
 type dispatchRequest struct {
+	GuideTask       domain.TaskID
 	Workspace       domain.WorkspaceID
 	Run             domain.RunID
 	Route           application.TaskRoute
@@ -84,6 +85,8 @@ const (
 	excerptMode analysisMode = iota
 	flowDraftMode
 	proposalMode
+	toolMode
+	guideMode
 )
 
 func (r dispatchRequest) modelRequest() (inference.Request, error) {
@@ -98,6 +101,12 @@ func (r dispatchRequest) modelRequest() (inference.Request, error) {
 	system, name, schema := excerptSystem, "taskline_excerpt_v1", excerptSchema
 	if r.mode == proposalMode {
 		system += "\nOnly the first note is source evidence. A second note is context only. Quote only the first note or abstain."
+	}
+	if r.mode == guideMode {
+		system, name, schema = guideSystem, "taskline_collect_v1", guideSchema
+	}
+	if r.mode == toolMode {
+		system, name, schema = toolSystem, "taskline_tool_v1", toolSchema
 	}
 	if r.mode == flowDraftMode {
 		system, name, schema = flowDraftSystem, "taskline_flow_draft_v1", flowDraftSchema
@@ -276,7 +285,8 @@ func (d *dispatcher) attempt(
 		return dispatchResult{}, false, keyrouting.ErrGrantMismatch
 	}
 	a, err := d.svc.ReserveAttempt(ctx, req.Workspace, application.AttemptRequest{
-		Run: req.Run, Credential: cred.ID(), Tokens: tokens, EligibilityRevision: cred.Revision(), Notes: req.Route.Notes,
+		AssistanceTask: req.GuideTask, Run: req.Run, Credential: cred.ID(), Tokens: tokens,
+		EligibilityRevision: cred.Revision(), Notes: req.Route.Notes,
 	})
 	if err != nil {
 		if dd, ok := errors.AsType[*domain.BudgetDeferredError](err); ok {

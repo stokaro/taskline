@@ -37,6 +37,8 @@ func sourceTools(methods []string) []tool {
 		refresh, handler = sourceRecheckTool(), runSourceRecheck
 	}
 	return []tool{
+		{collectItemsTool(), []string{ipc.MethodCollectItems}, runCollectItems},
+		{tasksAssistTool(), []string{ipc.MethodTasksAssist}, runTasksAssist},
 		{sourceMetricsTool(), []string{ipc.MethodSourcesMetrics}, runSourceMetrics},
 		{sourcesListTool(), []string{ipc.MethodSourcesList}, runSourcesList},
 		{sourceRunsTool(), []string{ipc.MethodSourcesRuns}, runSourceRuns},

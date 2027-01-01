@@ -102,6 +102,7 @@ enum Metrics {
     static func capturePanelShown() {
         guard let request = panelRequest else { return }
         panelRequest = nil
+        InteractionTrace.confirm(.panel, task: "panel", afterLayout: true)
         Task { @MainActor in
             let elapsed = request.duration(to: .now)
             guard elapsed < .seconds(5) else { return }

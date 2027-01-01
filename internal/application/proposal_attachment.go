@@ -3,7 +3,9 @@ package application
 import (
 	"context"
 	"slices"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/stokaro/taskline/internal/domain"
 )
@@ -14,6 +16,8 @@ const CommandAttachProposal = "proposals.attach"
 // AttachProposal asks to accept the displayed evidence as another source
 // of the displayed task. Both revisions are checked in one transaction.
 type AttachProposal struct {
+	Quote                string
+	EvidenceRevision     domain.Revision
 	Workspace            domain.WorkspaceID
 	Key                  domain.IdempotencyKey
 	ID                   domain.ProposalID
@@ -32,11 +36,13 @@ func (s *Service) AttachProposal(ctx context.Context, actor Actor, cmd AttachPro
 		return MutationResult{}, domain.Invalid("task_id", domain.ReasonRequired, "the target task and its expected revision are required")
 	}
 	hash, err := requestHash(CommandAttachProposal, cmd.Workspace, struct {
-		ID       string `json:"id"`
-		Expected int64  `json:"expected_revision"`
-		Task     string `json:"task_id"`
-		TaskRev  int64  `json:"expected_task_revision"`
-	}{cmd.ID.String(), int64(cmd.ExpectedRevision), cmd.Task.String(), int64(cmd.ExpectedTaskRevision)})
+		ID               string          `json:"id"`
+		Expected         int64           `json:"expected_revision"`
+		Task             string          `json:"task_id"`
+		TaskRev          int64           `json:"expected_task_revision"`
+		Quote            string          `json:"quote,omitzero"`
+		EvidenceRevision domain.Revision `json:"evidence_revision,omitzero"`
+	}{cmd.ID.String(), int64(cmd.ExpectedRevision), cmd.Task.String(), int64(cmd.ExpectedTaskRevision), cmd.Quote, cmd.EvidenceRevision})
 	if err != nil {
 		return MutationResult{}, err
 	}
@@ -67,19 +73,23 @@ func (s *Service) attachProposal(
 	if err != nil {
 		return applied{}, err
 	}
+	quote, err := reviewedQuote(cmd, e)
+	if err != nil {
+		return applied{}, err
+	}
 	origin, err := s.originOf(ctx, tx, e)
 	if err != nil {
 		return applied{}, err
 	}
 	a, err := applyRelations(ctx, tx, actor, relationChange{
-		workspace: cmd.Workspace, task: cmd.Task, expected: cmd.ExpectedTaskRevision, field: fieldLinks,
+		workspace: cmd.Workspace, task: cmd.Task, expected: cmd.ExpectedTaskRevision, field: fieldLinks, quotation: quote,
 	}, now, func(ctx context.Context, tx Tx, task domain.Task, author domain.Author, now time.Time) (bool, error) {
 		return true, s.attachSourceLink(ctx, tx, task, author, e.URL, origin, now)
 	})
 	if err != nil {
 		return applied{}, err
 	}
-	if edgeErr := s.recordAttachedEvidence(ctx, tx, actor, a, origin, now); edgeErr != nil {
+	if edgeErr := s.recordAttachedEvidence(ctx, tx, actor, a, origin, quote, now); edgeErr != nil {
 		return applied{}, edgeErr
 	}
 	if updateErr := tx.UpdateProposal(ctx, accepted, p.Revision()); updateErr != nil {
@@ -116,7 +126,7 @@ func (s *Service) attachSourceLink(
 }
 
 func (s *Service) recordAttachedEvidence(
-	ctx context.Context, tx Tx, actor Actor, a applied, source domain.SourceOriginID, now time.Time,
+	ctx context.Context, tx Tx, actor Actor, a applied, source domain.SourceOriginID, quotation string, now time.Time,
 ) error {
 	task, entry, err := touchedTask(a)
 	if err != nil {
@@ -130,12 +140,34 @@ func (s *Service) recordAttachedEvidence(
 	if err != nil {
 		return err
 	}
+	field, relation := "", domain.RelationDerived
+	if quotation != "" {
+		field, relation = string(FieldDetails), domain.RelationQuoted
+	}
 	edge, err := domain.NewProvenanceEdge(domain.ProvenanceEdgeRecord{
 		ID: id, WorkspaceID: task.WorkspaceID(), TaskID: task.ID(), SourceOrigin: source,
-		Relation: domain.RelationDerived, Author: author, InputRevision: entry.Before, OutputRevision: entry.After, CreatedAt: now,
+		Field: field, Relation: relation, Author: author,
+		InputRevision: entry.Before, OutputRevision: entry.After, CreatedAt: now,
 	})
 	if err != nil {
 		return errOfThisBuild("record the attached source of task", task.ID().String(), err)
 	}
 	return tx.InsertProvenanceEdge(ctx, edge)
+}
+
+// A reviewer may shorten the displayed extract without introducing text
+// that the source never contained. Preserve the source revision and URL.
+func reviewedQuote(cmd AttachProposal, e Evidence) (string, error) {
+	if cmd.Quote == "" && cmd.EvidenceRevision == 0 {
+		return "", nil
+	}
+	if e.Revision != cmd.EvidenceRevision || e.State != EvidencePresent || !e.ContentRemovedAt.IsZero() || e.URL == "" {
+		return "", domain.Invalid("evidence_revision", domain.ReasonInvalidValue, "review the current evidence and source link")
+	}
+	shown := []rune(e.Body)
+	if strings.TrimSpace(cmd.Quote) == "" || utf8.RuneCountInString(cmd.Quote) > ProposalExcerptLength ||
+		!strings.Contains(string(shown[:min(ProposalExcerptLength, len(shown))]), cmd.Quote) {
+		return "", domain.Invalid("quote", domain.ReasonInvalidValue, "select a verbatim part of the displayed evidence")
+	}
+	return "> " + strings.ReplaceAll(cmd.Quote, "\n", "\n> ") + "\n" + e.URL, nil
 }

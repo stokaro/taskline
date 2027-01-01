@@ -58,6 +58,7 @@ func exportRules() map[string]exportRule {
 		"audit_records":                      {},
 		"capture_proposals":                  {},
 		"change_records":                     {},
+		"assistance_preferences":             {},
 		"attention_preferences":              {},
 		"context_digests":                    {},
 		"digest_admissions":                  {},
@@ -131,7 +132,10 @@ func exportRules() map[string]exportRule {
 // the tables FTS5 keeps it in, which a rebuild makes again from tasks, and
 // model selections that are scoped to the active store generation.
 func derivedTables() []string {
-	return []string{"analysis_cache", "task_search", "task_search_config", "task_search_data", "task_search_docsize", "task_search_idx"}
+	return []string{
+		"analysis_cache", "collection_guides", "task_search", "task_search_config", "task_search_data",
+		"task_search_docsize", "task_search_idx",
+	}
 }
 
 // Manifest sums up an export: the store it came from, the change

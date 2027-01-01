@@ -107,6 +107,23 @@ func TestGatherUsesTheSavedTaskAndRechecksTheRefresh(t *testing.T) {
 	cmd := application.RefreshSource{Workspace: e.ws, Connection: e.conn.ID(), Resource: sourceResource, GatherTask: task, Key: e.key()}
 	_, err = e.svc.RefreshSource(t.Context(), e.actor, cmd)
 	c.Assert(err, qt.IsNil)
+	source := "source/" + e.conn.ID().String()
+	pref := application.SetAssistance{Workspace: e.ws, Key: e.key(), Excluded: []string{source}}
+	changed, err := e.svc.SetAssistance(t.Context(), e.actor, pref)
+	c.Assert(err, qt.IsNil)
+	c.Assert(changed.Affected[0].ID, qt.Equals, e.ws.String())
+	c.Assert(changed.Entity, qt.DeepEquals, application.AssistancePolicy{Workspace: e.ws.String(), Revision: 1, Excluded: []string{source}})
+	c.Assert(scopes().Scopes, qt.HasLen, 0)
+	cmd.Key = e.key()
+	_, err = e.svc.RefreshSource(t.Context(), e.actor, cmd)
+	c.Assert(err, qt.ErrorIs, application.ErrForbidden)
+	pref.Key = e.key()
+	_, err = e.svc.SetAssistance(t.Context(), e.actor, pref)
+	c.Assert(err, qt.ErrorIs, domain.ErrValidation)
+	pref.Expected, pref.Excluded = 1, nil
+	_, err = e.svc.SetAssistance(t.Context(), e.actor, pref)
+	c.Assert(err, qt.IsNil)
+	c.Assert(scopes().Scopes, qt.HasLen, 1)
 	beta := e.createOrg("Beta").ID()
 	_, err = e.assignOrg(e.actor, task, 1, domain.TaskOrganization{Assignment: domain.AssignmentExplicit, ID: beta})
 	c.Assert(err, qt.IsNil)

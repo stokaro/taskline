@@ -56,6 +56,8 @@ final class FakeCore: Sendable {
         var channelRequest: Data?
         var channelContinue: Data?
         var channelList = Data(#"{"channels":[]}"#.utf8)
+        var externalRequests: [Data] = []
+        var externalReply = Data()
         var sourcePlan = Data(#"{"schedules":[]}"#.utf8)
         var proposalAnalysis = Data(#"{"state":"unavailable"}"#.utf8)
         var analysisRequests: [IPC.ProposalAnalysisParams] = []
@@ -173,6 +175,31 @@ final class FakeCore: Sendable {
 
     struct LostReply: Error {}
 
+    private static func sourceMethod(
+        _ method: String, _ params: Data, _ decoder: JSONDecoder, _ state: inout State
+    ) throws -> Data? {
+        switch method {
+        case IPC.Method.assistanceGet.rawValue, IPC.Method.assistanceSet.rawValue,
+            IPC.Method.collectItems.rawValue, IPC.Method.tasksAssist.rawValue:
+            return try assistanceReply(method, params, &state)
+        case IPC.Method.sourcesAdd.rawValue, IPC.Method.sourcesMCP.rawValue:
+            state.externalRequests.append(params)
+            return state.externalReply
+        case IPC.Method.sourcesList.rawValue:
+            let query = try decoder.decode([String: String].self, from: params)
+            guard query.count == 2, query["workspace_id"] == Self.workspace,
+                let id = query["gather_task_id"], state.tasks[id]?.collectionGuide == true
+            else { throw Self.refusal(method, "validation_failed") }
+            state.calls.append(Call(method: method, key: id))
+            return state.sourcePlan
+        case IPC.Method.analysisExcerpt.rawValue:
+            let query = try decoder.decode(IPC.ProposalAnalysisParams.self, from: params)
+            state.analysisRequests.append(query)
+            return state.proposalAnalysis
+        default: return nil
+        }
+    }
+
     /// Applies one request and returns the JSON of its result.
     func handle(_ method: String, _ params: Data) throws -> Data {
         let decoder = JSONDecoder()
@@ -183,6 +210,7 @@ final class FakeCore: Sendable {
             if let result = try Self.searchMethod(method, params, decoder, &state) { return result }
             if let result = try Self.shelfMethod(method, params, decoder, &state) { return result }
             if let result = try Self.referenceMethod(method, params, decoder, &state) { return result }
+            if let result = try Self.sourceMethod(method, params, decoder, &state) { return result }
             switch method {
             case IPC.Method.channelsList.rawValue:
                 let page = try decoder.decode(IPC.ListChannelsParams.self, from: params)
@@ -204,17 +232,6 @@ final class FakeCore: Sendable {
                 let result = IPC.PairChannelResult(
                     channel: channel, code: "synthetic", expiresAt: channel.updatedAt, commitSeq: state.seq)
                 return try JSONEncoder.ipc.encode(result)
-            case IPC.Method.sourcesList.rawValue:
-                let query = try decoder.decode([String: String].self, from: params)
-                guard query.count == 2, query["workspace_id"] == Self.workspace,
-                    let id = query["gather_task_id"], state.tasks[id]?.collectionGuide == true
-                else { throw Self.refusal(method, "validation_failed") }
-                state.calls.append(Call(method: method, key: id))
-                return state.sourcePlan
-            case IPC.Method.analysisExcerpt.rawValue:
-                let query = try decoder.decode(IPC.ProposalAnalysisParams.self, from: params)
-                state.analysisRequests.append(query)
-                return state.proposalAnalysis
             case IPC.Method.attentionGet.rawValue:
                 state.attentionReads.append(try decoder.decode(IPC.GetAttentionParams.self, from: params))
                 return state.attentionRule

@@ -15,7 +15,12 @@ struct CapturePanelView: View {
             CaptureField(
                 surface: .panel, focusRequest: controller.opens,
                 onDraftEdit: { Metrics.captureDraftChanged() },
-                onCapture: { id in controller.captured(id, show: false) })
+                onCapture: { id in
+                    // Still inside AppKit's Return callback. Use the event
+                    // timestamp so the synchronous draft save counts too.
+                    InteractionTrace.start(.capture)?.wait(for: id)
+                    controller.captured(id, show: false)
+                })
             CaptureDestinationView()
             Picker(
                 "Assistance",
@@ -29,7 +34,13 @@ struct CapturePanelView: View {
             .pickerStyle(.segmented)
             .fixedSize()
             .help(Text("Quick Capture remembers this choice for the destination."))
+            .accessibilityHint(Text("Both modes may send this note to an eligible model. Gather also checks sources."))
             .accessibilityIdentifier("capture.panel.assistance")
+            if store.captureAssistance != .off {
+                Text("Both modes may send this note to an eligible model. Gather also checks sources.").font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             let details = store.draftDetails(.panel)
             if !details.isEmpty {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {

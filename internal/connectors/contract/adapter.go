@@ -104,8 +104,10 @@ type Cursor string
 
 // Request asks for one page.
 type Request struct {
-	Source Source
-	Access Access
+	// GatherTask only binds a local CLI reservation. Never serialize this ID to the source.
+	GatherTask domain.TaskID `json:"-"`
+	Source     Source
+	Access     Access
 	// Cursor is where the page starts: the Next of the page before, or
 	// empty for the first page of a scan that has no position yet.
 	Cursor Cursor

@@ -195,6 +195,7 @@ func wireReplies() map[string]string {
 		ipc.MethodAttentionGet: `{"configured":false}`,
 		ipc.MethodAttentionSet: mutationReply("attention", `{"scope":"task","subject_id":"`+wireTask+`","revision":2,
 			"treatment":"digest","recorded_at":"2026-11-27T09:08:00Z"}`),
+		ipc.MethodSourcesMCP: `{"status":{"connected":true,"transport":"http","health":"unchecked","policy":{"tools":[]},"notifications":[]}}`,
 		ipc.MethodSourcesList: `{"connections":[{"id":"` + sourceConnectionID + `","provider":"github","account":"example",
 			"resources":["repo:example/project","repo:example/guide"]}],
 			"schedules":[` + scheduleJSON("") + `,` + scheduleJSON(`,"adaptive_reason":"source_changed"`) + `]}`,
@@ -242,6 +243,20 @@ func TestSourceCommandsOnTheWire(t *testing.T) {
 	matchGolden(c, "wire_sources.golden", h.wireTranscript(w, []line{
 		words("source list"),
 		words("source list --json"),
+		{stdin: `{"endpoint":"https://tools.example.test"}`, args: strings.Fields("source mcp configure " + sourceConnectionID)},
+		{stdin: " ", args: strings.Fields("source mcp configure " + sourceConnectionID)},
+		words("source mcp status " + sourceConnectionID),
+		words("source mcp set " + sourceConnectionID + " fetch read"),
+		words("source mcp set " + sourceConnectionID + " fetch"),
+		words("source mcp trust-current " + sourceConnectionID),
+		words("source mcp login " + sourceConnectionID),
+		words("source mcp refresh " + sourceConnectionID),
+		words("source mcp history " + sourceConnectionID),
+		words("source mcp decline " + sourceConnectionID + " call-id"),
+		words("source mcp approve " + sourceConnectionID + " call-id"),
+		words("source mcp remove " + sourceConnectionID),
+		words("source mcp unsupported " + sourceConnectionID),
+		words("source mcp history " + sourceConnectionID + " --profile-file unused"),
 		words("source runs " + sourceConnectionID + " " + sourceResource),
 		words("source runs " + sourceConnectionID + " " + sourceResource + " --limit 2 --json"),
 		words("source add github example repo:example/project repo:example/guide --capability search,delta"),
@@ -349,6 +364,7 @@ func TestFlowCommandsOnTheWire(t *testing.T) {
 		words("flow suggest " + wireTask + " --model example"),
 		words("flow suggest " + wireTask + " --endpoint https://example.test"),
 		words("analyze " + wireTask + " --model example --endpoint https://example.test"),
+		words("analyze " + wireTask + " --model example --endpoint https://example.test --mcp " + sourceConnectionID),
 		words("analyze " + wireTask + " --model example --endpoint https://example.test --json"),
 		words("analyze " + wireTask + " --model example"),
 		words("analyze " + wireTask + " --endpoint https://example.test"),
@@ -601,7 +617,10 @@ func TestSourceListWithoutASource(t *testing.T) {
 	t.Parallel()
 	c := qt.New(t)
 	h := newHarness(c)
-	h.serveWire(map[string]string{ipc.MethodSourcesList: `{"connections":[],"schedules":[]}`})
+	h.serveWire(map[string]string{
+		ipc.MethodSourcesMCP:  `{"status":{"connected":true,"transport":"http","health":"unchecked","policy":{"tools":[]},"notifications":[]}}`,
+		ipc.MethodSourcesList: `{"connections":[],"schedules":[]}`,
+	})
 	c.Assert(h.ok("source", "list"), qt.Not(qt.Contains), "PROVIDER")
 }
 
@@ -633,7 +652,10 @@ func TestSourceListDistinguishesUnfinishedProcessing(t *testing.T) {
 	c := qt.New(t)
 	h := newHarness(c)
 	schedule := scheduleJSON(`,"last_complete_at":"2026-12-01T10:00:00Z","progress":{"pending_interpretation":2,"blocked":1,"deferred":1}`)
-	h.serveWire(map[string]string{ipc.MethodSourcesList: `{"connections":[],"schedules":[` + schedule + `]}`})
+	h.serveWire(map[string]string{
+		ipc.MethodSourcesMCP:  `{"status":{"connected":true,"transport":"http","health":"unchecked","policy":{"tools":[]},"notifications":[]}}`,
+		ipc.MethodSourcesList: `{"connections":[],"schedules":[` + schedule + `]}`,
+	})
 	got := h.ok("source", "list")
 	for _, want := range []string{
 		"last check 2026-12-01T10:00:00Z", "interpreted never", "reconciled never",
@@ -641,4 +663,19 @@ func TestSourceListDistinguishesUnfinishedProcessing(t *testing.T) {
 	} {
 		c.Assert(got, qt.Contains, want)
 	}
+}
+
+func TestTaskAssistanceUsesExplicitMode(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	h := newHarness(c)
+	const reply = `{"guide":{"items":[{"field":"link","collected":false}],"revision":1},"scopes":[],"requested":0,"incomplete":false}`
+	w := h.serveWire(map[string]string{ipc.MethodCollectItems: reply, ipc.MethodTasksAssist: reply})
+	c.Assert(h.ok("task", "assist", wireTask), qt.Contains, "link")
+	c.Assert(strings.Join(w.take(), ""), qt.Contains, ipc.MethodCollectItems)
+	for _, mode := range []string{"remind", "gather"} {
+		c.Assert(h.ok("task", "assist", wireTask, mode), qt.Contains, "link")
+		c.Assert(strings.Join(w.take(), ""), qt.Contains, mode)
+	}
+	c.Assert(h.fails("task", "assist", wireTask, "auto"), qt.Contains, "choose remind or gather")
 }

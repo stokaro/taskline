@@ -11,7 +11,7 @@ import (
 )
 
 func analyzeCmd(env Env) *cobra.Command {
-	var model, endpoint, reason string
+	var model, endpoint, reason, connection string
 	var asJSON bool
 	cmd := &cobra.Command{
 		Use: "analyze TASK_ID...", Short: "Send selected notes to a configured AI provider and extract one excerpt",
@@ -24,17 +24,21 @@ func analyzeCmd(env Env) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			query := ipc.AnalysisParams{Reanalysis: ipc.ReanalysisReason(reason), WorkspaceID: s.ws, TaskIDs: args, Model: model, Endpoint: endpoint}
+			query := ipc.AnalysisParams{
+				MCP:        connection,
+				Reanalysis: ipc.ReanalysisReason(reason), WorkspaceID: s.ws, TaskIDs: args, Model: model, Endpoint: endpoint,
+			}
 			var result ipc.AnalysisResult
 			if err := s.cl.Call(cmd.Context(), ipc.MethodAnalyzeNotes, query, &result); err != nil {
 				return s.close(err)
 			}
-			if asJSON {
+			if asJSON || connection != "" {
 				return s.close(writeJSON(env.Stdout, result))
 			}
 			return s.close(printAnalysis(env, result))
 		},
 	}
+	cmd.Flags().StringVar(&connection, "mcp", "", "allow one eligible external MCP tool selection using this connection")
 	cmd.Flags().StringVar(&reason, "reanalyze", "", "bypass the cached excerpt for review or model_changed and charge the shared budget")
 	cmd.Flags().StringVar(&model, "model", "", "the registered model name")
 	cmd.Flags().StringVar(&endpoint, "endpoint", "", "the registered HTTPS endpoint or taskline-cli://SOURCE_ID")

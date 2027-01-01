@@ -24,7 +24,7 @@ const (
 func SourceMethods() []string {
 	return []string{
 		MethodSourcesList, MethodSourcesRuns, MethodSourcesSetSchedule, MethodSourcesRefresh, MethodSourcesAdd, MethodSourcesSetToken,
-		MethodSourcesMetrics,
+		MethodSourcesMetrics, MethodSourcesMCP,
 	}
 }
 

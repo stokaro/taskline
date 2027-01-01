@@ -14,12 +14,21 @@ struct SourceCoverageView: View {
     @State private var selected: Scope?
     @State private var loading = false
     @State private var showingMetrics = false
+    @State private var showingAssistance = false
+    @State private var showingMCP = false
     @State private var refresh = 0
     @State private var issue: LocalizedStringKey?
 
     var body: some View {
         Group {
-            if showingMetrics {
+            if showingAssistance {
+                AssistanceSettingsView { showingAssistance = false }
+            } else if showingMCP {
+                MCPSettingsView(connections: overview?.connections ?? []) {
+                    showingMCP = false
+                    Task { await load() }
+                }
+            } else if showingMetrics {
                 ReviewMetricsView { showingMetrics = false }
             } else {
                 coveragePanel
@@ -30,6 +39,7 @@ struct SourceCoverageView: View {
             showingMetrics ? String(localized: "Review and Model Usage") : String(localized: "Source Coverage")
         )
         .task { await load() }
+
     }
 
     private var coveragePanel: some View {
@@ -53,9 +63,21 @@ struct SourceCoverageView: View {
             } else {
                 Spacer()
             }
+            if store.canManageAssistance {
+                HStack {
+                    Button("Note Assistance") { showingAssistance = true }
+                        .accessibilityIdentifier("sources.assistance")
+                    Spacer()
+                }
+            }
             HStack {
                 Button("Refresh") { Task { await load() } }
                     .disabled(loading)
+                if store.canManageMCP {
+                    Button("MCP Connections") { showingMCP = true }
+                        .disabled(loading || overview == nil)
+                        .accessibilityIdentifier("sources.mcp")
+                }
                 Button("Review and Model Usage") { showingMetrics = true }
                     .accessibilityIdentifier("sources.metrics")
                 Spacer()

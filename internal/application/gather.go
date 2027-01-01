@@ -18,11 +18,15 @@ func (s *Service) GatherSources(ctx context.Context, actor Actor, ws domain.Work
 		if _, err := authorize(ctx, tx, ws, actor, domain.ScopeRead); err != nil {
 			return err
 		}
-		detail, err := readTaskDetail(ctx, tx, ws, id)
+		detail, err := gatherNote(ctx, tx, ws, id)
 		if err != nil {
 			return err
 		}
-		return plan.addGatherScopes(ctx, tx, ws, detail.Origins)
+		policy, err := tx.AssistancePolicy(ctx, ws, detail.Task.Task.GroupID())
+		if err != nil {
+			return err
+		}
+		return plan.addGatherScopes(ctx, tx, ws, detail.Origins, policy)
 	})
 	if err != nil {
 		return SourceOverview{}, err
@@ -42,9 +46,16 @@ func checkGatherRefresh(ctx context.Context, tx ReadTx, cmd RefreshSource, scope
 	if cmd.GatherTask.IsZero() {
 		return nil
 	}
-	detail, err := readTaskDetail(ctx, tx, cmd.Workspace, cmd.GatherTask)
+	detail, err := gatherNote(ctx, tx, cmd.Workspace, cmd.GatherTask)
 	if err != nil {
 		return err
+	}
+	policy, err := tx.AssistancePolicy(ctx, cmd.Workspace, detail.Task.Task.GroupID())
+	if err != nil {
+		return err
+	}
+	if !policy.AllowsSource(scope.Connection) {
+		return ErrForbidden
 	}
 	_, err = gatherGrant(ctx, tx, cmd.Workspace, scope, detail.Origins)
 	if errors.Is(err, keyrouting.ErrAcquisitionRefused) {
@@ -53,7 +64,9 @@ func checkGatherRefresh(ctx context.Context, tx ReadTx, cmd RefreshSource, scope
 	return err
 }
 
-func (plan *SourceOverview) addGatherScopes(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, origins domain.NoteOrigins) error {
+func (plan *SourceOverview) addGatherScopes(ctx context.Context, tx ReadTx, ws domain.WorkspaceID,
+	origins domain.NoteOrigins, policy AssistancePolicy,
+) error {
 	schedules, err := tx.SourceSchedules(ctx, ws)
 	if err != nil {
 		return err
@@ -61,7 +74,7 @@ func (plan *SourceOverview) addGatherScopes(ctx context.Context, tx ReadTx, ws d
 	used := map[domain.SourceConnectionID]bool{}
 	for i := range schedules {
 		scope := &schedules[i]
-		if !scope.Enabled {
+		if !scope.Enabled || !policy.AllowsSource(scope.Connection) {
 			continue
 		}
 		grant, routeErr := gatherGrant(ctx, tx, ws, scope, origins)
@@ -86,4 +99,37 @@ func (plan *SourceOverview) addGatherScopes(ctx context.Context, tx ReadTx, ws d
 		plan.Scopes = append(plan.Scopes, SourceScope{Schedule: *scope, Progress: progress, Processing: stage})
 	}
 	return nil
+}
+
+// A group move, new schedule or exclusion while the source was
+// reading must also fence the write of the returned evidence.
+func recheckGatherPage(ctx context.Context, tx ReadTx, cmd CommitSourcePage) error {
+	if cmd.GatherTask.IsZero() {
+		return nil
+	}
+	return recheckGatherScope(ctx, tx, cmd.Workspace, cmd.GatherTask, &SourceSchedule{
+		Connection: cmd.Connection, Resource: cmd.Resource, Capability: cmd.Access.Capability,
+	})
+}
+
+func recheckGatherScope(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, id domain.TaskID, scope *SourceSchedule) error {
+	_, scheduled, err := tx.SourceSchedule(ctx, ws, scope.Connection, scope.Resource)
+	if err != nil {
+		return err
+	}
+	if scheduled {
+		return ErrForbidden
+	}
+	return checkGatherRefresh(ctx, tx, RefreshSource{Workspace: ws, GatherTask: id}, scope)
+}
+
+func gatherNote(ctx context.Context, tx ReadTx, ws domain.WorkspaceID, id domain.TaskID) (TaskDetail, error) {
+	d, err := readTaskDetail(ctx, tx, ws, id)
+	if err != nil {
+		return TaskDetail{}, err
+	}
+	if d.Task.Task.Deleted() {
+		return TaskDetail{}, ErrNotFound
+	}
+	return d, nil
 }

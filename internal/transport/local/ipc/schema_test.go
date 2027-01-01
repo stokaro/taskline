@@ -15,6 +15,7 @@ import (
 
 	qt "github.com/frankban/quicktest"
 
+	"github.com/stokaro/taskline/internal/application"
 	"github.com/stokaro/taskline/internal/domain"
 	"github.com/stokaro/taskline/internal/transport/local/ipc"
 )
@@ -122,6 +123,11 @@ func methods() []method {
 		{ipc.MethodSourcesAdd, reflect.TypeFor[ipc.AddSourceParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodSourcesSetToken, reflect.TypeFor[ipc.SetSourceTokenParams](), reflect.TypeFor[ipc.SourceConnection]()},
 		{ipc.MethodSourcesMetrics, reflect.TypeFor[ipc.SourceMetricsParams](), reflect.TypeFor[ipc.SourceMetricsResult]()},
+		{ipc.MethodSourcesMCP, reflect.TypeFor[ipc.MCPParams](), reflect.TypeFor[ipc.MCPResult]()},
+		{ipc.MethodCollectItems, reflect.TypeFor[ipc.CollectItemsParams](), reflect.TypeFor[ipc.AssistResult]()},
+		{ipc.MethodTasksAssist, reflect.TypeFor[ipc.AssistParams](), reflect.TypeFor[ipc.AssistResult]()},
+		{ipc.MethodAssistanceGet, reflect.TypeFor[ipc.AssistanceParams](), reflect.TypeFor[application.AssistanceSettings]()},
+		{ipc.MethodAssistanceSet, reflect.TypeFor[ipc.SetAssistanceParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodProposalsList, reflect.TypeFor[ipc.ListProposalsParams](), reflect.TypeFor[ipc.ListProposalsResult]()},
 		{ipc.MethodProposalsAccept, reflect.TypeFor[ipc.AcceptProposalParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodProposalsAttach, reflect.TypeFor[ipc.AttachProposalParams](), reflect.TypeFor[ipc.MutationResult]()},
@@ -231,14 +237,25 @@ func patchOf(t reflect.Type) (reflect.Type, bool) {
 	return f.Type, ok
 }
 
-func ref(t reflect.Type) map[string]any { return map[string]any{"$ref": "#/$defs/" + t.Name()} }
+// Managed tools have their own Status, Scope and Event types. Reusing the
+// existing task status, client scope or feed event would change the wire contract.
+func schemaName(t reflect.Type) string {
+	switch t.PkgPath() {
+	case "github.com/stokaro/taskline/internal/connectors/mcpaccess", "github.com/stokaro/taskline/internal/mcptools":
+		return "MCP" + t.Name()
+	default:
+		return t.Name()
+	}
+}
+
+func ref(t reflect.Type) map[string]any { return map[string]any{"$ref": "#/$defs/" + schemaName(t)} }
 
 func (g *generator) define(t reflect.Type, build func() map[string]any) {
-	if _, ok := g.defs[t.Name()]; ok {
+	if _, ok := g.defs[schemaName(t)]; ok {
 		return
 	}
-	g.defs[t.Name()] = nil // Reserve the name; a type may refer to itself.
-	g.defs[t.Name()] = build()
+	g.defs[schemaName(t)] = nil // Reserve the name; a type may refer to itself.
+	g.defs[schemaName(t)] = build()
 }
 
 func (g *generator) object(t reflect.Type) map[string]any {
@@ -428,6 +445,9 @@ func TestSchemaCoversEveryMethodAndResolves(t *testing.T) {
 	c.Assert(string(doc.Defs["VersionReport"]), qt.Not(qt.Contains), closed, qt.Commentf("a later build may add a member"))
 	c.Assert(string(doc.Defs["Status"]), qt.Contains, `"`+string(domain.StatusCanceled)+`"`)
 	c.Assert(string(doc.Defs["TaskSummary"]), qt.Contains, `"canceled_at"`)
+	c.Assert(string(doc.Defs["MCPStatus"]), qt.Contains, `"notifications"`)
+	c.Assert(string(doc.Defs["MCPScope"]), qt.Contains, `"credential"`)
+	c.Assert(string(doc.Defs["MCPEvent"]), qt.Contains, `"classification"`)
 	c.Assert(string(doc.Defs["Task"]), qt.Contains, `"details"`)
 	c.Assert(string(doc.Defs["ReopenTaskParams"]), qt.Contains, `"expected_revision"`, qt.Commentf("embedded members are inlined"))
 	c.Assert(string(doc.Defs["ListTasksParams"]), qt.Contains, `"uniqueItems": true`)

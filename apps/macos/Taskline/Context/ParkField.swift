@@ -61,7 +61,11 @@ struct ParkField: View {
     }
 
     private func save() {
-        Task { await editor.save(with: park) }
+        let timing = InteractionTrace.start(.park)
+        Task {
+            await editor.save(with: park)
+            if editor.phase == .saved { timing?.finish() }
+        }
     }
 }
 

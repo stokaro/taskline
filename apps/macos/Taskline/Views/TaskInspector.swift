@@ -127,17 +127,53 @@ private struct TaskFields: View {
 }
 
 private struct CollectionGuideSection: View {
+    private struct GuideKey: Equatable {
+        let id: String
+        let revision: Int64
+        let running: Bool
+        let preferences: Int
+    }
+    @State private var guide: IPC.Guide?
     let task: IPC.TaskSummary
     @Environment(TaskStore.self) private var store
 
     var body: some View {
         let references = store.references(of: task.id)
         Section("Information to Collect") {
-            item("Source Link", collected: references?.links.contains { $0.kind != .taskReference })
-            item("Assignee", collected: references?.contacts.contains { $0.role == .assignee })
-            item("Deadline", collected: task.deadline.kind != .noDeadline)
+            if let guide, guide.revision == task.revision {
+                if guide.runID != nil { Text("Model Checklist").font(.caption).foregroundStyle(.secondary) }
+                ForEach(guide.items, id: \.field) { field in
+                    item(title(field.field), collected: field.collected)
+                }
+            } else {
+                item("Source Link", collected: references?.links.contains { $0.kind != .taskReference })
+                item("Assignee", collected: references?.contacts.contains { $0.role == .assignee })
+                item("Deadline", collected: task.deadline.kind != .noDeadline)
+            }
         }
         .accessibilityIdentifier("inspector.collectionGuide")
+        .task(
+            id: GuideKey(
+                id: task.id, revision: task.revision, running: store.isGathering(task.id),
+                preferences: store.assistanceVersion)
+        ) {
+            guide = nil
+            let current = try? await store.collectionItems(for: task.id)
+            if !Task.isCancelled { guide = current }
+        }
+    }
+
+    private func title(_ field: String) -> LocalizedStringKey {
+        switch field {
+        case "thread": "Conversation Link"
+        case "issue": "Issue Link"
+        case "document": "Document Link"
+        case "assignee": "Assignee"
+        case "requester": "Requester"
+        case "deadline": "Deadline"
+        case "decision": "Decision Details"
+        default: "Source Link"
+        }
     }
 
     private func item(_ title: LocalizedStringKey, collected: Bool?) -> some View {

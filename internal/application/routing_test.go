@@ -214,8 +214,12 @@ func (e *env) addProvider(org domain.OrganizationID, engine domain.AcquisitionEn
 	if engine == domain.EngineAgentCLI {
 		caps = []domain.AcquisitionCapability{domain.CapabilitySearch, domain.CapabilityModelAssisted}
 	}
+	host := "work-laptop"
+	if engine == domain.EngineAPI {
+		host = "local"
+	}
 	p, err := domain.CreateSourceAccessProfile(domain.NewSourceAccessProfile{
-		ID: pid, WorkspaceID: e.ws, Engine: engine, Host: "work-laptop", SourceIdentity: "dev@acme.example",
+		ID: pid, WorkspaceID: e.ws, Engine: engine, Host: host, SourceIdentity: "dev@acme.example",
 		Organization: org, Capabilities: caps, At: at, By: e.actor.Principal,
 	})
 	e.c.Assert(err, qt.IsNil)

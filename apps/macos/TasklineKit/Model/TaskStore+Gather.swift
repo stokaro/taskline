@@ -57,12 +57,28 @@ extension TaskStore {
     /// The outbox calls this only after the core confirms creation. The
     /// scheduler owns any refresh another request may already share.
     public func gather(_ id: String) {
+        startAssistance(id, mode: .gather)
+    }
+
+    func startAssistance(_ id: String, mode: Assistance) {
         guard let loop, !loop.isCancelled, gathering[id] == nil else { return }
+        if canAssist, mode == .gather {
+            if attemptedGather.count >= 32 {
+                attemptedGather.removeAll()
+                recentAssistance.removeAll()
+            }
+            attemptedGather.insert(id)
+            recentAssistance[id] = nil
+        }
         gathering[id] = Task { [weak self] in
             guard let self else { return }
             defer { self.gathering[id] = nil }
             do {
-                guard let plan = try await sourceOverview(gathering: id) else { return }
+                if canAssist {
+                    try await assistSavedNote(id, mode: mode)
+                    return
+                }
+                guard mode == .gather, let plan = try await sourceOverview(gathering: id) else { return }
                 var requested: [IPC.SourceSchedule] = []
                 var firstError: (any Error)?
                 for scope in plan.schedules {
@@ -93,11 +109,17 @@ extension TaskStore {
 
     /// Recheck scheduler state only. A slower or deferred collection
     /// stays visible and can be inspected later without queuing a retry.
-    private func followGather(_ id: String, requested: [IPC.SourceSchedule]) async throws {
+    func followGather(_ id: String, requested: [IPC.SourceSchedule], worker: (any CoreCalling)? = nil) async throws {
+        let connection: any CoreCalling
+        if let worker {
+            connection = worker
+        } else {
+            connection = try await settingsSession()
+        }
         for _ in 0..<6 {
             try Task.checkCancellation()
             guard let task = tasks[id], task.collectionGuide == true,
-                let plan = try await sourceOverview(gathering: id)
+                let plan = try await sourceOverview(using: connection, gathering: id)
             else { return }
             let active = plan.schedules.contains { scope in
                 includesSource(scope.connectionID, forGroup: task.groupID)
@@ -168,8 +190,9 @@ extension TaskStore {
     ) {
         guard let plan = try await sourceOverview(gathering: task.id) else { return ([], .incomplete) }
         let eligible = plan.schedules.filter { includesSource($0.connectionID, forGroup: task.groupID) }
-        let coverage = Self.gatherCoverage(eligible)
-        guard !eligible.isEmpty else { return ([], coverage) }
+        let selection = try await gatherSelection(task, schedules: eligible)
+        let coverage = selection.coverage
+        guard !selection.scopes.isEmpty else { return ([], coverage) }
         let words = Self.terms(task.title + " " + (details(of: task.id) ?? ""))
         var matches: [IPC.ListedProposal] = []
         var cursor: String?
@@ -178,8 +201,7 @@ extension TaskStore {
             guard let page = try await pendingProposals(after: cursor) else { return (matches, .incomplete) }
             for item in page.proposals {
                 guard let source = item.source.connectionID, includesSource(source, forGroup: task.groupID),
-                    eligible.contains(where: { $0.connectionID == source && $0.resource == item.source.resource }
-                    ),
+                    selection.scopes.contains(SelectedScope(connection: source, resource: item.source.resource)),
                     item.candidate?.taskID == nil || item.candidate?.taskID == task.id
                 else { continue }
                 let text = item.evidence.title + " " + (item.evidence.excerpt ?? "")
@@ -194,6 +216,39 @@ extension TaskStore {
             cursor = last.id
         }
         return (matches, coverage)
+    }
+
+    private struct SelectedScope: Hashable {
+        let connection: String
+        let resource: String
+    }
+
+    private func gatherSelection(
+        _ task: IPC.TaskSummary, schedules: [IPC.SourceSchedule]
+    ) async throws -> (scopes: Set<SelectedScope>, coverage: GatherCoverage) {
+        guard canAssist else {
+            return (
+                Set(schedules.map { SelectedScope(connection: $0.connectionID, resource: $0.resource) }),
+                Self.gatherCoverage(schedules)
+            )
+        }
+        let current = try await readAssistance(task.id)
+        guard current.guide.revision == task.revision else { return ([], .incomplete) }
+        let eligible = current.scopes.filter { includesSource($0.connectionID, forGroup: current.guide.groupID) }
+        let scopes = Set(eligible.map { SelectedScope(connection: $0.connectionID, resource: $0.resource) })
+        guard !scopes.isEmpty else { return ([], .noSources) }
+        let tracked = schedules.filter {
+            scopes.contains(SelectedScope(connection: $0.connectionID, resource: $0.resource))
+        }
+        let coverage = Self.gatherCoverage(tracked)
+        if coverage == .pending { return (scopes, .pending) }
+        if attemptedGather.contains(task.id) || eligible.contains(where: { !$0.scheduled }) {
+            guard let run = recentAssistance[task.id], run.guide.revision == task.revision,
+                !run.incomplete, run.requested == run.scopes.count, Set(eligible) == Set(run.scopes)
+            else { return (scopes, .incomplete) }
+        }
+        if tracked.count != eligible.filter({ $0.scheduled }).count { return (scopes, .incomplete) }
+        return (scopes, tracked.isEmpty ? .checked : coverage)
     }
 
     static func terms(_ text: String) -> Set<String> {

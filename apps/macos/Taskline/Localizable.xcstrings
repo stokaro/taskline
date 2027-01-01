@@ -1,6 +1,26 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "No more saved changes in this view. Source coverage is incomplete." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Других сохранённых изменений в этом списке нет. Источники проверены не полностью."
+          }
+        }
+      }
+    },
+    "No conflicting values in the saved evidence." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В сохранённых данных нет противоречий."
+          }
+        }
+      }
+    },
     "Follow-up closed after a matching reply." : {
       "localizations" : {
         "ru" : {
@@ -17,6 +37,856 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ожидание завершено после отметки о выполнении в источнике."
+          }
+        }
+      }
+    },
+    "Related Evidence Available" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Есть связанные материалы"
+          }
+        }
+      }
+    },
+    "Both modes may send this note to an eligible model. Gather also checks sources." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оба режима могут отправить заметку разрешённой модели. Режим сбора также проверяет источники."
+          }
+        }
+      }
+    },
+    "Note Assistance" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Помощь с заметками"
+          }
+        }
+      }
+    },
+    "Each request checks organization, availability and budget. Gather tries up to 12 resources." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перед запросом проверяются организация, доступ и бюджет. Сбор проверяет до 12 ресурсов."
+          }
+        }
+      }
+    },
+    "Excluding a connection stops new requests for this group. Scheduled checks continue independently." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Исключение подключения останавливает новые запросы для этой группы. Проверки по расписанию продолжаются."
+          }
+        }
+      }
+    },
+    "Could Not Load Assistance Settings" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось загрузить настройки помощи"
+          }
+        }
+      }
+    },
+    "Model API receives the saved note and checklist instructions." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "API модели получает сохранённую заметку и инструкции к списку."
+          }
+        }
+      }
+    },
+    "The source gets the account and window. The CLI reads new titles and bodies." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Источник получает учётную запись и период. Профиль CLI читает новые заголовки и тексты."
+          }
+        }
+      }
+    },
+    "MCP receives the account, resource, time window and item limit." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MCP получает учётную запись, ресурс, период и лимит записей."
+          }
+        }
+      }
+    },
+    "Source API receives a request for the configured resource and time range." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "API источника получает запрос на выбранный ресурс и период."
+          }
+        }
+      }
+    },
+    "Model Checklist" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Список от модели"
+          }
+        }
+      }
+    },
+    "Conversation Link" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ссылка на переписку"
+          }
+        }
+      }
+    },
+    "Issue Link" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ссылка на тикет"
+          }
+        }
+      }
+    },
+    "Document Link" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ссылка на документ"
+          }
+        }
+      }
+    },
+    "Decision Details" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подробности решения"
+          }
+        }
+      }
+    },
+    "Quote in Task Details" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Цитата в описании задачи"
+          }
+        }
+      }
+    },
+    "Verbatim Excerpt" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Точная цитата"
+          }
+        }
+      }
+    },
+    "Attach Link and Quote" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Прикрепить ссылку и цитату"
+          }
+        }
+      }
+    },
+    "Stop Note Assistance" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Остановить помощь с заметкой"
+          }
+        }
+      }
+    },
+    "Checking Note…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверка заметки…"
+          }
+        }
+      }
+    },
+    "Retry" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Повторить"
+          }
+        }
+      }
+    },
+    "Ready" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Готово"
+          }
+        }
+      }
+    },
+    "Not checked yet" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ещё не проверено"
+          }
+        }
+      }
+    },
+    "Unavailable" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Недоступно"
+          }
+        }
+      }
+    },
+    "Not configured" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не настроено"
+          }
+        }
+      }
+    },
+    "Disconnected" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отключено"
+          }
+        }
+      }
+    },
+    "Authorization failed" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ошибка авторизации"
+          }
+        }
+      }
+    },
+    "Authorization required" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Требуется авторизация"
+          }
+        }
+      }
+    },
+    "Enter your OAuth client details" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Введите данные клиента OAuth"
+          }
+        }
+      }
+    },
+    "Catalog" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Каталог"
+          }
+        }
+      }
+    },
+    "Server annotation" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Аннотация сервера"
+          }
+        }
+      }
+    },
+    "Your setting" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваша настройка"
+          }
+        }
+      }
+    },
+    "Server permissions changed" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разрешения сервера изменились"
+          }
+        }
+      }
+    },
+    "Incompatible tool parameters" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Несовместимые параметры инструмента"
+          }
+        }
+      }
+    },
+    "Removed from catalog" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Исключено из каталога"
+          }
+        }
+      }
+    },
+    "Added" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавлено"
+          }
+        }
+      }
+    },
+    "Changed" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изменено"
+          }
+        }
+      }
+    },
+    "Removed" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалено"
+          }
+        }
+      }
+    },
+    "Permission changed" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разрешение изменилось"
+          }
+        }
+      }
+    },
+    "Scheduled collection needs a Slack or Jira window tool. Other connections are for model runs." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для сбора по расписанию нужен инструмент Slack или Jira с выборкой по времени. Другие подключения доступны при анализе моделью."
+          }
+        }
+      }
+    },
+    "Last error: %@" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Последняя ошибка: %@"
+          }
+        }
+      }
+    },
+    "Authorized" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Доступ разрешён"
+          }
+        }
+      }
+    },
+    "MCP action failed. Check the configuration and access." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Операция MCP не удалась. Проверьте настройки и доступ."
+          }
+        }
+      }
+    },
+    "Add an MCP connection" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавьте подключение MCP"
+          }
+        }
+      }
+    },
+    "Disconnect this server and erase local credentials?" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отключить сервер и удалить локальные учётные данные?"
+          }
+        }
+      }
+    },
+    "Allow automatic use of all current tools?" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разрешить автоматически использовать все доступные сейчас инструменты?"
+          }
+        }
+      }
+    },
+    "Treat Current Tools as Read" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разрешить чтение всеми текущими инструментами"
+          }
+        }
+      }
+    },
+    "MCP Connections" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подключения MCP"
+          }
+        }
+      }
+    },
+    "Connection" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подключение"
+          }
+        }
+      }
+    },
+    "Add Connection" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавить подключение"
+          }
+        }
+      }
+    },
+    "Disconnect" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отключить"
+          }
+        }
+      }
+    },
+    "Vetted package version" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверенная версия пакета"
+          }
+        }
+      }
+    },
+    "Package pin unverified" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Версия пакета не проверена"
+          }
+        }
+      }
+    },
+    "Configure" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Настроить"
+          }
+        }
+      }
+    },
+    "Reload Status" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обновить статус"
+          }
+        }
+      }
+    },
+    "Authorize" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Авторизовать"
+          }
+        }
+      }
+    },
+    "Check Tools" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверить инструменты"
+          }
+        }
+      }
+    },
+    "Review Write" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверить запись"
+          }
+        }
+      }
+    },
+    "Outcome unknown for %@. Check the server before retrying." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Результат %@ неизвестен. Проверьте сервер перед повторной попыткой."
+          }
+        }
+      }
+    },
+    "Tool Definition Changes" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изменения описаний инструментов"
+          }
+        }
+      }
+    },
+    "No longer available" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Больше недоступно"
+          }
+        }
+      }
+    },
+    "Permission" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разрешение"
+          }
+        }
+      }
+    },
+    "Read" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Чтение"
+          }
+        }
+      }
+    },
+    "Write" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запись"
+          }
+        }
+      }
+    },
+    "Decline" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отклонить"
+          }
+        }
+      }
+    },
+    "Approve Exact Arguments" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Одобрить с указанными аргументами"
+          }
+        }
+      }
+    },
+    "Account" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Учётная запись"
+          }
+        }
+      }
+    },
+    "Resource" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ресурс"
+          }
+        }
+      }
+    },
+    "Register the source first. Configure its server and credentials separately." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сначала добавьте источник. Сервер и учётные данные настраиваются отдельно."
+          }
+        }
+      }
+    },
+    "Could not register this source. Check the provider, account and resource." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось добавить источник. Проверьте поставщика, учётную запись и ресурс."
+          }
+        }
+      }
+    },
+    "Configure MCP" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Настроить MCP"
+          }
+        }
+      }
+    },
+    "Transport" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Транспорт"
+          }
+        }
+      }
+    },
+    "HTTPS endpoint" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Адрес HTTPS"
+          }
+        }
+      }
+    },
+    "OAuth client ID (optional)" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ID клиента OAuth (необязательно)"
+          }
+        }
+      }
+    },
+    "OAuth issuer" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сервер авторизации OAuth"
+          }
+        }
+      }
+    },
+    "Client secret (optional)" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Секрет клиента (необязательно)"
+          }
+        }
+      }
+    },
+    "Callback port (optional)" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Порт обратного вызова (необязательно)"
+          }
+        }
+      }
+    },
+    "Executable path" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Путь к программе"
+          }
+        }
+      }
+    },
+    "Working directory" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Рабочая папка"
+          }
+        }
+      }
+    },
+    "Arguments as a JSON array" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Аргументы в виде массива JSON"
+          }
+        }
+      }
+    },
+    "Environment as a JSON array" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Переменные окружения в виде массива JSON"
+          }
+        }
+      }
+    },
+    "Collection tool (optional)" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Инструмент сбора (необязательно)"
+          }
+        }
+      }
+    },
+    "Only run a trusted program. Pass credentials as environment entries such as NAME=value." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запускайте только доверенные программы. Передавайте учётные данные через переменные окружения вида NAME=value."
+          }
+        }
+      }
+    },
+    "Saving replaces the private configuration. Stored secrets are never displayed." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохранение заменит конфигурацию подключения. Сохранённые секреты не отображаются."
+          }
+        }
+      }
+    },
+    "Check the settings and try again." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверьте настройки и повторите попытку."
           }
         }
       }

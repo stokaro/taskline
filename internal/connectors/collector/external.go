@@ -12,6 +12,7 @@ import (
 	"github.com/stokaro/taskline/internal/application"
 	"github.com/stokaro/taskline/internal/connectors/contract"
 	"github.com/stokaro/taskline/internal/connectors/jira"
+	"github.com/stokaro/taskline/internal/connectors/mcpaccess"
 	"github.com/stokaro/taskline/internal/connectors/slack"
 	"github.com/stokaro/taskline/internal/domain"
 	"github.com/stokaro/taskline/internal/platform/installedcli"
@@ -95,10 +96,18 @@ func CheckProfile(data []byte, conn domain.SourceConnection) error {
 	return nil
 }
 
+// ManagedExternal routes MCP acquisition through the same local registry
+// and permission checks as model requests. Old pinned-only profiles retain
+// their stricter behavior until the owner configures this connection.
+func ManagedExternal(keys contract.SecretStore, svc *application.Service, manager *mcpaccess.Manager) contract.Adapter {
+	return &external{keys: keys, engine: domain.EngineMCP, svc: svc, managed: manager}
+}
+
 type external struct {
-	keys   contract.SecretStore
-	engine domain.AcquisitionEngine
-	svc    *application.Service
+	managed *mcpaccess.Manager
+	keys    contract.SecretStore
+	engine  domain.AcquisitionEngine
+	svc     *application.Service
 }
 
 // External reads a single pinned tool through the existing collector. For
@@ -139,6 +148,16 @@ func (a *external) Acquire(ctx context.Context, r contract.Request) (contract.Pa
 		r.Access.Capability != m.Capabilities[0] || len(a.URLPrefixes(r.Source)) == 0 || r.Limit > m.MaxPage {
 		return contract.Page{}, contract.Fail(contract.ClassAccessDenied, nil)
 	}
+	if a.managed != nil {
+		raw, managedErr := a.managed.Collect(ctx, r)
+		if !errors.Is(managedErr, mcpaccess.ErrUnconfigured) {
+			return a.collected(r, raw, managedErr)
+		}
+	}
+	return a.pinned(ctx, r, m)
+}
+
+func (a *external) pinned(ctx context.Context, r contract.Request, m contract.Manifest) (contract.Page, error) {
 	ref, err := contract.SecretRef(r.Source.Connection, "profile")
 	if err != nil {
 		return contract.Page{}, contract.Fail(contract.ClassMalformed, err)
@@ -169,7 +188,7 @@ func (a *external) fetch(ctx context.Context, r contract.Request, p externalProf
 	if err != nil || p.CLI == nil || len(page.Items) == 0 {
 		return page, err
 	}
-	return a.selectItems(ctx, r.Source, p, page, observations)
+	return a.selectItems(ctx, r, p, page, observations)
 }
 
 func (p *externalProfile) read(ctx context.Context, r contract.Request) ([]byte, error) {
@@ -269,4 +288,15 @@ func LoadInferenceProfile(ctx context.Context, keys contract.SecretStore, conn d
 	}
 	id, err := domain.ParseCredentialID(p.Budget)
 	return InferenceProfile{CLI: *p.CLI, Budget: id}, err
+}
+
+func (a *external) collected(r contract.Request, raw []byte, err error) (contract.Page, error) {
+	if errors.Is(err, mcpaccess.ErrUnavailable) {
+		return contract.Page{}, contract.Fail(contract.ClassUnavailable, nil)
+	}
+	if err != nil {
+		return contract.Page{}, contract.Fail(contract.ClassNeedsUserAction, nil)
+	}
+	page, _, err := decodeExternal(raw, r, a.URLPrefixes(r.Source))
+	return page, err
 }

@@ -68,7 +68,7 @@ func inspectHTTPVersion(
 			out, err = Inspection{}, errors.New("could not close the MCP session")
 		}
 	}()
-	return describeSession(ctx, session, call)
+	return transport.describeSession(ctx, session, call)
 }
 
 type inspectionHTTPTransport struct {
@@ -81,7 +81,7 @@ func (t *inspectionHTTPTransport) RoundTrip(req *http.Request) (*http.Response, 
 	if err != nil {
 		return nil, err
 	}
-	if res.StatusCode == http.StatusUnauthorized {
+	if res.StatusCode == http.StatusUnauthorized || res.StatusCode == http.StatusForbidden {
 		t.authorizationRequired.Store(true)
 	}
 	if res.ContentLength > maxInspectionResponse {

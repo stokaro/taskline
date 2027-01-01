@@ -6,6 +6,10 @@
   SourceMetrics 6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b
 < {"pending":0,"accepted":2,"dismissed":0,"associations":0,"separations":0,"changes_seen":0,"deferred":0,"suppressed":0,"reminder_occurrences":0,"review_commands":0,"acquisition_attempts":0,"acquisition_charged":0,"analysis_attempts":1,"analysis_charged":31,"unmeasured_attempts":1,"open_reservations":0,"analysis_usage":{"measured":0,"measured_tokens":0,"estimated":1,"estimated_tokens":31,"unavailable":0,"unavailable_charged":0,"open":0,"reserved_tokens":0}}
 
+> sources.mcp {"workspace_id":"6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b","connection_id":"cccccccc-0000-4000-8000-000000000001","action":"status"}
+  GetSourceConnection 6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b cccccccc-0000-4000-8000-000000000001
+< {"status":{"connected":false,"health":"unavailable","policy":{"version":0,"tools":[]},"notifications":[],"sequence":0}}
+
 > sources.runs {"workspace_id":"6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b","connection_id":"cccccccc-0000-4000-8000-000000000001","resource":"repo:example/project"}
   ListSourceRuns {Workspace:6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b Connection:cccccccc-0000-4000-8000-000000000001 Resource:repo:example/project Limit:50}
 < {"runs":[{"id":"","connection_id":"","resource":"","occurrence_revision":0,"occurrence_slot":"","trigger":"","attempt":0,"state":"","started_at":"0001-01-01T00:00:00Z","lease_until":"0001-01-01T00:00:00Z","pages":0,"changes":0}]}
@@ -36,7 +40,7 @@
 < {"outcome":"applied","command":"AcceptProposal","commit_seq":7,"affected":[]}
 
 > proposals.attach {"workspace_id":"6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b","idempotency_key":"aaaaaaaa-0000-4000-8000-000000000001","id":"cccccccc-0000-4000-8000-000000000001","expected_revision":3,"task_id":"bbbbbbbb-0000-4000-8000-000000000001","expected_task_revision":5}
-  AttachProposal {Workspace:6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b Key:aaaaaaaa-0000-4000-8000-000000000001 ID:cccccccc-0000-4000-8000-000000000001 ExpectedRevision:3 Task:bbbbbbbb-0000-4000-8000-000000000001 ExpectedTaskRevision:5}
+  AttachProposal {Quote: EvidenceRevision:0 Workspace:6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b Key:aaaaaaaa-0000-4000-8000-000000000001 ID:cccccccc-0000-4000-8000-000000000001 ExpectedRevision:3 Task:bbbbbbbb-0000-4000-8000-000000000001 ExpectedTaskRevision:5}
 < {"outcome":"applied","command":"AttachProposal","commit_seq":7,"affected":[]}
 
 > proposals.dismiss {"workspace_id":"6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b","idempotency_key":"aaaaaaaa-0000-4000-8000-000000000001","id":"cccccccc-0000-4000-8000-000000000001","expected_revision":3}
@@ -114,15 +118,15 @@
 < {"runs":[{"connection_id":"","resource":"","version":3,"evidence_id":"","revision":0,"proof":{"version":0,"rule_hash":"","input_hash":"","event_id":"","evidence_id":"","connection_id":"","resource":"","effect":"","steps":[]},"outcome":"","observed_at":"0001-01-01T00:00:00Z"}]}
 
 > flows.suggest {"workspace_id":"6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b","task_ids":["bbbbbbbb-0000-4000-8000-000000000001"],"model":"example","endpoint":"https://example.test/v1"}
-  SuggestFlow {Reanalysis: Workspace:6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b Tasks:[bbbbbbbb-0000-4000-8000-000000000001] Proposal:{ID: Revision:0 EvidenceRevision:0 ContextRevision:0} Principal:0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d Model:example Endpoint:https://example.test/v1}
+  SuggestFlow {MCP: ToolContent: Reanalysis: Workspace:6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b Tasks:[bbbbbbbb-0000-4000-8000-000000000001] Proposal:{ID: Revision:0 EvidenceRevision:0 ContextRevision:0} Principal:0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d Model:example Endpoint:https://example.test/v1}
 < {"failure":"unavailable","attempts":0,"charged_tokens":0}
 
 > analysis.excerpt {"workspace_id":"6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b","task_ids":["bbbbbbbb-0000-4000-8000-000000000001"],"model":"example","endpoint":"https://example.test/v1"}
-  AnalyzeNotes {Reanalysis: Workspace:6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b Tasks:[bbbbbbbb-0000-4000-8000-000000000001] Proposal:{ID: Revision:0 EvidenceRevision:0 ContextRevision:0} Principal:0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d Model:example Endpoint:https://example.test/v1}
+  AnalyzeNotes {MCP: ToolContent: Reanalysis: Workspace:6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b Tasks:[bbbbbbbb-0000-4000-8000-000000000001] Proposal:{ID: Revision:0 EvidenceRevision:0 ContextRevision:0} Principal:0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d Model:example Endpoint:https://example.test/v1}
 < {"state":"excerpt","excerpt":"Due Friday","attempts":0,"charged_tokens":0}
 
 > analysis.excerpt {"workspace_id":"6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b","task_ids":["bbbbbbbb-0000-4000-8000-000000000001"],"reanalysis":"model_changed","model":"example","endpoint":"https://example.test/v1"}
-  AnalyzeNotes {Reanalysis:model_changed Workspace:6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b Tasks:[bbbbbbbb-0000-4000-8000-000000000001] Proposal:{ID: Revision:0 EvidenceRevision:0 ContextRevision:0} Principal:0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d Model:example Endpoint:https://example.test/v1}
+  AnalyzeNotes {MCP: ToolContent: Reanalysis:model_changed Workspace:6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b Tasks:[bbbbbbbb-0000-4000-8000-000000000001] Proposal:{ID: Revision:0 EvidenceRevision:0 ContextRevision:0} Principal:0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d Model:example Endpoint:https://example.test/v1}
 < {"state":"excerpt","excerpt":"Due Friday","attempts":0,"charged_tokens":0}
 
 > tasks.merge {"workspace_id":"6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b","idempotency_key":"aaaaaaaa-0000-4000-8000-000000000001","id":"cccccccc-0000-4000-8000-000000000001","expected_revision":3,"member_id":"bbbbbbbb-0000-4000-8000-000000000001","member_revision":1,"member_plan":"plan","keep_canonical":true}
@@ -178,7 +182,7 @@
 < {"outcome":"applied","command":"MarkContextSeen","commit_seq":7,"affected":[]}
 
 > analysis.excerpt {"workspace_id":"6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b","task_ids":[],"model":"example","endpoint":"https://example.test","proposal_id":"cccccccc-0000-4000-8000-000000000001","proposal_revision":1,"evidence_revision":2}
-  AnalyzeNotes {Reanalysis: Workspace:6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b Tasks:[] Proposal:{ID:cccccccc-0000-4000-8000-000000000001 Revision:1 EvidenceRevision:2 ContextRevision:0} Principal:0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d Model:example Endpoint:https://example.test}
+  AnalyzeNotes {MCP: ToolContent: Reanalysis: Workspace:6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b Tasks:[] Proposal:{ID:cccccccc-0000-4000-8000-000000000001 Revision:1 EvidenceRevision:2 ContextRevision:0} Principal:0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d Model:example Endpoint:https://example.test}
 < {"state":"excerpt","excerpt":"Due Friday","attempts":0,"charged_tokens":0}
 
 > context_items.record {"workspace_id":"6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b","idempotency_key":"aaaaaaaa-0000-4000-8000-000000000001","task_id":"bbbbbbbb-0000-4000-8000-000000000001","statement":{"kind":"decision","state":"current","text":"Keep the task open","keep_field":"status","task_revision":4,"evidence":[{"evidence_id":"cccccccc-0000-4000-8000-000000000001","revision":2}]}}

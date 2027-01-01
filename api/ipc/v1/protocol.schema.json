@@ -500,6 +500,10 @@
           "minimum": 1,
           "type": "integer"
         },
+        "mcp_connection_id": {
+          "format": "uuid",
+          "type": "string"
+        },
         "model": {
           "maxLength": 200,
           "minLength": 1,
@@ -542,6 +546,9 @@
         "attempts": {
           "type": "integer"
         },
+        "call_id": {
+          "type": "string"
+        },
         "charged_tokens": {
           "type": "integer"
         },
@@ -563,6 +570,10 @@
           "maxLength": 320,
           "type": "string"
         },
+        "mcp_connection_id": {
+          "format": "uuid",
+          "type": "string"
+        },
         "next_retry_at": {
           "format": "date-time",
           "type": "string"
@@ -572,6 +583,10 @@
           "type": "string"
         },
         "run_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "source_organization_id": {
           "format": "uuid",
           "type": "string"
         },
@@ -643,6 +658,165 @@
       ],
       "type": "string"
     },
+    "AssistParams": {
+      "additionalProperties": false,
+      "properties": {
+        "exclude_sources": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "mode": {
+          "type": "string"
+        },
+        "task_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "task_id",
+        "mode"
+      ],
+      "type": "object"
+    },
+    "AssistResult": {
+      "properties": {
+        "guide": {
+          "$ref": "#/$defs/CollectionGuide"
+        },
+        "incomplete": {
+          "type": "boolean"
+        },
+        "requested": {
+          "type": "integer"
+        },
+        "scopes": {
+          "items": {
+            "$ref": "#/$defs/AssistScope"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "guide",
+        "scopes",
+        "requested",
+        "incomplete"
+      ],
+      "type": "object"
+    },
+    "AssistScope": {
+      "properties": {
+        "capability": {
+          "type": "string"
+        },
+        "connection_id": {
+          "type": "string"
+        },
+        "resource": {
+          "type": "string"
+        },
+        "scheduled": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "connection_id",
+        "resource",
+        "capability",
+        "scheduled"
+      ],
+      "type": "object"
+    },
+    "AssistanceOption": {
+      "properties": {
+        "engine": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "organization_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "engine"
+      ],
+      "type": "object"
+    },
+    "AssistanceParams": {
+      "additionalProperties": false,
+      "properties": {
+        "group_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id"
+      ],
+      "type": "object"
+    },
+    "AssistancePolicy": {
+      "properties": {
+        "excluded": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "group_id": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "integer"
+        },
+        "workspace_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "revision",
+        "excluded"
+      ],
+      "type": "object"
+    },
+    "AssistanceSettings": {
+      "properties": {
+        "options": {
+          "items": {
+            "$ref": "#/$defs/AssistanceOption"
+          },
+          "type": "array"
+        },
+        "policy": {
+          "$ref": "#/$defs/AssistancePolicy"
+        }
+      },
+      "required": [
+        "policy",
+        "options"
+      ],
+      "type": "object"
+    },
     "AssociateProposalParams": {
       "additionalProperties": false,
       "properties": {
@@ -684,6 +858,10 @@
     "AttachProposalParams": {
       "additionalProperties": false,
       "properties": {
+        "evidence_revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
         "expected_revision": {
           "minimum": 1,
           "type": "integer"
@@ -698,6 +876,10 @@
         },
         "idempotency_key": {
           "format": "uuid",
+          "type": "string"
+        },
+        "quote": {
+          "maxLength": 500,
           "type": "string"
         },
         "task_id": {
@@ -1451,6 +1633,63 @@
         "secret_unavailable"
       ],
       "type": "string"
+    },
+    "CollectItem": {
+      "properties": {
+        "collected": {
+          "type": "boolean"
+        },
+        "field": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "field",
+        "collected"
+      ],
+      "type": "object"
+    },
+    "CollectItemsParams": {
+      "additionalProperties": false,
+      "properties": {
+        "task_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "task_id"
+      ],
+      "type": "object"
+    },
+    "CollectionGuide": {
+      "properties": {
+        "group_id": {
+          "type": "string"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/CollectItem"
+          },
+          "type": "array"
+        },
+        "revision": {
+          "type": "integer"
+        },
+        "run_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "revision",
+        "items"
+      ],
+      "type": "object"
     },
     "CompleteTaskParams": {
       "additionalProperties": false,
@@ -4423,6 +4662,256 @@
       ],
       "type": "object"
     },
+    "MCPCall": {
+      "properties": {
+        "arguments": {
+          "type": "string"
+        },
+        "classification": {
+          "type": "string"
+        },
+        "definition_sha256": {
+          "type": "string"
+        },
+        "generation": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "scope": {
+          "$ref": "#/$defs/MCPScope"
+        },
+        "state": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "classification",
+        "arguments",
+        "definition_sha256",
+        "generation",
+        "scope",
+        "state"
+      ],
+      "type": "object"
+    },
+    "MCPEvent": {
+      "properties": {
+        "change": {
+          "type": "string"
+        },
+        "classification": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "change",
+        "classification"
+      ],
+      "type": "object"
+    },
+    "MCPHints": {
+      "properties": {
+        "destructive": {
+          "type": "boolean"
+        },
+        "explicit_write": {
+          "type": "boolean"
+        },
+        "read_only": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "MCPParams": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "call_id": {
+          "type": "string"
+        },
+        "classification": {
+          "type": "string"
+        },
+        "connection_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "profile": {
+          "type": "string"
+        },
+        "tool": {
+          "type": "string"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "connection_id",
+        "action"
+      ],
+      "type": "object"
+    },
+    "MCPPermission": {
+      "properties": {
+        "classification": {
+          "type": "string"
+        },
+        "definition_sha256": {
+          "type": "string"
+        },
+        "hints": {
+          "$ref": "#/$defs/MCPHints"
+        },
+        "missing": {
+          "type": "boolean"
+        },
+        "name": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "definition_sha256",
+        "classification",
+        "source",
+        "hints"
+      ],
+      "type": "object"
+    },
+    "MCPPolicy": {
+      "properties": {
+        "tools": {
+          "items": {
+            "$ref": "#/$defs/MCPPermission"
+          },
+          "type": "array"
+        },
+        "version": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "version",
+        "tools"
+      ],
+      "type": "object"
+    },
+    "MCPResult": {
+      "properties": {
+        "authorization_url": {
+          "type": "string"
+        },
+        "history": {
+          "items": {
+            "$ref": "#/$defs/MCPCall"
+          },
+          "type": "array"
+        },
+        "status": {
+          "$ref": "#/$defs/MCPStatus"
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "type": "object"
+    },
+    "MCPScope": {
+      "properties": {
+        "credential": {
+          "type": "string"
+        },
+        "inputs": {
+          "type": "string"
+        },
+        "run": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "run",
+        "credential",
+        "inputs"
+      ],
+      "type": "object"
+    },
+    "MCPStatus": {
+      "properties": {
+        "authorized": {
+          "type": "boolean"
+        },
+        "collect_tool": {
+          "type": "string"
+        },
+        "connected": {
+          "type": "boolean"
+        },
+        "health": {
+          "type": "string"
+        },
+        "last_error": {
+          "type": "string"
+        },
+        "notifications": {
+          "items": {
+            "$ref": "#/$defs/MCPEvent"
+          },
+          "type": "array"
+        },
+        "pinned": {
+          "type": "boolean"
+        },
+        "policy": {
+          "$ref": "#/$defs/MCPPolicy"
+        },
+        "protocol": {
+          "type": "string"
+        },
+        "sequence": {
+          "type": "integer"
+        },
+        "server_version": {
+          "type": "string"
+        },
+        "transport": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "connected",
+        "health",
+        "policy",
+        "notifications",
+        "sequence"
+      ],
+      "type": "object"
+    },
     "MarkContextSeenParams": {
       "additionalProperties": false,
       "properties": {
@@ -4572,6 +5061,9 @@
         },
         "affected_truncated": {
           "type": "boolean"
+        },
+        "assistance": {
+          "$ref": "#/$defs/AssistancePolicy"
         },
         "attention": {
           "$ref": "#/$defs/AttentionRule"
@@ -6310,6 +6802,42 @@
       "required": [
         "build_id",
         "pid"
+      ],
+      "type": "object"
+    },
+    "SetAssistanceParams": {
+      "additionalProperties": false,
+      "properties": {
+        "excluded": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 1024,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "expected_revision": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "group_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "idempotency_key",
+        "expected_revision",
+        "excluded"
       ],
       "type": "object"
     },
@@ -8386,6 +8914,14 @@
         "params": "#/$defs/AnalysisParams",
         "result": "#/$defs/AnalysisResult"
       },
+      "assistance.get": {
+        "params": "#/$defs/AssistanceParams",
+        "result": "#/$defs/AssistanceSettings"
+      },
+      "assistance.set": {
+        "params": "#/$defs/SetAssistanceParams",
+        "result": "#/$defs/MutationResult"
+      },
       "attention.get": {
         "params": "#/$defs/GetAttentionParams",
         "result": "#/$defs/GetAttentionResult"
@@ -8465,6 +9001,10 @@
       "clients.set_scopes": {
         "params": "#/$defs/SetClientScopesParams",
         "result": "#/$defs/Client"
+      },
+      "collect_items.list": {
+        "params": "#/$defs/CollectItemsParams",
+        "result": "#/$defs/AssistResult"
       },
       "contacts.create": {
         "params": "#/$defs/CreateContactParams",
@@ -8702,6 +9242,10 @@
         "params": "#/$defs/ListSourcesParams",
         "result": "#/$defs/ListSourcesResult"
       },
+      "sources.mcp": {
+        "params": "#/$defs/MCPParams",
+        "result": "#/$defs/MCPResult"
+      },
       "sources.metrics": {
         "params": "#/$defs/SourceMetricsParams",
         "result": "#/$defs/ReviewMetrics"
@@ -8745,6 +9289,10 @@
       "tasks.assign_organization": {
         "params": "#/$defs/AssignTaskOrganizationParams",
         "result": "#/$defs/MutationResult"
+      },
+      "tasks.assist": {
+        "params": "#/$defs/AssistParams",
+        "result": "#/$defs/AssistResult"
       },
       "tasks.cancel": {
         "params": "#/$defs/ChangeTaskParams",

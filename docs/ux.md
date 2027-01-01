@@ -79,6 +79,9 @@ Goal: the user writes one or two lines and Taskline does the legwork of collecti
 - Progress shows as a small indicator on the task row with Cancel. A finished Gather does not interrupt the user with a notification unless they asked for one.
 - Assistance never opens a dialog on the capture path. The task is saved first. Choosing Gather for a task or as a group's default is the consent: Gather uses every key, source, CLI profile and MCP connection that the credential rules allow for the task, including ones added later, with no approval step. Settings lists, per group, what Gather uses and what data each receives, and the user can exclude any of them there with immediate effect. Each organization's settings have a switch, off by default, "Personal sources may receive this organization's notes"; while it is off, Gather sends that organization's notes to no personal connector, CLI profile or MCP connection. Through the CLI and MCP, `tasks_assist` starts Gather the same way.
 
+In **Source Coverage → Note Assistance**, choose Inbox or a group. Each row describes the data sent to its API key, source account, CLI profile or MCP connection. Turning a row off cancels the active private request for that destination and excludes it from later runs. Independently queued scheduled scans keep their own budgets. With a saved note open, **Quote in Task Details** allows shortening an excerpt. **Attach Link and Quote** accepts only text that still matches the reviewed evidence. **Dismiss** records a decision on the proposal.
+
+
 ## 6. Accessibility and localization
 
 - Every control has an accessibility label, value, traits and a stable identifier. Custom views expose the same accessibility actions as their pointer gestures (complete, snooze, pin, move).

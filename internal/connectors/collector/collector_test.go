@@ -498,3 +498,36 @@ func TestAJobIsRoutedFirst(t *testing.T) {
 		c.Check(e.core.reads, qt.Equals, 0, qt.Commentf("%s", name))
 	}
 }
+
+// Use the same routed fake profile until the simulated exclusion. Only
+// this test double detaches the task from the underlying fixture store.
+type gatherAccess struct {
+	*core
+	task domain.TaskID
+}
+
+func (g *gatherAccess) RouteAcquisition(ctx context.Context, actor application.Actor,
+	q application.RouteAcquisition,
+) (keyrouting.AcquisitionGrant, error) {
+	if !q.Gathering || !slices.Equal(q.Tasks, []domain.TaskID{g.task}) || len(g.commits) != 0 {
+		return keyrouting.AcquisitionGrant{}, errBroken
+	}
+	q.Tasks, q.Gathering = nil, false
+	return g.Service.RouteAcquisition(ctx, actor, q)
+}
+
+func TestGatherReauthorizesEachPage(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := newEnv(c, fake.Config{})
+	e.put(3)
+	id := parse(c, domain.ParseTaskID, "0c000000-0000-4000-8000-000000000001")
+	e.job.GatherTask = id
+	e.cfg.Core = &gatherAccess{core: e.core, task: id}
+	e.cfg.PageLimit = 1
+	_, err := e.scan(c)
+	c.Assert(err, qt.ErrorIs, errBroken)
+	c.Assert(e.source.Requests(), qt.Equals, 1)
+	c.Assert(e.core.commits, qt.HasLen, 1)
+	c.Assert(e.core.commits[0].GatherTask, qt.Equals, id)
+}

@@ -1,6 +1,6 @@
 # Release and operations
 
-Status: implementation plan. The repository currently supplies specifications and planning validation, not a compiled application, deployed service or executed application test suite. Updated 2026-11-25.
+Updated 2026-12-30. Phase 1 uses the [local source build](../CONTRIBUTING.md). Later distribution channels and server operations remain plans.
 
 ## 1. Distribution and operating modes
 
@@ -106,4 +106,6 @@ For data corruption or a failed migration: pause affected writes, preserve curre
 
 ## 10. Evidence supplied now
 
-Current work provides the roadmap, contracts, issue backlog and plan-validation scripts. The release pipeline, native binaries, database migrator, provider probes, signed artifacts and automated application suites described here are future implementation tasks. Repository documentation validation does not certify any of those runtime behaviors. Each phase release must attach its actual evidence before its milestone is closed.
+The supported desktop target is Apple Silicon (arm64) on macOS 26.0 or later. CI tests the minimum OS separately. Each fast and full native check runs `scripts/native-xcode.sh verify-release`. It compares the pre-signing helper to two builds from empty Go caches, builds the Release app, checks signatures, versions, deployment targets and arm64 slices, then copies the signed bundle to a temporary Applications directory. From that installation the probe starts its own core, captures a task, backs up and exports the store. It stages a second copy, checks that the installed task survives replacement, adds another task, restores the backup offline and compares task identity, contents and export digest after restart.
+
+CI retains the `source-build` artifact for 14 days. Archive its `source-build.json` with the corresponding CI run and tree at release time. It records the toolchain, hardware model, tested OS, supported target, schema, signing mode and executable hashes. Only the helper before signing is tested for byte reproducibility. Signed hashes identify this build. The replacement uses the same revision. Historical data upgrades run separately in the SQLite suite. The probe never launches the personal Release GUI or writes to the user's Applications folder. UI automation, notifications, recovery faults and reference measurements have their own [acceptance gates](quality-and-testing.md).

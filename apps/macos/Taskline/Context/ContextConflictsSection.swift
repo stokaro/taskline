@@ -10,6 +10,14 @@ struct ContextConflictsSection: View {
     @State private var saving: String?
     @State private var issue: String?
 
+    init(rows: [IPC.ContextConflict], more: Bool, initiallyExpanded: Bool = false, refresh: @escaping () async -> Void)
+    {
+        self.rows = rows
+        self.more = more
+        self.refresh = refresh
+        _expanded = State(initialValue: initiallyExpanded)
+    }
+
     var body: some View {
         SectionDisclosure(title: "Source Changes to Review", identifier: "context.conflicts", expanded: $expanded) {
             ForEach(rows, content: conflict)

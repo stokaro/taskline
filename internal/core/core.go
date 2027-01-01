@@ -27,6 +27,7 @@ import (
 	"github.com/stokaro/taskline/internal/connectors/gmail"
 	"github.com/stokaro/taskline/internal/connectors/jira"
 	"github.com/stokaro/taskline/internal/connectors/linear"
+	"github.com/stokaro/taskline/internal/connectors/mcpaccess"
 	"github.com/stokaro/taskline/internal/connectors/slack"
 	"github.com/stokaro/taskline/internal/domain"
 	"github.com/stokaro/taskline/internal/platform/buildinfo"
@@ -74,6 +75,7 @@ var ErrAlreadyRunning = errx.NewSentinel("a core is already running")
 
 // Options configures [ServeLocal].
 type Options struct {
+	managed *mcpaccess.Manager
 	Paths   config.Paths
 	BuildID string
 	// Version is the application version; audit records keep it with
@@ -276,9 +278,7 @@ func serve(ctx context.Context, opts Options, ep *runtime.Endpoint) (target stri
 		Store: appStore, Clock: opts.Clock, IDs: opts.IDs, Lineage: info.AuthorityLineage, Tokens: tokenFiles{paths: opts.Paths},
 		Logger: log, Version: opts.Version, BuildID: opts.BuildID, Zones: zones, Publisher: hub,
 	}
-	if opts.Secrets != nil {
-		cfg.Secrets = credentialSecrets{store: opts.Secrets, scope: info.StoreID}
-	}
+	opts.bindSecrets(&cfg, info.StoreID)
 	svc := application.New(cfg)
 	// The rules of a zone may have changed since the last start; while the
 	// pass runs, connections still get the starting answer. So do they
@@ -321,6 +321,7 @@ func serve(ctx context.Context, opts Options, ep *runtime.Endpoint) (target stri
 	opts.ChannelSecrets = channelStore(opts)
 	chans := channelRunner(opts, svc, info.Owner)
 	wake := make(chan struct{}, 1)
+	analyzer := opts.analyzer(svc, info.StoreID)
 	srv := local.NewServer(local.Config{
 		Service: svc,
 		Actor:   application.Actor{Principal: info.Owner},
@@ -341,8 +342,11 @@ func serve(ctx context.Context, opts Options, ep *runtime.Endpoint) (target stri
 		// so the channels methods and the runner use one secret store.
 		ChannelSecrets: channelControl(chans),
 		SourceTokens:   sourceTokenWriter(opts.Secrets),
+		MCP:            opts.managed,
 		SourceWake:     wake,
-		Analysis:       newNoteAnalyzer(svc, opts.Secrets, info.StoreID),
+		Analysis:       analyzer,
+		Assistant:      &noteAssistant{noteAnalyzer: analyzer, opts: opts},
+		MCPCheck:       analyzer.checkExternal,
 	})
 	log.InfoContext(ctx, "serving", slog.String("socket", ep.Socket), slog.String("store_id", info.StoreID))
 	if opts.Ready != nil {
@@ -762,7 +766,7 @@ func sourceAdapters(opts Options, svc *application.Service) (collector.Adapters,
 	}
 	keys := connectorSecrets(opts.Secrets)
 	return contract.NewRegistry(github.New(keys, nil), gmail.New(keys, nil), jira.New(keys, nil), linear.New(keys, nil),
-		slack.New(keys, nil), collector.External(keys, domain.EngineMCP, svc),
+		slack.New(keys, nil), collector.ManagedExternal(keys, svc, opts.managed),
 		collector.External(keys, domain.EngineAgentCLI, svc))
 }
 
@@ -781,4 +785,11 @@ func startSources(
 	}
 	sources.wake = wake
 	return runSources(application.WithRequestID(ctx, boot+"-0-sources"), sources), nil
+}
+
+func (opts *Options) bindSecrets(cfg *application.Config, storeID string) {
+	if opts.Secrets != nil {
+		cfg.Secrets = credentialSecrets{store: opts.Secrets, scope: storeID}
+		opts.managed = mcpaccess.New(connectorSecrets(opts.Secrets))
+	}
 }

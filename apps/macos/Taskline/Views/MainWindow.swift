@@ -177,7 +177,7 @@ private struct TaskListPane: View {
                         } else {
                             ForEach(entries) { entry in
                                 let row = entry.row
-                                TaskRowView(row: row)
+                                TaskRowView(row: row, reviewsSources: list == .filter(.inbox) && search.isEmpty)
                                     .accessibilityActions {
                                         if model.canMove(row.id, by: -1) {
                                             Button("Move Up") { model.move(row.id, by: -1) }

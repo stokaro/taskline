@@ -244,6 +244,8 @@ Set a schedule with `taskline source schedule CONNECTION_ID RESOURCE --every 1h 
 Use `taskline source refresh CONNECTION_ID RESOURCE` to request a run.
 `taskline proposal list` shows pending proposals and their evidence. Pass the reviewed revision to `taskline proposal accept ID --revision N` or `taskline proposal dismiss ID --revision N`.
 
+The local owner manages a registered MCP identity with [`sources.mcp`](mcp-connections.md). The action selects configure, status, login, refresh, set, history, approve, decline or remove. Only configure takes a base64-encoded private profile. History and login return private data. A registered MCP client cannot call this method, even with admin scope. For task excerpts the owner can pass `mcp_connection_id` to `analysis.excerpt` to request one external tool selection.
+
 The owner can use `sources.add` to register a connection and its acquisition profile together. A replay keeps both IDs. Set the connector token separately with `sources.set_token`, which returns connection metadata. These methods require admin scope.
 
 For GitHub.com, register the stable numeric ID of the account that owns the token. Add `--organization ID` for an organization source. This example uses a synthetic account and repository.
@@ -346,11 +348,18 @@ For each purpose the first three token amounts add up to the budget charge. Canc
 
 ### Gather and context review
 
-Quick Capture remembers Off, Remind or Gather per destination. Gather becomes eligible after the helper acknowledges task creation. The native client asks `sources.list` for a plan using `gather_task_id`. It filters excluded connections and requests up to twelve ordinary scheduler refreshes. The command layer rechecks the saved note's current origins at enqueue time. Cancelling stops further requests. A queued scan may serve several callers and continues under its existing budget. The source receives the scope and time window. Task title and details stay local during matching. A committed refresh wakes the existing scheduler. Pending wake requests coalesce. A refused or replayed request cannot wake it, and the next pass still observes cadence, backoff and quota limits. After submitting a batch, the app checks scheduler state up to six times at two-second intervals. The inspector re-reads proposals when that wait ends. It distinguishes missing connections, ongoing work and incomplete coverage. Use Refresh to read later results without starting another scan.
+Quick Capture remembers Off, Remind or Gather per destination. The outbox first commits the task and receives its ID. On a new connection, the native app requests `tasks.assist` with that ID, the workspace and the mode. Older helpers can still plan scheduled refreshes through `sources.list` with `gather_task_id`. The app passes forward any local exclusions. Closing the assistance connection cancels the private request without closing the main write connection.
 
-The inspector can review up to five matches from the first hundred pending proposals. It uses exact task matches and shared terms of at least four characters within eligible connection/resource pairs. Refresh the view after collection. Attachment requires an explicit decision at the displayed task and proposal revisions. Relevance is heuristic. Source settings expose pause, resume, manual refresh, adaptive intervals and per-destination exclusions.
+`collect_items.list` and the read-only MCP tool `collect_items_list` return checklist fields, completion, task revision and eligible connection/resource pairs. They never call a model. The MCP tool `tasks_assist` requires write scope. It may request an eligible scheduled refresh. A delegated caller cannot launch a private profile or spend an owner's model key. Only the local owner may call `assistance.get` and `assistance.set`. The latter replaces the group's exclusions with an idempotency key and the observed revision (zero for a new policy). Omit the group for Inbox. Entries identify a source connection or model key as `source/<id>` or `key/<id>`.
+
+Gather considers up to twelve scopes with an eight-second total request budget. A retry continues past attempted scopes within the same helper session. A scheduled scope joins its existing queue under normal quota and backoff limits. The client can follow progress for six two-second intervals. A queued scan may serve several callers and survives cancellation. A private unscheduled read gets up to two pages in two seconds. A paused scope is skipped. Account, resource, window and limit go to the source. A CLI selector can also receive new source titles and bodies. The note can reach an eligible checklist model separately. Incomplete results, a missing source and pending work have distinct inspector states.
+
+The inspector reviews up to five matches from the first hundred pending proposals. It uses exact task matches and shared terms of at least four characters locally, within eligible connection/resource pairs. Refresh reads later results without starting another scan. Attachment requires an explicit decision at the displayed task and proposal revisions. The optional IPC `proposals.attach` pair `quote` and `evidence_revision` requires a verbatim substring of the visible excerpt and a live source URL. The command appends the attributed quotation and records the link and provenance together. Dismissal leaves the task unchanged. Relevance is heuristic.
 
 ```sh
+taskline task assist TASK_ID
+taskline task assist TASK_ID remind
+taskline task assist TASK_ID gather
 taskline source list --gather-task TASK_ID --json
 taskline source refresh CONNECTION_ID RESOURCE --gather-task TASK_ID
 taskline context changes --task TASK_ID

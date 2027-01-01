@@ -455,12 +455,13 @@ type MutationResult struct {
 	Proposal       *Proposal       `json:"proposal,omitzero"`
 	SourceSchedule *SourceSchedule `json:"source_schedule,omitzero"`
 	// SourceConnection is the metadata registered by sources.add.
-	SourceConnection *SourceConnection          `json:"source_connection,omitzero"`
-	Flow             *FlowSelection             `json:"flow,omitzero"`
-	ContextItem      *ContextItem               `json:"context_item,omitzero"`
-	Review           *ReviewCondition           `json:"review,omitzero"`
-	Attention        *application.AttentionRule `json:"attention,omitzero"`
-	ContextSeen      *ContextSeen               `json:"context_seen,omitzero"`
+	SourceConnection *SourceConnection             `json:"source_connection,omitzero"`
+	Flow             *FlowSelection                `json:"flow,omitzero"`
+	ContextItem      *ContextItem                  `json:"context_item,omitzero"`
+	Review           *ReviewCondition              `json:"review,omitzero"`
+	Assistance       *application.AssistancePolicy `json:"assistance,omitzero"`
+	Attention        *application.AttentionRule    `json:"attention,omitzero"`
+	ContextSeen      *ContextSeen                  `json:"context_seen,omitzero"`
 	// Refetch lists what to read again after an already_applied outcome.
 	Refetch []Ref `json:"refetch,omitzero"`
 	// StaleState is, with the outcome stale_action, the state that made

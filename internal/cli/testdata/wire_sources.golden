@@ -59,6 +59,192 @@ $ taskline source list --json
 }
 exit 0
 
+$ taskline source mcp configure 0d8bcce3-3789-4dad-a51d-c5ec8b0b0281
+> sources.mcp {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","connection_id":"0d8bcce3-3789-4dad-a51d-c5ec8b0b0281","action":"configure","profile":"eyJlbmRwb2ludCI6Imh0dHBzOi8vdG9vbHMuZXhhbXBsZS50ZXN0In0"}
+{
+  "status": {
+    "connected": true,
+    "transport": "http",
+    "health": "unchecked",
+    "policy": {
+      "version": 0,
+      "tools": []
+    },
+    "notifications": [],
+    "sequence": 0
+  }
+}
+exit 0
+
+$ taskline source mcp configure 0d8bcce3-3789-4dad-a51d-c5ec8b0b0281
+! taskline: the token is empty: pass it on standard input or name its file with --token-file
+exit 1
+
+$ taskline source mcp status 0d8bcce3-3789-4dad-a51d-c5ec8b0b0281
+> sources.mcp {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","connection_id":"0d8bcce3-3789-4dad-a51d-c5ec8b0b0281","action":"status"}
+{
+  "status": {
+    "connected": true,
+    "transport": "http",
+    "health": "unchecked",
+    "policy": {
+      "version": 0,
+      "tools": []
+    },
+    "notifications": [],
+    "sequence": 0
+  }
+}
+exit 0
+
+$ taskline source mcp set 0d8bcce3-3789-4dad-a51d-c5ec8b0b0281 fetch read
+> sources.mcp {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","connection_id":"0d8bcce3-3789-4dad-a51d-c5ec8b0b0281","action":"set","tool":"fetch","classification":"read"}
+{
+  "status": {
+    "connected": true,
+    "transport": "http",
+    "health": "unchecked",
+    "policy": {
+      "version": 0,
+      "tools": []
+    },
+    "notifications": [],
+    "sequence": 0
+  }
+}
+exit 0
+
+$ taskline source mcp set 0d8bcce3-3789-4dad-a51d-c5ec8b0b0281 fetch
+! taskline: unexpected arguments for set
+exit 1
+
+$ taskline source mcp trust-current 0d8bcce3-3789-4dad-a51d-c5ec8b0b0281
+> sources.mcp {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","connection_id":"0d8bcce3-3789-4dad-a51d-c5ec8b0b0281","action":"set","tool":"*","classification":"read"}
+{
+  "status": {
+    "connected": true,
+    "transport": "http",
+    "health": "unchecked",
+    "policy": {
+      "version": 0,
+      "tools": []
+    },
+    "notifications": [],
+    "sequence": 0
+  }
+}
+exit 0
+
+$ taskline source mcp login 0d8bcce3-3789-4dad-a51d-c5ec8b0b0281
+> sources.mcp {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","connection_id":"0d8bcce3-3789-4dad-a51d-c5ec8b0b0281","action":"login"}
+{
+  "status": {
+    "connected": true,
+    "transport": "http",
+    "health": "unchecked",
+    "policy": {
+      "version": 0,
+      "tools": []
+    },
+    "notifications": [],
+    "sequence": 0
+  }
+}
+exit 0
+
+$ taskline source mcp refresh 0d8bcce3-3789-4dad-a51d-c5ec8b0b0281
+> sources.mcp {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","connection_id":"0d8bcce3-3789-4dad-a51d-c5ec8b0b0281","action":"refresh"}
+{
+  "status": {
+    "connected": true,
+    "transport": "http",
+    "health": "unchecked",
+    "policy": {
+      "version": 0,
+      "tools": []
+    },
+    "notifications": [],
+    "sequence": 0
+  }
+}
+exit 0
+
+$ taskline source mcp history 0d8bcce3-3789-4dad-a51d-c5ec8b0b0281
+> sources.mcp {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","connection_id":"0d8bcce3-3789-4dad-a51d-c5ec8b0b0281","action":"history"}
+{
+  "status": {
+    "connected": true,
+    "transport": "http",
+    "health": "unchecked",
+    "policy": {
+      "version": 0,
+      "tools": []
+    },
+    "notifications": [],
+    "sequence": 0
+  }
+}
+exit 0
+
+$ taskline source mcp decline 0d8bcce3-3789-4dad-a51d-c5ec8b0b0281 call-id
+> sources.mcp {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","connection_id":"0d8bcce3-3789-4dad-a51d-c5ec8b0b0281","action":"decline","call_id":"call-id"}
+{
+  "status": {
+    "connected": true,
+    "transport": "http",
+    "health": "unchecked",
+    "policy": {
+      "version": 0,
+      "tools": []
+    },
+    "notifications": [],
+    "sequence": 0
+  }
+}
+exit 0
+
+$ taskline source mcp approve 0d8bcce3-3789-4dad-a51d-c5ec8b0b0281 call-id
+> sources.mcp {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","connection_id":"0d8bcce3-3789-4dad-a51d-c5ec8b0b0281","action":"approve","call_id":"call-id"}
+{
+  "status": {
+    "connected": true,
+    "transport": "http",
+    "health": "unchecked",
+    "policy": {
+      "version": 0,
+      "tools": []
+    },
+    "notifications": [],
+    "sequence": 0
+  }
+}
+exit 0
+
+$ taskline source mcp remove 0d8bcce3-3789-4dad-a51d-c5ec8b0b0281
+> sources.mcp {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","connection_id":"0d8bcce3-3789-4dad-a51d-c5ec8b0b0281","action":"remove"}
+{
+  "status": {
+    "connected": true,
+    "transport": "http",
+    "health": "unchecked",
+    "policy": {
+      "version": 0,
+      "tools": []
+    },
+    "notifications": [],
+    "sequence": 0
+  }
+}
+exit 0
+
+$ taskline source mcp unsupported 0d8bcce3-3789-4dad-a51d-c5ec8b0b0281
+! taskline: unknown MCP action
+exit 1
+
+$ taskline source mcp history 0d8bcce3-3789-4dad-a51d-c5ec8b0b0281 --profile-file unused
+! taskline: unexpected arguments for history
+exit 1
+
 $ taskline source runs 0d8bcce3-3789-4dad-a51d-c5ec8b0b0281 repo:example/project
 > sources.runs {"workspace_id":"7a1c0000-0000-4000-8000-000000000002","connection_id":"0d8bcce3-3789-4dad-a51d-c5ec8b0b0281","resource":"repo:example/project","limit":50}
 STARTED               TRIGGER    STATE   COVERAGE  CHANGES  FAILURE

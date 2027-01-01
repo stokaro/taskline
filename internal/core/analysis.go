@@ -9,6 +9,7 @@ import (
 
 	"github.com/stokaro/taskline/internal/ai/inference"
 	"github.com/stokaro/taskline/internal/application"
+	"github.com/stokaro/taskline/internal/connectors/mcpaccess"
 	"github.com/stokaro/taskline/internal/domain"
 	"github.com/stokaro/taskline/internal/keyrouting"
 	"github.com/stokaro/taskline/internal/secrets"
@@ -33,6 +34,7 @@ func checkCallCost(cost int64, budget string) error {
 }
 
 type noteAnalyzer struct {
+	manager    *mcpaccess.Manager
 	svc        *application.Service
 	dispatcher *dispatcher
 }
@@ -46,6 +48,15 @@ func newNoteAnalyzer(svc *application.Service, store secrets.Store, storeID stri
 }
 
 func (a noteAnalyzer) AnalyzeNotes(
+	ctx context.Context, actor application.Actor, query application.RouteTasks,
+) (out ipc.AnalysisResult, err error) {
+	if !query.MCP.IsZero() {
+		return a.analyzeWithTools(ctx, actor, query)
+	}
+	return a.analyzeSelected(ctx, actor, query)
+}
+
+func (a noteAnalyzer) analyzeSelected(
 	ctx context.Context, actor application.Actor, query application.RouteTasks,
 ) (out ipc.AnalysisResult, err error) {
 	route, err := a.svc.RouteTasks(ctx, actor, query)
@@ -216,4 +227,10 @@ func checkedSelection(resp inference.Response, notes []keyrouting.Note) (applica
 	return application.AnalysisSelection{
 		NoteIndex: index, Start: start, End: start + len(quote), Confidence: answer.Confidence,
 	}, true
+}
+
+func (opts *Options) analyzer(svc *application.Service, id string) noteAnalyzer {
+	a := newNoteAnalyzer(svc, opts.Secrets, id)
+	a.manager = opts.managed
+	return a
 }

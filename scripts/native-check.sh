@@ -7,10 +7,11 @@
 #
 #   fast  darwin/arm64 build and tests with cgo, the helper build-info check,
 #         project generation, the Xcode build, the Swift linters, the String
-#         Catalog check and unit tests under Thread Sanitizer. Never takes
+#         Catalog check, unit tests under Thread Sanitizer, helper reproducibility
+#         and isolated Release installation and recovery. Never takes
 #         over the keyboard or mouse.
 #   full  fast plus the Address Sanitizer pass, notification integration,
-#         performance measurements and the helper reproducibility check.
+#         and performance measurements.
 #         Used at checkpoints and weekly.
 #   ui    XCUITest and accessibility audits. CI runs them in the native-ui
 #         job; run on a Mac in use, they take over its keyboard and mouse.
@@ -128,7 +129,8 @@ describe() {
 }
 
 # Reuse only a successful record for the same tree, mode and toolchain.
-if [[ -f $evidence ]]; then
+# Only a new run counts as a second reference observation.
+if [[ -f $evidence && ${NATIVE_REMEASURE:-0} != 1 ]]; then
 	reuse=$(
 		python3 -I - "$evidence" "$go_version" "$xcode" "$macos" "$local_config_hash" "$go_env_hash" <<'PY'
 import json, sys
@@ -262,11 +264,11 @@ fast | full)
 	run_step swift-lint xcode_lanes lint
 	run_step string-catalog xcode_lanes strings
 	run_step xcode-unit-tsan xcode_lanes unit-tsan
+	run_step source-build xcode_lanes verify-release
 	if [[ $mode == full ]]; then
 		run_step xcode-unit-asan xcode_lanes unit-asan
 		run_step notifications xcode_lanes notifications
 		run_step xcode-performance xcode_lanes performance
-		run_step helper-repro xcode_lanes helper-repro
 	fi
 	;;
 ui) run_step xcode-ui xcode_lanes ui ;;

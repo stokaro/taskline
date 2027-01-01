@@ -283,3 +283,29 @@ func TestContextResumeTool(t *testing.T) {
 	}})
 	c.Assert(calls, qt.HasLen, 2)
 }
+
+func fakeGuide(method, task, mode string) ipc.AssistResult {
+	var out ipc.AssistResult
+	if task == ctxTask {
+		out.Guide.Revision = 2
+	}
+	if method == ipc.MethodTasksAssist && mode == "gather" {
+		out.Requested = 1
+	}
+	return out
+}
+
+func TestAssistToolsUseBoundWorkspaceAndNormalizeTheTask(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	methods := append(slices.Clone(readWrite), ipc.MethodCollectItems, ipc.MethodTasksAssist)
+	b := start(c, contextCore(c, methods))
+	args := map[string]any{"task_id": strings.ToUpper(ctxTask)}
+	read := ok[ipc.AssistResult](c, b, mcp.ToolCollectItemsList, args)
+	c.Assert(int(read.Guide.Revision), qt.Equals, 2)
+	c.Assert(read.Requested, qt.Equals, 0)
+	args["mode"] = "gather"
+	gather := ok[ipc.AssistResult](c, b, mcp.ToolTasksAssist, args)
+	c.Assert(int(gather.Guide.Revision), qt.Equals, 2)
+	c.Assert(gather.Requested, qt.Equals, 1)
+}

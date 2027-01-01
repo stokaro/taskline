@@ -70,7 +70,7 @@ func clientMethods(scopes domain.Scopes) []string {
 			ipc.MethodChangesSubscribe, ipc.MethodOrganizationsList, ipc.MethodGroupsList, ipc.MethodContactsList,
 			ipc.MethodContactsGet, ipc.MethodContextGet, ipc.MethodContextRecent, ipc.MethodAlertsList,
 			ipc.MethodSourcesList, ipc.MethodSourcesRuns, ipc.MethodProposalsList, ipc.MethodContextItemsGet, ipc.MethodContextItemsList,
-			ipc.MethodReviewsList, ipc.MethodContextChanges)
+			ipc.MethodReviewsList, ipc.MethodContextChanges, ipc.MethodCollectItems)
 	}
 	// Creating and renaming organizations, creating, editing and moving
 	// groups, and moving tasks and assigning their organizations are
@@ -98,7 +98,7 @@ func clientMethods(scopes domain.Scopes) []string {
 			ipc.MethodSourcesRefresh, ipc.MethodProposalsAccept, ipc.MethodProposalsAttach, ipc.MethodProposalsDismiss,
 			ipc.MethodProposalsAssociate, ipc.MethodProposalsSeparate, ipc.MethodContextItemsRecord,
 			ipc.MethodReviewsSet, ipc.MethodReviewsResolve, ipc.MethodContextMarkSeen,
-			ipc.MethodContextFeedback)
+			ipc.MethodContextFeedback, ipc.MethodTasksAssist)
 	}
 	// A refresh reads what the schedule would read, only sooner, and
 	// accepting or dismissing a proposal is ordinary capture, both part

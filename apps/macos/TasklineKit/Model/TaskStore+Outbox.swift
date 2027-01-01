@@ -78,6 +78,9 @@ extension TaskStore {
             let result: IPC.MutationResult
             do {
                 result = try await send(entry.withWorkspace(workspace), session)
+                if case .create = entry.kind, let saved = result.task?.summary.id, saved == entry.taskID {
+                    onCaptureAcknowledged?(saved)
+                }
             } catch let error as CallError where !error.isRetryable {
                 dequeue(entry)
                 let refusal = Refusal(
@@ -170,8 +173,12 @@ extension TaskStore {
         if case .reference(let mutation) = entry.kind {
             try await applied(mutation, result, session: session, workspace: workspace)
         }
-        if entry.gatherAfterSave == true, case .create(let params) = entry.kind, let id = params.id {
-            gather(id)
+        if case .create(let params) = entry.kind, let id = params.id, params.collectionGuide == true {
+            if entry.gatherAfterSave == true {
+                gather(id)
+            } else if canAssist {
+                startAssistance(id, mode: .remind)
+            }
         }
         if case .create(let params) = entry.kind, let origin = entry.origin.flatMap(Surface.init(rawValue:)),
             let shown = feedback[origin], shown.taskID == params.id

@@ -101,6 +101,8 @@ extension IPC {
         var expectedTaskRevision: Int64?
         var anchorID: String?
         var anchorRevision: Int64?
+        var quote: String?
+        var evidenceRevision: Int64?
 
         enum CodingKeys: String, CodingKey {
             case workspaceID = "workspace_id"
@@ -111,6 +113,8 @@ extension IPC {
             case expectedTaskRevision = "expected_task_revision"
             case anchorID = "anchor_id"
             case anchorRevision = "anchor_revision"
+            case quote
+            case evidenceRevision = "evidence_revision"
         }
     }
 }

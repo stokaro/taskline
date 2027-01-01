@@ -42,20 +42,22 @@ struct SourceControls: View {
             .accessibilityIdentifier("sources.recheck")
             .disabled(busy || !scope.enabled || scope.progress == nil)
             if failed { Text("Source Update Failed").foregroundStyle(Color(.alertText)) }
-            Divider()
-            Picker("Gather for", selection: $group) {
-                Text("Inbox").tag(nil as String?)
-                ForEach(store.groupRows) { row in
-                    Text(verbatim: row.name).tag(Optional(row.id))
+            if !store.canManageAssistance {
+                Divider()
+                Picker("Gather for", selection: $group) {
+                    Text("Inbox").tag(nil as String?)
+                    ForEach(store.groupRows) { row in
+                        Text(verbatim: row.name).tag(Optional(row.id))
+                    }
                 }
+                Toggle(
+                    "Include This Connection",
+                    isOn: Binding(
+                        get: { store.includesSource(scope.connectionID, forGroup: group) },
+                        set: { store.includeSource(scope.connectionID, forGroup: group, enabled: $0) }))
+                Text("Gather checks up to 12 eligible scopes. Note text stays on this Mac.")
+                    .font(.caption)
             }
-            Toggle(
-                "Include This Connection",
-                isOn: Binding(
-                    get: { store.includesSource(scope.connectionID, forGroup: group) },
-                    set: { store.includeSource(scope.connectionID, forGroup: group, enabled: $0) }))
-            Text("Gather checks up to 12 eligible scopes. Note text stays on this Mac.")
-                .font(.caption)
         }
         .accessibilityIdentifier("sources.controls")
     }

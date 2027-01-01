@@ -22,6 +22,8 @@ import (
 // evidence, and a proposal refused when its ID or its deduplication key
 // is taken.
 type memCollection struct {
+	assistance  map[domain.GroupID]application.AssistancePolicy
+	guides      map[[32]byte]application.GuideChoice
 	processing  map[string]application.EvidenceWork
 	deferred    map[string]time.Time
 	progress    map[progressKey]contract.Progress
@@ -62,8 +64,8 @@ func (c memCollection) clone() memCollection {
 		progress: maps.Clone(c.progress), evidence: maps.Clone(c.evidence), versions: maps.Clone(c.versions),
 		revisions: maps.Clone(c.revisions), proposals: maps.Clone(c.proposals), schedules: maps.Clone(c.schedules),
 		runs: maps.Clone(c.runs), items: maps.Clone(c.items), reviews: maps.Clone(c.reviews), checks: maps.Clone(c.checks),
-		preferences: maps.Clone(c.preferences),
-		changes:     slices.Clone(c.changes), changeReads: maps.Clone(c.changeReads), feedback: maps.Clone(c.feedback),
+		preferences: maps.Clone(c.preferences), assistance: maps.Clone(c.assistance), guides: maps.Clone(c.guides),
+		changes: slices.Clone(c.changes), changeReads: maps.Clone(c.changeReads), feedback: maps.Clone(c.feedback),
 	}
 }
 
