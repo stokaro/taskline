@@ -69,6 +69,9 @@ func readHello(ctx context.Context, m *pb.AgentEnvelope) (*pb.Hello, agents.Toke
 		return nil, "", errAuth
 	}
 	h := m.GetHello()
+	if h.GetResume().GetDeadlineUnixMs() != 0 {
+		return nil, "", errInvalid
+	}
 	if h == nil || m.Sequence != 1 || m.Epoch != 0 || len(h.Capabilities) > 32 || !resumeOK(h.Resume, h.Resume) {
 		return nil, "", errInvalid
 	}

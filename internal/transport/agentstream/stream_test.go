@@ -404,3 +404,20 @@ func TestStreamStopsHandlers(t *testing.T) {
 		t.Fatal("server returned with an active handler")
 	}
 }
+
+func TestStreamUnavailableRegistry(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	f := start(t, 10*time.Second)
+	bad := hello()
+	bad.Resume = &pb.Resume{Attempt: attempt(), DeadlineUnixMs: 1}
+	_, err := f.open(t, bad).Recv()
+	c.Assert(status.Code(err), qt.Equals, codes.InvalidArgument)
+	s := f.open(t, hello())
+	_, err = s.Recv()
+	c.Assert(err, qt.IsNil)
+	f.server.Registry.Close()
+	_, err = s.Recv()
+	c.Assert(status.Code(err), qt.Equals, codes.Unavailable)
+	c.Assert(status.Code(f.dial.Once(t.Context())), qt.Equals, codes.Unavailable)
+}

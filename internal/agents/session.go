@@ -45,7 +45,10 @@ func (r *Registry) Admit(ctx context.Context, id string, token Token, version in
 func (r *Registry) connect(ctx context.Context, id string, token Token, version int64) (*Session, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if ctx.Err() != nil || r.active == nil || len(token) != 47 || !strings.HasPrefix(string(token), "tla_") {
+	if r.active == nil {
+		return nil, ErrClosed
+	}
+	if ctx.Err() != nil || len(token) != 47 || !strings.HasPrefix(string(token), "tla_") {
 		return nil, ErrDenied
 	}
 	index := r.index(id)

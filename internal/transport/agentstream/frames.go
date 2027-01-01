@@ -61,9 +61,6 @@ func (f *flow) offer(j *pb.Job) bool {
 		return false
 	}
 	until := time.UnixMilli(j.DeadlineUnixMs)
-	if !f.clock.Now().Before(until) {
-		return false
-	}
 	f.attempt = j.Attempt
 	f.deadline = until
 	return true
@@ -122,9 +119,6 @@ func (f *flow) agent(m *pb.AgentEnvelope) bool {
 		}
 		f.finished = true
 		return true
-	}
-	if f.finished || !f.deadline.IsZero() && !f.clock.Now().Before(f.deadline) {
-		return false
 	}
 	if a := m.GetAcceptance(); a != nil {
 		if f.accepted || !f.matches(a.Attempt) {
