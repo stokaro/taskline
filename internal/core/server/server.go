@@ -123,15 +123,7 @@ func (cfg Config) Serve(ctx context.Context) error {
 	}
 	select {
 	case <-ctx.Done():
-		grace, cancel := context.WithTimeout(context.WithoutCancel(ctx), srv.WriteTimeout)
-		defer cancel()
-		err = srv.Shutdown(grace)
-		if err != nil {
-			err = errors.Join(err, srv.Close())
-		}
-		if serveErr := <-serving; !errors.Is(serveErr, http.ErrServerClosed) {
-			err = errors.Join(err, serveErr)
-		}
+		err = drain(ctx, srv, serving)
 	case err = <-serving:
 		err = errors.Join(err, srv.Close())
 	case err = <-done:
@@ -147,4 +139,17 @@ func newHTTPServer(handler http.Handler, cert tls.Certificate) *http.Server {
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 20 * time.Second,
 		IdleTimeout: time.Minute, MaxHeaderBytes: 32 << 10,
 	}
+}
+
+func drain(ctx context.Context, srv *http.Server, serving <-chan error) error {
+	grace, cancel := context.WithTimeout(context.WithoutCancel(ctx), srv.WriteTimeout)
+	defer cancel()
+	err := srv.Shutdown(grace)
+	if err != nil {
+		err = errors.Join(err, srv.Close())
+	}
+	if serveErr := <-serving; !errors.Is(serveErr, http.ErrServerClosed) {
+		err = errors.Join(err, serveErr)
+	}
+	return err
 }
