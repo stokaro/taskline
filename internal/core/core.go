@@ -798,12 +798,9 @@ func (opts *Options) bindSecrets(cfg *application.Config, storeID string) {
 }
 
 func openAuthority(ctx context.Context, opts Options, storeOpts sqlite.Options) (*sqlite.Store, error) {
-	binding, err := transfer.Guard(opts.Paths.DataDir, opts.ServerID)
+	binding, err := transfer.Start(opts.Paths.DataDir, opts.ServerID)
 	if err != nil {
 		return nil, err
-	}
-	if statErr := binding.Exists(opts.Paths.DataDir); statErr != nil {
-		return nil, statErr
 	}
 	db, err := sqlite.Open(ctx, storeOpts)
 	if err != nil {

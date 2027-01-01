@@ -53,6 +53,9 @@ func RestoreStore(ctx context.Context, opts RestoreOptions) (ipc.RestoreReport, 
 	if guardErr != nil {
 		return ipc.RestoreReport{}, errors.Join(guardErr, lock.Release())
 	}
+	if opts.ServerID != "" && binding.StoreID == "" {
+		return ipc.RestoreReport{}, errors.Join(errors.New("restore requires a registered server workspace; use transfer"), lock.Release())
+	}
 	tokens := tokenFiles{paths: opts.Paths}
 	r, err := sqlite.Restore(ctx, opts.Backup, sqlite.Options{
 		BeforeRestore: binding.Match,

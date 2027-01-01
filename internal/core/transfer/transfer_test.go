@@ -394,3 +394,26 @@ func TestOutboxCannotFollowAuthorityBlindly(t *testing.T) {
 	a.step("activate", s)
 	c.Assert(a.task("replay"), qt.DeepEquals, original)
 }
+
+func TestNewServerCannotAdoptLocalBackup(t *testing.T) {
+	c := qt.New(t)
+	a, b := newHost(t, ""), newHost(t, "server-id")
+	original := a.task("create")
+	backup := filepath.Join(t.TempDir(), "copy.sqlite")
+	a.online(func(cl *local.Client) {
+		var result ipc.BackupResult
+		c.Assert(cl.Call(t.Context(), ipc.MethodStoreBackup, ipc.StoreFileParams{Path: backup}, &result), qt.IsNil)
+	})
+	_, err := core.RestoreStore(t.Context(), core.RestoreOptions{
+		Paths: config.Paths{DataDir: b.Dir, RuntimeBase: shortRuntime(c)}, ServerID: b.Server,
+		Clock: clock.Real{}, IDs: ids.Random(), BuildID: b.BuildID, Backup: backup,
+	})
+	c.Assert(err, qt.ErrorMatches, ".*registered server workspace.*")
+	live := filepath.Join(b.Dir, core.StoreFile)
+	_, err = os.Stat(live)
+	c.Assert(os.IsNotExist(err), qt.IsTrue)
+	c.Assert(os.Rename(backup, live), qt.IsNil)
+	_, err = transfer.Start(b.Dir, b.Server)
+	c.Assert(err, qt.ErrorMatches, ".*unregistered database.*")
+	c.Assert(a.task("replay"), qt.DeepEquals, original)
+}

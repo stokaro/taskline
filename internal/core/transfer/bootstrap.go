@@ -14,23 +14,49 @@ import (
 	"github.com/stokaro/taskline/internal/storage/sqlite"
 )
 
-// Bind registers a new server and checks existing authorities. A fresh
-// server starts at epoch two, so its backups cannot double as
-// standalone workspaces. Record the intent before upgrading epoch one.
-// The caller holds the instance lock and has not published the store yet.
-func (b Binding) Bind(ctx context.Context, dir, server string, store *sqlite.Store) error {
-	info := store.Info()
-	if !b.register && (server == "" || b.StoreID != "") {
-		return b.Match(info)
+// Start verifies a live installation or records the intent to create
+// a fresh server before SQLite can create the first file. A server never
+// adopts an unrelated database found in an unregistered directory.
+func Start(dir, server string) (Binding, error) {
+	b, err := Guard(dir, server)
+	if err != nil {
+		return Binding{}, err
 	}
-	if b.register {
-		if info.StoreID != b.StoreID {
-			return errors.New("registration belongs to a different store")
-		}
-	} else if info.AuthorityEpoch != 1 {
-		return errors.New("missing server authority receipt")
+	if b.StoreID != "" {
+		_, err = os.Lstat(filepath.Join(dir, StoreFile))
+		return b, err
+	}
+	if server == "" || b.register {
+		return b, nil
+	}
+	path := filepath.Join(dir, StoreFile)
+	if _, statErr := os.Lstat(path); !errors.Is(statErr, fs.ErrNotExist) {
+		return Binding{}, errors.New("unregistered database; use a signed authority transfer")
+	}
+	if sideErr := checkSidecars(path); sideErr != nil {
+		return Binding{}, sideErr
 	}
 	key, err := privateKey(dir, "identity")
+	if err != nil {
+		return Binding{}, err
+	}
+	id, err := ids.Random().NewUUID()
+	if err != nil {
+		return Binding{}, err
+	}
+	cmd := Command{Dir: dir, Server: server}
+	m := machine{Command: cmd, key: key}
+	_, err = m.save(Receipt{Phase: registering, Plan: Plan{ID: id.String(), Epoch: 1, Target: Endpoint{Key: public(key), Server: server}}})
+	return Binding{register: true}, err
+}
+
+// Bind completes registration under the instance lock or checks the
+// existing authority. A server's backups cannot double as local stores.
+func (b Binding) Bind(ctx context.Context, dir, server string, store *sqlite.Store) error {
+	if !b.register {
+		return b.Match(store.Info())
+	}
+	key, err := privateKey(dir, "read")
 	if err != nil {
 		return err
 	}
@@ -40,23 +66,14 @@ func (b Binding) Bind(ctx context.Context, dir, server string, store *sqlite.Sto
 	if err != nil {
 		return err
 	}
-	if !b.register {
-		id, idErr := ids.Random().NewUUID()
-		if idErr != nil {
-			return idErr
-		}
-		r = Receipt{Phase: registering, Plan: Plan{
-			ID: id.String(), Epoch: 1, Target: Endpoint{Key: public(key), Server: server},
-			Manifest: sqlite.Manifest{StoreID: info.StoreID},
-		}}
-		if _, saveErr := m.save(r); saveErr != nil {
-			return saveErr
-		}
+	if r.Phase != registering || r.Plan.Target.Server != server {
+		return blocked(r)
 	}
 	if bindErr := store.RegisterServer(ctx); bindErr != nil {
 		return bindErr
 	}
 	r.Phase = active
+	r.Plan.Manifest.StoreID = store.Info().StoreID
 	_, err = m.save(r)
 	return err
 }
@@ -92,13 +109,4 @@ func (m *machine) checkLocalQueue() error {
 	default:
 		return nil
 	}
-}
-
-// Exists rejects lost active bindings before SQLite creates a new, empty store.
-func (b Binding) Exists(dir string) error {
-	if b.StoreID == "" {
-		return nil
-	}
-	_, err := os.Lstat(filepath.Join(dir, StoreFile))
-	return err
 }

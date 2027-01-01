@@ -349,7 +349,7 @@ func (s *Store) unpairChannels(ctx context.Context, keepFuture string) (unpaired
 	if err != nil {
 		return nil, errx.Wrap("close the deliveries of the backup", err)
 	}
-	if err := closeRestoredDigests(ctx, tx, keepFuture); err != nil {
+	if err := closeRestoredDigests(ctx, tx); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
