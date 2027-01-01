@@ -114,6 +114,7 @@ final class FakeNotificationCenter: NotificationCenterClient {
 /// The alerts and the commands of the adapter, without a store.
 @MainActor
 final class FakeAlertSource: AlertSource {
+    var deliverySuspended = false
     var alerts: IPC.ListAlertsResult?
     var deliveryLedger = DeliveryLedger()
     var answeredOccurrences: Set<String> = []
@@ -160,14 +161,14 @@ struct NotificationAdapterTests {
             missedTitle: { "missed \($0)" }, missedBody: { "\($0.joined(separator: ", ")) of \($1)" })
     }
 
-    private func adapter(_ center: FakeNotificationCenter? = nil, zone: String = "Europe/Prague") -> TaskNotifications {
+    func adapter(_ center: FakeNotificationCenter? = nil, zone: String = "Europe/Prague") -> TaskNotifications {
         let now = now
         return TaskNotifications(
             center: center ?? self.center, source: source, texts: texts, now: { now },
             zone: { TimeZone(identifier: zone) ?? .gmt })
     }
 
-    private func alert(
+    func alert(
         _ task: String, _ occurrence: String, in seconds: TimeInterval, generation: Int64 = 1
     )
         -> IPC.Alert
@@ -185,7 +186,7 @@ struct NotificationAdapterTests {
         return calendar.date(from: trigger.dateComponents)
     }
 
-    private func ref(_ task: String, _ occurrence: String, _ generation: Int64 = 1) -> AlertRef {
+    func ref(_ task: String, _ occurrence: String, _ generation: Int64 = 1) -> AlertRef {
         AlertRef(taskID: task, occurrenceID: occurrence, generation: generation)
     }
 

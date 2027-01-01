@@ -18,6 +18,7 @@ final class AppModel {
     let coreLog: URL?
     /// Task notifications and their actions.
     let notifications: TaskNotifications
+    let missingReplica: Bool
     /// The delegate of the notification center, which holds it weakly.
     let notificationDelegate: TaskNotificationDelegate
     /// The observer of the system's time events (AppModel+Reminders.swift).
@@ -110,6 +111,7 @@ final class AppModel {
             let launcher = HelperLauncher(
                 configuration: .init(helper: helper, paths: paths, environment: environment, log: log, client: client))
             store = TaskStore(provider: launcher, stateStore: AppStateStore(paths: paths))
+            missingReplica = false
             coreLog = log
         } catch {
             // Without a store there is nowhere to keep a capture, so the
@@ -117,6 +119,7 @@ final class AppModel {
             // be lost.
             store = TaskStore(
                 provider: UnavailableCore(failure: .misconfigured(error)), stateStore: nil, canCapture: false)
+            missingReplica = error == .missingReplica
             coreLog = nil
         }
         let store = store

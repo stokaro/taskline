@@ -138,3 +138,27 @@ func TestStaleImageCannotReplaceVerifiedView(t *testing.T) {
 	c.Assert(err, qt.ErrorIs, application.ErrForbidden)
 	c.Assert(p.attempts, qt.Equals, 1)
 }
+
+func TestAuthorityFenceSurvivesUnavailableStorage(t *testing.T) {
+	c := qt.New(t)
+	cfg, p := fixture(c)
+	engine, err := replica.Connect(t.Context(), cfg, "server")
+	c.Assert(err, qt.IsNil)
+	c.Cleanup(func() { c.Check(engine.Close(), qt.IsNil) })
+	moved := filepath.Join(t.TempDir(), "moved")
+	c.Assert(os.Rename(cfg.Dir, moved), qt.IsNil)
+	c.Assert(os.WriteFile(cfg.Dir, []byte("busy"), 0o600), qt.IsNil)
+	p.hello.Epoch++
+	c.Assert(engine.Sync(t.Context()), qt.ErrorIs, remote.ErrAuthority)
+	raw, err := json.Marshal(ipc.ReplicaParams{WorkspaceID: engine.Workspace().String()})
+	c.Assert(err, qt.IsNil)
+	data, err := engine.Invoke(t.Context(), engine.Owner(), ipc.MethodReplicaStatus, raw)
+	c.Assert(err, qt.IsNil)
+	status, ok := data.(ipc.ReplicaStatus)
+	c.Assert(ok, qt.IsTrue)
+	c.Assert(status.State, qt.Equals, "authority_changed")
+	_, err = engine.Invoke(t.Context(), engine.Owner(), ipc.MethodAlertsList, raw)
+	c.Assert(err, qt.ErrorIs, application.ErrForbidden)
+	c.Assert(os.Remove(cfg.Dir), qt.IsNil)
+	c.Assert(os.Rename(moved, cfg.Dir), qt.IsNil)
+}

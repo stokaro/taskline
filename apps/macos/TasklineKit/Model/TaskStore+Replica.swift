@@ -13,7 +13,10 @@ extension TaskStore {
         guard status != replicaStatus else { return }
         replicaStatus = status
         alertsStale = true
-        guard status.blocked else { return }
+        guard status.blocked else {
+            if deliverySuspended { onAlerts?() }
+            return
+        }
         canCapture = false
         if status.state == "authorization_lost" {
             state = AppState()
@@ -76,6 +79,13 @@ extension IPC.ReplicaStatus {
 }
 
 extension TaskStore {
+    public var deliverySuspended: Bool {
+        guard let status = replicaStatus else { return false }
+        guard let end = status.alertHorizon else { return true }
+        let remaining = end.timeIntervalSince(now())
+        return remaining <= 0 || remaining > 24 * 3600
+    }
+
     /// Preserve the complete listing for the Snoozed shelf. An empty
     /// delivery plan actively withdraws requests after access is lost.
     public var deliveryAlerts: IPC.ListAlertsResult? {
@@ -85,7 +95,9 @@ extension TaskStore {
             return IPC.ListAlertsResult(at: Timestamp(instant))
         }
         guard var listing = alerts else { return nil }
-        listing.upcoming.removeAll { $0.alertAt.date >= end }
+        listing.upcoming.removeAll {
+            $0.alertAt.date.timeIntervalSince1970.rounded(.up) >= end.timeIntervalSince1970
+        }
         listing.due.removeAll { $0.alertAt.date >= end }
         return listing
     }

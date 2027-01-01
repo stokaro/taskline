@@ -38,6 +38,10 @@ extension AppModel {
     /// The store then follows the alerts also while no window shows, and
     /// every listing reconciles the system's requests.
     func startReminders() {
+        if missingReplica {
+            Task { [notifications] in await notifications.withdrawReplicaAlerts() }
+            return
+        }
         store.followsAlerts = true
         store.onAlerts = { [notifications] in
             Task { await notifications.reconcile() }

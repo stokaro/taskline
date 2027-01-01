@@ -66,7 +66,7 @@ struct ReplicaTests {
         }
         let list = IPC.ListAlertsResult(
             at: Timestamp(clock), due: [alert(-30)],
-            upcoming: [alert(30), alert(86400), alert(90000)])
+            upcoming: [alert(30), alert(86399.1), alert(86400), alert(90000)])
         store.alerts = list
         #expect(store.deliveryAlerts == list)
         var status = IPC.ReplicaStatus(origin: "https://tasks.example.org", state: "offline", pending: 0, conflicts: 0)
@@ -85,6 +85,12 @@ struct ReplicaTests {
         #expect(store.deliveryAlerts?.due.isEmpty == true)
         var reconciled = false
         store.onAlerts = { reconciled = true }
+        status.lastSync = "2030-01-01T10:00:00Z"
+        status.state = "storage_unavailable"
+        store.recordReplica(status)
+        #expect(reconciled)
+        #expect(store.deliverySuspended)
+        reconciled = false
         status.state = "authority_changed"
         store.recordReplica(status)
         #expect(reconciled)

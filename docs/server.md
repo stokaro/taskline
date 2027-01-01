@@ -33,7 +33,7 @@ Add `-provider-key /private/provider.key` to both `check` and `serve`. The core 
 
 Provision provider secrets and pair channels through the private core on the server host. Run the existing owner CLI as the service user, with `TASKLINE_DATA_DIR` pointing to the installation's `workspace` directory and `TASKLINE_RUNTIME_DIR` to its runtime base. Keep the service running. The HTTPS command surface excludes secret entry and file operations. Hosted schedules use API adapters. Enabling this store grants no permission to run a transferred CLI or MCP profile.
 
-The encrypted file is outside workspace snapshots. Keep a separate protected backup for recovery on the original installation. Restore and authority transfer change the active secret namespace, so re-provision credentials and pair the new host. See [distributed scheduling](notifications.md#distributed-ownership) for delivery and retry behavior.
+The encrypted file is outside workspace snapshots. Keep a separate protected backup for recovery on the original installation. A restore on the same host retains the store identity and authority epoch. On restart, schedules whose references still match the vault can resume immediately. Review outbound access before restarting, replace any missing credentials and pair channels again after restore. A transfer to another authority advances the epoch. Re-provision credentials and pair channels on the receiving host. See [distributed scheduling](notifications.md#distributed-ownership) for delivery and retry behavior.
 
 Open the HTTPS origin in a browser to [use the web workspace](web.md).
 

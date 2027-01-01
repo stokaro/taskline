@@ -245,6 +245,7 @@ public protocol AlertSource: AnyObject {
     var alerts: IPC.ListAlertsResult? { get }
     /// The authorized subset this device can still schedule.
     var deliveryAlerts: IPC.ListAlertsResult? { get }
+    var deliverySuspended: Bool { get }
     var deliveryLedger: DeliveryLedger { get set }
     /// The occurrences with an action of the person that the core has not
     /// acknowledged yet.
@@ -263,6 +264,7 @@ public protocol AlertSource: AnyObject {
 
 extension AlertSource {
     public var deliveryAlerts: IPC.ListAlertsResult? { alerts }
+    public var deliverySuspended: Bool { false }
 }
 
 /// The native notification adapter of docs/notifications.md: Swift owns the
@@ -374,6 +376,15 @@ public final class TaskNotifications {
 
     // MARK: Reconcile
 
+    /// A revoked or missing cache cannot provide a listing, including
+    /// on the first launch after the helper invalidated it during quit.
+    public func withdrawReplicaAlerts() async {
+        let pending = await center.pendingIdentifiers()
+        center.removePendingNotificationRequests(withIdentifiers: pending.filter(AlertIdentifier.isReminder).sorted())
+        let delivered = await center.deliveredIdentifiers()
+        center.removeDeliveredNotifications(withIdentifiers: delivered.filter(AlertIdentifier.isReminder).sorted())
+    }
+
     /// Asks the core for the alerts again and reconciles when they arrive:
     /// after launch, a wake, a change of the time zone or of the clock, and
     /// when the permission may have changed (docs/notifications.md).
@@ -428,6 +439,12 @@ public final class TaskNotifications {
                 // All occurrences of a refused banner or summary need another try.
             }
             guard !stopped else { return }
+            if source.deliverySuspended {
+                // Invalidation can arrive while the notification center
+                // accepts a request. Never repopulate the revoked ledger.
+                await withdrawReplicaAlerts()
+                return
+            }
             if generation != sleepGeneration {
                 // A request may have landed after sleep withdrew the others.
                 center.removePendingNotificationRequests(withIdentifiers: [request.identifier])

@@ -50,9 +50,10 @@ func (e *Engine) Sync(ctx context.Context) error {
 	case errors.Is(err, remote.ErrAccess):
 		return errors.Join(err, e.revoke())
 	case errors.Is(err, remote.ErrAuthority):
-		next := e.state
-		next.Stop = "authority_changed"
-		return errors.Join(err, e.save(next))
+		// Once observed, refuse local scheduling and replay even if the
+		// durable fence cannot be written (for example, on a full disk).
+		e.state.Stop = "authority_changed"
+		return errors.Join(err, e.save(e.state))
 	case err != nil:
 		return err
 	default:
