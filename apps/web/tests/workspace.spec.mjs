@@ -237,6 +237,8 @@ test("desktop revision conflict preserves both inputs until rotation",async ({pa
   await expect(field).toHaveValue("Web draft");
   expect(JSON.parse(host.cli("task","show",created.id,"--json")).title).toEqual("Desktop version");
   host.command("rotate");
+  // A loopback-only browser can reach the owner server without a link to the Internet.
+  await page.evaluate(() => Object.defineProperty(navigator, "onLine", {value:false}));
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
   await expect(page.getByLabel("Access token")).toBeVisible();
   await expect(page.getByRole("dialog")).toBeHidden();
@@ -259,6 +261,8 @@ test("links open the canonical task and the feed notices a desktop edit", async 
   await named(page,"Close").click();
   await audit(page);
   host.cli("task","edit",created.id,"--title","Reserve seats","--revision",String(created.revision));
+  // A loopback-only browser can reach the owner server without a link to the Internet.
+  await page.evaluate(() => Object.defineProperty(navigator, "onLine", {value:false}));
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
   await expect(task(page,"Reserve seats")).toBeVisible();
 });
