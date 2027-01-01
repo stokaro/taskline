@@ -277,7 +277,37 @@ test("capture keeps its visible destination during failed navigation",async ({pa
   await named(page,"Inbox").click();
   await expect(named(page,"Retry")).toBeVisible();
   await expect(page.getByLabel("New task")).toHaveAttribute("placeholder","Add a task to Travel");
+  await named(page,"Edit group").click();
+  await expect(page.getByLabel("Group name")).toHaveValue("Travel");
+  await named(page,"Close").click();
   await page.getByLabel("New task").fill("Check in");
   await named(page,"Add").click();
   await expect(task(page,"Check in")).toContainText("Travel");
+});
+
+test("retry cannot bypass edits made after a link request",async ({page,host,context}) => {
+  host.cli("task","add","Before");
+  await enter(page,host.owner);
+  await task(page,"Before").click();
+  const field = page.getByLabel("Title",{exact:true});
+  await page.getByLabel("URL").fill("https://example.org/");
+  await context.setOffline(true);
+  await named(page,"Add link").click();
+  await expect(named(page,"Retry")).toBeVisible();
+  await field.fill("Unsaved");
+  await context.setOffline(false);
+  await named(page,"Retry").click();
+  await expect(page.getByText(/Save your task edits first/)).toBeVisible();
+  await expect(field).toHaveValue("Unsaved");
+  await field.fill("Before");
+  let release;
+  const wait = new Promise(done => { release = done; });
+  await page.route("**/api/v1/command",async route => {
+    await wait;
+    await route.continue();
+  },{times:1});
+  await named(page,"Add link").click();
+  await expect(page.locator("form[inert]").filter({has:field})).toHaveCount(1);
+  release();
+  await expect(page.getByRole("dialog")).toBeHidden();
 });

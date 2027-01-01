@@ -69,7 +69,10 @@ async function attempt(action, background) {
         clear();
     const before = confirmed;
     try {
-        await action();
+        if (!background && panel.open)
+            await protectEditor(action);
+        else
+            await action();
     }
     catch (error) {
         if (error instanceof Refused && error.code === "signin") {
@@ -114,25 +117,27 @@ export function invoke(action) {
 export function submit(el, action) {
     controlled(el.querySelector("button"), action);
 }
+const drafts = new WeakMap();
 export function guardEdits(editor, dirty) {
-    const prevent = (event) => {
-        if (!editor.isConnected)
-            return;
-        if (!(event.target instanceof Element) || editor.contains(event.target) || !dirty())
-            return;
-        if (event.type === "click" && !event.target.closest("button,a"))
-            return;
-        event.preventDefault();
-        event.stopPropagation();
-        message("Save your task edits first or close the panel to discard them.");
-    };
-    content.addEventListener("click", prevent, true);
-    content.addEventListener("submit", prevent, true);
-    panel.addEventListener("close", () => {
-        content.removeEventListener("click", prevent, true);
-        content.removeEventListener("submit", prevent, true);
-    }, { once: true });
+    drafts.set(editor, dirty);
     return editor;
+}
+async function protectEditor(action) {
+    const editor = Array.from(content.querySelectorAll("form")).find(form => drafts.has(form));
+    if (!editor)
+        return action();
+    const control = controls.get(action);
+    if (!editor.contains(control ?? null) && drafts.get(editor)?.()) {
+        message("Save your task edits first or close the panel to discard them.");
+        return;
+    }
+    editor.inert = true;
+    try {
+        await action();
+    }
+    finally {
+        editor.inert = false;
+    }
 }
 export function button(text, action, classes = "outline") {
     const el = node("button", text, classes);

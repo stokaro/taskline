@@ -55,7 +55,7 @@ function navigation() {
     byId("rename").hidden = !api.writable || !selected || !!search.value.trim();
     byId("capture").hidden = !api.writable;
     title.textContent = search.value.trim() ? "Search results" : selected?.name ?? lists.find(l => l[0] === filter)?.[1] ?? "Open tasks";
-    captureGroup = selected?.id;
+    captureGroup = selected;
     draft.placeholder = "Add a task to " + (selected?.name ?? "Inbox");
 }
 function taskRow(task) {
@@ -204,7 +204,7 @@ byId("auth").onsubmit = event => {
 byId("capture").onsubmit = event => {
     event.preventDefault();
     const text = draft.value;
-    const destination = captureGroup;
+    const destination = captureGroup?.id;
     submit(byId("capture"), async () => {
         await api.write("tasks.create", { title: text, group_id: destination });
         if (draft.value === text)
@@ -220,7 +220,7 @@ byId("menu").onclick = () => menu(!shell.classList.contains("expanded"));
 byId("refresh").onclick = invoke(refresh);
 byId("more").onclick = invoke(() => load(true));
 byId("new-group").onclick = invoke(() => groupEditor(view, undefined, id => { filter = id; }));
-byId("rename").onclick = invoke(() => groupEditor(view, group(), id => { filter = id; }));
+byId("rename").onclick = invoke(() => groupEditor(view, captureGroup, id => { filter = id; }));
 byId("people").onclick = invoke(() => contacts(view));
 byId("settings").onclick = invoke(() => settings(view));
 let timer = 0;
