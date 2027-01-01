@@ -784,3 +784,17 @@ func (c *watchedConn) Write(b []byte) (int, error) {
 	}
 	return c.Conn.Write(b)
 }
+
+func TestReplicaProjectionRejectsSessionMethods(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	s := newServer(c, newFake(c))
+	for _, name := range []string{ipc.MethodHello, ipc.MethodChangesSubscribe, "no.such.method"} {
+		value, err := s.Project(t.Context(), owner(c), name, nil)
+		c.Assert(err, qt.ErrorIs, application.ErrForbidden)
+		c.Assert(value, qt.IsNil)
+	}
+	_, err := s.Project(t.Context(), owner(c), ipc.MethodTasksCreate, nil)
+	c.Assert(err, qt.IsNotNil)
+	c.Assert(errors.Is(err, application.ErrForbidden), qt.IsFalse)
+}
