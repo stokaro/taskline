@@ -188,7 +188,8 @@ async function signIn(value?: string) {
 async function poll() {
   if (shell.hidden || document.hidden) return;
   if (expires <= Date.now()) { signedOut("Your session expired."); return; }
-  if (!feed || !navigator.onLine) return;
+  // Browser link status cannot tell whether this particular origin is reachable.
+  if (!feed) return;
   const check = await api.read("changes.list", {epoch: feed.epoch, after_seq: feed.next_seq, after_index: feed.next_index ?? 0, limit: 1});
   if (!panel.open && byId("notice").hidden && (check.reset || check.changes.length)) await refresh();
 }
