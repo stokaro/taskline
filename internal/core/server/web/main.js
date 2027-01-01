@@ -11,6 +11,8 @@ const lists = [
     ["deleted", "Recently deleted", "M3 6h18M6 6l1 15h10l1-15M9 6V3h6v3M10 10v7M14 10v7"]
 ];
 let filter = "open";
+// Only change capture destination when its visible label changes.
+let captureGroup;
 let groups = [];
 let tasks = [];
 let cursor;
@@ -53,6 +55,7 @@ function navigation() {
     byId("rename").hidden = !api.writable || !selected || !!search.value.trim();
     byId("capture").hidden = !api.writable;
     title.textContent = search.value.trim() ? "Search results" : selected?.name ?? lists.find(l => l[0] === filter)?.[1] ?? "Open tasks";
+    captureGroup = selected?.id;
     draft.placeholder = "Add a task to " + (selected?.name ?? "Inbox");
 }
 function taskRow(task) {
@@ -147,6 +150,7 @@ function signedOut(reason = "") {
     byId("groups").replaceChildren();
     content.replaceChildren();
     status.textContent = search.value = draft.value = token.value = title.textContent = "";
+    captureGroup = undefined;
     draft.placeholder = "";
     byId("message").textContent = byId("panel-message").textContent = "";
     window.clearTimeout(timer);
@@ -200,7 +204,7 @@ byId("auth").onsubmit = event => {
 byId("capture").onsubmit = event => {
     event.preventDefault();
     const text = draft.value;
-    const destination = group()?.id;
+    const destination = captureGroup;
     submit(byId("capture"), async () => {
         await api.write("tasks.create", { title: text, group_id: destination });
         if (draft.value === text)

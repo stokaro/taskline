@@ -1,6 +1,6 @@
 import { plan, read, writable, write } from "./api.js";
 import type { ActiveStatus, ContactRole, Group, TaskDetail, Urgency } from "./protocol.js";
-import { button, content, run, explain, dateTime, field, form, input, node, options, panel, row, section, show } from "./ui.js";
+import { button, content, run, explain, guardEdits, dateTime, field, form, input, node, options, panel, row, section, show } from "./ui.js";
 
 export interface View {
   groups(): Group[];
@@ -71,12 +71,16 @@ export async function contacts(view: View, attach?: TaskDetail) {
       if (attach && result.contact) {
         const contact_id = result.contact.id;
         const linkContact = async () => {
-          await write("tasks.add_contact", {task_id: attach.id, expected_revision: attach.revision, role:"collaborator", contact_id});
+          try {
+            await write("tasks.add_contact", {task_id: attach.id, expected_revision: attach.revision, role:"collaborator", contact_id});
+          } catch (error) {
+            explain(error,linkContact);
+            return;
+          }
           await updated(view);
         };
         show("Contact saved", node("p","Link " + name.value + " to " + attach.title), button("Link contact",linkContact));
-        try { await linkContact(); }
-        catch (error) { explain(error,linkContact); }
+        await linkContact();
       } else await contacts(view);
     }, field("Display name", name), field("Email (optional)", email)));
   }
@@ -152,9 +156,10 @@ function taskFields(task: TaskDetail, view: View) {
   const date = input(task.deadline.date,"date");
   const fields: HTMLElement[] = [field("Title",title),field("Details",details),row(field("Urgency",urgency),field("Due date",date))];
   if (task.deadline.at) fields.push(node("p","Current deadline " + dateTime(task.deadline.at) + ". A new date replaces this time.", "muted"));
-  return form("Save task", async () => {
-    if (title.value === task.title && details.value === (task.details ?? "") && urgency.value === task.urgency &&
-        date.value === (task.deadline.date ?? "")) { panel.close(); return; }
+  const dirty = () => title.value !== task.title || details.value !== (task.details ?? "") ||
+    urgency.value !== task.urgency || date.value !== (task.deadline.date ?? "");
+  const editor = form("Save task", async () => {
+    if (!dirty()) { panel.close(); return; }
     await write("tasks.update", {
       ...change(task), title:title.value === task.title ? undefined : title.value,
       details:details.value === (task.details ?? "") ? undefined : details.value || null,
@@ -163,20 +168,24 @@ function taskFields(task: TaskDetail, view: View) {
     });
     await updated(view);
   }, ...fields);
+  return guardEdits(editor,dirty);
 }
 
 function reminders(task: TaskDetail, view: View) {
   const part = section("Reminders");
   for (const r of task.reminders ?? []) {
-    const line = row(node("span", dateTime(r.remind_at)));
-    if (writable && !task.deleted_at) line.append(button("Remove reminder", async () => {
+    const at = dateTime(r.remind_at);
+    const state = r.state === "active" ? r.occurrence?.state ?? r.state : r.state;
+    const line = row(node("span", at + " · " + state));
+    if (r.occurrence?.snoozed_until) line.append(node("span", "Until " + dateTime(r.occurrence.snoozed_until)));
+    if (writable && !task.deleted_at && r.state === "active") line.append(button("Remove reminder " + at, async () => {
       await write("reminders.delete", {...plan(task),reminder_id:r.id});
       await updated(view);
     }));
     part.append(line);
   }
   if (task.snoozed_until) part.append(node("p", "Snoozed until " + dateTime(task.snoozed_until)));
-  if (writable && !task.archived_at && !task.deleted_at) {
+  if (writable && !task.archived_at && !task.deleted_at && !["completed","canceled"].includes(task.status)) {
     const time = input("", "datetime-local",true);
     const kind = options([["reminder","Add reminder"],["snooze","Snooze"]]);
     part.append(form("Set time", async () => {

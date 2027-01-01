@@ -39,6 +39,7 @@ export function message(text: string, again?: Action) {
   retry = again;
 }
 
+const controls = new WeakMap<Action, HTMLButtonElement>();
 let sequence = Promise.resolve();
 let pending = 0;
 let refreshView: Action;
@@ -48,12 +49,18 @@ export function onRefresh(action: Action) { refreshView = action; }
 // discard a submission or carry queued work into another session.
 export function run(action: Action, background = false) {
   if (background && pending) return sequence;
+  const control = controls.get(action);
+  if (control?.disabled) return sequence;
+  if (control) control.disabled = true;
   const session = sessionID();
   pending++;
   sequence = sequence.then(async () => {
     try {
       if (session === sessionID()) await attempt(action, background);
-    } finally { pending--; }
+    } finally {
+      if (control) control.disabled = false;
+      pending--;
+    }
   });
   return sequence;
 }
@@ -82,22 +89,41 @@ export function explain(error: unknown, action: Action) {
   else message("Connection lost. This view may be out of date. Keep the tab open to retain your draft.", action);
 }
 
+function controlled(control: HTMLButtonElement, action: Action) {
+  const intent = async () => { if (control.isConnected) await action(); };
+  controls.set(intent, control);
+  void run(intent);
+}
+
 export function invoke(action: Action) {
   return (event?: Event) => {
     const target = event?.currentTarget;
-    if (target instanceof HTMLButtonElement) target.disabled = true;
-    void run(async () => {
-      if (!(target instanceof HTMLElement) || target.isConnected) await action();
-    }).finally(() => { if (target instanceof HTMLButtonElement) target.disabled = false; });
+    if (target instanceof HTMLButtonElement) controlled(target, action);
+    else void run(action);
   };
 }
 export function submit(el: HTMLFormElement, action: Action) {
-  const button = el.querySelector("button")!;
-  if (button.disabled) return;
-  button.disabled = true;
-  void run(async () => { if (el.isConnected) await action(); })
-    .finally(() => { button.disabled = false; });
+  controlled(el.querySelector("button")!, action);
 }
+
+export function guardEdits(editor: HTMLFormElement, dirty: () => boolean) {
+  const prevent = (event: Event) => {
+    if (!editor.isConnected) return;
+    if (!(event.target instanceof Element) || editor.contains(event.target) || !dirty()) return;
+    if (event.type === "click" && !event.target.closest("button,a")) return;
+    event.preventDefault();
+    event.stopPropagation();
+    message("Save your task edits first or close the panel to discard them.");
+  };
+  content.addEventListener("click",prevent,true);
+  content.addEventListener("submit",prevent,true);
+  panel.addEventListener("close",() => {
+    content.removeEventListener("click",prevent,true);
+    content.removeEventListener("submit",prevent,true);
+  },{once:true});
+  return editor;
+}
+
 export function button(text: string, action: Action, classes = "outline") {
   const el = node("button", text, classes);
   el.type = "button";

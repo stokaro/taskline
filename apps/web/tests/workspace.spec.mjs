@@ -90,10 +90,23 @@ test("owner uses the real task, contact and reminder commands over HTTPS",async 
   await expect(page.getByRole("link",{name:"https://example.org/packing"})).toBeVisible();
   await named(page,"New contact").click();
   await page.getByLabel("Display name").fill("Example Traveler");
+  let attachments = 0;
+  let interrupted = false;
+  await page.route("**/api/v1/command",async route => {
+    const method = route.request().postDataJSON().method;
+    if (method === "tasks.add_contact") attachments++;
+    if (attachments && !interrupted && method === "changes.list") {
+      interrupted = true;
+      await route.abort("failed");
+    } else await route.continue();
+  });
   await named(page,"Create contact").click();
+  await expect(page.getByText("Saved. Refresh to see the latest changes.")).toBeVisible();
+  await named(page,"Retry").click();
   await expect(page.getByRole("dialog")).toBeHidden();
   await task(page,"Check luggage").click();
   await expect(page.getByText("Example Traveler · collaborator")).toBeVisible();
+  expect(attachments).toEqual(1);
   await named(page,"Close").click();
   await named(page,"Inbox").click();
   await task(page,"Book a train").click();
@@ -104,7 +117,7 @@ test("owner uses the real task, contact and reminder commands over HTTPS",async 
   await named(page,"Snoozed").click();
   await expect(task(page,"Book a train")).toContainText("Snoozed until");
   const detail = JSON.parse(host.cli("task","show",created.task.id,"--json"));
-  expect(detail.snoozed_until).toBeTruthy();
+  expect(detail.snoozed_until).toEqual("2038-03-01T10:00:00Z");
   await named(page,"Complete Book a train").click();
   await expect(task(page,"Book a train")).toBeHidden();
   await named(page,"Completed").click();
@@ -128,17 +141,28 @@ test("mobile drafts survive disconnect and repeated delivery uses one receipt",a
   await expect(draft).toHaveValue(text);
   await context.setOffline(false);
   let lost = false;
+  let waiting = false;
+  let resolve;
+  const paused = new Promise(done => { resolve = done; });
   await page.route("**/api/v1/command",async route => {
     if (!lost && route.request().postDataJSON().method === "tasks.create") {
       lost = true;
       await route.fetch();
       await route.abort("failed");
+    } else if (route.request().postDataJSON().method === "tasks.create") {
+      waiting = true;
+      await paused;
+      await route.continue();
     } else await route.continue();
   });
   await named(page,"Retry").click();
   await expect.poll(() => lost).toEqual(true);
   await expect(named(page,"Retry")).toBeVisible();
   await named(page,"Retry").click();
+  await expect.poll(() => waiting).toEqual(true);
+  await expect(named(page,"Add")).toBeDisabled();
+  await draft.press("Enter");
+  resolve();
   await expect(task(page,text)).toHaveCount(1);
   await expect(draft).toHaveValue("");
   await expect(page.locator("b")).toHaveCount(0);
@@ -224,4 +248,36 @@ test("links open the canonical task and the feed notices a desktop edit", async 
   host.cli("task","edit",created.id,"--title","Reserve seats","--revision",String(created.revision));
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
   await expect(task(page,"Reserve seats")).toBeVisible();
+});
+
+test("related commands cannot discard pending edits",async ({page,host}) => {
+  host.cli("task","add","First draft");
+  await enter(page,host.owner);
+  await task(page,"First draft").click();
+  const field = page.getByLabel("Title",{exact:true});
+  await field.fill("Second draft");
+  await page.getByLabel("URL").fill("https://example.org/");
+  await named(page,"Add link").click();
+  await expect(page.getByText(/Save your task edits first/)).toBeVisible();
+  await named(page,"New contact").click();
+  await expect(field).toHaveValue("Second draft");
+  await named(page,"Save task").click();
+  await expect(task(page,"Second draft")).toBeVisible();
+  await task(page,"Second draft").click();
+  await expect(page.getByRole("link",{name:"https://example.org/"})).toHaveCount(0);
+});
+
+test("capture keeps its visible destination during failed navigation",async ({page,host}) => {
+  await enter(page,host.owner);
+  await named(page,"New group").click();
+  await page.getByLabel("Group name").fill("Travel");
+  await named(page,"Create group").click();
+  await expect(page.getByRole("heading",{name:"Travel"})).toBeVisible();
+  await page.route("**/api/v1/command",route => route.abort("failed"),{times:1});
+  await named(page,"Inbox").click();
+  await expect(named(page,"Retry")).toBeVisible();
+  await expect(page.getByLabel("New task")).toHaveAttribute("placeholder","Add a task to Travel");
+  await page.getByLabel("New task").fill("Check in");
+  await named(page,"Add").click();
+  await expect(task(page,"Check in")).toContainText("Travel");
 });
