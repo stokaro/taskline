@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -115,9 +116,10 @@ func TestDelegatedPageBoundToWindowAndUsage(t *testing.T) {
 	reader := delegated{engine: domain.EngineMCP}
 	_, err = reader.Acquire(c.Context(), r)
 	c.Assert(contract.ClassOf(err), qt.Equals, contract.ClassAccessDenied)
-	page, calls, err := reader.validate(windowBytes(c, receipt), input, r)
+	page, started, err := reader.validate(windowBytes(c, receipt), input, r)
 	c.Assert(err, qt.IsNil)
-	c.Assert(calls, qt.Equals, 0)
+	c.Assert(started, qt.IsFalse)
+	c.Assert(page.Usage.ModelCalls, qt.Equals, 0)
 	c.Assert(page.Observations, qt.HasLen, 1)
 	for _, change := range []func(*readReceipt){
 		func(v *readReceipt) { v.Input = [32]byte{} },
@@ -137,15 +139,17 @@ func TestDelegatedPageBoundToWindowAndUsage(t *testing.T) {
 		c.Assert(contract.ClassOf(err), qt.Equals, contract.ClassMalformed)
 	}
 	receipt.ModelCalls = 1
-	page, calls, err = reader.validate(windowBytes(c, receipt), input, r)
+	page, started, err = reader.validate(windowBytes(c, receipt), input, r)
 	c.Assert(err, qt.IsNil)
-	c.Assert(calls, qt.Equals, 1)
+	c.Assert(started, qt.IsTrue)
+	c.Assert(page.Usage.ModelCalls, qt.Equals, 1)
 	c.Assert(page.Observations, qt.HasLen, 1)
 	receipt.ModelCalls = 0
 	receipt.Answer.Items = []externalItem{}
-	_, calls, err = reader.validate(windowBytes(c, receipt), input, r)
+	page, started, err = reader.validate(windowBytes(c, receipt), input, r)
 	c.Assert(err, qt.IsNil)
-	c.Assert(calls, qt.Equals, 0)
+	c.Assert(started, qt.IsFalse)
+	c.Assert(page.Usage.ModelCalls, qt.Equals, 0)
 }
 
 type assignmentLoop struct {
@@ -192,7 +196,13 @@ func TestDelegationChecksGrantDeadlineAndPageBeforeCommit(t *testing.T) {
 	}}
 	run, err := domain.ParseSourceRunID("ac790051-988f-4f5c-bb29-94603e010da8")
 	c.Assert(err, qt.IsNil)
-	d := &delegated{engine: domain.EngineMCP, broker: loop}
+	// A profile with a model budget can also request a plain read.
+	// The latter must not disclose the credential reference to the worker.
+	budgetID, err := domain.ParseCredentialID("ac790051-988f-4f5c-bb29-94603e010da7")
+	c.Assert(err, qt.IsNil)
+	d := &delegated{engine: domain.EngineMCP, broker: loop, budgets: map[string]agents.Budget{
+		g.Profile: {Credential: budgetID.String(), Engine: "claude"},
+	}}
 	s := &scan{
 		c: &Collector{cfg: Config{Core: loop, Clock: loop}}, adapter: d, access: r.Access, revision: 7, profileRevision: 5,
 		job: Job{Connection: r.Source.Connection, Resource: g.Resource, ScheduleRevision: 4, Run: application.SourceRun{
@@ -224,6 +234,9 @@ func TestDelegationChecksGrantDeadlineAndPageBeforeCommit(t *testing.T) {
 	c.Assert(loop.assignment.Generation, qt.Equals, int64(3))
 	c.Assert(loop.assignment.Revision, qt.Equals, int64(7))
 	c.Assert(host.Check(g, loop.assignment.Input), qt.IsNil)
+	var sent readWindow
+	c.Assert(json.Unmarshal(loop.assignment.Input, &sent), qt.IsNil)
+	c.Assert(sent.Budget, qt.Equals, agents.Budget{})
 	cancel()
 	c.Assert(loop.assignment.Check(t.Context()), qt.ErrorIs, context.Canceled)
 	c.Assert(loop.commits, qt.HasLen, 1)
@@ -255,6 +268,11 @@ func TestHostAdvertisesBothCapabilitiesAndBindsTheExactBudget(t *testing.T) {
 		Engine: "claude", Version: "1.2.3", Home: t.TempDir(), Executable: filepath.Join(t.TempDir(), "selector"),
 	}
 	path := filepath.Join(t.TempDir(), "bindings.json")
+	invalid := cli
+	invalid.Reader.CLI = &installedcli.Profile{Engine: "claude", Home: t.TempDir(), Executable: "relative", Version: "1.2.3"}
+	c.Assert(os.WriteFile(path, windowBytes(c, []binding{invalid}), 0o600), qt.IsNil)
+	_, err := LoadProfiles(path)
+	c.Assert(err, qt.ErrorIs, agents.ErrDenied)
 	c.Assert(os.WriteFile(path, windowBytes(c, []binding{cli, row}), 0o600), qt.IsNil)
 	h, err := LoadProfiles(path)
 	c.Assert(err, qt.IsNil)
@@ -271,4 +289,42 @@ func TestHostAdvertisesBothCapabilitiesAndBindsTheExactBudget(t *testing.T) {
 	wrong.Budget.Credential = row.Profile
 	_, err = h.Execute(t.Context(), g, windowBytes(c, wrong))
 	c.Assert(err, qt.ErrorIs, agents.ErrDenied)
+}
+
+func TestHostSelectionReportsOnlyOriginalRowsAndMissingEvidence(t *testing.T) {
+	c := qt.New(t)
+	home := filepath.Join(t.TempDir(), "private")
+	c.Assert(os.Mkdir(home, 0o700), qt.IsNil)
+	p := installedcli.Profile{Engine: "claude", Home: home, Executable: filepath.Join(t.TempDir(), "selector"), Version: "1.2.3"}
+	const selector = `#!/bin/sh
+if [ "$1" = --version ]; then echo '1.2.3 (Claude Code)'; exit; fi
+case "$(cat)" in
+  *"invalid selection"*) echo '{"version":1,"indexes":[8]}' ;;
+  *"skip first"*) echo '{"version":1,"indexes":[1]}' ;;
+  *) echo '{"version":1,"indexes":[0,1]}' ;;
+esac
+`
+	syscall.ForkLock.RLock()
+	err := os.WriteFile(p.Executable, []byte(selector), 0o700) // #nosec G306 -- Synthetic, owner-only executable in t.TempDir.
+	syscall.ForkLock.RUnlock()
+	c.Assert(err, qt.IsNil)
+	for _, tc := range []struct {
+		title     string
+		truncated bool
+		first     int
+	}{{"include both", false, 0}, {"skip first", true, 1}, {"invalid selection", false, -1}} {
+		items := []externalItem{{ID: "first", Title: tc.title}, {ID: "second", Title: "Review", Body: "Original evidence"}}
+		answer := readReceipt{Answer: externalAnswer{Items: items, Truncated: new(bool)}}
+		rows := []contract.Observation{{Title: items[0].Title}, {Title: items[1].Title, Body: items[1].Body}}
+		err = answer.selectLocal(t.Context(), &p, rows)
+		if tc.first < 0 {
+			c.Assert(err, qt.ErrorMatches, "scoped selection failed")
+			c.Assert(answer.Answer.Items, qt.DeepEquals, items)
+			continue
+		}
+		c.Assert(err, qt.IsNil)
+		c.Assert(answer.ModelCalls, qt.Equals, 1)
+		c.Assert(answer.Answer.Items, qt.DeepEquals, items[tc.first:])
+		c.Assert(*answer.Answer.Truncated, qt.Equals, tc.truncated)
+	}
 }

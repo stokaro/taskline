@@ -112,11 +112,11 @@ func (d *delegated) dispatch(ctx context.Context, s *scan, p contract.Progress, 
 		return d.svc.CheckRemoteStart(start, s.c.cfg.Owner.Principal, cmd)
 	}
 	permitted, err := d.broker.Dispatch(ctx, job, func(commit context.Context, raw []byte) error {
-		checked, calls, checkErr := d.validate(raw, job.Input, r)
+		checked, started, checkErr := d.validate(raw, job.Input, r)
 		if checkErr != nil {
 			return checkErr
 		}
-		if usageErr := settle(calls != 0); usageErr != nil {
+		if usageErr := settle(started); usageErr != nil {
 			return usageErr
 		}
 		var applyErr error
@@ -135,28 +135,30 @@ func (d *delegated) dispatch(ctx context.Context, s *scan, p contract.Progress, 
 	return page, nil
 }
 
-func (d *delegated) validate(raw, input []byte, r contract.Request) (contract.Checked, int, error) {
+// validate returns the checked page and whether to charge the reservation
+// for a started model call. The page retains the actual reported count.
+func (d *delegated) validate(raw, input []byte, r contract.Request) (contract.Checked, bool, error) {
 	var result readReceipt
 	bad := contract.Fail(contract.ClassMalformed, nil)
 	if json.Unmarshal(raw, &result, json.RejectUnknownMembers(true)) != nil || result.Input != sha256.Sum256(input) ||
 		!result.Through.Equal(r.Until) || result.Coverage != contract.CoveragePartial || result.SourceCalls != 1 {
-		return contract.Checked{}, 0, bad
+		return contract.Checked{}, false, bad
 	}
 	model := d.engine == domain.EngineAgentCLI
 	if result.ModelCalls < 0 || result.ModelCalls > 1 || (!model && result.ModelCalls != 0) ||
 		(model && len(result.Answer.Items) > 0 && result.ModelCalls != 1) {
-		return contract.Checked{}, 0, bad
+		return contract.Checked{}, false, bad
 	}
 	data, err := json.Marshal(result.Answer)
 	if err != nil {
-		return contract.Checked{}, 0, bad
+		return contract.Checked{}, false, bad
 	}
 	prefixes := d.URLPrefixes(r.Source)
 	page, _, err := decodeExternal(data, r, prefixes)
 	if err != nil {
-		return contract.Checked{}, 0, err
+		return contract.Checked{}, false, err
 	}
 	page.Usage.ModelCalls = result.ModelCalls
 	checked, err := contract.Check(prefixes, r, page)
-	return checked, result.ModelCalls, err
+	return checked, result.ModelCalls != 0, err
 }

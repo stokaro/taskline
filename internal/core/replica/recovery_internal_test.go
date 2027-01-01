@@ -157,10 +157,15 @@ func TestReopenAndRevokePrivateDevice(t *testing.T) {
 	_, err := Open(t.Context(), cfg)
 	c.Assert(err, qt.ErrorIs, remote.ErrAuthority)
 	stranded := filepath.Join(cacheDir(s.cfg.Dir), "partial")
+	abandoned := filepath.Join(cacheDir(s.cfg.Dir), ".view-abandoned")
+	c.Assert(os.Mkdir(abandoned, 0o700), qt.IsNil)
+	c.Assert(os.WriteFile(filepath.Join(abandoned, "projection"), []byte("discard"), 0o600), qt.IsNil)
 	c.Assert(os.WriteFile(stranded, []byte("discard"), 0o600), qt.IsNil)
 	s.restart()
-	_, err = os.Stat(stranded)
-	c.Assert(err, qt.ErrorIs, fs.ErrNotExist)
+	for _, path := range []string{stranded, abandoned} {
+		_, err = os.Stat(path)
+		c.Assert(err, qt.ErrorIs, fs.ErrNotExist)
+	}
 	c.Assert(s.engine.status().Pending, qt.Equals, 1)
 	detail, ok := s.call(ipc.MethodTasksGet, ipc.GetTaskParams{WorkspaceID: s.ws, ID: id}).(ipc.TaskDetail)
 	c.Assert(ok, qt.IsTrue)
