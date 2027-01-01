@@ -33,6 +33,7 @@ type Config struct {
 	AgentAddress string
 	AgentReady   func(net.Addr)
 	Coordinator  agentstream.Coordinator
+	AgentBudgets string
 	Cert         string
 	Key          string
 	ProviderKey  string
@@ -87,6 +88,9 @@ func (cfg Config) Check() error {
 	if _, err := tls.LoadX509KeyPair(cfg.Cert, cfg.Key); err != nil {
 		return err
 	}
+	if _, err := cfg.budgets(); err != nil {
+		return err
+	}
 	_, _, err := cfg.host()
 	return err
 }
@@ -128,6 +132,9 @@ func (cfg Config) Serve(ctx context.Context) error {
 		Agents: new(agents.Registry), AgentDirectory: cfg.Directory.path("agents"),
 		Paths: cfg.paths(), BuildID: build.ID, Version: "0.4.0", Clock: clock.Real{}, IDs: ids.Random(),
 		Ready: func(string) { ready <- struct{}{} },
+	}
+	if jobsErr := initJobs(&cfg, &opts); jobsErr != nil {
+		return jobsErr
 	}
 	go func() { done <- core.ServeLocal(run, opts); close(done) }()
 	select {

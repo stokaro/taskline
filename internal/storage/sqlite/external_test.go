@@ -58,6 +58,11 @@ const readPage = `{"version":1,"account":"TACME/UONE/acme","resource":"CPLAN","t
 
 func externalFixture(c *qt.C, e *provenanceEnv, budget string) (func(string) error, *externalStore, domain.SourceConnection) {
 	c.Helper()
+	return externalFixtureOn(c, e, budget, "local")
+}
+
+func externalFixtureOn(c *qt.C, e *provenanceEnv, budget, host string) (func(string) error, *externalStore, domain.SourceConnection) {
+	c.Helper()
 	ctx := bounded(c)
 	engine, capability := domain.EngineMCP, domain.CapabilitySearch
 	if budget != "" {
@@ -65,7 +70,7 @@ func externalFixture(c *qt.C, e *provenanceEnv, budget string) (func(string) err
 	}
 	added, err := e.svc.AddSource(ctx, e.owner, application.AddSource{
 		Workspace: e.ws, Key: e.f.key(), Organization: e.acme, Provider: "slack", Account: "TACME/UONE/acme", Resources: []string{"CPLAN"},
-		Engine: engine, Host: "local", Capabilities: []domain.AcquisitionCapability{capability},
+		Engine: engine, Host: host, Capabilities: []domain.AcquisitionCapability{capability},
 	})
 	c.Assert(err, qt.IsNil)
 	src, ok := added.Entity.(application.SourceConnectionEntity)

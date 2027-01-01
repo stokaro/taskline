@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"encoding/json/v2"
 	"io"
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	qt "github.com/frankban/quicktest"
@@ -38,6 +40,7 @@ func TestAgentEnrollmentCommand(t *testing.T) {
 		c.Assert(enrolled.Version, qt.Equals, version)
 		c.Assert(enrolled.Token == result.Issued, qt.IsTrue)
 		c.Assert(serve([]string{"-data", dir, "-ca", filepath.Join(base, "missing.pem")}), qt.ErrorMatches, "cannot load trusted CA")
+		checkReaderOptions(c, base, dir)
 		args = append(args, "-replace")
 		cmd = agents.Command{Action: "reset", ID: cmd.ID, Expected: version}
 	}
@@ -63,4 +66,18 @@ func TestAgentServeRequiresEnrollment(t *testing.T) {
 	} {
 		c.Assert(run(args, new(bytes.Buffer)), qt.IsNotNil)
 	}
+}
+
+func checkReaderOptions(c *qt.C, base, dir string) {
+	c.Helper()
+	path := filepath.Join(base, "readers.json")
+	args := []string{"-data", dir, "-profiles", path, "-ca", filepath.Join(base, "missing.pem")}
+	c.Assert(os.WriteFile(path, []byte("[]"), 0o600), qt.IsNil)
+	c.Assert(serve(args), qt.ErrorMatches, "invalid or unavailable private worker profiles")
+	row := `[{"connection_id":"00000000-0000-4000-8000-000000000033","profile_id":"00000000-0000-4000-8000-000000000034",
+ "reader":{"classification":"read","provider":"slack","resource":"CPLAN","account":"TACME/UONE/acme",
+ "executable":"/absolute/path/reader","directory":"/private/work","tool":"read_messages",
+ "definition_sha256":"` + strings.Repeat("a", 64) + `"}}]`
+	c.Assert(os.WriteFile(path, []byte(row), 0o600), qt.IsNil)
+	c.Assert(serve(args), qt.ErrorMatches, "cannot load trusted CA")
 }

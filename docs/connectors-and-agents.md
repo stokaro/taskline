@@ -209,7 +209,9 @@ Server reset increments the token version and connection epoch (the session gene
 
 ## 5. Execution, interruption and resumption
 
-The server durably records an offer before sending it. The worker acknowledges acceptance before executing. Each attempt has a lease, deadline, attempt ID and fencing epoch. Heartbeats report liveness and renew eligible leases. A healthy connection alone does not renew canceled or unauthorized jobs.
+For the phase 2 operator procedure, private reader format, receipt lifetime and recovery limits, see [remote worker reads](agents.md#schedule-a-private-worker-read).
+
+The server durably records an offer before sending it. The worker acknowledges acceptance before executing. Each attempt has a lease, deadline, attempt ID and fencing epoch. Heartbeats report liveness. The scheduler renews eligible source leases independently of transport liveness. A healthy connection alone does not renew canceled or unauthorized jobs.
 
 Workers durably spool bounded result chunks identified by attempt/chunk sequence and hash. Server acknowledgements allow truncation of acknowledged spool data. Reconnect uses exponential backoff with jitter and a resume cursor, followed by a fresh authentication/capability check. Resume never revives an old token/session generation. Duplicate chunks are acknowledged once; conflicting duplicate content fails the attempt. Results become visible only after complete validation and an atomic commit with the domain command/outbox. A duplicate terminal result returns the committed receipt.
 

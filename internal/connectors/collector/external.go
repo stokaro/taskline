@@ -20,6 +20,7 @@ import (
 )
 
 const (
+	readClass     = "read"
 	slackProvider = "slack"
 	jiraProvider  = "jira"
 )
@@ -64,11 +65,11 @@ func (p *externalProfile) valid() bool {
 		return false
 	}
 	if p.CLI != nil {
-		if _, err := domain.ParseCredentialID(p.Budget); err != nil || p.Classification != "read" || p.CLI.Check() != nil {
+		if _, err := domain.ParseCredentialID(p.Budget); err != nil || p.Classification != readClass || p.CLI.Check() != nil {
 			return false
 		}
 	}
-	if p.Classification != "" && p.Classification != "read" && p.Classification != "write" {
+	if p.Classification != "" && p.Classification != readClass && p.Classification != "write" {
 		return false
 	}
 	return p.validTransport()
@@ -214,14 +215,16 @@ type externalItem struct {
 	Updated time.Time `json:"updated_at"`
 }
 
+type externalAnswer struct {
+	Version   int            `json:"version"`
+	Account   string         `json:"account"`
+	Resource  string         `json:"resource"`
+	Truncated *bool          `json:"truncated"`
+	Items     []externalItem `json:"items"`
+}
+
 func decodeExternal(data []byte, r contract.Request, prefixes []string) (contract.Page, []contract.Observation, error) {
-	var answer struct {
-		Version   int            `json:"version"`
-		Account   string         `json:"account"`
-		Resource  string         `json:"resource"`
-		Truncated *bool          `json:"truncated"`
-		Items     []externalItem `json:"items"`
-	}
+	var answer externalAnswer
 	bad := contract.Fail(contract.ClassMalformed, errors.New("invalid scoped MCP result"))
 	if json.Unmarshal(data, &answer, json.RejectUnknownMembers(true)) != nil || answer.Version != 1 || answer.Truncated == nil ||
 		answer.Account != r.Source.Account || answer.Resource != r.Source.Resource || answer.Items == nil || len(answer.Items) > r.Limit {

@@ -4,17 +4,22 @@ import (
 	"context"
 	"crypto/sha256"
 	"crypto/subtle"
+	"errors"
 	"slices"
 	"strings"
 )
 
+// ErrReplaced ends an older stream without revoking a resumable job.
+var ErrReplaced = errors.New("agent session replaced")
+
 // Session is the capability for one specific transport. Tokens cannot
 // authorize a result directly. Closing a session cancels its job contexts.
 type Session struct {
-	registry *Registry
-	ctx      context.Context //nolint:containedctx // The lifetime of this connection owns all its job leases.
-	cancel   context.CancelCauseFunc
-	agent    Agent
+	registry  *Registry
+	ctx       context.Context //nolint:containedctx // The lifetime of this connection owns all its job leases.
+	cancel    context.CancelCauseFunc
+	agent     Agent
+	authority int64
 }
 
 // Context ends on disconnect, replacement, disable, reset or deletion.
@@ -70,10 +75,12 @@ func (r *Registry) connect(ctx context.Context, id string, token Token, version 
 	if err := r.publish(next); err != nil {
 		return nil, err
 	}
-	r.revoke(id)
+	if prior := r.active[id]; prior != nil {
+		prior.cancel(ErrReplaced)
+	}
 	child, cancel := context.WithCancelCause(ctx)
 	rec.Agent.State = linked
-	s := &Session{registry: r, agent: rec.Agent, ctx: child, cancel: cancel}
+	s := &Session{registry: r, agent: rec.Agent, authority: r.data.Authority, ctx: child, cancel: cancel}
 	r.active[id] = s
 	return s, nil
 }
@@ -113,3 +120,6 @@ func (s *Session) Commit(g Grant, apply func(context.Context) error) error {
 	}
 	return apply(s.ctx)
 }
+
+// Authority is the workspace epoch at handshake.
+func (s *Session) Authority() int64 { return s.authority }

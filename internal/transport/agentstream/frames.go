@@ -24,6 +24,7 @@ type flow struct {
 	attempt                     *pb.Attempt
 	next                        uint32
 	pending, accepted, finished bool
+	started, replay             bool
 	deadline                    time.Time
 	lastAck                     uint64
 }
@@ -67,11 +68,22 @@ func (f *flow) offer(j *pb.Job) bool {
 }
 
 func (f *flow) acknowledge(m *pb.Acknowledgement) bool {
-	if !f.matches(m.GetAttempt()) || !f.pending || m.NextChunk != f.next+1 {
+	if !f.matches(m.GetAttempt()) {
+		return false
+	}
+	if f.accepted && !f.started && !f.pending && m.NextChunk == f.next {
+		f.started = true
+		return true
+	}
+	expected := f.next
+	if !f.replay {
+		expected++
+	}
+	if !f.pending || m.NextChunk != expected {
 		return false
 	}
 	f.next = m.NextChunk
-	f.pending = false
+	f.pending, f.replay = false, false
 	return true
 }
 
@@ -97,7 +109,8 @@ func (f *flow) server(m *pb.ServerEnvelope) bool {
 		}
 		f.attempt = nil
 		f.next = 0
-		f.accepted, f.pending, f.finished = false, false, false
+		f.replay = false
+		f.accepted, f.pending, f.finished, f.started = false, false, false, false
 		f.deadline = time.Time{}
 		return true
 	default:
@@ -155,13 +168,16 @@ func (f *flow) result(m *pb.AgentEnvelope) bool {
 }
 
 func (f *flow) chunk(c *pb.ResultChunk) bool {
-	if f.pending || !f.matches(c.GetAttempt()) || c.Index != f.next || c.Index >= maxChunks || len(c.Data) == 0 || len(c.Data) > ChunkLimit {
+	if f.pending || !f.matches(c.GetAttempt()) || c.Index > f.next || c.Index >= maxChunks || len(c.Data) == 0 || len(c.Data) > ChunkLimit {
 		return false
 	}
 	digest := sha256.Sum256(c.Data)
 	if !bytes.Equal(digest[:], c.Sha256) {
 		return false
 	}
+	// An older chunk must match the bytes already held by the broker.
+	// A replay acknowledges the existing cursor without advancing it.
+	f.replay = c.Index < f.next
 	f.pending = true
 	return true
 }

@@ -50,6 +50,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	backup := flags.String("out", "", "new absolute backup path on the server")
 	var cfg server.Config
 	flags.StringVar(&cfg.Runtime, "runtime", "", "absolute runtime directory")
+	flags.StringVar(&cfg.AgentBudgets, "agent-budgets", "", "private file of CLI account bindings by profile")
 	flags.StringVar(&cfg.AgentAddress, "agent-listen", "", "optional TLS gRPC listener IP and port")
 	flags.StringVar(&cfg.Address, "listen", "127.0.0.1:8443", "HTTPS listener")
 	flags.StringVar(&cfg.Origin, "origin", "", "public HTTPS origin, with the port if non-default")

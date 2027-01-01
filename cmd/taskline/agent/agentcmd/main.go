@@ -13,7 +13,9 @@ import (
 	"path/filepath"
 	"syscall"
 
+	"github.com/stokaro/taskline/internal/agentjobs"
 	"github.com/stokaro/taskline/internal/agents"
+	"github.com/stokaro/taskline/internal/connectors/collector"
 	"github.com/stokaro/taskline/internal/platform/clock"
 	"github.com/stokaro/taskline/internal/platform/privfile"
 	"github.com/stokaro/taskline/internal/platform/runtime"
@@ -36,7 +38,8 @@ func run(args []string, in io.Reader) error {
 		return serve(args[1:])
 	}
 	if len(args) == 0 || args[0] != "enroll" {
-		return errors.New("usage: taskline-agent enroll -data DIR -address HOST:PORT [-replace] < issuance.json, or serve -data DIR [-ca FILE]")
+		return errors.New("usage: taskline-agent enroll -data DIR -address HOST:PORT [-replace] < issuance.json, " +
+			"or serve -data DIR [-ca FILE] [-profiles FILE]")
 	}
 	fs := flag.NewFlagSet("enroll", flag.ContinueOnError)
 	dir := fs.String("data", "", "absolute private directory")
@@ -58,6 +61,7 @@ func run(args []string, in io.Reader) error {
 func serve(args []string) (err error) {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 	data := fs.String("data", "", "private enrollment directory")
+	profiles := fs.String("profiles", "", "absolute private file of permitted source profiles")
 	ca := fs.String("ca", "", "custom trusted CA bundle in PEM format")
 	if parseErr := fs.Parse(args); parseErr != nil {
 		return parseErr
@@ -78,6 +82,14 @@ func serve(args []string) (err error) {
 		return err
 	}
 	c := agentstream.Client{Host: host, Clock: clock.Real{}}
+	if *profiles != "" {
+		reader, loadErr := collector.LoadProfiles(*profiles)
+		if loadErr != nil {
+			return errors.New("invalid or unavailable private worker profiles")
+		}
+		c.Worker = agentjobs.Worker{Directory: *data, Host: host, Reader: reader}
+		c.Capabilities = reader.Capabilities()
+	}
 	if *ca != "" {
 		cert, readErr := os.ReadFile(*ca)
 		c.Roots = x509.NewCertPool()

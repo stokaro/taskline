@@ -155,6 +155,7 @@ func sameProgress(a, b contract.Progress) bool {
 
 // CommitSourcePage asks to store one checked page of a source.
 type CommitSourcePage struct {
+	Remote     *RemoteLease
 	GatherTask domain.TaskID
 	Workspace  domain.WorkspaceID
 	Connection domain.SourceConnectionID
@@ -253,6 +254,9 @@ func (s *Service) commitSourcePage(
 	conn, err := sourceOf(ctx, tx, owner, cmd.Workspace, cmd.Connection, cmd.Resource)
 	if err != nil {
 		return SourcePage{}, Commit{}, err
+	}
+	if leaseErr := s.checkRemotePage(ctx, tx, conn, cmd); leaseErr != nil {
+		return SourcePage{}, Commit{}, leaseErr
 	}
 	if guardErr := recheckGatherPage(ctx, tx, cmd); guardErr != nil {
 		return SourcePage{}, Commit{}, guardErr

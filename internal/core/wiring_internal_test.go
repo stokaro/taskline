@@ -11,6 +11,7 @@ import (
 
 	qt "github.com/frankban/quicktest"
 
+	"github.com/stokaro/taskline/internal/agentjobs"
 	"github.com/stokaro/taskline/internal/ai/inference"
 	"github.com/stokaro/taskline/internal/application"
 	"github.com/stokaro/taskline/internal/channels"
@@ -117,4 +118,25 @@ func TestAnalysisDuration(t *testing.T) {
 	c := qt.New(t)
 	c.Assert(analysisDuration(), qt.Equals, 8000*time.Millisecond)
 	c.Assert(strings.Contains(excerptSystem, "\n\n"), qt.IsFalse)
+}
+
+func TestAgentOnlyOnExplicitServer(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	for _, tc := range []struct {
+		opts   Options
+		active bool
+	}{
+		{Options{ServerID: "server", AgentJobs: new(agentjobs.Broker)}, true},
+		{Options{ServerID: "server", Secrets: new(secrets.Memory)}, false},
+		{Options{AgentJobs: new(agentjobs.Broker)}, false},
+		{Options{Secrets: new(secrets.Memory)}, true},
+	} {
+		adapters, err := sourceAdapters(tc.opts, new(application.Service))
+		c.Assert(err, qt.IsNil)
+		for _, engine := range []domain.AcquisitionEngine{domain.EngineMCP, domain.EngineAgentCLI} {
+			_, ok := adapters.Adapter(engine, "slack")
+			c.Assert(ok, qt.Equals, tc.active)
+		}
+	}
 }

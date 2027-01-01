@@ -178,8 +178,13 @@ func (p *pump[I, O]) read(ctx context.Context, v received[I]) error {
 	if err != nil || heartbeat {
 		return err
 	}
-	if p.Receive == nil || p.Receive(ctx, v.msg) != nil {
+	if p.Receive == nil {
 		return errInvalid
+	}
+	// The envelope is valid. A closed local link (including cancellation
+	// racing with an in-flight reply) can negotiate a fresh handshake.
+	if err := p.Receive(ctx, v.msg); err != nil {
+		return errUnavailable
 	}
 	return nil
 }

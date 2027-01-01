@@ -69,3 +69,58 @@ git diff --exit-code -- api/agent/v1
 ```
 
 See the [gRPC Go API](https://pkg.go.dev/google.golang.org/grpc@v1.86.0) and [protobuf Go generated code guide](https://protobuf.dev/reference/go/go-generated/). Binding generation and loopback TLS interoperability were checked on 2027-01-01.
+
+## Schedule a private worker read
+
+An idle stream alone cannot read a source. The server needs a source connection, a scoped grant and a schedule. The host needs a matching private reader. Version 1 accepts selective Slack or Jira reads using a pinned MCP tool, optionally with installed CLI selection.
+
+1. Choose a new UUIDv4 for the worker. On the running server host follow [private CLI setup](server.md). Create the connection with that UUID as the host and record the connection ID and `access_profile_id`. Use an organization the owner has created.
+2. Create and enroll the worker as above. Pass `-id` with the same UUID and `-grant` with the exact IDs, capability and resource. Multiple grants may share an agent. Never give the server the source token, MCP configuration or installed CLI home.
+3. On the worker, inspect the read tool and author a private file such as `/private/profiles.json` (0600). Its `reader` uses the [pinned reader format](connectors-and-agents.md) with an explicit `"classification":"read"`. Substitute the actual locally verified definition digest. A launcher runs with the worker's filesystem privileges. Approve only a trusted program. Restart after changing profiles.
+4. Start the agent and schedule collection through the server owner's private socket. Check the source runs and review the resulting proposals. A general analysis key can process an accepted task. No analysis key gains source access through this path.
+
+```sh
+# Server host
+taskline source add slack TTEAM/UMEMBER/northwind CPLANNING --organization ORGANIZATION_ID \
+  --engine mcp --host AGENT_UUID --capability search --json
+umask 077
+taskline-server agents create -data /srv/tl -id AGENT_UUID -name travel \
+  -grant '{"connection_id":"CONNECTION_ID","profile_id":"PROFILE_ID","capability":"search","resource":"CPLANNING"}' \
+  > /private/issuance.json
+```
+
+```json
+[{
+  "connection_id": "CONNECTION_ID",
+  "profile_id": "PROFILE_ID",
+  "reader": {
+    "classification": "read",
+    "provider": "slack",
+    "organization_id": "ORGANIZATION_ID",
+    "account": "TTEAM/UMEMBER/northwind",
+    "resource": "CPLANNING",
+    "executable": "/absolute/path/reader",
+    "directory": "/private/work",
+    "tool": "read_messages",
+    "definition_sha256": "LOCAL_DEFINITION_DIGEST"
+  }
+}]
+```
+
+```sh
+# Worker, after enrollment
+taskline-agent serve -data /srv/tl-agent -profiles /private/profiles.json
+
+# Server host
+taskline source schedule CONNECTION_ID CPLANNING --revision 0 --every 15m --capability search
+taskline source refresh CONNECTION_ID CPLANNING
+taskline source runs CONNECTION_ID CPLANNING
+```
+
+For installed selection, choose `agent_cli` and `model_assisted` at registration, then `model_assisted` in the grant and schedule. Add the documented `cli` and `budget_id` fields to the private reader. Provision a matching organization budget on the server. Pass `-agent-budgets /private/budgets.json` to the server's check and serve commands. That private 0600 file maps profile IDs to accounting references, for example `{"PROFILE_ID":{"engine":"claude","credential_id":"CREDENTIAL_ID"}}`. The allowed engines are `claude` and `codex`. The server reserves 65,536 tokens before offering the read. An offline host costs zero. An uncertain submission consumes the reservation conservatively. A valid no-model response releases it. No vendor key is transmitted.
+
+### Interruption and coverage
+
+The server persists the offer in `agent-jobs` before sending. The host waits for acknowledgement of its acceptance. Each attempt has a fixed two-minute ceiling capped by the source run's lease. Heartbeats keep the stream live. They cannot extend that deadline. The worker writes a single private `result.json` before sending any bytes. It retains all chunks until a terminal receipt or a fresh handshake fences the attempt. The server stages at most 8 MiB per active read in memory and keeps one latest receipt per agent. A reconnect uses the authoritative cursor. A restarted authority fences incomplete claims and replays still-valid committed receipts. An interrupted read may need to run again under a fresh lease. External billing cannot be made exactly once.
+
+The authority checks the input digest, window, coverage, usage and the selected items again. Only the normal source transaction can publish evidence and advance progress. Both search and model selection have partial coverage. Neither establishes that missing items were deleted. A stale grant, expired attempt, invalid page or incomplete transmission cannot produce a current complete scan. Cancellation ends the local reader and its command group once it reaches the worker. A disconnected worker has its own deadline.

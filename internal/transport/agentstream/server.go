@@ -112,7 +112,7 @@ func (s *Server) Connect(stream grpc.BidiStreamingServer[pb.AgentEnvelope, pb.Se
 	switch {
 	case errors.Is(context.Cause(session.Context()), agents.ErrClosed):
 		return errUnavailable
-	case errors.Is(context.Cause(session.Context()), agents.ErrDenied):
+	case errors.Is(context.Cause(session.Context()), agents.ErrDenied), errors.Is(context.Cause(session.Context()), agents.ErrReplaced):
 		return errAuth
 	case errors.Is(err, io.EOF):
 		return nil

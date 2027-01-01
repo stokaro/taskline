@@ -82,6 +82,8 @@ type Options struct {
 	ServerID string
 	// Agents is provided only by the owner server under the process lock.
 	Agents         *agents.Registry
+	AgentJobs      agents.Dispatcher
+	AgentBudgets   map[string]agents.Budget
 	AgentDirectory string
 	managed        *mcpaccess.Manager
 	Paths          config.Paths
@@ -769,18 +771,24 @@ func sourceAdapters(opts Options, svc *application.Service) (collector.Adapters,
 	if opts.Adapters != nil {
 		return opts.Adapters, nil
 	}
-	if opts.Secrets == nil {
-		return contract.NewRegistry()
+	var adapters []contract.Adapter
+	if opts.Secrets != nil {
+		keys := connectorSecrets(opts.Secrets)
+		adapters = []contract.Adapter{
+			github.New(keys, nil), gmail.New(keys, nil), jira.New(keys, nil), linear.New(keys, nil), slack.New(keys, nil),
+		}
+		if opts.ServerID == "" {
+			adapters = append(adapters, collector.ManagedExternal(keys, svc, opts.managed), collector.External(keys, domain.EngineAgentCLI, svc))
+		}
 	}
-	keys := connectorSecrets(opts.Secrets)
-	// Enabling hosted API credentials must not opt in to executing
-	// installed agents or MCP profiles from a transferred workspace.
-	if opts.ServerID != "" {
-		return contract.NewRegistry(github.New(keys, nil), gmail.New(keys, nil), jira.New(keys, nil), linear.New(keys, nil), slack.New(keys, nil))
+	// The hosted core dispatches only explicitly registered remote profiles.
+	// A transferred local profile can never select an executable here.
+	if opts.ServerID != "" && opts.AgentJobs != nil {
+		for _, engine := range []domain.AcquisitionEngine{domain.EngineMCP, domain.EngineAgentCLI} {
+			adapters = append(adapters, collector.Delegated(engine, svc, opts.AgentJobs, opts.AgentBudgets))
+		}
 	}
-	return contract.NewRegistry(github.New(keys, nil), gmail.New(keys, nil), jira.New(keys, nil), linear.New(keys, nil),
-		slack.New(keys, nil), collector.ManagedExternal(keys, svc, opts.managed),
-		collector.External(keys, domain.EngineAgentCLI, svc))
+	return contract.NewRegistry(adapters...)
 }
 
 // startSources starts the source scheduler under the request ID

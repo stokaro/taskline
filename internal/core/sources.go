@@ -139,6 +139,7 @@ func (s *sourceScheduler) runOne(ctx context.Context, ws domain.WorkspaceID) (bo
 	}
 	r := claim.Run
 	res, scanErr := s.collector.Scan(ctx, collector.Job{
+		Run:       r,
 		Workspace: ws, Connection: r.Connection, Resource: r.Resource, Capability: claim.Capability,
 		// Each committed page renews the lease, so only a stalled scan is
 		// fenced.

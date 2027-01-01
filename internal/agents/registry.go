@@ -63,7 +63,8 @@ type Grant struct {
 	Resource   string `json:"resource"`
 }
 
-func (g Grant) valid() bool {
+// Valid checks the shape of one explicitly authorized resource.
+func (g Grant) Valid() bool {
 	_, p := domain.ParseSourceAccessProfileID(g.Profile)
 	_, c := domain.ParseSourceConnectionID(g.Connection)
 	resource, err := domain.NormalizeLine(g.Resource, "resource", 512)
@@ -192,7 +193,7 @@ func validGrants(grants []Grant) bool {
 		return false
 	}
 	for i, g := range grants {
-		if !g.valid() || slices.Contains(grants[:i], g) {
+		if !g.Valid() || slices.Contains(grants[:i], g) {
 			return false
 		}
 	}
