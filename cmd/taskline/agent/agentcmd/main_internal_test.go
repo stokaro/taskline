@@ -2,6 +2,7 @@ package agentcmd
 
 import (
 	"bytes"
+	"context"
 	"encoding/json/v2"
 	"io"
 	"os"
@@ -28,6 +29,10 @@ func TestAgentEnrollmentCommand(t *testing.T) {
 	for _, bad := range [][]string{nil, {"other"}, {"enroll"}, {"enroll", "-address"}, {"enroll", "unexpected"}} {
 		c.Assert(run(bad, new(bytes.Buffer)), qt.IsNotNil)
 	}
+	// Allow validation and lock acquisition, but never start a connection
+	// to the synthetic enrollment endpoint, even if a flag is ignored.
+	stopped, cancel := context.WithCancel(t.Context())
+	cancel()
 	for version := int64(1); version <= 2; version++ {
 		result, err := registry.Manage(t.Context(), "owner", cmd)
 		c.Assert(err, qt.IsNil)
@@ -39,8 +44,10 @@ func TestAgentEnrollmentCommand(t *testing.T) {
 		c.Assert(err, qt.IsNil)
 		c.Assert(enrolled.Version, qt.Equals, version)
 		c.Assert(enrolled.Token == result.Issued, qt.IsTrue)
-		c.Assert(serve([]string{"-data", dir, "-ca", filepath.Join(base, "missing.pem")}), qt.ErrorMatches, "cannot load trusted CA")
-		checkReaderOptions(c, base, dir)
+		c.Assert(serve(stopped, []string{"-data", dir}), qt.IsNil)
+		ca := filepath.Join(base, "missing.pem")
+		c.Assert(serve(stopped, []string{"-data", dir, "-ca", ca}), qt.ErrorMatches, "cannot load trusted CA")
+		checkReaderOptions(stopped, c, base, dir)
 		args = append(args, "-replace")
 		cmd = agents.Command{Action: "reset", ID: cmd.ID, Expected: version}
 	}
@@ -68,16 +75,16 @@ func TestAgentServeRequiresEnrollment(t *testing.T) {
 	}
 }
 
-func checkReaderOptions(c *qt.C, base, dir string) {
+func checkReaderOptions(stopped context.Context, c *qt.C, base, dir string) {
 	c.Helper()
 	path := filepath.Join(base, "readers.json")
 	args := []string{"-data", dir, "-profiles", path, "-ca", filepath.Join(base, "missing.pem")}
 	c.Assert(os.WriteFile(path, []byte("[]"), 0o600), qt.IsNil)
-	c.Assert(serve(args), qt.ErrorMatches, "invalid or unavailable private worker profiles")
+	c.Assert(serve(stopped, args), qt.ErrorMatches, "invalid or unavailable private worker profiles")
 	row := `[{"connection_id":"00000000-0000-4000-8000-000000000033","profile_id":"00000000-0000-4000-8000-000000000034",
  "reader":{"classification":"read","provider":"slack","resource":"CPLAN","account":"TACME/UONE/acme",
  "executable":"/absolute/path/reader","directory":"/private/work","tool":"read_messages",
  "definition_sha256":"` + strings.Repeat("a", 64) + `"}}]`
 	c.Assert(os.WriteFile(path, []byte(row), 0o600), qt.IsNil)
-	c.Assert(serve(args), qt.ErrorMatches, "cannot load trusted CA")
+	c.Assert(serve(stopped, args), qt.ErrorMatches, "cannot load trusted CA")
 }

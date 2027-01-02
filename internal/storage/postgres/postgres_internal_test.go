@@ -61,6 +61,12 @@ func TestDialectKeepsParametersSeparate(t *testing.T) {
 	c.Assert(strings.Contains(query, "quoted"), qt.IsFalse)
 	c.Assert(bound, qt.DeepEquals, []any{"'quoted'", "ёлк", "workspace"})
 	c.Assert(strings.Count(query, "?"), qt.Equals, len(bound))
+	// All complete words require an end boundary. Only the last term can
+	// match a prefix (including when there is a single search term).
+	c.Assert(query, qt.Contains, `VALUES (' ' || taskline.search_words(?) || ' '),(' ' || taskline.search_words(?) || '')`)
+	single, args1 := Search([]string{"ёлк"}, "workspace")
+	c.Assert(single, qt.Contains, `VALUES (' ' || taskline.search_words(?) || '')`)
+	c.Assert(args1, qt.DeepEquals, []any{"ёлк", "workspace"})
 }
 
 func TestPrivateDigestsAndConstraintTypes(t *testing.T) {

@@ -42,6 +42,14 @@ func TestAgentStreamRevocation(t *testing.T) {
 	cfg.AgentReady = func(a net.Addr) { addr <- a.String() }
 	_, stop := serve(t, cfg)
 	defer stop()
+	// The server announces the agent listener before HTTP readiness.
+	// Once serve returns no further listener startup is pending.
+	var address string
+	select {
+	case address = <-addr:
+	default:
+		t.Fatal("HTTP started before the configured agent listener")
+	}
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
 	host, err := cfg.Dial(ctx)
@@ -59,7 +67,7 @@ func TestAgentStreamRevocation(t *testing.T) {
 	}
 	cert, err := os.ReadFile(cfg.Cert)
 	c.Assert(err, qt.IsNil)
-	client := agentstream.Client{Host: agents.Host{ID: id, Address: <-addr}, Clock: clock.Real{}, Roots: x509.NewCertPool()}
+	client := agentstream.Client{Host: agents.Host{ID: id, Address: address}, Clock: clock.Real{}, Roots: x509.NewCertPool()}
 	first := manageHost("create", 0)
 	client.Host.Token = first.Issued
 	client.Host.Version = 1

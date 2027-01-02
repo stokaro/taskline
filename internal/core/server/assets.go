@@ -1,8 +1,10 @@
 package server
 
 import (
+	"bytes"
 	"embed"
 	"net/http"
+	"time"
 )
 
 // Browser builds are checked against the protocol by apps/web. Keep
@@ -35,7 +37,5 @@ func browserAsset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", asset.media)
-	if _, err = w.Write(body); err != nil {
-		return
-	}
+	http.ServeContent(w, r, asset.name, time.Time{}, bytes.NewReader(body))
 }

@@ -35,7 +35,9 @@ func Main(args []string, in io.Reader, stderr io.Writer) int {
 
 func run(args []string, in io.Reader) error {
 	if len(args) > 0 && args[0] == "serve" {
-		return serve(args[1:])
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		return serve(ctx, args[1:])
 	}
 	if len(args) == 0 || args[0] != "enroll" {
 		return errors.New("usage: taskline-agent enroll -data DIR -address HOST:PORT [-replace] < issuance.json, " +
@@ -58,7 +60,7 @@ func run(args []string, in io.Reader) error {
 	return agents.Enroll(*dir, *address, in, mode)
 }
 
-func serve(args []string) (err error) {
+func serve(ctx context.Context, args []string) (err error) {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 	data := fs.String("data", "", "private enrollment directory")
 	profiles := fs.String("profiles", "", "absolute private file of permitted source profiles")
@@ -97,8 +99,6 @@ func serve(args []string) (err error) {
 			return errors.New("cannot load trusted CA")
 		}
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 	if runErr := c.Run(ctx); runErr != nil && !errors.Is(runErr, context.Canceled) {
 		return errors.New("agent stream stopped, verify server compatibility and enrollment")
 	}
