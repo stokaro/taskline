@@ -119,9 +119,14 @@ func TestDeviceOpensItsOwnCacheOffline(t *testing.T) {
 	client.Close()
 	_, err = opts.device(t.Context(), "https://other.example")
 	c.Assert(err, qt.ErrorIs, secrets.ErrUnavailable)
-	opts.ServerID = "server"
-	c.Assert(ServeLocal(t.Context(), opts), qt.ErrorMatches, "a replica cannot serve an authority")
-	opts.ServerID = ""
+	// Stop an unexpected listener immediately if the authority guard regresses.
+	refused := opts
+	refused.ServerID = "server"
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	refused.Ready = func(string) { cancel() }
+	c.Assert(ServeLocal(ctx, refused), qt.ErrorMatches, "a replica cannot serve an authority")
+	c.Assert(ctx.Err(), qt.IsNil)
 	for _, store := range []secrets.Store{nil, keys} {
 		opts.Secrets = store
 		serveDevice(c, opts, peer.hello, cfg.Origin)
