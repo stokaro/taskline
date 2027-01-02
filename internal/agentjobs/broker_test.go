@@ -94,6 +94,9 @@ func (h *testHost) connect(t *testing.T) connection {
 	c.Assert(err, qt.IsNil)
 	inv, err := h.worker.Inventory()
 	c.Assert(err, qt.IsNil)
+	// A missing capability would cause dispatch to reject the job before
+	// the peer can receive its first frame. Check the handshake directly.
+	c.Assert(inv.Capabilities, qt.DeepEquals, h.worker.Reader.Capabilities())
 	link, resume, err := h.server.Attach(session, &pb.Hello{Capabilities: inv.Capabilities, Resume: inv.Resume})
 	c.Assert(err, qt.IsNil)
 	w, err := h.worker.Open(session.Context(), &pb.Welcome{Resume: resume})
@@ -310,8 +313,10 @@ func TestAgentSpoolRefusesCorruptionOrChangedEnrollment(t *testing.T) {
 		path := filepath.Join(h.worker.Directory, "result.json")
 		if damage {
 			c.Assert(os.WriteFile(path, []byte("{}"), 0o600), qt.IsNil)
-			_, err := h.worker.Inventory()
+			inv, err := h.worker.Inventory()
 			c.Assert(err, qt.ErrorIs, agents.ErrClosed)
+			c.Assert(inv.Capabilities, qt.HasLen, 0)
+			c.Assert(inv.Resume, qt.IsNil)
 		} else {
 			h.worker.Host.Version++
 			inv, err := h.worker.Inventory()
