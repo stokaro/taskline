@@ -86,6 +86,15 @@ func TestLogicalServerImages(t *testing.T) {
 	after, err := source.ConversionDigest(ctx)
 	c.Assert(err, qt.IsNil)
 	c.Assert(after, qt.Equals, before)
+	// If the sequence catalog disappears after binding, the data rows
+	// alone cannot establish that the restored cursor will be safe.
+	_, err = db.writer.ExecContext(ctx, "DROP VIEW pg_sequences")
+	c.Assert(err, qt.IsNil)
+	partial := filepath.Join(root, "unverified.sqlite")
+	_, err = source.Backup(ctx, partial)
+	c.Assert(err, qt.ErrorMatches, "(?s).*no such table: pg_sequences.*")
+	_, err = os.Stat(partial)
+	c.Assert(err, qt.ErrorIs, os.ErrNotExist)
 	current = "retired"
 	c.Assert(source.Check(ctx), qt.ErrorIs, postgres.ErrFenced)
 	_, err = source.Backup(ctx, filepath.Join(root, "retired.sqlite"))
@@ -109,4 +118,34 @@ func checkImage(c *qt.C, path string, info Info, generation int64) {
 	c.Assert(restore, qt.Equals, generation)
 	c.Assert(changes, qt.Equals, int64(42))
 	c.Assert(feedback, qt.Equals, int64(31))
+}
+
+func TestCompactReplicaRequiresAnExistingImageAndDropsFreePages(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	ctx := boundedPlan(t)
+	path := filepath.Join(t.TempDir(), "copy.sqlite")
+	c.Assert(CompactReplica(ctx, path), qt.IsNotNil)
+	_, err := os.Stat(path)
+	c.Assert(err, qt.ErrorIs, os.ErrNotExist)
+	db, err := sql.Open("sqlite", fileURI(path, nil))
+	c.Assert(err, qt.IsNil)
+	_, err = db.ExecContext(ctx, `PRAGMA auto_vacuum=NONE;
+ CREATE TABLE content(id INTEGER PRIMARY KEY, payload BLOB);
+ INSERT INTO content VALUES (1,'keep'),(2,zeroblob(262144));
+ DELETE FROM content WHERE id=2;`)
+	c.Assert(err, qt.IsNil)
+	var free int
+	c.Assert(db.QueryRowContext(ctx, "PRAGMA freelist_count").Scan(&free), qt.IsNil)
+	c.Assert(free > 0, qt.IsTrue)
+	c.Assert(db.Close(), qt.IsNil)
+	c.Assert(CompactReplica(ctx, path), qt.IsNil)
+	compact, err := sql.Open("sqlite", fileURI(path, nil))
+	c.Assert(err, qt.IsNil)
+	c.Cleanup(func() { c.Check(compact.Close(), qt.IsNil) })
+	c.Assert(compact.QueryRowContext(ctx, "PRAGMA freelist_count").Scan(&free), qt.IsNil)
+	c.Assert(free, qt.Equals, 0)
+	var kept string
+	c.Assert(compact.QueryRowContext(ctx, "SELECT payload FROM content WHERE id=1").Scan(&kept), qt.IsNil)
+	c.Assert(kept, qt.Equals, "keep")
 }

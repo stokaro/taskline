@@ -140,6 +140,7 @@ func TestPostgresRepository(t *testing.T) {
 	t.Run("Invalidation", TestAdaptiveSourceCadenceRechecksDisputedContextEvidence)
 	t.Run("Digest", TestContextDigestPerChannelReceiptsAreNeverAcknowledgements)
 	t.Run("Review", TestAssignmentRacesAMove)
+	t.Run("WriteSearch", TestSearchInsideWriteTransaction)
 	t.Run("Folding", TestSearchFoldsCaseAndDiacritics)
 	t.Run("Literals", TestSearchReadsOperatorsAsText)
 	t.Run("Ranking", TestSearchRanksByField)
