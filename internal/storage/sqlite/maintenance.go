@@ -57,6 +57,9 @@ type database interface {
 // any finding as [ErrCorrupt]. It repairs nothing; opening a store rebuilds
 // a damaged search index ([Info.SearchRebuilt]).
 func (s *Store) Check(ctx context.Context) error {
+	if s.installation != "" {
+		return s.checkPostgres(ctx)
+	}
 	_, err := checkDB(ctx, s.writer, nil)
 	return err
 }
@@ -305,6 +308,9 @@ type backupFile struct {
 // rebuild its search index, and syncs it. It returns the findings that the
 // rebuild cleared, or "".
 func (s *Store) copyTo(ctx context.Context, path string) (string, error) {
+	if s.installation != "" {
+		return s.logicalSnapshot(ctx, path, recoveryImage)
+	}
 	conn, err := s.writer.Conn(ctx)
 	if err != nil {
 		return "", errx.Wrap("reserve a connection for the backup", err)
@@ -317,13 +323,27 @@ func (s *Store) copyTo(ctx context.Context, path string) (string, error) {
 	if err != nil {
 		return "", errx.Wrap("copy the database", err)
 	}
-	err = toSingleFile(ctx, uri)
-	if err != nil {
+	return finishImage(ctx, path, recoveryImage)
+}
+
+type imageKind uint8
+
+const (
+	recoveryImage imageKind = iota
+	returnImage
+)
+
+// Both physical and logical backups must be self-contained before the
+// caller publishes them. Only a reverse conversion keeps the generation.
+func finishImage(ctx context.Context, path string, kind imageKind) (string, error) {
+	uri := fileURI(path, nil)
+	if err := toSingleFile(ctx, uri); err != nil {
 		return "", err
 	}
-	err = unopened(ctx, uri)
-	if err != nil {
-		return "", err
+	if kind == recoveryImage {
+		if err := unopened(ctx, uri); err != nil {
+			return "", err
+		}
 	}
 	rebuilt, err := verifyBackup(ctx, path)
 	if err != nil {

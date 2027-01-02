@@ -5,6 +5,7 @@
 
 [tools]
 go = "1.27.5"
+node = "24.22.3"
 golangci-lint = "2.15.0"
 actionlint = "1.7.12"
 zizmor = "1.33.1"

@@ -72,6 +72,8 @@ func (e *digestEnv) restore(c *qt.C) {
 	c.Assert(e.s.Close(), qt.IsNil)
 	got, err := sqlite.Restore(bounded(c), path, e.f.options(nil), keepAll)
 	c.Assert(err, qt.IsNil)
+	// Restore publishes a new SQLite recovery image. A PostgreSQL fixture must stage it into a fresh database.
+	e.f.pg = nil
 	c.Assert(got.Manifest.Tables["context_changes"], qt.DeepEquals, manifest.Tables["context_changes"])
 	c.Assert(got.Manifest.Tables["context_change_reads"], qt.DeepEquals, manifest.Tables["context_change_reads"])
 	c.Assert(column[int](c, e.f.raw(), "SELECT COUNT(*) FROM channel_states WHERE pairing_status!='unpaired'"), qt.DeepEquals, []int{0})

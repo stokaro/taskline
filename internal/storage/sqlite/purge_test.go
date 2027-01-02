@@ -38,8 +38,8 @@ func (e *provenanceEnv) transition(c *qt.C, id domain.TaskID, rev domain.Revisio
 func (e *provenanceEnv) addEvidence(c *qt.C, db *sql.Conn, task domain.TaskID, origin string) {
 	c.Helper()
 	ws, at := e.ws.String(), "2026-11-26T08:00:00.000000Z"
-	_, err := db.ExecContext(bounded(c), `INSERT OR IGNORE INTO source_origins (workspace_id, id, kind, source_ref, captured_at, scope)
-		VALUES (?, ?, 'agent_cli', 'cli:work', ?, 'personal')`, ws, origin, at)
+	_, err := db.ExecContext(bounded(c), `INSERT INTO source_origins (workspace_id, id, kind, source_ref, captured_at, scope)
+		VALUES (?, ?, 'agent_cli', 'cli:work', ?, 'personal') ON CONFLICT DO NOTHING`, ws, origin, at)
 	c.Assert(err, qt.IsNil)
 	_, err = db.ExecContext(bounded(c), `INSERT INTO provenance_edges (workspace_id, id, task_id, field, relation, source_origin_id,
 		actor_id, client_kind, input_revision, output_revision, created_at)
@@ -142,8 +142,7 @@ func TestPurgeRemovesADeletedTaskAndWhatRefersToIt(t *testing.T) {
 	c.Assert(r, qt.Equals, application.Purged{Tasks: 1, Commits: 1})
 
 	c.Assert(column[string](c, db, `SELECT id FROM tasks`), qt.DeepEquals, []string{kept.String()})
-	refs := column[string](c, db, `SELECT DISTINCT m.name FROM sqlite_schema AS m, pragma_foreign_key_list(m.name) AS fk
-		WHERE m.type = 'table' AND fk."table" = 'tasks' ORDER BY m.name`)
+	refs := taskReferences(c, db, e.f)
 	c.Assert(refs, qt.DeepEquals,
 		[]string{
 			"capture_proposals", "field_overrides", "provenance_edges", "reminders", "review_conditions",
@@ -154,11 +153,9 @@ func TestPurgeRemovesADeletedTaskAndWhatRefersToIt(t *testing.T) {
 		[]int{0}, qt.Commentf("the occurrences go with their reminder"))
 	c.Assert(column[int](c, db, `SELECT count(*) FROM reminder_occurrences WHERE reminder_id = ?`, review.Reminder.String()),
 		qt.DeepEquals, []int{0})
-	c.Assert(column[int](c, db, `SELECT result IS NULL FROM command_receipts WHERE command_type = 'reviews.set'`),
+	c.Assert(column[int](c, db, `SELECT CAST(result IS NULL AS INTEGER) FROM command_receipts WHERE command_type = 'reviews.set'`),
 		qt.DeepEquals, []int{1}, qt.Commentf("a stored review result must not outlive the task"))
-	originRefs := column[string](c, db, `SELECT DISTINCT m.name || '.' || fk."from"
-		FROM sqlite_schema AS m, pragma_foreign_key_list(m.name) AS fk
-		WHERE m.type = 'table' AND fk."table" = 'source_origins' AND fk."from" <> 'workspace_id' ORDER BY 1`)
+	originRefs := originReferences(c, db, e.f)
 	c.Assert(originRefs, qt.DeepEquals,
 		[]string{"field_overrides.base_origin_id", "provenance_edges.source_origin_id", "task_links.source_origin_id"},
 		qt.Commentf("a new reference to source origins needs its place in the purge's origin queries"))
@@ -175,9 +172,14 @@ func TestPurgeRemovesADeletedTaskAndWhatRefersToIt(t *testing.T) {
 	c.Assert(d.Links, qt.HasLen, 2)
 	c.Assert(d.Links[1].Record().Target, qt.Equals, gone.String())
 	c.Assert(slices.Equal(d.DeletedTargets, []domain.TaskLinkID{d.Links[1].ID()}), qt.IsTrue, qt.Commentf("and reads as a deleted task"))
-	c.Assert(column[string](c, db, `SELECT ifnull(result, 'pruned') FROM command_receipts
-		WHERE EXISTS (SELECT 1 FROM json_each(affected) WHERE json_extract(value, '$.id') = ?)`, gone.String()),
-		qt.DeepEquals, slices.Repeat([]string{"pruned"}, 10), qt.Commentf("six task commands, three links, one contact"))
+	pruned := `SELECT ifnull(result, 'pruned') FROM command_receipts
+  WHERE EXISTS (SELECT 1 FROM json_each(affected) WHERE json_extract(value, '$.id') = ?)`
+	if e.f.pg != nil {
+		pruned = `SELECT coalesce(result, 'pruned') FROM command_receipts
+ WHERE EXISTS(SELECT 1 FROM json_array_elements(affected::json) x WHERE x->>'id'=?)`
+	}
+	c.Assert(column[string](c, db, pruned, gone.String()), qt.DeepEquals, slices.Repeat([]string{"pruned"}, 10),
+		qt.Commentf("six task commands, three links, one contact"))
 	c.Assert(column[int](c, db, `SELECT count(*) FROM command_receipts WHERE result IS NOT NULL`), qt.Not(qt.DeepEquals), []int{0},
 		qt.Commentf("the other receipts keep their results"))
 	var ledger struct {
@@ -190,9 +192,13 @@ func TestPurgeRemovesADeletedTaskAndWhatRefersToIt(t *testing.T) {
 	c.Assert(err, qt.IsNil)
 	c.Assert([]any{ledger.ws, ledger.kind, ledger.id, ledger.rev, ledger.deletedAt < ledger.purgedAt}, qt.DeepEquals,
 		[]any{e.ws.String(), "task", gone.String(), int64(deleted.Revision() + 1), true})
-	c.Assert(column[string](c, db, `PRAGMA foreign_key_check`), qt.HasLen, 0)
-	c.Assert(column[string](c, db, `PRAGMA integrity_check`), qt.DeepEquals, []string{"ok"})
-
+	if e.f.pg != nil {
+		c.Assert(column[int](c, db, `SELECT count(*) FROM pg_constraint k JOIN pg_namespace n ON k.connamespace=n.oid
+ WHERE n.nspname='taskline' AND NOT k.convalidated`), qt.DeepEquals, []int{0})
+	} else {
+		c.Assert(column[string](c, db, `PRAGMA foreign_key_check`), qt.HasLen, 0)
+		c.Assert(column[string](c, db, `PRAGMA integrity_check`), qt.DeepEquals, []string{"ok"})
+	}
 	feed, err := e.svc.ListChanges(bounded(t), e.owner, application.ListChanges{Workspace: e.ws, Limit: application.MaxPageSize})
 	c.Assert(err, qt.IsNil)
 	last := feed.Changes[len(feed.Changes)-1]
@@ -222,7 +228,11 @@ func TestPurgeRemovesADeletedTaskAndWhatRefersToIt(t *testing.T) {
 	err = e.s.Update(bounded(t), func(ctx context.Context, tx application.Tx) error { return tx.InsertTask(ctx, deleted) })
 	c.Assert(err, qt.ErrorIs, application.ErrPurged)
 	_, err = db.ExecContext(bounded(t), `INSERT INTO tasks SELECT * FROM tasks WHERE id = ?`, kept.String())
-	c.Assert(err, qt.ErrorMatches, ".*UNIQUE constraint failed.*", qt.Commentf("a taken ID is a duplicate, not a purged one"))
+	duplicate := ".*UNIQUE constraint failed.*"
+	if e.f.pg != nil {
+		duplicate = ".*duplicate key value violates unique constraint.*23505.*"
+	}
+	c.Assert(err, qt.ErrorMatches, duplicate, qt.Commentf("a taken ID is a duplicate, not a purged one"))
 	c.Assert(column[string](c, db, `SELECT id FROM tasks`), qt.DeepEquals, []string{kept.String()})
 }
 
@@ -265,4 +275,28 @@ func TestPurgeTasksRefusesATaskThatChanged(t *testing.T) {
 	_, err = db.ExecContext(bounded(t), `DELETE FROM tasks`)
 	c.Assert(err, qt.ErrorMatches, ".*a task is removed only by the purge of a deleted task.*",
 		qt.Commentf("a deleted task without its ledger row stays"))
+}
+
+func taskReferences(c *qt.C, db *sql.Conn, f *fixture) []string {
+	c.Helper()
+	query := `SELECT DISTINCT m.name FROM sqlite_schema AS m, pragma_foreign_key_list(m.name) AS fk
+  WHERE m.type = 'table' AND fk."table" = 'tasks' ORDER BY m.name`
+	if f.pg != nil {
+		query = `SELECT DISTINCT m.relname::text COLLATE "C" FROM pg_class m JOIN pg_constraint k ON k.conrelid=m.oid
+  WHERE k.confrelid='tasks'::regclass AND m.relname<>'search_terms' ORDER BY 1`
+	}
+	return column[string](c, db, query)
+}
+
+func originReferences(c *qt.C, db *sql.Conn, f *fixture) []string {
+	c.Helper()
+	query := `SELECT DISTINCT m.name || '.' || fk."from"
+  FROM sqlite_schema AS m, pragma_foreign_key_list(m.name) AS fk
+  WHERE m.type = 'table' AND fk."table" = 'source_origins' AND fk."from" <> 'workspace_id' ORDER BY 1`
+	if f.pg != nil {
+		query = `SELECT DISTINCT (m.relname||'.'||a.attname) COLLATE "C" FROM pg_class m JOIN pg_constraint k ON k.conrelid=m.oid
+  JOIN pg_attribute a ON a.attrelid=m.oid AND a.attnum=ANY(k.conkey)
+  WHERE k.confrelid='source_origins'::regclass AND a.attname<>'workspace_id' ORDER BY 1`
+	}
+	return column[string](c, db, query)
 }

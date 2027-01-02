@@ -57,3 +57,19 @@ func TestServerExitStatus(t *testing.T) {
 	c.Assert(Main(nil, &out, writer), qt.Equals, 2)
 	c.Assert(writer.Close(), qt.IsNil)
 }
+
+func TestAgentCommandErrors(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	var out bytes.Buffer
+	for _, args := range [][]string{
+		{"agents"},
+		{"agents", "create", "-data", "relative"},
+		{"agents", "create", "-grant", `{"unknown":"value"}`},
+		{"agents", "list", "-data", t.TempDir(), "extra"},
+		{"agents", "create", "-data", t.TempDir(), "-name", "Travel"},
+	} {
+		c.Assert(run(t.Context(), args, &out), qt.IsNotNil)
+		c.Assert(out.Len(), qt.Equals, 0)
+	}
+}

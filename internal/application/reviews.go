@@ -89,7 +89,7 @@ func (s *Service) setReview(ctx context.Context, tx Tx, actor Actor, cmd SetRevi
 		return applied{}, err
 	}
 	if review.ID.IsZero() {
-		review.ID, err = newID(s.ids, domain.ReviewConditionID{}, domain.ReviewConditionIDFrom, "a review")
+		review.ID, err = newID(s.planIDs(ctx, "review"), domain.ReviewConditionID{}, domain.ReviewConditionIDFrom, "a review")
 		if err != nil {
 			return applied{}, err
 		}
@@ -195,7 +195,7 @@ func (s *Service) armReview(ctx context.Context, tx Tx, task domain.Task, r *dom
 			return nil, err
 		}
 	}
-	occurrence, err := s.occurrenceID()
+	occurrence, err := s.planOccurrence(ctx, "review")
 	if err != nil {
 		return nil, err
 	}
@@ -215,7 +215,7 @@ func (s *Service) armReview(ctx context.Context, tx Tx, task domain.Task, r *dom
 func (s *Service) insertReviewReminder(ctx context.Context, tx Tx, task domain.Task, r *domain.ReviewCondition,
 	occurrence domain.OccurrenceID, now time.Time,
 ) ([]AuditEntry, error) {
-	id, err := newID(s.ids, domain.ReminderID{}, domain.ReminderIDFrom, "a review reminder")
+	id, err := newID(s.planIDs(ctx, "review/reminder"), domain.ReminderID{}, domain.ReminderIDFrom, "a review reminder")
 	if err != nil {
 		return nil, err
 	}

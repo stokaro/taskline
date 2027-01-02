@@ -4,6 +4,7 @@ package core
 // this test is white-box.
 
 import (
+	"math"
 	"testing"
 
 	qt "github.com/frankban/quicktest"
@@ -87,4 +88,54 @@ func TestCredentialKeysKeepToTheirStore(t *testing.T) {
 	got, err = two.List(ctx)
 	c.Assert(err, qt.IsNil)
 	c.Assert(got, qt.HasLen, 2, qt.Commentf("deleting one store's key leaves the other's"))
+}
+
+func TestAuthorityRequiresSecretRebinding(t *testing.T) {
+	c := qt.New(t)
+	ctx := t.Context()
+	base := &secrets.Memory{}
+	c.Assert(boundSecrets(nil, 2), qt.IsNil)
+	c.Assert(boundSecrets(base, 1), qt.Equals, base)
+	after := boundSecrets(base, 2)
+	back := boundSecrets(base, 3)
+	for _, ref := range []secrets.Ref{"connector/source", "channel/telegram/test/token", "credential/store/key/1"} {
+		c.Assert(base.Put(ctx, ref, secrets.NewValue([]byte("previous"))), qt.IsNil)
+		_, err := after.Get(ctx, ref)
+		c.Assert(err, qt.ErrorIs, secrets.ErrNotFound)
+		c.Assert(after.Put(ctx, ref, secrets.NewValue([]byte("new"))), qt.IsNil)
+		held, err := after.Get(ctx, ref)
+		c.Assert(err, qt.IsNil)
+		c.Assert(string(held.Reveal()), qt.Equals, "new")
+		_, err = back.Get(ctx, ref)
+		c.Assert(err, qt.ErrorIs, secrets.ErrNotFound)
+		names, err := after.List(ctx, string(ref))
+		c.Assert(err, qt.IsNil)
+		c.Assert(names, qt.DeepEquals, []secrets.Ref{ref})
+		c.Assert(after.Delete(ctx, ref), qt.IsNil)
+		_, err = after.Get(ctx, ref)
+		c.Assert(err, qt.ErrorIs, secrets.ErrNotFound)
+		original, err := base.Get(ctx, ref)
+		c.Assert(err, qt.IsNil)
+		c.Assert(string(original.Reveal()), qt.Equals, "previous")
+	}
+}
+
+func TestCredentialRefAfterAuthorityMove(t *testing.T) {
+	c := qt.New(t)
+	ctx := t.Context()
+	base := &secrets.Memory{}
+	const storeID = "64ecf00a-bef2-4c64-861e-353c1bde7f20"
+	const ref = "credential/4453ea01-fe46-41d9-b022-91a517835094/6e18197a-a485-4949-b2d0-216bc1e90d96"
+	for _, epoch := range []int64{1, 2, 3, math.MaxInt64} {
+		a := credentialSecrets{store: boundSecrets(base, epoch), scope: storeID}
+		c.Assert(a.Put(ctx, ref, []byte("synthetic")), qt.IsNil)
+		got, err := a.List(ctx)
+		c.Assert(err, qt.IsNil)
+		c.Assert(got, qt.DeepEquals, []string{ref})
+		_, err = a.key(ctx, ref)
+		c.Assert(err, qt.IsNil)
+		c.Assert(a.Delete(ctx, ref), qt.IsNil)
+		_, err = a.key(ctx, ref)
+		c.Assert(err, qt.ErrorIs, secrets.ErrNotFound)
+	}
 }

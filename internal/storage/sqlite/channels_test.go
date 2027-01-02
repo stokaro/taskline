@@ -443,8 +443,7 @@ func TestChannelIsTheClientOfItsCommands(t *testing.T) {
 		[]string{"channel 1", "local 0", "mcp_client 1", "system 0"})
 	// Every record reads back through the domain, as on the next open.
 	c.Assert(s.Close(), qt.IsNil)
-	again, err := sqlite.Open(bounded(c), f.options(nil))
-	c.Assert(err, qt.IsNil)
+	again := f.reopen()
 	c.Assert(again.Close(), qt.IsNil)
 
 	// The foreign key on the kind and whether it has an ID, on a
@@ -452,8 +451,10 @@ func TestChannelIsTheClientOfItsCommands(t *testing.T) {
 	conn, err := f.raw().Conn(bounded(c))
 	c.Assert(err, qt.IsNil)
 	defer func() { c.Check(conn.Close(), qt.IsNil) }()
-	_, err = conn.ExecContext(bounded(c), `PRAGMA foreign_keys = ON`)
-	c.Assert(err, qt.IsNil)
+	if f.pg == nil {
+		_, err = conn.ExecContext(bounded(c), `PRAGMA foreign_keys = ON`)
+		c.Assert(err, qt.IsNil)
+	}
 	for _, tc := range []struct{ name, query string }{
 		{"a kind that is no row of client_kinds", `UPDATE field_overrides SET client_kind = 'robot'`},
 		{"a local program with a client ID", `UPDATE field_overrides SET client_kind = 'local'`},

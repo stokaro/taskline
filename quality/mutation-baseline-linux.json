@@ -1,4 +1,36 @@
 {
+  "api/agent/v1": {
+    "efficacy": 0,
+    "coverage": 0
+  },
+  "cmd/taskline": {
+    "efficacy": 96.92,
+    "coverage": 81.25
+  },
+  "cmd/taskline/agent": {
+    "efficacy": 89.47,
+    "coverage": 100
+  },
+  "cmd/taskline/agent/agentcmd": {
+    "efficacy": 89.47,
+    "coverage": 100
+  },
+  "cmd/taskline/server": {
+    "efficacy": 100,
+    "coverage": 83.64
+  },
+  "cmd/taskline/server/servercmd": {
+    "efficacy": 100,
+    "coverage": 83.64
+  },
+  "internal/agentjobs": {
+    "efficacy": 97.14,
+    "coverage": 100
+  },
+  "internal/agents": {
+    "efficacy": 88.72,
+    "coverage": 96.38
+  },
   "internal/ai/inference": {
     "efficacy": 98.3,
     "coverage": 78.92
@@ -53,7 +85,7 @@
   },
   "internal/connectors/collector": {
     "efficacy": 100,
-    "coverage": 71.3
+    "coverage": 75.4
   },
   "internal/connectors/contract": {
     "efficacy": 97.84,
@@ -105,7 +137,23 @@
   },
   "internal/core": {
     "efficacy": 100,
-    "coverage": 99.47
+    "coverage": 99.78
+  },
+  "internal/core/replica": {
+    "efficacy": 100,
+    "coverage": 100
+  },
+  "internal/core/server": {
+    "efficacy": 100,
+    "coverage": 100
+  },
+  "internal/core/transfer": {
+    "efficacy": 100,
+    "coverage": 100
+  },
+  "internal/diagnostics": {
+    "efficacy": 90.38,
+    "coverage": 83.87
   },
   "internal/domain": {
     "efficacy": 100,
@@ -160,20 +208,32 @@
     "coverage": 100
   },
   "internal/secrets": {
-    "efficacy": 95,
-    "coverage": 38.46
+    "efficacy": 97.87,
+    "coverage": 59.49
+  },
+  "internal/storage/engine": {
+    "efficacy": 83.08,
+    "coverage": 86.67
   },
   "internal/storage/migrations": {
     "efficacy": 100,
     "coverage": 96.88
   },
+  "internal/storage/postgres": {
+    "efficacy": 91.3,
+    "coverage": 77.53
+  },
   "internal/storage/sqlite": {
     "efficacy": 100,
-    "coverage": 97.75
+    "coverage": 97.9
+  },
+  "internal/transport/agentstream": {
+    "efficacy": 84.13,
+    "coverage": 96.92
   },
   "internal/transport/local": {
     "efficacy": 100,
-    "coverage": 89.41
+    "coverage": 89.59
   },
   "internal/transport/local/ipc": {
     "efficacy": 100,
@@ -181,10 +241,18 @@
   },
   "internal/transport/mcp": {
     "efficacy": 100,
-    "coverage": 95.16
+    "coverage": 95.27
   },
   "internal/transport/mcpclient": {
     "efficacy": 97,
     "coverage": 98.04
+  },
+  "internal/transport/remote": {
+    "efficacy": 89.47,
+    "coverage": 81.2
+  },
+  "internal/webpush": {
+    "efficacy": 89.92,
+    "coverage": 96.27
   }
 }

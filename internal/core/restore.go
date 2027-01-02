@@ -9,20 +9,24 @@ import (
 	"github.com/go-extras/errx"
 
 	"github.com/stokaro/taskline/internal/config"
+	"github.com/stokaro/taskline/internal/core/replica"
+	"github.com/stokaro/taskline/internal/core/transfer"
 	"github.com/stokaro/taskline/internal/platform/buildinfo"
 	"github.com/stokaro/taskline/internal/platform/clock"
 	"github.com/stokaro/taskline/internal/platform/ids"
 	"github.com/stokaro/taskline/internal/platform/runtime"
+	"github.com/stokaro/taskline/internal/storage/engine"
 	"github.com/stokaro/taskline/internal/storage/sqlite"
 	"github.com/stokaro/taskline/internal/transport/local/ipc"
 )
 
 // RestoreOptions configure [RestoreStore].
 type RestoreOptions struct {
-	Paths   config.Paths
-	BuildID string
-	Clock   clock.Clock
-	IDs     ids.Source
+	ServerID string
+	Paths    config.Paths
+	BuildID  string
+	Clock    clock.Clock
+	IDs      ids.Source
 	// Backup is the file to restore.
 	Backup string
 }
@@ -47,9 +51,23 @@ func RestoreStore(ctx context.Context, opts RestoreOptions) (ipc.RestoreReport, 
 	if err != nil {
 		return ipc.RestoreReport{}, err
 	}
+	if origin, readErr := replica.Origin(opts.Paths.DataDir); readErr != nil || origin != "" {
+		return ipc.RestoreReport{}, errors.Join(errors.New("restore requires an authority"), readErr, lock.Release())
+	}
+	if engineErr := engine.RequireSQLite(opts.Paths.DataDir); engineErr != nil {
+		return ipc.RestoreReport{}, errors.Join(engineErr, lock.Release())
+	}
+	binding, guardErr := transfer.Guard(opts.Paths.DataDir, opts.ServerID)
+	if guardErr != nil {
+		return ipc.RestoreReport{}, errors.Join(guardErr, lock.Release())
+	}
+	if opts.ServerID != "" && binding.StoreID == "" {
+		return ipc.RestoreReport{}, errors.Join(errors.New("restore requires a registered server workspace; use transfer"), lock.Release())
+	}
 	tokens := tokenFiles{paths: opts.Paths}
 	r, err := sqlite.Restore(ctx, opts.Backup, sqlite.Options{
-		Path: filepath.Join(opts.Paths.DataDir, StoreFile), BuildID: opts.BuildID, Clock: opts.Clock, IDs: opts.IDs,
+		BeforeRestore: binding.Match,
+		Path:          filepath.Join(opts.Paths.DataDir, StoreFile), BuildID: opts.BuildID, Clock: opts.Clock, IDs: opts.IDs,
 	}, tokens.current)
 	if err == nil {
 		err = tokens.removeRevoked(r.Revoked)

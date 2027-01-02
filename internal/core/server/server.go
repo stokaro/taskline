@@ -4,33 +4,44 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/netip"
 	"path/filepath"
 	"time"
 
+	"github.com/stokaro/taskline/internal/agents"
 	"github.com/stokaro/taskline/internal/config"
 	"github.com/stokaro/taskline/internal/core"
+	"github.com/stokaro/taskline/internal/diagnostics"
 	"github.com/stokaro/taskline/internal/platform/buildinfo"
 	"github.com/stokaro/taskline/internal/platform/clock"
 	"github.com/stokaro/taskline/internal/platform/ids"
 	"github.com/stokaro/taskline/internal/platform/runtime"
+	"github.com/stokaro/taskline/internal/secrets"
+	"github.com/stokaro/taskline/internal/transport/agentstream"
 	"github.com/stokaro/taskline/internal/transport/local"
 	"github.com/stokaro/taskline/internal/transport/local/ipc"
 	"github.com/stokaro/taskline/internal/transport/remote"
+	"github.com/stokaro/taskline/internal/webpush"
 )
 
 // Config requires a private data directory, a canonical HTTPS origin and a TLS certificate.
 type Config struct {
-	Directory Directory
-	Runtime   string
-	Origin    string
-	Address   string
-	Cert      string
-	Key       string
-	Assets    http.Handler
-	Ready     func(addr net.Addr)
+	Directory    Directory
+	Runtime      string
+	Origin       string
+	Address      string
+	AgentAddress string
+	AgentReady   func(net.Addr)
+	Coordinator  agentstream.Coordinator
+	AgentBudgets string
+	Cert         string
+	Key          string
+	ProviderKey  string
+	Assets       http.Handler
+	Ready        func(addr net.Addr)
 }
 
 func (cfg Config) paths() config.Paths {
@@ -50,36 +61,70 @@ func (cfg Config) Dial(ctx context.Context) (*local.Client, error) {
 	return local.Dial(ctx, layout.Socket, ipc.ClientInfo{Name: "taskline-server"}, clock.Real{})
 }
 
-func (cfg Config) handler() (*remote.API, error) {
+func (cfg Config) handler(push *webpush.Service) (*remote.API, error) {
 	if !filepath.IsAbs(string(cfg.Directory)) || !filepath.IsAbs(cfg.Runtime) {
 		return nil, errors.New("specify absolute data and runtime directories")
 	}
 	if _, err := netip.ParseAddrPort(cfg.Address); err != nil {
 		return nil, errors.New("specify a listener IP address and port")
 	}
+	if cfg.AgentAddress != "" {
+		if _, err := netip.ParseAddrPort(cfg.AgentAddress); err != nil {
+			return nil, errors.New("specify an agent listener IP address and port")
+		}
+	}
+	assets := cfg.Assets
+	if assets == nil {
+		assets = http.HandlerFunc(browserAsset)
+	}
 	return remote.New(remote.Options{
 		Origin: cfg.Origin, Clock: clock.Real{},
-		Access: cfg.Directory.Access, Dial: cfg.Dial, Assets: cfg.Assets,
+		Push: push.Handle, Access: cfg.access, Dial: cfg.Dial, Assets: assets, Snapshot: cfg.snapshot,
 	})
 }
 
 // Check verifies configuration without opening the workspace or a network listener.
 func (cfg Config) Check() error {
-	if _, err := cfg.handler(); err != nil {
+	if _, err := cfg.handler(cfg.notifications()); err != nil {
 		return err
 	}
-	_, err := tls.LoadX509KeyPair(cfg.Cert, cfg.Key)
+	if _, err := tls.LoadX509KeyPair(cfg.Cert, cfg.Key); err != nil {
+		return err
+	}
+	if _, err := cfg.budgets(); err != nil {
+		return err
+	}
+	_, _, err := cfg.host()
 	return err
+}
+
+func (cfg Config) host() (string, secrets.Store, error) {
+	access, err := cfg.Directory.Access()
+	if err != nil {
+		return "", nil, err
+	}
+	provider, err := secrets.OpenServer(string(cfg.Directory), access.ServerID, cfg.ProviderKey)
+	return access.ServerID, provider, err
+}
+
+// Journal scopes private operational observations to this installation.
+func (cfg Config) Journal(id string) diagnostics.Journal {
+	return diagnostics.Journal{Dir: cfg.Directory.path("diagnostics"), Server: id}
 }
 
 // Serve starts exactly one core, then accepts HTTPS. Shutdown drains HTTP
 // before stopping the core. Unexpected loss of the core closes HTTPS.
 func (cfg Config) Serve(ctx context.Context) error {
-	handler, err := cfg.handler()
+	push := cfg.notifications()
+	handler, err := cfg.handler(push)
 	if err != nil {
 		return err
 	}
 	cert, err := tls.LoadX509KeyPair(cfg.Cert, cfg.Key)
+	if err != nil {
+		return err
+	}
+	serverID, provider, err := cfg.host()
 	if err != nil {
 		return err
 	}
@@ -92,10 +137,18 @@ func (cfg Config) Serve(ctx context.Context) error {
 	done := make(chan error, 1)
 	ready := make(chan struct{}, 1)
 	opts := core.Options{
+		ServerID: serverID, Secrets: provider,
+		Agents: new(agents.Registry), AgentDirectory: cfg.Directory.path("agents"),
 		Paths: cfg.paths(), BuildID: build.ID, Version: "0.4.0", Clock: clock.Real{}, IDs: ids.Random(),
 		Ready: func(string) { ready <- struct{}{} },
 	}
-	go func() { done <- core.ServeLocal(run, opts) }()
+	if jobsErr := initJobs(&cfg, &opts); jobsErr != nil {
+		return jobsErr
+	}
+	events := diagnostics.NewRecorder(opts.Clock)
+	opts.Logger = slog.New(events)
+	opts.StartLog = func() func() { return cfg.Journal(serverID).Start(events) }
+	go func() { done <- core.ServeLocal(run, opts); close(done) }()
 	select {
 	case <-ctx.Done():
 		stop()
@@ -104,12 +157,37 @@ func (cfg Config) Serve(ctx context.Context) error {
 		return err
 	case <-ready:
 	}
-	srv := newHTTPServer(handler, cert)
+	pushDone := make(chan struct{})
+	go func() { defer close(pushDone); push.Run(run) }()
+	err = cfg.serveNetwork(ctx, cert, handler, opts.Agents, done)
+	stop()
+	<-pushDone
+	return errors.Join(err, <-done)
+}
+
+func (cfg Config) serveNetwork(ctx context.Context, cert tls.Certificate, handler http.Handler,
+	registry *agents.Registry, done chan error,
+) (err error) {
 	var lc net.ListenConfig
+	var agentsDone chan error
+	if cfg.AgentAddress != "" {
+		worker, listenErr := lc.Listen(ctx, "tcp", cfg.AgentAddress)
+		if listenErr != nil {
+			return listenErr
+		}
+		run, stop := context.WithCancel(ctx)
+		agentsDone = make(chan error, 1)
+		server := agentstream.Server{Registry: registry, Clock: clock.Real{}, Coordinator: cfg.Coordinator}
+		go func() { agentsDone <- server.Serve(run, worker, cert); close(agentsDone) }()
+		defer func() { stop(); err = errors.Join(err, <-agentsDone) }()
+		if cfg.AgentReady != nil {
+			cfg.AgentReady(worker.Addr())
+		}
+	}
+	srv := newHTTPServer(handler, cert)
 	listener, err := lc.Listen(ctx, "tcp", cfg.Address)
 	if err != nil {
-		stop()
-		return errors.Join(err, <-done)
+		return err
 	}
 	serving := make(chan error, 1)
 	go func() { serving <- srv.ServeTLS(listener, "", "") }()
@@ -118,14 +196,17 @@ func (cfg Config) Serve(ctx context.Context) error {
 	}
 	select {
 	case <-ctx.Done():
-		err = drain(ctx, srv, serving)
+		return drain(ctx, srv, serving)
+	case err = <-agentsDone:
+		// A stopped worker listener ends the service. In-flight web requests
+		// get the same bounded shutdown even if the worker failed first.
+		return errors.Join(err, drain(ctx, srv, serving))
 	case err = <-serving:
 		err = errors.Join(err, srv.Close())
 	case err = <-done:
 		return errors.Join(err, srv.Close(), <-serving)
 	}
-	stop()
-	return errors.Join(err, <-done)
+	return err
 }
 
 func newHTTPServer(handler http.Handler, cert tls.Certificate) *http.Server {

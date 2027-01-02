@@ -105,6 +105,11 @@ func activate(ctx context.Context, src, stageDir string, opts Options, fence fen
 	if err != nil {
 		return Restored{}, err
 	}
+	if opts.BeforeRestore != nil {
+		if guardErr := opts.BeforeRestore(r.Info); guardErr != nil {
+			return Restored{}, guardErr
+		}
+	}
 	opts.at("checked")
 	live := filepath.Clean(opts.Path)
 	dir := filepath.Dir(live)
@@ -184,8 +189,9 @@ func keepClients(string, string) bool { return true }
 // pairing of every channel. A check of a backup fences nothing, so its
 // manifest is the one of the store the backup came from.
 type fences struct {
-	clients  Fence
-	channels bool
+	clients    Fence
+	channels   bool
+	keepFuture string
 }
 
 // at marks a step of a restore for the crash tests ([Options.crash]).
@@ -258,7 +264,7 @@ func check(ctx context.Context, staging string, opts Options, fence fences) (Res
 		_, err = s.writer.ExecContext(ctx, `DELETE FROM collection_guides`)
 	}
 	if err == nil && fence.channels {
-		r.Unpaired, err = s.unpairChannels(ctx)
+		r.Unpaired, err = s.unpairChannels(ctx, fence.keepFuture)
 	}
 	if err == nil {
 		err = s.scanRecords(ctx)
@@ -313,7 +319,7 @@ func (s *Store) fenceClients(ctx context.Context, fence Fence) (revoked []string
 // challenge, ends every consumer lease, and returns the names of the
 // channels it unpaired. The pairing generation grows, so an action
 // reference made under the old pairing is refused.
-func (s *Store) unpairChannels(ctx context.Context) (unpaired []string, err error) {
+func (s *Store) unpairChannels(ctx context.Context, keepFuture string) (unpaired []string, err error) {
 	tx, err := s.writer.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, errx.Wrap("begin a write transaction", err)
@@ -339,7 +345,7 @@ func (s *Store) unpairChannels(ctx context.Context) (unpaired []string, err erro
 		`UPDATE channel_deliveries
 		    SET reason = CASE state WHEN 'scheduled' THEN 'restored' ELSE reason END,
 		        state = CASE state WHEN 'scheduled' THEN 'canceled' ELSE 'unknown' END
-		  WHERE state IN ('scheduled', 'attempted')`)
+		  WHERE state IN ('scheduled', 'attempted') AND (?1='' OR attempts>0 OR not_before<=?1)`, keepFuture)
 	if err != nil {
 		return nil, errx.Wrap("close the deliveries of the backup", err)
 	}

@@ -716,9 +716,12 @@ type Actor struct {
 
 // Config holds the dependencies of a [Service].
 type Config struct {
-	Store Store
-	Clock Clock
-	IDs   IDSource
+	// ReplicaIDs derives stable identifiers from a workspace receipt and
+	// the purpose of the new ID. Only a server and its projections set it.
+	ReplicaIDs func(seed string) IDSource
+	Store      Store
+	Clock      Clock
+	IDs        IDSource
 	// Lineage is the authority lineage receipts are keyed by. In P1 it is
 	// the store identity (docs/data-model.md, CommandReceipt).
 	Lineage string
@@ -767,16 +770,17 @@ type CredentialSecrets interface {
 
 // Service runs commands and queries.
 type Service struct {
-	store   Store
-	clock   Clock
-	ids     IDSource
-	lineage string
-	tokens  TokenFiles
-	random  io.Reader
-	log     *slog.Logger
-	zones   domain.Zones
-	version string
-	buildID string
+	replicaIDs func(seed string) IDSource
+	store      Store
+	clock      Clock
+	ids        IDSource
+	lineage    string
+	tokens     TokenFiles
+	random     io.Reader
+	log        *slog.Logger
+	zones      domain.Zones
+	version    string
+	buildID    string
 	// publisher learns of every commit that changed something.
 	publisher Publisher
 	secrets   CredentialSecrets
@@ -800,7 +804,8 @@ func New(cfg Config) *Service {
 		log = slog.New(slog.DiscardHandler)
 	}
 	return &Service{
-		store: cfg.Store, clock: cfg.Clock, ids: cfg.IDs, lineage: cfg.Lineage, tokens: cfg.Tokens, random: random, log: log,
+		replicaIDs: cfg.ReplicaIDs,
+		store:      cfg.Store, clock: cfg.Clock, ids: cfg.IDs, lineage: cfg.Lineage, tokens: cfg.Tokens, random: random, log: log,
 		version: cfg.Version, buildID: cfg.BuildID, zones: cfg.Zones, publisher: cfg.Publisher,
 		secrets: cfg.Secrets, health: cfg.HealthPolicy,
 		denials: denialBursts{bursts: map[denialKey]*burst{}, stop: make(chan struct{})},

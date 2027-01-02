@@ -1,6 +1,6 @@
-// Package ids creates the random identifiers of durable entities. Entity IDs
-// are UUIDv4 values from a cryptographic source (docs/data-model.md §2); a
-// deterministic [Sequence] exists for tests that need reproducible IDs.
+// Package ids creates durable UUIDv4 identifiers. Random uses a
+// cryptographic source. Sequence provides repeatable identifiers for
+// command replay and tests (docs/data-model.md §2).
 package ids
 
 import (
@@ -23,7 +23,7 @@ type random struct{}
 
 func (random) NewUUID() (uuid.UUID, error) { return uuid.NewV4(), nil }
 
-// Sequence is a deterministic [Source] for tests. Each call derives the next
+// Sequence is a deterministic [Source] for replay and tests. Each call derives the next
 // UUID from the seed and a counter, so two sequences with the same seed yield
 // the same identifiers. It is safe for concurrent use.
 type Sequence struct {

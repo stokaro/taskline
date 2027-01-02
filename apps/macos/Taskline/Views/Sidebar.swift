@@ -37,23 +37,32 @@ struct Sidebar: View {
             ShelfSidebarRows()
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            Button {
-                model.newGroup()
-            } label: {
-                Label("New Group", systemImage: "plus")
+            VStack(alignment: .leading, spacing: 0) {
+                if let status = store.replicaStatus {
+                    ReplicaIndicator(status: status)
+                }
+                addGroup
             }
-            .buttonStyle(.borderless)
-            // The accent color is 3.5:1 on the window in light mode; the
-            // label color meets 4.5:1 (docs/ux.md §6).
-            .foregroundStyle(.primary)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .help(Text("Make a group for tasks"))
-            .accessibilityIdentifier("sidebar.newGroup")
         }
         .onChange(of: groups, initial: true) { model.leaveMissingGroup() }
         .onChange(of: store.hasLoaded) { model.leaveMissingGroup() }
+    }
+
+    private var addGroup: some View {
+        Button {
+            model.newGroup()
+        } label: {
+            Label("New Group", systemImage: "plus")
+        }
+        .buttonStyle(.borderless)
+        // The accent color is 3.5:1 on the window in light mode; the
+        // label color meets 4.5:1 (docs/ux.md §6).
+        .foregroundStyle(.primary)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .help(Text("Make a group for tasks"))
+        .accessibilityIdentifier("sidebar.newGroup")
     }
 
     private var selection: Binding<TaskList?> {

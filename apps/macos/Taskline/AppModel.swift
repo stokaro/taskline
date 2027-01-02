@@ -18,6 +18,7 @@ final class AppModel {
     let coreLog: URL?
     /// Task notifications and their actions.
     let notifications: TaskNotifications
+    let missingReplica: Bool
     /// The delegate of the notification center, which holds it weakly.
     let notificationDelegate: TaskNotificationDelegate
     /// The observer of the system's time events (AppModel+Reminders.swift).
@@ -101,13 +102,16 @@ final class AppModel {
             // build uses the development store, and a test build only the
             // store its environment names. The runtime directory, which the
             // data directory selects, follows.
-            let environment = try CorePaths.appEnvironment(environment, bundleID: bundle.bundleIdentifier)
+            let environment = try CorePaths.appEnvironment(
+                environment, bundleID: bundle.bundleIdentifier,
+                replica: UserDefaults.standard.string(forKey: CorePaths.replicaPreference))
             let paths = try CorePaths.resolve(environment: environment)
             let log = Self.logURL(paths: paths, environment: environment)
             let helper = bundle.bundleURL.appending(path: "Contents/Helpers/taskline")
             let launcher = HelperLauncher(
                 configuration: .init(helper: helper, paths: paths, environment: environment, log: log, client: client))
             store = TaskStore(provider: launcher, stateStore: AppStateStore(paths: paths))
+            missingReplica = false
             coreLog = log
         } catch {
             // Without a store there is nowhere to keep a capture, so the
@@ -115,6 +119,7 @@ final class AppModel {
             // be lost.
             store = TaskStore(
                 provider: UnavailableCore(failure: .misconfigured(error)), stateStore: nil, canCapture: false)
+            missingReplica = error == .missingReplica
             coreLog = nil
         }
         let store = store

@@ -61,3 +61,25 @@ func TestDrainClosesRequestAfterGrace(t *testing.T) {
 	c.Assert(<-done, qt.IsNotNil)
 	c.Assert(ctx.Err(), qt.IsNil)
 }
+
+func TestBrowserAssetUsesTheEmbeddedRepresentation(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	asset, err := browserFiles.ReadFile("web/main.js")
+	c.Assert(err, qt.IsNil)
+	for _, tc := range []struct {
+		requested string
+		status    int
+		expected  []byte
+	}{{"", http.StatusOK, asset}, {"bytes=8-23", http.StatusPartialContent, asset[8:24]}} {
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/main.js", nil)
+		if tc.requested != "" {
+			req.Header.Set("Range", tc.requested)
+		}
+		w := httptest.NewRecorder()
+		browserAsset(w, req)
+		c.Assert(w.Code, qt.Equals, tc.status)
+		c.Assert(w.Body.Bytes(), qt.DeepEquals, tc.expected)
+		c.Assert(w.Header().Get("Content-Type"), qt.Equals, "text/javascript; charset=utf-8")
+	}
+}

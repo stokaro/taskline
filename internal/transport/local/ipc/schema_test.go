@@ -15,6 +15,7 @@ import (
 
 	qt "github.com/frankban/quicktest"
 
+	"github.com/stokaro/taskline/internal/agents"
 	"github.com/stokaro/taskline/internal/application"
 	"github.com/stokaro/taskline/internal/domain"
 	"github.com/stokaro/taskline/internal/transport/local/ipc"
@@ -62,6 +63,9 @@ func methods() []method {
 		{ipc.MethodClientsRevoke, reflect.TypeFor[ipc.ClientParams](), reflect.TypeFor[ipc.RevokedClient]()},
 		{ipc.MethodChangesList, reflect.TypeFor[ipc.ListChangesParams](), reflect.TypeFor[ipc.ListChangesResult]()},
 		{ipc.MethodChangesSubscribe, reflect.TypeFor[ipc.SubscribeChangesParams](), reflect.TypeFor[ipc.SubscribeChangesResult]()},
+		{ipc.MethodReplicaStatus, reflect.TypeFor[ipc.ReplicaParams](), reflect.TypeFor[ipc.ReplicaStatus]()},
+		{ipc.MethodReplicaResolve, reflect.TypeFor[ipc.Resolution](), reflect.TypeFor[ipc.ReplicaStatus]()},
+		{ipc.MethodAgentsManage, reflect.TypeFor[ipc.AgentParams](), reflect.TypeFor[ipc.AgentResult]()},
 		{ipc.MethodOrganizationsCreate, reflect.TypeFor[ipc.CreateOrganizationParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodOrganizationsRename, reflect.TypeFor[ipc.RenameOrganizationParams](), reflect.TypeFor[ipc.MutationResult]()},
 		{ipc.MethodOrganizationsUpdate, reflect.TypeFor[ipc.UpdateOrganizationParams](), reflect.TypeFor[ipc.MutationResult]()},
@@ -345,6 +349,7 @@ func generate(t *testing.T) []byte {
 	g.strict[reflect.TypeFor[ipc.ContactMethodSpec]()] = true
 	g.strict[reflect.TypeFor[ipc.QuietHoursSpec]()] = true
 	g.strict[reflect.TypeFor[ipc.AudienceSpec]()] = true
+	g.strict[reflect.TypeFor[agents.Grant]()] = true
 	envelope := map[string]any{}
 	for _, part := range []struct {
 		name string

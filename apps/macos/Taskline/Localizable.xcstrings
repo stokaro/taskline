@@ -1,6 +1,336 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Local alerts through" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Уведомления на этом Mac до"
+          }
+        }
+      }
+    },
+    "Offline changes cannot recall alerts the server has already sent." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изменения без сети не отзовут уведомления, уже отправленные сервером."
+          }
+        }
+      }
+    },
+    "Waiting for storage" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ожидание записи на диск"
+          }
+        }
+      }
+    },
+    "Changes are waiting on this Mac. Check free space and reopen Taskline." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изменения ожидают записи на этом Mac. Проверьте свободное место и снова откройте Taskline."
+          }
+        }
+      }
+    },
+    "This edit depends on a conflicting change." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Правка зависит от другого изменения с конфликтом."
+          }
+        }
+      }
+    },
+    "The reviewed version changed." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Просмотренная версия изменилась."
+          }
+        }
+      }
+    },
+    "This change no longer applies." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Это изменение больше неприменимо."
+          }
+        }
+      }
+    },
+    "The server has a different version." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На сервере другая версия."
+          }
+        }
+      }
+    },
+    "The server cache is missing. Choose an available workspace in Settings, then reopen Taskline." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кэш сервера не найден. Выберите доступное рабочее пространство в настройках и снова откройте Taskline."
+          }
+        }
+      }
+    },
+    "Workspace" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Рабочее пространство"
+          }
+        }
+      }
+    },
+    "The launch environment selects the workspace." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Рабочее пространство задано при запуске."
+          }
+        }
+      }
+    },
+    "Local on this Mac" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Локально на этом Mac"
+          }
+        }
+      }
+    },
+    "Choose Server Cache…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выбрать кэш сервера…"
+          }
+        }
+      }
+    },
+    "Use Local Workspace" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выбрать локальное пространство"
+          }
+        }
+      }
+    },
+    "Select a folder prepared with taskline replica." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выберите папку, подготовленную командой taskline replica."
+          }
+        }
+      }
+    },
+    "Changes take effect when you reopen Taskline. Each workspace keeps its own drafts." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изменения вступят в силу при следующем запуске Taskline. В каждом рабочем пространстве свои черновики."
+          }
+        }
+      }
+    },
+    "Pending changes: %lld" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изменений в очереди: %lld"
+          }
+        }
+      }
+    },
+    "Conflicts: %lld" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Конфликтов: %lld"
+          }
+        }
+      }
+    },
+    "Up to date" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Синхронизировано"
+          }
+        }
+      }
+    },
+    "Waiting to sync" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ожидание синхронизации"
+          }
+        }
+      }
+    },
+    "Access revoked" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Доступ отозван"
+          }
+        }
+      }
+    },
+    "Server changed" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сервер изменился"
+          }
+        }
+      }
+    },
+    "Review changes" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверить изменения"
+          }
+        }
+      }
+    },
+    "Offline copy" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Автономная копия"
+          }
+        }
+      }
+    },
+    "Workspace Sync" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Синхронизация рабочего пространства"
+          }
+        }
+      }
+    },
+    "Last sync" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Последняя синхронизация"
+          }
+        }
+      }
+    },
+    "Sync stopped. Choose an authorized workspace in Settings." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Синхронизация остановлена. Выберите доступное рабочее пространство в настройках."
+          }
+        }
+      }
+    },
+    "The conflict changed or could not be resolved. Check the latest values." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Конфликт изменился или его не удалось разрешить. Проверьте текущие значения."
+          }
+        }
+      }
+    },
+    "Your change" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваше изменение"
+          }
+        }
+      }
+    },
+    "On the server" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На сервере"
+          }
+        }
+      }
+    },
+    "Current value unavailable." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Текущее значение недоступно."
+          }
+        }
+      }
+    },
+    "Discard My Change" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отменить моё изменение"
+          }
+        }
+      }
+    },
+    "Apply My Edit" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Применить мою правку"
+          }
+        }
+      }
+    },
     "No more saved changes in this view. Source coverage is incomplete." : {
       "localizations" : {
         "ru" : {

@@ -584,7 +584,7 @@ func (s *Service) mutate(ctx context.Context, actor Actor, m mutation) (Mutation
 		if identityErr := checkIdentityTarget(ctx, tx, m); identityErr != nil {
 			return identityErr
 		}
-		a, err := m.apply(ctx, commandTx{Tx: tx, workspace: m.workspace}, now)
+		a, err := m.apply(s.receiptContext(ctx, key), commandTx{Tx: tx, workspace: m.workspace}, now)
 		if err != nil {
 			return err
 		}

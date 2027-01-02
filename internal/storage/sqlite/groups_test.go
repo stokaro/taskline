@@ -209,8 +209,10 @@ func foreignKeys(c *qt.C, f *fixture) *sql.Conn {
 	conn, err := f.raw().Conn(bounded(c))
 	c.Assert(err, qt.IsNil)
 	c.Cleanup(func() { c.Check(conn.Close(), qt.IsNil) })
-	_, err = conn.ExecContext(bounded(c), `PRAGMA foreign_keys = ON`)
-	c.Assert(err, qt.IsNil)
+	if f.pg == nil {
+		_, err = conn.ExecContext(bounded(c), `PRAGMA foreign_keys = ON`)
+		c.Assert(err, qt.IsNil)
+	}
 	return conn
 }
 

@@ -358,3 +358,47 @@ func TestProcessingChecksDebounceAgainAtClaim(t *testing.T) {
 	})
 	c.Assert(err, qt.IsNil)
 }
+
+func TestRecheckUninterpretedFirst(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := processingEnv(c)
+	e.put("first", "Already reviewed", 1)
+	e.scan(c)
+	e.f.clock.advance(time.Minute)
+	e.advanceProcessing(c, 1)
+	e.put("second", "Not reviewed", 2)
+	changes := e.scan(c)
+	c.Assert(changes, qt.HasLen, 1)
+	scope := application.FlowScope{Workspace: e.ws, Connection: e.conn.ID(), Resource: e.resource}
+	err := e.s.View(bounded(c), func(ctx context.Context, tx application.ReadTx) error {
+		got, err := tx.RecheckTargets(ctx, scope, 1)
+		c.Assert(err, qt.IsNil)
+		c.Assert(got, qt.HasLen, 1)
+		c.Assert(got[0].Evidence, qt.Equals, changes[0].Evidence)
+		return nil
+	})
+	c.Assert(err, qt.IsNil)
+}
+
+func TestRecordFullLengthVersion(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	e := processingEnv(c)
+	var id, version []rune
+	for i := range 500 {
+		id = append(id, rune(0x20000+i*13))
+		version = append(version, rune(0x23000+i*17))
+	}
+	err := e.s.Update(bounded(c), func(ctx context.Context, tx application.Tx) error {
+		for _, value := range []string{string(version), string(id), string(version)} {
+			err := tx.RecordEvidenceVersion(ctx, e.ws, e.conn.ID(), string(id), value, e.f.clock.Now())
+			c.Assert(err, qt.IsNil)
+			seen, err := tx.EvidenceVersionSeen(ctx, e.ws, e.conn.ID(), string(id), value)
+			c.Assert(err, qt.IsNil)
+			c.Assert(seen, qt.IsTrue)
+		}
+		return nil
+	})
+	c.Assert(err, qt.IsNil)
+}

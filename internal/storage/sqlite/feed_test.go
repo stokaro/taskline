@@ -21,6 +21,9 @@ import (
 // reopen opens the store at the fixture's path; the caller closes it.
 func (f *fixture) reopen() *sqlite.Store {
 	f.c.Helper()
+	if f.pg != nil {
+		return f.openPostgres()
+	}
 	s, err := sqlite.Open(bounded(f.c), f.options(nil))
 	f.c.Assert(err, qt.IsNil)
 	return s

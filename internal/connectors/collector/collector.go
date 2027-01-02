@@ -108,12 +108,14 @@ func New(cfg Config) (*Collector, error) {
 // capability it reads with, and whether it starts a full
 // resynchronization instead of going on incrementally.
 type Job struct {
-	GatherTask domain.TaskID
-	Workspace  domain.WorkspaceID
-	Connection domain.SourceConnectionID
-	Resource   string
-	Capability domain.AcquisitionCapability
-	Resync     bool
+	ScheduleRevision domain.Revision
+	Run              application.SourceRun
+	GatherTask       domain.TaskID
+	Workspace        domain.WorkspaceID
+	Connection       domain.SourceConnectionID
+	Resource         string
+	Capability       domain.AcquisitionCapability
+	Resync           bool
 	// Renew, when set, runs after each committed page, such as to extend
 	// the lease of the scheduled run the scan serves. An error stops the
 	// scan before it reads another page and is returned.
@@ -182,7 +184,7 @@ func (c *Collector) begin(ctx context.Context, job Job) (*scan, error) {
 			strconv.Quote(conn.Record().Provider)), ErrNoAdapter)
 	}
 	return &scan{
-		c: c, job: job, adapter: adapter,
+		c: c, job: job, adapter: adapter, revision: conn.Record().Revision, profileRevision: profile.Record().Revision,
 		src: contract.Source{
 			Owner: c.cfg.Owner.Principal, Workspace: conn.WorkspaceID(), Organization: conn.Organization(),
 			Connection: conn.ID(), Provider: conn.Record().Provider, Account: conn.Account(), Resource: grant.Resource(),
@@ -196,12 +198,13 @@ func (c *Collector) begin(ctx context.Context, job Job) (*scan, error) {
 
 // scan is one run of [Collector.Scan].
 type scan struct {
-	c       *Collector
-	job     Job
-	adapter contract.Adapter
-	src     contract.Source
-	access  contract.Access
-	out     Result
+	revision, profileRevision domain.Revision
+	c                         *Collector
+	job                       Job
+	adapter                   contract.Adapter
+	src                       contract.Source
+	access                    contract.Access
+	out                       Result
 }
 
 func (s *scan) run(ctx context.Context) (Result, error) {
@@ -240,6 +243,9 @@ func (s *scan) start(ctx context.Context) (contract.Progress, error) {
 func (s *scan) step(ctx context.Context, p contract.Progress) (contract.Progress, error) {
 	manifest := s.adapter.Manifest()
 	req := p.Request(s.src, s.access, min(s.c.cfg.PageLimit, manifest.MaxPage))
+	if remote, ok := s.adapter.(*delegated); ok {
+		return remote.collect(ctx, s, p, req)
+	}
 	page, err := s.acquirePage(ctx, req)
 	if contract.ClassOf(err) == contract.ClassCursorExpired {
 		s.out.Expirations++
@@ -266,6 +272,11 @@ func (s *scan) step(ctx context.Context, p contract.Progress) (contract.Progress
 	if err != nil {
 		return contract.Progress{}, err
 	}
+	return s.recordPage(ctx, res)
+}
+
+func (s *scan) recordPage(ctx context.Context, res application.SourcePage) (contract.Progress, error) {
+	manifest := s.adapter.Manifest()
 	s.out.Pages, s.out.Changes = append(s.out.Pages, res), append(s.out.Changes, res.Changes...)
 	s.out.Selective = !manifest.Enumerates(s.access.Capability)
 	if s.job.Renew != nil {

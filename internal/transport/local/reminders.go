@@ -59,6 +59,7 @@ func (s *Server) snoozeTask(ctx context.Context, actor application.Actor, params
 	if err := errors.Join(errs...); err != nil {
 		return nil, err
 	}
+	ctx = application.WithReminderPlan(ctx, p.ExpectedPlan)
 	return s.mutated(s.cfg.Service.SnoozeTask(ctx, actor, cmd))
 }
 
@@ -71,6 +72,7 @@ func (s *Server) endSnooze(ctx context.Context, actor application.Actor, params 
 	if err := errors.Join(errs...); err != nil {
 		return nil, err
 	}
+	ctx = application.WithReminderPlan(ctx, p.ExpectedPlan)
 	return s.mutated(s.cfg.Service.EndSnooze(ctx, actor, application.EndSnooze{Workspace: ref.ws, Key: ref.key, ID: ref.id}))
 }
 
@@ -101,6 +103,7 @@ func (s *Server) createReminder(ctx context.Context, actor application.Actor, pa
 	if err := errors.Join(errs...); err != nil {
 		return nil, err
 	}
+	ctx = application.WithReminderPlan(ctx, p.ExpectedPlan)
 	return s.mutated(s.cfg.Service.CreateReminder(ctx, actor, application.CreateReminder{
 		Workspace: r.task.ws, Key: r.task.key, ID: r.task.id, Reminder: r.reminder, At: r.at,
 	}))
@@ -118,6 +121,7 @@ func (s *Server) updateReminder(ctx context.Context, actor application.Actor, pa
 	if err := errors.Join(errs...); err != nil {
 		return nil, err
 	}
+	ctx = application.WithReminderPlan(ctx, p.ExpectedPlan)
 	return s.mutated(s.cfg.Service.UpdateReminder(ctx, actor, application.UpdateReminder{
 		Workspace: r.task.ws, Key: r.task.key, ID: r.task.id, Reminder: r.reminder, At: r.at,
 	}))
@@ -152,6 +156,7 @@ func (s *Server) deleteReminder(ctx context.Context, actor application.Actor, pa
 	if err := errors.Join(errs...); err != nil {
 		return nil, err
 	}
+	ctx = application.WithReminderPlan(ctx, p.ExpectedPlan)
 	return s.mutated(s.cfg.Service.DeleteReminder(ctx, actor, cmd))
 }
 

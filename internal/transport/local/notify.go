@@ -53,6 +53,9 @@ func startOf(result any) (any, func()) {
 // for a method this server does not have. The session handles
 // changes.subscribe itself, since it writes the notifications.
 func (c *session) handler(method string) handlerFunc {
+	if c.s.cfg.Replica != nil {
+		return c.s.replicaMethod(method)
+	}
 	if method == ipc.MethodChangesSubscribe {
 		if c.s.cfg.Subscribe == nil {
 			return nil
@@ -176,7 +179,7 @@ func (c *session) pump(sub Subscription) {
 // offered returns methods without those this server does not serve.
 func (s *Server) offered(methods []string) []string {
 	return slices.DeleteFunc(slices.Clone(methods), func(m string) bool {
-		return m == ipc.MethodChangesSubscribe && s.cfg.Subscribe == nil ||
+		return s.unavailable(m) || m == ipc.MethodChangesSubscribe && s.cfg.Subscribe == nil ||
 			(m == ipc.MethodStoreBackup || m == ipc.MethodStoreExport) && s.cfg.StoreOps == nil
 	})
 }

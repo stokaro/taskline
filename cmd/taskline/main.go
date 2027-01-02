@@ -4,6 +4,8 @@ package main
 
 import (
 	"context"
+	"flag"
+	"fmt"
 	"io"
 	"os"
 	"os/signal"
@@ -32,6 +34,9 @@ func Main(ctx context.Context, args []string, serve func(context.Context, config
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	context.AfterFunc(ctx, stop)
+	if len(args) > 0 && args[0] == "replica" {
+		return connectReplica(ctx, args[1:])
+	}
 	env := cli.System(os.Stdin, os.Stdout, os.Stderr, serve)
 	env.KeepPipe = keepPipe
 	env.Hangup = func(ctx context.Context) error { return hangup.Wait(ctx, os.Stdout) }
@@ -58,4 +63,21 @@ func keepPipe() (restore func()) {
 	pipe := make(chan os.Signal, 1)
 	signal.Notify(pipe, syscall.SIGPIPE)
 	return func() { signal.Stop(pipe) }
+}
+
+// connectReplica is an explicit setup command, like the serve and offline
+// restore paths in this binary. It never writes to the selected local store.
+func connectReplica(ctx context.Context, args []string) int {
+	flags := flag.NewFlagSet("replica", flag.ContinueOnError)
+	dir := flags.String("cache", "", "new absolute path for the device cache")
+	origin := flags.String("origin", "", "HTTPS origin without a trailing slash")
+	id := flags.String("server", "", "verified installation ID")
+	if err := flags.Parse(args); err != nil || flags.NArg() != 0 {
+		return 2
+	}
+	if err := core.ConnectReplica(ctx, *dir, *origin, *id, os.Stdin); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	return 0
 }

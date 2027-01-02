@@ -107,6 +107,8 @@ func TestLimitsAndMethods(t *testing.T) {
 		"tasks.move", "tasks.merge", "tasks.split", "tasks.assign_organization",
 		"clients.register", "clients.list", "clients.set_scopes", "clients.rotate", "clients.revoke", "changes.list",
 		"changes.subscribe",
+		"replica.status",
+		"replica.resolve", "agents.manage",
 		"organizations.create", "organizations.rename", "organizations.update", "organizations.list",
 		"groups.create", "groups.update", "groups.move", "groups.archive", "groups.unarchive", "groups.list", "groups.delete",
 		"contacts.create", "contacts.update", "contacts.delete", "contacts.list", "contacts.get",

@@ -20,7 +20,22 @@ Run `init` once. Secure its single line of output in your secret manager. Keep i
 
 `rotate -data /srv/tl` replaces the owner credential. `reader -data /srv/tl` issues or replaces a credential with read access to the owner's planning data. Protect its output the same way. To retire a reader run `reader -data /srv/tl >/dev/null` to discard the replacement. The `rotate` command leaves reader credentials valid. Both operations invalidate existing browser logins on subsequent requests. Previously authorized commands may still complete. There is no anonymous setup endpoint.
 
-This build starts the service without a provider secret store. It can manage stored tasks and settings. Live collection, model calls and messaging that need those secrets require separate provisioning support.
+### Enabling server scheduling
+
+The core owns collection, reminder occurrences and channel delivery. Without a provider store the server can manage tasks and settings, but cannot use provider credentials. To enable them, generate a random 32-byte key once in a separate private location, such as a secret mount. The directory and file must be accessible only to the service account. Keep this key outside the installation and its backups.
+
+```sh
+umask 077
+( set -C && openssl rand 32 > /private/provider.key )
+```
+
+Add `-provider-key /private/provider.key` to both `check` and `serve`. The core encrypts provider values and their references together using the Go standard library's AES-256-GCM with a fresh random nonce for each write. The installation ID binds the file to this host. Writes use private staged files and atomic replacement. An existing `provider-secrets.v1` requires the original key on restart. Check the file and mount if startup reports an unavailable secret store. Do not initialize a replacement over missing data.
+
+Provision provider secrets and pair channels through the private core on the server host. Run the existing owner CLI as the service user, with `TASKLINE_DATA_DIR` pointing to the installation's `workspace` directory and `TASKLINE_RUNTIME_DIR` to its runtime base. Keep the service running. The HTTPS command surface excludes secret entry and file operations. Hosted schedules use API adapters. Enabling this store grants no permission to run a transferred CLI or MCP profile.
+
+The encrypted file is outside workspace snapshots. Keep a separate protected backup for recovery on the original installation. A restore on the same host retains the store identity and authority epoch. On restart, schedules whose references still match the vault can resume immediately. Review outbound access before restarting, replace any missing credentials and pair channels again after restore. A transfer to another authority advances the epoch. Re-provision credentials and pair channels on the receiving host. See [distributed scheduling](notifications.md#distributed-ownership) for delivery and retry behavior.
+
+Open the HTTPS origin in a browser to [use the web workspace](web.md).
 
 ## API version 1
 
@@ -33,12 +48,16 @@ Use `Authorization: Bearer <credential>` over HTTPS. The [local contract](api-an
 
 ## Maintenance
 
+To move an existing workspace to or from the server follow the [authority transfer procedure](authority-transfer.md).
+
 ```sh
 ./taskline-server health -data /srv/tl
 ./taskline-server backup -data /srv/tl -out /backups/before-upgrade.sqlite
 ```
 
 Health reports the core state and schema via the private socket. Also check authenticated HTTPS hello from a client. If the socket path is too long, supply the same short absolute `-runtime` directory to the service and maintenance commands. The backup path must be new, absolute and writable by the service. Backups contain sensitive planning data. Encrypt them separately, test restoration in isolation and retain the original server identity, TLS material and external secret bindings separately. A database backup grants no authority to take over another live installation.
+
+To recover on a stopped server use `taskline-server restore -data /srv/tl -in /backups/before-upgrade.sqlite`. Restore checks the staged database against the installation and authority epoch before replacement. Use the same private data directory with its original identity, transfer journal and key. Check the returned recovery path, revoked clients and unpaired channels before restarting. A backup from a different authority requires a signed handoff.
 
 Before an upgrade, back up, stop the old process with SIGTERM and wait for it to drain. Keep the whole data directory, including `workspace` and its high-water mark. Replace the executable, run `check`, start, verify `health` and compare the server ID and workspace IDs from hello. Check a known task and its reminders. Never start a second writer or downgrade a migrated database in place. See [migration and recovery](migrations-and-sync.md).
 
@@ -69,3 +88,29 @@ docker stop --time 60 taskline
 ```
 
 Copy backups to a separate protected failure domain. Check UID mappings when using user namespaces. The image has no shell. For the container flags and browser cookie rules see the [Docker run reference](https://docs.docker.com/reference/cli/docker/container/run/) and [MDN Set-Cookie](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie) (checked 2027-01-01).
+
+For a desktop cache, see [Offline work on a Mac](replica.md).
+
+See [agent registration](agents.md) for private host enrollment, scoped grants, token rotation and revocation.
+
+## Database engine
+
+For an optional dedicated database, follow the [PostgreSQL conversion and recovery procedure](postgresql.md). The default server and standalone desktop continue to use SQLite.
+
+## Inspecting a failed operation
+
+On the server host use the private owner socket. The public HTTPS listener does not expose a diagnostic endpoint. Preview the JSON first. The second command prints a fresh preview and writes those exact bytes to a new private file. Nothing is sent to a support service.
+
+```sh
+taskline-server support -data /srv/tl
+taskline-server support -data /srv/tl -out /private/review.json
+```
+
+* For a stalled collection, look up the connection UUID in `sources`. The scope number is a position in this report only. Check the last complete time, coverage, pending refresh, reason, retry time, cursor expirations and outstanding interpretations or reconciliations. A partial run does not mean the source is current. Compare the active lease deadline with the report time. A fenced job alone cannot establish why its lease ended. Match the job UUID against `history.events`. The same run ID follows an assignment to an agent.
+* Compare `keys` with `metrics` before retrying. An open reservation occupies budget. An uncertain attempt can be charged after recovery even when the provider never returned token counts. Acquisition and analysis each distinguish measured, estimated, unavailable and outstanding usage. Review, attention and cost counters come from the same retained records used by the source overview. No diagnostic operation spends tokens, starts a scan, or changes the circuit breaker. These reads are successive snapshots. In-flight work can advance between them.
+* Check the agent's state and credential generation. The last connection identifies the handshake, while last seen advances on valid frames in the current stream. A normal disconnect or shutdown saves the last observation. After an abrupt termination it may lag back to the handshake. Check network and certificate settings before rotating a token.
+* Check `history.backup`, `history.daily` and `history.restore` separately. A failed manual operation preserves the previous success time. Missing timestamps mean no retained observation. These counters do not check that a backup file still exists. Rehearse a restore on an isolated host. A failure writing a manual checkpoint is reported by the command, so inspect its destination before trying again.
+
+Reports contain schema and API versions, clocks, opaque identifiers, approved state codes and counts. They omit host names, labels, endpoint addresses, resource names, content, credentials, command arguments, provider responses, file paths and free-form errors. Identifiers and activity times can still be sensitive. Review the file, restrict access and delete it when investigation ends. An existing path, including a symlink, is refused.
+
+Each list is capped at 128 entries. `omitted` counts skipped items. The private event queue holds 128 entries. A background writer flushes every five seconds and at orderly shutdown, retaining the newest 128 events for up to seven days. Startup and report reads apply the same age limit. `dropped` counts overflow and `incomplete` indicates missing or invalid observations. Each journal file is capped at 1 MiB. A separate status slot keeps the daily result even when the queue fills. Two separate single-record checkpoints retain the last manual backup and restore, and the event file retains the most recent automatic backup result. They belong to the server installation, outside the application backup. The journal is disposable while the server is stopped. It never replaces canonical receipts, budgets, or restore evidence.

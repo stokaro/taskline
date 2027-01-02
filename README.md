@@ -15,9 +15,9 @@ A native macOS task companion that keeps commitments visible, collects actionabl
 
 Capture, search, reminders, resume notes and Open Quickly work with local SQLite storage. The bundled Go helper also serves the CLI and MCP. No account or model key is required for daily tasks.
 
-An optional [single-owner HTTPS server](docs/server.md) exposes the same task commands from a separate installation.
+An optional [single-owner HTTPS server](docs/server.md) lets you work from the [web](docs/web.md) or an [offline Mac](docs/replica.md). You can [move an existing workspace](docs/authority-transfer.md) and [register a remote collection host](docs/agents.md). Start with the [Phase 2 upgrade and recovery guide](docs/measurements/phase-2.md) before moving data.
 
-Optional [source connections](docs/api-and-mcp.md) can read GitHub, Gmail, Slack, Jira and Linear. Collection coverage depends on the adapter and the selected scope. Quick Capture can suggest a checklist with Remind or look for evidence with Gather. [MCP connections](docs/mcp-connections.md) let you choose the tools an API model can use and review proposed writes. See the [Phase 1 verification and recovery notes](docs/measurements/phase-1.md) for the tested source build, upgrade paths and limits. The browser interface is planned for Phase 2.
+Optional [source connections](docs/api-and-mcp.md) can read GitHub, Gmail, Slack, Jira and Linear. Collection coverage depends on the adapter and the selected scope. Quick Capture can suggest a checklist with Remind or look for evidence with Gather. [MCP connections](docs/mcp-connections.md) let you choose the tools an API model can use and review proposed writes. See the [Phase 1 verification and recovery notes](docs/measurements/phase-1.md) for the tested source build, upgrade paths and limits.
 
 **Taskline is source-available, not open source.** You may read the code and use Taskline for free for personal and other noncommercial purposes. Selling it, sharing copies, changing it, reusing any part of it and any commercial use are prohibited without written permission from the author. See [License](#license). Taskline is a working name.
 
@@ -87,7 +87,7 @@ The whole app is translated into Russian. Capture Task and Complete Task are App
 - Cross-source identity, follow-up checks and meaningful change summaries reduce duplicate tasks, stale commitments and repeated inbox review.
 - MCP and CLI expose the same authorized domain operations as the UI.
 - Separate source-access identities from AI processing keys. Organization keys serve only their organization; user-controlled general keys can process all saved planning data.
-- A staged path adds an optional server and web UI, remote workers, OIDC collaboration, then administration UI.
+- The server has one owner. OIDC collaboration and a multiuser administration interface are planned.
 - Every phase and intermediate release ends in a usable, automatically verified system.
 
 ## Start here
@@ -127,7 +127,7 @@ The whole app is translated into Russian. Capture Task and Complete Task are App
 
 SwiftUI/AppKit renders the desktop. A bundled Go executable owns task rules, persistence, policy, scheduling and integrations. In phase 1 it is a private local helper, not a server the user installs or configures. In phase 2 the same core can run as an optional server; a separate TypeScript web client uses its authenticated API. Remote workers run explicit, scoped jobs where authorized resources and credentials are available.
 
-SQLite is the local store. Server storage supports SQLite for a small single-user installation, with PostgreSQL introduced and verified before multiuser release. Storage choice does not change task identifiers or domain semantics.
+SQLite is the local store and the default on the server. An operator can [convert the server to PostgreSQL](docs/postgresql.md). Storage choice does not change task identifiers or domain semantics.
 
 The [roadmap](docs/roadmap.md) describes the target product. The [implementation review](docs/phase-one-review.md) records the first Phase 1 checkpoint. The [journey evidence](docs/measurements/phase-1.md#verification-by-journey) covers daily tasks, assisted capture and maintained context.
 

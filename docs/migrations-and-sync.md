@@ -105,6 +105,8 @@ Pre-migration retention counts schema versions, not files. Of each version a mig
 
 ## 5. Local-to-server handoff (P1 to P2)
 
+The [single-owner handoff procedure](authority-transfer.md) describes the cold transfer commands, receipts, recovery and return path.
+
 A workspace is moved only through an explicit authenticated operation. Installing P2 or adding a server connection does not upload local workspaces automatically. Server storage can initially remain SQLite; conversion to PostgreSQL is a separate operation.
 
 | Step | Durable state and invariant |

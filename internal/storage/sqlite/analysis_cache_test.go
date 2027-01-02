@@ -61,6 +61,7 @@ func TestAnalysisCacheBoundAndRestoreGeneration(t *testing.T) {
 	c.Assert(e.s.Close(), qt.IsNil)
 	_, err = sqlite.Restore(bounded(c), path, e.f.options(nil), keepAll)
 	c.Assert(err, qt.IsNil)
+	e.f.pg = nil // Re-import this restored image into a fresh target.
 	_, found = read(e.f.open(), key)
 	c.Assert(found, qt.IsFalse)
 }

@@ -470,3 +470,33 @@ func TestServeLocalWithoutAReadyCallback(t *testing.T) {
 	cancel()
 	c.Assert(<-done, qt.IsNil)
 }
+
+func TestLogFlushBeforeWriterRelease(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	p := paths(c)
+	c.Assert(os.Mkdir(p.DataDir, 0o700), qt.IsNil)
+	layout, err := runtime.Locate(p.RuntimeBase, p.DataDir)
+	c.Assert(err, qt.IsNil)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	checks := 0
+	check := func() {
+		checks++
+		l, lockErr := runtime.TryLock(layout.Lock)
+		if l != nil {
+			c.Check(l.Release(), qt.IsNil)
+		}
+		c.Check(lockErr, qt.ErrorIs, runtime.ErrLocked)
+	}
+	err = core.ServeLocal(ctx, core.Options{
+		Paths: p, BuildID: buildID, Version: testVersion, Clock: clock.Real{}, IDs: ids.Random(),
+		Ready:    func(string) { cancel() },
+		StartLog: func() func() { check(); return check },
+	})
+	c.Assert(err, qt.IsNil)
+	c.Assert(checks, qt.Equals, 2)
+	lock, err := runtime.TryLock(layout.Lock)
+	c.Assert(err, qt.IsNil)
+	c.Assert(lock.Release(), qt.IsNil)
+}

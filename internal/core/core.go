@@ -18,6 +18,7 @@ import (
 
 	"github.com/go-extras/errx"
 
+	"github.com/stokaro/taskline/internal/agents"
 	"github.com/stokaro/taskline/internal/application"
 	"github.com/stokaro/taskline/internal/channels"
 	"github.com/stokaro/taskline/internal/config"
@@ -29,6 +30,8 @@ import (
 	"github.com/stokaro/taskline/internal/connectors/linear"
 	"github.com/stokaro/taskline/internal/connectors/mcpaccess"
 	"github.com/stokaro/taskline/internal/connectors/slack"
+	"github.com/stokaro/taskline/internal/core/replica"
+	"github.com/stokaro/taskline/internal/core/transfer"
 	"github.com/stokaro/taskline/internal/domain"
 	"github.com/stokaro/taskline/internal/platform/buildinfo"
 	"github.com/stokaro/taskline/internal/platform/clock"
@@ -38,13 +41,14 @@ import (
 	"github.com/stokaro/taskline/internal/platform/runtime"
 	"github.com/stokaro/taskline/internal/platform/tz"
 	"github.com/stokaro/taskline/internal/secrets"
+	"github.com/stokaro/taskline/internal/storage/engine"
 	"github.com/stokaro/taskline/internal/storage/sqlite"
 	"github.com/stokaro/taskline/internal/transport/local"
 	"github.com/stokaro/taskline/internal/transport/local/ipc"
 )
 
 // StoreFile is the name of the database in the data directory.
-const StoreFile = "taskline.sqlite"
+const StoreFile = transfer.StoreFile
 
 // HighWaterFile is the name of the file in the data directory that keeps
 // the store's high-water mark, outside the database file
@@ -75,15 +79,25 @@ var ErrAlreadyRunning = errx.NewSentinel("a core is already running")
 
 // Options configures [ServeLocal].
 type Options struct {
-	managed *mcpaccess.Manager
-	Paths   config.Paths
-	BuildID string
+	// ServerID pins the activated server installation. Local stores leave it empty.
+	ServerID string
+	// Agents is provided only by the owner server under the process lock.
+	Agents         *agents.Registry
+	AgentJobs      agents.Dispatcher
+	AgentBudgets   map[string]agents.Budget
+	AgentDirectory string
+	managed        *mcpaccess.Manager
+	Paths          config.Paths
+	BuildID        string
 	// Version is the application version; audit records keep it with
 	// the build ID.
 	Version string
 	Clock   clock.Clock
 	IDs     ids.Source
 	Logger  *slog.Logger
+	// StartLog binds persistent observations for the duration of a
+	// workspace, including the final flush before releasing its lock.
+	StartLog func() func()
 	// Ready, when set, is called once the core accepts connections.
 	Ready func(socket string)
 	// Handoff configures the handoff to the binary at the launch path.
@@ -157,7 +171,7 @@ func ServeLocal(ctx context.Context, opts Options) error {
 	}
 	var abandoned error
 	for {
-		target, lost, err := serve(ctx, opts, ep)
+		target, lost, err := serveWorkspace(ctx, opts, ep)
 		abandoned = errors.Join(abandoned, lost)
 		if err != nil || target == "" || ctx.Err() != nil {
 			// The lock is still held, so a marker is this core's, or stale.
@@ -257,11 +271,11 @@ func serve(ctx context.Context, opts Options, ep *runtime.Endpoint) (target stri
 		Path: filepath.Join(opts.Paths.DataDir, StoreFile), BuildID: opts.BuildID, Clock: opts.Clock, IDs: opts.IDs,
 		HighWaterMark: filepath.Join(opts.Paths.DataDir, HighWaterFile),
 	}
-	store, err := sqlite.Open(ctx, storeOpts)
+	store, err := openAuthority(ctx, opts, storeOpts)
 	if err != nil {
 		return "", nil, errors.Join(err, starting.Stop())
 	}
-	defer func() { err = errors.Join(err, store.Close()) }()
+	defer func() { err = errors.Join(err, closeAuthority(opts, store)) }()
 	info := store.Info()
 	logOpened(ctx, log, info)
 	// One database for the process: the zones a request resolves in are
@@ -278,7 +292,7 @@ func serve(ctx context.Context, opts Options, ep *runtime.Endpoint) (target stri
 		Store: appStore, Clock: opts.Clock, IDs: opts.IDs, Lineage: info.AuthorityLineage, Tokens: tokenFiles{paths: opts.Paths},
 		Logger: log, Version: opts.Version, BuildID: opts.BuildID, Zones: zones, Publisher: hub,
 	}
-	opts.bindSecrets(&cfg, info.StoreID)
+	opts.bindAuthority(&cfg, info)
 	svc := application.New(cfg)
 	// The rules of a zone may have changed since the last start; while the
 	// pass runs, connections still get the starting answer. So do they
@@ -323,13 +337,13 @@ func serve(ctx context.Context, opts Options, ep *runtime.Endpoint) (target stri
 	wake := make(chan struct{}, 1)
 	analyzer := opts.analyzer(svc, info.StoreID)
 	srv := local.NewServer(local.Config{
-		Service: svc,
-		Actor:   application.Actor{Principal: info.Owner},
-		Server:  ipc.ServerInfo{BuildID: opts.BuildID, PID: os.Getpid()},
-		Store:   ipc.StoreInfo{StoreID: info.StoreID, SchemaVersion: info.SchemaVersion, MinSchema: lo, MaxSchema: hi},
-		Clock:   opts.Clock,
-		Zones:   zones,
-		Logger:  log,
+		Service: svc, Agents: opts.Agents,
+		Actor:  application.Actor{Principal: info.Owner},
+		Server: ipc.ServerInfo{BuildID: opts.BuildID, PID: os.Getpid()},
+		Store:  ipc.StoreInfo{StoreID: info.StoreID, SchemaVersion: info.SchemaVersion, MinSchema: lo, MaxSchema: hi},
+		Clock:  opts.Clock,
+		Zones:  zones,
+		Logger: log,
 		// The domain class covers sqlite.ErrCorrupt, a subclass, and the
 		// corrupt receipts the command layer finds.
 		Corrupt:    []error{domain.ErrCorruptRecord},
@@ -761,13 +775,24 @@ func sourceAdapters(opts Options, svc *application.Service) (collector.Adapters,
 	if opts.Adapters != nil {
 		return opts.Adapters, nil
 	}
-	if opts.Secrets == nil {
-		return contract.NewRegistry()
+	var adapters []contract.Adapter
+	if opts.Secrets != nil {
+		keys := connectorSecrets(opts.Secrets)
+		adapters = []contract.Adapter{
+			github.New(keys, nil), gmail.New(keys, nil), jira.New(keys, nil), linear.New(keys, nil), slack.New(keys, nil),
+		}
+		if opts.ServerID == "" {
+			adapters = append(adapters, collector.ManagedExternal(keys, svc, opts.managed), collector.External(keys, domain.EngineAgentCLI, svc))
+		}
 	}
-	keys := connectorSecrets(opts.Secrets)
-	return contract.NewRegistry(github.New(keys, nil), gmail.New(keys, nil), jira.New(keys, nil), linear.New(keys, nil),
-		slack.New(keys, nil), collector.ManagedExternal(keys, svc, opts.managed),
-		collector.External(keys, domain.EngineAgentCLI, svc))
+	// The hosted core dispatches only explicitly registered remote profiles.
+	// A transferred local profile can never select an executable here.
+	if opts.ServerID != "" && opts.AgentJobs != nil {
+		for _, acquisition := range []domain.AcquisitionEngine{domain.EngineMCP, domain.EngineAgentCLI} {
+			adapters = append(adapters, collector.Delegated(acquisition, svc, opts.AgentJobs, opts.AgentBudgets))
+		}
+	}
+	return contract.NewRegistry(adapters...)
 }
 
 // startSources starts the source scheduler under the request ID
@@ -792,4 +817,39 @@ func (opts *Options) bindSecrets(cfg *application.Config, storeID string) {
 		cfg.Secrets = credentialSecrets{store: opts.Secrets, scope: storeID}
 		opts.managed = mcpaccess.New(connectorSecrets(opts.Secrets))
 	}
+}
+
+func openAuthority(ctx context.Context, opts Options, storeOpts sqlite.Options) (*sqlite.Store, error) {
+	binding, err := transfer.Start(opts.Paths.DataDir, opts.ServerID)
+	if err != nil {
+		return nil, err
+	}
+	db, err := engine.Open(ctx, storeOpts, opts.ServerID)
+	if err != nil {
+		return nil, err
+	}
+	if matchErr := binding.Bind(ctx, opts.Paths.DataDir, opts.ServerID, db); matchErr != nil {
+		return nil, errors.Join(matchErr, db.Close())
+	}
+	if opts.Agents != nil {
+		if bindErr := opts.Agents.Bind(opts.AgentDirectory, opts.ServerID, db.Info().AuthorityEpoch, opts.Clock); bindErr != nil {
+			return nil, errors.Join(bindErr, db.Close())
+		}
+	}
+	return db, nil
+}
+
+func closeAuthority(opts Options, store *sqlite.Store) error {
+	if opts.Agents != nil {
+		opts.Agents.Close()
+	}
+	return store.Close()
+}
+
+func (opts *Options) bindAuthority(cfg *application.Config, info sqlite.Info) {
+	if opts.ServerID != "" {
+		cfg.ReplicaIDs = replica.PlanIDs
+	}
+	opts.Secrets = boundSecrets(opts.Secrets, info.AuthorityEpoch)
+	opts.bindSecrets(cfg, info.StoreID)
 }

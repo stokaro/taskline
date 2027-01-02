@@ -108,6 +108,7 @@ extension IPC {
     /// (tasks.snooze). With occurrenceID and generation, as from a
     /// notification's Snooze action, only that occurrence is snoozed.
     public struct SnoozeTaskParams: Codable, Hashable, Sendable {
+        public var expectedPlan: String?
         public var workspaceID: String
         public var idempotencyKey: String
         public var id: String
@@ -128,6 +129,7 @@ extension IPC {
         }
 
         public enum CodingKeys: String, CodingKey, CaseIterable {
+            case expectedPlan = "expected_plan"
             case workspaceID = "workspace_id"
             case idempotencyKey = "idempotency_key"
             case id, until
@@ -138,6 +140,7 @@ extension IPC {
 
     /// Ends the caller's snoozes of a task (tasks.end_snooze).
     public struct EndSnoozeParams: Codable, Hashable, Sendable {
+        public var expectedPlan: String?
         public var workspaceID: String
         public var idempotencyKey: String
         public var id: String
@@ -149,6 +152,7 @@ extension IPC {
         }
 
         public enum CodingKeys: String, CodingKey, CaseIterable {
+            case expectedPlan = "expected_plan"
             case workspaceID = "workspace_id"
             case idempotencyKey = "idempotency_key"
             case id
@@ -185,6 +189,7 @@ extension IPC {
     /// reminderID is the ID the app chose for it, so it can name the
     /// reminder before the core answers.
     public struct CreateReminderParams: Codable, Hashable, Sendable {
+        public var expectedPlan: String?
         public var workspaceID: String
         public var idempotencyKey: String
         public var id: String
@@ -202,6 +207,7 @@ extension IPC {
         }
 
         public enum CodingKeys: String, CodingKey, CaseIterable {
+            case expectedPlan = "expected_plan"
             case workspaceID = "workspace_id"
             case idempotencyKey = "idempotency_key"
             case id
@@ -212,6 +218,7 @@ extension IPC {
 
     /// Moves a reminder to another instant (reminders.update).
     public struct UpdateReminderParams: Codable, Hashable, Sendable {
+        public var expectedPlan: String?
         public var workspaceID: String
         public var idempotencyKey: String
         public var id: String
@@ -227,6 +234,7 @@ extension IPC {
         }
 
         public enum CodingKeys: String, CodingKey, CaseIterable {
+            case expectedPlan = "expected_plan"
             case workspaceID = "workspace_id"
             case idempotencyKey = "idempotency_key"
             case id
@@ -237,6 +245,7 @@ extension IPC {
 
     /// Removes a reminder (reminders.delete).
     public struct DeleteReminderParams: Codable, Hashable, Sendable {
+        public var expectedPlan: String?
         public var workspaceID: String
         public var idempotencyKey: String
         public var id: String
@@ -250,6 +259,7 @@ extension IPC {
         }
 
         public enum CodingKeys: String, CodingKey, CaseIterable {
+            case expectedPlan = "expected_plan"
             case workspaceID = "workspace_id"
             case idempotencyKey = "idempotency_key"
             case id

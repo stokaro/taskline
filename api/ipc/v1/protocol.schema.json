@@ -427,6 +427,115 @@
       ],
       "type": "object"
     },
+    "Agent": {
+      "properties": {
+        "connection_epoch": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "deleted": {
+          "type": "boolean"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "grants": {
+          "items": {
+            "$ref": "#/$defs/Grant"
+          },
+          "type": "array"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "last_connected": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "last_seen": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "state": {
+          "type": "string"
+        },
+        "token_version": {
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "revision",
+        "token_version",
+        "connection_epoch",
+        "enabled",
+        "deleted",
+        "state",
+        "grants"
+      ],
+      "type": "object"
+    },
+    "AgentParams": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "expected_revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "grants": {
+          "items": {
+            "$ref": "#/$defs/Grant"
+          },
+          "type": "array"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "action"
+      ],
+      "type": "object"
+    },
+    "AgentResult": {
+      "properties": {
+        "agents": {
+          "items": {
+            "$ref": "#/$defs/Agent"
+          },
+          "type": "array"
+        },
+        "token": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "agents"
+      ],
+      "type": "object"
+    },
     "Alert": {
       "properties": {
         "activation_seq": {
@@ -2682,6 +2791,10 @@
     "CreateReminderParams": {
       "additionalProperties": false,
       "properties": {
+        "expected_plan": {
+          "maxLength": 640,
+          "type": "string"
+        },
         "id": {
           "format": "uuid",
           "type": "string"
@@ -3128,6 +3241,10 @@
     "DeleteReminderParams": {
       "additionalProperties": false,
       "properties": {
+        "expected_plan": {
+          "maxLength": 640,
+          "type": "string"
+        },
         "id": {
           "format": "uuid",
           "type": "string"
@@ -3265,6 +3382,10 @@
     "EndSnoozeParams": {
       "additionalProperties": false,
       "properties": {
+        "expected_plan": {
+          "maxLength": 640,
+          "type": "string"
+        },
         "id": {
           "format": "uuid",
           "type": "string"
@@ -3837,6 +3958,32 @@
       "required": [
         "workspace_id",
         "id"
+      ],
+      "type": "object"
+    },
+    "Grant": {
+      "additionalProperties": false,
+      "properties": {
+        "capability": {
+          "type": "string"
+        },
+        "connection_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "profile_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "resource": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "profile_id",
+        "connection_id",
+        "capability",
+        "resource"
       ],
       "type": "object"
     },
@@ -6125,6 +6272,87 @@
       ],
       "type": "object"
     },
+    "ReplicaConflict": {
+      "properties": {
+        "current": {
+          "type": "string"
+        },
+        "key": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "method": {
+          "type": "string"
+        },
+        "proposed": {
+          "type": "string"
+        },
+        "reapply": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "revision": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "key",
+        "method",
+        "reason",
+        "proposed",
+        "current",
+        "revision",
+        "reapply"
+      ],
+      "type": "object"
+    },
+    "ReplicaParams": {
+      "additionalProperties": false,
+      "properties": {
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id"
+      ],
+      "type": "object"
+    },
+    "ReplicaStatus": {
+      "properties": {
+        "conflicts": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "first": {
+          "$ref": "#/$defs/ReplicaConflict"
+        },
+        "last_sync": {
+          "type": "string"
+        },
+        "origin": {
+          "type": "string"
+        },
+        "pending": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "state": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "origin",
+        "state",
+        "pending",
+        "conflicts"
+      ],
+      "type": "object"
+    },
     "Request": {
       "properties": {
         "id": {},
@@ -6147,6 +6375,33 @@
         "jsonrpc",
         "id",
         "method"
+      ],
+      "type": "object"
+    },
+    "Resolution": {
+      "additionalProperties": false,
+      "properties": {
+        "keep_server": {
+          "type": "boolean"
+        },
+        "key": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "revision": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "workspace_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "key",
+        "keep_server",
+        "revision"
       ],
       "type": "object"
     },
@@ -7160,6 +7415,10 @@
     "SnoozeTaskParams": {
       "additionalProperties": false,
       "properties": {
+        "expected_plan": {
+          "maxLength": 640,
+          "type": "string"
+        },
         "generation": {
           "minimum": 1,
           "type": "integer"
@@ -8623,6 +8882,10 @@
     "UpdateReminderParams": {
       "additionalProperties": false,
       "properties": {
+        "expected_plan": {
+          "maxLength": 640,
+          "type": "string"
+        },
         "id": {
           "format": "uuid",
           "type": "string"
@@ -8906,6 +9169,10 @@
     },
     "max_frame_bytes": 1048576,
     "methods": {
+      "agents.manage": {
+        "params": "#/$defs/AgentParams",
+        "result": "#/$defs/AgentResult"
+      },
       "alerts.list": {
         "params": "#/$defs/ListAlertsParams",
         "result": "#/$defs/ListAlertsResult"
@@ -9221,6 +9488,14 @@
       "reminders.update": {
         "params": "#/$defs/UpdateReminderParams",
         "result": "#/$defs/MutationResult"
+      },
+      "replica.resolve": {
+        "params": "#/$defs/Resolution",
+        "result": "#/$defs/ReplicaStatus"
+      },
+      "replica.status": {
+        "params": "#/$defs/ReplicaParams",
+        "result": "#/$defs/ReplicaStatus"
       },
       "reviews.list": {
         "params": "#/$defs/ListReviewsParams",

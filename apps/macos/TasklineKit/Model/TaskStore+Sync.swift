@@ -44,6 +44,11 @@ extension TaskStore {
 
     func sync(_ session: any CoreCalling) async {
         do {
+            try await refreshReplica(session)
+            if replicaStatus?.blocked == true {
+                await wake.wait(timeout: hiddenPollInterval)
+                return
+            }
             try await flush(session)
             if !visible.isEmpty || followsAlerts { try await follow(session) }
             try await loadWantedDetails(session)
@@ -112,6 +117,8 @@ extension TaskStore {
 
     /// Loads every working task and the feed position to follow from.
     func resync(_ session: any CoreCalling) async throws {
+        try await refreshReplica(session)
+        guard replicaStatus?.blocked != true else { return }
         let workspace = try workspace(session)
         // A position past the last commit and no epoch get a reset with the
         // feed's epoch and head, without reading the history.

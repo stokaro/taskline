@@ -2,6 +2,7 @@ package sqlite_test
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -379,4 +380,32 @@ func TestSearchStopsWithItsContext(t *testing.T) {
 	cancel()
 	_, err := e.svc.SearchTasks(ctx, e.owner, application.SearchTasks{Workspace: e.ws, Query: "anything"})
 	c.Assert(err, qt.ErrorIs, context.Canceled)
+}
+
+func TestSearchInsideWriteTransaction(t *testing.T) {
+	t.Parallel()
+	c := qt.New(t)
+	f := newFixture(c)
+	db := f.open()
+	task := f.newTask(db, "Подготовить договор")
+	query := application.SearchFilter{Words: []string{"дого"}}
+	abort := errors.New("cancel after preview")
+	err := db.Update(bounded(c), func(ctx context.Context, tx application.Tx) error {
+		if err := tx.InsertTask(ctx, task); err != nil {
+			return err
+		}
+		hits, err := tx.SearchTasks(ctx, db.Info().Workspace, query, 5)
+		c.Assert(err, qt.IsNil)
+		c.Assert(hits, qt.HasLen, 1)
+		c.Assert(hits[0].Task.ID(), qt.Equals, task.ID())
+		return abort
+	})
+	c.Assert(err, qt.ErrorIs, abort)
+	err = db.View(bounded(c), func(ctx context.Context, tx application.ReadTx) error {
+		hits, searchErr := tx.SearchTasks(ctx, db.Info().Workspace, query, 5)
+		c.Assert(searchErr, qt.IsNil)
+		c.Assert(hits, qt.HasLen, 0)
+		return nil
+	})
+	c.Assert(err, qt.IsNil)
 }

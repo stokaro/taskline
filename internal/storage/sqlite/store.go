@@ -79,6 +79,9 @@ type IDSource interface {
 
 // Options configure [Open].
 type Options struct {
+	// BeforeRestore checks the exact staged database after validation and
+	// before touching the live database. It may refuse an older authority.
+	BeforeRestore func(Info) error
 	// Path is the absolute path of the database file. Its directory must
 	// exist.
 	Path string
@@ -142,10 +145,12 @@ type Info struct {
 
 // Store is an open SQLite store.
 type Store struct {
-	writer *sql.DB
-	reader *sql.DB
-	info   Info
-	clock  Clock
+	installation string // populated only for a converted PostgreSQL authority
+	verifyLayout func(context.Context, *sql.Tx, string) error
+	writer       *sql.DB
+	reader       *sql.DB
+	info         Info
+	clock        Clock
 	// maxSchema is the newest schema this build knows.
 	maxSchema int
 	// mark keeps the high-water mark, or is nil without a mark file.

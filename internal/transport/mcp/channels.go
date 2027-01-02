@@ -52,6 +52,9 @@ func instructionsFor(methods []string) string {
 	const scheduleInstructions = "Use sources_set_schedule to change a configured source schedule. " +
 		"Pass the last observed schedule revision, or zero when creating a schedule."
 	var admin []string
+	if slices.Contains(methods, ipc.MethodAgentsManage) {
+		admin = append(admin, "Only share agent issuance results with the intended host. Use agents_list for redacted status.")
+	}
 	if slices.Contains(methods, ipc.MethodChannelsList) {
 		admin = append(admin, adminInstructions())
 	}

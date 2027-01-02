@@ -108,7 +108,7 @@ func clientMethods(scopes domain.Scopes) []string {
 	// how, an administrative control.
 	// The admin scope also manages notification channels.
 	if scopes.Has(domain.ScopeAdmin) {
-		out = append(out, ipc.MethodSourcesSetSchedule, ipc.MethodSourcesRefresh, ipc.MethodSourcesAdd,
+		out = append(out, ipc.MethodAgentsManage, ipc.MethodSourcesSetSchedule, ipc.MethodSourcesRefresh, ipc.MethodSourcesAdd,
 			ipc.MethodSourcesSetToken, ipc.MethodSourcesMetrics, ipc.MethodAttentionGet, ipc.MethodAttentionSet)
 		out = append(out, ipc.ChannelMethods()...)
 		out = append(out, ipc.CredentialMethods()...)
@@ -161,7 +161,7 @@ func (s *Server) hello(ctx context.Context, params jsontext.Value, claim func(na
 		// The audit records of a local program's commands name it.
 		id.actor.LocalClient = p.Client.Name
 	}
-	ws, err := s.cfg.Service.Workspaces(ctx, id.actor)
+	ws, err := s.workspaces(ctx, id.actor)
 	if err != nil {
 		return ipc.HelloResult{}, application.Actor{}, err
 	}
@@ -219,6 +219,9 @@ func (s *Server) authenticate(ctx context.Context, cred *ipc.Credential) (identi
 			wire:    ipc.Actor{Kind: ipc.ActorOwner, Scopes: ipc.ScopesOf(domain.DefaultScopes)},
 			methods: ipc.Methods(),
 		}, nil
+	}
+	if s.cfg.Replica != nil {
+		return identity{}, application.ErrUnauthenticated
 	}
 	actor, c, err := s.cfg.Service.AuthenticateClient(ctx, cred.Client, cred.Token)
 	if err != nil {
@@ -543,18 +546,16 @@ func (s *Server) failed(ctx context.Context, req ipc.Request, rid string, err er
 		r.Error.Code, r.Error.Message = ipc.RPCInternalError, internalMessage
 		s.log.ErrorContext(ctx, "stored data is corrupt",
 			slog.String("request_id", rid), slog.String("method", req.Method), slog.String("error", err.Error()))
+	case errors.Is(err, ErrReplicaUnavailable):
+		data.Code, data.Retryable = ipc.CodeTemporarilyUnavailable, true
+		r.Error.Message = "the device cache could not save changes"
 	case errors.Is(err, errInvalidParams):
 		r.Error.Code, data.Code = ipc.RPCInvalidParams, ipc.CodeValidationFailed
 	case errors.Is(err, domain.ErrValidation):
 		r.Error.Code, data.Code = ipc.RPCInvalidParams, ipc.CodeValidationFailed
 		data.Fields = fieldErrors(err)
 	case errors.Is(err, errIncompatible):
-		if !errors.Is(err, errNotReplaced) {
-			r.Error.Message = "the client and the server have no protocol version in common"
-		}
-		data.Code = ipc.CodeIncompatibleVersion
-		supported := ipc.Supported()
-		data.Supported = &supported
+		incompatibleResponse(err, &r)
 	case errors.As(err, &rc):
 		data.Code = ipc.CodeRevisionConflict
 		current := ipc.MutationOf(application.MutationResult{Entity: rc.Current}, s.cfg.Clock.Now())
@@ -643,4 +644,13 @@ func (s *Server) changeIdentity(method string) handlerFunc {
 		}
 		return s.mutated(s.cfg.Service.SplitTasks(ctx, actor, cmd))
 	}
+}
+
+func incompatibleResponse(err error, r *ipc.Response) {
+	if !errors.Is(err, errNotReplaced) {
+		r.Error.Message = "the client and the server have no protocol version in common"
+	}
+	r.Error.Data.Code = ipc.CodeIncompatibleVersion
+	supported := ipc.Supported()
+	r.Error.Data.Supported = &supported
 }

@@ -1,0 +1,128 @@
+syntax = "proto3";
+
+package taskline.agent.v1;
+option go_package = "github.com/stokaro/taskline/api/agent/v1;agentv1";
+
+// The transport supplies the bearer in TLS request metadata. A host has
+// one active stream and one attempt in flight. All sequences start at 1.
+service Agents {
+  rpc Connect(stream AgentEnvelope) returns (stream ServerEnvelope);
+}
+
+message AgentEnvelope {
+  uint64 sequence = 1;
+  int64 epoch = 2;
+  oneof body {
+    Hello hello = 3;
+    Heartbeat heartbeat = 4;
+    Acceptance acceptance = 5;
+    Progress progress = 6;
+    ResultChunk chunk = 7;
+    ResultCommit commit = 8;
+    Status status = 9;
+  }
+}
+
+message ServerEnvelope {
+  uint64 sequence = 1;
+  int64 epoch = 2;
+  oneof body {
+    Welcome welcome = 3;
+    Heartbeat heartbeat = 4;
+    Job job = 5;
+    Acknowledgement ack = 6;
+    Cancellation cancel = 7;
+    Status status = 8;
+  }
+}
+
+message Hello {
+  uint32 protocol = 1;
+  string agent_id = 2;
+  int64 token_version = 3;
+  repeated string capabilities = 4;
+  Resume resume = 5;
+}
+
+message Welcome {
+  uint32 protocol = 1;
+  int64 heartbeat_ms = 2;
+  uint32 chunk_limit = 3;
+  uint32 result_limit = 4;
+  Resume resume = 5;
+}
+
+message Heartbeat {
+  uint64 received = 1;
+}
+
+message Attempt {
+  string job_id = 1;
+  string attempt_id = 2;
+  int64 fence = 3;
+}
+
+// next_chunk is zero-based. Only the server can advance a checkpoint.
+message Resume {
+  Attempt attempt = 1;
+  uint32 next_chunk = 2;
+  // Supplied only by the authority in Welcome.
+  int64 deadline_unix_ms = 3;
+}
+
+message Job {
+  Attempt attempt = 1;
+  string profile_id = 2;
+  string connection_id = 3;
+  string capability = 4;
+  string resource = 5;
+  int64 deadline_unix_ms = 6;
+  bytes request = 7;
+  int64 revision = 8;
+}
+
+message Acceptance {
+  Attempt attempt = 1;
+  bool accepted = 2;
+}
+
+message Progress {
+  Attempt attempt = 1;
+  uint32 completed = 2;
+}
+
+message ResultChunk {
+  Attempt attempt = 1;
+  uint32 index = 2;
+  bytes data = 3;
+  bytes sha256 = 4;
+}
+
+message ResultCommit {
+  Attempt attempt = 1;
+  uint32 count = 2;
+  bytes sha256 = 3;
+}
+
+message Acknowledgement {
+  Attempt attempt = 1;
+  uint32 next_chunk = 2;
+}
+
+message Cancellation {
+  Attempt attempt = 1;
+}
+
+message Status {
+  Attempt attempt = 1;
+  enum Code {
+    UNSPECIFIED = 0;
+    COMMITTED = 1;
+    FAILED = 2;
+    CANCELED = 3;
+    EXPIRED = 4;
+    PARTIAL = 5;
+    REJECTED = 6;
+  }
+  Code code = 2;
+}

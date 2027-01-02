@@ -272,7 +272,8 @@ func exportTable(ctx context.Context, tx *sql.Tx, out *exportWriter, table strin
 		order = cols
 	}
 	// #nosec G202 -- the table and column names come from sqlite_schema, not from input, and are quoted
-	rows, err := tx.QueryContext(ctx, `SELECT `+quoted(cols)+` FROM `+quote(table)+` ORDER BY `+quoted(order))
+	rows, err := tx.QueryContext(ctx,
+		`SELECT `+quoted(cols, ", ")+` FROM `+quote(table)+` ORDER BY `+quoted(order, " NULLS FIRST, ")+" NULLS FIRST")
 	if err != nil {
 		return TableDigest{}, errx.Wrap(what, err)
 	}
@@ -310,12 +311,12 @@ func exportTable(ctx context.Context, tx *sql.Tx, out *exportWriter, table strin
 // quote quotes an identifier for SQL.
 func quote(name string) string { return `"` + strings.ReplaceAll(name, `"`, `""`) + `"` }
 
-func quoted(names []string) string {
+func quoted(names []string, sep string) string {
 	q := make([]string, len(names))
 	for i, n := range names {
 		q[i] = quote(n)
 	}
-	return strings.Join(q, ", ")
+	return strings.Join(q, sep)
 }
 
 // exportWriter writes an export and keeps the first error, so the writes
